@@ -730,7 +730,6 @@ fn provider_peer(
                 ProviderInput::LampSaid { .. } => seen.provider.push("lamp_said"),
                 ProviderInput::WalkUnderWay { .. } => seen.provider.push("walk_under_way"),
                 ProviderInput::LongMakeHeard { .. } => seen.provider.push("long_make_heard"),
-                ProviderInput::Reminder { .. } => panic!("reminders are disabled in this fixture"),
             }
         }
         let now = scenario_clock::instant();

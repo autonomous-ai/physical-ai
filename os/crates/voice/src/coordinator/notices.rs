@@ -378,10 +378,6 @@ pub(super) enum SpeechOrigin {
     /// local PCM that comes as it is sent, no answer. Shown as an exact line
     /// is: unshown to the head, the room and the voice's state, on the ring.
     ComputerStream,
-    /// A due timer's or reminder's clip from the speech cache, rung with no
-    /// link (`PAI_OFFLINE_RINGS`, #8632): the lamp's own words, shown
-    /// speaking. Played whole, it completes the item as said.
-    OfflineRing,
 }
 impl SpeechOrigin {
     /// Played from a recording held here, not from the provider.
@@ -420,7 +416,6 @@ impl SpeechOrigin {
             Self::ExactLine => "exact_line",
             Self::RequestedAudio => "requested_audio",
             Self::ComputerStream => "computer_stream",
-            Self::OfflineRing => "offline_ring",
         }
     }
 }
@@ -799,11 +794,6 @@ pub(super) fn select_failure_notice_in(
     let Some(current) = reply.as_mut() else {
         return Ok(());
     };
-    // An autonomous reminder that cannot be delivered stays pending silently.
-    // A local failure recording cannot stand in for the intended reminder.
-    if current.reminder.is_some() {
-        return Ok(());
-    }
     if !matches!(current.notice, NoticeDelivery::Unselected)
         || !matches!(current.cloud.outcome, Some(RequestOutcome::Failed { .. }))
         || !current.local_input_ended

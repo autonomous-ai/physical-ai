@@ -550,8 +550,6 @@ pub enum Overdue {
 /// (#8240): only for the journal, never to decide.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Gates {
-    /// A reminder is held for its moment.
-    pub reminder: bool,
     /// Not quiet enough: someone spoke, or the lamp did, too lately.
     pub not_quiet: bool,
     /// Nobody seen at the lamp, nor heard lately.
@@ -571,7 +569,6 @@ impl Gates {
     /// looks at them; `None` when all are open.
     pub fn reason(self) -> Option<&'static str> {
         [
-            (self.reminder, "reminder_waiting"),
             (self.not_quiet, "speech_not_paused"),
             (self.nobody, "nobody_there"),
             (self.room_busy, "room_busy"),

@@ -1681,10 +1681,10 @@ fn a_face_lost_for_a_look_beside_another_is_nobody_new() {
     // Whose face it is follows the face, not the place, and nobody is guessed (contract 0.159).
     let mut whose = |face: Option<&str>| -> Vec<bool> {
         run.world
-            .known_face(face.map(|face| crate::known::KnownFace {
+            .known_faces(Vec::from_iter(face.map(|face| crate::known::KnownFace {
                 face: face.into(),
                 person: "p-0123456789abcdef".into(),
-            }));
+            })));
         let view = run.world.view(T0 + 62 * S, false);
         view.check().unwrap();
         view.people.iter().map(|p| p.person.is_some()).collect()
@@ -3256,11 +3256,18 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
             "actions",
             T0,
             json!({"on": true, "colour": "blue", "level": 3}),
+        )
+        .feed(
+            Input::Focus,
+            "attention",
+            T0,
+            json!({"track": "f2", "why": "heard", "line": "l-1"}),
         );
     assert_eq!(run.counts.unreadable, 0);
     let view = run.world.view(T0, false);
     view.check().unwrap();
     let wire = super::wire(view.clone()).unwrap();
+    assert_eq!(view.focus.unwrap().line.as_deref(), Some("l-1"));
     let signals = view.signals.unwrap();
     let look = signals.faces.unwrap();
     assert_eq!((look.at_us, look.it.age_ms), (T0, Some(100)));
@@ -3284,6 +3291,7 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     ] {
         assert!(left.get("signals").is_none() && left.get("happened").is_none());
         assert_eq!(left["people"][0]["track"], "f2");
+        assert_eq!(left["focus"], json!({"track": "f2", "why": "heard"}));
     }
 
     run.feed(Input::NameHeard, "name", T0 + 90 * MS, name(130));
@@ -3567,10 +3575,10 @@ fn a_line_is_told_with_who_said_it_and_never_with_a_guess() {
         json!({ "faces": [follows, face_json("f2", 0.2, true, None)] }),
     );
     let person = "p-0123456789abcdef";
-    run.world.known_face(Some(crate::known::KnownFace {
+    run.world.known_faces(vec![crate::known::KnownFace {
         face: "f3".into(),
         person: person.into(),
-    }));
+    }]);
     for (n, face) in [Some("f1"), Some("f3"), Some("f2"), Some("f9"), None]
         .into_iter()
         .enumerate()

@@ -125,13 +125,14 @@ pub const STOP: &str = "stop";
 /// The moves the model may name: the contract's, which every body plays by name (`pai-body`).
 pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
 
-/// The moves the model is told of: all but `perk_up`. From where a standing lamp's head rests its bounds leave it no
+/// The moves the model is told of: all but a feeling's own ([`pai_msgs::BodyMoveRequest::FELT`]) and `perk_up`. From where a standing lamp's head rests its bounds leave it no
 /// room, so it was made in 3 of 11 asks (the PM's 05:42 on #12464, 24 Dec). Named all the same, it is asked. Back on
 /// the list once the body can make it. Nor of `shift`: another way of sitting at rest, which a lamp that is talking takes only
 /// once it is done.
 pub fn offered() -> Vec<&'static str> {
     let mut moves = MOVES.to_vec();
-    moves.retain(|name| !["perk_up", pai_msgs::BodyMoveRequest::SHIFT].contains(name));
+    let not = ["perk_up", pai_msgs::BodyMoveRequest::SHIFT];
+    moves.retain(|name| !not.contains(name) && !pai_msgs::BodyMoveRequest::FELT.contains(name));
     moves
 }
 
@@ -164,6 +165,16 @@ pub const GATE_ASK_STOP: Service = Service {
     stem: pai_msgs::GateAskStopRequest::STEM,
     private: true,
 };
+/// The words of a reminder that is due, and that it was said (`crate::owed`).
+pub const SCHEDULE_CALL: Service = Service {
+    name: "schedule/call",
+    stem: "pai_msgs/ScheduleCall",
+    private: true,
+};
+/// `pai-schedule`, as the kernel names it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) const SCHEDULE: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-schedule.service", "pai")];
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",
@@ -674,6 +685,8 @@ fn servers(service: Service) -> &'static [Writer] {
         GATE
     } else if service == CONSENT_ASK {
         CONSENTS
+    } else if service == SCHEDULE_CALL {
+        SCHEDULE
     } else {
         MEMORY
     }
@@ -739,6 +752,7 @@ impl BusActors {
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "consent/ask" => private(bus, "consent/ask", CONSENT_ASK.stem, service),
+            "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }

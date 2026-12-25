@@ -188,8 +188,6 @@ export const topics = Object.freeze({
   humans_hands_wanted: new Topic("humans/hands/wanted"),
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   humans_posture: new Topic("humans/posture"),
-  /** What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` */
-  learn_notes: new Topic("learn/notes"),
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   light_command: new Topic("light/command"),
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
@@ -240,7 +238,7 @@ export const topics = Object.freeze({
   mind_moment_request: new Topic("mind/moment/request"),
   /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``… */
   mind_state: new Topic("mind/state"),
-  /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. */
+  /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`… */
   mood_state: new Topic("mood/state"),
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   name_heard: new Topic("name/heard"),

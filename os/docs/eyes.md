@@ -2169,12 +2169,31 @@ no longer pass it.
   the name, its id, its age and `names_rev` alone
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
   unsure, the v2 record or `changed_us`. pai-world may wait too, and is
-  given the id, the face it goes with, its age and `names_rev`, and no name
+  given the id, the face it goes with, its age, `names_rev` and everybody
+  else known (`faces`, below), and no name
   (`KnownAnswer::for_world`, contract 0.159;
   [world.md](world.md#whose-a-face-is)). `tellable_check` from pai-cloud
   alone. Root by hand may ask all three, in full. None is journaled.
   `known_subscribe`, the old who socket's, is answered `not_understood` on
   the bus.
+- **Everybody who is known** (`faces[]{id, face, age_ms}`, contract 0.159;
+  `crates/eyes/src/others.rs`): the other near faces, up to three, the
+  largest first, whose print matches somebody kept. The nearest person's
+  check and its answer come first and are as they were; the others' prints
+  come after it, at the same check.
+  - **On the NPU alone,** with `PAI_EYES_NPU`'s `,print` on: 6.2 ms a face.
+    The CPU's print takes about 165 ms, so without the NPU's there is nobody
+    in `faces`. As with the nearest one's, the NPU isn't asked while a face
+    from a photo waits for its person's yes.
+  - **At the bar of the nearest one's match** (`identity::Bars`, 0.45 with
+    `PAI_FACE_STRICT_MATCH`), plus the NPU's border (`PRINT_BORDER`) in place of
+    the CPU's second look: a likeness too near the bar is nobody's. An
+    NPU that fails is asked no more at that check.
+  - **One person is on one face:** the more alike, and never the one known at
+    the lamp.
+  - **Never held:** somebody who turns away isn't in it at the next check.
+  - Matching the same people again wakes no wait; a wait hears their new age
+    at its heartbeat. A forget, and a camera closed for its permit, empty it.
 - **The voice** keeps a wait on `eyes/known` on one thread a process
   (`crates/voice/src/eyes_known.rs`, #10152) and keeps the last answer.
   Every reader reads that copy: none asks, waits or opens a file.

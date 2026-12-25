@@ -4,7 +4,7 @@
 //! with one of [`WorkerRole`]'s. The records guard reads the same lists to
 //! know a live voice process when it sees one. Before this, the guard kept
 //! its own copy: a role the voice added (`second`, and before it
-//! `schedule-consumer`) stopped every cleanup until someone read the journal.
+//! the reminders' consumer) stopped every cleanup until someone read the journal.
 //!
 //! A new role goes here first. The voice refuses to start a role that is not
 //! here, so a role that is missing fails the voice's own tests, never first
@@ -21,7 +21,6 @@ pub enum Command {
     Directed,
     DirectedFixture,
     CameraInspect,
-    ScheduleConsumer,
     Worker,
     ShortTurns,
     SttCheck,
@@ -51,12 +50,11 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 17] = [
+    pub const ALL: [Command; 16] = [
         Command::Serve,
         Command::Directed,
         Command::DirectedFixture,
         Command::CameraInspect,
-        Command::ScheduleConsumer,
         Command::Worker,
         Command::ShortTurns,
         Command::SttCheck,
@@ -77,7 +75,6 @@ impl Command {
             Command::Directed => "directed",
             Command::DirectedFixture => "directed-fixture",
             Command::CameraInspect => "camera-inspect",
-            Command::ScheduleConsumer => "schedule-consumer",
             Command::Worker => "worker",
             Command::ShortTurns => "short-turns",
             Command::SttCheck => "stt-check",

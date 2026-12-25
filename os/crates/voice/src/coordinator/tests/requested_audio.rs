@@ -207,7 +207,6 @@ impl SpeakerControlIo for Speaker {
 enum Route {
     Spoken,
     Written,
-    Reminder,
     Say,
     Offline,
 }
@@ -406,7 +405,7 @@ impl Test {
                 &mut self.trace,
                 |state| self.speaker.publish_speaker_snapshot(state),
             ),
-            Route::Written | Route::Reminder | Route::Say => commit_written_turn(
+            Route::Written | Route::Say => commit_written_turn(
                 &mut self.owner,
                 &mut self.reply,
                 &mut queue,
@@ -420,19 +419,8 @@ impl Test {
         }
         .unwrap();
         let current = self.reply.as_mut().unwrap();
-        match route {
-            Route::Reminder => {
-                current.reminder = Some(
-                    crate::reminders::receipt_for_test(
-                        current.owner,
-                        self.snapshot.microphone_generation(),
-                        1,
-                    )
-                    .0,
-                );
-            }
-            Route::Say => current.say = Some(crate::say::ticket_for_test("recording").0),
-            _ => {}
+        if matches!(route, Route::Say) {
+            current.say = Some(crate::say::ticket_for_test("recording").0);
         }
         let request = current.owner.turn();
         if matches!(route, Route::Offline) {
@@ -1568,7 +1556,7 @@ fn requested_audio_boundary_journals_one_refusal_and_no_acceptance() {
 #[test]
 fn written_reminder_say_and_offline_turns_never_authorize_requested_recordings() {
     let _clock = fixture_clock();
-    for route in [Route::Written, Route::Reminder, Route::Say, Route::Offline] {
+    for route in [Route::Written, Route::Say, Route::Offline] {
         let mut test = Test::new(route, REQUESTED_AUDIO_LEASE_US, false);
         let offer = test.offer(1);
         assert!(!test.accept_offer(offer), "{route:?}");

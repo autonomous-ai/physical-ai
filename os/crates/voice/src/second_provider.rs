@@ -43,7 +43,7 @@
 //! `NotDelivered` is never used: `Started` always comes first. `Interrupted`
 //! and `Ended` are never sent.
 use crate::provider_flow::PACKET_SAMPLES;
-use crate::provider_worker::{FailedStage, Fault, ProviderInput, ProviderOutput, ReminderDeferral};
+use crate::provider_worker::{FailedStage, Fault, ProviderInput, ProviderOutput};
 use futures_util::{StreamExt, future::BoxFuture};
 use net::{ChatEvent, Message};
 use pai_ipc::monotonic_us;
@@ -3047,8 +3047,6 @@ pub struct Engine {
     /// `--sounds-checked`: a short sound is answered only when heard as a
     /// short word.
     sounds_checked: bool,
-    /// A due reminder is said, not deferred ([`Engine::saying_reminders`]).
-    reminders: bool,
     /// An answer's hand-on to memory is held until it is known how much of
     /// it was heard (`--said-as-heard`, [`crate::said_as_heard::HeldHandOn`]).
     holds_hand_on: bool,
@@ -3211,7 +3209,6 @@ impl Engine {
             superseded: None,
             heard_out: Vec::new(),
             sounds_checked: false,
-            reminders: false,
             holds_hand_on: false,
             kept: None,
             room_tick: None,
@@ -4511,8 +4508,7 @@ impl Engine {
         // apart; `None` for every other input.
         let lamp_line = self.lamp_line_owner(&input);
         if lamp_line.is_some()
-            && let ProviderInput::Written { request, .. } | ProviderInput::Reminder { request, .. } =
-                &input
+            && let ProviderInput::Written { request, .. } = &input
         {
             self.lamp_line = Some(*request);
         }
@@ -5371,95 +5367,6 @@ impl Engine {
                     name_rule: self.shared.name_rule.clone(),
                 });
             }
-            ProviderInput::Reminder {
-                request,
-                session,
-                text,
-                late,
-                late_by_ms,
-                also,
-                again,
-                ids,
-                timer,
-                ..
-            } => {
-                // A timer alone is rung at the usage limit with its own
-                // line; one said with others, as a reminder (#7642).
-                let timer = timer && also.is_empty();
-                // Deferred unless this route is the lamp's only voice and the
-                // lamp says its reminders.
-                let checked = if self.reminders {
-                    crate::provider_worker::reminder_checked(&text, &also)
-                } else {
-                    Err(ReminderDeferral::Disabled)
-                };
-                if let Err(reason) = checked {
-                    self.urgent.push_back(ProviderOutput::ReminderDeferred {
-                        request,
-                        session,
-                        reason,
-                    });
-                    return;
-                }
-                if !self.begin(request, session) {
-                    return;
-                }
-                // Each one its known creator set rang: their linked record
-                // (`PAI_SERVICE_RECORDS_REMINDERS`).
-                crate::service_records::reminder_rows::said(
-                    &ids,
-                    crate::service_records::unix_ms(),
-                );
-                // Reminder data is not something to remember because it
-                // was said (as on the Live route).
-                crate::remember::keep_out(request);
-                // The room's memory, as for any turn the lamp writes (#1794),
-                // or with `PAI_LAMP_LINES_OWNER` the owner's (#9373).
-                let memory_scope = self.memory_scope(request, session, false, lamp_line.as_deref());
-                let shared = self.shared.clone();
-                let task = tokio::spawn(async move {
-                    // Untrusted reminder data must never be a prompt for the mind,
-                    // which has tools: it is said as written.
-                    let earlier =
-                        !crate::provider_worker::reminder_plain(&also, late, late_by_ms, false);
-                    let mut prefix = String::new();
-                    if again {
-                        prefix.push_str(crate::language::reminder_cue(shared.language, true));
-                        prefix.push(' ');
-                    }
-                    prefix.push_str(if earlier {
-                        crate::language::reminder_cue(shared.language, false)
-                    } else {
-                        crate::language::ring_words(shared.language, timer)
-                    });
-                    let own = pai_msgs::OwnLine::Reminder;
-                    shared.emit(ProviderOutput::OwnLine { request, own }).await;
-                    // Each validated item has its own bounded render.
-                    // A long first item cannot consume the next item's budget.
-                    for (index, item) in std::iter::once(&text).chain(&also).enumerate() {
-                        let line = if index == 0 {
-                            format!("{prefix} {}", item.trim())
-                        } else {
-                            format!(" {}", item.trim())
-                        };
-                        if !agent_reply::deliver(&shared, request, &line, Some(index), false).await
-                        {
-                            return;
-                        }
-                    }
-                    complete_fixed(&shared, request).await
-                });
-                self.turn = Some(Turn {
-                    request,
-                    audio: None,
-                    sound: Arc::default(),
-                    said: Arc::default(),
-                    marks: Arc::default(),
-                    task,
-                    memory_scope,
-                    name_rule: self.shared.name_rule.clone(),
-                });
-            }
         }
     }
 
@@ -5469,14 +5376,6 @@ impl Engine {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_led = Some(led);
         }
-        self
-    }
-
-    /// A due reminder is said rather than deferred: when this route is the
-    /// lamp's only voice (`PAI_VOICE_ROUTE=second`) and the lamp says its
-    /// reminders (`PAI_SCHEDULE_SPEAK`). Before any turn only.
-    pub fn saying_reminders(mut self, on: bool) -> Self {
-        self.reminders = on;
         self
     }
 
@@ -6069,7 +5968,6 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         ProviderOutput::Ready { .. }
         | ProviderOutput::TurnFailed { .. }
         | ProviderOutput::Stages { .. }
-        | ProviderOutput::ReminderDeferred { .. }
         | ProviderOutput::InputDiscarded { .. }
         | ProviderOutput::OwnershipAssumed { .. }
         | ProviderOutput::MadeRunNow { .. }

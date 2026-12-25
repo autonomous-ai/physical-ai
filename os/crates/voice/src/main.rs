@@ -207,9 +207,6 @@ fn run() -> Result<()> {
                 pai_voice::stalls::summary(&dir, pai_ipc::monotonic_us(), minutes * 60_000_000)?
             );
         },
-        [command] if command == "schedule-consumer" => {
-            pai_voice::reminders::run_consumer()?;
-        },
         // marked [MARKS]: the moments people marked for review, newest first.
         [command, rest @ ..] if command == "marked" && rest.len() <= 1 => {
             let marks = rest.first().map_or(pai_voice::marked::DEFAULT_MARKS, String::as_str);
@@ -457,8 +454,7 @@ fn probe(mut channels: WorkerChannels) -> Result<()> {
                 Control::StartCapture
                 | Control::ConnectReference { .. }
                 | Control::ProviderOutputCapacity { .. }
-                | Control::RingHold { .. }
-                | Control::CheckLink,
+                | Control::RingHold { .. },
             ) => {
                 return Err(io::Error::other("invalid probe command").into());
             }

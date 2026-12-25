@@ -793,7 +793,8 @@ Nothing was removed in that time; the sessions stood at 1.52 GB, under the
 2 GB bound. The guard now reads `schedule-consumer`, with no other
 argument, as naming no output, and its open files are still protected
 like any voice process's (a test for each, and one that an extra argument
-is still refused). On lamp-4ace (ARM64 build `2fb1eb99…`, the previous
+is still refused). (Since contract 0.177 the voice starts no such process,
+and the word is off the list.) On lamp-4ace (ARM64 build `2fb1eb99…`, the previous
 binary kept beside it as `pai-records.before-20261015`), the dry run and a
 real run of the service at 20:05 both passed: 1.52 GB, nothing planned,
 nothing removed, no error. Under emulation the guard's 34 tests pass, and 22
@@ -812,7 +813,7 @@ went the same way, each noticed only in the journal.
 The voice's processes are now named once, in
 [`pai-voice-processes`](../crates/voice-processes/src/lib.rs): its
 commands (`serve`, `directed`, `directed-fixture`, `camera-inspect`,
-`schedule-consumer`, `worker`, and the read-only reports
+`worker`, and the read-only reports
 run by hand, `short-turns`, `stt-check`, `marked`, `turn-times`, `stalls`,
 `probe-cascade`, `probe-cache`, `probe-tools`, `probe-reminders`), its worker
 roles
@@ -833,7 +834,7 @@ worker starts). Both crates use that list:
   in `crates/voice/tests/it/process.rs`), never first a cleanup on a lamp.
 - **The guard** knows exactly the listed commands and roles. Its
   role-specific reading stays in the guard: `capture` and `speaker` name a
-  `--diagnostics` folder, `schedule-consumer` takes no other argument, and
+  `--diagnostics` folder, and
   each command's output argument is where it was. A test runs every listed
   role and command through it, and one runs `worker second` with the
   arguments lamp-4ace ran it with.

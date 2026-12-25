@@ -403,7 +403,7 @@ pub struct MindTalk {
     pub id: String,
     /// What to say, as the stream wrote it ("greet him").
     pub what: String,
-    /// The person's line it answers, asked only when `pai-call` said that
+    /// The person's line it answers, asked only when `pai-mind` said that
     /// line was for the lamp; none for the lamp's own line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
@@ -759,7 +759,7 @@ impl BodyMoveRequest {
     /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
     /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
     /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
-    pub const NAMED: [&str; 46] = [
+    pub const NAMED: [&str; 51] = [
         Self::STAND,
         Self::FOLD,
         Self::SHIFT,
@@ -813,7 +813,16 @@ impl BodyMoveRequest {
         "aim_wall",
         "aim_left",
         "aim_right",
+        Self::FELT[0],
+        Self::FELT[1],
+        Self::FELT[2],
+        Self::FELT[3],
+        Self::FELT[4],
     ];
+    /// What a surprise, a fright, shyness, a deep sadness and a great surprise each do by themselves (contract 0.164), drawn for one
+    /// feeling each and asked by `pai-expression`. No model is offered them: it names the
+    /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.
+    pub const FELT: [&str; 5] = ["recoil", "shrink", "hide", "droop", "startle"];
 
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)

@@ -26,6 +26,7 @@ use pai_bus::{
     action::{Outcome as ResultKind, Server},
     service::Writer,
 };
+use pai_msgs::Priority;
 use serde_json::{Value, json};
 use std::{
     io,
@@ -233,6 +234,12 @@ fn answers_line(body: &mut Value) -> Option<Box<str>> {
     }
 }
 
+/// The rank `ask` was asked at, if it holds a claim.
+fn priority_of(ask: Option<&Ask>) -> Option<Priority> {
+    ask.and_then(|ask| ask.claim.as_ref())
+        .map(|claim| claim.priority)
+}
+
 impl Lines {
     /// Take `goal` or refuse it, with `held` the says taken and not ended;
     /// a Brain v3 ask refused for a claim held above it, or for what `gate`
@@ -264,11 +271,7 @@ impl Lines {
                 // Brain v3: the lamp's own say is not taken while the gate
                 // holds its speech (`gate`). Read here, on the action's own
                 // thread, never on the speaking path.
-                let priority = ask
-                    .as_ref()
-                    .and_then(|ask| ask.claim.as_ref())
-                    .map(|claim| claim.priority);
-                let kept = gate.keeps(unit, priority);
+                let kept = gate.keeps(unit, priority_of(ask.as_ref()));
                 Ok((request, ask, kept))
             });
         let (mut request, ask, kept) = match taken {
@@ -283,6 +286,7 @@ impl Lines {
         if let Some(ask) = &ask {
             request.line.ask = Some(ask.id.as_str().into());
         }
+        request.line.for_person = priority_of(ask.as_ref()) == Some(Priority::Person);
         // A claim lapses at its `until_us`: its line may start no later,
         // as an asker's own start deadline only shortens the expiry.
         if let Some(until_us) = ask

@@ -428,8 +428,7 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::Written { request, .. }
-        | ProviderInput::Talk { request, .. }
-        | ProviderInput::Reminder { request, .. } => *request,
+        | ProviderInput::Talk { request, .. } => *request,
     }
 }
 
@@ -1588,7 +1587,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         &Termination::inactive(),
         &notices,
         &mut controls,
-        &mut None,
     );
     let result = finish_active_run(
         &mut rig, &mut owner, &mut reply, &mut trace, &mut None, result,

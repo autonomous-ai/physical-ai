@@ -303,21 +303,18 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
         }
         "product/pai-learn.service" => {
-            Some("fa3ba5950b043c5abb9ba933dd9f29374fad9677192ddc487282d076ae5fdb09")
+            Some("0459d8e4fdfcc65f6affddb087babf5bd914a25b2a39a7a660d549c03f6c23c3")
         }
         "product/pai-act.service" => {
             Some("497d623168fb585d41492733ac76df07377d2c272b734a3997d1186db6159e82")
         }
-        // Ruling 1 of 23 Dec 2026: the mind, the stream and the call verdict
-        // move from their crates' folders into the product, as the B arm ran them.
+        // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
+        // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("93ca473ad0e8cc53bdb9657297ddd483d5fe78adb5b90bbb72546f715a474d91")
+            Some("6d284a73bec58b7a728b3862f99c7f2c72c9263d87f967c58ae74e1274eaa69c")
         }
         "product/pai-thought.service" => {
             Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
-        }
-        "product/pai-call.service" => {
-            Some("f007fe31ab82c7ce2d3304fb823bf57499db7d68eb0d5ace4b6a6b0362b79ec3")
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
@@ -361,9 +358,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // the mind answers every line.
         // The Gemini Live route's removal (23 Dec) drops PAI_PROVIDER_PATIENCE,
         // which only its worker read, and the comments naming Live.
+        // #12831: the mind has a due reminder said, so `PAI_SCHEDULE_SPEAK`,
+        // `PAI_SCHEDULE_DELIVERY_DIR` and `PAI_OFFLINE_RINGS` go.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "184657f35073469842463ba1f8f3460ba19efc96a5b891132cac66f89afe12f3",
+            "ed7bf75650bf9fe3b8a0ceec2309c40f0924da0f77e5196b95c8ce0bca75433f",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -398,10 +397,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `speak = true` are gone, so the stand is asked at once.
         // #12831: night-sleep is no product skill now, and faq's knowledge
         // doesn't name it. The mind says when the lamp sleeps, and its rest was
-        // refused already, so no lamp does anything else.
+        // refused already, so no lamp does anything else. Nor is reminders one:
+        // the mind has a due reminder said.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "405325aaceeefc902f9e61491ba3b116758903ff15cb5267041a7f07db3b1a21",
+            "8dad4b4a766bd23f0e808e9593b5a09eded44085b61a0d6e8e7a7472a2eaa2a7",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -431,10 +431,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // gone summary and sooner switches no longer named. Text only. Brain v3
         // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
         // #12018 adds `own_move` to the core permissions' names. #12831 takes out
-        // the `sleep` grant, `through` and `broken_by`: only night-sleep used them.
+        // the `sleep` grant, `through` and `broken_by`: only night-sleep used them,
+        // and `[reminder]` and `from = "schedule"`: only reminders did.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "e6ffa5fecc28dfdc28a20539673480a9ecdb14a870a154c0e1a6cd7098baf83c",
+            "f32235f492535f1d6b1ff97912f5b207e8e67464d533a26d34b0ffa8f4ea836a",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -1315,8 +1316,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
     // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    // `pai-search` (#12578).
-    assert_eq!(install::PRODUCT.len(), 74);
+    // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`.
+    assert_eq!(install::PRODUCT.len(), 73);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1355,7 +1356,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    assert_eq!(build.units.len(), 62);
+    // `pai-call` retired: it runs inside `pai-mind`.
+    assert_eq!(build.units.len(), 61);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

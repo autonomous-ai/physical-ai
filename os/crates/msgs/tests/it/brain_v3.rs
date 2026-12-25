@@ -1168,32 +1168,6 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
     declared("world/events", WorldEvent::declaration());
 
-    let note: LearnNote = contract(
-        json!({"after": "say-17", "what": "cut_in", "within_ms": 800}),
-        &["after", "what", "within_ms"],
-    );
-    assert_eq!(note.check(), Ok(()));
-    for what in [
-        "repeated",
-        "corrected",
-        "cut_in",
-        "left",
-        "thanked",
-        "went_on",
-    ] {
-        serde_json::from_value::<LearnNote>(json!({"after": "a", "what": what, "within_ms": 1}))
-            .unwrap();
-    }
-    assert!(
-        LearnNote {
-            after: "no id".into(),
-            ..note
-        }
-        .check()
-        .is_err()
-    );
-    declared("learn/notes", LearnNote::declaration());
-
     let senses: GateSenses = contract(json!({"open": false, "why": "slide"}), &["open"]);
     assert_eq!(senses.check(), Ok(()));
     assert_eq!(

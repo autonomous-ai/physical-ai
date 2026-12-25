@@ -1,8 +1,7 @@
-//! Brain v3's impulses, through the program: the shipped Reminders skill,
-//! with a reminder due and the room quiet, raises an owed impulse on
-//! `skills/impulses` and says nothing by itself: the choice lets it through.
-use pai_bus::{Bus, Kind};
-use pai_msgs::{ClockStamp, Faces, GateHold, ScheduleDue, ScheduleNotice, VoiceState};
+//! Brain v3's `skills/run` and `skills/brief`, through the program: what the
+//! gate holds is refused, and the mind is given a skill's brief and the list.
+use pai_bus::Bus;
+use pai_msgs::{GateHold, VoiceState};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -10,7 +9,6 @@ use std::{
     os::unix::net::UnixListener,
     path::Path,
     process::{Child, Command},
-    sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -61,161 +59,6 @@ fn hold(scope: &str) -> GateHold {
         scopes: vec![scope.into()],
         why: Some("asleep".into()),
     }
-}
-
-/// The Dec 22 design: the stream picks when a skill runs, and a reminder the person set
-/// keeps its own clock. Said once when Schedule says it's due, in its own words (`from:
-/// schedule`), with no impulse raised, and never run on another part's word.
-#[test]
-fn a_due_reminder_is_said_when_due_and_raises_no_impulse() {
-    let dir = tempfile::Builder::new()
-        .prefix("im")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let root = dir.path();
-    let skills = root.join("skills");
-    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/reminders");
-    copy(&shipped, &skills.join("reminders"));
-
-    // Any say asked is recorded, and answered spoken.
-    let says = Arc::new(Mutex::new(Vec::<String>::new()));
-    let listener = UnixListener::bind(root.join("say.sock")).unwrap();
-    {
-        let says = says.clone();
-        thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                if BufReader::new(&stream).read_line(&mut line).is_ok() {
-                    says.lock().unwrap().push(line);
-                    // A say takes a moment, as the voice's does.
-                    thread::sleep(Duration::from_millis(500));
-                    let _ = writeln!(&stream, "{}", json!({"outcome": "spoken"}));
-                }
-            }
-        });
-    }
-
-    let bus = Bus::new(root.join("bus")).unwrap();
-    let mut impulses = bus.subscribe("skills/impulses", "check").unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_LIGHT_REQUESTS");
-    // As the virtual lamp's container says it: no unit names this test's
-    // processes, so skills/run takes pai-skills' own user (on Linux too).
-    command.env("LAMPOS_CONTAINER", "1");
-    command.args([
-        "--boot-id".as_ref(),
-        "impulses-test".as_ref(),
-        "--dir".as_ref(),
-        skills.as_os_str(),
-        "--bus-root".as_ref(),
-        root.join("bus").as_os_str(),
-        "--actions-socket".as_ref(),
-        root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
-        "--say-socket".as_ref(),
-        root.join("say.sock").as_os_str(),
-    ]);
-    let _running = Running(command.spawn().unwrap());
-    thread::sleep(Duration::from_millis(500));
-
-    let mut due = bus
-        .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
-        .unwrap();
-    let mut voice = bus
-        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
-        .unwrap();
-    let mut faces = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
-    assert_eq!(ScheduleDue::declaration().kind, Kind::Latest);
-
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let report = |sequence: u64, now: u64| ScheduleDue {
-        stamp: ClockStamp {
-            clock_id: "schedule".into(),
-            at_us: now,
-            sequence,
-        },
-        store_id: "0123456789abcdef0123456789abcdef".into(),
-        revision: 3,
-        enabled: true,
-        ready: true,
-        pending: 1,
-        waiting_for_clock: 0,
-        oldest: Some(ScheduleNotice {
-            id: 188,
-            delivery: 1,
-            due_unix_ms: 1_792_130_400_000,
-            late_by_ms: None,
-            late: false,
-        }),
-    };
-    let mut sequence = 0;
-    let mut raised = Vec::new();
-    while Instant::now() < deadline && says.lock().unwrap().is_empty() {
-        sequence += 1;
-        let now = pai_bus::monotonic_us();
-        faces
-            .publish_json(
-                now,
-                &json!({"faces": [{"id": "a1", "xmin": 0.25, "ymin": 0.25, "xmax": 0.75, "ymax": 0.5, "confidence": 0.9}]}),
-            )
-            .unwrap();
-        voice
-            .publish_json(now, &json!({"state": "resting"}))
-            .unwrap();
-        due.publish_json(now, &report(sequence, now)).unwrap();
-        let wait_until = Instant::now() + Duration::from_millis(500);
-        while Instant::now() < wait_until {
-            if let Ok(Some(message)) = impulses.recv(Duration::from_millis(50)) {
-                let value: Value = serde_json::from_slice(&message.payload).unwrap();
-                if value["impulses"]
-                    .as_array()
-                    .is_some_and(|list| !list.is_empty())
-                {
-                    raised.push(value);
-                }
-            }
-        }
-    }
-    // The same notice again starts nothing more: said once.
-    for _ in 0..3 {
-        sequence += 1;
-        let now = pai_bus::monotonic_us();
-        voice
-            .publish_json(now, &json!({"state": "resting"}))
-            .unwrap();
-        due.publish_json(now, &report(sequence, now)).unwrap();
-        thread::sleep(Duration::from_millis(300));
-    }
-    let asked: Vec<Value> = says
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
-    assert_eq!(asked.len(), 1, "{asked:?}");
-    assert_eq!(asked[0]["from"], "schedule");
-    assert!(raised.is_empty(), "an impulse raised: {raised:?}");
-
-    // Never on another part's word: the stream's `skills/run` of it is refused.
-    let mut client =
-        pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
-            .unwrap();
-    let claim = json!({"source": "policy", "priority": "skill",
-        "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
-        "until_us": pai_bus::monotonic_us() + 10_000_000});
-    let answer = client
-        .call(
-            "stream-t-1",
-            &json!({"id": "stream-t-1", "cause": null, "claim": claim, "skill": "reminders",
-                    "impulse": null, "args": {}}),
-            Duration::from_secs(3),
-        )
-        .unwrap();
-    assert_eq!(answer["accepted"], false, "{answer}");
-    assert_eq!(answer["why"], "gone");
 }
 
 /// `skills/run` asks the gate before it takes an ask: the lamp's own is
@@ -337,7 +180,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     let root = dir.path();
     let skills = root.join("skills");
     let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-    for skill in ["seen-drink", "reminders"] {
+    for skill in ["seen-drink", "task-news"] {
         copy(&shipped.join(skill), &skills.join(skill));
     }
     let manifest: toml::Value =
@@ -415,13 +258,12 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     assert_eq!(reply.brief.as_deref(), Some(written.as_str()));
     assert_eq!(reply.check(), Ok(()));
     // A skill with no brief: none, as `{"brief": null}`.
-    let none = ask(&mut client, "b2", json!({"skill": "reminders"})).unwrap();
+    let none = ask(&mut client, "b2", json!({"skill": "task-news"})).unwrap();
     assert_eq!(none, json!({"brief": null}));
     // Not the contract's shape: refused.
     assert!(ask(&mut client, "b3", json!({"skill": "Not A Skill"})).is_err());
     assert!(ask(&mut client, "b4", json!({"name": "seen-drink"})).is_err());
-    // The stream's list for its opening (contract 0.36): every skill but Reminders (said when
-    // due, never asked), what it does in one line, and its steps by name when it has several;
+    // The stream's list for its opening (contract 0.36): every skill, what it does in one line, and its steps by name when it has several;
     // a list that names a skill is refused.
     let listed = ask(&mut client, "b5", json!({"skill": "", "all": true})).unwrap();
     let list: pai_msgs::SkillsBriefReply = serde_json::from_value(listed.clone()).unwrap();
@@ -429,7 +271,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     assert_eq!(list.brief, None);
     let mut names: Vec<&str> = list.skills.iter().map(|one| one.skill.as_str()).collect();
     names.sort_unstable();
-    assert_eq!(names, ["seen-drink"], "{listed}");
+    assert_eq!(names, ["seen-drink", "task-news"], "{listed}");
     for one in &list.skills {
         assert!(!one.does.is_empty() && !one.does.contains('\n'), "{listed}");
     }

@@ -39,11 +39,6 @@ pub enum Control {
     ProviderOutputCapacity {
         through: u64,
     },
-    /// A ring is due soon with `PAI_OFFLINE_RINGS=on` (#8632): the second
-    /// route, as the lamp's only voice, runs its link's check once
-    /// (`second_provider::link::Watch::ask`). Every other provider takes
-    /// nothing from it. Never sent with the switch off.
-    CheckLink,
     Stop,
 }
 
@@ -67,7 +62,6 @@ impl<'de> Deserialize<'de> for Control {
             ConnectReference { peer: BootId },
             StartCapture {},
             ProviderOutputCapacity { through: u64 },
-            CheckLink {},
             Stop {},
         }
         Ok(match StrictControl::deserialize(deserializer)? {
@@ -78,7 +72,6 @@ impl<'de> Deserialize<'de> for Control {
             StrictControl::ProviderOutputCapacity { through } => {
                 Self::ProviderOutputCapacity { through }
             }
-            StrictControl::CheckLink {} => Self::CheckLink,
             StrictControl::Stop {} => Self::Stop,
         })
     }

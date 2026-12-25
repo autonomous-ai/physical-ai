@@ -125,7 +125,7 @@ pub struct StepAction {
     pub what: String,
     /// The line it answers (`hearing/line`'s `line`): for a
     /// [`ActionKind::Talk`], the line spoken to, and such a talk goes only once
-    /// `pai-call` says that line was for the lamp; for any other act, the line
+    /// `pai-mind` says that line was for the lamp; for any other act, the line
     /// in which a person asked for it (stage 1, seam 1). None is the lamp's own
     /// idea, answering nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -662,7 +662,7 @@ impl ActRequest {
         // A person's stop. Who acts on one takes it from this sender alone
         // ([`crate::GateStop::WRITERS`]).
         pai_bus::Writer::new("pai-gate.service", "pai"),
-        // The ring's lift for someone, and the light of a feeling.
+        // The ring's lift for someone, the light of a feeling, and a medium or big one's gesture.
         pai_bus::Writer::new("pai-expression.service", "pai"),
     ];
 

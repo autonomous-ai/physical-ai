@@ -454,6 +454,24 @@ pub struct RobotOutcome {
     pub heard: Option<u32>,
 }
 
+impl RobotOutcome {
+    /// The voice's `why` of words cut by the button's stop.
+    pub const HAND_STOP: &str = "hand_stop";
+    /// By a touch on the head.
+    pub const HEAD_STOP: &str = "head_stop";
+    /// By "stop", said over them.
+    pub const SPOKEN_STOP: &str = "spoken_stop";
+
+    /// Whether a person stopped it, told so by the voice.
+    pub fn stopped_by_a_person(&self) -> bool {
+        let why = self.why.as_deref();
+        self.outcome == Went::Cut
+            && [Self::HAND_STOP, Self::HEAD_STOP, Self::SPOKEN_STOP]
+                .into_iter()
+                .any(|stop| why == Some(stop))
+    }
+}
+
 /// A step of a run that wasn't done, or not to its end ([`RobotOutcome::undone`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Undone {
@@ -642,8 +660,8 @@ pub enum CalledWhy {
     Touch,
     /// A paired computer opened it.
     Computer,
-    /// With none of the others: the brain took it as said to the lamp, its
-    /// step's `listening` answer (`call/verdict` only).
+    /// With none of the others: the model took it as said to the lamp, asked
+    /// by `pai-mind` once its words were in (`call/verdict` only).
     ForMe,
     /// A person typed it on the lamp itself (Inside the lamp): it skips the name and the
     /// words' hearing, and is called at once.
@@ -759,7 +777,7 @@ impl SttUse {
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
-/// said to it or not. Written by `pai-voice`; read by `pai-thought` and `pai-call` (its
+/// said to it or not. Written by `pai-voice`; read by `pai-thought` and `pai-mind` (its
 /// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
 /// (for `world/state`'s `happened` alone), `pai-attention` and `pai-memory` (never them). `who` is null unless the eyes saw that person saying the line:
 /// never just the one face in view. It never leaves the lamp
@@ -861,7 +879,7 @@ impl HearingLine {
     }
 }
 
-/// What a line asked of the lamp, as `pai-call` judged it (`call/verdict`'s
+/// What a line asked of the lamp, as `pai-mind` judged it (`call/verdict`'s
 /// `kind`, contract 0.56); absent, a call as before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -887,7 +905,7 @@ pub enum OverWhat {
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
 /// its words are known: by the lamp's name heard in its sound, a tap on the
 /// head, or the conversation's window; or, with none of these, by the
-/// stream, which has read the words: that waits for its step. Written by `pai-call`, once for each
+/// stream, which has read the words: that waits for its step. Written by `pai-mind`, once for each
 /// line; read by `pai-voice`, which sends a line to be transcribed only
 /// once it is called, and by `pai-attention`. A paired computer's turn has
 /// its settled verdict alone (contract 0.114).
@@ -919,7 +937,7 @@ pub struct CallVerdict {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsure: bool,
     /// What the line was, for good (contract 0.114): said once for every
-    /// line, after `pai-call` has read its words. One without it is an early
+    /// line, after `pai-mind` has read its words. One without it is an early
     /// sign from the sound.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settled: bool,
@@ -945,8 +963,8 @@ impl CallVerdict {
     pub const TOPIC: &str = "call/verdict";
     /// Its one writer, as the kernel names it: a reader that acts on a
     /// verdict (`pai-choice`, a step's talk that answers a line) takes it
-    /// from `pai-call` alone, as the lamp's user `pai`.
-    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-call.service", "pai")];
+    /// from `pai-mind` alone, which judges it, as the lamp's user `pai`.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
 
     /// Kept: the newest verdict stays, so a reader that is busy or starts
     /// late still finds the line's. One for each line, and none between.
@@ -1553,6 +1571,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     topics.extend(crate::brain_vision_topics());
     topics.extend(crate::brain_thought_topics());
     topics.extend(crate::brain_act_topics());
+    topics.extend(crate::memory_told_topics());
     // A private channel moved onto the bus (#10709's A41).
     topics.extend(crate::setup_language_topics());
     topics

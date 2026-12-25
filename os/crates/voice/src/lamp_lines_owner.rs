@@ -79,22 +79,12 @@ pub fn of(input: &ProviderInput) -> Option<String> {
     }
     let own = match input {
         ProviderInput::Written { text, quoted, .. } => written_own(text, *quoted),
-        ProviderInput::Reminder { .. } => true,
         _ => return None,
     };
     if !own {
         return None;
     }
     let owner = crate::known_faces::owner_snapshot().and_then(|owner| owner.person);
-    // A reminder another known person set is theirs, not the owner's: the
-    // room's, as before (the Reviewer-lead's P2 on #9383). One with no
-    // known creator stays the owner's.
-    if let ProviderInput::Reminder { ids, .. } = input {
-        let creator = crate::service_records::reminder_rows::creator(ids);
-        if creator.is_some_and(|creator| owner.as_deref() != Some(creator.as_str())) {
-            return None;
-        }
-    }
     whose_of(own, owner, crate::at_desk::now())
 }
 
@@ -129,33 +119,13 @@ mod tests {
         }
     }
 
-    fn reminder() -> ProviderInput {
-        reminder_of(Vec::new())
-    }
-
-    fn reminder_of(ids: Vec<u64>) -> ProviderInput {
-        ProviderInput::Reminder {
-            request: 4,
-            session: 1,
-            privacy_generation: 1,
-            text: "Call the dentist".into(),
-            late: false,
-            late_by_ms: None,
-            also: Vec::new(),
-            again: false,
-            ids,
-            timer: false,
-        }
-    }
-
     /// One of each kind the lamp begins itself: a skill's say, a wellbeing
-    /// nudge, an agent's task news, and a reminder.
+    /// nudge, and an agent's task news.
     fn kinds() -> Vec<ProviderInput> {
         vec![
             written("(A skill says: the plants on the desk need water.)"),
             written("(Sip of water: it has been an hour; suggest a glass of water.)"),
             written("(Your agent finished the task: the report is in your folder.)"),
-            reminder(),
         ]
     }
 
@@ -202,41 +172,6 @@ mod tests {
         }
         crate::known_faces::owner_for_test(None);
         set_on_for_test(false);
-    }
-
-    /// The Reviewer-lead's P2 on #9383: a reminder another known person set
-    /// stays the room's; one the owner set, or with no known creator, is the
-    /// owner's.
-    #[test]
-    fn a_reminder_another_person_set_stays_the_rooms() {
-        let _desk = desk_held_for_test();
-        set_on_for_test(true);
-        crate::known_faces::owner_for_test(Some(Some("Ann".into())));
-        let owner = crate::known_faces::owner_snapshot()
-            .and_then(|owner| owner.person)
-            .unwrap();
-        let other = crate::remember::person_id("Other Bea");
-        crate::service_records::on_for_test(true);
-        crate::service_records::reminder_rows::on_for_test(true);
-        for (id, setter) in [(31, &owner), (32, &other)] {
-            crate::service_records::reminder_rows::after_call(
-                "set_reminder",
-                &serde_json::json!({"text": "Take the pills.", "time": "18:00"}),
-                Some(&serde_json::json!({"setter": setter})),
-                &serde_json::json!({"status": "committed", "id": id}),
-                1_000,
-            );
-        }
-        let theirs = Some(owner.as_str());
-        assert_eq!(of(&reminder_of(vec![31])).as_deref(), theirs);
-        assert_eq!(of(&reminder_of(vec![32])), None, "another person's");
-        assert_eq!(of(&reminder_of(vec![99])).as_deref(), theirs);
-        assert_eq!(of(&reminder_of(Vec::new())).as_deref(), theirs);
-        crate::service_records::reminder_rows::on_for_test(false);
-        crate::service_records::on_for_test(false);
-        crate::known_faces::owner_for_test(None);
-        set_on_for_test(false);
-        crate::at_desk::set_on_for_test(false);
     }
 
     #[test]

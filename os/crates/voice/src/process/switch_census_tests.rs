@@ -23,7 +23,6 @@ const WORKER_SIDE: &[&str] = &[
     "second_provider",
     "second_config.rs",
     "provider_worker.rs",
-    "provider_worker",
     "tools.rs",
     "tools",
     "remember.rs",
@@ -78,10 +77,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
     ("PAI_TIME_PLACES", "the coordinator's, given as an argument"),
     (
         "PAI_SCHEDULE_TOOLS",
-        "the coordinator's, given as an argument",
-    ),
-    (
-        "PAI_SCHEDULE_SPEAK",
         "the coordinator's, given as an argument",
     ),
     (

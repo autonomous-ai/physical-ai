@@ -3601,6 +3601,27 @@ trước ghi chú, kèm các mục bộ nhớ (`PAI_SECOND_MEMORY_HITS`) cho câ
 phạm vi người hỏi; người được giữ nhờ khoảng trống không nhận mục nào. Model tự
 phán đoán ý nghĩa, không có danh sách từ.
 
+## Những gì được nhớ, báo trên bus
+
+Khi có `--bus-root`, pai-memory báo những gì nó giữ để tâm trí của đèn có sẵn
+trước mắt (contract [0.150](../contract/0.150.md), `src/told.rs`), mỗi chủ đề khi
+nó thay đổi: `memory/today` (trang của hôm nay và điều căn phòng dặn đèn),
+`memory/week` (các trang của bảy ngày trước) và `memory/people/<person>`
+(`about` của một người, tuần mới nhất của họ do ban đêm viết, và điều họ dặn).
+
+- `about` tối đa 60 dòng và 2 KiB: nếp thường ngày của họ, họ là ai, rồi các ghi
+  chú; khi quá dài thì phần cuối của tóm tắt và các ghi chú cũ nhất bị bỏ.
+- Được dựng lại từ các trang và kho sau mỗi yêu cầu có thể làm chúng thay đổi, và
+  chỉ báo khi khác lần báo trước. Gợi lại, tìm kiếm và ghi thêm một dòng không
+  thuộc loại đó, dù qua socket hay qua bus, nên lượt nói không phải chờ. Sang nửa
+  đêm trang của hôm nay là trang khác: yêu cầu đầu tiên của ngày mới làm nó được
+  báo, sau khi đã trả lời; nếu không có ai hỏi thì mỗi phút vòng lặp xem lại một
+  lần.
+- Một lần quên làm trống chúng trước khi báo `memory/forgot`, và mỗi chủ đề ghi
+  dấu của lần quên mới nhất (`forgot`, giống `memory/pages`), để chương trình đã
+  lỡ sự kiện đó vẫn biết.
+- Chỉ ở trên đèn, và không skill nào được đọc.
+
 ## Dịch vụ bộ nhớ
 
 Khi có `--bus-root`, pai-memory nhận cuộc gọi trên bus song song với các
@@ -3613,6 +3634,8 @@ thông báo `memory/forgot`. Các chương trình đang dùng socket không cầ
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `recall` |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service chạy bằng root | `forget`, `forget_last`, `forget_all`, `forget_person` hoặc `forget_said` |
 | `memory/forget` | như trên | pai-mind.service chạy bằng `pai` (Brain v3, contract 0.105) | Chỉ `{op: forget_about, about: [[từ]]}`: lời nói, điều đã giữ và dòng trên các trang của căn phòng có đủ mọi từ của chủ đề |
+| `memory/remember` | như trên | pai-mind.service chạy bằng `pai` | `{op: asked, at_unix_ms, text, person?}`: điều người đó dặn đèn từ nay về sau ("đừng bao giờ báo thời tiết", "hãy làm cướp biển"); không có `person` thì là của căn phòng; một dòng tối đa 280 ký tự, không bao giờ bị cắt (`pai_msgs::memory_asked`). Giữ cùng chỗ với các quy tắc của voice (`r-<hex>`), nên những điều đã dặn trước đây nằm trong cùng danh sách, bỏ các dấu đứng trước. Không bao giờ có trong recall. Mất khi quên người đó |
+| `memory/forget` | như trên | pai-mind.service chạy bằng `pai` | `{op: asked_back, id, person?}`: bỏ một điều khỏi danh sách đó; `removed` là 0 khi người đó không dặn gì dưới id ấy |
 | `memory/forget` | như trên | pai-cloud.service chạy bằng pai | Chỉ `forget_person` kèm mã người đã biết |
 | `memory/forget` | như trên | pai-control.service chạy bằng pai | Chỉ `forget_app_facts` kèm nguồn của ứng dụng đã cài |
 

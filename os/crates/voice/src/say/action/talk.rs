@@ -14,7 +14,7 @@ use super::{
     Answer, Cancel, Lines, POLL, Pending, STOPPED_BY_ASKER, Slot, TOO_LATE,
     ask::{self, ACT, Ask, End, MIND, Teller},
     gate::{self, Gate},
-    too_late,
+    priority_of, too_late,
 };
 use crate::{
     phrases::{Phrases, Talk},
@@ -25,7 +25,7 @@ use pai_bus::{
     Bus, Subscriber,
     action::{Goal, Outcome as ResultKind, Server},
 };
-use pai_msgs::{AnswerEnd, CallVerdict, CalledWhy, PhrasesEnd, TalkPiece};
+use pai_msgs::{AnswerEnd, CallVerdict, CalledWhy, PhrasesEnd, Priority, TalkPiece};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -250,7 +250,8 @@ impl Talks {
         let cancel = Cancel::default();
         let turn = (remark || self.only_streams(&line)).then(|| {
             let (answer, turn) = mpsc::channel();
-            let request = Request::for_talk(line.clone(), !remark, by_us);
+            let mut request = Request::for_talk(line.clone(), !remark, by_us);
+            request.line.for_person = priority_of(ask.as_ref()) == Some(Priority::Person);
             let _ = lines.ask.send(Asked {
                 expires_at_us: request.expires_at_us(asked_us),
                 read_at_us: asked_us,
