@@ -651,11 +651,11 @@ async fn a_care_turn_is_answered_and_not_journalled() {
 }
 
 /// "Forget about the party" is memory's to do (contract 0.105), and the line that asked it, which
-/// names the party, isn't journalled; one that found nothing to forget is told so, and is.
+/// names the party, isn't journalled. Nor is one that found nothing: it would be found the next time.
 #[tokio::test]
 async fn a_forget_asks_memory_and_its_own_line_is_not_journalled() {
     let call = json!({"words": ["recheck party"]});
-    for (removed, journalled) in [(2, 0), (0, 1)] {
+    for removed in [2, 0] {
         let model = Scripted::new(vec![
             Turn::says(&[]).calling("forget", call.clone()),
             Turn::says(&["Okay."]),
@@ -685,7 +685,7 @@ async fn a_forget_asks_memory_and_its_own_line_is_not_journalled() {
             json!({"op": "forget_about", "about": [["recheck", "party"]]})
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
-        assert_eq!(stage.journalled.lock().unwrap().len(), journalled);
+        assert!(stage.journalled.lock().unwrap().is_empty(), "{removed}");
     }
 }
 
@@ -3974,6 +3974,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         sent_chars: 0,
         marks_out: None,
         forgot: false,
+        nothing_of_it: false,
         telling: crate::record::Telling::default(),
         pictures: Default::default(),
     };
