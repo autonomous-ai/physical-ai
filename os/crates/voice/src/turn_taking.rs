@@ -537,7 +537,8 @@ impl PlaybackMask {
         if under.is_some() {
             duplex.under_asker_db = under;
         }
-        let cutting_in = if duplex.others_talk_on && !was_yielded && heard.person() {
+        // Speech with no alignment to judge it by begins a yield too.
+        let cutting_in = if duplex.others_talk_on && !was_yielded {
             Heard::Under
         } else {
             heard
@@ -1665,16 +1666,23 @@ mod tests {
     /// speech, and a stop word still makes the lamp yield, and ends it.
     #[test]
     fn a_voice_known_to_talk_on_does_not_make_the_lamp_yield() {
-        for (known, stop) in [(false, false), (true, false), (true, true)] {
+        // Judged a person by the render, or with no alignment to judge by.
+        for (over, known, stop) in [OVER, None].into_iter().flat_map(|over| {
+            [
+                (over, false, false),
+                (over, true, false),
+                (over, true, true),
+            ]
+        }) {
             let mut mask = PlaybackMask::duplex();
             let mut steps = Vec::new();
             let mut last = 0.0;
-            for sequence in 1..=ONSET + 60 {
+            for sequence in 1..=260 {
                 mask.others_talk_on(known);
-                if stop && sequence == ONSET + 2 {
+                if stop && sequence == 200 {
                     assert!(mask.force_yield());
                 }
-                let heard = evidence(if steps.is_empty() { 0 } else { 40 }, OVER);
+                let heard = evidence(if steps.is_empty() { 0 } else { 40 }, over);
                 let listened = mask
                     .listen(sequence, 0.9, Some(&heard), true, sequence * 10_000)
                     .unwrap();
@@ -1684,8 +1692,9 @@ mod tests {
                 }
             }
             let yields = steps.first() == Some(&Step::Yield) && steps.contains(&Step::Commit);
-            assert_eq!(yields, !known || stop, "{known} {stop}: {steps:?}");
-            assert!(last >= 0.9, "{known} {stop}: {last}");
+            assert_eq!(yields, !known || stop, "{over:?} {known} {stop}: {steps:?}");
+            // With nothing to judge it by, the detector is told no more than before.
+            assert!(over.is_none() || last >= 0.9, "{known} {stop}: {last}");
         }
     }
 
