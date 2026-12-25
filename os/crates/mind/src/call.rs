@@ -789,6 +789,11 @@ impl Call {
     }
 }
 
+/// Whether `words` open with a greeting and the lamp's name.
+pub(crate) fn names_the_lamp(words: &str) -> bool {
+    asked::opening(words).names
+}
+
 impl Line {
     /// Whether a name begun at `began_us` can be this line's opening: not one
     /// begun once the line was over.
