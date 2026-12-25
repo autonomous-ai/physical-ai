@@ -90,7 +90,7 @@ refused (unknown fields are refused).
 | `stt_base_url` | no | the company's speech-to-text proxy; empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_LISTENING_BASE_URL` goes over it (#2882) |
 | `stt_credential_file` | no | its key; empty or absent: `llm_credential_file` |
 | `stt_language` | no | sent as `language`; absent: `en` |
-| `stt_model` | no | the relay's speech-to-text model: `nova` (Deepgram's, as V1), `parakeet` (ours, its socket `ws/parakeet/audio/transcriptions`, the same query and replies), or `split` (the product owner's speech split, below); absent: `nova`. Deepgram's own address has Nova alone |
+| `stt_model` | no | the relay's speech-to-text model: `nova` (Deepgram's, as V1), `parakeet` (ours, its socket `ws/parakeet/audio/transcriptions`, the same query and replies), or `split` (the product owner's speech split, below; what ships since 25 Dec); absent: `nova`. Deepgram's own address has Nova alone |
 | `deepgram_credential_file` | no | when set, speech to text goes straight to Deepgram with this key, and the two `stt_*` above are not used |
 | `tts_base_url` | no | empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_SPEECH_BASE_URL` goes over it (#2882) |
 | `tts_credential_file` | no | empty or absent: `llm_credential_file` |
@@ -8394,20 +8394,28 @@ route's spoken turn:
   or within 20 s of its last words (the reply window), or that cuts in. No socket is kept open
   between lines, as a line's model is chosen when it begins; its sound waits while it opens.
 - **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
-  and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll).
-- **A Parakeet line that is answered was called,** by its name heard partway or by the call
-  after it. Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
+  and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll). A longer
+  one is not read again, as its end is missing: Parakeet's words answer.
+- **Once the lamp is called by a line that is still being said** (its name, a touch: `call/verdict`
+  before it is settled), Nova takes the line over: it is opened then, gets the kept sound at once
+  and the rest as it comes, and its words are the line's (`heard_by: nova`). Nothing is read
+  again. With no words from Nova within 2.5 s of the line's end, Parakeet's answer.
+- **A Parakeet line that is answered and was not taken over was called only once it was over.** Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
   with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
-  late, Parakeet's words answer, so the line is never held up or dropped. The journal says
+  late, Parakeet's words answer, so the line is never held up or dropped. It is read in one
+  request, on the relay's route for recorded sound (`net/stt_upload.rs`): 0.5 s for a line of 3 s
+  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. The journal says
   `re-read by nova: N words in T ms`, never the words.
+- **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
+  Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go
+  if it is nobody's, or at a stop or a mute. The mind waits for that reading as for any other.
 - **One model down** (rows 10 and 11): a line whose model won't open is heard by the other.
   Nova down, a conversation's line is Parakeet's, and its re-read failing too, Parakeet's words
   answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,
   and the journal says `<model> could not open: <other> hears it`.
 - **What it says:** each final `hearing/line` names the model that heard it from its start,
   `sound.heard_by`, `nova` or `parakeet` (after a fallback, the one that did).
-- **A tap and a typed line:** a line a tap calls began as Parakeet's, so it is re-read by Nova
-  before it is answered; the line after a typed one follows the lamp's words, so it is Nova's.
+- **A tap and a typed line:** a line a tap calls began as Parakeet's, and Nova takes it over; the line after a typed one follows the lamp's words, so it is Nova's.
 - **When each model is open** (`voice/stt`): one message as it opens and one as it closes, with
   the line's `request`. A re-read's say when its sound began (`from_us`), how long it took
   (`took_ms`) and whether its words are the ones answered (`used`).

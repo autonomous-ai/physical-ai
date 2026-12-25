@@ -3,9 +3,8 @@
 use pai_msgs::{
     Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, CameraPermit, ControlGesture,
     ControlIntent, ControlsState, FacesAged, HandHeld, HeadPet, HearingTurn, Light, MindState,
-    MoodState, NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SlideSaid, StoodUp,
-    StopAsked, StopBy, StopHeard, SuddenSound, TouchEvent, TouchState, TurnState, VoiceMute,
-    WorldSignals,
+    NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SlideSaid, StoodUp, StopAsked,
+    StopBy, StopHeard, SuddenSound, TouchEvent, TouchState, TurnState, VoiceMute, WorldSignals,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -15,7 +14,6 @@ pub struct Signals {
     turn_at: u64,
     slide_at: u64,
     held_at: u64,
-    mood_at: u64,
     camera_at: u64,
     mind_at: u64,
     mute_at: u64,
@@ -173,12 +171,6 @@ impl Signals {
                 });
     }
 
-    pub fn mood(&mut self, mood: &MoodState, at_us: u64) {
-        self.mood_at = at_us;
-        self.now.asleep = Some(mood.asleep);
-        self.now.felt = mood.felt.clone();
-    }
-
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {
         self.mute_at = at_us;
         self.now.mute = Some(*mute);
@@ -258,9 +250,6 @@ impl Signals {
         if !holds(self.held_at, lasts(&TouchState::declaration())) {
             now.held.clear();
         }
-        let mood = holds(self.mood_at, pai_msgs::MOOD_STATE_TTL_US);
-        now.asleep = now.asleep.filter(|_| mood);
-        now.felt = now.felt.filter(|felt| mood && now_us < felt.until_us);
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
         now.camera &= holds(self.camera_at, us(CameraPermit::LIFESPAN));

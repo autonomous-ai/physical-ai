@@ -72,7 +72,8 @@ pub enum Device {
 
 /// The device a kind takes: none for the light, which takes every request,
 /// nor for work for the agent, which `pai-tasks` queues itself, nor for a timer or a setting (two set in one step are both set), nor for a note, which
-/// memory writes down, nor for an intention, which stays in the stream.
+/// memory writes down, nor for a feeling, which moves nothing itself, nor for an intention, which
+/// stays in the stream.
 pub fn device_of(kind: ActionKind) -> Option<Device> {
     match kind {
         ActionKind::Body => Some(Device::Head),
@@ -85,6 +86,7 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         | ActionKind::Call
         | ActionKind::Withdraw
         | ActionKind::Stop
+        | ActionKind::Feel
         | ActionKind::Intention
         | ActionKind::Search => None,
     }
@@ -213,13 +215,15 @@ pub enum Ask {
         args: Map<String, Value>,
         by: AskedBy,
         priority: Priority,
-        /// As a skill's: a stop asked no later leaves a light that ends by itself.
+        /// When a person asked for it; none, nobody did, and a stop ends a light with a time.
         said_us: Option<u64>,
     },
     /// Ends the move `of`, which its asker took back.
     End { id: String, of: String },
     /// A note memory keeps (`memory/note`).
     Note(Note),
+    /// What the lamp feels (`expression/feel`).
+    Feel { id: String, feel: pai_msgs::FeelAsk },
     /// Work for the lamp's agent (`pai-tasks`): `work` offered, or, with
     /// `start`, the work that ask offered started. `line` is the person's line
     /// it came from: a start's yes.
@@ -268,6 +272,7 @@ impl Ask {
             | Self::Timer { id, .. }
             | Self::Call { id, .. }
             | Self::End { id, .. }
+            | Self::Feel { id, .. }
             | Self::Task { id, .. } => id,
             Self::Note(note) => &note.id,
         }
@@ -478,8 +483,9 @@ impl Turns {
             return Taken::Passed("not_ours");
         }
         // A note moves nothing and says nothing aloud: it waits for no turn
-        // and no verdict, and no stop or hold keeps it off its page.
-        if action.kind == ActionKind::Note {
+        // and no verdict, and no stop or hold keeps it off its page. Nor does
+        // a feeling: what shows of it is asked for by itself, and held then.
+        if matches!(action.kind, ActionKind::Note | ActionKind::Feel) {
             if self.seen.contains(&request.id) {
                 return Taken::Passed("seen");
             }
@@ -1438,7 +1444,8 @@ impl Turns {
                     person: None,
                 },
                 priority,
-                said_us: line_us,
+                // A written line has no end: as it is asked, then.
+                said_us: line_us.or_else(|| by_a_person(request).then_some(request.at_us)),
             }),
             ActionKind::Talk
             | ActionKind::Skill
@@ -1452,6 +1459,16 @@ impl Turns {
                 let cause = cause.as_deref().unwrap_or(&id);
                 Note::of(&id, cause, action).map(Ask::Note)
             }
+            ActionKind::Feel => Some(Ask::Feel {
+                feel: pai_msgs::FeelAsk {
+                    // The step it is felt by.
+                    id: Some(cause.unwrap_or_else(|| id.clone())),
+                    kind: what.to_owned(),
+                    dials: None,
+                    strength: action.strength().ok()?,
+                },
+                id,
+            }),
             ActionKind::Task => {
                 let start = action.args.get(ActRequest::START).and_then(Value::as_str);
                 let stop = action.args.get(ActRequest::STOP).map(|stop| {
@@ -1871,6 +1888,28 @@ mod tests {
         let nod = req("s2-0", "s2", "thought", "body", "nod");
         let taken = turns.request(&nod, &open(), &unjudged, 2);
         assert_eq!(taken, Taken::Passed("busy"));
+    }
+
+    /// Every code a request is passed over with here can be said on `act/turns`. One that a line
+    /// wasn't for the lamp is told there as `held`.
+    #[test]
+    fn every_why_here_can_be_told() {
+        let (code, _) = include_str!("turns.rs").split_once("mod tests").unwrap();
+        let asides = |rest: &'static str| rest.split('"').skip(1).step_by(2);
+        let whys = ["Taken::Passed(", "self.passed_new(request, "]
+            .iter()
+            .flat_map(|said| code.split(said).skip(1))
+            .filter_map(|rest| rest.split_once(')'))
+            .flat_map(|(said, _)| asides(said));
+        // `held` gives its codes back, and they are passed over with further on.
+        let (_, held) = code.split_once("fn held(").unwrap();
+        let (held, _) = held.split_once("\n}\n").unwrap();
+        let of_held = held.split("Some(\"").skip(1);
+        let of_held = of_held.filter_map(|rest| rest.split_once('"').map(|(why, _)| why));
+        let untold: Vec<_> = (whys.chain(of_held))
+            .filter(|why| *why != "not_for_lamp" && !pai_msgs::ActTurn::WHYS.contains(why))
+            .collect();
+        assert_eq!(untold, Vec::<&str>::new());
     }
 
     /// `act/now`: the act that holds each device and those behind it, in the order they will go,

@@ -121,7 +121,7 @@ impl Lamp {
         lamp
     }
 
-    /// Mood says it sleeps (`mood/state`'s `asleep`).
+    /// The sleep rule says it sleeps.
     fn at_night(mut self) -> Self {
         self.engine.set_rule_asleep(Some(true));
         self
@@ -2415,8 +2415,7 @@ fn every_feeling_changes_the_lamps_height_and_not_its_breath() {
     let shown = |kind: Option<FeltKind>| {
         let mut lamp = Lamp::new(on_the_product());
         lamp.engine.set_rule_asleep(Some(false));
-        lamp.engine
-            .set_mood_liveliness(Some(mood_liveliness(1.0, 0.3, false)));
+        lamp.engine.set_mood_liveliness(Some(mood_liveliness(0.3)));
         let until_us = lamp.now + MINUTE;
         lamp.engine
             .set_felt(kind.map(|kind| pai_msgs::Felt::named(kind, until_us)));

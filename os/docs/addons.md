@@ -115,7 +115,6 @@ Summaries only, in phase 1:
 |---|---|
 | `voice/state` | resting, listening, thinking, speaking |
 | `room/presence` | `someone` at the desk or not, and for how long nobody was; never who (see below) |
-| `mood/state` | awake, energy, warmth, asleep |
 | `light/state` | the light shown: on, colour, level |
 | `ears/classes` | the sound classes heard (music, laughter, ...) |
 | `clock/local` | the local time of day, for the day's phase |
@@ -183,7 +182,7 @@ on a lamp without the head's controls):
 | Talking or speaking | `voice/state` | not `resting`, or nothing fresh (3 s) |
 | A busy room | `room/state` | not `quiet` (`unknown` included), or nothing fresh (3 s) |
 | Colder (a `mood` only) | the proposal | its warmth is below 0: an add-on may warm the lamp, never cool it |
-| The person's light (a `light` only) | `light/command`, `light/state`, `mood/state` | the newest `light/command` this boot came from the actions part or the app, and `light/state` shows it (or one of the judge's own glows is over it); with none, the ring shows its own idle light. It stays the person's base for good. Once it **rests**, an add-on light is not dropped but asked for **5 s at most** (`BRIEF_GLOW_US`), and the ring then shows their light again by itself. A light they set **off** never rests: off stays dark. An on light rests when Mood has said `asleep` (on the judge's own boot clock) since they set it, or 12 h have passed (`PERSONS_LIGHT_RESTS_US`, the first builder on #2530, 20:1x, after the lamp-75c9 run). Their next choice is fresh again |
+| The person's light (a `light` only) | `light/command`, `light/state` | the newest `light/command` this boot came from the actions part or the app, and `light/state` shows it (or one of the judge's own glows is over it); with none, the ring shows its own idle light. It stays the person's base for good. Once it **rests**, an add-on light is not dropped but asked for **5 s at most** (`BRIEF_GLOW_US`), and the ring then shows their light again by itself. A light they set **off** never rests: off stays dark. An on light rests when 12 h have passed (`PERSONS_LIGHT_RESTS_US`, the first builder on #2530, 20:1x, after the lamp-75c9 run). Their next choice is fresh again |
 | Not yet | the act | `note` (refused at load besides) |
 | Too soon (a `move` only) | `voice/state` | the voice has not rested for a minute since it last spoke or was spoken to, whoever is near (`MOVE_QUIET_US`): after talk, any move reads as an answer |
 | Moved lately (a `move` only) | the judge's own memory | its add-on had a move kept within 30 minutes (`MOVE_EVERY_US`) |
@@ -466,12 +465,10 @@ agent on the person's computer
 ### What the lamp publishes
 
 The service publishes only the allowlist's topics (`ADDON_TOPICS`:
-`voice/state`, `room/presence`, `mood/state`, `light/state`,
+`voice/state`, `room/presence`, `light/state`,
 `ears/classes`, `clock/local`), as the summaries an add-on on the lamp
 reads, and only while the person's yes for that computer holds. These
 summaries leave the lamp, and every agent on that computer can read them.
-`mood/state` goes as `pai_msgs::leaving_the_lamp` makes it: without
-`felt`, what the lamp felt, which stays on the lamp (#1671).
 It never publishes a transcript, a picture, a sound, a face, a name or
 memory.
 
@@ -484,7 +481,6 @@ filled in from another topic, such as `room/state` for `room/presence`:
 |---|---|---|
 | `voice/state` | pai-voice | always |
 | `room/presence` | pai-eyes | `PAI_PRESENCE=on` (not in `docs/switches.md` yet) |
-| `mood/state` | pai-mood | Published while the service runs |
 | `light/state` | pai-actions (the ring) | always |
 | `ears/classes` | pai-ears | `PAI_PRIVACY_CONTROLS=on` |
 | `clock/local` | no bus part: pai-skills computes it inside its engine | the service computes it from the lamp's local time the same way |

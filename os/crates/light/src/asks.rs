@@ -61,9 +61,8 @@ pub struct Asks {
     outcomes: Outcomes,
     requests: Requests,
     for_a_while: Option<ForAWhile>,
-    /// A person's stop, from `pai-gate` alone, and when the newest was asked.
+    /// A person's stop, from `pai-gate` alone.
     stops: Subscriber,
-    stopped_us: Option<u64>,
     clock_id: String,
     /// The person's own light and its wall-clock stamp, once asked for.
     person: Option<(Light, u64)>,
@@ -118,7 +117,6 @@ impl Asks {
             requests: Requests::new(clock_id),
             for_a_while: None,
             stops,
-            stopped_us: None,
             clock_id: clock_id.to_owned(),
             person,
             said: None,
@@ -128,7 +126,7 @@ impl Asks {
 
     /// Hold `light` for `seconds` from when the ring first shows it, for the ask `id`; a newer one
     /// takes its place. It ends as every ask does: at its time, or as the person asks for their own
-    /// light, and at a person's stop, like the rest they asked for. One the ring never shows lapses with its first claim.
+    /// light, and at a person's stop if the lamp asked for it itself. One the ring never shows lapses with its first claim.
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
         let request = LightRequest {
             claim: Claim {
@@ -151,24 +149,18 @@ impl Asks {
             shown_us: None,
             said_us: lit.said_us,
         });
-        // On its way as the stop came.
-        if (lit.said_us.zip(self.stopped_us)).is_some_and(|(said, stopped)| said < stopped) {
-            self.stop_for_a_while();
-        }
     }
 
-    /// A person's stop ends the light held for a while, if it was asked for before it.
+    /// A person's stop ends the light held for a while, unless a person asked for it: that is theirs,
+    /// as their own light is (the PM, 10:45 25 Dec on #12831).
     fn stops(&mut self) {
         for _ in 0..MOST_AT_ONCE {
             let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
                 break;
             };
-            let Some(stop) = GateStop::read(&message) else {
-                continue;
-            };
-            self.stopped_us = self.stopped_us.max(Some(stop.said()));
-            let since = |held: &ForAWhile| held.said_us.is_some_and(|said| said >= stop.said());
-            if !self.for_a_while.as_ref().is_some_and(since) {
+            let theirs = |held: &ForAWhile| held.said_us.is_some();
+            if GateStop::read(&message).is_some() && !self.for_a_while.as_ref().is_some_and(theirs)
+            {
                 self.stop_for_a_while();
             }
         }
@@ -438,8 +430,8 @@ mod tests {
     enum Then {
         Nothing,
         OwnLight(u64),
-        /// A stop taken at the first and asked at the second, with the light asked for at the third.
-        Stop(StopBy, u64, u64, Option<u64>),
+        /// A stop, and when a person asked for the light, if one did.
+        Stop(StopBy, u64, Option<u64>),
     }
 
     /// A light for a while on a bus of its own, looked at each second, first shown at `shown_s`:
@@ -485,7 +477,7 @@ mod tests {
             seconds,
             priority: Priority::Conversation,
             said_us: match then {
-                Then::Stop(_, _, _, light_s) => light_s.map(|at| at * S),
+                Then::Stop(_, _, light_s) => light_s.map(|at| at * S),
                 _ => None,
             },
         };
@@ -504,12 +496,12 @@ mod tests {
                     let own = Light::new(true, "pink", 2).unwrap();
                     app.publish_json(at * S, &own).unwrap();
                 }
-                Then::Stop(by, stop_s, said_s, _) if stop_s == at => {
+                Then::Stop(by, stop_s, _) if stop_s == at => {
                     let stop = GateStop {
                         id: "l-2".into(),
                         by,
                         at_us: at * S,
-                        said_us: Some(said_s * S),
+                        said_us: None,
                     };
                     asking.publish_json(at * S, &stop.asks()).unwrap();
                 }
@@ -551,16 +543,12 @@ mod tests {
         );
     }
 
-    /// A person's stop ends the one asked for before it, and leaves the one they asked for since.
+    /// A person's stop, said or pressed, ends a light of the lamp's own, and leaves the one a person
+    /// asked for.
     #[test]
-    fn a_persons_stop_ends_a_light_for_a_while_asked_for_before_it() {
-        let (said, press) = (StopBy::Said, StopBy::Touch);
-        for (n, (by, light_s)) in [(said, Some(1)), (press, Some(1)), (said, None)]
-            .into_iter()
-            .enumerate()
-        {
-            let then = Then::Stop(by, 10, 9, light_s);
-            let (last, ends) = a_while(&format!("stop{n}"), 70, 2, then);
+    fn a_persons_stop_ends_a_light_for_a_while_nobody_asked_for() {
+        for by in [StopBy::Said, StopBy::Touch] {
+            let (last, ends) = a_while(&format!("stop-{by:?}"), 70, 2, Then::Stop(by, 10, None));
             assert_eq!(last, 9);
             let [end] = &ends[..] else { panic!("{ends:?}") };
             assert_eq!(
@@ -568,7 +556,8 @@ mod tests {
                 (Went::Cut, Some("stop"), Some("person"))
             );
         }
-        let (last, _) = a_while("since", 70, 2, Then::Stop(said, 10, 9, Some(9)));
+        let theirs = Then::Stop(StopBy::Said, 10, Some(1));
+        let (last, _) = a_while("theirs", 70, 2, theirs);
         assert_eq!(last, 71);
     }
 
