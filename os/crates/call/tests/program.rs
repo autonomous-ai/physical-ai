@@ -150,6 +150,52 @@ fn the_program_says_a_stop_and_a_pause_as_soon_as_they_are_heard() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// "Go on" to a story the voice has just cut for it (a lamp, 25 Dec): the voice's own time of its
+/// words' end, 5.5 ms before the line, calls it as it begins. Nothing on `robot/outcome` yet.
+#[test]
+fn the_program_calls_a_line_its_words_were_just_cut_for() {
+    let root = std::path::PathBuf::from(format!("/tmp/pcall-{}-go-on", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap();
+    let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        .unwrap();
+    let mut turns = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
+        .unwrap();
+    let _running = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-call"))
+            .args(["--bus-root", root.to_str().unwrap()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let up_by = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(ThoughtListening::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "pai-call never listened");
+        sleep(Duration::from_millis(10));
+    }
+    voice
+        .publish_json(monotonic_us(), &json!({"state": "speaking"}))
+        .unwrap();
+    sleep(Duration::from_millis(200));
+    // Read a while after it was said, as the line's start is.
+    let cut_us = monotonic_us();
+    sleep(Duration::from_millis(100));
+    voice
+        .publish_json(cut_us, &json!({"state": "listening"}))
+        .unwrap();
+    let turn = json!({"line": "l-10", "state": "speaking", "since_us": cut_us + 5_500});
+    turns.publish_json(monotonic_us(), &turn).unwrap();
+    let verdict = verdict(&mut verdicts, Duration::from_secs(5)).expect("a verdict");
+    assert_eq!(verdict.line, "l-10");
+    assert_eq!(verdict.called.why, Some(CalledWhy::Window));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// A stop heard beside a silent lamp whose joints turn: with a move that plays it is a stop, and
 /// with nothing but its breath it is somebody's talk (contract 0.128).
 #[test]
