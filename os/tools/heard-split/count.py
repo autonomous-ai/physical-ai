@@ -51,7 +51,9 @@ def count(messages):
             called_us.setdefault(said["line"], at_us)
             why[said["line"]] = said.get("kind") or (said.get("called") or {}).get("why")
         elif topic == "world/state":
-            in_world.update(one.get("ref") for one in said.get("happened") or [] if one.get("heard"))
+            told = said.get("happened") or []
+            told = told.get("entries") or [] if isinstance(told, dict) else told
+            in_world.update(one.get("ref") for one in told if one.get("heard"))
     # The two waits nobody had measured on 25 Dec, in ms.
     took_over = [(worded_us[line] - ended[line]) / 1_000 for request, line in asked.items()
                  if models[request] == ["parakeet", "nova"] and line in worded_us and line in ended]
