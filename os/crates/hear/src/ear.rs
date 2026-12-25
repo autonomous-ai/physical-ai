@@ -5,6 +5,7 @@
 //! reads.
 use crate::{
     again::{Again, Coming},
+    care::Care,
     line::{Lines, Read},
     reading::{self, Sound, Told},
     stream::{Service, Stream},
@@ -87,6 +88,7 @@ struct Ear {
     /// Read, and waiting for its sound, which comes with it.
     over: Vec<HearingLine>,
     again: Again,
+    care: Care,
     tells: mpsc::UnboundedSender<(String, Heard)>,
     told: mpsc::UnboundedReceiver<(String, Heard)>,
     turns: Publisher,
@@ -119,7 +121,9 @@ impl Ear {
     }
 
     fn say_line(&mut self, line: &HearingLine) {
-        if let Err(error) = self.says.publish_json(monotonic_us(), line) {
+        let mut line = line.clone();
+        self.care.mark(&mut line);
+        if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
             log(&format!("{LINE}: {error}"));
         }
     }
@@ -358,6 +362,7 @@ pub fn serve(
         readings: Vec::new(),
         over: Vec::new(),
         again: Again::default(),
+        care: Care::default(),
         tells,
         told,
         turns,

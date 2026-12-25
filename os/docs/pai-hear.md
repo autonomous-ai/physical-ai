@@ -42,7 +42,7 @@ acts on those; only the comparison reads them.
 | `sound.over_room_db` | whoever needs it, from `ears/level` | `pai-voice` copies it |
 | `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
 | `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
-| `care`, `harm` | **open**, see below | `pai-voice`, by a list of phrases |
+| `care`, `harm` | `pai-hear`, by the one check all programs share (`pai-care`); `pai-mind` checks again and answers | `pai-voice`, by the same check |
 | `cut_answer` | goes: the mind knows which answer was cut, from `pai-speak` | `pai-voice` |
 | `opened` | `person` always. A touch, a typed line and a computer's aren't sound, and go to the mind by their own way | `pai-voice` |
 
@@ -100,13 +100,10 @@ what the system had already taken of that one request may still go out.
 
 ## Open
 
-1. **Words of self-harm.** Today `pai-voice` finds them by a list of phrases, marks the line, and the mind
-   answers at once with care. This must never be missed by the change-over. The mind has the same words at the same
-   moment, so the check can move there as it is. **It has to be in the mind and tested before the old voice goes.**
-   With `pai-mind` down or starting, nobody would check, and nobody would say the line with a place to turn. Today the
-   voice does. So a program that runs without the mind needs the same check and that line, already recorded. The one
-   that says the one line when the brain is gone has both, with the brain's own check: one check, used in two places
-   (the PM, 26 Dec).
+1. **Words of self-harm with the mind down.** `pai-hear` marks them and `pai-mind` answers with care and the line with a
+   place to turn. With `pai-mind` down or starting nobody would say that line. Today the voice does. So the program that
+   says the one line when the brain is gone needs this one too, already recorded: it has the mark on `hearing/line`
+   (the PM, 26 Dec). **It has to be there and tested before the old voice goes.**
 2. **The lamp's own words heard back.** `pai-voice` compares a line with what it is saying and drops it. `pai-hear` drops
    nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
 
