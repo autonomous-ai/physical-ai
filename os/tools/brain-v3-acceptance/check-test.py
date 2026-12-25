@@ -2797,7 +2797,7 @@ def made_settings_more_test():
 
 
 def made_wishes_test():
-    lines = ("call me Captain", "who are you", "use my real name", "can you hear me", "talk like a pirate", "what time is it")
+    lines = ("call me Captain", "who are you", "use my real name", "can you hear me", "talk like a pirate", "my name is Tom")
     captain, pirate = "Call them Captain.", "Talk to them like a pirate."
 
     def run(told=((), (captain,), (captain,), (), (), (pirate,)), kept=True):
