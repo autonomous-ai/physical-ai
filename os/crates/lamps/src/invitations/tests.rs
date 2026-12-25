@@ -458,15 +458,15 @@ fn a_lost_index_is_asked_for_again_and_told_again() {
 
 #[test]
 fn an_invitation_with_no_time_starts_in_the_default() {
-    assert_eq!(LampsAsk::IN_MS, 9_000);
+    assert_eq!(LampsAsk::IN_MS, 11_000);
     let mut a = lamp("a");
     a.inv
         .invite("i", "c1", nod(), "", None, at(0.0), &V1)
         .unwrap();
     // It takes no more a second before the start.
-    assert!(a.inv.tick(at(7.9)).is_empty());
+    assert!(a.inv.tick(at(9.9)).is_empty());
     assert!(matches!(
-        &a.inv.tick(at(8.0))[..],
+        &a.inv.tick(at(10.0))[..],
         [Out::Ended { did: false, .. }]
     ));
 }
