@@ -658,7 +658,7 @@ mod tests {
         assert_eq!(other, not("not_offered", false), "never sent");
         let first = work.start(&ask("s-1", "l-2"), "o-1");
         assert_eq!(first, not("not_called", true));
-        assert_eq!(work.start(&ask("s-2", "l-3"), "o-1"), Ok(()));
+        assert_eq!(work.start(&ask("s-2", "l-3"), "o-1"), Ok(9));
         let again = work.start(&ask("s-3", "l-4"), "o-1");
         assert_eq!(again, not("not_offered", false), "spent");
 
