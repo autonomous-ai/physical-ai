@@ -8,7 +8,9 @@
 //! it says each such subscriber's total, one `<subscriber> <count>` a line.
 //! A liveliness lease bounds how long a publisher can go without
 //! refreshing its file. When the file is older than the lease, the
-//! program listing publishers removes the stale entry.
+//! program listing publishers removes the stale entry. One that says what it
+//! dropped is no longer listed either, but stays while its process runs: a
+//! publisher that has gone silent lost no less for it.
 //!
 //! The time is the wall clock's, the only one two processes share. A clock
 //! that is stepped by more than the lease makes every publisher look dead
@@ -95,12 +97,13 @@ pub(crate) fn write(root: &Path, path: &Path, beside: &Path, said: &[u8]) -> io:
     written
 }
 
-/// What each live publisher in `pubs` says it could not give a subscriber:
-/// one line `<subscriber> <count>` for each that it dropped for. A line
-/// that is not one is passed over.
+/// What each publisher in `pubs` whose process runs says it could not give a
+/// subscriber, however long it has been silent: one line `<subscriber>
+/// <count>` for each that it dropped for. A line that is not one is passed
+/// over.
 pub(crate) fn drops(root: &Path, pubs: &Path, lease: Duration) -> io::Result<Vec<Drops>> {
     let mut found = Vec::new();
-    for publisher in list(root, pubs, lease)? {
+    for publisher in entries(root, pubs, lease)? {
         let file = pubs.join(format!(
             "{}.{}.{}",
             publisher.name, publisher.pid, publisher.boot
@@ -133,12 +136,34 @@ pub(crate) fn drops(root: &Path, pubs: &Path, lease: Duration) -> io::Result<Vec
 }
 
 /// The publishers in `pubs` that showed themselves within `lease`, by name.
-/// An entry older than that is removed, and so is one with a time further
-/// ahead than the lease, which only a clock set back can leave: its
+pub(crate) fn list(root: &Path, pubs: &Path, lease: Duration) -> io::Result<Vec<Source>> {
+    let mut found = entries(root, pubs, lease)?;
+    found.retain(|source| source.age <= lease);
+    Ok(found)
+}
+
+/// Whether the process `pid` runs, whoever's it is.
+fn runs(pid: u32) -> bool {
+    let Some(pid) = i32::try_from(pid)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+    else {
+        return false;
+    };
+    !matches!(
+        rustix::process::test_kill_process(pid),
+        Err(rustix::io::Errno::SRCH)
+    )
+}
+
+/// The entries in `pubs`, by name: those within `lease`, and the older ones
+/// that say what was dropped, while their process runs.
+/// Any other older than the lease is removed, and so is one with a time
+/// further ahead than the lease, which only a clock set back can leave: its
 /// publisher, if it lives, puts it back within a second.
 /// `pubs` below the bus `root` is read, and a stale entry removed, through
 /// its folder's handle (`files`).
-pub(crate) fn list(root: &Path, pubs: &Path, lease: Duration) -> io::Result<Vec<Source>> {
+fn entries(root: &Path, pubs: &Path, lease: Duration) -> io::Result<Vec<Source>> {
     let held = match crate::files::Held::open(root, pubs) {
         Ok(held) => held,
         // Nobody has published yet.
@@ -160,7 +185,7 @@ pub(crate) fn list(root: &Path, pubs: &Path, lease: Duration) -> io::Result<Vec<
             Err(ahead) if ahead.duration() <= lease => Duration::ZERO,
             Err(_) => Duration::MAX,
         };
-        if age > lease {
+        if age > lease && !(runs(pid) && held.says_something(&file)) {
             let _ = held.remove(&file);
             continue;
         }

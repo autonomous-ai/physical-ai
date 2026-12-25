@@ -1214,9 +1214,8 @@ pub fn chat_tools(tools: &crate::tools::Settings) -> Vec<pai_gemini::Tool> {
 
 /// The order the bound cuts these functions in (the first builder on #2614
 /// and #2644): the time elsewhere, then `skills` ([`crate::tools::uncut`]'s
-/// cut: `reports_state` with `PAI_REPORTS=on`, then those not a core
-/// skill's). A core skill's function, `reports_stop` and the lamp's own
-/// actions are never in it.
+/// cut: those not a core skill's). A core skill's function and the lamp's
+/// own actions are never in it.
 pub fn chat_cut(skills: Vec<String>) -> Vec<String> {
     std::iter::once(crate::tools::THE_TIME.to_owned())
         .chain(skills)

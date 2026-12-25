@@ -1,5 +1,5 @@
 # The curious moves reach the body (piece Q, #12592: peek, tilt, perk_up, bob on `body/move`): someone comes in, sits and
-# laughs, once the head is on them (a move asked while it turns to who came is passed over as `busy`);
+# laughs, once the head is on them (a move asked while it turns to who came waits that turn out);
 # the stream's step on the laugh asks all four, by the words a step writes (`- body: perk up`), and each plays: a
 # `robot/outcome` `did` for `move.peek`, `move.tilt`, `move.perk_up` and `move.bob`, one after another on the head. Run it
 # with `pai-sim run DIR --brain --thought-script thought-curious.thought.json`.

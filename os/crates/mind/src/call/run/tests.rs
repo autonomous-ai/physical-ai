@@ -344,7 +344,7 @@ async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64
     lamp.room();
     let until_us = monotonic_us();
     let line = json!({"line": line, "final": false, "called": {"open": false, "why": null},
-        "who": null, "start_us": until_us - 900_000, "words": "what time is it",
+        "who": null, "start_us": until_us - 900_000, "words": "what time is it?",
         "until_us": until_us});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
     let by = Instant::now() + Duration::from_secs(10);
