@@ -99,6 +99,59 @@ fn the_tests_day_is_the_one_they_name() {
     assert_eq!(LocalTime::Offset(420).day(NOW), day("2026-12-22"));
 }
 
+/// One answer has what the topics keep, so a reader that starts late misses nothing; of a person
+/// only when asked for them, and a forget is gone from the very next one.
+#[test]
+fn one_answer_has_all_that_the_topics_keep() {
+    let mut lamp = Lamp::new("answer");
+    lamp.pages.note(NOW - DAY_MS, "rain all day").unwrap();
+    lamp.pages.note(NOW, "the first coffee").unwrap();
+    lamp.keep(None, "Never whistle.");
+    lamp.keep(Some(PERSON), "Speak softly.");
+    lamp.ask(json!({"op": "remember", "person": PERSON, "at_unix_ms": NOW, "text": "likes tea"}));
+    lamp.tell(NOW);
+    let names = Names::new();
+    let mut told = |who| now(&lamp.pages, &mut lamp.store, who, &names, NOW).unwrap();
+    let all = told(Some(PERSON));
+    let nobody = told(None);
+    assert_eq!(nobody.person, None);
+    assert_eq!((&nobody.week, &nobody.today), (&all.week, &all.today));
+    let kept = |topic: &str| lamp.said(topic).unwrap().1;
+    assert_eq!(kept(MemoryToday::TOPIC), json!(all.today));
+    assert_eq!(kept(MemoryWeek::TOPIC), json!(all.week));
+    assert_eq!(lamp.person(PERSON), all.person);
+    assert_eq!(all.person.unwrap().asked[0].text, "Speak softly.");
+    lamp.ask(json!({"op": "forget_all", "person": null}));
+    lamp.pages.forget_all().unwrap();
+    let after = now(
+        &lamp.pages,
+        &mut lamp.store,
+        Some(PERSON),
+        &Names::new(),
+        NOW,
+    )
+    .unwrap();
+    assert_eq!((after.today.text.as_str(), after.week.days.len()), ("", 0));
+    assert!(after.person.unwrap().nothing_known());
+    // Before its clock is set a lamp has no day.
+    let early = now(&lamp.pages, &mut lamp.store, None, &Names::new(), 5).unwrap();
+    assert_eq!(early, MemoryTold::default());
+}
+
+/// Somebody who only asked something of the lamp is on no list memory tells from. Once the talk has
+/// asked for their page, what changes of it is said on their topic.
+#[test]
+fn a_person_the_talk_asked_for_is_followed() {
+    let mut lamp = Lamp::new("follow");
+    lamp.keep(Some(PERSON), "Speak softly.");
+    lamp.tell(NOW);
+    assert_eq!(lamp.person(PERSON), None);
+    lamp.told.follow(PERSON);
+    lamp.tell(NOW);
+    let said = lamp.person(PERSON).unwrap();
+    assert_eq!(said.asked[0].text, "Speak softly.");
+}
+
 #[test]
 fn today_and_the_week_are_said_once_a_change_and_turn_with_the_day() {
     let mut lamp = Lamp::new("days");
@@ -343,6 +396,10 @@ fn everybody_the_eyes_have_a_name_for_is_told_by_it() {
     };
     assert_eq!(of(PERSON), (Some("Ana".to_owned()), true));
     assert_eq!(of(FRIEND), (Some("Binh".to_owned()), false));
+    // The talk's one answer has the same.
+    let names = lamp.told.names().clone();
+    let told = now(&lamp.pages, &mut lamp.store, Some(FRIEND), &names, NOW).unwrap();
+    assert_eq!(told.person, lamp.person(FRIEND));
     assert_eq!(named(&json!({"error": "authority"})), None);
     assert_eq!(named(&json!({"people": ["Binh"]})), None);
 }

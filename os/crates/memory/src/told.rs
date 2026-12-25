@@ -6,7 +6,7 @@ use crate::ahead::Clock;
 use crate::pages::{CLOCK_SET_UNIX_MS, Pages};
 use crate::server::Memory;
 use pai_bus::{Bus, Declaration, Publisher};
-use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES};
+use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES, MemoryTold};
 use pai_msgs::{Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -45,12 +45,12 @@ pub struct ToldOut {
     day: Option<String>,
     /// The bus the eyes answer on, on the host's clock.
     eyes: PathBuf,
-    /// Everybody the eyes have a name for, by memory's id, as they last said it.
-    names: BTreeMap<String, String>,
+    /// As the eyes last said it.
+    names: Names,
 }
 
 /// Everybody in the eyes' answer to `{"list": true}`, by memory's id; none when it is no such answer.
-fn named(said: &Value) -> Option<BTreeMap<String, String>> {
+fn named(said: &Value) -> Option<Names> {
     let list = |part: &str| said[part].as_array();
     let both = list("ids")?.iter().zip(list("people")?);
     let known = both.filter_map(|(id, name)| Some((id.as_str()?, name.as_str()?)));
@@ -81,13 +81,24 @@ impl ToldOut {
             people,
             day: None,
             eyes: root.to_owned(),
-            names: BTreeMap::new(),
+            names: Names::new(),
         })
     }
 
     /// Whether `now_unix_ms` is on another day than the last look was, so another page is today's.
     pub fn day_turned(&self, pages: &Pages, now_unix_ms: u64) -> bool {
         now_unix_ms >= CLOCK_SET_UNIX_MS && self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
+    }
+
+    /// Everybody the eyes have a name for, as they last said it.
+    pub fn names(&self) -> &Names {
+        &self.names
+    }
+
+    /// From now on `id`'s topic is said too, once something is known of them: the talk asked for
+    /// their page and follows it. Somebody who only asked something of the lamp is on no other list.
+    pub fn follow(&mut self, id: &str) {
+        self.people.entry(id.to_owned()).or_default();
     }
 
     /// Says each topic that is no longer what `pages` and `store` hold at `now_unix_ms`. One that
@@ -119,20 +130,13 @@ impl ToldOut {
             });
             failed = today.and(week);
         }
-        let owner = pages.owner_name();
         let within = crate::ahead::EYES_WITHIN;
         let said = pai_ipc::eyes_who::ask(&self.eyes, SOURCE, &json!({"list": true}), within);
         // Eyes that don't answer have told nothing new.
         if let Some(names) = said.ok().as_ref().and_then(named) {
             self.names = names;
         }
-        // The eyes keep a person's id under a new name, so theirs goes first.
-        let owner = owner.map(|name| {
-            let kept = (self.names.iter())
-                .find(|(_, of)| of.trim().to_lowercase() == name.trim().to_lowercase());
-            let id = kept.map_or_else(|| known::person_id(&name), |(id, _)| id.clone());
-            (id, name)
-        });
+        let owner = owner_of(pages, &self.names);
         match known_people(pages, store, now_unix_ms) {
             Ok(ids) => {
                 for id in ids {
@@ -146,9 +150,7 @@ impl ToldOut {
             self.people.entry(id.clone()).or_default();
         }
         for (id, said) in &mut self.people {
-            let own = owner.as_ref().filter(|(owner, _)| owner == id);
-            let name = own.map(|(_, name)| name).or_else(|| self.names.get(id));
-            let who = (name.map(String::as_str), own.is_some());
+            let who = who_is(id, owner.as_ref(), &self.names);
             let told = person(pages, store, id, who, now_unix_ms).and_then(|now| {
                 let topic = pai_msgs::person_topic(id).ok_or(io::ErrorKind::InvalidInput)?;
                 if said.is_none() && now.nothing_known() && self.bus.latest(&topic)?.is_none() {
@@ -169,6 +171,68 @@ impl ToldOut {
         }
         failed
     }
+}
+
+/// Everybody the eyes have a name for, by memory's id.
+pub type Names = BTreeMap<String, String>;
+
+/// The owner's id and name. The eyes keep a person's id under a new name, so theirs goes first.
+fn owner_of(pages: &Pages, names: &Names) -> Option<(String, String)> {
+    let name = pages.owner_name()?;
+    let same = |of: &str| of.trim().to_lowercase() == name.trim().to_lowercase();
+    let kept = names.iter().find(|(_, of)| same(of));
+    let id = kept.map_or_else(|| known::person_id(&name), |(id, _)| id.clone());
+    Some((id, name))
+}
+
+/// The name of `id`, if there is one, and whether they are the owner.
+fn who_is<'a>(
+    id: &str,
+    owner: Option<&'a (String, String)>,
+    names: &'a Names,
+) -> (Option<&'a str>, bool) {
+    let own = owner.filter(|(owner, _)| owner == id);
+    let name = own.map(|(_, name)| name).or_else(|| names.get(id));
+    (name.map(String::as_str), own.is_some())
+}
+
+/// All of it as it is at `now_unix_ms`, `who`'s too when asked for: read as the topics' are, and
+/// answered to the one who asked, so a reader that starts late has it at once.
+pub fn now(
+    pages: &Pages,
+    store: &mut (impl Memory + ?Sized),
+    who: Option<&str>,
+    names: &Names,
+    now_unix_ms: u64,
+) -> io::Result<MemoryTold> {
+    let forgot = pages.forgot();
+    let owner = owner_of(pages, names);
+    let person = who.map(|id| {
+        let who = who_is(id, owner.as_ref(), names);
+        person(pages, store, id, who, now_unix_ms).map(|now| MemoryOfPerson {
+            forgot: forgot.clone(),
+            ..now
+        })
+    });
+    let person = person.transpose()?;
+    // A lamp whose clock isn't set yet has no day.
+    if now_unix_ms < CLOCK_SET_UNIX_MS {
+        return Ok(MemoryTold {
+            person,
+            ..MemoryTold::default()
+        });
+    }
+    Ok(MemoryTold {
+        person,
+        today: MemoryToday {
+            forgot: forgot.clone(),
+            ..today(pages, store, now_unix_ms)?
+        },
+        week: MemoryWeek {
+            days: pages.week(now_unix_ms)?,
+            forgot,
+        },
+    })
 }
 
 /// Says `now` on `topic` unless it is what was last said.

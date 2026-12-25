@@ -24,7 +24,8 @@ use crate::clauses::Clauses;
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Piece};
 use crate::owed::Wording as Owed;
-use crate::{Decision, Mind, new_id, prompt};
+use crate::remembered::alone_in_view;
+use crate::{Decision, Mind, new_id, person_at, prompt_remembering};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
 use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest};
@@ -560,23 +561,26 @@ impl Mind {
                 .await;
         }
         let words = recall_words(&taken);
-        let (world, time, own, briefed, recalled, learned) = tokio::join!(
-            self.world(),
+        // The lamp's own words are for the one it is alone with, when it knows them.
+        let world = self.world().await;
+        let person = alone_in_view(world.as_ref());
+        let (time, own, briefed, (remembered, recalled), learned) = tokio::join!(
             self.time(),
             self.last_lines(&[]),
             self.briefed(&taken),
-            self.recall(&id, &words),
+            self.remembered_and(person.clone(), self.recall(&id, &words, person)),
             self.learned()
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, false);
-        let none = [world.is_none(), time.is_none(), recalled.is_empty()];
+        let none = [world.is_none(), time.is_none(), recalled.lines.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
-        let mut system = prompt(
+        let mut system = prompt_remembering(
             &self.senses.acts(),
+            &remembered,
             world.as_ref(),
             time.as_deref(),
-            &recalled,
+            &recalled.lines,
         );
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own, None, world.as_ref()));
@@ -615,7 +619,15 @@ impl Mind {
     ) -> Decision {
         let line_turn = self.newest.load(Ordering::SeqCst);
         let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
-        let owed = self.owed_wording(&talk.id);
+        let found = if self.tells_found(&talk.id) {
+            let world = self.world().await.unwrap_or_default();
+            self.found_wording(&talk.id, &world)
+        } else {
+            None
+        };
+        let care = found.as_ref().is_some_and(|(_, care)| *care);
+        let gone = found.is_none() && self.tells_found(&talk.id);
+        let owed = (self.owed_wording(&talk.id)).or(found.map(|(wording, _)| wording));
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
@@ -652,6 +664,12 @@ impl Mind {
             said: false,
             ..Taken::default()
         };
+        // What was looked up, stopped or forgotten since, or whoever asked has gone: told to nobody.
+        if gone {
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(quiet::UNSAID)))
+                .await;
+        }
         // Said once by its id, and a line the talker heard as it was settled was answered there: the
         // stream's talk answering it again would be a second answer to one line (one voice,
         // Quiet 2 on #12464). Both are answered taken, so the choice never asks again, and nothing
@@ -684,18 +702,32 @@ impl Mind {
             .map(|answers| answers.line.clone())
             .collect();
         // A line begun since it was asked goes first, and may ask of it.
-        if due && self.owed_waits(std::slice::from_ref(&talk.id)) {
+        let ids = std::slice::from_ref(&talk.id);
+        if due && (self.owed_waits(ids) || self.found_waits(ids)) {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
                 .await;
         }
         let had = tokio::time::timeout_at(by.into(), self.had_it(&talk.id));
-        let (world, time, own, aware, recalled, learned, offer, had) = tokio::join!(
-            self.world(),
+        // An answer is for whoever said the line, and the lamp's own words for the one it is alone
+        // with, when it knows them.
+        let told = async {
+            match &talk.answers {
+                Some(answers) => self.line_told(&answers.line).await,
+                None => None,
+            }
+        };
+        let (world, told) = tokio::join!(self.world(), told);
+        let face = told.as_ref().and_then(|told| told.face.as_deref());
+        let person = match &talk.answers {
+            Some(_) => person_at(face, world.as_ref()),
+            None => alone_in_view(world.as_ref()),
+        };
+        let (time, own, aware, (remembered, recalled), learned, offer, had) = tokio::join!(
             self.time(),
             self.last_lines(&answering),
             self.aware(),
-            self.recall(&id, &talk.what),
+            self.remembered_and(person.clone(), self.recall(&id, &talk.what, person)),
             self.learned(),
             self.offer_of(
                 &id,
@@ -726,21 +758,17 @@ impl Mind {
             }
         };
         let cause = json!({"cause": cause, "cause_id": cause_id});
-        let mut telling = self.telling(&id, cause, false);
-        let none = [world.is_none(), time.is_none(), recalled.is_empty()];
+        let mut telling = self.telling(&id, cause, care);
+        let none = [world.is_none(), time.is_none(), recalled.lines.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
-        let mut system = prompt(
+        let mut system = prompt_remembering(
             &self.senses.acts(),
+            &remembered,
             world.as_ref(),
             time.as_deref(),
-            &recalled,
+            &recalled.lines,
         );
         system.push_str(&crate::learned_note(&learned));
-        let told = match &talk.answers {
-            Some(answers) => self.line_told(&answers.line).await,
-            None => None,
-        };
-        let face = told.as_ref().and_then(|told| told.face.as_deref());
         system.push_str(&crate::own_lines_note(&own, face, world.as_ref()));
         let saying = self.saying_note(&own);
         system.push_str(&saying);
@@ -958,7 +986,7 @@ impl Mind {
             self.owed_words(&ids, whole.then_some(written.as_str()), &sent);
         }
         // A line begun while what is due was worded goes first too, and these words are kept.
-        if self.owed_waits(&ids) {
+        if self.owed_waits(&ids) || self.found_waits(&ids) {
             self.let_go(&ids);
             let decision = decide(false, Some(quiet::SUPERSEDED));
             return (self.quiet(reply, nothing, decision).await, false);

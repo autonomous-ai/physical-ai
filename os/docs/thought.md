@@ -391,7 +391,7 @@ by its fixed rank and carries the act out, and its `robot/outcome` names the act
 after the other, and no step waits. The answer is one of the things that happened, with the words it
 belongs to, and is told in the next step that begins after it: `you looked up "small blue bird" on the
 web. A web page (birds.example) says: "…"` (at most 3 results, 500 characters of each). A page's words are told as a page's, never as somebody's. Nothing found, a
-late answer, a service that is away or the voice's own look-up being first is told too, with its why, so
+late answer, a service that is away or one that is looking up something else is told too, with its why, so
 it doesn't ask again blindly. It starts no step. How often it asks is the model's to say; past one step's
 worth (8) still waiting, the next is told as not asked. **A search's words leave the house:** a step whose
 words may be kept nowhere (`withheld`, 0.121 and 0.124) sends none, and is told that they stay here. The

@@ -101,6 +101,12 @@ fn begins(due: &ScheduleDue) -> Option<String> {
 }
 
 fn request(begins: &str) -> ActRequest {
+    request_for(begins, WHAT)
+}
+
+/// The ask for a turn to say what a person asked for: `what`, and never the words. Its id begins
+/// with `begins`.
+pub(crate) fn request_for(begins: &str, what: &str) -> ActRequest {
     let at_us = clock::now_us().max(1);
     let id = format!("{begins}{at_us}");
     ActRequest {
@@ -111,7 +117,7 @@ fn request(begins: &str) -> ActRequest {
         from: ActFrom::Talk,
         action: StepAction {
             kind: ActionKind::Talk,
-            what: WHAT.to_owned(),
+            what: what.to_owned(),
             answers: None,
             args: Default::default(),
         },
@@ -240,6 +246,11 @@ fn kept(world: &Value, begins: &str) -> Vec<RobotOutcome> {
     ends.into_iter().map(|(_, end)| end).collect()
 }
 
+/// [`kept`]'s end of the one ask `ask`.
+pub(crate) fn end_of(world: &Value, begins: &str, ask: &str) -> Option<RobotOutcome> {
+    kept(world, begins).into_iter().find(|end| end.ask == ask)
+}
+
 impl Mind {
     /// How to word the talk `id`, if it is the one that is due.
     pub(crate) fn owed_wording(&self, id: &str) -> Option<Wording> {
@@ -310,6 +321,16 @@ impl Mind {
         if owed.told_in.is_some() && answered {
             return true;
         }
+        self.line_under_way(owed.told_in.as_ref(), &mut owed.waits_since)
+    }
+
+    /// Whether a line is open, or isn't judged yet, or its answer, made knowing what is to be told
+    /// (`told_in`), isn't over; `waits_since` is since when it was so.
+    pub(crate) fn line_under_way(
+        &self,
+        told_in: Option<&String>,
+        waits_since: &mut Option<Instant>,
+    ) -> bool {
         let line = self.senses.voice_line();
         let verdict = (line.as_ref().and_then(|(turn, _)| turn.request))
             .and_then(|request| self.senses.voice_verdict(request));
@@ -319,18 +340,16 @@ impl Mind {
             let soon = ago < crate::NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
             match verdict {
                 Some(pai_msgs::TurnVerdict::HeldBack) => false,
-                Some(pai_msgs::TurnVerdict::Answered) => {
-                    soon && owed.told_in.as_ref() == Some(&turn.line)
-                }
+                Some(pai_msgs::TurnVerdict::Answered) => soon && told_in == Some(&turn.line),
                 None if ended => soon && turn.words != Some(false),
                 None => !lapsed,
             }
         });
         if !to_come {
-            owed.waits_since = None;
+            *waits_since = None;
             return false;
         }
-        let since = *owed.waits_since.get_or_insert_with(Instant::now);
+        let since = *waits_since.get_or_insert_with(Instant::now);
         since.elapsed() < crate::NEWER_LINE_WAIT_MOST
     }
 
@@ -452,10 +471,7 @@ impl Mind {
         if !one.said {
             let ask = one.request.id.clone();
             let end = self.actors.outcome(&ask, Instant::now());
-            if let Some(end) = end.or_else(|| {
-                let mut kept = kept(&world, &one.begins).into_iter();
-                kept.find(|end| end.ask == ask)
-            }) {
+            if let Some(end) = end.or_else(|| end_of(&world, &one.begins, &ask)) {
                 one.ended(&end);
             }
         }
@@ -510,11 +526,12 @@ impl Mind {
     }
 }
 
-/// Reads `schedule/due` until `stop`.
+/// Reads `schedule/due` until `stop`, and has what was looked up told ([`crate::looked`]).
 pub fn serve(bus: &pai_bus::Bus, mind: &Arc<Mind>, stop: &AtomicBool) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut dues = subscribe(bus)?;
     while !stop.load(Ordering::SeqCst) {
+        mind.tell_found();
         match dues.recv(READ_EVERY) {
             Ok(Some(message)) => {
                 let due = message.parse::<ScheduleDue>().ok();

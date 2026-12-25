@@ -2,17 +2,15 @@
 //! weather, today's news, a score, opening hours). It is asked of `pai-search` on the bus:
 //! `search/ask` ([`SERVICE`]), a private service, as it carries the person's words, that names its
 //! server's unit ([`SERVER`]). `pai-search` reaches DeepSeek's search through `pai-cloud`'s proxy,
-//! which keeps the keys and the network, and answers within 1.5 s or says it couldn't
-//! (#11876, 21 Dec 12:21), so the mind's answer stays inside 2 to 3 s.
+//! which keeps the keys and the network, and ends each search by itself. No answer waits for it: the
+//! talk says that it looks, and tells what came in a turn of its own ([`crate::looked`]).
 //!
-//! The ask is `{query}`; the answer `{results: [{title, url, text}]}`, or none and why. Until the
-//! contract's rows for `search/ask` land (voice-removals-b's `pai-search`), these names are the
-//! mind's side of them, kept here only.
+//! The ask is `{query}`; the answer `{results: [{title, url, text}]}`, or none and why
+//! (`docs/brain-v3-contract.md`).
 //!
 //! A search is a read, as a recall is: it changes nothing on the lamp, so it is not an act of the
 //! decision and has no outcome. The model is told at most [`RESULTS`] results, each cut to
-//! [`TEXT_CHARS`], or why there are none, and words its answer in the next round. The query is
-//! never logged.
+//! [`TEXT_CHARS`], or why there are none. The query is never logged.
 use pai_bus::service::Writer;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -24,8 +22,9 @@ pub const SERVICE: &str = "search/ask";
 pub const TYPE: &str = "pai_msgs/SearchAsk";
 /// The server a reply is taken from: `pai-search`'s unit.
 pub const SERVER: Writer = Writer::new("pai-search.service", "pai");
-/// A search's whole wait: `pai-search`'s 1.5 s, and the bus's way there and back.
-pub const WITHIN: Duration = Duration::from_millis(1_800);
+/// Longer than `pai-cloud`'s proxy ever takes, which asks two engines one after the other (a second
+/// for its turn and 6 s for the answer, each): only a `pai-search` that is stuck is let go by it.
+pub const WITHIN: Duration = Duration::from_secs(15);
 /// Results told to the model, and how much of each, as the voice's.
 pub const RESULTS: usize = 3;
 pub const TEXT_CHARS: usize = 500;
@@ -50,10 +49,13 @@ pub mod why {
 pub const DESCRIPTION: &str = "Look something up on the web that you cannot know yourself: the \
 weather, today's news, a score, opening hours, a price. One short query, with the place and the \
 month and year when they matter. Search at once when asked; never offer to search or ask first. \
-Say what you found in a sentence or two. Never search a place you guessed: if you aren't sure \
-which place they mean, ask first. A price you find may be out of date: say so. For Autonomous's \
-own products, give only the price autonomous.ai's own product page shows; if someone looking at \
-the page sees another, believe them and never argue.";
+What it finds comes a little later, and you tell it then. Never search a place you guessed: if you \
+aren't sure which place they mean, ask first.";
+
+/// How the model is to tell what was found.
+pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \
+date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
+shows; if someone looking at the page sees another, believe them and never argue.";
 
 /// The function as the model is given it.
 pub fn tool() -> Value {

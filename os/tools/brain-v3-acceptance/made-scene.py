@@ -149,7 +149,8 @@ def returns(draw):
     events, turns, thoughts, cases, now, arrival = [(3, "arrive"), (3, f"known {ANA}")], [], [], [], 3.0, 1
     for what, (heard, said) in zip(rounds, news):
         now += draw.choice((7, 8, 9))
-        events.append((now, f"say Hey Lamp, {heard}."))
+        # Their mouth moves while they say it, or the lamp can't tell whose line it is.
+        events.append((now - 2.5, f"speak {at(now)} Hey Lamp, {heard}."))
         turns.append({"when": heard, "first_ms": 400, "every_ms": 20, "say": said})
         now += draw.choice((15, 17, 19))
         gone = {"hour": draw.randrange(3700, 7000), "morning": draw.randrange(14 * 3600, 18 * 3600),
