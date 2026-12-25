@@ -1810,10 +1810,6 @@ fn worker_command(
             role,
             var(crate::known_faces::STICKY_ENVIRONMENT).as_deref(),
         ))
-        .envs(session_person_worker_environment(
-            role,
-            var(crate::second_provider::worker::SESSION_PERSON_ENVIRONMENT).as_deref(),
-        ))
         .envs(capture_cores_worker_environment(
             role,
             var(crate::capture_cores::ENVIRONMENT),
@@ -2645,18 +2641,6 @@ fn face_no_face_hold_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT, "on"))
-}
-
-// The session person (`PAI_SESSION_PERSON`), to the second route only,
-// whose memory scope keeps it; the exact `on`.
-fn session_person_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on"))).then_some((
-        crate::second_provider::worker::SESSION_PERSON_ENVIRONMENT,
-        "on",
-    ))
 }
 
 // The sticky plan's voice part (the eyes' held mark), to both routes that
@@ -4042,7 +4026,6 @@ mod tests {
                     crate::at_desk::ENVIRONMENT,
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
                     crate::known_faces::STICKY_ENVIRONMENT,
-                    crate::second_provider::worker::SESSION_PERSON_ENVIRONMENT,
                     pai_body::unplug::ENVIRONMENT,
                     pai_msgs::SHUTDOWN_SWITCH,
                     pai_msgs::SETUP_PRESS_SWITCH,
@@ -4315,7 +4298,6 @@ mod tests {
                     "PAI_SERVICE_RECORDS_TASKS=on",
                     "PAI_SERVICE_RECORDS_TOLD=on",
                     "PAI_SERVICE_REDO=on",
-                    "PAI_SESSION_PERSON=on",
                     "PAI_SHORT_LINE_TEXT=on",
                     "PAI_SIMPLE_CALL=on",
                     "PAI_SKILL_ASK_SPEECH=on",

@@ -7,7 +7,7 @@
 //! conversation thread as a Live session is, with the same tools, and each
 //! turn kept in that thread and the memory's journal as the Live route
 //! keeps its own.
-use super::{Engine, Joined, Net, SameSpeaker, Told, ToolRunner, output_request};
+use super::{Engine, Net, Told, ToolRunner, output_request};
 #[cfg(test)]
 use crate::scenario_clock::monotonic_us;
 use crate::{
@@ -402,53 +402,6 @@ impl Gate {
         Ok(drained)
     }
 }
-
-/// A request's answer sound as it goes out: when its first samples went and
-/// how many, so its end is when they have all been played (the first sound
-/// plus their length at [`super::net::TTS_SAMPLE_RATE`]).
-#[derive(Debug, Default)]
-struct AnswerSound {
-    request: Option<u64>,
-    first: Option<Instant>,
-    samples: u64,
-}
-
-impl AnswerSound {
-    fn heard(&mut self, event: &ProviderOutput, at: Instant) {
-        if let ProviderOutput::Audio {
-            request, samples, ..
-        } = event
-        {
-            if self.request != Some(*request) {
-                *self = Self {
-                    request: Some(*request),
-                    first: Some(at),
-                    samples: 0,
-                };
-            }
-            self.samples += samples.len() as u64;
-        }
-    }
-
-    /// When `request`'s answer ends playing; now for one with no sound.
-    fn ends(&self, request: u64) -> Instant {
-        match (self.request == Some(request), self.first) {
-            (true, Some(first)) => {
-                first
-                    + Duration::from_micros(
-                        self.samples * 1_000_000 / u64::from(super::net::TTS_SAMPLE_RATE),
-                    )
-            }
-            _ => Instant::now(),
-        }
-    }
-}
-
-/// The session person (the memory owner's decisions of 23 Nov,
-/// `crate::session_person`): while the session person's face is in view,
-/// another face in view does not take their line to the room; only a face
-/// not theirs seen speaking it does. `on` only; off, as before.
-pub const SESSION_PERSON_ENVIRONMENT: &str = "PAI_SESSION_PERSON";
 
 /// The worker's flag when this route is the lamp's only voice
 /// (`PAI_VOICE_ROUTE=second`): it says due reminders, and takes its input
@@ -1691,20 +1644,6 @@ pub fn serve(
     // The owner's app-paired computers' daily notes counts (C157,
     // `PAI_SERVICE_RECORDS_SDK=on`): a thread of its own; off, nothing.
     crate::service_records::sdk_counts::start();
-    // Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`): the eyes' faces,
-    // read every 100 ms on their own thread until this worker returns.
-    let (engine_seeing, _speaking_reader) = see_who_speaks(
-        engine,
-        scope_file.as_ref(),
-        files.bus_root.as_deref(),
-        crate::speaking_faces::from_environment(),
-    );
-    engine = engine_seeing;
-    // One session person per conversation (`PAI_SESSION_PERSON`): beside
-    // the eyes seeing who speaks, which it needs.
-    engine = engine.keeping_session_person(
-        pai_env::var(SESSION_PERSON_ENVIRONMENT).is_ok_and(|value| value == "on"),
-    );
     // The answer's first piece goes after a few words, not the whole first
     // clause or sentence: Gemini's speech is asked a piece at a time, and the
     // configured voice waited for a 9-word clause on lamp-4ace (#1712).
@@ -2304,25 +2243,6 @@ fn checking_the_voice(
     // The owner's enrolled print, for the send gate alone (`crate::owner_voice`).
     crate::owner_voice::enable();
     true
-}
-
-/// Seeing someone speak (`PAI_SECOND_SPEAKING_FACE`, `speaking`) for
-/// `engine`, and the eyes' reader, when it started.
-pub(super) fn see_who_speaks(
-    engine: Engine,
-    known: Option<&std::path::PathBuf>,
-    root: Option<&std::path::Path>,
-    speaking: bool,
-) -> (Engine, Option<crate::speaking_faces::Reader>) {
-    let (Some(known), Some(root), true) = (known, root, speaking) else {
-        return (engine, None);
-    };
-    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-    let reader = crate::speaking_faces::read_from(eyes.clone(), root);
-    if reader.is_none() {
-        return (engine, None);
-    }
-    (engine.seeing_who_speaks(eyes, known.clone()), reader)
 }
 
 /// Each spoken line's sound, to the services' prints ([`Engine::hearing`]).
@@ -2978,7 +2898,6 @@ pub(crate) async fn run(
     let mut pending: Option<ProviderOutput> = None;
     // The answer's sound as it goes out, for when the lamp has finished
     // saying it (`AnswerSound::ends`).
-    let mut answer_sound = AnswerSound::default();
     // An answer's hand-on to memory, held until it is known how much of it
     // was heard (`PAI_SAID_AS_HEARD`).
     let mut held = crate::said_as_heard::HeldHandOn::default();
@@ -3102,15 +3021,6 @@ pub(crate) async fn run(
                     lease.as_ref(),
                     holding.then_some(&mut held),
                 );
-                // Whom the lamp answered, for a known face's held gap: as
-                // its answer ends playing, not as its turn completes, which
-                // is about when its first sound goes out (lamp-c0a4 on
-                // #2449: a 3.5 s answer took that much off the window).
-                answer_sound.heard(event, Instant::now());
-                if let ProviderOutput::TurnComplete { request, .. } = event {
-                    let now = Instant::now();
-                    engine.memory_answered(*request, answer_sound.ends(*request).max(now));
-                }
             }
             if let Some(event) = &pending {
                 link.output(monotonic_us(), event);
@@ -3168,21 +3078,6 @@ mod tests {
         let kept =
             observe_system_prompt(&serde_json::json!({"job":"j","kept":[{"id":1,"text":"x"}]}));
         assert!(kept.ends_with(crate::remember::OBSERVE_KEPT));
-    }
-
-    impl crate::same_voice::Printer for CarryVoice {
-        fn ask(&mut self, request: u64, samples: &[i16]) -> bool {
-            let print = match samples[0] {
-                1 => vec![1.0, 0.0],
-                -1 => vec![0.0, 1.0],
-                _ => return true,
-            };
-            self.prints.push_back((request, Ok(print)));
-            true
-        }
-        fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
-            self.prints.pop_front()
-        }
     }
 
     struct SilentVoice;
@@ -3338,32 +3233,6 @@ mod tests {
 
     use super::*;
 
-    /// lamp-c0a4 on #2449 (17:31): the held gap's window is measured from
-    /// when the lamp's answer ends playing, not from its turn completing,
-    /// which comes about as its first sound goes out.
-    #[test]
-    fn an_answer_ends_when_its_sound_has_all_been_played() {
-        let audio = |request, samples: usize| ProviderOutput::Audio {
-            spoken: true,
-            request,
-            sequence: 0,
-            provider_event_at_us: 0,
-            source_frames: samples,
-            source_offset: 0,
-            samples: vec![0; samples],
-        };
-        let start = Instant::now();
-        let mut sound = AnswerSound::default();
-        sound.heard(&audio(4, 24_000), start);
-        sound.heard(&audio(4, 60_000), start + Duration::from_millis(300));
-        // 84,000 samples at 24 kHz: 3.5 s after its first sound.
-        assert_eq!(sound.ends(4), start + Duration::from_millis(3_500));
-        // Another request's answer starts its own count; one with no sound
-        // ends now.
-        sound.heard(&audio(5, 2_400), start);
-        assert_eq!(sound.ends(5), start + Duration::from_millis(100));
-        assert!(sound.ends(6) >= start);
-    }
     use crate::second_provider::{Listener, Services, net};
 
     use futures_util::{
