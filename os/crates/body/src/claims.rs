@@ -38,9 +38,9 @@ fn tag(source: Option<Source>) -> Option<MoveTag> {
     source?.claim
 }
 
-/// Whether the lamp started an ask's move by itself, and whose program asked it, if one did.
-pub fn asker(source: Option<Source>) -> (bool, Option<pai_msgs::MoveProgram>) {
-    tag(source).map_or((false, None), |tag| (tag.lively, tag.program))
+/// Whose program asked an ask's move, if one did.
+pub fn program(source: Option<Source>) -> Option<pai_msgs::MoveProgram> {
+    tag(source)?.program
 }
 
 /// Whether an ask says what it takes the place of ([`Instead`]).
@@ -334,6 +334,10 @@ fn admitted(
     }
     let mut source = Source::new(&c.source).ok_or(REFUSED)?;
     let clip = match &ask.drawn {
+        // Of the body's own dances alone: a drawn move is sent as long as it is.
+        drawn if ask.twice => crate::v1_moves::twice(&ask.r#move, ask.level)
+            .filter(|_| drawn.is_none())
+            .ok_or(REFUSED)?,
         // A skill's own move, from the skill or passed on by `pai-act`.
         Some(drawn) => played(&ask.r#move, drawn, sent).map_err(|why| {
             eprintln!("pai-body: {}: {why}", moves::REFUSED);
@@ -362,7 +366,6 @@ fn admitted(
         asked_at_us: ask.asked_at_us,
         // The door knows which asks are open, and says which one this names.
         instead: Instead::Unsaid,
-        lively: ask.lively,
         program: ask.program,
     });
     Ok((clip, c.priority, source))
@@ -1425,7 +1428,6 @@ mod person_tests {
             until_us: 1,
             asked_at_us: None,
             instead: crate::moves::Instead::Unsaid,
-            lively: false,
             program: None,
         });
         Some(source)
@@ -1481,7 +1483,7 @@ mod person_tests {
             asked_at_us: None,
             said_us: None,
             instead: None,
-            lively: false,
+            twice: false,
             program: None,
             level: None,
         };

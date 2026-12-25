@@ -692,11 +692,10 @@ pub struct BodyMoveRequest {
     /// recorded moves (contract 0.65; absent, as recorded: 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
-    /// The lamp starts it by itself, asked by nobody (contract 0.195; `"lively": true` on the mood
-    /// socket, #6893): the body plays it only when the lamp has the energy, and never in a quiet
-    /// talk. Left out when false.
+    /// A long dance (contract 0.195): it is danced twice, the second laid over the end of the
+    /// first, as one move with one outcome. Of [`Self::TWICE`] alone. Left out when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub lively: bool,
+    pub twice: bool,
     /// Whose program drew or asked it, when one did (contract 0.195): said by `pai-act` alone, which
     /// has it from the unit that asked, as the kernel names that. Absent, the lamp's own or a
     /// person's.
@@ -762,6 +761,14 @@ impl BodyMoveRequest {
     pub const TOPIC: &str = "body/move/request";
     /// Why an ask was dropped that said its `instead`: another ask's move plays than the one it named.
     pub const PLAYING: &str = "playing";
+    /// The dances that can be asked [`Self::twice`].
+    pub const TWICE: [&str; 5] = [
+        "music_chill",
+        "music_groove",
+        "music_hype",
+        "music_jazz",
+        "music_waltz",
+    ];
     /// Up to the height in force: the lamp's own, or the one a person asked.
     pub const STAND: &str = "stand";
     /// Down to the folded pose.

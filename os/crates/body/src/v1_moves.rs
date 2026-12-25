@@ -107,9 +107,81 @@ pub fn played(name: &str, level: Option<u8>) -> Option<&'static Clip> {
     }))
 }
 
+/// The dance `name` danced twice at `level` (contract 0.195), as one clip: the second laid over the
+/// end of the first where the mood socket's repeat is ([`crate::blend::REPEAT_TAILS`]). None for a move
+/// that has no such point. Each made once and kept.
+pub fn twice(name: &str, level: Option<u8>) -> Option<&'static Clip> {
+    static TWICE: [[OnceLock<Option<Clip>>; 5]; NAMES.len()] =
+        [const { [const { OnceLock::new() }; 5] }; NAMES.len()];
+    let index = NAMES.iter().position(|(v1, _)| *v1 == name)?;
+    let once = played(name, level)?;
+    let level = crate::energy::taken(level.unwrap_or(AS_RECORDED));
+    TWICE[index][usize::from(level) - 1]
+        .get_or_init(|| crate::blend::twice(once, NAMES[index].1))
+        .as_ref()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A long dance is one clip: the first up to its point, then the second whole, with no jump
+    /// where they meet, inside the gesture's reach and back at nothing at its end.
+    #[test]
+    fn a_dance_asked_twice_is_one_clip_with_no_seam() {
+        let named: Vec<_> = NAMES
+            .iter()
+            .filter(|(v1, _)| twice(v1, None).is_some())
+            .map(|(v1, _)| *v1)
+            .collect();
+        assert_eq!(named, pai_msgs::BodyMoveRequest::TWICE);
+        for name in named {
+            for level in 1..=5 {
+                let once = played(name, Some(level)).unwrap();
+                let both = twice(name, Some(level)).unwrap();
+                let step = |frames: &[[i16; 5]]| {
+                    let mut most = [0i16; 5];
+                    for two in frames.windows(2) {
+                        for joint in 0..5 {
+                            most[joint] = most[joint].max((two[1][joint] - two[0][joint]).abs());
+                        }
+                    }
+                    most
+                };
+                let (alone, laid) = (step(once.frames), step(both.frames));
+                let second = both.frames.len() - once.frames.len();
+                eprintln!(
+                    "{name} {level}: {:.1} s once, {:.1} s twice, steps {alone:?} {laid:?}",
+                    once.duration_us() as f32 / 1e6,
+                    both.duration_us() as f32 / 1e6
+                );
+                assert_eq!((both.name, both.step_ms), (name, once.step_ms));
+                assert_eq!(
+                    both.frames[..second],
+                    once.frames[..second],
+                    "{name} {level}"
+                );
+                assert_eq!(both.frames[second], once.frames[second], "{name} {level}");
+                let settled = second + 2_400 / usize::from(once.step_ms) + 1;
+                assert_eq!(
+                    both.frames[settled..],
+                    once.frames[settled - second..],
+                    "{name} {level}"
+                );
+                for joint in 0..5 {
+                    // The way back to the start is added to the second's own swing.
+                    assert!(
+                        f32::from(laid[joint]) <= f32::from(alone[joint]) * 1.5 + 2.0,
+                        "{name} {level} joint {joint}: {alone:?} {laid:?}"
+                    );
+                    for frame in both.frames {
+                        let far = f32::from(frame[joint]).abs();
+                        assert!(far <= crate::body::GESTURE_REACH[joint], "{name} {level}");
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn every_v1_name_is_a_clip_cut_from_its_own_recording() {

@@ -263,8 +263,6 @@ pub(crate) struct MoveTag {
     pub asked_at_us: Option<u64>,
     /// `body/move`'s own: the move it takes the place of.
     pub instead: Instead,
-    /// `body/move`'s own: the lamp started it by itself.
-    pub lively: bool,
     /// `body/move`'s own: whose program asked it, if one did.
     pub program: Option<pai_msgs::MoveProgram>,
 }

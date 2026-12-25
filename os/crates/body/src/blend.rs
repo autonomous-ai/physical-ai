@@ -231,6 +231,32 @@ thread_local! {
     pub(crate) static TEST_TAIL: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
+/// `clip` played twice, as one: up to the repeat point of the dance `own` ([`REPEAT_TAILS`]), then from
+/// its beginning with where the first was, and how fast, faded out under it ([`Carry`], the usual fade).
+/// `None` for a dance with no such point.
+pub fn twice(clip: &Clip, own: &str) -> Option<Clip> {
+    let tail = REPEAT_TAILS.iter().find(|(name, _)| *name == own)?.1;
+    let step = f32::from(clip.step_ms) / 1_000.0;
+    let last = clip.frames.len().checked_sub(1)?;
+    let point = last.checked_sub((tail / u32::from(clip.step_ms)) as usize)?;
+    let from = clip.frames[point].map(f32::from);
+    let before = clip.frames[point.checked_sub(1)?].map(f32::from);
+    let carry = Carry {
+        from,
+        speed: std::array::from_fn(|joint| (from[joint] - before[joint]) / step),
+        len: USUAL_FADE.min(last as f32 * step),
+    };
+    let mut frames = clip.frames[..point].to_vec();
+    frames.extend(clip.frames.iter().enumerate().map(|(at, own)| {
+        let over = carry.at(at as f32 * step);
+        std::array::from_fn(|joint| (f32::from(own[joint]) + over[joint]).round() as i16)
+    }));
+    Some(Clip {
+        frames: frames.leak(),
+        ..*clip
+    })
+}
+
 /// What the lamp had when a gesture was begun over it: its offsets and
 /// speed (counts, counts a second), faded to nothing over `len` seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]

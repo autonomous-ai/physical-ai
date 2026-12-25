@@ -5228,8 +5228,10 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
-An ask may say `lively` (the lamp starts it by itself) and, from `pai-act` alone, whose `program` asked
-it (contract 0.195). Both then count as they do on the mood socket and `body/request`.
+An ask from `pai-act` may say whose `program` asked it (contract 0.195), which then counts as it does on
+the mood socket and `body/request`. One of five dances may be asked `twice`: `v1_moves::twice` makes the
+long dance once, as one clip, with the second laid over the end of the first at the same point as the
+mood socket's repeat (`blend::REPEAT_TAILS`). It has one id and one outcome.
 The contract names are `nod`, `headshake`, `look_left`, `look_right`,
 `look_up`, `look_down`, `look_at_face`, `lean` (contract 0.39) and the curious moves below. `lean` is a
 small lean toward the person: the shoulder and the elbow take the posture the

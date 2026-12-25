@@ -17580,7 +17580,6 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
                     until_us: u64::MAX,
                     asked_at_us: None,
                     instead: crate::moves::Instead::Unsaid,
-                    lively: false,
                     program: None,
                 });
                 source
@@ -25665,7 +25664,6 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                             until_us: u64::MAX,
                             asked_at_us: None,
                             instead: crate::moves::Instead::Unsaid,
-                            lively: false,
                             program: None,
                         });
                         source
@@ -31014,7 +31012,6 @@ fn a_persons_stop_leaves_what_was_asked_after_it() {
                         // Made after the stop's words: it says nothing of who asked.
                         asked_at_us: Some(2_000),
                         instead: crate::moves::Instead::Unsaid,
-                        lively: false,
                         program: None,
                     });
                     source.said_us = said_us;

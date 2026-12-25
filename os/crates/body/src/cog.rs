@@ -569,6 +569,21 @@ mod tests {
                 }
             }
         }
+        // A dance asked twice (contract 0.195), with its second laid over its first.
+        for (lamp, stand, _) in LAMPS {
+            for name in pai_msgs::BodyMoveRequest::TWICE {
+                for level in 1..=5 {
+                    let played = crate::v1_moves::twice(name, Some(level)).unwrap();
+                    let (frame, mm) = worst_frame(stand, played.frames);
+                    let (_, back) = back_frame(stand, played.frames);
+                    if mm > L5_MM || back > LOOK_MM {
+                        failed.push(format!(
+                            "{lamp} {name} twice level {level} frame {frame}: {mm} back {back}"
+                        ));
+                    }
+                }
+            }
+        }
         assert!(failed.is_empty(), "{failed:?}");
         // Every variant a repeat may play (`crate::vary`), the largest too,
         // and the named lean's, as `body/move` varies it as it does these.
