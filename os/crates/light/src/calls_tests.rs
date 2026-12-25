@@ -309,9 +309,13 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
 #[test]
 fn a_light_taken_back_is_answered_by_whether_there_was_one() {
     let mut rig = Rig::new();
-    for (id, was) in [("back-1", true), ("back-2", false)] {
+    for (id, of, was) in [
+        ("back-1", Some("ask-1"), true),
+        ("back-2", Some("ask-1"), false),
+        ("back-3", None, false),
+    ] {
         let claim = json!({"source": "agent:7", "priority": "idle"});
-        let body = json!({"op": "withdraw", "id": id, "of": "ask-1", "claim": claim});
+        let body = json!({"op": "withdraw", "id": id, "of": of, "claim": claim});
         let answer = rig.send(id, body);
         let mut asked = Vec::new();
         let told = rig.until(|rig, _| {
@@ -321,9 +325,10 @@ fn a_light_taken_back_is_answered_by_whether_there_was_one() {
             });
             answer.try_recv().ok()
         });
-        assert_eq!(asked, [("agent:7".to_owned(), Some("ask-1".to_owned()))]);
-        assert_eq!(told["ok"], was);
-        assert_eq!(told["code"].as_str(), (!was).then_some("over"));
+        assert_eq!(asked, [("agent:7".to_owned(), of.map(str::to_owned))]);
+        let over = !was && of.is_some();
+        assert_eq!(told["ok"], !over);
+        assert_eq!(told["code"].as_str(), over.then_some("over"));
     }
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());

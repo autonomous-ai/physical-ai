@@ -129,7 +129,9 @@ impl Calls {
     pub fn taken_back(&mut self, end: impl FnOnce(&str, Option<&str>) -> bool) {
         if let Some(request) = self.back.take() {
             let source = request.body["claim"]["source"].as_str().unwrap_or_default();
-            let line = if end(source, request.body["of"].as_str()) {
+            let of = request.body["of"].as_str();
+            // Work that ends without a light has none to take back: that is no refusal.
+            let line = if end(source, of) || of.is_none() {
                 serde_json::json!({"ok": true})
             } else {
                 serde_json::json!({"ok": false, "code": "over"})
