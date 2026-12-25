@@ -792,11 +792,13 @@ async fn any_socket(
         None => return Err("line is what to send: JSON, or a string sent as it is".into()),
     };
     // A change of the schedule's asked of its socket itself goes where `schedule/call`'s does.
-    if path == &sockets.schedule {
-        if let Ok(Value::Object(asked)) = serde_json::from_slice(&line) {
-            let reply = schedule_call(root, sockets, asked).await?;
-            return Ok(json!({"lines": [reply]}));
-        }
+    // A line with no `op` is no line of the schedule's: its socket refuses it, as before.
+    if path == &sockets.schedule
+        && let Ok(Value::Object(asked)) = serde_json::from_slice(&line)
+        && asked.get("op").is_some_and(Value::is_string)
+    {
+        let reply = schedule_call(root, sockets, asked).await?;
+        return Ok(json!({"lines": [reply]}));
     }
     // The same asked of `pai-actions`' socket itself goes where `actions/call`'s does.
     if *path == sockets.actions.join("call.sock")
