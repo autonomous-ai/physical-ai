@@ -81,6 +81,28 @@ class Count(unittest.TestCase):
         said = [row("mind/state", t, {"thinking": True} if t < 60 else {"thinking": False, "why": "asleep"}) for t in range(0, 181)]
         self.assertEqual(dict(self.hour(*said)["thinking"]), {"thinking": 60.0, "asleep": 120.0})
 
+    def test_the_minutes_it_was_talked_to_are_apart(self):
+        voice = [row("voice/state", at, {"state": "speaking" if 130 <= at < 150 else "resting"}) for at in range(0, 300)]
+        rows = [pose(at, 0) for at in range(0, 300)] + voice + [
+            ask(119, "a", "thought", "act", "peek"), end(121, "a", "did"),      # asked in peace, its end told in the talk's minute
+            ask(140, "b", "thought", "act", "nod"), end(141, "b", "did"), ask(200, "c", "thought", "act", "lean")]
+        with tempfile.TemporaryDirectory() as folder:
+            pathlib.Path(folder, "a.jsonl").write_text("\n".join(rows), encoding="utf-8")
+            rested, talked = count.parts(count.read([folder]), (3.0, 9.0))
+        self.assertEqual((rested[0], talked[0]), (4, 1))
+        self.assertEqual({who: dict(went) for who, went in rested[1]["acts"].items()}, {"thought": {"did": 1, "no end seen": 1}})
+        self.assertEqual({who: dict(went) for who, went in talked[1]["acts"].items()}, {"thought": {"did": 1}})
+        # Two minutes before the talk and two after are no stretch of four.
+        self.assertEqual((round(rested[1]["still"][0]), round(talked[1]["still"][0])), (119, 59))
+
+    def test_an_hour_all_in_peace_has_one_row(self):
+        said = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(said):
+            pathlib.Path(folder, "a.jsonl").write_text("\n".join([pose(0, 0), pose(1, 0), row("voice/state", 1, {"state": "resting"})]), encoding="utf-8")
+            count.main([folder])
+        self.assertIn("20:00, with its voice at rest | 1 |", said.getvalue())
+        self.assertNotIn("20:00, with talk", said.getvalue())
+
     def test_the_hours_are_apart_by_the_rooms_clock_and_no_word_is_printed(self):
         words = "SECRET WORDS"
         kinds = ("talk", "task", "note", "timer", "look_up", "find", "act", "body", "light", "skill", words)

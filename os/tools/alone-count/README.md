@@ -14,4 +14,8 @@ neither changed nor ran a pattern. The breath alone moves the arm by about 7: a 
 the table says what it is on the lamp counted.
 **A feeling was seen** if its move was played whole or its light was on the ring for a second.
 
+**An hour with talk in it** isn't an hour alone. The second table counts the minutes in which the voice rested all through apart
+from those in which it listened, thought of an answer or spoke, whoever or whatever it took for talk. An act belongs to the minute
+it was asked in; what a talk leads to a minute later still stands among the quiet ones.
+
 **What it leaves out:** sounds, and whether what it did suited the moment. A film says that.

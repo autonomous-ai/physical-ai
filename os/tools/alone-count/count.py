@@ -8,7 +8,10 @@ model wrote. So its table may be posted where the recording may not.
 
 --band: the lamp is still to the eye while no joint leaves a band this wide, in degrees (3 for the base and the head, 9 for the
 shoulder and the elbow, which its breath moves by about 7 each way against the other), and its ring doesn't change. The table says
-how far the arm went in a middle ten seconds: near the band, the band is too narrow for that lamp's breath."""
+how far the arm went in a middle ten seconds: near the band, the band is too narrow for that lamp's breath.
+
+An hour in which it was talked to, or took a sound for talk, isn't an hour alone. The second table counts each hour's minutes twice:
+those in which its voice rested all through, and the others."""
 import argparse
 import base64
 import collections
@@ -104,6 +107,18 @@ def lasting(rows, value):
     return out
 
 
+def parts(rows, band):
+    """The hour in two: the minutes its voice rested all through, and those in which it listened, thought of an answer or spoke."""
+    talked = {at // 60 for at, topic, said in rows if topic == "voice/state" and said.get("state") != "resting"}
+    out = []
+    for quiet in (True, False):
+        its = [row for row in rows if (row[0] // 60 not in talked) == quiet]
+        # An act's end may come in the minute after its ask: it stays with the ask.
+        ends = [row for row in rows if row[1] in ("robot/outcome", "act/turns") and (row[0] // 60 not in talked) != quiet]
+        out.append((len({at // 60 for at, _, _ in its}), hour(sorted(its + ends, key=lambda one: one[0]), band) if its else None))
+    return out
+
+
 def hour(rows, band):
     """What one hour's messages say, as plain numbers."""
     by = collections.defaultdict(list)
@@ -174,6 +189,21 @@ def clock(at, offset, seconds=False):
     return f"{day // 3600:02}:{day // 60 % 60:02}" + (f":{day % 60:02}" if seconds else "")
 
 
+def nothing(one, offset):
+    long, at = one["still"]
+    return f"{int(long) // 60} min {int(long) % 60:02} s, from {clock(at, offset, True)}" if at else "no joints told"
+
+
+def split(hours, offset):
+    out = ["", "| Hour, its minutes | Minutes | Asked by itself | Done | Steps of its thinking | Longest with nothing to see |", "|---|---:|---:|---:|---:|---|"]
+    for start, both in hours:
+        for said, (minutes, one) in zip(("with its voice at rest", "with talk, or a sound taken for talk"), both):
+            if one:
+                asked = sum(sum(c.values()) for c in one["acts"].values())
+                out.append(f"| {clock(start, offset)}, {said} | {minutes} | {asked} | {sum(one['done'].values())} | {one['steps']} | {nothing(one, offset)} |")
+    return out
+
+
 def names(counter, most=8):
     return ", ".join(f"{name} {n}" if n > 1 else str(name) for name, n in counter.most_common(most)) or "none"
 
@@ -183,9 +213,7 @@ def table(hours, offset, band):
            "|---|---:|---:|---:|---|---:|---:|"]
     for start, one in hours:
         asked, done = sum(sum(c.values()) for c in one["acts"].values()), sum(one["done"].values())
-        long, at = one["still"]
-        nothing = f"{int(long) // 60} min {int(long) % 60:02} s, from {clock(at, offset, True)}" if at else "no joints told"
-        out.append(f"| {clock(start, offset)} | {one['minutes']:.0f} | {asked} | {done} | {nothing} | {one['felt']} | {one['seen']} ({one['moved']} moved, {one['lit']} lit) |")
+        out.append(f"| {clock(start, offset)} | {one['minutes']:.0f} | {asked} | {done} | {nothing(one, offset)} | {one['felt']} | {one['seen']} ({one['moved']} moved, {one['lit']} lit) |")
     for start, one in hours:
         out += ["", f"**{clock(start, offset)}**"]
         out += [f"- {who}: " + ", ".join(f"{went} {n}" for went, n in went_.most_common()) for who, went_ in sorted(one["acts"].items(), key=lambda kv: str(kv[0]))]
@@ -212,7 +240,9 @@ def main(args):
         hours[row[0] // 3600].append(row)
     if not hours:
         sys.exit("none of the topics is in it; record them so:\n  " + RECORD)
-    print("\n".join(table([(start * 3600, hour(rows, asked.band)) for start, rows in sorted(hours.items())], asked.utc_offset, asked.band)))
+    hours = sorted(hours.items())
+    print("\n".join(table([(start * 3600, hour(rows, asked.band)) for start, rows in hours], asked.utc_offset, asked.band)))
+    print("\n".join(split([(start * 3600, parts(rows, asked.band)) for start, rows in hours], asked.utc_offset)))
 
 
 if __name__ == "__main__":
