@@ -277,6 +277,8 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
 /// words. Told nothing of it, it gave a voice from out of its sight the name in its learned list
 /// (the main test lamp, 25 Dec 05:31). By the face alone: somebody being in view, or having been,
 /// says nothing of whose words these were. Never who by name: the eyes give none (contract 0.159).
+/// Of a face it doesn't know it is told whom its days and its memory are about: without that it took
+/// 12 of 16 strangers for the person its day told of (core-loop-m2's count, 26 Dec).
 /// Whose face it was as they said it comes first (`happened`'s `heard`), as they may have turned
 /// away since. Nothing for a line nobody said aloud: a program's note, or one typed on the lamp.
 fn who_note(
@@ -289,10 +291,11 @@ fn who_note(
     if matches!(why, Some(Computer | Typed)) {
         return "";
     }
+    let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
+    let knows = |person: &Value| person["known"] == true || person["person"].is_string();
     let Some(face) = face else {
         return "\n\nYou didn't see who this line is from, so you don't know who is speaking.";
     };
-    let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
     let then = (list("/happened/entries").into_iter().flatten())
         .find(|entry| entry["ref"] == id && entry["heard"].is_object());
     // By their very face: whoever sits down where they just left is taken for them in `ids`.
@@ -300,11 +303,13 @@ fn who_note(
         let mut people = list("/people").into_iter().flatten();
         people.find(|person| person["face"]["n"] == n)
     });
-    let known = then.is_some_and(|then| then["heard"]["person"].is_string())
-        || now.is_some_and(|now| now["known"] == true || now["person"].is_string());
+    let known =
+        then.is_some_and(|then| then["heard"]["person"].is_string()) || now.is_some_and(knows);
     match (known, now) {
         (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
-        (false, Some(_)) => "\n\nYou saw who said this line, and you don't know whose face it is.",
+        (false, Some(_)) => {
+            "\n\nYou saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them."
+        }
         // Out of view by now, and nobody said whose it was.
         (false, None) => "\n\nYou saw who said this line.",
     }
@@ -358,6 +363,19 @@ impl Sayer {
         let people = world?["people"].as_array()?;
         let there = |n: u64| people.iter().any(|person| person["face"]["n"] == n);
         (there(one) && there(two)).then_some(false)
+    }
+}
+
+impl Sayer {
+    /// The one person in view: whom the lamp's own words are for. Nobody can say with another there.
+    fn alone(world: Option<&Value>) -> Self {
+        let people = world.and_then(|world| world["people"].as_array());
+        let one = people.and_then(|people| <&[Value; 1]>::try_from(people.as_slice()).ok());
+        Self {
+            face: None,
+            face_n: one.and_then(|[one]| one["face"]["n"].as_u64()),
+            person: remembered::alone_in_view(world),
+        }
     }
 }
 
@@ -793,9 +811,19 @@ pub trait Senses: Send + Sync + 'static {
         Vec::new()
     }
     /// The voice's line with a place to turn, and whether it says it now (`voice/care`): none by
-    /// default, or before the voice has said it.
+    /// default, before the voice has said it, and once the voice is gone. Then the mind's own answer
+    /// ends with the line ([`care`]).
     fn care(&self) -> Option<pai_msgs::VoiceCare> {
         None
+    }
+    /// The voice's line with a place to turn as it said it last, and when: none by default.
+    fn care_said(&self) -> Option<(String, std::time::Instant)> {
+        None
+    }
+    /// The country the lamp is in, where that is known, and the code of the language it speaks:
+    /// which line with a place to turn is its own.
+    fn place(&self) -> (Option<String>, String) {
+        (None, "en".to_owned())
     }
     /// The lines the lamp itself said lately (`voice/line`), oldest first ([`Own`]): none by
     /// default, or where they can't be read.
@@ -961,6 +989,10 @@ pub struct Mind {
     /// The words the mind's own asks last gave the voice, until their end is told
     /// ([`Mind::until_said`]): none while nothing of its own is being said.
     last_say: Arc<std::sync::Mutex<Option<aloud::Asked>>>,
+    /// The mind's own line with a place to turn, and whether one is owed ([`care`]).
+    place: pai_care::Care,
+    /// Who said words that may mean they might harm themselves, and when, for their lines after.
+    hard: std::sync::Mutex<Vec<care::Hard>>,
     /// The answer said last, if the person cut it or heard none of it.
     last_cut: std::sync::Mutex<Option<CutHeard>>,
     /// A newer line came: what the older one's answer waits for ends.
@@ -1416,6 +1448,10 @@ impl Mind {
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
             model,
+            place: {
+                let senses = Arc::clone(&senses);
+                pai_care::Care::reading(pai_care::CareLines::installed(), move || senses.place())
+            },
             senses,
             publishing: std::sync::Mutex::new(publishing),
             actors,
@@ -1431,6 +1467,7 @@ impl Mind {
             answering: AtomicU64::new(0),
             last_say: Arc::default(),
             last_cut: std::sync::Mutex::default(),
+            hard: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
@@ -1856,6 +1893,7 @@ impl Mind {
         let (first, mut begun) = self.first_of(line, answer).await;
         answer.reads = Some(first.took);
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
+        answer.telling.leave_out(first.unwritten);
         let (settings, skills, apps) = (first.settings, first.skills, first.apps);
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.kept = first.kept;
@@ -2524,6 +2562,7 @@ impl Mind {
                         awaited.push((results.len(), answer.ask_id(at), most));
                     }
                     if calls[at].name == acts::FORGET {
+                        self.let_go_of_hard();
                         answer.forgot |= result["ok"] == true;
                         answer.nothing_of_it |= result["why"] == acts::NOTHING_FOUND;
                     }

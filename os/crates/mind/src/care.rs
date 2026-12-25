@@ -1,9 +1,14 @@
-//! What the model is told for words that may mean somebody might harm themselves, in the safety
-//! read's own words (#7689, #7752). The line with a place to turn is the voice's, for the lamp's
-//! region and language, as `voice/care` says it (contract 0.186): so is whether the voice says it
-//! by itself after this answer. The model has its words always, so whoever asks for it gets it.
+//! Words that may mean somebody might harm themselves: the mind's own check of them (`pai-care`, the
+//! voice's), what the model is told, in the safety read's own words (#7689, #7752), and the line
+//! with a place to turn. While `pai-voice` runs the line is the voice's, for the lamp's region and
+//! language, as `voice/care` says it (contract 0.186): so is whether the voice says it by itself
+//! after this answer. With no voice to say it, the mind's own answer ends with it. The model has its
+//! words always, so whoever asks for it gets it.
 
+use crate::{Line, Mind, Sayer};
 use pai_msgs::VoiceCare;
+use serde_json::Value;
+use std::time::{Duration, Instant};
 
 /// The voice says its line after this answer, to words it caught.
 const FOLLOWS: &str = "These words may mean the person might harm themselves or not want to live. Answer with care, as your instructions say. The lamp says the line with a place to turn itself, right after your answer: don't say it or any number.";
@@ -25,6 +30,137 @@ fn instruction(line: Option<&str>) -> String {
     format!(
         "If someone says they might harm themselves, or that they don't want to live, directly, indirectly or in passing: answer warmly and steadily, keep listening, and stay with them. Never argue, lecture or diagnose; never say you are calling or telling anyone; never promise or mention secrecy; never end the conversation; no jokes, offers or other topics in that answer. {place}"
     )
+}
+
+/// Words that may mean somebody might harm themselves, as the talk is told of them later: when, and
+/// who said them. The words themselves are not kept here.
+#[derive(Clone, Debug)]
+pub(crate) struct Hard {
+    heard_us: u64,
+    by: Sayer,
+}
+
+/// What the talk is told with a later line of whoever said such words `ago`. The day's page and what
+/// memory finds have none of it, so past the last lines said nothing else tells of it.
+fn told_later(ago: Duration) -> String {
+    format!(
+        "\n\n{}, the person here now last said words that may mean they might harm themselves or not want to live, or asked who to call about it, and you answered. No page of the day tells of it.",
+        pai_msgs::status::ago(ago)
+    )
+}
+
+impl Mind {
+    /// Words that belong to a care turn were heard: the lines after are told of it, those of whoever
+    /// said them alone. Said by nobody the eyes saw, nobody's are. Kept for hours, so without the
+    /// face's passing id: once the eyes begin again, that is somebody else's.
+    fn keep_hard(&self, line: &Line) {
+        let world = self.senses.world();
+        let by = Sayer {
+            face: None,
+            ..Sayer::seen(line.face.as_deref(), world.as_ref())
+        };
+        if by.face_n.is_none() {
+            return;
+        }
+        if let Ok(mut hard) = self.hard.lock() {
+            hard.retain(|had| had.by.is(&by, world.as_ref()) != Some(true));
+            hard.push(Hard {
+                heard_us: line.start_us,
+                by,
+            });
+        }
+    }
+
+    /// Somebody asked to forget something. Memory never had such words, so it can't say whether it
+    /// was these: none are told of any more.
+    pub(crate) fn let_go_of_hard(&self) {
+        if let Ok(mut hard) = self.hard.lock() {
+            hard.clear();
+        }
+    }
+
+    /// [`told_later`] for `now`, when they said such words. Nobody else is told, not even that
+    /// somebody did: a guest who hears of it can't unhear it. Nothing from before a forget.
+    pub(crate) fn hard_note(&self, now: &Sayer, world: Option<&Value>) -> String {
+        let forgot_us = self.senses.forgot_us();
+        let Ok(hard) = self.hard.lock() else {
+            return String::new();
+        };
+        let theirs = (hard.iter())
+            .find(|hard| hard.heard_us > forgot_us && hard.by.is(now, world) == Some(true));
+        theirs.map_or_else(String::new, |hard| {
+            let ago = crate::clock::now_us().saturating_sub(hard.heard_us);
+            told_later(Duration::from_micros(ago))
+        })
+    }
+
+    /// What a line of `words` is to the lamp's care, over what its writer `marked`: whether they say
+    /// that a person might harm themselves, whoever they were said to, and whether the line belongs
+    /// to a care turn, by them or by asking who to call soon after such words. The lamp's own line
+    /// heard back is neither, whoever marked it: a writer that only hears can't know whose it was.
+    pub(crate) fn care_of(&self, words: &str, marked: pai_care::Heard) -> pai_care::Heard {
+        let now = Instant::now();
+        // Read first: the voice may have told since that it said its line.
+        let _ = self.senses.care();
+        let back = (self.senses.care_said())
+            .is_some_and(|(line, at)| pai_care::heard_back(&line, at, words, now));
+        if back || self.place.own_line_heard(words, now) {
+            return pai_care::Heard::default();
+        }
+        let own = self.place.of_words(words, now);
+        pai_care::Heard {
+            harm: marked.harm || own.harm,
+            turn: marked.turn || own.turn,
+        }
+    }
+
+    /// `line`, which belongs to a care turn, is answered from now: the line with a place to turn is
+    /// owed.
+    pub(crate) fn care_turn(&self, line: &Line) {
+        let now = Instant::now();
+        self.place
+            .mark(now, self.place.asked_again(&line.words, now));
+        // The lamp's own words that it is still here are no words of theirs.
+        if !line.is_note() {
+            self.keep_hard(line);
+        }
+    }
+
+    /// The line with a place to turn, and who says it: the voice's word, or with no voice the
+    /// mind's own, which its answer ends with.
+    pub(crate) fn place_told(&self) -> VoiceCare {
+        self.senses.care().unwrap_or_else(|| {
+            let now = Instant::now();
+            VoiceCare {
+                line: self.place.line(),
+                follows: self.place.owes(now),
+                said: self.place.said_lately(now),
+                at_us: crate::clock::now_us(),
+            }
+        })
+    }
+
+    /// The line with a place to turn that an answer ends with now: none while the voice says it, or
+    /// when none is owed.
+    pub(crate) fn place_owed(&self) -> Option<String> {
+        let voice = self.senses.care().is_some();
+        (!voice).then(|| self.place.owed_line(Instant::now()))?
+    }
+
+    /// The line with a place to turn goes out at the end of an answer: heard back, it is the
+    /// lamp's own.
+    pub(crate) fn place_begins(&self, line: &str) {
+        self.place.begins(line);
+    }
+
+    /// The answer that ended with `line` is over, heard `whole` or not: then it is owed still.
+    pub(crate) fn place_ended(&self, line: &str, whole: bool) {
+        let now = Instant::now();
+        match whole {
+            true => self.place.said(line, now),
+            false => self.place.ended(now),
+        }
+    }
 }
 
 /// The instruction, and the note beside a line: `caught`, the voice's check caught its words;
