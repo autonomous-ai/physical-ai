@@ -21,10 +21,11 @@ With the split off, `voice/stt` says nothing and Nova heard every line: part 1 i
 Only the five topics it counts, a file each:
 
 ```
-pai-bus record DIR voice/stt hearing/line hearing/turn call/verdict world/state --max-mb 1024
-count.py DIR/*.jsonl
+pai-bus record DIR voice/stt hearing/line hearing/turn call/verdict world/state --max-mb 3000
+nice -n 19 python3 -I count.py DIR/*.jsonl
 ```
 
-A file stops growing at `--max-mb`, 64 if it isn't given, and `world/state` is said at least once a second: at 64 a day of
-it may not fit. The recorder says so when it stops. The same goes for `pai-bus record-all`, whose one file holds every topic;
+A file stops growing at `--max-mb`, 64 if it isn't given. `world/state` was 160 to 190 KB a second on the test lamp
+(Pipeline, 25 Dec), about 600 MB an hour: 3000 is some four hours, so give a longer day more, and see that the disk has it.
+The recorder says so when it stops. The same goes for `pai-bus record-all`, whose one file holds every topic;
 `count.py` reads that too. `hearing/line` has people's words in it, so count on the lamp and keep the files there.
