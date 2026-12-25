@@ -2,17 +2,20 @@
 
   python strip.py NAME [NAME ...]        eight pictures of each, in out/NAME.png, and its checks
   python strip.py --check NAME ...       the checks alone (no picture, a second each)
+  python strip.py --many NAME            24 pictures in place of eight, to see how it flows
+  python strip.py --film NAME            out/NAME.mp4 (needs ffmpeg)
+  python strip.py --beside NAME          the 529 above it, twelve pictures each
   --seed N  --size X  --speed X  --out FILE.png  --acts FOLDER
 
 The act's own file runs through pai_act on a clock of its own, so 8 s of act take no time. The pictures are 1 to 8, evenly spread from
 its first moment to its last. The arm goes where it is asked: weight, motors and the body's own easing are not in them, and neither is
-the ring's real brightness."""
+the ring's real brightness. What it says is printed, never heard."""
 import argparse, asyncio, importlib.util, inspect, math, os, pathlib, random, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 sys.path[:0] = [str(REPO / "sdk/python/src"), str(HERE.parent / "lamp")]
-from pai_act.motion import COUNTS, JOINTS, SWIFTEST, Library  # noqa: E402
+from pai_act.motion import JOINTS, Library  # noqa: E402
 from pai_act.robot import End, Robot  # noqa: E402
 
 TINTS = {"yellow": (1, .80, 0), "red": (1, 0, 0), "green": (0, 1, .12), "blue": (0, .22, 1), "cyan": (0, .90, 1), "purple": (.62, 0, 1),
@@ -20,6 +23,20 @@ TINTS = {"yellow": (1, .80, 0), "red": (1, 0, 0), "green": (0, 1, .12), "blue": 
 PATTERN_MS = {"breathe": (4000, 12000, 6000), "candle": (1000, 4000, 1500), "pulse": (3000, 6000, 4000)}
 REST = ("warm", {"level": 2}, None)
 MOST_FLASHES = 3  # a second
+FASTEST = (900, 1300, 1000, 800, 800)  # counts a second: nod, tilt, turn, shoulder, elbow (pai-body's moves.rs)
+MOST_BEHIND = 120  # counts: the body lets a move go once a joint of the head stays 150 behind
+
+
+def behind(goals, step_ms, acceleration=5000, speed=1000):
+    """As sdk/python/tests/test_acts.py: how far behind its goals a motor falls that speeds up as slowly as some lamps' do."""
+    at = velocity = most = 0.0
+    for a, b in zip(goals, goals[1:]):
+        for ms in range(step_ms):
+            gap = a + (b - a) * ms / step_ms - at; most = max(most, abs(gap))
+            wanted = math.copysign(min(speed, math.sqrt(2 * acceleration * abs(gap))), gap)
+            velocity += max(-acceleration / 1000, min(acceleration / 1000, wanted - velocity))
+            at += gap if abs(velocity / 1000) >= abs(gap) and velocity * gap > 0 else velocity / 1000
+    return most
 
 
 class Clock(asyncio.SelectorEventLoop):
@@ -35,7 +52,7 @@ class Clock(asyncio.SelectorEventLoop):
 
 class Played:
     def __init__(self, folder, name, seed, args):
-        self.moves, self.lights, self.asks, self.faults, self.waiting, begun = [], [], 0, [], {}, {}
+        self.moves, self.lights, self.says, self.asks, self.faults, self.waiting, begun = [], [], [], 0, [], {}, {}
         random.seed(seed); loop = Clock()
         file = folder / "acts" / f"{name}.py"
         spec = importlib.util.spec_from_file_location(name, file); module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
@@ -58,6 +75,7 @@ class Played:
                 if "with" in ask and ask["with"] not in begun: self.waiting.setdefault(ask["with"], []).append(light)
                 else: self.lights.append((now, *light))
         robot = Robot(Library(folder), send)
+        robot.say = lambda words, **how: self.says.append((loop.time(), words))  # as Stage's will be
         async def whole():
             await self.act(robot, **{k: v for k, v in args.items() if k in takes}); await robot.over()
         asyncio.set_event_loop(loop)
@@ -87,11 +105,13 @@ class Played:
         for start, step, frames in self.moves:
             if step * (len(frames) - 1) > 20.01: out.append("a move over 20 s")
             if any(frames[0]) or any(frames[-1]): out.append("a move that doesn't begin and end standing")
-            for joint, (place, sign, low, high, _) in JOINTS.items():
-                way = [sign * frame[place] / COUNTS for frame in frames]
-                if min(way) < low - .1 or max(way) > high + .1: out.append(f"{joint} goes to {min(way):.0f}..{max(way):.0f}, its limits are {low}..{high}")
-                fast = max((abs(b - a) / step for a, b in zip(way, way[1:])), default=0)
-                if fast > SWIFTEST[joint] * 1.05: out.append(f"{joint} goes {fast:.0f} degrees a second, at most {SWIFTEST[joint]}")
+            counts = [[abs(f[j]) for f in frames] for j in range(5)]
+            for j, (joint, most) in enumerate(zip(JOINTS, (200, 470, 250, 360, 360))):
+                if max(counts[j]) > most: out.append(f"{joint} goes {max(counts[j]) * 360 / 4096:.0f} degrees; every lamp takes {most * 360 / 4096:.0f}")
+                fast = max((abs(b[j] - a[j]) / step for a, b in zip(frames, frames[1:])), default=0)
+                if fast > FASTEST[j] + 2 / step: out.append(f"{joint} goes {fast * 360 / 4096:.0f} degrees a second, at most {FASTEST[j] * 360 / 4096:.0f}")
+                if j < 3 and (late := behind([f[j] for f in frames], round(step * 1000))) > MOST_BEHIND: out.append(f"{joint}'s motor falls {late:.0f} counts behind, at most {MOST_BEHIND}: slower, or smaller")
+            if max(a + b for a, b in zip(counts[1], counts[2])) > 470: out.append("tilt and turn together go over 41 degrees")
         for at, colour, args, drawn in self.lights:
             if colour not in TINTS: out.append(f"no colour {colour!r}: {', '.join(TINTS)}")
             if not 1 <= args.get("level", 3) <= 5: out.append(f"no level {args['level']}")
@@ -167,7 +187,9 @@ class Room:
         from lamp_model import counts_to_deg
         for i, more in enumerate((turn, shoulder, elbow, tilt, nod)):
             self.lamp.data.qpos[self.lamp.qadr[i]] = math.radians(counts_to_deg(i, self.stand[i] + more))
-        seen = [tuple(.06 + .94 * min(1, max(0, c)) ** .6 for c in p) for p in ring]
+        ring = [tuple(min(1, max(0, c * 255 / 120)) for c in p) for p in ring] if max(map(max, ring)) <= 120.5 / 255 else ring  # drawn: its brightest is 120
+        seen = [ring[(i + 8) % 32] for i in range(32)]  # pixel 0 is the top of the ring, the model's 24
+        seen = [tuple(.06 + .94 * min(1, max(0, c)) ** .6 for c in p) for p in seen]
         self.lamp.set_ring(seen)
         self.lamp.model.light_diffuse[self.glow] = [1.3 * sum(min(1, max(0, p[c])) ** .7 for p in ring) / 32 for c in range(3)]
         self.mj.mj_forward(self.lamp.model, self.lamp.data)
@@ -178,20 +200,31 @@ class Room:
 AZIMUTH = 135
 
 
-def strip(room, played, out):
+def strip(room, acts, out, many=8, wide=4):
     from PIL import Image, ImageDraw, ImageFont
-    w, h = room.WIDE, room.HIGH
-    sheet = Image.new("RGB", (4 * w + 15, 2 * h + 5), "white"); draw = ImageDraw.Draw(sheet); font = ImageFont.load_default(26)
-    for i in range(8):
-        t = played.long * (i + .5) / 8; x, y = i % 4 * (w + 5), i // 4 * (h + 5)
-        sheet.paste(Image.fromarray(room.picture(played.counts(t), played.ring(t))), (x, y))
-        draw.text((x + 12, y + 8), f"{i + 1}", fill="white", font=font); draw.text((x + w - 82, y + 8), f"{t:.1f} s", fill="white", font=font)
+    w = h = 440 if many == 8 else 290
+    high = math.ceil(many / wide)
+    sheet = Image.new("RGB", (wide * (w + 5) - 5, len(acts) * high * (h + 5) - 5 + 20 * (len(acts) - 1)), "white"); draw = ImageDraw.Draw(sheet); font = ImageFont.load_default(26 if many == 8 else 18)
+    for n, played in enumerate(acts):
+        for i in range(many):
+            t = played.long * (i + .5) / many; x, y = i % wide * (w + 5), (n * high + i // wide) * (h + 5) + 20 * n
+            sheet.paste(Image.fromarray(room.picture(played.counts(t), played.ring(t))).resize((w, h)), (x, y))
+            draw.text((x + 10, y + 7), f"{i + 1}", fill="white", font=font); draw.text((x + w - (82 if many == 8 else 60), y + 7), f"{t:.1f} s", fill="white", font=font)
     pathlib.Path(out).parent.mkdir(parents=True, exist_ok=True); sheet.save(out)
+
+
+def film(room, played, out):
+    import subprocess
+    pathlib.Path(out).parent.mkdir(parents=True, exist_ok=True)
+    to = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{room.WIDE}x{room.HIGH}", "-r", "25", "-i", "-", "-pix_fmt", "yuv420p", "-crf", "20", str(out)], stdin=subprocess.PIPE)
+    for i in range(int((played.long + .8) * 25)): to.stdin.write(room.picture(played.counts(i / 25 - .4), played.ring(max(0, i / 25 - .4))).tobytes())
+    to.stdin.close()
+    if to.wait(): sys.exit("ffmpeg failed")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("names", nargs="+"); ap.add_argument("--check", action="store_true"); ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("names", nargs="+"); ap.add_argument("--check", action="store_true"); ap.add_argument("--many", action="store_true"); ap.add_argument("--film", action="store_true"); ap.add_argument("--beside", action="store_true"); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--size", type=float, default=1.0); ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--out"); ap.add_argument("--acts", type=pathlib.Path, default=REPO / "os/acts")
     a = ap.parse_args(); room = None if a.check else Room(); bad = 0
@@ -203,9 +236,15 @@ def main():
             faults += one.check(); longs += [one.long] if size == speed == 1 else []
         faults = list(dict.fromkeys(faults)); bad += bool(faults)
         print(f"{name}: {'ok' if not faults else 'NOT YET'}, {min(longs, default=0):.1f} to {max(longs, default=0):.1f} s" + "".join(f"\n  - {f}" for f in faults), flush=True)
+        if longs:
+            one = Played(a.acts, name, a.seed, {"size": a.size, "speed": a.speed})
+            print("".join(f"  {at:.1f} s it says {words!r}\n" for at, words in one.says), end="")
         if room and longs:
-            out = a.out or HERE / "out" / f"{name}.png"
-            strip(room, Played(a.acts, name, a.seed, {"size": a.size, "speed": a.speed}), out); print(f"  {out}", flush=True)
+            out = pathlib.Path(a.out) if a.out else HERE / "out" / f"{name}.{'mp4' if a.film else 'png'}"
+            if a.film: film(room, one, out)
+            elif a.beside: strip(room, [Played(REPO / "os/acts", "dance_529", 1, {}), one], out, 12, 6)
+            else: strip(room, [one], out, *((24, 6) if a.many else (8, 4)))
+            print(f"  {out}", flush=True)
     return 1 if bad else 0
 
 

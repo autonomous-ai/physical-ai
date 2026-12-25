@@ -1,0 +1,274 @@
+"""Body and light on one clock, as the 529 has them: shapes that flow into each other, a sway with the head
+thrown against it, a dip on the beat, and the ring drawn beside them.
+
+    cat = Flow(
+        body=[(1, {"elbow": -8, "nod": -6}), (3, {"elbow": 24, "nod": 12, "sway": 8}), (6, {})],
+        light=[(0, glow("warm", 0.2)), (3, burst("orange")), (4.5, breathe("warm"))],
+        beat=0.46 / speed, size=size,
+    )
+    going = cat.play(robot)
+    await cat.at(3)          # the third beat
+    await going
+
+Every time is in beats from the start. It begins and ends standing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import math
+from collections.abc import Callable, Sequence
+from typing import Any
+
+from .motion import COUNTS, JOINTS, LONGEST_S, SHORTEST_S, counts
+
+Colour = tuple[float, float, float]
+Paint = Callable[[float, int], Colour]  # beats since it began, and the pixel: 0 at the top, clockwise from in front
+
+STEP_S = 0.06
+PIXELS = 32
+BRIGHTEST = 120  # the ring's own ceiling
+MOST_PICTURES = 101  # of one light
+COLOURS: dict[str, Colour] = {  # as pai_msgs' Light::TINTS
+    "yellow": (1.0, 0.80, 0.0), "red": (1.0, 0.0, 0.0), "green": (0.0, 1.0, 0.12), "blue": (0.0, 0.22, 1.0),
+    "cyan": (0.0, 0.90, 1.0), "purple": (0.62, 0.0, 1.0), "orange": (1.0, 0.34, 0.0), "pink": (1.0, 0.22, 0.42),
+    "white": (1.0, 0.88, 0.72), "warm": (1.0, 0.55, 0.0), "off": (0.0, 0.0, 0.0),
+}  # fmt: skip
+# Counts from standing that every lamp takes, one without a reach map of its own too (pai-body's GESTURE_REACH).
+FARTHEST = {"nod": 198, "turn": 245, "shoulder": 355, "elbow": 355}
+FARTHEST_ROLL = 465  # the head's roll and the base's turn together
+FASTEST = {"nod": 850, "tilt": 1000, "turn": 900, "shoulder": 740, "elbow": 740}  # counts a second
+# How many beats after the hips each joint follows: the move runs through the body, and the head comes last.
+FOLLOWS = {"turn": 0.0, "shoulder": 0.08, "elbow": 0.16, "nod": 0.26, "tilt": 0.3}
+SWINGS = {"sway": 0.0, "throw": 0.6, "dip": 0.0, "side": 1.0}
+"""What a shape may have beside its joints, each going smoothly to its next:
+
+``sway``: degrees the hips swing either way, the head against them; ``throw``: how much further than the hips the
+head goes; ``dip``: degrees the whole body dips on each beat; ``side``: beats from one side to the other."""
+
+
+class Flow:
+    """``body``: (beat, shape) in their order, a shape being degrees from standing by joint. A joint not named stays
+    as it was; ``{}`` is standing again, with nothing swinging. Two shapes alike are a stillness.
+
+    ``light``: (beat, paint) or (beat, paint, beats it takes to come), a paint being one of those below.
+
+    ``follow``: how far the body trails the hips, 1 as an animal's, 0 all at once. Where ``size`` takes a joint too far
+    its whole way is made smaller. A swing too quick for the motors gets smaller and keeps its beat; shapes too far
+    apart for their beats make all of it take longer, the light too."""
+
+    def __init__(
+        self,
+        body: Sequence[tuple[float, dict[str, float]]],
+        light: Sequence[tuple] = (),
+        *,
+        beat: float = 0.46,
+        size: float = 1.0,
+        follow: float = 1.0,
+    ) -> None:
+        shapes = [(0.0, {}), *body]
+        if shapes[-1][1]:
+            shapes.append((shapes[-1][0] + 2, {}))
+        keys = [(0.0, dict.fromkeys(JOINTS, 0.0) | SWINGS)]
+        for at, shape in shapes[1:]:
+            if unknown := set(shape) - set(JOINTS) - set(SWINGS):
+                raise ValueError(f"a shape has {', '.join([*JOINTS, *SWINGS])}; not {', '.join(sorted(unknown))}")
+            if at <= keys[-1][0]:
+                raise ValueError(f"beat {at} comes after beat {keys[-1][0]}")
+            before = keys[-1][1]
+            still = dict.fromkeys(JOINTS, 0.0) | {"sway": 0.0, "dip": 0.0, "throw": before["throw"], "side": before["side"]}
+            keys.append((at, before | shape if shape else still))
+        self.light = [(one[0], one[1], one[2] if len(one) > 2 else 1.0) for one in light]
+        self.beats = keys[-1][0] + max(FOLLOWS.values()) * follow
+        self.beat = max(beat, SHORTEST_S / self.beats)
+        way = {name: _smooth([(at, shape[name]) for at, shape in keys]) for name in keys[0][1]}
+        steps = max(math.ceil(self.beats * self.beat / STEP_S), 2)
+        poses, phase, each = [], 0.0, self.beats / steps
+        for i in range(steps + 1):
+            t = i * each
+            pose = {joint: way[joint](t - FOLLOWS[joint] * follow) for joint in JOINTS}
+            side, throw = max(0.25, way["side"](t)), way["throw"](t)
+            phase += math.pi * each / side if i else 0.0
+            left = min(1.0, (steps - i) / 6)
+            most = _swing(2 * side * self.beat) / size / (1 + max(0.0, throw))
+            sway, dip = max(-most, min(most, way["sway"](t))) * left, way["dip"](t) * left
+            swing = math.sin(phase) * sway
+            pose["turn"] += swing
+            pose["tilt"] -= math.sin(phase - 0.5 * FOLLOWS["tilt"] * follow) * sway * (1 + throw)
+            down = (1 - math.cos(2 * math.pi * t)) / 2 * dip
+            pose["shoulder"] -= down * 0.3
+            pose["elbow"] -= down
+            pose["nod"] += down * 0.5
+            poses.append({joint: degrees * size for joint, degrees in pose.items()})
+        poses[0] = poses[-1] = dict.fromkeys(JOINTS, 0.0)
+        self.poses = _within_reach(poses)
+        step = self.beats * self.beat / steps
+        for joint in JOINTS:
+            for a, b in zip(self.poses, self.poses[1:]):
+                step = max(step, abs(b[joint] - a[joint]) * COUNTS / FASTEST[joint])
+        self.step_ms = math.ceil(step * 1000)
+        self.seconds = self.step_ms * steps / 1000
+        self.beat = self.seconds / self.beats
+        if self.seconds > LONGEST_S:
+            raise ValueError(f"that takes {self.seconds:.1f} s, and one move is at most {LONGEST_S:.0f} s")
+
+    def play(self, robot: Any, colour: str = "warm") -> asyncio.Task[None]:
+        """The move, and its light beside it. ``colour`` is the light's name for whoever asks what it shows."""
+        self._going = robot.draw(self.poses, self.step_ms)
+        self._began = asyncio.get_running_loop().time()
+        if self.light:
+            pictures = min(MOST_PICTURES - 1, math.floor(self.seconds / 0.04))
+            step_ms = math.ceil(self.seconds * 1000 / pictures)
+            frames = [self.ring(min(self.beats, i * step_ms / 1000 / self.beat)) for i in range(pictures + 1)]
+            robot.light(colour, frames=frames, step_ms=step_ms, beside=self._going)
+        return self._going
+
+    async def at(self, beat: float) -> None:
+        """Until that beat. A move cut before it ends the act here."""
+        left = self._began + beat * self.beat - asyncio.get_running_loop().time()
+        if left > 0:
+            await asyncio.wait({self._going}, timeout=left)
+        if self._going.done():
+            self._going.result()
+
+    def ring(self, beat: float) -> list[tuple[int, int, int]]:
+        """The 32 pixels at a beat: each paint comes over the one before it."""
+        shown = [(0.0, 0.0, 0.0)] * PIXELS
+        for at, paint, comes in self.light:
+            if beat < at:
+                break
+            k = 1.0 if comes <= 0 or at <= 0 else _ease((beat - at) / comes)
+            shown = [
+                tuple(a + (b - a) * k for a, b in zip(before, paint(beat - at, i))) if k < 1 else paint(beat - at, i)
+                for i, before in enumerate(shown)
+            ]
+        return [tuple(round(BRIGHTEST * min(1.0, max(0.0, share))) for share in pixel) for pixel in shown]
+
+
+# ---- paints: what the ring shows, by beats since it began and pixel
+def glow(colour: str | Colour, level: float = 1.0) -> Paint:
+    """One colour, still."""
+    shown = _lit(colour, level)
+    return lambda beat, i: shown
+
+
+def breathe(colour: str | Colour, low: float = 0.15, high: float = 0.6, beats: float = 4.0) -> Paint:
+    """Swells and sinks, once in so many beats."""
+    return lambda beat, i: _lit(colour, low + (high - low) * (1 - math.cos(2 * math.pi * beat / beats)) / 2)
+
+
+def run(colour: str | Colour, beats: float = 2.0, width: float = 8.0, back: float = 0.06, way: int = 1) -> Paint:
+    """A soft light that goes round the ring once in so many beats, its tail so many pixels long; ``way`` -1 goes
+    the other way, and ``back`` is how much of the colour the rest keeps."""
+
+    def paint(beat: float, i: int) -> Colour:
+        behind = way * (way * beat / beats * PIXELS - i) % PIXELS
+        ahead = PIXELS - behind
+        return _lit(colour, back + (1 - back) * max(0.0, 1 - behind / width, 1 - ahead / 1.5))
+
+    return paint
+
+
+def burst(colour: str | Colour, beats: float = 1.5, low: float = 0.15, start: int = 0) -> Paint:
+    """Opens from one pixel (0 is the top) round to the other side at once, and dies down over so many beats. Give it a
+    short coming: ``(4, burst("white"), 0.15)``."""
+
+    def paint(beat: float, i: int) -> Colour:
+        far = abs((i - start + PIXELS // 2) % PIXELS - PIXELS // 2) / (PIXELS / 2)
+        opened = _ease((beat * 4 - far) * 2 + 0.6)
+        return _lit(colour, low + (1 - low) * opened * math.exp(-2.2 * max(0.0, beat - 0.3) / beats))
+
+    return paint
+
+
+def fill(colour: str | Colour, beats: float = 3.0, level: float = 0.9, back: float = 0.05, down: bool = False) -> Paint:
+    """Rises from the bottom of the ring to the top over so many beats and stays; ``down``: sinks from full."""
+
+    def paint(beat: float, i: int) -> Colour:
+        height = (1 + math.cos(2 * math.pi * i / PIXELS)) / 2
+        full = min(1.0, beat / beats)
+        full = 1 - full if down else full
+        return _lit(colour, back + (level - back) * _ease((full * 1.3 - height) / 0.3))
+
+    return paint
+
+
+def twinkle(colour: str | Colour, low: float = 0.08, high: float = 0.9, beats: float = 3.0, share: float = 0.4) -> Paint:
+    """Pixels that come and go softly, each in its own time; about ``share`` of them at once."""
+
+    def paint(beat: float, i: int) -> Colour:
+        own = (i * 0.618034) % 1
+        wave = math.sin(2 * math.pi * (beat / (beats * (0.8 + 0.5 * own)) + own * 7))
+        return _lit(colour, low + (high - low) * _ease((wave - 1 + 2 * share) / (2 * share)))
+
+    return paint
+
+
+def halves(left: Paint, right: Paint) -> Paint:
+    """One paint on the ring's left and another on its right, seen from in front."""
+
+    def paint(beat: float, i: int) -> Colour:
+        k = (1 + max(-1.0, min(1.0, 4 * math.sin(2 * math.pi * i / PIXELS)))) / 2
+        return tuple(a + (b - a) * k for a, b in zip(left(beat, i), right(beat, i)))
+
+    return paint
+
+
+def over(*paints: Paint) -> Paint:
+    """Several at once: of each channel the brightest."""
+    return lambda beat, i: tuple(map(max, *(paint(beat, i) for paint in paints)))
+
+
+def _swing(seconds: float) -> float:
+    """How many degrees either way the head can swing in so many seconds there and back, on a motor that speeds up slowly."""
+    quick = 2 * math.pi / seconds
+    return min(FASTEST["tilt"] / quick, max(50.0, 6000 / quick**2)) / COUNTS
+
+
+def _lit(colour: str | Colour, level: float) -> Colour:
+    return tuple(share * level for share in (COLOURS[colour] if isinstance(colour, str) else colour))
+
+
+def _ease(k: float) -> float:
+    k = min(1.0, max(0.0, k))
+    return k * k * (3 - 2 * k)
+
+
+def _smooth(keys: list[tuple[float, float]]) -> Callable[[float], float]:
+    """One line through (beat, value) with no corner in it and no way past a key: it rests at each turning point
+    and between two values alike, and goes on through every other."""
+    gaps = [b[0] - a[0] for a, b in zip(keys, keys[1:])]
+    slopes = [(b[1] - a[1]) / gap for a, b, gap in zip(keys, keys[1:], gaps)]
+    lean = [0.0]
+    for (s, t), (g, h) in zip(zip(slopes, slopes[1:]), zip(gaps, gaps[1:])):
+        lean.append(0.0 if s * t <= 0 else 3 * (g + h) / ((2 * h + g) / s + (h + 2 * g) / t))
+    lean.append(0.0)
+
+    def at(beat: float) -> float:
+        if beat <= keys[0][0]:
+            return keys[0][1]
+        for n, gap in enumerate(gaps):
+            if beat < keys[n + 1][0]:
+                k = (beat - keys[n][0]) / gap
+                a, b = keys[n][1], keys[n + 1][1]
+                rest = 3 * k * k - 2 * k**3
+                return a + (b - a) * rest + gap * (lean[n] * (k - 2 * k * k + k**3) + lean[n + 1] * (k**3 - k * k))
+        return keys[-1][1]
+
+    return at
+
+
+def _within_reach(poses: list[dict[str, float]]) -> list[dict[str, float]]:
+    """A joint that would go too far goes all its way smaller, so that nothing stops at an edge."""
+    share = dict.fromkeys(JOINTS, 1.0)
+    for joint, most in FARTHEST.items():
+        low, high = JOINTS[joint][2:4]
+        for pose in poses:
+            room = min(most / COUNTS, high if pose[joint] > 0 else -low)
+            if abs(pose[joint]) > room:
+                share[joint] = min(share[joint], room / abs(pose[joint]))
+    for pose in poses:
+        room = FARTHEST_ROLL / COUNTS - abs(pose["turn"]) * share["turn"]
+        if abs(pose["tilt"]) > room:
+            share["tilt"] = min(share["tilt"], room / abs(pose["tilt"]))
+    return [{joint: degrees * share[joint] for joint, degrees in pose.items()} for pose in poses]
