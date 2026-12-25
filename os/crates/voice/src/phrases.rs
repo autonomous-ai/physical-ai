@@ -402,8 +402,6 @@ impl Phrases {
             ProviderOutput::Answering { request, of } if pai_msgs::is_id(of) => {
                 let mut held = self.held();
                 held.line = Some((*request, of.clone(), false));
-                // One cut unheard is said after all.
-                held.kept_talk.take_if(|(line, _)| line == of);
                 if let Some(talk) = held.talk(of) {
                     talk.taken = true;
                 }

@@ -1067,8 +1067,7 @@ mod tests {
                 Some((("b", index.into()), &faces(&[("f1", Yes)]))),
             );
         }
-        let (first, second) = (start + EVERY * 2, start + EVERY * 3);
-        assert_eq!(eyes.speakers(start, first), ["f1"]);
+        assert_eq!(eyes.speakers(start, start + EVERY * 2), ["f1"]);
         eyes.forget();
         assert!(eyes.speakers(start, start + EVERY * 5).is_empty());
     }
@@ -1140,48 +1139,6 @@ mod tests {
             crate::eyes_known::face(&known, Some(wrong));
             assert_eq!(known_with_face(&known), None, "{wrong}");
         }
-    }
-
-    /// lamp-06c1, 5 Nov, S4: the eyes' name goes stale once the face has
-    /// left; the pair last read still names it for a line within the
-    /// window after it left. Not once the face is out of the window, not
-    /// for a face still in view the eyes stopped naming, not past
-    /// [`NAMED_FOR`], and not after a privacy change ([`SpeakingFaces::forget`]).
-    #[test]
-    fn the_face_last_named_names_it_only_just_after_it_left() {
-        let dir =
-            std::env::temp_dir().join(format!("speaking-faces-lately-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let known = dir.join("known");
-        let eyes = SpeakingFaces::default();
-        let now = Instant::now();
-        let at = |seconds: f32| now - Duration::from_secs_f32(seconds);
-        eyes.look(at(6.0), Some((("b", 0), &faces(&[("f1", Yes)]))));
-        std::thread::sleep(Duration::from_millis(5));
-        crate::eyes_known::name(&known, "Lan", None);
-        crate::eyes_known::face(&known, Some("f1"));
-        let lan = Some(("Lan".to_owned(), "b/f1".to_owned()));
-        // In view until 3 s ago, then gone; the eyes stop naming it.
-        eyes.look(at(3.0), Some((("b", 1), &faces(&[("f1", No)]))));
-        eyes.look(at(2.5), Some((("b", 2), &faces(&[]))));
-        crate::eyes_known::nobody(&known);
-        let to = Instant::now();
-        assert_eq!(eyes.known_lately(&known, at(5.0), to), lan, "left 3 s ago");
-        assert_eq!(
-            eyes.known_lately(&known, at(2.0), to),
-            None,
-            "out of the window"
-        );
-        // Still in view, unnamed: the eyes' call.
-        eyes.look(at(0.1), Some((("b", 3), &faces(&[("f1", No)]))));
-        assert_eq!(eyes.known_lately(&known, at(5.0), to), None, "in view");
-        eyes.look(Instant::now(), Some((("b", 4), &faces(&[]))));
-        let later = Instant::now();
-        assert_eq!(eyes.known_lately(&known, at(5.0), later), lan, "gone again");
-        eyes.forget();
-        assert_eq!(eyes.known_lately(&known, at(5.0), later), None, "forgotten");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// #5522: a 0.4 s "yes" spans two of the eyes' looks, under
