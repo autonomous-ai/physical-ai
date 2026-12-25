@@ -142,7 +142,7 @@ pub use memory_told::{
 /// person in the room said, who and when), and whether each was said to the
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), and the voice's care line (`voice/care`,
-/// contract 0.186).
+/// contract 0.186), and the lamp's own words as sound (`speaker/play` and `speaker/played`, contract 0.266).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
@@ -172,6 +172,8 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     TaskSignIn::TOPIC,
     VoiceCare::TOPIC,
     ScheduleNext::TOPIC,
+    SpeakerPlay::TOPIC,
+    SpeakerPlayed::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -362,6 +364,8 @@ mod action_evidence;
 pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
+mod speaker_play;
+pub use speaker_play::*;
 mod speaker_state;
 pub use speaker_state::*;
 mod world;
@@ -565,24 +569,12 @@ impl Audio {
 
     /// A message's payload: this header, a line end, then `samples`.
     pub fn block(&self, samples: &[u8]) -> io::Result<Vec<u8>> {
-        let mut payload = serde_json::to_vec(self)?;
-        payload.push(b'\n');
-        payload.extend_from_slice(samples);
-        Ok(payload)
+        sound_block(self, samples)
     }
 
     /// The header and the samples of a payload made by [`Audio::block`].
     pub fn split(payload: &[u8]) -> io::Result<(Self, &[u8])> {
-        let Some(end) = payload.iter().position(|&byte| byte == b'\n') else {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "no line end after the audio header",
-            ));
-        };
-        Ok((
-            serde_json::from_slice(&payload[..end])?,
-            &payload[end + 1..],
-        ))
+        split_sound(payload)
     }
 }
 
@@ -3697,11 +3689,14 @@ pub fn over_voice_topics() -> Vec<(&'static str, Declaration)> {
 
 /// Sound a computer plays through the lamp's speaker (`speaker/audio`),
 /// separate from the original seventeen: pai-control publishes it and the
-/// voice reads it only while it holds that computer's open stream.
+/// voice reads it only while it holds that computer's open stream. And the
+/// sound card's own two, `speaker/play` and `speaker/played`.
 pub fn speaker_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Audio::SPEAKER_TOPIC, Audio::speaker_declaration()),
         (Audio::PLAY_TOPIC, Audio::speaker_declaration()),
+        (SpeakerPlay::TOPIC, SpeakerPlay::declaration()),
+        (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration()),
     ]
 }
 
@@ -3881,6 +3876,8 @@ mod tests {
                 super::TaskSignIn::TOPIC,
                 super::VoiceCare::TOPIC,
                 super::ScheduleNext::TOPIC,
+                super::SpeakerPlay::TOPIC,
+                super::SpeakerPlayed::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");

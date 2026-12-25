@@ -1,0 +1,320 @@
+use super::*;
+use pai_msgs::Audio;
+
+const BLOCK: usize = 240;
+
+fn say(of: &str, from: u64) -> SpeakerPlay {
+    SpeakerPlay {
+        audio: Audio {
+            sample_rate: 24_000,
+            channels: 1,
+            sample_format: Audio::S16LE.into(),
+            sequence: 0,
+        },
+        of: Some(of.into()),
+        from,
+        last: false,
+        drop: false,
+    }
+}
+
+fn last(of: &str, from: u64) -> SpeakerPlay {
+    SpeakerPlay {
+        last: true,
+        ..say(of, from)
+    }
+}
+
+fn drop_of(of: &str) -> SpeakerPlay {
+    SpeakerPlay {
+        drop: true,
+        ..say(of, 0)
+    }
+}
+
+/// Samples that say which they are, none of them 0.
+fn sound(from: u64, frames: usize) -> Vec<i16> {
+    (from..from + frames as u64)
+        .map(|at| (at % 30_000) as i16 + 1)
+        .collect()
+}
+
+/// A card that takes a block as it is asked and holds two of them.
+#[derive(Default)]
+struct Card {
+    player: Player,
+    /// All it was given, in order.
+    out: Vec<i16>,
+    told: Vec<SpeakerPlayed>,
+}
+
+impl Card {
+    fn now(&self) -> u64 {
+        us(self.out.len())
+    }
+
+    /// `blocks` more blocks played.
+    fn play(&mut self, blocks: usize) {
+        for _ in 0..blocks {
+            let mut block = [9; BLOCK];
+            self.player.fill(&mut block);
+            self.player.given(BLOCK, self.now());
+            self.out.extend(block);
+            let queued = self.out.len().min(BLOCK * 2);
+            self.told.extend(self.player.sounded(queued, self.now()));
+        }
+        for told in &self.told {
+            told.check().unwrap();
+        }
+    }
+
+    fn ends(&self) -> Vec<(Option<&str>, PlayEnd)> {
+        self.told
+            .iter()
+            .filter_map(|told| Some((told.of.as_deref(), told.ended?)))
+            .collect()
+    }
+
+    /// Which samples of an ask were told as heard, each stretch joined to the one before where it goes on.
+    fn heard(&self, of: &str) -> Vec<(u64, u64)> {
+        let mut heard: Vec<(u64, u64)> = Vec::new();
+        for told in self
+            .told
+            .iter()
+            .filter(|told| told.of.as_deref() == Some(of))
+        {
+            match heard.last_mut() {
+                Some(before) if before.1 == told.from => before.1 = told.to,
+                _ if told.from == told.to => {}
+                _ => heard.push((told.from, told.to)),
+            }
+        }
+        heard
+    }
+}
+
+#[test]
+fn an_ask_sounds_to_its_last_sample_and_each_is_told_once_at_its_time() {
+    let mut card = Card::default();
+    card.play(3);
+    // 20 ms a message, the last one shorter.
+    for from in (0..2_400).step_by(480) {
+        card.player.take(say("a", from), sound(from, 480));
+    }
+    card.player.take(last("a", 2_400), sound(2_400, 100));
+    card.play(20);
+    let at = 3 * BLOCK;
+    assert_eq!(card.out[at..at + 2_500], sound(0, 2_500));
+    assert!(
+        card.out[..at]
+            .iter()
+            .chain(&card.out[at + 2_500..])
+            .all(|&s| s == 0)
+    );
+    assert_eq!(card.heard("a"), [(0, 2_500)]);
+    assert_eq!(card.ends(), [(Some("a"), PlayEnd::Whole)]);
+    for told in &card.told {
+        let begins = us(at) + us(told.from as usize);
+        assert!(told.start_us.abs_diff(begins) <= 1, "{told:?}");
+        assert!(told.end_us - told.start_us <= 20_000);
+    }
+    // Loud is loud, and the same scale as the ring's.
+    assert!(card.told[0].level > 0.0);
+}
+
+#[test]
+fn nothing_is_told_before_it_has_sounded() {
+    let mut card = Card::default();
+    card.player.take(last("a", 0), sound(0, 480));
+    card.play(3);
+    // Three blocks given, two of them still in the card.
+    assert!(card.told.is_empty());
+    card.play(1);
+    assert_eq!(card.heard("a"), [(0, 480)]);
+}
+
+#[test]
+fn a_lost_block_is_silence_of_its_length_and_was_not_heard() {
+    let mut card = Card::default();
+    card.player.take(say("a", 0), sound(0, 480));
+    card.player.take(say("a", 960), sound(960, 480));
+    card.player.take(last("a", 1_440), Vec::new());
+    card.play(10);
+    assert_eq!(card.out[..480], sound(0, 480));
+    assert!(card.out[480..960].iter().all(|&sample| sample == 0));
+    assert_eq!(card.out[960..1_440], sound(960, 480));
+    assert_eq!(card.heard("a"), [(0, 480), (960, 1_440)]);
+    assert_eq!(card.ends(), [(Some("a"), PlayEnd::Whole)]);
+    assert_eq!(card.player.lost, 480);
+}
+
+#[test]
+fn sound_that_comes_too_slowly_makes_a_pause_and_loses_nothing() {
+    let mut card = Card::default();
+    card.player.take(say("a", 0), sound(0, 300));
+    card.play(4);
+    card.player.take(last("a", 300), sound(300, 300));
+    // Told twice changes nothing.
+    card.player.take(last("a", 300), sound(300, 300));
+    card.play(6);
+    let played: Vec<i16> = card
+        .out
+        .iter()
+        .copied()
+        .filter(|&sample| sample != 0)
+        .collect();
+    assert_eq!(played, sound(0, 600));
+    assert_eq!(card.heard("a"), [(0, 600)]);
+    assert_eq!(card.player.lost, 0);
+}
+
+#[test]
+fn a_drop_plays_no_more_than_the_card_has_and_is_answered_each_time() {
+    let mut card = Card::default();
+    for from in (0..4_800).step_by(480) {
+        card.player.take(say("a", from), sound(from, 480));
+    }
+    card.play(4);
+    card.player.take(drop_of("a"), Vec::new());
+    // What was on its way comes after the drop.
+    card.player.take(say("a", 4_800), sound(4_800, 480));
+    card.play(10);
+    assert_eq!(card.out[..960], sound(0, 960));
+    assert!(card.out[960..].iter().all(|&sample| sample == 0));
+    assert_eq!(card.heard("a"), [(0, 960)]);
+    assert_eq!(card.ends(), [(Some("a"), PlayEnd::Dropped)]);
+    // The answer was lost: it asks again.
+    card.player.take(drop_of("a"), Vec::new());
+    card.play(4);
+    assert_eq!(card.ends(), [(Some("a"), PlayEnd::Dropped); 2]);
+}
+
+#[test]
+fn a_drop_after_the_last_sample_was_given_leaves_it_whole() {
+    let mut card = Card::default();
+    card.player.take(last("a", 0), sound(0, 480));
+    card.play(3);
+    card.player.take(drop_of("a"), Vec::new());
+    card.play(5);
+    assert_eq!(card.heard("a"), [(0, 480)]);
+    assert_eq!(card.ends(), [(Some("a"), PlayEnd::Whole); 2]);
+}
+
+#[test]
+fn an_ask_whose_beginning_it_never_had_has_failed_and_is_not_heard() {
+    let mut card = Card::default();
+    for from in [480, 960] {
+        card.player.take(say("a", from), sound(from, 480));
+    }
+    card.play(4);
+    assert_eq!(card.ends(), [(Some("a"), PlayEnd::Failed)]);
+    card.player.take(last("a", 1_440), Vec::new());
+    card.player.take(drop_of("b"), Vec::new());
+    card.play(4);
+    let failed = PlayEnd::Failed;
+    assert_eq!(
+        card.ends(),
+        [
+            (Some("a"), failed),
+            (Some("a"), failed),
+            (Some("b"), failed)
+        ]
+    );
+    assert!(card.out.iter().all(|&sample| sample == 0));
+}
+
+#[test]
+fn a_drop_of_everything_ends_each_ask_and_is_answered_when_there_is_none() {
+    let everything = || SpeakerPlay {
+        of: None,
+        ..drop_of("a")
+    };
+    let mut card = Card::default();
+    card.player.take(everything(), Vec::new());
+    card.play(4);
+    assert_eq!(card.ends(), [(None, PlayEnd::Dropped)]);
+    card.player.take(say("a", 0), sound(0, 960));
+    card.player.take(say("b", 0), sound(0, 960));
+    card.player.take(everything(), Vec::new());
+    card.play(4);
+    let dropped = PlayEnd::Dropped;
+    assert_eq!(
+        card.ends()[1..],
+        [(Some("a"), dropped), (Some("b"), dropped), (None, dropped)]
+    );
+    assert!(card.out.iter().all(|&sample| sample == 0));
+}
+
+#[test]
+fn one_ask_after_the_other_with_no_gap_between() {
+    let mut card = Card::default();
+    card.player.take(last("a", 0), sound(0, 500));
+    card.player.take(last("b", 0), sound(0, 700));
+    card.play(10);
+    assert_eq!(card.out[..500], sound(0, 500));
+    assert_eq!(card.out[500..1_200], sound(0, 700));
+    assert_eq!(
+        (card.heard("a"), card.heard("b")),
+        (vec![(0, 500)], vec![(0, 700)])
+    );
+    let whole = PlayEnd::Whole;
+    assert_eq!(card.ends(), [(Some("a"), whole), (Some("b"), whole)]);
+}
+
+#[test]
+fn a_speaker_that_goes_fails_what_nobody_heard() {
+    let mut card = Card::default();
+    card.player.take(last("a", 0), sound(0, 480));
+    card.player.take(say("b", 0), sound(0, 960));
+    card.play(4);
+    // All of "a" was given and sounded; of "b" two blocks are in the card.
+    let told = card.player.fail(card.now());
+    card.told.extend(told);
+    assert_eq!(card.heard("a"), [(0, 480)]);
+    assert_eq!(card.heard("b"), []);
+    assert_eq!(
+        card.ends(),
+        [(Some("a"), PlayEnd::Whole), (Some("b"), PlayEnd::Failed)]
+    );
+    // One whose last samples were in the card has failed too, and is told so when asked again.
+    let mut card = Card::default();
+    card.player.take(last("a", 0), sound(0, 480));
+    card.play(3);
+    let told = card.player.fail(card.now());
+    card.told.extend(told);
+    card.player.take(last("a", 0), sound(0, 480));
+    card.play(4);
+    assert_eq!(card.ends(), [(Some("a"), PlayEnd::Failed); 2]);
+    assert!(card.out[720..].iter().all(|&sample| sample == 0));
+}
+
+#[test]
+fn a_card_that_takes_part_of_a_block_is_given_the_rest() {
+    let mut player = Player::default();
+    player.take(last("a", 0), sound(0, 480));
+    let mut block = [0; BLOCK];
+    let mut told = Vec::new();
+    for at in 0..3 {
+        player.fill(&mut block);
+        for (taken, frames) in [(0, 100), (100, 140)] {
+            let start = us(at * BLOCK + taken);
+            player.given(frames, start);
+            told.extend(player.sounded(0, start));
+        }
+    }
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(
+        (told[0].from, told[0].to, told[0].ended),
+        (0, 480, Some(PlayEnd::Whole))
+    );
+    assert_eq!((told[0].start_us, told[0].end_us), (0, 20_000));
+}
+
+#[test]
+fn a_writer_that_never_stops_cannot_fill_the_memory() {
+    let mut player = Player::default();
+    for at in 0..2_000 {
+        player.take(say("a", at * 480), sound(at * 480, 480));
+    }
+    assert_eq!(player.asks[0].in_hand, MOST_IN_HAND);
+}
