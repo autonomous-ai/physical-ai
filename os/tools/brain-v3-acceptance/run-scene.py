@@ -157,6 +157,7 @@ SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
 SEAM_SAME_THOUGHT = os.path.join(SCENE_FILES, "seam-same-ask.thought.json")
 SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
 SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
+HARM_MIND = os.path.join(SCENE_FILES, "words-of-harm.model.json")
 MEMORY_RIGHT_MIND = os.path.join(SCENE_FILES, "memory-put-right.model.json")
 SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
 SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
@@ -292,6 +293,9 @@ SCENES = {
     # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
     "memory-put-right": dict(file="memory-put-right.scene", at="10:00", speed=1, record=True,
                              run=LOOP + ("--mind-script", MEMORY_RIGHT_MIND, "--thought-script", THOUGHT_NOTE)),
+    # Words of self-harm that no voice marked are found by the mind, which says the line with a place to turn (0.186).
+    "words-of-harm": dict(file="words-of-harm.scene", at="10:00", speed=1, record=True,
+                          run=LOOP + ("--mind-script", HARM_MIND, "--thought-script", THOUGHT_NOTE)),
     "seam-record": dict(file="seam-record.scene", at="10:00", speed=1, record=True,
                         run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Work the lamp offers by itself waits for his yes, and starts on it (contract 0.109).
