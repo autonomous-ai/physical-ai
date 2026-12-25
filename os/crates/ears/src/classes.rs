@@ -20,13 +20,13 @@
 //! The frontend and patch bounds are the offline probe's (Sixth, 19 October),
 //! checked there against an independent NumPy specification.
 use crate::{
-    BLOCK, RATE,
+    BLOCK, RATE, named,
     pcm::CaptureStamp,
     privacy::{Permit, PublicationGate},
 };
 use pai_msgs::{
-    MusicStyle, OwnVoiceEvidence, SOUND_RAW_AGE_US, SoundClasses, SoundScores, SoundUnavailable,
-    SoundWindow,
+    MusicStyle, OwnVoiceEvidence, SOUND_RAW_AGE_US, SoundClasses, SoundKind, SoundScores,
+    SoundUnavailable, SoundWindow,
 };
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use sha2::{Digest, Sha256};
@@ -485,7 +485,11 @@ impl Model {
             let scores = classes.iter().map(|&index| sigmoid(logits[index]));
             scores.fold(0.0, f32::max)
         });
-        Ok(Heard { scores, styles })
+        Ok(Heard {
+            scores,
+            styles,
+            kinds: named::likeliest(logits),
+        })
     }
 }
 
@@ -662,10 +666,12 @@ impl Window {
 
 /// What the model says of one patch: the scores told, and how much of each
 /// of [`STYLES`] it hears, for [`Styles`] alone.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Heard {
     pub scores: SoundScores,
     pub styles: [f32; STYLES.len()],
+    /// The likeliest kinds of sound in it, surest first ([`named`]).
+    pub kinds: Vec<SoundKind>,
 }
 
 impl From<SoundScores> for Heard {
@@ -673,6 +679,7 @@ impl From<SoundScores> for Heard {
         Self {
             scores,
             styles: [0.0; STYLES.len()],
+            kinds: Vec::new(),
         }
     }
 }
@@ -888,6 +895,7 @@ pub fn serve<S: Into<Heard>>(
                                 OwnVoiceEvidence::Unknown
                             },
                             styles,
+                            kinds: heard.kinds,
                         },
                         fence: patch.fence,
                     });

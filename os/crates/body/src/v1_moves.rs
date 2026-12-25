@@ -127,6 +127,10 @@ mod tests {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/recordings")
     }
 
+    /// The names whose files `tools/as_drawn.py` makes from the designer's recordings, frame by frame, at
+    /// the size and pace they have there (the product owner, 26 Dec): not what `body/move` plays by the name.
+    const AS_DRAWN: [&str; 4] = ["nod", "headshake", "confused", "laugh"];
+
     /// The names an act plays as recorded.
     fn kept() -> Vec<&'static str> {
         let names = NAMES.iter().map(|(name, _)| *name);
@@ -143,7 +147,7 @@ mod tests {
     #[test]
     #[ignore = "writes os/acts/recordings"]
     fn write_the_recordings() {
-        for name in kept() {
+        for name in kept().into_iter().filter(|name| !AS_DRAWN.contains(name)) {
             let clip = played(name, None).unwrap();
             let rows: Vec<_> = clip
                 .frames
@@ -159,7 +163,8 @@ mod tests {
         }
     }
 
-    /// Each file holds, frame by frame, what the lamp plays by its name, and none is of another name.
+    /// Each file holds, frame by frame, what the lamp plays by its name (but [`AS_DRAWN`]), and none is of
+    /// another name.
     /// Each has an act that plays it and says in one line of its own what it shows.
     #[test]
     fn each_recording_is_a_file_of_what_the_lamp_plays_by_its_name() {
@@ -167,8 +172,9 @@ mod tests {
         for name in kept() {
             let file = recording(name).unwrap();
             let clip = played(name, None).unwrap();
-            assert_eq!((file.name.as_str(), file.step_ms), (name, clip.step_ms));
-            assert_eq!(file.frames, clip.frames, "{name}");
+            assert_eq!(file.name, name);
+            let as_played = file.step_ms == clip.step_ms && file.frames == clip.frames;
+            assert_ne!(as_played, AS_DRAWN.contains(&name), "{name}");
             let act = std::fs::read_to_string(recordings().join(format!("../acts/{name}.py")))
                 .unwrap_or_else(|error| panic!("{name}: no act: {error}"));
             // Its sound, if it has one, stands above it (`VOICE`, contract 0.221).
@@ -186,7 +192,7 @@ mod tests {
     }
 
     /// What the lamp plays by a name today it also takes as positions, from the recording's file, and
-    /// the mood socket's stricter check takes one of them.
+    /// the mood socket's stricter check takes five of them.
     #[test]
     fn the_body_takes_every_recording_sent_to_it_as_positions() {
         let as_sent = |name: &str| {
@@ -205,10 +211,10 @@ mod tests {
         for name in kept() {
             let clip = sent.keep_positions(as_sent(name), straight, false).unwrap();
             assert_eq!(clip.path(), straight, "{name}");
-            assert_eq!(clip.frames, played(name, None).unwrap().frames, "{name}");
+            assert_eq!(clip.frames, recording(name).unwrap().frames, "{name}");
             strict += usize::from(crate::moves::check(&as_sent(name)).is_ok());
         }
-        assert_eq!(strict, 1);
+        assert_eq!(strict, 5);
         // Too far is still refused, and so is one the servos could not play in 20 s.
         let mut far = as_sent("nod");
         far.frames[10][3] = 361;
