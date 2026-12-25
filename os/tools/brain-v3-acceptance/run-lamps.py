@@ -348,23 +348,22 @@ def both(a, b, report):
     since = now_us()
     a.ask("nod", do="invite", in_ms=IN_MS)
     b.ask("nod", do="invite", in_ms=IN_MS)
-    codes = {}
-    for at, sender in ((a, b), (b, a)):
-        got = invitation(at, sender, since)
-        if not report.check(got, f"{at.name} hears {sender.name}'s invitation"):
-            return
-        codes[sender.name] = got.payload.get("code")
-    keeper, joiner = (a, b) if codes[a.name] < codes[b.name] else (b, a)
-    code = codes[keeper.name]
+    # The lamp with the lower code tells nothing of the other's: one of the two may hear nothing.
+    time.sleep(1)
+    heard = [(m.payload.get("code"), sender, at) for at, sender in ((a, b), (b, a))
+             for m in at.said("lamps/invited", since) if m.payload.get("from") == sender.name]
+    if not report.check(heard, "an invitation is heard"):
+        return
+    code, keeper, joiner = min(heard, key=lambda one: one[0])
+    print(f"  {keeper.name}'s stays, {joiner.name} joins it")
     joiner.ask(code, do="join")
     for lamp in (a, b):
         report.check(plan(lamp, code, "agreed", since), f"{lamp.name} has the lower code's plan", code)
     together(a, b, code, since, report)
-    dropped = codes[joiner.name]
     for lamp in (a, b):
         report.check(not [m for m in lamp.said("lamps/plan", since)
-                          if m.payload.get("code") == dropped and m.payload.get("state") == "agreed"],
-                     f"{lamp.name} never agrees the other one", dropped)
+                          if m.payload.get("code") != code and m.payload.get("state") == "agreed"],
+                     f"{lamp.name} never agrees the other one")
 
 
 def part_pids(lamp, program):

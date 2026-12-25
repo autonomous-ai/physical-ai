@@ -41,7 +41,7 @@ A step's or an ask's `what` holds at most 480 bytes, so a text with many accente
 
 - **A lost end.** A plan's acts begin at its start or not at all, and no claim lasts more than 30 s. A plan still agreed 30 s after its start (a lost `robot/outcome`, `pai-act` gone) is closed by `pai-lamps` itself: `off`, why `no_outcome`, since what happened isn't known.
 - **Stopping.** Any lamp that is in can stop it, and the others are told. A person's stop ends this lamp's part at once and never waits on the network. From agreed until off or over, `pai-call` takes a "stop" for the plan, though nothing moves yet.
-- **Two invite at once:** the lower code stays, and the other lamp may join it.
+- **Two invite at once:** the lower code stays, and the other lamp may join it. The same for a lamp that invites over an invitation it has heard and could join: if that one has the lower code, its own is refused `both_invited`.
 - **At most eight lamps** are in one plan.
 - **A late yes** is told "closed", and its lamp stays out.
 - **The same recording.** A move's version is a digest of the frames and step the body takes for it when no level is asked, before its energy level and variation (`BodyMoveRequest::DIGESTS`; a `pai-body` test fails when a clip changes without it). Another recording is `other_version`. A move made from the lamp's own pose (`stand`, `fold`, `shift`, `look_at_face`, the aims) and a light have none.

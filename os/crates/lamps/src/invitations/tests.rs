@@ -190,6 +190,25 @@ fn both_invite_at_once_and_the_lower_code_stays() {
     assert_eq!(l[0].plan().unwrap().code, "aaaa");
 }
 
+/// The second lamp has heard the first's invitation when it makes its own: whichever code is the
+/// lower, one of the two can still be joined.
+#[test]
+fn an_invitation_made_over_one_heard_leaves_one_to_join() {
+    for (first, second) in [("aaaa", "bbbb"), ("bbbb", "aaaa")] {
+        let mut l = pair();
+        invite(&mut l, 0, "i", first, "b");
+        let own = l[1].inv.invite("k", second, nod(), "a", LONG, at(0.5), &V1);
+        if let Ok(out) = own {
+            deliver(&mut l, 1, out, at(0.5));
+        }
+        let joiner = usize::from(first == "aaaa");
+        join(&mut l, joiner, "j", "aaaa");
+        for one in &l {
+            assert_eq!(one.plan().unwrap().code, "aaaa", "{}", one.name);
+        }
+    }
+}
+
 #[test]
 fn a_moves_version_is_its_recordings_digest() {
     let act = |value: Value| Named.version(&serde_json::from_value(value).unwrap());

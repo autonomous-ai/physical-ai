@@ -218,6 +218,16 @@ impl Invitations {
             return Err("bad_time");
         }
         let start_s = now.wall_s + in_us as f64 / 1e6;
+        // One heard before this was made: the lower code stays here too, and it can be joined.
+        let stays = |(theirs, h): (&String, &Heard)| {
+            theirs.as_str() < code
+                && h.why_not.is_none()
+                && h.start_us > now.mono_us + CLOSE_BEFORE_US
+                && (to.is_empty() || same_lamp(to, &h.from))
+        };
+        if self.heard.iter().any(stays) {
+            return Err("both_invited");
+        }
         self.invited.retain(|(_, until)| *until > now.mono_us);
         if self.invited.len() >= MOST_OPEN {
             self.invited.remove(0);
