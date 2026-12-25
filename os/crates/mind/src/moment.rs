@@ -939,7 +939,7 @@ impl Mind {
         }
         let mut acts = Vec::new();
         let written = first.clone();
-        let (words, marked) = marks::split(&first, &library);
+        let (words, mut marked) = marks::split(&first, &library);
         // It thought better of it: taken, so the stream isn't asked for it again, and what it
         // marked without words goes at once.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
@@ -972,6 +972,7 @@ impl Mind {
             let decision = decide(false, Some(quiet::SUPERSEDED));
             return (self.quiet(reply, nothing, decision).await, false);
         }
+        let mut feeling = marks::at_words(&words, &mut marked, &library);
         let said = self.say(id, 1, words, &marked, to, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
@@ -1003,24 +1004,17 @@ impl Mind {
             say: Some(say_id(id, 1)),
         });
         self.spoken.said(id);
-        let feeling_of = |marks: &[(Marked, usize)]| {
-            marks
-                .iter()
-                .rev()
-                .find(|(m, _)| matches!(m, Marked::Feel(_)))
-                .map(|(m, _)| m.clone())
-        };
-        let mut feeling = feeling_of(&marked);
         self.ask_marked_say(id, 1, &marked, true, &mut acts);
         // The rest that wasn't written soon, said once it is, unless a person has begun a line.
         if !ended {
             whole = rest_of(&mut pieces, &mut directions, &mut clauses, &mut rest).await;
         }
-        let (words, marked) = marks::split(&rest.join(" "), &library);
+        let (words, mut marked) = marks::split(&rest.join(" "), &library);
         if current() {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
             let more = words.clone();
+            let last = marks::at_words(&words, &mut marked, &library);
             let said = self.say(id, 2, words, &marked, to, within);
             let said = if worded {
                 said.await
@@ -1044,7 +1038,7 @@ impl Mind {
                     let all = format!("{written} {}", rest.join(" "));
                     self.owed_words(&ids, whole.then_some(all.as_str()), &sent);
                 }
-                feeling = feeling_of(&marked).or(feeling);
+                feeling = last.or(feeling);
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);
             } else {
                 whole = false;
@@ -1055,7 +1049,7 @@ impl Mind {
             whole = false;
         }
         if whole && let Some(mark) = &feeling {
-            self.ask_feeling(id, id, mark, &acts);
+            self.ask_feeling(id, id, mark);
         }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);

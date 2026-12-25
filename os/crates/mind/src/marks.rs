@@ -28,6 +28,46 @@ pub enum Marked {
     Quiet,
 }
 
+/// One gesture per word for the feeling there, unless the model supplied
+/// its own. Return the feeling itself for when the line is complete.
+pub fn at_word<'a>(
+    marks: impl IntoIterator<Item = &'a mut Marked>,
+    acts: &ActLibrary,
+    worded: bool,
+) -> Option<Marked> {
+    let mut last = None;
+    let mut moving = false;
+    for mark in marks {
+        match mark {
+            Marked::Act(_) => moving = true,
+            Marked::Feel(_) => last = Some(mark),
+            _ => {}
+        }
+    }
+    let mark = last?;
+    let feeling = mark.clone();
+    if worded
+        && !moving
+        && let Some(gesture) = mark.gesture(acts)
+    {
+        *mark = gesture;
+    }
+    Some(feeling)
+}
+
+/// A self-started line arrives a clause at a time, with offsets in characters.
+pub fn at_words(words: &str, marks: &mut [(Marked, usize)], acts: &ActLibrary) -> Option<Marked> {
+    let end = words.trim_end().chars().count();
+    let mut feeling = None;
+    for group in marks.chunk_by_mut(|a, b| a.1 == b.1) {
+        let worded = group[0].1 < end;
+        if let Some(mark) = at_word(group.iter_mut().map(|(mark, _)| mark), acts, worded) {
+            feeling = Some(mark);
+        }
+    }
+    feeling
+}
+
 impl Marked {
     fn named(name: &str, acts: &ActLibrary) -> Option<Self> {
         if let Some(feeling) = name.strip_prefix("feel ") {
@@ -41,6 +81,19 @@ impl Marked {
             .map(|act| Self::Act(act.name.clone()))
             .or_else(|| light().map(Self::Light))
             .or_else(|| (name == QUIET).then_some(Self::Quiet))
+    }
+
+    /// The gesture for a feeling at a word. Keep the held part separate, even
+    /// when this body has no such gesture. Calm only lets go.
+    fn gesture(&self, acts: &ActLibrary) -> Option<Self> {
+        let Self::Feel(name) = self else { return None };
+        let kind = pai_msgs::FeelAsk::named(name)??;
+        let nearest = pai_expression::gesture::nearest(kind.dials());
+        let name = *nearest.first()?;
+        acts.acts
+            .iter()
+            .any(|act| act.name == name)
+            .then(|| Self::Act(name.to_owned()))
     }
 
     /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.

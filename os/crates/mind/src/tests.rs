@@ -10782,33 +10782,87 @@ async fn the_first_words_do_not_wait_for_a_feeling() {
     let requests = stage.requests.lock().unwrap();
     assert_eq!(
         requests[0].action.strength().unwrap(),
-        pai_msgs::FeltStrength::Big
+        pai_msgs::FeltStrength::Small
     );
 }
 
 #[tokio::test]
-async fn a_single_mark_gives_expression_one_move_and_no_phrase() {
-    for (parts, name) in [
-        (vec!["[fe", "el sad] Oh no. I'm so sorry."], "sad"),
-        (vec!["[feel sad] Oh, you're back! [feel happy]"], "happy"),
+async fn two_pieces_of_good_news_each_get_their_gesture_on_the_word() {
+    let model = Scripted::new(vec![
+        Turn::says(&["[fe", "el happy] Yes! I knew it!"]),
+        Turn::says(&["[feel happy] Wonderful!"]),
+    ]);
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let mind = bare(&model, &stage);
+    for heard in [
+        line("l-1", "I got the job"),
+        Line {
+            start_us: 60_000_000,
+            ..line("l-2", "So did my friend")
+        },
     ] {
-        let model = Scripted::new(vec![Turn::says(&parts)]);
-        let stage = Arc::new(Stage::default());
-        let (decision, words) = hear(&bare(&model, &stage), line("l-1", "news")).await;
-        assert!(decision.said && !words.concat().contains('['));
-        assert_eq!(asked_of_act(&stage), [(name.into(), None)]);
-        let requests = stage.requests.lock().unwrap();
-        requests[0].check().unwrap();
-        assert_eq!(requests[0].action.kind, pai_msgs::ActionKind::Feel);
+        let heard = mind.hear_aloud(heard).await.unwrap();
+        assert_eq!(heard.decision.acts.len(), 1);
+    }
+    let pieces = stage.pieces.lock().unwrap();
+    assert_eq!(
+        pieces
+            .iter()
+            .flat_map(|(piece, _)| piece.marks.clone())
+            .collect::<Vec<_>>(),
+        [word_mark("m1", 0), word_mark("m1", 0)]
+    );
+    assert!(
+        stage
+            .said
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(_, words)| !words.contains('['))
+    );
+    assert_eq!(
+        asked_of_act(&stage),
+        [
+            ("delight".into(), at_phrase("l-1", "m1")),
+            ("happy".into(), None),
+            ("delight".into(), at_phrase("l-2", "m1")),
+            ("happy".into(), None)
+        ]
+    );
+    let requests = stage.requests.lock().unwrap();
+    for pair in requests.chunks_exact(2) {
+        pair[0].check().unwrap();
+        pair[1].check().unwrap();
+        assert_eq!(pair[1].action.kind, pai_msgs::ActionKind::Feel);
         assert_eq!(
-            requests[0].action.strength().unwrap(),
-            pai_msgs::FeltStrength::Big
+            pair[1].action.strength().unwrap(),
+            pai_msgs::FeltStrength::Small
         );
     }
 }
 
-/// A line's one gesture goes with its words. Its feeling goes to expression without
-/// a phrase or a second gesture, even when a chunk splits the mark.
+#[tokio::test]
+async fn a_self_started_line_moves_on_the_marked_word_and_holds_just_the_last_feeling() {
+    let model = Scripted::new(vec![Turn::says(&["Oh [feel sad] no! [feel calm]"])]);
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&model, &stage);
+    let asked = serde_json::from_value(json!({"id":"s-7-1","what":"tell them"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    let decision = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+    let s1 = format!("{}-s1", decision.id);
+    assert_eq!(
+        asked_of_act(&stage),
+        [
+            ("droop".into(), at_phrase(&s1, "m1")),
+            ("calm".into(), None)
+        ]
+    );
+    assert_eq!(decision.acts.len(), 1);
+}
+
 #[tokio::test]
 async fn the_reply_names_a_feeling_without_saying_it_or_repeating_its_move() {
     let model = Scripted::new(vec![Turn::says(&[

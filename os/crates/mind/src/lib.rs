@@ -1201,6 +1201,7 @@ impl Mind {
         actors: Arc<dyn Actors>,
         tasks: Option<Arc<dyn Tasks>>,
     ) -> Arc<Self> {
+        pai_expression::gesture::prepare();
         let (publishing, queue) = std::sync::mpsc::channel::<Publish>();
         let _ = std::thread::Builder::new()
             .name("mind-decisions".into())
@@ -1482,11 +1483,11 @@ impl Mind {
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
             let at = answer.sent_chars;
-            self.ask_marked(&mut answer, at);
+            self.ask_marked(&mut answer, at, false);
             if answer.said
                 && let Some(mark) = &answer.feeling
             {
-                self.ask_feeling(&answer.id, &answer.cause_id, mark, &answer.acts);
+                self.ask_feeling(&answer.id, &answer.cause_id, mark);
             }
         }
         // Timing and how it ended, for the journal: never the words.
@@ -1856,35 +1857,29 @@ impl Mind {
                         return false;
                     }
                 }
-                marks::Bit::Mark(mark @ marks::Marked::Feel(_)) => answer.feeling = Some(mark),
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
             }
         }
         true
     }
 
-    /// At the end of a spoken line, expression can show its feeling with one gesture.
-    /// If the line already asked the body for a move, keep just the held part.
-    fn ask_feeling(&self, id: &str, cause: &str, mark: &marks::Marked, acts: &[Act]) {
-        let Some(mut request) = mark.request(format!("{id}-feel"), cause, None) else {
-            return;
-        };
-        if request.action.what != pai_msgs::FeelAsk::CALM
-            && !acts.iter().any(|a| a.actor == "body" && a.verb == "move")
-        {
-            request.action.args.insert(
-                pai_msgs::StepAction::STRENGTH.into(),
-                serde_json::json!("big"),
-            );
+    /// The last feeling of a spoken line stays with it. Small adds no move
+    /// of its own: the voice already has the gesture at its word.
+    fn ask_feeling(&self, id: &str, cause: &str, mark: &marks::Marked) {
+        if let Some(request) = mark.request(format!("{id}-feel"), cause, None) {
+            self.actors.request(&request);
         }
-        self.actors.request(&request);
     }
 
-    /// The marks waiting, asked of `pai-act`: with the phrase that begins `at` characters into the
-    /// answer, when it has words and its caller says when they begin; else at once.
-    fn ask_marked(&self, answer: &mut Answer, at: u32) {
-        for mark in std::mem::take(&mut answer.waiting) {
-            if mark == marks::Marked::Quiet {
+    /// The marks waiting, asked of pai-act at the phrase that begins at this
+    /// character. A trailing feeling has no word to move with.
+    fn ask_marked(&self, answer: &mut Answer, at: u32, worded: bool) {
+        let mut waiting = std::mem::take(&mut answer.waiting);
+        if let Some(mark) = marks::at_word(&mut waiting, answer.marks.acts(), worded) {
+            answer.feeling = Some(mark);
+        }
+        for mark in waiting {
+            if !mark.timed() {
                 continue;
             }
             let voice = mark.voice(answer.marks.acts());
@@ -1967,7 +1962,7 @@ impl Mind {
         if visible {
             let space = text.chars().take_while(|c| c.is_whitespace()).count();
             let at = answer.sent_chars + u32::try_from(space).unwrap_or(0);
-            self.ask_marked(answer, at);
+            self.ask_marked(answer, at, true);
         }
         if begins {
             self.spoken.said(&answer.id);
