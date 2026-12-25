@@ -724,8 +724,8 @@ impl GestureSaid {
                 .iter()
                 .any(|(ended, why)| ended == name && (why.starts_with("ended") || why == LET_GO))
         };
-        // A long dance's second laid over its first: both play under one
-        // name, in the same step, so the gesture made does not change. The
+        // A move laid over the way home of one of its own name, as an act's
+        // drawn moves are: both play under one name, in the same step, so the gesture made does not change. The
         // first is told `dropped` (handed on) and the second is told
         // `began`, or a skill waiting for the second's end would take its
         // `over` for the first's.
@@ -2008,7 +2008,7 @@ mod tests {
     /// second began (a skill waiting for the second's end needs its `began`).
     /// A fate for another name, or a refused ask, says no `began`.
     #[test]
-    fn a_dance_handed_on_to_its_own_second_says_dropped_then_began() {
+    fn a_move_handed_on_to_one_of_its_own_name_says_dropped_then_began() {
         let mut said = GestureSaid::default();
         let mut first = glimpse(1);
         first.gesture = Some("dance_groove");
