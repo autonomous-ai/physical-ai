@@ -25,6 +25,7 @@ pub mod door;
 pub mod for_me;
 pub mod held;
 pub mod http;
+pub mod lately;
 pub mod library;
 pub mod looked;
 pub mod marks;
@@ -702,37 +703,6 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
     format!("Your light now: {shows}, {whose}, {since}.")
 }
 
-/// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
-/// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
-/// and from what it was answered. A line of theirs is told as another person's than the one speaking
-/// `now` only when their faces say so ([`Sayer::is`]). Nothing when nothing was said.
-pub fn own_lines_note(lines: &[Own], now: &Sayer, world: Option<&Value>) -> String {
-    if lines.is_empty() {
-        return String::new();
-    }
-    let mut text = String::from("\n\nWhat was said in the last 10 minutes, oldest first:");
-    for line in lines {
-        let ago = ago(line.ago);
-        if line.as_is {
-            text.push_str(&format!("\n- {ago}, {}", line.text));
-            continue;
-        }
-        let words: String = line.text.chars().take(OWN_CHARS).collect();
-        text.push_str(&format!(
-            "\n- {ago}, {}: \"{}\"{}{}",
-            match line.by.is(now, world) {
-                _ if !line.theirs => "you said",
-                Some(false) => "another person, not the one speaking to you now, said",
-                _ => "they said",
-            },
-            words.replace('"', "'").replace(['\n', '\r'], " "),
-            if line.cut { " (cut short)" } else { "" },
-            if line.misnamed { MISNAMED } else { "" }
-        ));
-    }
-    text
-}
-
 /// The slowest the lamp speaks, in characters a second, and what it may wait before it begins: how
 /// long an answer is taken as still being said when no [`Senses::own_lines`] tells it is over.
 const SPOKEN_CHARS: u64 = 10;
@@ -1187,9 +1157,12 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 19] = [
+const NOT_TOLD: [&str; 21] = [
     "/signals",
+    // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
+    "/news",
+    "/self/last",
     "/memory",
     "/self/motors",
     "/self/mood/breath",
@@ -2057,11 +2030,8 @@ impl Mind {
         }
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
-        system.push_str(&own_lines_note(
-            &own,
-            &Sayer::seen(line.face.as_deref(), world.as_ref()),
-            world.as_ref(),
-        ));
+        let now = Sayer::seen(line.face.as_deref(), world.as_ref());
+        system.push_str(&self.lately(&own, &now, world.as_ref(), &[&line.line]));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
         let ended = match self
@@ -3053,7 +3023,7 @@ impl Mind {
         said
     }
 
-    /// The answer the lamp is still saying, as a last line after [`own_lines_note`]'s: the lamp's
+    /// The answer the lamp is still saying, as a last line after [`lately::note`]'s: the lamp's
     /// own remark, worded meanwhile, doesn't begin the same story again. Empty once `own` has a
     /// line of the lamp's from since that answer began, or when its words must be over.
     fn saying_note(&self, own: &[Own]) -> String {

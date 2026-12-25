@@ -773,6 +773,52 @@ pub enum WorldEventKind {
 }
 
 impl WorldEventKind {
+    /// How a change is told to a model, in `pai-world`'s own words (`news`, contract 0.90) and in the
+    /// talk's list of what happened: never a word a person said. Nothing for the lamp's own doing, and
+    /// for what the rest of the picture says better (where a line is, how long since anyone spoke).
+    pub fn in_words(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Arrived => "someone arrived",
+            Self::Left => "everyone left",
+            Self::Touch => "you were touched",
+            Self::HandOn => "a hand took hold of you",
+            Self::HandOff => "the hand let go",
+            Self::FaceCame => "a face came into view",
+            Self::FaceGone => "a face went out of view",
+            Self::Known => "you recognised someone",
+            Self::Facing => "someone turned to you",
+            Self::FacingAway => "someone turned away",
+            Self::Near => "someone came close",
+            Self::MovedBack => "someone moved back",
+            Self::Laughed => "someone laughed",
+            Self::HandRaised => "someone raised a hand",
+            Self::SuddenSound => "there was a sudden sound",
+            Self::Called => "someone said your name",
+            Self::Conversation => "a talk with you began",
+            Self::ConversationOver => "the talk with you ended",
+            Self::RoomQuiet => "the room went quiet",
+            Self::RoomBusy => "the room got busy",
+            Self::Air => "the air changed",
+            Self::TaskEnded => "a task ended",
+            Self::Muted => "you were muted",
+            Self::Unmuted => "you were unmuted",
+            Self::SlideShut => "your microphone was shut",
+            Self::SlideOpen => "your microphone was opened",
+            Self::QuietHours => "quiet hours began",
+            Self::QuietHoursOver => "quiet hours ended",
+            Self::Outcome
+            | Self::TaskBegan
+            | Self::Paused
+            | Self::Talking
+            | Self::TalkingOver
+            | Self::FacedLine
+            | Self::Heard
+            | Self::Judged
+            | Self::Said
+            | Self::Health => return None,
+        })
+    }
+
     /// The lamp's own doing, not news from the room: the end of one of its
     /// acts, or a task it began. A thought begun at once on one could act
     /// again and never stop: it is for the next moment. A task's end is
