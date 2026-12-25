@@ -2055,6 +2055,8 @@ def act_dance_test():
     expect("act-dance: an act that failed fails", run(ends=("failed",)), 1, "FAIL danced-whole")
     expect("act-dance: two ends fail", run(ends=("did", "did")), 1, "FAIL one-end")
     expect("act-dance: no light fails", run(lights=()), 1, "FAIL lit")
+    expect("act-dance: each colour stands its time passes", run(), 0, "PASS colours-stand: the shortest of its 2 colours stood 1.00 s")
+    expect("act-dance: a colour on top of the one before fails", run(lights=(14, 14.1, 15)), 1, "FAIL colours-stand")
     expect("act-dance-stop: act, move and light end within 1 s passes", run(**cut), 0, "PASS act-stopped-within-1s: the act ended cut, 500 ms")
     expect("act-dance-stop: ended on the stop's own step passes", run(stop=True, ends=("cut",), moves=((14, 18.9, "cut"),)), 0, "PASS act-stopped-within-1s: the act ended cut, 0 ms")
     expect("act-dance-stop: a move 3 s on fails", run(**{**cut, "moves": ((14, 19.4, "cut"), (19.4, 22, "did"))}), 1, "FAIL nothing-after")

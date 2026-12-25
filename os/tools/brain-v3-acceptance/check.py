@@ -3856,8 +3856,12 @@ def act_lights(messages, ident):
     return shown
 
 
+COLOUR_STANDS_S = 0.6  # of the 529's 0.92 s: a colour a person sees as one of its own
+
+
 def scene_act_dance(messages, report, args, requests):
-    """He asks for the 529 dance: the act's file plays whole, with its moves and its lights, and has one end."""
+    """He asks for the 529 dance: the act's file plays whole, with its moves and its lights, and has one end. Its colours go by the
+    dance and not by the ask, which the body may take later as it looks to him first: none is over as soon as it is shown."""
     act = act_run(messages, report, "dance_529")
     if not act:
         return
@@ -3865,7 +3869,9 @@ def scene_act_dance(messages, report, args, requests):
     hows = [m.payload.get("outcome") for m in moves]
     report.check(end.payload.get("outcome") == "did" and set(hows) == {"did"}, "danced-whole", f"the act ended {end.payload.get('outcome')}, its {len(moves)} move(s) {', '.join(hows)}")
     lights = act_lights(messages, ident)
-    report.check(len(lights) >= 2, "lit", f"{len(lights)} light(s) of the act's were shown")
+    if report.check(len(lights) >= 2, "lit", f"{len(lights)} light(s) of the act's were shown"):
+        stood = [(b.recv_us - a.recv_us) / 1e6 for (a, _), (b, _) in zip(lights, lights[1:])]
+        report.check(min(stood) >= COLOUR_STANDS_S, "colours-stand", f"the shortest of its {len(stood)} colours stood {min(stood):.2f} s, the first {stood[0]:.2f} s")
 
 
 def scene_act_asks_doing(messages, report, args, requests):
