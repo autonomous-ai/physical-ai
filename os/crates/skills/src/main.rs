@@ -1297,9 +1297,11 @@ fn take_skips(
 
 /// This boot's id: `given`, or the kernel's.
 fn boot_clock(given: Option<&str>) -> io::Result<String> {
-    given
-        .or_else(|| pai_bus::kernel_boot_id())
-        .map(str::to_owned)
+    let id = match given {
+        Some(given) => Some(given),
+        None => pai_bus::kernel_boot_id(),
+    };
+    id.map(str::to_owned)
         .ok_or_else(|| io::Error::other("the boot is not known: supply --boot-id"))
 }
 
@@ -11607,7 +11609,7 @@ mod tests {
             &sockets,
             bus,
             None,
-            (&Glows::on(&bus), false, false, None),
+            (&Glows::on(bus), false, false, None),
             (made, None),
         )
         .joined()
