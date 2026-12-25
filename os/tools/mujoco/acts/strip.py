@@ -267,7 +267,7 @@ def main():
     ap.add_argument("names", nargs="+"); ap.add_argument("--check", action="store_true"); ap.add_argument("--many", action="store_true"); ap.add_argument("--film", action="store_true"); ap.add_argument("--beside", action="store_true"); ap.add_argument("--front", action="store_true"); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--size", type=float, default=1.0); ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--out"); ap.add_argument("--acts", type=pathlib.Path, default=REPO / "os/acts")
-    a = ap.parse_args(); AZIMUTH = 162 if a.front else AZIMUTH; room = None if a.check else Room(); bad = 0
+    a = ap.parse_args(); AZIMUTH = 180 if a.front else AZIMUTH; room = None if a.check else Room(); bad = 0
     for name in a.names:
         faults, longs = [], []
         for seed, size, speed in [(s, 1, 1) for s in range(6)] + [(6, .5, 1), (7, 1.5, 1), (8, 1, .6), (9, 1, 1.6), (10, 1.5, 1.6)]:
