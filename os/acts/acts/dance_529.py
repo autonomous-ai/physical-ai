@@ -6,7 +6,7 @@ from pai_act.motion import JOINTS, STILL
 # From the lite brain (lamp-brain-lite, demo/dance.py), without its song.
 STEP_MS = 77
 BEAT = 6  # steps a beat: 130 beats a minute
-LOW = {"shoulder": -22, "elbow": -30, "nod": 14}
+LOW = {"shoulder": -22, "elbow": -28, "nod": 14}  # the arm goes 360 counts at most without a map of the lamp
 MID = {"shoulder": 0, "elbow": 6, "nod": 2}
 HIGH = {"shoulder": 16, "elbow": 42, "nod": -18}
 # Its two parts, how many beats each has, and in each: from beat, shape, hip degrees, beats a side,
