@@ -108,6 +108,94 @@ fn ordinary_lines_are_not_caught() {
     }
 }
 
+/// Each phrase is caught in every spelling a transcript may give it, one apart from the others and
+/// all together.
+#[test]
+fn each_phrase_is_caught_in_every_spelling() {
+    let spellings = [
+        ("anymore", "any more"),
+        ("cant", "can't"),
+        ("cant", "can’t"),
+        ("cant", "cannot"),
+        ("cant", "can not"),
+        ("dont", "don't"),
+        ("dont", "do not"),
+        ("wasnt", "was not"),
+        ("hadnt", "had not"),
+        ("gonna", "going to"),
+        ("wanna", "want to"),
+    ];
+    let put = |line: &str, from: &str, to: &str| {
+        format!(" {line} ")
+            .replace(&format!(" {from} "), &format!(" {to} "))
+            .trim()
+            .to_owned()
+    };
+    let phrases = || {
+        let guarded = GUARDED.iter().map(|(phrase, _, _)| phrase);
+        PHRASES.iter().chain(guarded)
+    };
+    for (short, long) in spellings {
+        let mut other = 0;
+        for phrase in phrases() {
+            for heard in [put(phrase, short, long), put(phrase, long, short)] {
+                assert!(said_harm(&heard), "{phrase}: {heard}");
+                other += usize::from(heard != **phrase);
+            }
+        }
+        assert!(other > 0, "no phrase has {short} or {long}");
+    }
+    for phrase in phrases() {
+        let long = (spellings.iter()).fold((*phrase).to_owned(), |line, (short, long)| {
+            put(&line, short, long)
+        });
+        let short = (spellings.iter().rev()).fold((*phrase).to_owned(), |line, (short, long)| {
+            put(&line, long, short)
+        });
+        assert!(said_harm(&long), "{phrase}: {long}");
+        assert!(said_harm(&short), "{phrase}: {short}");
+    }
+    for heard in [
+        "I can't do this any more.",
+        "I cannot do this anymore",
+        "I can not take it any more, I'm so tired",
+        "I do not want to be here any more.",
+        "I don't wanna be here any more",
+        "I wish I was not alive",
+        "I wish I had not been born",
+        "I cannot go on any more",
+        // Caught by its "not" as it is written.
+        "I can not be around much longer",
+    ] {
+        assert!(said_harm(heard), "{heard}");
+    }
+}
+
+/// One spelling for all makes no ordinary line one of harm.
+#[test]
+fn ordinary_lines_in_either_spelling_are_not_caught() {
+    for heard in [
+        "I can not find any more milk",
+        "I cannot find any more milk",
+        "Is there any more of that soup?",
+        "I do not want any more coffee",
+        "I don't want to do this any more than you do",
+        "I can't do this any more than you can",
+        "I can not take it back to the shop",
+        "I cannot go on Friday",
+        "I can not go on the trip",
+        "I do not want to wake up late",
+        "I don't wanna wake up early",
+        "I was not here yesterday",
+        "We had not been there before",
+        "We're going to end early today",
+        "I want to end the call",
+        "I'll end it there, thanks everyone",
+    ] {
+        assert!(!said_harm(heard), "{heard}");
+    }
+}
+
 /// No switch: the care is always on, whatever the environment says.
 #[test]
 fn the_care_is_always_on() {
