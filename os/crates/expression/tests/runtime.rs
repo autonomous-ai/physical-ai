@@ -85,6 +85,28 @@ fn world_with(signals: serde_json::Value) -> pai_msgs::WorldView {
     view
 }
 
+/// What `expression/feel` answers `body`, asked as `pai-act` asks it, with `step` run until it has.
+fn asked_to_feel(bus: &Bus, body: serde_json::Value, mut step: impl FnMut()) -> serde_json::Value {
+    use pai_msgs::FeelAsk;
+    let bus = bus.clone();
+    let asking = std::thread::spawn(move || {
+        pai_bus::service::Client::new_private(&bus, FeelAsk::SERVICE, FeelAsk::STEM, "test")
+            .unwrap()
+            // Each its own: one asked again by its id is answered as before.
+            .call(
+                &format!("a-{}", NEXT.fetch_add(1, Ordering::Relaxed)),
+                &body,
+                std::time::Duration::from_secs(30),
+            )
+            .unwrap()
+    });
+    while !asking.is_finished() {
+        step();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    asking.join().unwrap()
+}
+
 /// `world/state`'s publisher, as `source`.
 fn world_from(bus: &Bus, source: &str) -> pai_bus::Publisher {
     bus.publisher_declared(
@@ -406,6 +428,7 @@ fn a_note_about_one_turn_is_not_a_warning_and_a_fault_or_a_lacking_input_is() {
             at_us: 1,
             sequence: 1,
         },
+        mood: None,
         enabled,
         turn: Some(1),
         request: Some(1),
@@ -493,6 +516,7 @@ fn listening_without_person_activity_is_ordinary_and_a_missing_part_still_warns(
             at_us: 1,
             sequence: 1,
         },
+        mood: None,
         enabled: true,
         turn: Some(1),
         request: Some(1),
@@ -549,56 +573,51 @@ mod sleep_name {
     const SECOND_US: u64 = 1_000_000;
     const START_US: u64 = 1_000 * SECOND_US;
 
-    /// #1670, through the service and its bus: with Mood's state saying the
-    /// lamp's one breath is fully in, the head holds at the top of a breath,
-    /// where the plain clock's breath goes on rising and falling.
+    /// #1670, through the service: the breath it says is the one the head breathes, for the ring and
+    /// the body to breathe with, and what the lamp feels makes both quicker and the head's larger.
     #[test]
-    fn the_service_breathes_the_head_with_moods_breath_from_the_bus() {
-        const STEP_US: u64 = 250_000;
-        let (mut plain, mut mood) = (SleepingService::new(), SleepingService::with_mood(0.5));
-        // In, past the layer's blend and the breath's catch-up.
-        for _ in 0..30 {
-            plain.step_by(STEP_US);
-            mood.step_by(STEP_US);
-        }
-        let (mut low, mut high) = (f64::MAX, f64::MIN);
-        for _ in 0..30 {
-            let held = mood.pitch_by(STEP_US);
-            assert!((held - -0.03).abs() < 1e-3, "{held}");
-            let pitch = plain.pitch_by(STEP_US);
-            low = low.min(pitch);
-            high = high.max(pitch);
-        }
-        assert!(high - low > 0.01, "{low} {high}");
-        // #1749: Mood at its most lively, through the same bus: the same
-        // breath 1.3 times as large (energy 1), held at the top.
-        let mut lively = SleepingService::with_mood_energy(0.5, 0.7);
-        for _ in 0..30 {
-            lively.step_by(STEP_US);
-        }
-        for _ in 0..30 {
-            let held = lively.pitch_by(STEP_US);
-            assert!((held - -0.039).abs() < 1e-3, "{held}");
-        }
-    }
-
-    /// The one sleep rule over the bus: the head bows by the world's
-    /// `asleep` and lifts when it says awake; the rule gone quiet lifts nothing.
-    #[test]
-    fn the_head_follows_the_sleep_rule_on_the_bus() {
+    fn the_head_breathes_the_breath_the_state_says_and_a_feeling_quickens_it() {
+        const STEP_US: u64 = 50_000;
         let mut lamp = SleepingService::new();
-        lamp.sleep();
-        lamp.state = Voice::Resting;
-        lamp.rule = false;
-        for _ in 0..50 {
-            assert!(has(&lamp.step(), "asleep"), "the rule quiet for 10 s");
-        }
-        lamp.rule = true;
-        lamp.asleep = false;
-        assert!((0..3).any(|_| has(&lamp.step(), "waking")), "within 600 ms");
-        for _ in 0..50 {
-            assert!(!has(&lamp.step(), "asleep"));
-        }
+        let mut breathes = |feels: Option<&str>| {
+            if let Some(kind) = feels {
+                let bus = lamp.bus.clone();
+                let answer = asked_to_feel(&bus, json!({"kind": kind}), || {
+                    lamp.step_by(STEP_US);
+                });
+                assert_eq!(answer["ok"], true, "{answer}");
+            }
+            // In, past the layer's blend and the breath's catch-up, and the feeling's own move.
+            for _ in 0..600 {
+                lamp.step_by(STEP_US);
+            }
+            let (mut in_full, mut out_full) = ((0.0, 0), (0.0, 0));
+            let mut pace = 0.0;
+            for _ in 0..600 {
+                let output = lamp.step_by(STEP_US);
+                let breath = output.state.mood.unwrap().breath;
+                pace = breath.pace;
+                let phase = breath.phase_at(lamp.now_us);
+                let pitch = output.body.map_or(0.0, |body| body.offsets.head_pitch);
+                if (phase - 0.5).abs() < 0.03 {
+                    in_full = (in_full.0 + pitch, in_full.1 + 1);
+                } else if !(0.03..=0.97).contains(&phase) {
+                    out_full = (out_full.0 + pitch, out_full.1 + 1);
+                }
+            }
+            let mean = |(sum, count): (f64, u32)| sum / f64::from(count);
+            (pace, mean(out_full) - mean(in_full))
+        };
+        let (calm_pace, calm) = breathes(None);
+        assert_eq!(calm_pace, 1.0);
+        assert!(calm > 0.01, "the head rises as the breath is in: {calm}");
+        // One that keeps the head's height, so that only the breath changes.
+        let (pace, curious) = breathes(Some("curious"));
+        assert_eq!(pace, pai_msgs::mood_pace(0.45));
+        assert!(
+            pace > 1.0 && curious > calm * 1.05,
+            "{curious} against {calm}"
+        );
     }
 
     struct SleepingService {
@@ -611,15 +630,7 @@ mod sleep_name {
         signals: Value,
         /// With `serve --head-touch`: `voice/privacy`.
         head: Option<Publisher>,
-        /// With the lamp's one breath read (#1670): Mood's state, said each
-        /// step at this phase and this energy.
-        mood_says: Publisher,
-        /// The breath's phase and Mood's energy, once it speaks.
-        mood: Option<(f32, f32)>,
-        /// The one sleep rule, as the world tells it: whether it speaks, and
-        /// what it says.
-        rule: bool,
-        asleep: bool,
+        bus: Bus,
         now_us: u64,
         /// The bus's wall clock, in ms since 1970: what every publish here
         /// is stamped with, and what the service is given. It moves only
@@ -641,26 +652,6 @@ mod sleep_name {
 
         /// As [`Self::with`], and with `serve --head-touch` when `head`.
         fn with_head(change: fn(runtime::Service) -> runtime::Service, head: bool) -> Self {
-            Self::build(change, head, None)
-        }
-
-        /// A service that reads the lamp's one breath, and Mood saying it at
-        /// `phase` each step (#1670).
-        fn with_mood(phase: f32) -> Self {
-            Self::with_mood_energy(phase, 0.3)
-        }
-
-        /// As [`Self::with_mood`], with Mood's energy at `energy`, which
-        /// sets both the breath's pace and the moves' liveliness.
-        fn with_mood_energy(phase: f32, energy: f32) -> Self {
-            Self::build(|service| service, false, Some((phase, energy)))
-        }
-
-        fn build(
-            change: fn(runtime::Service) -> runtime::Service,
-            head: bool,
-            mood: Option<(f32, f32)>,
-        ) -> Self {
             let root = Root::new();
             // On the fixture's own clocks, whose wall moves only with each
             // step (#1386).
@@ -672,7 +663,8 @@ mod sleep_name {
             catalogue.check().unwrap();
             let mut service = runtime::Service::new(&bus, catalogue, true, "test")
                 .unwrap()
-                .with_mood_breath(&bus);
+                .with_feelings(&bus, START_US)
+                .unwrap();
             if head {
                 service = service.with_head_touch(&bus).unwrap();
             }
@@ -699,16 +691,7 @@ mod sleep_name {
                     )
                     .unwrap()
                 }),
-                mood_says: bus
-                    .publisher_declared(
-                        pai_msgs::MoodState::TOPIC,
-                        &pai_msgs::MoodState::declaration(),
-                        pai_msgs::MoodState::SOURCE,
-                    )
-                    .unwrap(),
-                mood,
-                rule: false,
-                asleep: false,
+                bus,
                 now_us: START_US,
                 wall_ms,
                 state: Voice::Resting,
@@ -748,7 +731,22 @@ mod sleep_name {
         }
 
         fn tap(&mut self) {
+            self.touch(false);
+        }
+
+        /// A tap on its head, or a hand `held` there three seconds.
+        fn touch(&mut self, held: bool) {
+            use pai_msgs::{TouchGesture, TouchIntent};
             let at = self.now_us;
+            let (gesture, intent, when_asleep) = if held {
+                (TouchGesture::Hold, TouchIntent::Sleep, None)
+            } else {
+                (
+                    TouchGesture::Tap,
+                    TouchIntent::Attend,
+                    Some(TouchIntent::Wake),
+                )
+            };
             let stamp = ClockStamp {
                 clock_id: "test".into(),
                 at_us: at,
@@ -762,15 +760,15 @@ mod sleep_name {
                 source: pai_msgs::TouchSource::Head,
                 name: "head".into(),
                 contact_id: at,
-                gesture: pai_msgs::TouchGesture::Tap,
-                when_speaking: pai_msgs::TouchIntent::Attend,
-                when_quiet: pai_msgs::TouchIntent::Attend,
-                when_asleep: Some(pai_msgs::TouchIntent::Wake),
-                began_us: at - 300_000,
+                gesture,
+                when_speaking: intent,
+                when_quiet: intent,
+                when_asleep,
+                began_us: at - if held { 3_100_000 } else { 300_000 },
                 observed_us: at,
-                released_us: Some(at - 150_000),
-                active_mask: 0,
-                active_names: vec![],
+                released_us: (!held).then(|| at - 150_000),
+                active_mask: u8::from(held).into(),
+                active_names: held.then(|| "head".into()).into_iter().collect(),
                 position: None,
                 toward_pad: None,
                 distance: 0.0,
@@ -802,9 +800,6 @@ mod sleep_name {
             self.signals = json!({});
             signals["faces"] = json!({ "at_us": self.now_us, "faces": [] });
             signals["own_light"] = json!({ "on": true, "colour": "warm", "level": 1 });
-            if self.rule {
-                signals["asleep"] = json!(self.asleep);
-            }
             self.world
                 .publish_json(987_654_321, &world_with(signals))
                 .unwrap();
@@ -833,29 +828,6 @@ mod sleep_name {
                     },
                 )
                 .unwrap();
-            if let Some((phase, energy)) = self.mood {
-                let state = pai_msgs::MoodState {
-                    stamp: ClockStamp {
-                        clock_id: "test".into(),
-                        at_us: self.now_us,
-                        sequence: self.now_us,
-                    },
-                    session_id: "mood-session".into(),
-                    awake: if self.asleep { 0.1 } else { 0.7 },
-                    energy,
-                    warmth: 0.6,
-                    asleep: self.asleep,
-                    attention: None,
-                    familiarity: pai_msgs::Familiarity::Unknown,
-                    familiar: None,
-                    felt: None,
-                    breath: Some(pai_msgs::MoodBreath {
-                        phase,
-                        pace: pai_msgs::mood_pace(0.7, energy, self.asleep),
-                    }),
-                };
-                self.mood_says.publish_json(987_654_321, &state).unwrap();
-            }
             let now_us = self.now_us;
             let output = self.service.step(|| now_us, wall);
             assert_eq!(self.service.counts.refused, 0);
@@ -863,18 +835,11 @@ mod sleep_name {
             output
         }
 
-        /// The head's pitch at a step that admits a new Mood state.
-        fn pitch_by(&mut self, step_us: u64) -> f64 {
-            self.step_by(step_us)
-                .body
-                .map_or(0.0, |body| body.offsets.head_pitch)
-        }
-
-        /// The rule says it sleeps, and the head bows over its 4 s.
+        /// A hand is held on its head, and the head bows over its 4 s.
         fn sleep(&mut self) {
             assert!(!has(&self.step(), "asleep"));
-            self.rule = true;
-            self.asleep = true;
+            self.switch(false);
+            self.touch(true);
             for _ in 0..30 {
                 if has(&self.step(), "asleep") {
                     self.state = Voice::Listening;
@@ -882,7 +847,7 @@ mod sleep_name {
                     return;
                 }
             }
-            panic!("the head did not follow the rule to sleep within 6 logical seconds");
+            panic!("the head did not bow under the hand within 6 logical seconds");
         }
 
         fn name(&mut self) {
@@ -1033,7 +998,7 @@ mod sleep_name {
 
     #[test]
     fn sleeping_name_requires_validated_speech_through_the_local_bus() {
-        let mut lamp = SleepingService::new();
+        let mut lamp = SleepingService::with_head(|service| service, true);
         lamp.sleep();
         lamp.name();
         assert!(has(&lamp.step(), "asleep"));
@@ -1058,7 +1023,7 @@ mod sleep_name {
     fn an_expired_sleeping_name_is_journaled_once_by_the_service() {
         const CHILD: &str = "PAI_EXPRESSION_SLEEP_NAME_JOURNAL_CHILD";
         if std::env::var_os(CHILD).is_some() {
-            let mut lamp = SleepingService::new();
+            let mut lamp = SleepingService::with_head(|service| service, true);
             lamp.sleep();
             lamp.name();
             // Beyond the two-second source window and 300 ms delivery grace,
@@ -1103,7 +1068,7 @@ mod sleep_name {
         assert_eq!(
             lines
                 .lines()
-                .filter(|line| !line.contains("Mood's liveliness"))
+                .filter(|line| !line.contains("the feeling's liveliness"))
                 .collect::<Vec<_>>(),
             ["pai-expression: ignored sleeping name (1): no validated person speech within +/-2 s"]
         );
@@ -1328,94 +1293,20 @@ fn a_closed_switch_reads_from_the_last_privacy_lease_said() {
     assert!(runtime::privacy_muted_in(latest()));
 }
 
-/// #1670: the service takes the lamp's one breath and its liveliness from
-/// Mood's state only: fresh, valid and from `pai-thought`; else neither.
-#[test]
-fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
-    use pai_msgs::{Familiarity, MOOD_STATE_TTL_US, MoodBreath, MoodState};
-    let root = Root::new();
-    let bus = Bus::new(&root.0).unwrap();
-    let latest = || bus.latest(MoodState::TOPIC).unwrap();
-    assert_eq!(runtime::mood_in(latest().as_ref(), 5_000_000), (None, None));
-    let state = |energy: f32, sequence: u64| MoodState {
-        stamp: ClockStamp {
-            clock_id: "boot".into(),
-            at_us: 5_000_000,
-            sequence,
-        },
-        session_id: "s".into(),
-        awake: 0.85,
-        energy,
-        warmth: 0.6,
-        asleep: false,
-        attention: None,
-        familiarity: Familiarity::Unknown,
-        familiar: None,
-        felt: None,
-        breath: Some(MoodBreath {
-            phase: 0.5,
-            pace: pai_msgs::mood_pace(0.85, energy, false),
-        }),
-    };
-    let mut mood = bus
-        .publisher_declared(
-            MoodState::TOPIC,
-            &MoodState::declaration(),
-            MoodState::SOURCE,
-        )
-        .unwrap();
-    mood.publish_json(1, &state(0.70, 1)).unwrap();
-    // At its stamp: its phase, and the most lively.
-    assert_eq!(
-        runtime::mood_in(latest().as_ref(), 5_000_000),
-        (Some(0.5), Some(0.5))
-    );
-    // Before its stamp or past its 2.5 s: nothing.
-    assert_eq!(runtime::mood_in(latest().as_ref(), 4_999_999), (None, None));
-    assert_eq!(
-        runtime::mood_in(latest().as_ref(), 5_000_000 + MOOD_STATE_TTL_US),
-        (None, None)
-    );
-    // Calm: the catalogue's own style.
-    mood.publish_json(2, &state(0.30, 2)).unwrap();
-    assert_eq!(
-        runtime::mood_in(latest().as_ref(), 5_000_000),
-        (Some(0.5), Some(0.0))
-    );
-    // From anyone but `pai-thought`: nothing.
-    bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "replay")
-        .unwrap()
-        .publish_json(3, &state(0.70, 3))
-        .unwrap();
-    assert_eq!(runtime::mood_in(latest().as_ref(), 5_000_000), (None, None));
-}
-
-/// The journal says the liveliness the idle layer takes from Mood, first and
-/// on a change, and nothing with no fresh state: Mood off writes nothing new
+/// The journal says the liveliness the idle layer takes from the feeling, first and on a change
 /// (the first builder on #1722, 03:54).
 #[test]
-fn the_liveliness_taken_is_said_and_nothing_with_mood_off() {
+fn the_liveliness_taken_is_said_on_a_change_and_no_more_than_once_a_minute() {
     let mut said = pai_msgs::MoodTaken::default();
-    for at in [0, 60_000_000, 600_000_000] {
-        assert_eq!(runtime::liveliness_line(&mut said, None, at), None);
-    }
     assert_eq!(
-        runtime::liveliness_line(&mut said, Some(-0.31), 1).as_deref(),
-        Some("pai-expression: Mood's liveliness -0.31")
+        runtime::liveliness_line(&mut said, 0.0, 1).as_deref(),
+        Some("pai-expression: the feeling's liveliness 0.00")
     );
-    assert_eq!(
-        runtime::liveliness_line(&mut said, Some(-0.3), 120_000_000),
-        None
-    );
-    assert!(runtime::liveliness_line(&mut said, Some(0.5), 120_000_000).is_some());
+    assert_eq!(runtime::liveliness_line(&mut said, 0.0, 120_000_000), None);
+    assert!(runtime::liveliness_line(&mut said, 0.5, 120_000_000).is_some());
     // A change 59 s after the last line waits for the minute.
-    assert_eq!(
-        runtime::liveliness_line(&mut said, Some(-0.3), 179_000_000),
-        None
-    );
-    // Mood gone, then back at the same liveliness: said again after a minute.
-    assert_eq!(runtime::liveliness_line(&mut said, None, 200_000_000), None);
-    assert!(runtime::liveliness_line(&mut said, Some(0.5), 200_000_001).is_some());
+    assert_eq!(runtime::liveliness_line(&mut said, 0.0, 179_000_000), None);
+    assert!(runtime::liveliness_line(&mut said, 0.0, 180_000_001).is_some());
 }
 
 /// The feeling in the ring, through the service and its bus (`glow.rs`).
@@ -1423,10 +1314,8 @@ mod feeling_light {
     use super::*;
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow, notice};
-    use pai_msgs::{
-        ActFrom, ActRequest, ActionKind, Familiarity, Felt, FeltKind, FeltStrength, MoodState,
-        WorldState,
-    };
+    use pai_msgs::{ActFrom, ActRequest, ActionKind, FeltKind, WorldState};
+    use serde_json::json;
     use std::time::Duration;
 
     const TICK_US: u64 = 100_000;
@@ -1439,15 +1328,11 @@ mod feeling_light {
         bus: Bus,
         voice: Publisher,
         joints: Publisher,
-        mood: Publisher,
         world: Publisher,
         asks: Subscriber,
         wall_ms: Arc<AtomicU64>,
         now_us: u64,
         state: Voice,
-        felt: Option<FeltKind>,
-        /// Since when it feels it big; none is a small feeling.
-        big_since: Option<u64>,
         /// The moves it asked for.
         acts: Vec<ActRequest>,
         /// The person's own light, as the world says it.
@@ -1490,7 +1375,8 @@ mod feeling_light {
             let service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test")
                 .unwrap()
                 .with_local_time(offset)
-                .with_mood_breath(&bus)
+                .with_feelings(&bus, bus.now().monotonic_us)
+                .unwrap()
                 .with_feeling_light(&bus);
             let publisher = |topic: &str, declared, source: &str| {
                 bus.publisher_declared(topic, &declared, source).unwrap()
@@ -1499,24 +1385,17 @@ mod feeling_light {
             Self {
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
-                mood: publisher(
-                    MoodState::TOPIC,
-                    MoodState::declaration(),
-                    MoodState::SOURCE,
-                ),
                 world: world_from(&bus, WorldState::SOURCE),
                 asks: bus
                     .subscribe_typed(ActRequest::TOPIC, "act", ActRequest::TYPE)
                     .unwrap(),
                 acts: Vec::new(),
-                big_since: None,
                 own_light,
                 now_us: bus.now().monotonic_us,
                 service,
                 bus,
                 wall_ms,
                 state: Voice::Resting,
-                felt: None,
                 holds: Vec::new(),
                 here: None,
                 line_since: None,
@@ -1534,33 +1413,10 @@ mod feeling_light {
                 at_us: self.now_us,
                 sequence: self.now_us,
             };
-            let mood = MoodState {
-                stamp: stamp.clone(),
-                session_id: "mood".into(),
-                awake: 1.0,
-                energy: 0.3,
-                warmth: 0.6,
-                asleep: false,
-                attention: None,
-                familiarity: Familiarity::Unknown,
-                familiar: None,
-                breath: None,
-                felt: None,
-            };
-            self.mood.publish_json(self.now_us, &mood).unwrap();
             if self.world_says {
                 let mut view = world(&self.holds, self.here);
                 view.signals = Some(pai_msgs::WorldSignals {
                     own_light: self.own_light.clone(),
-                    asleep: Some(false),
-                    felt: self.felt.map(|kind| Felt {
-                        strength: self
-                            .big_since
-                            .map_or(FeltStrength::Small, |_| FeltStrength::Big),
-                        since_us: self.big_since,
-                        step: self.big_since.map(|_| "t-1".to_owned()),
-                        ..Felt::named(kind, self.now_us + 60_000_000)
-                    }),
                     turn: self.line_since.map(|since_us| {
                         serde_json::from_value(serde_json::json!({
                             "line": "l1", "state": "speaking", "since_us": since_us
@@ -1620,6 +1476,19 @@ mod feeling_light {
             }
         }
 
+        /// The mind names a feeling, or `calm`: the steps until it is held.
+        fn feel(&mut self, body: serde_json::Value) -> Vec<Step> {
+            let (bus, mut steps) = (self.bus.clone(), Vec::new());
+            let answer = asked_to_feel(&bus, body, || steps.push(self.step()));
+            assert_eq!(answer["ok"], true, "{answer}");
+            steps
+        }
+
+        /// A test's own, which `calm` ends at once.
+        fn feels(&mut self, kind: &str) -> Vec<Step> {
+            self.feel(json!({"kind": kind}))
+        }
+
         fn run(&mut self, seconds: u64) -> Vec<Step> {
             (0..seconds * 1_000_000 / TICK_US)
                 .map(|_| self.step())
@@ -1642,8 +1511,8 @@ mod feeling_light {
         ] {
             let mut lamp = Lamp::new(NOON);
             assert!(asked(&lamp.run(2)).is_empty(), "nothing felt");
-            lamp.felt = Some(kind);
-            let steps = lamp.run(20);
+            let mut steps = lamp.feel(json!({"kind": kind}));
+            steps.extend(lamp.run(20));
             let ring = steps.iter().position(|step| !step.asks.is_empty());
             assert!(ring.is_some(), "{kind:?}");
             assert_eq!(
@@ -1677,8 +1546,8 @@ mod feeling_light {
     fn a_lamp_nobody_has_set_a_light_on_glows_too() {
         let glows = |level| {
             let mut lamp = Lamp::lit(NOON, level);
-            lamp.felt = Some(FeltKind::Happy);
-            let steps = lamp.run(5);
+            let mut steps = lamp.feels("happy");
+            steps.extend(lamp.run(5));
             asked(&steps)
                 .first()
                 .map(|ask| ask.action.args["level"].clone())
@@ -1693,11 +1562,11 @@ mod feeling_light {
     fn a_big_feeling_asks_for_one_gesture_when_the_head_may_show_it() {
         let acts = |lamp: &mut Lamp| std::mem::take(&mut lamp.acts);
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Happy);
+        lamp.feel(json!({"id": "t-0", "kind": "happy"}));
         lamp.run(5);
         assert!(acts(&mut lamp).is_empty(), "a small one");
-        lamp.big_since = Some(lamp.now_us);
         lamp.state = Voice::Speaking;
+        lamp.feel(json!({"id": "t-1", "kind": "happy", "strength": "big"}));
         lamp.run(5);
         assert!(acts(&mut lamp).is_empty(), "under its own words");
         lamp.state = Voice::Resting;
@@ -1749,7 +1618,7 @@ mod feeling_light {
                 std::thread::sleep(Duration::from_millis(1_100));
             }
             lamp.run(1);
-            lamp.felt = Some(FeltKind::Happy);
+            assert!(asked(&lamp.feels("happy")).is_empty(), "{why}");
             assert!(asked(&lamp.run(5)).is_empty(), "{why}");
         }
     }
@@ -1760,9 +1629,9 @@ mod feeling_light {
     fn joy_shows_in_the_light_at_night_and_each_time_it_is_felt() {
         let mut lamp = Lamp::new(22 * 60);
         for time in 1..=3 {
-            lamp.felt = Some(FeltKind::Happy);
+            lamp.feels("happy");
             assert!(!asked(&lamp.run(5)).is_empty(), "time {time}");
-            lamp.felt = None;
+            lamp.feels("calm");
             lamp.run(5);
         }
     }
@@ -1772,23 +1641,24 @@ mod feeling_light {
     #[test]
     fn the_next_feeling_takes_the_ring_with_the_head() {
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Happy);
-        assert!(!asked(&lamp.run(3)).is_empty());
-        lamp.felt = Some(FeltKind::Sad);
-        let steps = lamp.run(5);
+        lamp.feels("happy");
+        assert!(!asked(&lamp.run(6)).is_empty());
+        let mut steps = lamp.feels("sad");
+        let held_us = lamp.now_us;
+        steps.extend(lamp.run(5));
         let ring = steps.iter().position(|step| !step.asks.is_empty());
         let head = steps
             .iter()
             .position(|step| step.head == Some(feeling::name(FeltKind::Sad)));
         assert!(ring.is_some() && ring == head, "{ring:?} {head:?}");
-        assert!(steps[ring.unwrap()].at_us - steps[0].at_us < 1_000_000);
+        assert!(steps[ring.unwrap()].at_us < held_us + 1_000_000);
     }
 
     /// With nothing fresh from the voice no head is planned, and no ring.
     #[test]
     fn a_silent_voice_ends_the_ring() {
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Happy);
+        lamp.feels("happy");
         assert!(!asked(&lamp.run(3)).is_empty());
         lamp.voice_says = false;
         // Its last word is good for half a second.
@@ -1801,7 +1671,7 @@ mod feeling_light {
     #[test]
     fn a_hold_in_the_middle_ends_the_ring_with_the_head() {
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Happy);
+        lamp.feels("happy");
         let steps = lamp.run(3);
         let glow = asked(&steps);
         let last = glow.last().expect("a glow");
@@ -1819,17 +1689,19 @@ mod feeling_light {
         );
     }
 
-    /// What the world told is over once it has said nothing for 3 s: a feeling
-    /// it told is asked of the ring until then, and not after.
+    /// What it feels is its own: with the world gone quiet it still shows it, head and ring, until
+    /// its own time ends it.
     #[test]
-    fn what_the_world_told_is_over_once_it_goes_quiet() {
+    fn a_feeling_goes_on_when_the_world_goes_quiet_and_ends_by_its_own_time() {
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Happy);
+        lamp.feels("happy");
         assert!(!asked(&lamp.run(10)).is_empty(), "it is felt");
         lamp.world_says = false;
-        assert!(!asked(&lamp.run(2)).is_empty(), "its word is fresh");
-        lamp.run(2);
-        assert!(asked(&lamp.run(5)).is_empty(), "the world is gone");
+        lamp.run(5);
+        let steps = lamp.run(5);
+        assert!(!asked(&steps).is_empty() && steps.iter().all(|step| step.head.is_some()));
+        lamp.run(75);
+        assert!(asked(&lamp.run(3)).is_empty(), "nobody named it again");
     }
 
     /// The world says its picture at a change and else once a second, and a

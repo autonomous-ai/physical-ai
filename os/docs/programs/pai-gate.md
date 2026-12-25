@@ -6,7 +6,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 - **`gate/senses`:** may the lamp listen and look? Shut until the controls say the privacy slide is open, or that this lamp has none. Shut while the slide is closed or can't be read, and while a person has muted the lamp.
 - **A person's stop,** asked once on `act/request`, from a line `pai-call` judged a stop or from a press.
-- **`gate/hold`:** what the others must hold back. Everything after a stop, until someone speaks to the lamp or touches it. Moves only, while a sound may have been a stop. The lamp's own acts, while it is asleep.
+- **`gate/hold`:** what the others must hold back. Everything after a stop, until someone speaks to the lamp or touches it. Moves only, while a sound may have been a stop.
 - **The record of a person's mute,** on disk, so it is still there after a restart. Today it follows `voice/mute`.
 
 The design also gives it `gate/mute` to answer and `voice/say` to ask; neither is in the code yet.
@@ -15,7 +15,6 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 
 - It does not hear a stop or judge one. `pai-stop` hears the sound, `pai-call` judges.
 - It does not read the slide or the buttons. That is `pai-controls`.
-- It does not decide when the lamp sleeps. That is `pai-thought`, on `mood/state`.
 - It does not end a move or a sentence itself. `pai-body`, `pai-voice`, `pai-skills` and `pai-act` each do, when they read the stop.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -27,7 +26,6 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 | `call/verdict` | kept | `pai-call` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
-| `mood/state` | kept | `pai-thought` |
 | `voice/mute` | – | `pai-voice` |
 
 ## What it writes

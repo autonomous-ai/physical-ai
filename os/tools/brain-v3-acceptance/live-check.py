@@ -352,9 +352,9 @@ def done_bar(messages, steps, rows):
         f"numbers missing within each run)" if begun else "no numbered `thought/step`")
 
     # Awake or asleep.
-    states = [bool(m.payload.get("asleep")) for m in check.on(messages, "mood/state") or check.on(messages, "thought/state")]
+    states = [bool(m.payload.get("asleep")) for m in check.on(messages, "thought/state")]
     say("SHOW", "bar-awake", f"asleep in {sum(states)} of {len(states)} state message(s), now {'asleep' if states[-1] else 'awake'}"
-        if states else "no `mood/state` or `thought/state`")
+        if states else "no `thought/state`")
 
     # Restarts: the recorder marks a message whose publisher began again (`restarted`). A boot id is kept per publisher,
     # one per source and topic (Pipeline, on the kept move-build recording: every (source, boot id) pair has exactly one

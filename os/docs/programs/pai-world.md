@@ -43,6 +43,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `controls/touch_state` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |
 | `ears/sudden` | – | `pai-ears` |
+| `expression/state` | kept | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
@@ -61,7 +62,6 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
 | `mind/state` | kept | `pai-thought` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-mind` |
-| `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
 | `robot/health` | – | – |
@@ -92,7 +92,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-thought`; not yet: `pai-skills` |
-| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-voice` |
+| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-control`, `pai-expression`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-voice` |
 
 ## Its code and tests
 

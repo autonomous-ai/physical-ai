@@ -20,7 +20,7 @@ TOPICS = {
     "voice/state": 2.5,
     "name/heard": 0.45,
     "humans/faces/tracked": 1.2,
-    "mood/state": 2.5,
+    "world/state": 2.5,
 }
 GESTURE_PATTERN = r"^[a-z][a-z0-9_-]{0,63}$"
 SOCKET = Path("/run/pai-body/mood.sock")
@@ -130,12 +130,12 @@ async def motor_call(function, *args, **kwargs):
         raise
 
 
-async def play(mini, library, ask, attention):
+async def play(mini, library, ask):
     move = await asyncio.to_thread(recording, library, ask["name"])
     # Only a missing library gets the built-in nod. Never substitute for a
     # recording rejected by the speed or trajectory checks.
     offline_nod = library is None and ask["name"] == "nod"
-    if (move is None and not offline_nod) or attention.asleep(time.monotonic()):
+    if move is None and not offline_nod:
         await report(ask, "dropped")
         return
     try:
@@ -145,17 +145,10 @@ async def play(mini, library, ask, attention):
         else:
             head, antennas, yaw = move.evaluate(0.0)
         await report(ask, "began")
-        # The mood tap can deliver sleep while the bus publishes "began".
-        if attention.asleep(time.monotonic()):
-            await report(ask, "dropped")
-            return
         await motor_call(
             mini.goto_target, head=head, antennas=antennas, body_yaw=yaw,
             duration=0.35 if offline_nod else 0.8,
         )
-        if attention.asleep(time.monotonic()):
-            await report(ask, "dropped")
-            return
         if offline_nod:
             await motor_call(
                 mini.goto_target, head=start, antennas=None, body_yaw=None, duration=0.35
@@ -165,7 +158,7 @@ async def play(mini, library, ask, attention):
     except (Exception, asyncio.CancelledError):
         await report(ask, "dropped")
         raise
-    await report(ask, "dropped" if attention.asleep(time.monotonic()) else "over")
+    await report(ask, "over")
 
 
 async def follow(mini, create_head_pose, library, attention, sock):
@@ -178,8 +171,6 @@ async def follow(mini, create_head_pose, library, attention, sock):
                 await active
                 active = None
                 last = None
-            if active is not None and attention.asleep(now):
-                mini.cancel_move()
             # Drain only a bounded batch per turn. Never queue a sequence of
             # stale gestures behind a long recording.
             for _ in range(8):
@@ -189,9 +180,9 @@ async def follow(mini, create_head_pose, library, attention, sock):
                     break
                 ask = request(raw) if len(raw) <= 4096 else None
                 if ask:
-                    if active is None and not attention.asleep(now):
+                    if active is None:
                         active = asyncio.create_task(
-                            play(mini, library, ask, attention)
+                            play(mini, library, ask)
                         )
                     else:
                         await report(ask, "dropped")

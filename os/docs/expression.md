@@ -244,9 +244,9 @@ A remark on `voice/remarked` no longer triggers motion. The normal sudden sound 
 ## The feeling in the head (Brain v3)
 
 What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
-[brain-v3.md](brain-v3.md), the amygdala's row). The stream names the feeling, and
-`mood/state` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)), for 90 s after a step last named it. Expression takes it from `world/state`'s `signals.felt`, and shows it only from a
-fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
+[brain-v3.md](brain-v3.md), the amygdala's row). The mind names the feeling, and
+Expression holds it itself, for 90 s after it was last named (`held.rs`, [mood.md](mood.md)): it is shown in the
+same step it is taken in, and says it as `expression/state`'s `mood`.
 
 | Felt | Head, in radians (minus is up) | Comes in over |
 |---|---:|---:|
@@ -262,7 +262,7 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 | `sleepy` | 0.125 | 4.5 s |
 | `confused` | 0 | 1.5 s |
 
-No feeling has a line of its own: `feeling::look` reads the dials (`mood/state`'s `felt.dials`,
+No feeling has a line of its own: `feeling::look` reads the dials (`felt.dials`,
 [mood.md](mood.md)), and the table is what the eleven names come to. **Height** is `Dials::height`: the
 energy, but low for a feeling that pulls away. **Speed** is the energy. A height under 0.0785, which the
 servos don't always follow, is shown at that. It changes the lamp's height and nothing else here: no sway,
@@ -307,7 +307,7 @@ feeling nothing.
 
 ### The move a feeling makes
 
-A `medium` or a `big` feeling (`strength` of `mood/state`'s `felt`) makes one move as it
+A `medium` or a `big` feeling (`felt.strength`) makes one move as it
 begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` one makes none.
 
 - **Which, at `big`:** one of v1's recorded gestures, the one nearest to the feeling's dials
@@ -371,8 +371,8 @@ drift that waits after a tap is meant. It is seen on `body/joint_states`, which 
 service already reads: a joint's goal going 0.04 rad/s or faster for 0.3 s
 (the breath and the drift go under 0.02, a shift 0.06 to 0.09; a goal that
 leaps once is not a move). The body keeps the same 30 s after a drift.
-The breath is the ring's: the boot clock over 5.2 s, and with a fresh
-`mood/state` the phase it keeps, which the service reads four times a second (#1670,
+The breath is the ring's: it begins on the boot clock over 5.2 s, and Expression keeps it, quicker with
+some feelings, for the ring to read from `world/state` (#1670,
 [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)).
 
 ## Optional speaking: the lamp's own speech in its head (#933)
@@ -615,7 +615,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `body/joint_states` | Body: fresh readback is required for body requests; absolute servo-middle angles are not reused as relative offsets |
 | The local time of day (not a topic) | `serve --zone system` or `--utc-offset-minutes N` itself, at start and every minute; `import` with either, from a recording's wall clock. Only sleep reads it |
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
-| `mood/state` / `MoodState` | `pai-thought`, read (never subscribed) at most four times a second, for the lamp's own rhythm alone: the breath and the liveliness it gives the rest ([mood.md](mood.md)) |
+| `expression/feel` / `FeelAsk` (a private service it answers) | `pai-act`, for the mind, and a person's own root shell for a test: what the lamp is to feel ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
 | `world/state` / `WorldView` | `pai-world`, taken from it alone: `room`, whose fresh quiet permits optional nods, sway, unsolicited gaze and rest, and whose unknown, busy or expired state suppresses them (a held turn's reactive face target is the gaze exception); `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone`, whose turn from no to yes is an arrival, for the light's first answer ([alive.md](alive.md)); and its `signals`, where every sense comes from (below) |
 | `expression/rest_request` | A skill's rest asked for |
@@ -951,7 +951,7 @@ clock alone drops them as another boot's. It steps on the scene's monotonic
 and wall clocks both, since an input's age is judged by its wall stamp. The
 light's asks (`act/request`, the feeling's glow and the first answer to a person)
 are on the scene's too, where `pai-act` reads them; it claims the ring on the
-host's clock. The body is the host's: its
+host's clock, and takes a feeling asked for (`expression/feel`) on it, as every service does. The body is the host's: its
 `body/joint_states` are read and aged on the host's clock, and
 `expression/body` goes out on it, its lease and gaze taken over the same way.
 `pai-sim` gives it the pair on a
@@ -997,7 +997,7 @@ cannot reach, is not paused.
 `world/state`'s `hold` ([the contract](brain-v3-contract.md)), in the step
 that takes the message in:
 
-- **`own`** (the lamp asleep, `mood/state`): nothing the lamp would start
+- **`own`**: nothing the lamp would start
   itself begins. No glance at a sudden sound (the sound is let go, and the
   hold ending brings no late glance), no rest clip, and no drift in the idle
   layer. What is under way ends as it would. The breath goes on, as a
@@ -1322,8 +1322,7 @@ checks, not physical latency or microphone-readiness measurements.
 ## Leased skill rest requests
 
 The live service takes generic skill-owned rest requests, each held to the gate
-below. When the lamp sleeps by itself is the sleep rule's (`mood/state`'s
-`asleep`, [alive.md](alive.md#one-sleep-rule)). The existing
+below. The lamp doesn't fall asleep by itself ([alive.md](alive.md#one-sleep-rule)). The existing
 renderer, name/touch/reminder/conversation reflexes, manual sleep and
 privacy behavior remain. `--enable` still independently
 controls actuator requests; the rest switch adds no writer or raw-joint

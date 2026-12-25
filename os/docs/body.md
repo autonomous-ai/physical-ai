@@ -2673,7 +2673,7 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 **At rest the lamp breathes with its arm** (`crate::breath`, the PM's 23:07 on #12464, 23 Dec):
 - **What it does:** standing at its full height with nothing to do, the arm sinks a little along its own way to the fold and rises again, never above the height asked for. One breath is 0.13 of that way (`SWING`), about 60 counts of the shoulder, or 5 degrees asked.
 - **Why the arm:** Expression's breath lifts the head by 1.7 degrees, where a standing head has almost no room. In 69 of 109 quiet stretches of one session its goal did not change. The arm's servos mostly ignore a slow move under 30 counts, and the shoulder makes over half of one of 45 to 70, with no jump.
-- **A feeling changes only its speed and the lamp's height** (`look`, from `mood/state`'s `felt`, `crate::felt_in`):
+- **A feeling changes only its speed and the lamp's height** (`look`, from `world/state`'s `self.mood.felt`, `crate::felt_in`):
 
 | Feeling | Top of a breath, share of the way down | One breath |
 |---|---|---|
@@ -3094,8 +3094,8 @@ never the one it left, in 4 s. The lamp's own thinking can ask for another too:
 talk, it waits until the lamp is at rest again; asked of a folded lamp, it is
 dropped as `not_standing`
 (`a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps`). Which one is drawn by the energy in
-`mood/state`: lively it sits taller, tired lower. A talk and a move of the head
-alone leave it as it sits. With no fresh `mood/state` it stands as asked. V1's
+`self.mood`: lively it sits taller, tired lower. A talk and a move of the head
+alone leave it as it sits. With no fresh `world/state` it stands as asked. V1's
 tip rule judges a move of the arm frame by frame from where the arm will be by
 then, as the lamp leaves its posture and its breath when the move begins.
 

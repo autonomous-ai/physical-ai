@@ -148,7 +148,7 @@ export const topics = Object.freeze({
   expression_rest_state: new Topic("expression/rest_state"),
   /** Said and read by no program since Mood says when the lamp sleeps (alive.md); to be taken out */
   expression_sleep_claim: new Topic("expression/sleep_claim"),
-  /** Planned behaviors, shadow/enabled status, missing facts and warnings */
+  /** Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md). */
   expression_state: new Topic("expression/state"),
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   expression_unplug_state: new Topic("expression/unplug_state"),
@@ -240,8 +240,6 @@ export const topics = Object.freeze({
   mind_moment_request: new Topic("mind/moment/request"),
   /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``… */
   mind_state: new Topic("mind/state"),
-  /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`… */
-  mood_state: new Topic("mood/state"),
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   name_heard: new Topic("name/heard"),
   /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */

@@ -3421,7 +3421,7 @@ fn observe(
             _ => Some((boot.clone(), turn)),
         };
     }
-    // Where a face looks (#7442), and what Mood felt (#1671: a smile or
+    // Where a face looks (#7442), and what the lamp feels (#1671: a smile or
     // someone low starts it), only with the face-expressions yes: a skill
     // can send what it reads off the lamp.
     let allowed = || {
@@ -3432,7 +3432,7 @@ fn observe(
     // The words in the room, the memory and where people are, never.
     let world = pai_msgs::WorldView::for_skills(&message.header.topic, &message.payload);
     let faces = pai_msgs::Faces::for_skills(&message.header.topic, &world, allowed);
-    let payload = pai_msgs::MoodState::for_skills(&message.header.topic, &faces, allowed);
+    let payload = pai_msgs::Mood::for_skills(&message.header.topic, &faces, allowed);
     // `room/presence`'s gaps on the eyes' own clock (`header.at_us`), as
     // pai-world measures them: a slow read here never ends a held someone.
     let made = engine.observe_said(

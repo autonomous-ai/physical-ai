@@ -25,7 +25,6 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 |---|---|---|
 | `call/verdict` | kept | `pai-call` |
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
-| `mood/state` | kept | `pai-thought` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes

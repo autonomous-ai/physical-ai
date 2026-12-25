@@ -288,6 +288,10 @@ light and a paired computer's moves go as before.
   alone), once by its id. It moves nothing and says nothing aloud, so it waits
   for no turn and no verdict, and no stop or hold keeps it off its page. One
   memory doesn't keep (`full`, `none`, `failed`) is in the journal by its code.
+- **What the lamp feels goes to `pai-expression` at once** (kind `feel`, `expression/feel`, contract 0.175;
+  [mood.md](mood.md)), once by its id. It moves nothing itself, so like a note it takes no turn, and no stop
+  or hold keeps it back. What shows of it, a light or a move, Expression asks for by itself, and goes by them.
+  One it doesn't take (`too_soon`) is in the journal by its code.
 - **An intention:** an `intention` stays in the stream (`not_ours`).
 
 ## Work for the agent

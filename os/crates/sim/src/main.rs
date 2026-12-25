@@ -1630,7 +1630,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
-    // The real pai-gate, as every lamp runs it: it reads the slide on `controls/state` and the sleep on `mood/state` and
+    // The real pai-gate, as every lamp runs it: it reads the slide on `controls/state` and
     // says `gate/senses` and `gate/hold`, which the choice obeys (kit_parts.rs `gate`). A person's mute is kept in the
     // lamp's own folder, as `/var/lib/pai-gate` (0700) is on a lamp.
     let gate_state = dir.join("gate");

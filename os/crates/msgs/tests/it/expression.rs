@@ -117,6 +117,7 @@ fn every_new_wire_type_round_trips_and_ignores_future_fields() {
     roundtrip(&light);
     let state = ExpressionState {
         stamp: stamp(),
+        mood: None,
         enabled: false,
         turn: Some(2),
         request: Some(3),
@@ -289,6 +290,7 @@ fn off_setting_stays_off_and_shadow_reports_cannot_claim_outputs() {
     assert!(light.check().is_err());
     let mut state = ExpressionState {
         stamp: stamp(),
+        mood: None,
         enabled: false,
         turn: Some(1),
         request: Some(2),

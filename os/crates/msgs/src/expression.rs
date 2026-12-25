@@ -938,7 +938,7 @@ impl ExpressionSleepClaim {
 
 /// What the planner intends, never a hardware completion report. `body` and
 /// `light` say whether this step emits a leased command, so shadow is explicit.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ExpressionState {
     pub stamp: ClockStamp,
     pub enabled: bool,
@@ -957,6 +957,10 @@ pub struct ExpressionState {
     /// Absent where Expression plans no idle layer this step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asleep: Option<bool>,
+    /// What the lamp feels, which Expression alone holds (contract 0.175). `pai-world` takes it
+    /// from here and says it as `self.mood`, where everybody else reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mood: Option<crate::Mood>,
 }
 
 impl ExpressionState {
@@ -1013,6 +1017,9 @@ impl ExpressionState {
                     "{name} is at most 32 short plain statements"
                 )));
             }
+        }
+        if let Some(mood) = &self.mood {
+            mood.check()?;
         }
         Ok(())
     }

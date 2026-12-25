@@ -1379,6 +1379,7 @@ fn only_expressions_state_says_it_rests_through_sounds() {
             )
             .unwrap();
         let state = pai_msgs::ExpressionState {
+            mood: None,
             stamp: pai_msgs::ClockStamp {
                 clock_id: "boot".into(),
                 at_us,

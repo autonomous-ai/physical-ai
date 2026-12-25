@@ -1563,6 +1563,7 @@ impl Engine {
             body: false,
             light: false,
             asleep: None,
+            mood: None,
         };
         if self.catalogue.timing.body_lag_us.is_none() {
             state.missing.push("measured body lag".into());

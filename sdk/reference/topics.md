@@ -24,7 +24,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 ## Index
 
-- **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/lease`](#topic-body-lease), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/motors`](#topic-body-motors), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/now`](#topic-body-now), [`body/posture`](#topic-body-posture), [`body/request`](#topic-body-request), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/state`](#topic-mood-state)
+- **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/lease`](#topic-body-lease), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/motors`](#topic-body-motors), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/now`](#topic-body-now), [`body/posture`](#topic-body-posture), [`body/request`](#topic-body-request), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state)
 - **[Senses](#senses)**: [`air/state`](#topic-air-state), [`camera/decoded`](#topic-camera-decoded), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/stt`](#topic-voice-stt), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
@@ -62,9 +62,8 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`expression/rest_request`](#topic-expression-rest_request) | `pai_msgs/ExpressionRestRequest` | event | at least every 1 s; each good for 500 ms | none in 4 s | Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode |
 | [`expression/rest_state`](#topic-expression-rest_state) | `pai_msgs/ExpressionRestState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) |
 | [`expression/sleep_claim`](#topic-expression-sleep_claim) | `pai_msgs/ExpressionSleepClaim` | latest | at least every 60 s; each good for 180 s | 1 in 4 s | Said and read by no program since Mood says when the lamp sleeps (alive.md); to be taken out |
-| [`expression/state`](#topic-expression-state) | `pai_msgs/ExpressionState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Planned behaviors, shadow/enabled status, missing facts and warnings |
+| [`expression/state`](#topic-expression-state) | `pai_msgs/ExpressionState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md). |
 | [`expression/unplug_state`](#topic-expression-unplug_state) | `json` | latest | while the body holds a ready fold: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
-| [`mood/state`](#topic-mood-state) | `pai_msgs/MoodState` | latest | at least every 1 s; each good for 2.5 s | none in 4 s | The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`… |
 
 <a id="topic-body-gaze_command"></a>
 
@@ -739,7 +738,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ExpressionState` v1 · **Kind** latest · **Rate** at least every 200 ms; each good for 500 ms · **Seen** 5.2 a second
 
-Planned behaviors, shadow/enabled status, missing facts and warnings
+Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md). `mood.felt` never reaches a client: the bridge takes it out of every state it sends (#1671)
 
 Fields of `ExpressionState` (`crates/msgs/src/expression.rs`):
 
@@ -755,6 +754,7 @@ Fields of `ExpressionState` (`crates/msgs/src/expression.rs`):
 | `body` | boolean | — | — |
 | `light` | boolean | — | — |
 | `asleep` | boolean (may be absent) | — | Asleep or falling asleep, as `behaviours` names it, as one value a skill's `[[while]]` can test (#940: night sleep waits for the lamp to have been awake its fifteen minutes, as the built-in sleep d… |
+| `mood` | object, see [`Mood`](#type-mood) (may be absent) | — | What the lamp feels, which Expression alone holds (contract 0.175). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -779,7 +779,28 @@ Example values (made up from the type, not from a lamp):
   ],
   "body": true,
   "light": true,
-  "asleep": true
+  "asleep": true,
+  "mood": {
+    "energy": 0.5,
+    "warmth": 0.5,
+    "breath": {
+      "phase": 0.5,
+      "pace": 0.5,
+      "at_us": 1
+    },
+    "felt": {
+      "kind": "curious",
+      "until_us": 1,
+      "dials": {
+        "energy": 0.5,
+        "warmth": 0.5,
+        "direction": 0.5
+      },
+      "strength": "small",
+      "since_us": 1,
+      "step": "example"
+    }
+  }
 }
 ```
 
@@ -795,68 +816,6 @@ Expression's receipt that it shows the asleep face for the body's fold: `{reques
 
 - **Published by:** Expression
 - **Listened to by:** the ring's unplug picture (`ring/unplug_state`) and the unplug skill
-
-<a id="topic-mood-state"></a>
-
-### `mood/state`
-
-**Type** `pai_msgs/MoodState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 2.5 s · **Seen** none in 4 s
-
-The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`, `warmth`, `direction`}, `strength`, `since_us`, `step`: mood.md). `felt` never reaches a client: the bridge takes it out of every state it sends (#1671). `attention` and `familiar` are no longer said. A reader takes it with `MoodState::fresh_in`. `mood_topics()` lists it
-
-Fields of `MoodState` (`crates/msgs/src/mood.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `session_id` | string | — | — |
-| `awake` | number | — | — |
-| `energy` | number | — | — |
-| `warmth` | number | — | — |
-| `asleep` | boolean | — | A metadata sleep latch, not proof that microphones or outputs closed. |
-| `attention` | object, see [`AttentionTarget`](#type-attentiontarget) (may be absent) | — | — |
-| `familiarity` | one of `unknown` | — | — |
-| `familiar` | one of `new`, `regular`, `close` (may be absent) | — | How familiar the remembered person at the lamp is, while the eyes say they are there (#1670, `humans/familiar`): a level only, no name. |
-| `breath` | object, see [`MoodBreath`](#type-moodbreath) (may be absent) | — | The lamp's one breath (#1670). |
-| `felt` | object, see [`Felt`](#type-felt) (may be absent) | — | What the lamp felt, while it holds (#3691), kept on the lamp: the bridge takes it out of every state it sends (#1671). |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "stamp": {
-    "clock_id": "example",
-    "at_us": 1,
-    "sequence": 1
-  },
-  "session_id": "example",
-  "awake": 0.5,
-  "energy": 0.5,
-  "warmth": 0.5,
-  "asleep": true,
-  "attention": {
-    "kind": "sound"
-  },
-  "familiarity": "unknown",
-  "familiar": "new",
-  "breath": {
-    "phase": 0.5,
-    "pace": 0.5
-  },
-  "felt": {
-    "kind": "curious",
-    "until_us": 1,
-    "dials": {
-      "energy": 0.5,
-      "warmth": 0.5,
-      "direction": 0.5
-    },
-    "strength": "small",
-    "since_us": 1,
-    "step": "example"
-  }
-}
-```
 
 ## Senses
 
@@ -7771,6 +7730,7 @@ What kind of act an action is, and so which actor `pai-choice` asks.
 | `call` | A setting, or another act of `pai-actions`' own (stage 1, seam 1): `actions/call`. |
 | `withdraw` | Its asker no longer wants an act it asked (stage 1, seam 1): `what` is that act's own id. |
 | `stop` | A person's stop (contract 0.151): `what` is how it was asked, `said` or `touch`, and `ActRequest::said_us` when. |
+| `feel` | What the lamp feels (contract 0.175): `expression/feel`. |
 
 <a id="type-actionreason"></a>
 
@@ -7846,14 +7806,6 @@ The stand a person asked of the body (`body/stand_asked`, kept by the bus) as `b
 |---|---|---|---|
 | `share` | integer | — | — |
 | `at_unix_ms` | integer | ms since 1970 | — |
-
-<a id="type-attentiontarget"></a>
-
-### `AttentionTarget`
-
-A single, temporary focus.
-
-An object tagged by `kind`: `face` with `publisher_boot`, `id`; `sound`; `touch`.
 
 <a id="type-body"></a>
 
@@ -8278,21 +8230,6 @@ One call of a turn that failed, as a case: what it was to, how it failed, the fi
 | `waited_ms` | integer | ms | — |
 | `request` | integer | — | The voice's number for the request the call was made for. |
 
-<a id="type-felt"></a>
-
-### `Felt`
-
-A feeling and until when it holds, on the stamp's monotonic clock.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `kind` | string, see [`FeltKind`](#type-feltkind) | — | — |
-| `until_us` | integer | µs | — |
-| `dials` | object, see [`Dials`](#type-dials) (may be absent) | — | What it is made of. |
-| `strength` | one of `small`, `medium`, `big` (may be absent) | — | — |
-| `since_us` | integer (may be absent) | µs | When it began. |
-| `step` | string (may be absent) | — | The step that named it first. |
-
 <a id="type-handover"></a>
 
 ### `HandOver`
@@ -8513,16 +8450,18 @@ A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`
 | `args` | object of any JSON (may be absent) | — | What the stream thought would go with it (contract 0.97), as the step's action had it: `Self::FEELING`, `Self::MOVES`, `Self::LIGHT`. |
 | `task` | string (may be absent) | — | Work for the lamp's agent the talk offers (contract 0.109), a step's `task`: the mind has it prepared, asks the person whether to start it, and keeps the offer for their yes. |
 
-<a id="type-moodbreath"></a>
+<a id="type-mood"></a>
 
-### `MoodBreath`
+### `Mood`
 
-The lamp's one breath as Mood keeps it (#1670): where it is at the state's stamp, from 0 (out) through 0.5 (in) to 1, and its pace there.
+What the lamp feels and how it breathes, as `pai-expression` holds it: `expression/state`'s `mood`, which `pai-world` passes on whole as `world/state`'s `self.mood`.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `phase` | number | — | — |
-| `pace` | number | — | — |
+| `energy` | number | 0 to 1 | Each from 0 to 1. |
+| `warmth` | number | — | — |
+| `breath` | object, see [`MoodBreath`](#type-moodbreath) | — | — |
+| `felt` | object, see [`Felt`](#type-felt) (may be absent) | — | Absent while it feels nothing to name. |
 
 <a id="type-motor"></a>
 
@@ -9209,18 +9148,6 @@ One of an app's tools, as its checked tools file gives it.
 | `parameters` | any JSON (may be absent) | — | — |
 | `outside` | boolean (may be absent) | — | In the file's `outside` list: it acts outside the lamp and the app's own data, so it needs the person's plain yes first. |
 
-<a id="type-dials"></a>
-
-### `Dials`
-
-What a feeling is made of (the living lamp, #12872): the movement and the light read the same three, so that they say one thing.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `energy` | number | 0 to 1 | Low to high, 0 to 1. |
-| `warmth` | number | -1 to 1 | Cold to warm, -1 to 1. |
-| `direction` | number | -1 to 1 | Away, neutral or toward, -1 to 1. |
-
 <a id="type-fault"></a>
 
 ### `Fault`
@@ -9239,6 +9166,21 @@ The fault category the voice already gives a failed service call (`net::Error::f
 | `server_unavailable` | — |
 | `server_rejected` | — |
 | `protocol` | — |
+
+<a id="type-felt"></a>
+
+### `Felt`
+
+A feeling and until when it holds, on the stamp's monotonic clock.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `kind` | string, see [`FeltKind`](#type-feltkind) | — | — |
+| `until_us` | integer | µs | — |
+| `dials` | object, see [`Dials`](#type-dials) (may be absent) | — | What it is made of. |
+| `strength` | one of `small`, `medium`, `big` (may be absent) | — | — |
+| `since_us` | integer (may be absent) | µs | When it began. |
+| `step` | string (may be absent) | — | The step that named it first. |
 
 <a id="type-feltkind"></a>
 
@@ -9271,6 +9213,18 @@ One body point: `x` a share of the frame's width from its left edge, `y` of its 
 | `x` | number | — | — |
 | `y` | number | — | — |
 | `score` | number | — | — |
+
+<a id="type-moodbreath"></a>
+
+### `MoodBreath`
+
+The lamp's one breath: where it was at `at_us`, from 0 (out) through 0.5 (in) to 1, and the pace it goes on at.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `phase` | number | — | — |
+| `pace` | number | — | — |
+| `at_us` | integer | µs | On the lamp's monotonic clock. |
 
 <a id="type-onboardingtries"></a>
 
@@ -9340,3 +9294,15 @@ A place in a picture: from its left and from its top, each 0 to 1 of it.
 |---|---|---|---|
 | `x` | number | — | — |
 | `y` | number | — | — |
+
+<a id="type-dials"></a>
+
+### `Dials`
+
+What a feeling is made of (the living lamp, #12872): the movement and the light read the same three, so that they say one thing.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `energy` | number | 0 to 1 | Low to high, 0 to 1. |
+| `warmth` | number | -1 to 1 | Cold to warm, -1 to 1. |
+| `direction` | number | -1 to 1 | Away, neutral or toward, -1 to 1. |

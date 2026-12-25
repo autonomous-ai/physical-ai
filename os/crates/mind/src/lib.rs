@@ -756,8 +756,16 @@ const FULL_SHARE: u64 = 95;
 
 /// What `world/state` carries for other programs, and the talker is not told: the signals of the
 /// senses and the mind, the words and the memory it has in the talk itself (0.149), and how warm each motor is, which waits for a count
-/// on the real model (0.144). Taken out before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 4] = ["/signals", "/happened", "/memory", "/self/motors"];
+/// on the real model (0.144), and how the lamp breathes and what it feels in numbers: its feeling is
+/// told in words, with the line (0.175). Taken out before the cut, so that they push nothing else out of it.
+const NOT_TOLD: [&str; 6] = [
+    "/signals",
+    "/happened",
+    "/memory",
+    "/self/motors",
+    "/self/mood/breath",
+    "/self/mood/felt",
+];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
 /// face has had (0.139) and memory's id for them (0.159), which are for the programs that match a

@@ -86,15 +86,15 @@ def film(folder, film_with, ask_with, lead_s, rest_s, only=None, settle_with=Non
 
 
 def felt_rows(recording):
-    """[(unix ms, felt or None)] from `mood/state` in a bus recording, in time order."""
+    """[(unix ms, felt or None)] from `expression/state` in a bus recording, in time order."""
     rows = []
     with recording.open(errors="replace") as lines:
         for line in lines:
-            if '"mood/state"' not in line:
+            if '"expression/state"' not in line:
                 continue
             entry = json.loads(line)
-            if entry.get("payload_b64") and entry["header"]["topic"] == "mood/state":
-                rows.append((entry["header"]["at_unix_ms"], json.loads(base64.b64decode(entry["payload_b64"])).get("felt")))
+            if entry.get("payload_b64") and entry["header"]["topic"] == "expression/state":
+                rows.append((entry["header"]["at_unix_ms"], (json.loads(base64.b64decode(entry["payload_b64"])).get("mood") or {}).get("felt")))
     return sorted(rows, key=lambda row: row[0])
 
 
@@ -269,7 +269,7 @@ def main(argv=None):
             sub.add_argument("--settle", help="puts the lamp back to feeling nothing, before each clip")
             sub.add_argument("--only", nargs="*", help="these clips alone")
         if name == "held":
-            sub.add_argument("--bus", type=pathlib.Path, required=True, help="the bus recorded meanwhile, with mood/state")
+            sub.add_argument("--bus", type=pathlib.Path, required=True, help="the bus recorded meanwhile, with expression/state")
             sub.add_argument("--offset-ms", type=int, required=True, help="the lamp's clock less this computer's")
         if name == "judge":
             sub.add_argument("--model", required=True)
