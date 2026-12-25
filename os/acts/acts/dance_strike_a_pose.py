@@ -5,23 +5,30 @@
 from pai_act.flow import Flow, burst, glow, run
 
 
-async def strike_a_pose(robot, size=1.0, speed=1.0):
+async def dance_strike_a_pose(robot, size=1.0, speed=1.0):
     """Vogues for the camera, freezing in each pose as the ring flashes."""
     right = {"turn": 18, "shoulder": 13, "elbow": 6, "nod": -10, "tilt": -8}
     left = {"turn": -17, "shoulder": -8, "elbow": 3, "nod": 11, "tilt": 7}
     fold = {"turn": 8, "shoulder": -21, "elbow": -25, "nod": -9, "tilt": -13}
-    profile = {"turn": 21, "shoulder": 18, "elbow": 28, "nod": -6, "tilt": 9}
+    profile = {"turn": 21, "shoulder": 12, "elbow": 17, "nod": -6, "tilt": 9}
     palm = {"turn": -18, "shoulder": 8, "elbow": 4, "nod": 12, "tilt": -7}
-    lean = {"turn": 20, "shoulder": 20, "elbow": -1, "nod": 16, "tilt": 16}
+    tall = {"turn": 19, "shoulder": 20, "elbow": 30, "nod": 10, "tilt": 13}
+
+    beat = 0.66 / max(speed, 0.60)  # Keep the slowest take under 20 seconds.
+    release = 15 + 1.32 / beat  # Flash, then a full second still, even at a faster tempo.
 
     # The ring traces the dancer's hands between poses. The flash lands
     # with the head, a fifth of a beat after the base.
     light = [(0, glow("warm", 0.4))]
-    for beat, side in [(2, 1), (4, -1), (6, 1), (9, 1), (12, -1), (14, 1)]:
-        light.append((beat - 1.8, run("purple" if side > 0 else "pink", way=side, width=15, back=0.22), 0.5))
-        light.append((beat - 0.25, burst((0.9, 0.96, 1), 1.2, low=0.28, start=side * 8), 0.18))
-    light.append((14.2, glow((1, 0.49, 0.04), 0.85), 0.55))
-    light.append((15, glow("warm", 0.4), 1))
+    for at, side in [(2, 1), (4, -1), (6, 1), (9, 1), (12, -1)]:
+        light.append((at - 1.8, run("purple" if side > 0 else "pink", way=side, width=15, back=0.22), 0.5))
+        light.append((at - 0.25, burst((0.9, 0.96, 1), 1.2, low=0.28, start=side * 8), 0.18))
+    light.extend([
+        (13.2, run("purple", width=15, back=0.22), 0.5),
+        (14.65, glow((1, 1, 1)), 0.2),
+        (15.1, glow((1, 1, 1), 0.4), 0.08 / beat),
+        (release, glow("warm", 0.4), 1.4),
+    ])
 
     await Flow(
         body=[
@@ -33,12 +40,12 @@ async def strike_a_pose(robot, size=1.0, speed=1.0):
             (8.8, profile), (9.5, profile),
             (10.6, {"turn": -8, "shoulder": -5, "elbow": 10, "nod": -12, "tilt": 12}),
             (11.8, palm), (12.4, palm),
-            (13, {"turn": -2, "shoulder": 11, "elbow": -10, "nod": -4, "tilt": 2}),
-            (13.8, lean), (14.8, lean),
-            (15.8, {}),
+            (13, {"turn": -4, "shoulder": 5, "elbow": -8, "nod": -4, "tilt": 2}),
+            (14.8, tall), (release, tall),
+            (release + 1.4, {}),
         ],
         light=light,
-        beat=0.66 / max(speed, 0.55),  # Keep the slowest take under 20 seconds.
+        beat=beat,
         size=size,
         follow=2 / 3,
     ).play(robot, "purple")
