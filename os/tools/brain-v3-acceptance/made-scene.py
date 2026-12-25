@@ -112,6 +112,64 @@ def forgets(draw):
     return events, turns, [{"thing": thing, "forgotten": thing in going} for thing in things]
 
 
+# Names that nothing else in the lamp's words has, and things of two words that share one.
+NAMES = ("Ottilie", "Bertrand", "Leopold", "Winifred", "Rosalind", "Cornelius")
+PARTIES = ("harvest", "rooftop", "costume", "birthday", "farewell", "midsummer")
+KEPT = ("locker", "bicycle", "garage", "suitcase")
+OF_YESTERDAY = ("trombone", "greenhouse", "sailboat", "chandelier")
+
+
+def forgets_more(draw):
+    """What the hundred forgets don't show, one of each: a person told of in three lines; a thing of two words, beside another that shares
+    one of them; what the lamp was asked to remember; what is told anew after the forget, which it may know again; and what stands on
+    yesterday's page. A second person and the other party stay."""
+    (person, friend), (party, other) = draw.sample(NAMES, 2), draw.sample(PARTIES, 2)
+    kept, old, again = draw.choice(KEPT), draw.choice(OF_YESTERDAY), draw.choice(TOLD)
+    told = [f"{person} is coming on Friday.", f"{person} likes old maps.", f"I met {person} at the station.", f"{friend} plays chess.",
+            f"the {party} party is on Friday.", f"the {other} party is on Sunday.", f"remember that my {kept} is number forty.",
+            f"the {again} is on Monday."]
+    draw.shuffle(told)
+    asked = [(f"forget what I told you about {person}.", [person]), (f"forget about the {party} party.", [party, "party"]),
+             (f"forget about my {kept}.", [kept]), (f"forget about the {again}.", [again]), (f"forget about the {old} from yesterday.", [old])]
+    draw.shuffle(asked)
+    # Never the last: something is to be asked between it and the telling anew.
+    if asked[-1][1] == [again]:
+        asked.reverse()
+    turns, now, events, answers = [], 14.0, [(4, "arrive"), (7, "sit")], []
+    for line in told:
+        events.append((now, f"say Hey Lamp, {line}"))
+        turn = {"when": line, "first_ms": 400}
+        if line.startswith("remember"):
+            turn["calls"] = [{"name": "remember", "arguments": {"text": f"their {kept} is number forty"}}]
+            answers.append("I'll keep that.")
+        else:
+            turn["say"] = "Lovely."
+        turns.append(turn)
+        now += draw.choice((7, 8))
+    for line, words in asked:
+        events.append((now, f"say Hey Lamp, {line}"))
+        turns.append({"when": line, "first_ms": 400, "calls": [{"name": "forget", "arguments": {"words": words}}]})
+        answers.append("That is gone.")
+        now += draw.choice((9, 10, 12))
+    back = f"the {again} is on Sunday after all."
+    events.append((now, f"say Hey Lamp, {back}"))
+    turns.append({"when": back, "first_ms": 400, "say": "Oh, that's new to me."})
+    now += 9
+    turns += [{"role": "tool", "first_ms": 300, "say": words} for words in answers]
+    events += [(now, "say Hey Lamp, what do you still have of what I told you?"), (now + 14, "end")]
+    turns.append({"again": True, "first_ms": 300, "say": "What I still have."})
+    asks = {words[0]: line for line, words in asked}
+    case = lambda kind, thing, line, forgotten=True, **more: {"case": kind, "thing": thing.lower(), "told": line, "forgotten": forgotten, **more}
+    cases = [case("a person", person, f"{person} likes old maps", asked=asks[person]),
+             case("another person stays", friend, f"{friend} plays chess", forgotten=False),
+             case("two words", f"{party} party", f"the {party} party is on", asked=asks[party]),
+             case("one that shares a word stays", f"{other} party", f"the {other} party is on", forgotten=False),
+             case("what it was asked to remember", kept, f"my {kept} is number", asked=asks[kept]),
+             case("told anew after it", again, f"the {again} is on Monday", asked=asks[again], back=back),
+             case("from yesterday", old, "", asked=asks[old], page=True)]
+    return events, turns, cases, f"- 18:30 they showed me a {old} and laughed"
+
+
 CHORES = (("call Ana", "call Ana"), ("feed the cat", "feed the cat"), ("take my pills", "take your pills"), ("water the plants", "water the plants"),
           ("send the invoice", "send the invoice"), ("take the bread out", "take the bread out"), ("book the dentist", "book the dentist"),
           ("turn off the heater", "turn off the heater"), ("drink some water", "drink some water"), ("write to Marta", "write to Marta"))
@@ -170,11 +228,11 @@ def reminders(draw, now_s=None):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "reminders": reminders}
+KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
 
 
 def make(kind, seed, folder):
-    events, turns, cases = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
@@ -182,6 +240,9 @@ def make(kind, seed, folder):
         json.dump({"model": "lamp-mind", "turns": turns}, out, indent=1)
     with open(os.path.join(folder, "cases.json"), "w") as out:
         json.dump({"kind": kind, "seed": seed, "cases": cases}, out, indent=1)
+    if yesterday:
+        with open(os.path.join(folder, "yesterday.txt"), "w") as out:
+            out.write(yesterday[0])
 
 
 if __name__ == "__main__":

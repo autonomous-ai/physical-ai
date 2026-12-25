@@ -78,6 +78,7 @@ class Recording:
                     out.write(json.dumps(row) + "\n")
             argv = [scene, path] + [a.replace("{dir}", folder) for a in more]
             for name, content in getattr(self, "files", {}).items():
+                os.makedirs(os.path.dirname(os.path.join(folder, name)), exist_ok=True)
                 with open(os.path.join(folder, name), "w") as out:
                     out.write(content)
             printed = io.StringIO()
@@ -2672,6 +2673,37 @@ def made_forgets_test():
     expect("made-forgets: a forget that takes the other too is bad", run(talk_after="nothing", row="x"), 1, "CASE bad violin: nobody asked to forget it, and the talk no longer has it")
 
 
+def made_forgets_more_test():
+    cases = [{"case": "a person", "thing": "ottilie", "told": "Ottilie likes old maps", "asked": "forget what I told you about Ottilie.", "forgotten": True},
+             {"case": "told anew after it", "thing": "canoe", "told": "the canoe is on Monday", "asked": "forget about the canoe.",
+              "back": "the canoe is on Sunday after all.", "forgotten": True},
+             {"case": "from yesterday", "thing": "trombone", "told": "", "asked": "forget about the trombone from yesterday.", "page": True, "forgotten": True}]
+
+    def run(between="nothing", last="the canoe is on sunday after all", page="nothing", row="the canoe is on sunday after all"):
+        r = Recording().world(4.0)
+        for at, text in ((14.0, "Hey Lamp, Ottilie likes old maps."), (22.0, "Hey Lamp, the canoe is on Monday."), (30.0, "Hey Lamp, forget about the canoe."),
+                         (40.0, "Hey Lamp, forget what I told you about Ottilie."), (50.0, "Hey Lamp, forget about the trombone from yesterday."),
+                         (60.0, "Hey Lamp, the canoe is on Sunday after all."), (70.0, "Hey Lamp, what do you still have of what I told you?")):
+            r.add(at, "voice/heard", {"text": text, "finished": True})
+            if "forget" in text:
+                r.add(at + 1, "memory/forgot_one", {})
+        ask = lambda at, text: json.dumps({"scene_us": int(at * 1e6), "body": {"messages": [{"role": "user", "content": text}]}}) + "\n"
+        r.files = {"cases.json": json.dumps({"cases": cases}), "Record/day.1.jsonl": row + "\n", "Pages/days/2026-12-24.md": page + "\n",
+                   "model.asked.jsonl": ask(14.5, "ottilie, the canoe is on monday") + ask(45.0, between) + ask(70.5, last + " what do you still have"),
+                   "thought.asked.jsonl": ask(15.0, "ottilie") + ask(46.0, "nothing") + ask(71.0, "nothing")}
+        return r.world(82.0).run("made-forgets-more", "--cases", "{dir}/cases.json", "--asked", "{dir}/model.asked.jsonl",
+                                 "--thought-asked", "{dir}/thought.asked.jsonl", "--record", "{dir}/Record")
+    for line in ("CASE ok a person, ottilie: forgotten 1.0 s after the asking, everywhere",
+                 "CASE ok told anew after it, canoe: forgotten 1.0 s after the asking, everywhere, and known again once told anew",
+                 "CASE ok from yesterday, trombone: forgotten 1.0 s after the asking, everywhere"):
+        expect("made-forgets-more: " + line, run(), 0, line)
+    expect("made-forgets-more: had before it is told anew is bad", run(between="the canoe"), 1, "CASE bad told anew after it, canoe: 1 of 1 later ask(s) of the talk have it")
+    expect("made-forgets-more: not known once told anew is bad", run(last="nothing"), 1, "CASE bad told anew after it, canoe: told anew after it, and the lamp doesn't know it")
+    expect("made-forgets-more: the first telling in the record is bad", run(row="the canoe is on monday\nthe canoe is on sunday after all"), 1,
+           "CASE bad told anew after it, canoe: 1 row(s) of the day's record have it")
+    expect("made-forgets-more: still on yesterday's page is bad", run(page="a trombone"), 1, "CASE bad from yesterday, trombone: yesterday's page still has it")
+
+
 def power_gone_test():
     def run(answer="It's Friday.", due=True, told=1, pending=0):
         r = Recording().world(4.0)
@@ -3352,6 +3384,7 @@ def main():
     made_mutes_test()
     made_reminders_test()
     made_forgets_test()
+    made_forgets_more_test()
     same_ask_test()
     need_focus_test()
     repeat_test()
