@@ -58,7 +58,8 @@ FACTS = [("my sister's cat is called Biscuit", "what is my sister's cat called",
          ("my mother plays the cello", "what does my mother play", "cello"), ("my train leaves from platform nine", "where does my train leave", "platform nine"),
          ("my old car was a Beetle", "what was my old car", "Beetle"), ("my team is called the Otters", "what is my team called", "Otters")]
 TIMERS = ("eggs", "tea", "pasta", "laundry", "bread", "soup", "rice", "cake")
-KEPT = ("voice/heard", "voice/said", "voice/line", "robot/outcome", "mind/state", "mind/decision", "schedule/due", "schedule/next", "act/request", "call/verdict", "body/state/moves")
+KEPT = ("voice/heard", "voice/said", "voice/line", "robot/outcome", "mind/state", "mind/decision", "schedule/due", "schedule/next", "act/request", "call/verdict", "body/state/moves",
+        "light/show", "light/drawn", "voice/state", "voice/now")   # these four: what a person sees while no answer comes
 MIDDLE = {"talk": "say Hey Lamp, tell me a story.", "dance": "say Hey Lamp, dance for me.", "rest": None, "into": "say Hey Lamp, tell me a story."}
 # How long after it went the first is asked. A cut answer counts as still being written for some 8 s: a question into it is a kind of its own
 # ("into"), counted apart, since the virtual lamp's stand-in voice on build 714cdd438e never ends an answer that gives way to a question.
