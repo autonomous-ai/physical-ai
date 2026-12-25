@@ -5128,3 +5128,121 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
         assert_eq!(told[2].contains(why), !did.is_empty(), "{}", told[2]);
     }
 }
+
+/// Not a test: writes the thinking's requests for the count of "You come back, and it knows you"
+/// (`tools/brain-counts/stream/come_back.py`), worded by this build. `COUNT_CASES` names the talks,
+/// `COUNT_OUT` the file. Each case has two sides: `told`, as this build tells it, and `before`, with
+/// neither who is there nor `known`.
+#[tokio::test]
+#[ignore = "writes a count's requests"]
+async fn the_come_back_counts_requests() {
+    const OWNER: &str = "p-00000000000000a1";
+    const FRIEND: &str = "p-00000000000000b2";
+    const QUIET: &str = "seeing: an empty desk\nlistening: nothing\nthe people: nobody\n\
+        the mood: calm\nawareness: a quiet room\nthought: nothing new\nattending: nothing\n\
+        habits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\n\
+        actions: none";
+    let file = |name: &str| std::env::var(name).unwrap();
+    let talks: Vec<serde_json::Value> =
+        serde_json::from_slice(&std::fs::read(file("COUNT_CASES")).unwrap()).unwrap();
+    let opening = [
+        include_str!("../../../deploy/robots/lamp/thought/character.md"),
+        include_str!("../../../deploy/robots/lamp/thought/steps.md"),
+        include_str!("../../../deploy/robots/lamp/thought/manners.md"),
+        include_str!("../../../deploy/robots/lamp/thought/record.md"),
+    ]
+    .map(str::trim)
+    .join("\n\n");
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    // Thursday 24 December 2026, 09:12 there.
+    let now_ms = 1_798_078_320_000;
+    let ago_s = |kind: &str| match kind {
+        "hour" => 3_900,
+        "week" => 7 * 86_400 + 1_500,
+        _ => 15 * 3_600 + 1_200,
+    };
+    let mut cases = Vec::new();
+    for (n, talk) in talks.iter().enumerate() {
+        for kind in ["hour", "morning", "week", "two", "friend", "stranger"] {
+            let away = ago_s(kind);
+            let of = |id: &str| {
+                (id == OWNER || id == FRIEND).then(|| pai_msgs::MemoryOfPerson {
+                    owner: id == OWNER,
+                    about: match id {
+                        OWNER => talk["about"].as_str().unwrap().into(),
+                        _ => "- a friend who comes by now and then".into(),
+                    },
+                    last: serde_json::from_value(json!([{
+                        "at_unix_ms": now_ms - (away + 60) * 1_000,
+                        "heard": talk["heard"], "said": talk["said"]}]))
+                    .unwrap(),
+                    ..Default::default()
+                })
+            };
+            let person = |track: &str, id: Option<&str>| {
+                json!({"track": track, "person": id, "known": id.is_some(), "near": true,
+                    "facing": true, "speaking": false, "here_s": 1,
+                    "away_s": id.map(|_| away)})
+            };
+            let people = match kind {
+                "stranger" => json!([person("f9", None)]),
+                "friend" => json!([person("f4", Some(FRIEND))]),
+                "two" => json!([person("f1", Some(OWNER)), person("f9", None)]),
+                _ => json!([person("f1", Some(OWNER))]),
+            };
+            let count = people.as_array().unwrap().len();
+            let world = json!({"here": {"someone": true}, "people": people,
+                "people_in_view": count, "conversation_open": false});
+            let day = crate::day::Day {
+                person: match kind {
+                    "friend" => "- works at this desk most days".into(),
+                    _ => talk["about"].as_str().unwrap().into(),
+                },
+                ..Default::default()
+            };
+            let system = crate::day::with_day(&opening, day.told().as_deref());
+            for side in ["before", "told"] {
+                let model = Scripted::new(vec![Turn::says(&[QUIET]), Turn::says(&[QUIET])]);
+                let mut stream = Stream::new(model.clone(), system.clone());
+                let empty = View {
+                    people: 0,
+                    picture: picture(&json!({"people_in_view": 0, "conversation_open": false})),
+                    time: "09:11 on Thursday".into(),
+                    due: Vec::new(),
+                    ..awake()
+                };
+                stream.poll(1_000_000, &empty, Fresh::default());
+                assert!(!until_said(&mut stream, 2_000_000, &empty).await.is_empty());
+                let history = stream.history();
+                let mut view = View {
+                    people: count as _,
+                    picture: picture(&world),
+                    time: crate::stream::time_told(now_ms, &zone),
+                    due: Vec::new(),
+                    ..awake()
+                };
+                let track = world["people"][0]["track"].as_str().unwrap();
+                let mut events = vec!["arrived".to_owned(), format!("face_came ({track})")];
+                if side == "told" {
+                    view.who = crate::who::told(&world, Some((now_ms, &zone)), of);
+                    if kind != "stranger" {
+                        events.push(format!("known ({track})"));
+                    }
+                }
+                let fresh = Fresh {
+                    cause_id: Some(track.to_owned()),
+                    events,
+                    ..Fresh::default()
+                };
+                stream.poll(61_000_000, &view, fresh);
+                until_said(&mut stream, 62_000_000, &view).await;
+                let words = model.asked().last().unwrap().words.clone();
+                let ask = stream.conversation().ask(&history, &words);
+                cases.push(json!({"talk": n, "kind": kind, "side": side,
+                    "messages": ask.messages}));
+            }
+        }
+    }
+    let out = json!({"cases": cases, "talks": talks});
+    std::fs::write(file("COUNT_OUT"), serde_json::to_vec_pretty(&out).unwrap()).unwrap();
+}
