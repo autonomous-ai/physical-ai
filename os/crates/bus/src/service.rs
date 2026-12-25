@@ -344,6 +344,9 @@ impl Client {
                     e
                 }
             })?;
+        // The replies to other callers since the last call: read away first, so that a queue full of
+        // them has room for this call's own.
+        self.replies.read_away(deadline)?;
         let now = self.bus.now();
         let left = deadline.saturating_duration_since(Instant::now());
         if left.as_millis() == 0 {

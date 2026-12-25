@@ -593,13 +593,7 @@ mod tests {
             .unwrap();
         let mut say = |allowed| {
             voice
-                .publish_json(
-                    pai_bus::monotonic_us(),
-                    &CameraPermit {
-                        allowed,
-                        close_receipt: None,
-                    },
-                )
+                .publish_json(pai_bus::monotonic_us(), &CameraPermit { allowed })
                 .unwrap();
         };
         let until = |wanted: &dyn Fn(Option<u64>) -> bool| {

@@ -2598,6 +2598,7 @@ impl Senses for Aware {
             text: "What kind?".to_owned(),
             cut: false,
             as_is: false,
+            misnamed: false,
         }]
     }
 }
@@ -2714,6 +2715,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
                 text: "Once a fox found a lamp.".to_owned(),
                 cut: false,
                 as_is: false,
+                misnamed: false,
             })
             .into_iter()
             .collect()
@@ -9146,6 +9148,7 @@ impl Senses for Room {
             text: "Three o'clock.".to_owned(),
             cut: false,
             as_is: false,
+            misnamed: false,
         };
         self.quiet_now.then_some(said).into_iter().collect()
     }
@@ -10963,6 +10966,39 @@ async fn a_line_of_early_words_is_told_as_one() {
     }
 }
 
+/// A line called by the lamp's name, which speech to text wrote as another word, is told as one that
+/// says its name, and so it is in what was said before the next line. One whose words have the name,
+/// or that something else called, is told as nothing of it.
+#[tokio::test]
+async fn a_name_written_wrong_is_told_as_the_name() {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    for (words, why, told) in [
+        ("Hey Halen, what time is it?", Name, true),
+        ("What time is it?", Name, true),
+        ("Hey Lamp, what time is it?", Name, false),
+        ("Lamp, what time is it?", Name, false),
+        ("So, hey Lamp, what time is it?", Name, false),
+        ("Hey, hey Lamp, what time is it?", Name, false),
+        ("What time is it, Lamp?", Name, false),
+        ("Halen called, what time is it?", ForMe, false),
+    ] {
+        let turns = vec![Turn::says(&["Ten past four."]), Turn::says(&["A Friday."])];
+        let (mind, model, _) = lamp(turns);
+        let line = |id, words| Line {
+            why: Some(why),
+            ..said_by(id, words, Some(0))
+        };
+        hear(&mind, line("l-1", words)).await;
+        hear(&mind, line("l-2", "Hey Lamp, what day is it?")).await;
+        let asked = model.asked();
+        assert_eq!(asked[0].words, words, "the words stay as they were heard");
+        let now = asked[0].system.contains("your name was written down wrong");
+        assert_eq!(now, told, "{words}: {}", asked[0].system);
+        let before = format!("{words}\" (they called you by your name");
+        assert_eq!(asked[1].system.contains(&before), told, "{words}");
+    }
+}
+
 /// A request the next line began over comes beside it: the model is told both, with who said the
 /// first and how long ago, it is asked once, and its decision names both.
 #[tokio::test]
@@ -11480,6 +11516,7 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 id: "h-1.2-2".to_owned(),
                 words: "in the kitchen".to_owned(),
                 face: None,
+                misnamed: false,
                 at_us: crate::clock::now_us(),
             });
         }

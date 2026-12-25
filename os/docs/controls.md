@@ -173,40 +173,16 @@ timeline through both. The product's pai-controls turns it on (29 Oct,
 Controls'. Tests:
 `crates/controls/tests/it/head_pet.rs`.
 
-**Asked aloud (#3748, `PAI_SLEEP_ASKED=on`, off unless on; on in the product since #6853).** "Lamp, go
-to sleep" is the voice's own function `go_to_sleep`, on both routes. The
-model is told to say only "Going to sleep. Tap my head to wake me.". Once
-that turn ends heard whole (as a say's `spoken`), the voice asks the same
-sleep a hand held 3 s asks (`HandControls::ask_sleep`): the durable mute
-with the reason `sleep`, saved, the asleep face on the ring
-(`PAI_RING_ASLEEP`) and a tap to wake it, as above. If the line is still
-sounding 8 s after the call, it asks then. The sleep is dropped if the
-person cuts in, if the turn ends with no audio, or if it ends not heard
-whole (`SleepOwed`, #3835). Never while onboarding is under way: the
-coordinator marks every turn in hand while it is
-(`ProviderInput::Onboarding`), and the model is told it is not now. A
-request begun in the walk is marked right after its Start, before any of
-its sound, so the mark reaches the worker before the model can call
-(Sixth's P3 on #3835); a turn begun before the walk is marked at the next
-poll while its input is still open. A turn whose input is closed (its End
-queued or sent, as a lamp's own written line's is from its start, or a
-local-only turn) takes no mark: it could never be sent, and outliving its
-turn it ended the voice (#7219). What is still queued for a turn as it
-settles is dropped with it. Only with head sleep (`PAI_HEAD_TOUCH=on` and the durable
-mute), since a tap on the head is how it wakes: without it the function is
-not declared at all, and the journal says so once. A held line's call is
-refused, as every action's is.
-
-**Without `go_to_sleep`** (the switch off, or no head sleep), the model is
-told it cannot put itself to sleep because someone asks: asked to sleep, or
+**Asked aloud, nothing sleeps.** That is left out on purpose while the lamp
+is in development: the voice's `go_to_sleep` (#3748) is out, and nothing took
+its place. The voice's text for a model with no function for sleep says so:
+asked to sleep, or
 to rest until the person comes back, it does not agree or say good night as
 if it will (a launch lamp said "Rest well, … I'll keep the light warm till
 you're back" and stayed awake), and says that a hand rested on its head for
 three seconds puts it to sleep and a tap wakes it. With it the rule that it
 never agrees to something it has no function for (`pai-voice`'s
-`without_a_tool`, #4595).
-On the Live route it follows the session's functions, on the second route
-the flag; with `go_to_sleep` declared it is not told. A lamp without head
+`without_a_tool`, #4595). A lamp without head
 sleep is never told the hold: it says it cannot go to sleep (#8635).
 
 **What touching its head does (#8635).** Every session, on both routes, is
@@ -223,8 +199,7 @@ and no switch of its own.
 
 **The hold says the line (#3748 part 1, `PAI_SLEEP_LINE=on`, off unless
 on; on in the product unit since #6028).** At the hold's 2 s mark the voice plays the line "Going to sleep. Tap
-my head to wake me." (`pai_msgs::SLEEP_LINE`, the same words as the
-`go_to_sleep` function's) in place of the falling breath, as the same sound
+my head to wake me." (`pai_msgs::SLEEP_LINE`) in place of the falling breath, as the same sound
 turn of its own. The line comes from the voice's speech cache
 (speaking-first.md, "A cached line"): rendered once at start in the product
 voice through the voice's speech service (`tts_cache::WARM`) and kept on the
@@ -271,26 +246,6 @@ while onboarding is under way, as above, and a pet asks no Hold. The journal say
 hold's 2 s), when the owed sleep lands (ms after the cue ended, or at the
 cap) and when a letting go cuts it. With the switch off, the hold sleeps at
 3 s and cuts the breath, as before.
-
-**Asked aloud, the same line (#3748 part 3, `PAI_SLEEP_LINE=on` with
-`PAI_SLEEP_ASKED=on`).** When the model calls `go_to_sleep` and the line
-is kept in the speech cache (the same lookup a hold makes,
-`TtsCache::sleep_line`), the voice cuts the model's turn as the shutdown's
-last words cut it (`cut_for_last_words`: the speaker revoked first, as a
-hand's Stop revokes it, so any of the model's audio still queued is an
-expected discard, reason `last_words`, never a cancelled tail kept for the
-next turn; lamp-52e6 on 30 Oct ended its voice on that) and plays the
-recorded line as the hold's sound turn (`SpeechOrigin::SleepBreath`, basis `asked_sleep_line`),
-so it is the same line, word for word, each time. The sleep is then owed as
-a hold's is (`HandControls::owe_sleep`, `land_owed_sleep`): it lands once
-that cue is no longer sounding, or 6 s after the ask, and speech meanwhile
-does not cancel it: a person who speaks over the line cuts it as any
-interruption does, and the owed sleep lands as soon as the cue stops, as
-after a hold, cutting what they began to say. The model is still told the words; what it says of
-them is never played. With the line not kept, or no hand controls, the
-model says the line and `SleepOwed` waits for it, as above. The journal
-says "the sleep line plays in the model's place" and "a sleep asked aloud:
-its owed sleep lands N ms after its cue ended".
 
 Sleep and Wake are separate, idempotent requested transitions. They never
 toggle microphone mute. First's 18:23 decision in
@@ -952,7 +907,7 @@ Stop and sleep are separate from physical privacy, **the only mute left**:
 no gesture opens capture through a closed privacy switch. **The button's
 hold puts the lamp to sleep, as in V1** (#9036, the first builder's 09:36):
 a release after 2 s (2 to 5 s with `PAI_SHUTDOWN=on`) is the sleep a hand's
-3 s hold on the head and a spoken "go to sleep" ask, through the same path
+3 s hold on the head asks, through the same path
 (`Effects::sleep_asked`, `Receiver::request_sleep`, the owed sleep of
 `HandControls::land_owed_sleep`): in a conversation with `PAI_SLEEP_LINE=on`
 (on in the product unit) the lamp says the sleep line, "Going to sleep. Tap
@@ -979,14 +934,14 @@ through Controls' own button and head recognizers (`TestButton`, `TestHead`):
 takes a fresh Stop on a muted record as the same wake a head tap asks
 (`Receiver::wake_eligible`: fresh, begun after the clear fence and the mute),
 its clear saved before the latch opens and the next conversation saying its
-"hm?", whether the sleep came from a hold or a spoken "go to sleep"; it clears
+"hm?", whether the sleep came from a hold or the slide; it clears
 the restart guard's mute and an older build's mute too. Journal: "a short
 press on a muted lamp: it wakes, as a head tap wakes it".
 On a listening lamp the press stays Stop. With the privacy switch read closed
 (or unknown) on that same `controls/state`, the press wakes nothing: the
 switch keeps its own cue. There is no voice-mode toggle, Harness entry, shutdown
 or reset from a press. Tests: `a_short_press_wakes_a_lamp_the_buttons_hold_put_to_sleep`,
-`a_short_press_wakes_a_sleep_asked_aloud`, `a_short_press_on_a_listening_lamp_is_stop`,
+`a_short_press_wakes_a_sleep_asked_with_no_hand`, `a_short_press_on_a_listening_lamp_is_stop`,
 `a_short_press_with_the_privacy_switch_closed_opens_nothing`, and Controls'
 `a_press_on_a_muted_lamp_asks_its_own_wake_saved_before_it_opens`. The 2 s and 5 s feedback tiers both mean sleep on release; the 5 s
 tier does not arm shutdown, unless `PAI_SHUTDOWN=on`, when a release from
