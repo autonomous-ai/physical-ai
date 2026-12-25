@@ -362,6 +362,8 @@ mod action_evidence;
 pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
+mod speaker_play;
+pub use speaker_play::*;
 mod speaker_state;
 pub use speaker_state::*;
 mod world;
@@ -3717,10 +3719,13 @@ pub fn over_voice_topics() -> Vec<(&'static str, Declaration)> {
 /// Sound a computer plays through the lamp's speaker (`speaker/audio`),
 /// separate from the original seventeen: pai-control publishes it and the
 /// voice reads it only while it holds that computer's open stream.
+/// And the lamp's own sound on its way there, with what of it was heard.
 pub fn speaker_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Audio::SPEAKER_TOPIC, Audio::speaker_declaration()),
         (Audio::PLAY_TOPIC, Audio::speaker_declaration()),
+        (SpeakerPlay::TOPIC, SpeakerPlay::declaration()),
+        (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration()),
     ]
 }
 

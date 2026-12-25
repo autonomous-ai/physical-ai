@@ -334,6 +334,10 @@ export declare const topics: {
   readonly skills_tools: Topic<"skills/tools", SkillTools>;
   /** A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. */
   readonly speaker_audio: Topic<"speaker/audio", { audio: Audio; pcm_b64: string }>;
+  /** The lamp's own sound on its way to the speaker (contract 0.252): a header `{of, from, last, drop}`, a line end, then 24 kHz mono S16LE, at most 100 ms, as `json+pcm`. */
+  readonly speaker_play: Topic<"speaker/play", SpeakerPlay>;
+  /** What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or… */
+  readonly speaker_played: Topic<"speaker/played", SpeakerPlayed>;
   /** The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran… */
   readonly speaker_state: Topic<"speaker/state", SpeakerState>;
   /** The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. */
@@ -1133,6 +1137,9 @@ export type PersonActivity = { stamp: ClockStamp; session_id: string; turn: numb
 /** How the words a mark was in ended. */
 export type PhrasesEnd = "done" | "cut";
 
+/** How an ask's sound ended. */
+export type PlayedEnd = "whole" | "dropped" | "failed";
+
 /** The body region that most often scored badly in the window. */
 export type PostureRegion = "neck" | "trunk" | "upper_arm" | "lower_arm" | "general";
 
@@ -1301,6 +1308,12 @@ export type SpeakerCheck = { id: string; verdict: string; reason: string; rise_d
 
 /** A request for the speaker check. */
 export type SpeakerCheckRequest = { id: string; occasion: string };
+
+/** The header of a block of the lamp's sound to play (`speaker/play`): `Audio::SPEAKER_SAMPLE_RATE` (24 kHz), one channel, signed 16 bits, low byte first. */
+export type SpeakerPlay = { of?: string | null; from: number; last?: boolean; drop?: boolean };
+
+/** What of an ask was heard, and when (`speaker/played`): about every 20 ms while it sounds, and as it ends. */
+export type SpeakerPlayed = { of?: string | null; from: number; to: number; start_us: number; end_us: number; level: number; ended?: PlayedEnd | null };
 
 /** A passive observation, never a request to change the mixer. */
 export type SpeakerState = { stamp: ClockStamp; session_id: string; mute_generation: number; volume_raw?: number | null; muted: boolean };
