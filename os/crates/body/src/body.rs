@@ -11131,18 +11131,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                     playing = None;
                 }
-                // The arm is on its way to another height, or the lamp folds as it stops.
+                // The arm is on its way to another height. One the run's own end takes down with it is told as before.
                 _ => {
                     playing = None;
-                    if from_outside(clip) {
+                    if from_outside(clip) && leaving.is_none() {
                         eprintln!(
-                            "pai-body: step {} gesture {} ended with the arm on its way: stand {stand:.4} at {stand_velocity:.4} a second, asked {:?}, up for {:?} more, {}kept down{}",
+                            "pai-body: step {} gesture {} ended with the arm on its way: stand {stand:.4} at {stand_velocity:.4} a second, asked {:?}, up for {:?} more, {}kept down",
                             report.steps,
                             clip.name,
                             asked_now.stand_share,
                             awake_until.map(|until| until.saturating_sub(now)),
                             if kept_down { "" } else { "not " },
-                            if leaving.is_some() { ", stopping" } else { "" },
                         );
                         gesture_fates.push_told(
                             (clip.name, crate::moves::MOVED_UNDER),

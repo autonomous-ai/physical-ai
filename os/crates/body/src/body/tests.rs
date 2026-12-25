@@ -22540,7 +22540,7 @@ fn a_gesture_let_go_of_eases_home_and_does_not_snap_back() {
     for (strained, told) in [
         (None, Some(GESTURE_BLIND_FATE)),
         (Some(4), Some("dropped: a joint could not keep up with it")),
-        (Some(1), None),
+        (Some(1), Some(crate::moves::ARM_TIRED)),
     ] {
         let asks = vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
         let prepare = |lamp: &mut Lamp| match strained {
