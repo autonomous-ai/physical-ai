@@ -888,7 +888,9 @@ async fn judged(shared: &Shared, settled: &crate::settled::Settled, line: LineOv
     }
     // The stream may take it as for the lamp later on.
     if !called {
-        room(|room| room.unanswered(request, monotonic_us()));
+        room(|room| {
+            room.unanswered(request, monotonic_us());
+        });
         let last = settled.for_good(request).await;
         if !last.is_some_and(|last| last.called.open && last.kind.is_none()) {
             return;
