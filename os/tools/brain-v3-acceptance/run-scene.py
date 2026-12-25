@@ -288,6 +288,8 @@ SCENES = {
     "first-arrival-awake": dict(file="first-arrival-awake.scene", at="10:00", speed=1, run=("--brain",)),
     # A lamp nobody has talked with yet: the real `pai-setup meeting` beside it (contract 0.212).
     "new-lamp": dict(file="new-lamp.scene", at="10:00", speed=1, run=("--brain", "--new")),
+    "new-lamp-restarted": dict(file="new-lamp-restarted.scene", at="10:00", speed=1,
+                               run=("--brain", "--new", "--met", os.path.join(SCENE_FILES, "new-lamp-restarted.met.json"))),
     "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),

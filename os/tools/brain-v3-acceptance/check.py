@@ -48,7 +48,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
-           "split-conversation", "new-lamp")
+           "split-conversation", "new-lamp", "new-lamp-restarted")
 SCENES += ("reminder-asked",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -2127,6 +2127,28 @@ def scene_new_lamp(messages, report, args, requests):
         open_as = "what you don't know yet and would love to" if want else "you have not yet"
         report.check(("you are new here" in newest) == want and open_as in newest, name + "-words",
                      "told that it is new here, and what it would love to know" if want else "told only what is open, no longer that it is new")
+
+
+def scene_new_lamp_restarted(messages, report, args, requests):
+    """The power went in a new lamp's first talk: that talk is over once it starts again, what it had met is kept, and the
+    mind is told with the next line only what is still open, no longer that it is new. The line is answered as on any lamp."""
+    answered_line(messages, report, "are you still there", requests)
+    met = on(messages, "setup/meeting")
+    lines = heard_lines(messages)
+    if not (need(report, met, "said-new", "`setup/meeting`") and need(report, lines, "a-line", "a heard line")):
+        return
+    line = lines[0]
+    ended = next((m for m in met if m.payload.get("ended_ms")), None)
+    report.check(ended is not None and ended.at_us <= line.at_us, "talk-over", f"the first talk's end at n={ended.n}, before the "
+                 "next line" if ended and ended.at_us <= line.at_us else "the first talk wasn't over before the next line")
+    lost = [name for m in met for name in ("began_ms", "seen_ms", "called_ms") if not m.payload.get(name)]
+    report.check(not lost, "facts-kept", "what it had met before is still so each time it was said" if not lost
+                 else f"said without {', '.join(sorted(set(lost)))}")
+    told = next((r for r in requests or [] if any("are you still there" in t for t in texts(r, newest=True))), None)
+    if report.check(told is not None, "told", "the mind was asked with the line" if told else "the mind was never asked with the line"):
+        newest = " ".join(texts(told))
+        report.check("you are new here" not in newest and "you have not yet" in newest and "been called by your name" not in newest,
+                     "told-what-is-left-words", "told only what is open, no longer that it is new")
 
 
 def scene_first_stop(messages, report, args, requests):

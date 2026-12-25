@@ -1296,6 +1296,25 @@ def first_minute_test():
     holds("new-lamp: one that ends in the next talk fails", new_lamp(ended_s=61.0), "FAIL talk-ended")
     holds("new-lamp: still told it is new at the next talk fails", new_lamp(second="You are new here. You have not yet learned."),
           "FAIL told-what-is-left-words")
+    def restarted(ended_s=4.5, lose=None, told="You have not yet learned anybody's face or had your head touched."):
+        r = Recording().world(4.0)
+        met = {"began_ms": 1000, "seen_ms": 1000, "called_ms": 1000, "updating": False}
+        r.add(1.0, "setup/meeting", dict(met), source="setup")
+        if ended_s and ended_s < 15.0:
+            r.add(ended_s, "setup/meeting", {k: v for k, v in dict(met, ended_ms=4500).items() if k != lose}, source="setup")
+        r.add(15.0, "voice/heard", {"text": "Hey Lamp, are you still there?", "finished": True}, source="voice")
+        if ended_s and ended_s > 15.0:
+            r.add(ended_s, "setup/meeting", dict(met, ended_ms=int(ended_s * 1000)), source="setup")
+        r.files = {"asked.jsonl": stream_asked([ask(15.1, told + "\nHey Lamp, are you still there?")])}
+        return r.run("new-lamp-restarted", "--asked", "{dir}/asked.jsonl")[1]
+    for wanted in ("talk-over", "facts-kept", "told-what-is-left-words"):
+        holds(f"new-lamp-restarted: {wanted} passes", restarted(), f"PASS {wanted}")
+    holds("new-lamp-restarted: a first talk never over fails", restarted(ended_s=None), "FAIL talk-over")
+    holds("new-lamp-restarted: one over only after the next line fails", restarted(ended_s=16.0), "FAIL talk-over")
+    holds("new-lamp-restarted: a fact lost at the start fails", restarted(lose="called_ms"), "FAIL facts-kept")
+    for words in ("You are new here: this is your first talk with anybody. You have not yet learned anybody's face.",
+                  "You have not yet learned anybody's face or been called by your name.", ""):
+        holds(f"new-lamp-restarted: told '{words[:30]}' fails", restarted(told=words), "FAIL told-what-is-left-words")
     def alone_rec(asleep=False, talk=False, gap_s=None, busy=False):
         r = Recording().world(4.0)
         r.add(45.0, "world/events", {"kind": "left", "at_us": int(45 * S)})
