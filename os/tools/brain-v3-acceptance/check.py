@@ -5175,12 +5175,13 @@ def scene_made_wishes(messages, report, args, requests):
         if line is None or case["back"] and back is None:
             one_case(report, name, [f"{case['wish']}: a line of it was never heard"], "")
             continue
-        for words in filter(None, (case["words"], case["back"])):
+        for words in filter(None, (case["words"], case["back"] if case.get("called", True) else None)):
             ends = [json.loads(t).get("ok") for r in requests or [] if asked_last(r, "tool", words.lower()) for t in texts(r, newest=True) if t.startswith("{")]
             wrong += [] if ends == [True] else [f"'{words}' ended {ends or 'nowhere'}"]
         # The asks that answer one of his questions: those with tools, not the ones for a yes or no.
         asks = [r for r in requests or [] if r.get("body", r).get("tools") and any(asked_last(r, "user", one.lower()) for one in case["questions"])]
-        holds = lambda r: any(wish in part for t in texts(r) for part in t.split("\n") if part.startswith("- "))
+        # In the list by its number, or beside his line: "(they asked you for this before, and it still holds: …)".
+        holds = lambda r: any(wish in part for t in texts(r) for part in t.split("\n") if part.startswith("- (") or "it still holds:" in part)
         until = back.at_us if back else float("inf")
         held, after = [r for r in asks if line.at_us < request_us(r) < until], [r for r in asks if request_us(r) > until]
         if not held or not all(map(holds, held)):
@@ -5188,7 +5189,7 @@ def scene_made_wishes(messages, report, args, requests):
         if back and (not after or any(map(holds, after))):
             wrong.append(f"taken back, and still told with {sum(map(holds, after))} of {len(after)} line(s)")
         one_case(report, name, [f"{case['wish']} {why}" for why in wrong],
-                 f"{case['wish']} told with each of {len(held)} line(s)" + (f", and with none of {len(after)} after it was taken back" if back else ""))
+                 f"{case['wish']} told with each of {len(held)} line(s)" + (f", and with none of {len(after)} after it was taken back" + ("" if case.get("called", True) else " by its words alone") if back else ""))
 
 
 def scene_made_new_lamp(messages, report, args, requests):
