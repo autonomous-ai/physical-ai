@@ -129,9 +129,6 @@ pub fn take_busy(flags: &[String]) -> (bool, &[String]) {
 /// farther off (`docs/ears.md`). Someone at the desk can also be talking to
 /// someone else: so the name must be heard as well.
 pub const NEAR_FLAG: &str = "--attention-near";
-/// A name heard at least this surely counts as a call when it is close:
-/// setup's measurement uses the same bar (`pai_near_call::SCORE`).
-pub const NEAR_SCORE: f32 = pai_near_call::SCORE;
 /// Close: the room microphone this far over its quiet during the request,
 /// unless this home's own bar is used ([`near_rise_db`]).
 pub const NEAR_RISE_DB: f32 = pai_near_call::DEFAULT_RISE_DB;
@@ -304,45 +301,11 @@ pub fn take_by_day(flags: &[String]) -> (bool, &[String]) {
     }
 }
 
-/// Why an answer is held when nothing shows the lamp was spoken to.
-pub const NOT_SPOKEN_TO: &str =
-    "nobody spoke to the lamp: no name, nobody turned to it, no conversation with it going on";
-
 /// With `PAI_ONE_REPLY_WINDOW` ([`Attention::one_reply_window`]): the lamp's
 /// own news is replied to as any answer is, within the conversation's 20 s
-/// (`PAI_FOLLOW_UPS`' window after the lamp's words), not [`NEWS_REPLY_US`];
+/// (the window after the lamp's words), not [`NEWS_REPLY_US`];
 /// and a line about its work opens nothing of its own ([`WORK_ASKED_US`]).
 pub const ONE_REPLY_WINDOW_US: u64 = 20_000_000;
-
-const ANSWERING_ANOTHER: &str =
-    "a reply to someone the room had just called by name, not said to the lamp";
-/// With the switch, a line that itself calls someone other than the lamp
-/// by name ("Daniel, are you coming to the meeting at two?") is said to
-/// them, however it follows the lamp: the first builder's 15:40 on #829,
-/// where such a line and its reply could be one request.
-const TO_ANOTHER: &str = "said to someone it calls by name, not to the lamp";
-
-/// Whether a line held for `why` was said to someone else by name, or in
-/// reply to someone the room had just called by name: people talking to
-/// each other. With `PAI_NAME_OR_FOLLOW_UP`, in a room not known to be
-/// busy, it is talk (`room_told::RoomTold::count_held_talk`); a line held
-/// only as said to nobody ([`NOT_SPOKEN_TO`]) is talk only with someone in
-/// view and not turned to the lamp (`room_told::RoomTold::seen_talking`). The
-/// holds given only in a busy room, [`AFTER_QUESTION`] and
-/// [`TURNED_NOT_SPOKEN_TO`], never come there, so they are not among them.
-pub(crate) fn said_to_another(why: &str) -> bool {
-    [ANSWERING_ANOTHER, TO_ANOTHER].contains(&why)
-}
-
-/// Words that open a sentence of their own before a comma, and are no
-/// one's name ("Okay, stop.", "Well, I think so.").
-const NOT_NAMES: &[&str] = &[
-    "okay", "ok", "well", "so", "yes", "yeah", "yep", "no", "nope", "oh", "ah", "hey", "hi",
-    "hello", "right", "sure", "thanks", "thank", "please", "sorry", "now", "then", "also",
-    "actually", "look", "listen", "wait", "um", "uh", "hmm", "hm", "alright", "and", "but",
-    "anyway", "honestly", "really", "fine", "great", "cool", "good", "wow", "huh", "first", "lamp",
-    "lamb", "ooh", "aw", "mm",
-];
 
 /// The name signal (`PAI_NAME_SIGNAL`, a measurement switch: the model
 /// asked to say when it hears the lamp's name) was removed as measured
@@ -442,101 +405,6 @@ const STAND_ALONE_INS: &[&str] = &[
     "lynn", "len", "lin", "lump", "land", "line", "palin", "palan", "louvre", "lampy",
 ];
 
-/// Where the second worker reads whether "One," at a line's start is the
-/// lamp's name, "Wang," and "Lung," with a second sign, and a line that
-/// mostly repeats a held one is no reply to the one it named (`on`, and
-/// nothing else; [`Attention::count_one_as_the_lamp`], #4710).
-pub const ONE_AS_LAMP_ENVIRONMENT: &str = "PAI_ONE_AS_LAMP";
-
-/// With `PAI_ONE_AS_LAMP=on`, Deepgram's most frequent word for "Lamp," on
-/// lamp-3e83 on 2 Nov: a tester's "Lamp, …" came back mostly as "One, …"
-/// ("One, how do I make a pour over coffee?", "One, what should I eat for
-/// lunch?") and each was held as said to someone it calls by name (#4710).
-/// Nobody's name, so with the switch never someone else's. But "one" is an
-/// everyday reply word, so it calls the lamp only as [`opens_with_one`]
-/// reads it, opening a request of at least three words ("One, what time
-/// is it?"; never "Yes, one.", "One.", "One, please.", "One, I think.",
-/// "One, two, three." or "One more thing"), and never in a busy
-/// room, as a stand-in never shows a call there ([`called_by_real_name`];
-/// Seventh's P2 on #4953). Not in [`written_for_the_name`] or
-/// [`only_the_name`] either: a bare "One," cut at a pause is not carried
-/// as a call the way "Lynn," is, since a bare "One." is as often the answer
-/// to "How many?" and the call needs its words after the comma.
-const ONE_STAND_INS: &[&str] = &["one"];
-
-/// Number words: "One," followed by one is counting or an amount ("One,
-/// two, three, go!", "One, maybe two."), not a call ([`opens_with_one`]).
-const NUMBER_WORDS: &[&str] = &[
-    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
-    "twelve", "twenty", "hundred", "thousand", "half",
-];
-
-/// With `PAI_ONE_AS_LAMP=on`, what Deepgram also wrote for "Lamp," on
-/// lamp-3e83 on 2 Nov ("Wang, what did I ask you a minute ago?", "Lung,
-/// …"). They are people's names, so they stand in for the lamp's only
-/// with a second sign: the one that lets a name that is also a word go
-/// ([`NAMES_ALSO_WORDS`], [`Attention::one_person_present`]), a
-/// conversation with the lamp going on, in a room not known to be busy,
-/// with only one person at the lamp. Then nobody else is there to be
-/// called. Elsewhere they are names as before.
-const STAND_INS_WITH_A_SIGN: &[&str] = &["wang", "lung"];
-
-/// With `PAI_ONE_AS_LAMP=on`, a line that follows one held as said to
-/// someone it calls by name is no reply to that someone when it mostly
-/// repeats it: at least this share of the held line's words (in tenths)
-/// and at least [`RETRY_LEAST_WORDS`] of them are in it (#4710: "One, how
-/// do I make for over coffee?" after "One, how do I make a pour over
-/// coffee?", 6 of 8). It is then judged on its own.
-const RETRY_SHARE_TENTHS: usize = 6;
-const RETRY_LEAST_WORDS: usize = 3;
-
-/// Words that say nothing of what a line asks, left out when a retry is
-/// measured ([`retries`]).
-const RETRY_FILLERS: &[&str] = &[
-    "um", "uh", "er", "hmm", "hm", "oh", "ah", "hey", "hi", "hello", "okay", "ok", "so", "well",
-    "like",
-];
-
-/// A line's words as a retry is measured: lower case, split as [`called`]
-/// splits them, its opening word set off as a name is left out ("One,",
-/// "Daniel,", "Yes,"; past a greeting), and [`RETRY_FILLERS`], each once.
-fn retry_words(line: &str) -> std::collections::BTreeSet<String> {
-    let from = crate::second_provider::first_word_set_off(line).map_or(0, |(_, end)| end);
-    line[from..]
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .filter(|word| !RETRY_FILLERS.contains(&word.as_str()))
-        .collect()
-}
-
-/// Whether `line` mostly repeats `held`: at least [`RETRY_SHARE_TENTHS`]
-/// of `held`'s words ([`retry_words`]) are in it, and at least
-/// [`RETRY_LEAST_WORDS`]. "Yes, I can." after "Daniel, can you come at
-/// two?" shares one word of five, and is no retry. Only when `held` opens
-/// with a word Deepgram writes for the lamp's name, set off ("One,",
-/// "Wang,", "Lung,"; [`ONE_STAND_INS`], [`STAND_INS_WITH_A_SIGN`]): after a
-/// real name ("Daniel, can you send me the file?") a reply echoes the
-/// question ("I can send you the file.") and stays that person's (Seventh's
-/// P2 on #4953). A line in unspaced Japanese, Chinese or Korean is one
-/// "word" here, so it is never a retry, and is judged as before.
-pub(crate) fn retries(held: &str, line: &str) -> bool {
-    let for_the_lamp =
-        crate::second_provider::first_word_set_off(held).is_some_and(|(start, end)| {
-            ONE_STAND_INS
-                .iter()
-                .chain(STAND_INS_WITH_A_SIGN)
-                .any(|word| held[start..end].eq_ignore_ascii_case(word))
-        });
-    if !for_the_lamp {
-        return false;
-    }
-    let held = retry_words(held);
-    let line = retry_words(line);
-    let shared = held.intersection(&line).count();
-    shared >= RETRY_LEAST_WORDS && shared * 10 >= held.len() * RETRY_SHARE_TENTHS
-}
-
 /// [`STAND_ALONE_INS`] when they count, else none.
 fn stand_alone(counted: bool) -> &'static [&'static str] {
     if counted { STAND_ALONE_INS } else { &[] }
@@ -572,17 +440,6 @@ pub(crate) fn written_for_the_name(word: &str) -> bool {
         .chain(STAND_INS)
         .chain(STAND_ALONE_INS)
         .any(|known| word.eq_ignore_ascii_case(known))
-}
-
-/// [`called`], with the name counted only where it is said to the lamp
-/// (`PAI_NAME_IN_PASSING=ignored`, #829): opening a sentence, after any
-/// greeting ("Lamp, ...", "Hey Lamp, ...", "Okay. Lamp, ..."), or right
-/// after a comma ("..., Lamp?", "Can you, lamp, ..."). "I left the lamp
-/// on", "a new lamp", "her desk lamp" are not calls. What the service
-/// writes in the name's place is read as [`called`] reads it: first, or
-/// after a greeting.
-pub fn called_by_name(heard: &str) -> bool {
-    called_by_name_on(heard, false)
 }
 
 /// [`called_by_name`], with the words written for the lamp's name standing
@@ -954,13 +811,6 @@ fn called_by_stand_in(words: &[&str]) -> bool {
         .is_some_and(|word| is(word, STAND_INS))
 }
 
-/// Whether a call for this function is the start of an answer, to be
-/// decided like one: every call but the two that only say something about
-/// what was heard and do nothing.
-pub fn answers(function: &str) -> bool {
-    function != HEARD_MY_NAME && function != crate::tools::NOT_FOR_ME
-}
-
 /// Whether an answer is played, and why, for the record.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Verdict {
@@ -973,35 +823,6 @@ pub enum Verdict {
 /// and the voice takes a moment to be sure someone is speaking.
 pub const NAME_BEFORE_US: u64 = 1_500_000;
 
-const NAMED: &str = "its name was heard in the room's sound";
-
-/// With `PAI_NAME_SECOND_SIGN=on`, a hearing of the name that began no
-/// later than this into the line's sound (from [`NAME_BEFORE_US`] before
-/// it) is the name at the line's start, a call ("Hey Lamp, …", "Lamp, …"),
-/// and is its own second sign ([`Attention::weigh_the_name`]). Both times
-/// are the voice's: the line's sound opens with its first block, the
-/// detector's pre-roll (`activity::PRE_ROLL_BLOCKS`, 0.3 s, dated when each
-/// block was read), and a hearing is dated from when it began, the time
-/// `pai-name` said it less its `ago_ms`, never from when it was said
-/// (`pai-name` says one once its score falls, up to 0.8 s on). But
-/// `pai-name`'s "began" is when its score reached the bar, which is as the
-/// name ends and a little after, not as the name is first said. On
-/// lamp-4ace on 2026-10-21 at 08:06 (b0802) "Hey Lamp, good morning!",
-/// played at 08:06:33.988, was heard from about 08:06:35.05, about 1.06 s
-/// on, and was dropped with 0.7 s here (the first builder at 09:12 on
-/// #1722). Taking the line's sound as opening when it was played (the
-/// pre-roll against the speaker's and the detector's delays, not
-/// measured), "Lamp" ends about 0.8 s in at 0.3 s a word, so the hearing
-/// began about a quarter of a second after the name's end. A passing mention
-/// comes a few words in ("Yes, the lamp looked at me…", "I left the lamp
-/// on…"), its hearing from about 1.55 s in. On 03:38 the same greeting,
-/// its words written "Mainland. Good morning.", was dropped without the
-/// sign at all (the first builder at 03:54 on #1722).
-// ponytail: one played greeting measured, between it and the earliest
-// passing mention; set it again from the journal's "began … ms into the
-// line" once more played tests are read.
-pub const NAME_AT_THE_START_US: u64 = 1_300_000;
-
 /// A tap on the lamp's head (#711, `docs/creature.md` "Touch") counts as a
 /// call for a request that begins no longer than this after it: the tap
 /// asks the lamp to listen, and the person may take a breath first. It is
@@ -1011,11 +832,6 @@ pub const NAME_AT_THE_START_US: u64 = 1_300_000;
 pub const TAPPED_BEFORE_US: u64 = 8_000_000;
 // The ring keeps the listening face at rest for the same window.
 const _: () = assert!(TAPPED_BEFORE_US == crate::ring_face::TAP_LISTENS_US);
-/// A computer opened a turn through pai-control (`docs/control.md`,
-/// "Turns and listening"), and the line began in its window: a call, as a
-/// tap is. The voice decides the window ([`ONE_REPLY_WINDOW_US`]);
-/// this worker is told only which request began in it.
-const OPENED: &str = "a computer opened a turn for it to answer";
 
 /// The provider worker's flag for taking the head's taps (#711), given
 /// with `PAI_HEAD_TOUCH=on`. The worker reads them from the bus, so they
@@ -1036,118 +852,6 @@ pub fn take_head_touch(flags: &[String]) -> (bool, &[String]) {
     match flags {
         [flag, rest @ ..] if flag == HEAD_TOUCH_FLAG => (true, rest),
         _ => (false, flags),
-    }
-}
-
-/// The rule. `fresh`: the request is one of its session's first
-/// [`FRESH_REQUESTS`]. `heard`: the text of what was heard since the
-/// request began, empty when none has arrived. `named`: the lamp's name
-/// was heard in the sound itself as the request began (`docs/name.md`),
-/// which like the text can speak for playing and never against.
-pub fn decide(
-    room: Room,
-    going_on: bool,
-    own: bool,
-    fresh: bool,
-    heard: &str,
-    named: bool,
-) -> Verdict {
-    decide_busy(room, going_on, own, fresh, heard, named, false, None)
-}
-
-pub(crate) const TURNED: &str = "someone is turned to the lamp";
-pub(crate) const GOING_ON: &str = "a conversation with the lamp is going on";
-/// Two first reasons that, with `--spoken-to`, let nothing out alone: a line
-/// let out so had another sign as well (the second route names it, #1712).
-pub(crate) const TRUSTED: &str = "the session has heard enough to be trusted";
-pub(crate) const ROOM_NOT_BUSY: &str = "the room is not known to be busy";
-/// The strict busy rule's holds ([`decide_busy`]).
-pub(crate) const BUSY_NAMED_UNTURNED: &str =
-    "a busy room: its name was heard in the sound, and nobody is turned to the lamp";
-pub(crate) const BUSY_UNCALLED: &str =
-    "a busy room, and nothing shows it was called or that anyone is turned to the lamp";
-/// With `PAI_NAME_OR_FOLLOW_UP` ([`Attention::face_shows`]): the strict
-/// busy rule's hold of a line whose only sign is a face turned to the lamp.
-pub(crate) const BUSY_TURNED_ALONE: &str =
-    "a busy room: someone is turned to the lamp, but nothing else shows it was called";
-/// The text calling the lamp, as the rule says it.
-pub(crate) const CALLED_IN_TEXT: &str = "the text shows it was called";
-
-/// A hearing of the name this sure counts as a call in a busy room even
-/// with nobody seen turned to the lamp. On lamp-4ace on 2026-10-14, from
-/// 07:45 to 13:02 with nobody calling it, the part that listens for the
-/// name heard it 17 times in people's talk, at 0.903 to 0.997; played calls
-/// that afternoon scored 1.000, 1.000, 0.999 and 0.922.
-pub const SURE_SCORE: f32 = 0.999;
-
-/// The same, in its busy form when `strict` ([`BUSY_FLAG`]): in a busy room
-/// every request is covered, not only a new session's first, and the name
-/// heard in the sound counts only with someone turned to the lamp.
-/// `turned`: whether the eyes' newest fresh look has a face turned to the
-/// lamp (`crate::bus_out::someone_turned_to_lamp`), which speaks for
-/// playing and never against.
-#[allow(clippy::too_many_arguments)]
-pub fn decide_busy(
-    room: Room,
-    going_on: bool,
-    own: bool,
-    fresh: bool,
-    heard: &str,
-    named: bool,
-    strict: bool,
-    turned: Option<bool>,
-) -> Verdict {
-    decide_called(
-        room,
-        going_on,
-        own,
-        fresh,
-        called(heard),
-        named,
-        strict,
-        turned,
-        true,
-    )
-}
-
-/// [`decide_busy`] with whether the text shows a call already read, and
-/// whether a face turned to the lamp lets a line out alone
-/// (`turned_alone`): it does unless `PAI_NAME_OR_FOLLOW_UP`
-/// ([`Attention::face_shows`]), and then it only confirms the name heard.
-#[allow(clippy::too_many_arguments)]
-fn decide_called(
-    room: Room,
-    going_on: bool,
-    own: bool,
-    fresh: bool,
-    called_in_text: bool,
-    named: bool,
-    strict: bool,
-    turned: Option<bool>,
-    turned_alone: bool,
-) -> Verdict {
-    if own {
-        Verdict::Play("the lamp began this turn itself")
-    } else if !(fresh || strict && room == Room::Busy) {
-        Verdict::Play(TRUSTED)
-    } else if room != Room::Busy {
-        Verdict::Play(ROOM_NOT_BUSY)
-    } else if going_on {
-        Verdict::Play(GOING_ON)
-    } else if called_in_text {
-        Verdict::Play(CALLED_IN_TEXT)
-    } else if turned == Some(true) && (turned_alone || named) {
-        Verdict::Play(TURNED)
-    } else if named && !strict {
-        Verdict::Play(NAMED)
-    } else if strict && named {
-        Verdict::Hold(BUSY_NAMED_UNTURNED)
-    } else if strict && turned == Some(true) {
-        Verdict::Hold(BUSY_TURNED_ALONE)
-    } else if strict {
-        Verdict::Hold(BUSY_UNCALLED)
-    } else {
-        Verdict::Hold("a new session in a busy room, and nothing shows it was called")
     }
 }
 
@@ -1448,74 +1152,6 @@ mod tests {
         assert_eq!(take_near(&flags[1..]), (false, &flags[1..]));
     }
 
-    /// The meeting of 2026-10-14: a session long past its first requests,
-    /// a busy room. The busy form holds what nothing shows was meant for the
-    /// lamp, a name heard in the sound with nobody turned to it included,
-    /// and lets out what was called in the text or asked with a look.
-    #[test]
-    fn in_its_busy_form_a_busy_room_needs_a_sign_on_every_request() {
-        let busy = |heard: &str, named: bool, turned: Option<bool>| {
-            decide_busy(Room::Busy, false, false, false, heard, named, true, turned)
-        };
-        assert!(matches!(
-            busy("What is 2 + 2?", false, None),
-            Verdict::Hold(_)
-        ));
-        assert!(matches!(busy("", false, Some(false)), Verdict::Hold(_)));
-        assert_eq!(
-            busy("", true, Some(false)),
-            Verdict::Hold(
-                "a busy room: its name was heard in the sound, and nobody is turned to the lamp"
-            )
-        );
-        assert!(matches!(busy("", true, None), Verdict::Hold(_)));
-        assert_eq!(busy("", true, Some(true)), Verdict::Play(TURNED));
-        assert_eq!(busy("", false, Some(true)), Verdict::Play(TURNED));
-        assert_eq!(
-            busy("Lamp, what is 2 + 2?", false, None),
-            Verdict::Play("the text shows it was called")
-        );
-        // A conversation with the lamp, and its own turns, go on.
-        assert!(matches!(
-            decide_busy(Room::Busy, true, false, false, "", false, true, None),
-            Verdict::Play(_)
-        ));
-        assert!(matches!(
-            decide_busy(Room::Busy, false, true, false, "", false, true, None),
-            Verdict::Play(_)
-        ));
-        // Any other room: as before, whatever the form.
-        for room in [Room::Quiet, Room::Unknown] {
-            assert!(matches!(
-                decide_busy(room, false, false, false, "", false, true, None),
-                Verdict::Play(_)
-            ));
-            assert!(matches!(
-                decide_busy(room, false, false, true, "", false, true, None),
-                Verdict::Play(_)
-            ));
-        }
-        // And without the busy form, nothing changes past a session's
-        // first requests.
-        assert!(matches!(
-            decide_busy(
-                Room::Busy,
-                false,
-                false,
-                false,
-                "",
-                true,
-                false,
-                Some(false)
-            ),
-            Verdict::Play(_)
-        ));
-        assert_eq!(
-            decide_busy(Room::Busy, false, false, true, "", true, false, None),
-            Verdict::Play(NAMED)
-        );
-    }
-
     #[test]
     fn busy_adds_its_flag_after_the_rules_own() {
         assert_eq!(arguments(Some("busy")), [FLAG, BUSY_FLAG]);
@@ -1572,8 +1208,6 @@ mod tests {
         assert_eq!(take_by_day(&by_day), (false, &by_day[..]));
     }
 
-    const GOING_ON: Verdict = Verdict::Play("a conversation with the lamp is going on");
-
     #[test]
     fn someone_called_by_name_is_told_from_the_lamp_and_from_words_that_open_a_sentence() {
         // #1712: on the second route the words written for the lamp's name
@@ -1602,13 +1236,6 @@ mod tests {
         }
         // #1973, the first builder at 22:38: on Live they are people's
         // names, as before.
-        for heard in [
-            "Lin, pass me that.",
-            "Lynn, what time is it?",
-            "Thank you, Lin.",
-        ] {
-            assert!(!called_by_name(heard), "{heard}");
-        }
     }
 
     #[test]
@@ -1662,7 +1289,6 @@ mod tests {
             "Thanks, Lamp.",
             "Okay. Lamp, what time is it?",
         ] {
-            assert!(called_by_name(shows), "{shows}");
             assert!(called(shows), "{shows}");
         }
         for spoken_of in [
@@ -1679,15 +1305,7 @@ mod tests {
             "Did you see her desk lamp?",
             "The lamp, the chair and the table are new.",
         ] {
-            assert!(!called_by_name(spoken_of), "{spoken_of}");
             assert!(called(spoken_of), "{spoken_of}");
-        }
-        for silent in [
-            "How was your weekend?",
-            "The lamps in the storage room are new.",
-            "",
-        ] {
-            assert!(!called_by_name(silent), "{silent}");
         }
     }
 
@@ -1734,60 +1352,6 @@ mod tests {
             "",
         ] {
             assert!(!called(silent), "{silent}");
-        }
-    }
-
-    /// Each line of the rule. Only one case holds an answer back.
-    #[test]
-    fn only_a_new_sessions_first_requests_in_a_busy_room_are_held_and_every_doubt_plays() {
-        let weekend = "How was your weekend?";
-        assert_eq!(
-            decide(Room::Busy, false, false, true, weekend, false),
-            Verdict::Hold("a new session in a busy room, and nothing shows it was called")
-        );
-        // No text at all is held too: the text can only ever speak for
-        // playing, and its absence says nothing.
-        assert!(matches!(
-            decide(Room::Busy, false, false, true, "", false),
-            Verdict::Hold(_)
-        ));
-        // The same request on a session that has heard enough: played.
-        assert!(matches!(
-            decide(Room::Busy, false, false, false, weekend, false),
-            Verdict::Play("the session has heard enough to be trusted")
-        ));
-        assert!(matches!(
-            decide(
-                Room::Busy,
-                false,
-                false,
-                true,
-                "Milan, how was your weekend?",
-                false,
-            ),
-            Verdict::Play("the text shows it was called")
-        ));
-        assert!(matches!(
-            decide(Room::Busy, true, false, true, weekend, false),
-            Verdict::Play("a conversation with the lamp is going on")
-        ));
-        assert!(matches!(
-            decide(Room::Busy, false, true, true, weekend, false),
-            Verdict::Play("the lamp began this turn itself")
-        ));
-        for room in [Room::Quiet, Room::Unknown] {
-            assert!(matches!(
-                decide(room, false, false, true, weekend, false),
-                Verdict::Play("the room is not known to be busy")
-            ));
-        }
-        // The name heard in the sound plays what would have been held,
-        // whatever the text says or does not say.
-        for text in [weekend, ""] {
-            assert_eq!(
-                decide(Room::Busy, false, false, true, text, true),
-                Verdict::Play("its name was heard in the room's sound")
-            );
         }
     }
 

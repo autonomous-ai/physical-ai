@@ -28,10 +28,6 @@ pub const NOTE: &str = "(For you to know, not to answer: your own ears caught yo
 /// people's business is the note's own last sentence and the model's
 /// judgement.
 pub const LEAST_SCORE: f32 = 0.9;
-/// The name counts for a request if it began no longer than this before
-/// the request's sound began to be sent.
-pub const BEFORE_US: u64 = crate::attention::NAME_BEFORE_US;
-
 /// The provider worker's flag for it: the worker is started with a clean
 /// environment and is told everything by its arguments.
 pub const FLAG: &str = "--name-note";
@@ -104,56 +100,6 @@ pub fn take(flags: &[String]) -> (bool, bool, &[String]) {
     }
 }
 
-#[derive(Debug, Default)]
-pub struct Called {
-    /// When the newest plain hearing of the name began.
-    heard_us: Option<u64>,
-    /// The request whose sound is being sent, and since when.
-    open: Option<(u64, u64)>,
-    /// The newest request a note was offered for.
-    told: Option<u64>,
-}
-
-impl Called {
-    /// The name began to be heard at `began_us`, with this score.
-    pub fn name_heard(&mut self, began_us: u64, score: f32) {
-        if score >= LEAST_SCORE {
-            self.heard_us = Some(
-                self.heard_us
-                    .map_or(began_us, |before| before.max(began_us)),
-            );
-        }
-    }
-
-    /// `open`: the request whose sound is being sent now, if there is one.
-    /// That request, if the model is to be told now that the lamp's name
-    /// was heard: once for a request, and only for a hearing that began as
-    /// the request did or since.
-    pub fn due(&mut self, open: Option<u64>, now_us: u64) -> Option<u64> {
-        let Some(request) = open else {
-            self.open = None;
-            return None;
-        };
-        let since = match self.open {
-            Some((current, since)) if current == request => since,
-            _ => {
-                self.open = Some((request, now_us));
-                now_us
-            }
-        };
-        if self.told == Some(request) {
-            return None;
-        }
-        let heard = self.heard_us?;
-        (heard.saturating_add(BEFORE_US) >= since).then_some(request)
-    }
-
-    /// A note was offered for `request`, whether or not it could be sent.
-    pub fn told(&mut self, request: u64) {
-        self.told = Some(request);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,52 +122,6 @@ mod tests {
         assert_eq!(note(false), NOTE);
         assert_eq!(note(true), NOTE_HEARD_AS);
         assert!(NOTE_HEARD_AS.contains("\"Mom\""));
-    }
-
-    const SECOND: u64 = 1_000_000;
-
-    #[test]
-    fn a_request_that_begins_with_the_name_is_told_of_it_once() {
-        let mut called = Called::default();
-        // Nothing open: nothing to tell, whatever was heard.
-        called.name_heard(10 * SECOND - 300_000, 1.0);
-        assert_eq!(called.due(None, 10 * SECOND - 100_000), None);
-        // The request opens a moment after the name began.
-        assert_eq!(called.due(Some(4), 10 * SECOND), Some(4));
-        called.told(4);
-        for tick in 1..50 {
-            assert_eq!(called.due(Some(4), 10 * SECOND + tick * 20_000), None);
-        }
-        // The next request has no name in it.
-        assert_eq!(called.due(None, 14 * SECOND), None);
-        assert_eq!(called.due(Some(5), 20 * SECOND), None);
-        assert_eq!(called.due(Some(5), 22 * SECOND), None);
-    }
-
-    #[test]
-    fn the_name_heard_in_the_middle_of_a_request_is_told_then() {
-        let mut called = Called::default();
-        assert_eq!(called.due(Some(1), 5 * SECOND), None);
-        // "So I was thinking, Lamp, ...": the hearing comes a second in.
-        called.name_heard(6 * SECOND, 0.995);
-        assert_eq!(called.due(Some(1), 6 * SECOND + 400_000), Some(1));
-    }
-
-    #[test]
-    fn a_faint_hearing_or_an_old_one_tells_nothing() {
-        let mut called = Called::default();
-        called.name_heard(10 * SECOND, 0.85);
-        assert_eq!(called.due(Some(1), 10 * SECOND + 200_000), None);
-        // Heard plainly, but long before this request began.
-        let mut called = Called::default();
-        called.name_heard(10 * SECOND, 1.0);
-        assert_eq!(called.due(Some(2), 10 * SECOND + BEFORE_US + 1), None);
-        // And it stays untold however long that request goes on.
-        assert_eq!(called.due(Some(2), 30 * SECOND), None);
-        // To the limit, it counts.
-        let mut called = Called::default();
-        called.name_heard(10 * SECOND, 1.0);
-        assert_eq!(called.due(Some(3), 10 * SECOND + BEFORE_US), Some(3));
     }
 
     #[test]
@@ -248,16 +148,5 @@ mod tests {
         assert_eq!(arguments(Some("on"), Some("face")), [FLAG, BUSY_FLAG]);
         assert_eq!(arguments(Some("on"), Some("yes")), [FLAG]);
         assert!(arguments(None, Some("face")).is_empty());
-    }
-
-    /// A note that could not be sent is not offered again and again.
-    #[test]
-    fn a_request_is_offered_its_note_once_whether_or_not_it_went() {
-        let mut called = Called::default();
-        called.name_heard(10 * SECOND, 1.0);
-        assert_eq!(called.due(Some(7), 10 * SECOND + 100_000), Some(7));
-        called.told(7);
-        called.name_heard(11 * SECOND, 1.0);
-        assert_eq!(called.due(Some(7), 11 * SECOND + 100_000), None);
     }
 }
