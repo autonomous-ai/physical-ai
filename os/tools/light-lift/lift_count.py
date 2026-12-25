@@ -98,7 +98,7 @@ class Lamp:
 
     def record(self):
         """All that is on the bus. It holds 500 MB, about 37 minutes: over a silent hour it begins at the hour's end."""
-        self.start("rec", [f"{programs}/pai-bus", "--root", f"{folder}/bus", "record-all", "--max-mb", "500", f"{folder}/rec.jsonl"])
+        self.start("rec", [f"{self.programs}/pai-bus", "--root", f"{self.folder}/bus", "record-all", "--max-mb", "500", f"{self.folder}/rec.jsonl"])
         time.sleep(1.5)
 
     def start(self, name, command):
