@@ -54,6 +54,8 @@ def each(work, items):
 
 def answer(folder):
     def one(row):
+        if "answer" in row:  # an arm that answers by itself
+            return {"id": row["id"], "answer": row["answer"]}
         now = datetime.fromtimestamp(row["at_ms"] / 1000, ZONE)
         words = f"Now: {now:%A %Y-%m-%d %H:%M}\n{row['who']} asks: {row['text']}\n\nWhat your memory found:\n{row['found'] or '(nothing)'}"
         return {"id": row["id"], "answer": model(ANSWER, words)}
