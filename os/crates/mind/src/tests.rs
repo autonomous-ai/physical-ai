@@ -856,7 +856,7 @@ async fn what_time_is_it_is_answered_from_the_lamps_clock_in_the_call() {
     assert_eq!(asked.len(), 1, "one call, no round for a tool");
     let system = &asked[0].system;
     assert!(
-        system.contains("The time\nIt is 7:32 in the evening, Sunday 20 December 2026. Said aloud: seven thirty-two in the evening."),
+        system.contains("The time\nIt is 7:32 in the evening, Sunday 20 December 2026, 7 hours ahead of UTC. Said aloud: seven thirty-two in the evening."),
         "{system}"
     );
     // After the moment, before memory: the moment's JSON is whole before it.

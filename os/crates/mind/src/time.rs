@@ -53,9 +53,24 @@ pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
     let month = MONTHS[month - 1];
     let hour = if hour % 12 == 0 { 12 } else { hour % 12 };
     format!(
-        "\n\nThe time\nIt is {hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
+        "\n\nThe time\nIt is {hour}:{minute:02} {part}, {weekday} {day} {month} {year}, {}. Said aloud: {} {part}. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
+        from_utc(zone.offset_minutes_at(unix_ms)),
         aloud(hour, minute)
     )
+}
+
+/// How far the lamp's clock is from UTC, `minutes` east of it: what another place's time is
+/// counted from. Without it "what time is it in Tokyo?" was a guess (the test lamp, 25 Dec).
+fn from_utc(minutes: i32) -> String {
+    let (hours, rest) = (minutes.abs() / 60, minutes.abs() % 60);
+    let far = match (hours, rest) {
+        (0, 0) => return "the same as UTC".to_owned(),
+        (1, 0) => "1 hour".to_owned(),
+        (hours, 0) => format!("{hours} hours"),
+        (hours, rest) => format!("{hours}:{rest:02} hours"),
+    };
+    let side = if minutes > 0 { "ahead of" } else { "behind" };
+    format!("{far} {side} UTC")
 }
 
 /// What a line's call adds to the time paragraph while `list_reminders` is offered: a person's own
@@ -194,20 +209,29 @@ mod tests {
         let told = told(&zone, 1_797_769_920_000);
         assert!(
             told.starts_with(
-                "\n\nThe time\nIt is 7:32 in the evening, Sunday 20 December 2026. Said aloud: \
+                "\n\nThe time\nIt is 7:32 in the evening, Sunday 20 December 2026, 7 hours ahead of UTC. Said aloud: \
                  seven thirty-two in the evening. Your clock read this as you were asked"
             ),
             "{told}"
         );
         // Midnight there, the next day.
         let midnight = told_at(&zone, 1_797_786_000_000);
-        assert!(midnight.contains("It is 12:00 at night, Monday 21 December 2026. Said aloud: twelve o'clock at night."), "{midnight}");
+        assert!(midnight.contains("It is 12:00 at night, Monday 21 December 2026, 7 hours ahead of UTC. Said aloud: twelve o'clock at night."), "{midnight}");
         // The same instant in another zone is that zone's own time and day.
         let london = LocalTime::zone("Europe/London").unwrap();
         assert!(
-            told_at(&london, 1_797_769_920_000)
-                .contains("It is 12:32 in the afternoon, Sunday 20 December 2026.")
+            told_at(&london, 1_797_769_920_000).contains(
+                "It is 12:32 in the afternoon, Sunday 20 December 2026, the same as UTC."
+            )
         );
+        for (minutes, said) in [
+            (60, "1 hour ahead of UTC"),
+            (330, "5:30 hours ahead of UTC"),
+            (-300, "5 hours behind UTC"),
+            (-30, "0:30 hours behind UTC"),
+        ] {
+            assert_eq!(from_utc(minutes), said);
+        }
     }
 
     /// On the scene's clock the mind is told the scene's wall time (Reviewer 4 on #11984), and
@@ -216,7 +240,11 @@ mod tests {
     fn the_time_is_the_clock_the_mind_runs_on() {
         let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
         let scene = told_when(None, &zone, 1_797_769_920_000).unwrap();
-        assert!(scene.contains("It is 7:32 in the evening, Sunday 20 December 2026."));
+        assert!(
+            scene.contains(
+                "It is 7:32 in the evening, Sunday 20 December 2026, 7 hours ahead of UTC."
+            )
+        );
         assert_eq!(
             told_when(Some(false), &zone, 1_797_769_920_000).as_deref(),
             Some(TOLD_UNSET)
