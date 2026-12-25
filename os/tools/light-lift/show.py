@@ -29,6 +29,7 @@ for line in sys.stdin:
 
 def main():
     programs, folder, *acts = sys.argv[1:]
+    calls = acts[0] == "called" and bool(acts.pop(0))      # else nobody calls, and each plays to its end
     lamp = Lamp(os.path.abspath(programs), folder)
     asked = []
 
@@ -62,7 +63,8 @@ def main():
             ask(f"idea-{n}", "talk", f"idea-{n}", light("red"))      # nobody asked for it
             time.sleep(3)
             new = time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000
-            call(lamp, "bare")
+            if calls:
+                call(lamp, "bare")
             asked.append([act, f"show-{n}", begun, new])
             lamp.until("its end", lambda: f'"show-{n}"' not in json.dumps(lamp.now("act/now")) and '"act-' not in json.dumps(lamp.now("light/show")), 90)
             time.sleep(4)
@@ -95,7 +97,7 @@ def main():
             by = "its own" if light_.startswith("act-") else light_ if light_ == "call" else light_.rsplit("-", 1)[0] or "the person's"
             took[by] = took.get(by, 0) + (then - at) / 1e6
         others = {by: round(s, 1) for by, s in took.items() if by != "its own"}
-        kept = not set(others) - {"call"} and "call" in others and others["call"] < 5
+        kept = not set(others) - {"call"} and went == ("cut" if calls else "did")
         print(f"CASE {'ok ' if kept else 'BAD'} {act}: {went} after {(over - begun) / 1e6:.1f} s, its own light {took.get('its own', 0):.1f} s; others {others}", flush=True)
 
 

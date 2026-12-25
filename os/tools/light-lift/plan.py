@@ -4,4 +4,4 @@ SHOWS = ["light_show_calm", "light_show_music", "light_show"]
 
 
 def plan(machine):
-    return ("shows", [" ".join(SHOWS), " ".join(reversed(SHOWS))])
+    return ("shows", ["called " + " ".join(SHOWS), " ".join(reversed(SHOWS))])
