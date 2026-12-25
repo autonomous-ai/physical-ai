@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The one way out to a model for every arm: it holds the key, puts in the one model, and counts calls and tokens.
 
-    broker.py PORT COUNTS            BENCH_RELAY_URL (…/v1), BENCH_MODEL, BENCH_MODEL_KEY_FILE
+    broker.py PORT COUNTS            BENCH_MODEL, and BENCH_RELAY_FILE: the relay's address (…/v1) and its key, a line each,
+                                     in any order, bare or as NAME=value
     broker.py PORT COUNTS --stand-in answers with made-up facts, to try an arm with no model at all
 
 It listens on this machine alone, and takes the OpenAI chat form on any path that ends in /chat/completions. An arm needs
@@ -11,9 +12,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, COUNTS, STAND_IN = int(sys.argv[1]), sys.argv[2], "--stand-in" in sys.argv
 MODEL = os.environ.get("BENCH_MODEL", "stand-in")
-RELAY = os.environ.get("BENCH_RELAY_URL", "").rstrip("/")
-KEY = "" if STAND_IN else open(os.environ["BENCH_MODEL_KEY_FILE"], encoding="utf-8").read().strip()
 TRIES, LOCK = 3, threading.Lock()
+
+
+def relay_of(path):
+    """The address and the key. A file of another form is refused, and the refusal never shows what is in it."""
+    told = [line.strip().removeprefix("export ") for line in open(path, encoding="utf-8") if line.strip() and not line.startswith("#")]
+    values = [re.sub(r"^\w+\s*=\s*", "", line).strip("'\"") for line in told]
+    urls, keys = [v for v in values if re.match(r"https?://", v)], [v for v in values if not re.match(r"https?://", v)]
+    if len(urls) != 1 or len(keys) != 1 or not re.fullmatch(r"[!-~]+", keys[0]):
+        sys.exit("broker: the relay's file is not one address and one key")
+    return urls[0].rstrip("/").removesuffix("/v1") + "/v1", keys[0]
+
+
+RELAY, KEY = ("", "") if STAND_IN else relay_of(os.environ["BENCH_RELAY_FILE"])
 
 
 def fill(shape, rules, said):
