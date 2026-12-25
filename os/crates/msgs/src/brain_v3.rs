@@ -907,6 +907,33 @@ pub struct HearingLine {
     /// 0.165): a final line with no `words`, which is not one with none in it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
+    /// Whether its words are being read a second time, and how that went (contract 0.265). Absent when nothing
+    /// follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<ReadAgain>,
+}
+
+/// The second reading of a final line (contract 0.265). Each [`ReadAgain::Coming`] has one of the others after it, on
+/// the same line said once more, so a reader waits for a message and not for a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadAgain {
+    /// It is being read again: these are the first reading's words, if it had any.
+    Coming,
+    /// These are the second reading's words, and they count.
+    Better,
+    /// It was read whole and has no words: the first reader made them of a sound.
+    None,
+    /// The second reading failed: the first words are all there is.
+    NotRead,
+}
+
+/// What the mind says of a line's second reading (contract 0.265).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgainHad {
+    /// It has how that went, so it needn't be said any more.
+    Had,
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
@@ -929,6 +956,9 @@ impl HearingLine {
     pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";
+    /// Where `pai-hear` says its lines while `pai-voice` still hears for the lamp: the same words, so it stays on
+    /// the lamp as [`Self::TOPIC`] does. It goes with the old voice.
+    pub const BESIDE: &str = "hear2/line";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -957,6 +987,18 @@ impl HearingLine {
         }
         if self.words_unknown && (!self.r#final || self.words.is_some()) {
             return invalid("words_unknown is a final line's, with no words".into());
+        }
+        let fits = match self.again {
+            None => true,
+            // A line called by its name, of which the first reader made nothing, is read again too.
+            Some(ReadAgain::Coming | ReadAgain::NotRead) => !self.words_unknown,
+            Some(ReadAgain::Better) => self.words.is_some(),
+            Some(ReadAgain::None) => self.words.is_none() && !self.words_unknown,
+        };
+        if !fits || (self.again.is_some() && !self.r#final) {
+            return invalid(
+                "a second reading is of a final line, better with words, none without".into(),
+            );
         }
         // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at
         // once, so it is said once, final, and nobody was seen saying it.
@@ -1051,6 +1093,10 @@ pub struct CallVerdict {
     /// typed or still open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_us: Option<u64>,
+    /// The mind has how the line's second reading went (contract 0.265): until this is said, `hearing/line` says it
+    /// again and again, as an event may be lost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<AgainHad>,
 }
 
 impl CallVerdict {
@@ -1088,6 +1134,9 @@ impl CallVerdict {
         }
         if self.ended_us.is_some() && !self.settled && self.kind != Some(CallKind::Stop) {
             return invalid("only a settled verdict, or a stop, says when the line ended".into());
+        }
+        if self.again.is_some() && !self.settled {
+            return invalid("only a settled verdict has a second reading".into());
         }
         if self.over.len() > 2 || (self.over.len() == 2 && self.over[0] == self.over[1]) {
             return invalid("over names each thing once".into());

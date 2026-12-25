@@ -817,8 +817,7 @@ pub trait Senses: Send + Sync + 'static {
 
 /// After a newer line of the voice's ends with no verdict yet, how long an answer's acts still
 /// wait for one: a line with words gets its verdict after the voice's final (about 300 ms) and
-/// its wait for a name after the words (`OPEN_NAME_WITHIN`, 2.5 s, always on; up to 3 s where
-/// `PAI_NAME_WORDS` decides), Reviewer 1 on #12151. A line with no words gets none: its acts go
+/// its wait for a name after the words (`OPEN_NAME_WITHIN`, 2.5 s), Reviewer 1 on #12151. A line with no words gets none: its acts go
 /// once its ended turn says so (`HearingTurn::words`), and wait this long only if it never does.
 pub const NEWER_LINE_WORDS_WITHIN: Duration = Duration::from_millis(4_000);
 /// The longest an answer's acts wait on newer lines of the voice's; then they are asked, as a
@@ -945,8 +944,8 @@ pub struct Mind {
     /// The work going, for the next line, once somebody was asked which to stop
     /// ([`tasks::which_note`]).
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
-    /// The reminder or timer that is due ([`owed`]).
-    owed: std::sync::Mutex<Option<owed::Owed>>,
+    /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
+    owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// What is looked up on the web and not told yet ([`looked`]).
     looked: looked::LookedUp,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).

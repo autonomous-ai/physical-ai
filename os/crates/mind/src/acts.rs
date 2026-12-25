@@ -237,6 +237,12 @@ pub const SCHEDULE_CALL: Service = Service {
     stem: pai_schedule::client::TYPE,
     private: true,
 };
+/// `pai-tasks`: that whoever asked for work was told what came of it (`crate::owed`, contract 0.261).
+pub const WORK_TOLD: Service = Service {
+    name: "tasks/work_told",
+    stem: "pai_msgs/TasksWorkTold",
+    private: true,
+};
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",
@@ -911,6 +917,8 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
         GATE
+    } else if service == WORK_TOLD {
+        pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
     }
@@ -1013,6 +1021,7 @@ impl BusActors {
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
+            "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }

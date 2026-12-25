@@ -5852,7 +5852,8 @@ is the owner's in the thread. Telling it to the owner's next turn is #9364's
 **Kept past the word window (#10672).** Such a line is said only (its
 `heard` empty), and the night passes said-only lines over, so after the 30
 days of word search it was gone. An agent's task news is the one kept
-longer, in its asker's scope only:
+longer, in its asker's scope only. **Since contract 0.261** the brain tells it, so the voice writes no such
+line any more: what follows is how the kept ones are read, and how they were written.
 
 - The coordinator tags the note of what became of a task (finished,
   stopped, asking, or a hand-over that never reached the agent) with the

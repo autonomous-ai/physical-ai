@@ -635,6 +635,23 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
             words_unknown: true,
             ..read.clone()
         },
+        // A second reading is of a line that is over, and only `none` has no words.
+        HearingLine {
+            again: Some(ReadAgain::None),
+            ..read.clone()
+        },
+        HearingLine {
+            words: None,
+            again: Some(ReadAgain::Better),
+            ..read.clone()
+        },
+        HearingLine {
+            r#final: false,
+            sound: None,
+            faced: false,
+            again: Some(ReadAgain::Coming),
+            ..read.clone()
+        },
         HearingLine {
             words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
             ..read.clone()
@@ -3516,6 +3533,7 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
     let early = |kind| CallVerdict {
         kind: Some(kind),
         ended_us: Some(8),
+        again: None,
         ..verdict(false, json!([]))
     };
     assert_eq!(early(CallKind::Stop).check(), Ok(()));

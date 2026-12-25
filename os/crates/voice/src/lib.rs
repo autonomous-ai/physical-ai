@@ -141,7 +141,6 @@ pub mod pause_in;
 pub mod person;
 pub mod photo_faces;
 pub mod setup_journal;
-pub mod sign_in;
 pub mod turn_language;
 // A microphone that hears nothing, for `directed-fixture` alone (`--microphone-device silent`).
 #[cfg(unix)]
@@ -158,7 +157,6 @@ pub use pai_ring_loop::{
 pub use termination::{exits_clean, is_sigterm_stop};
 pub mod act_sounds;
 pub mod head_cue;
-pub mod name_bright;
 pub mod name_or_follow_up;
 pub mod not_speech;
 pub mod ring_clips;

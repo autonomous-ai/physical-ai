@@ -361,14 +361,6 @@ pub enum ProviderInput {
         /// (the say service refuses it there). Sent only when true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quoted: bool,
-        /// A finished task's news, the lamp telling it (`lamp_tells_news`):
-        /// the second route waits [`crate::second_provider::WRITTEN_NEWS_BEGIN_WITHIN`]
-        /// for its first round, with no switch; given up, the news is lost
-        /// (#10162, lamp-b028 on 11 Dec: task 70's news ended unanswered at
-        /// 3006 ms). The Live worker reads nothing from it. Sent only when
-        /// true.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        news: bool,
     },
     /// A turn of its own for a talk sent in pieces (`voice/say`'s `talk`),
     /// by the name its words are kept under. The second route's alone.
@@ -467,14 +459,6 @@ pub enum ProviderOutput {
         /// as before without the switch.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cut_in: bool,
-    },
-    /// `check_agent_task` answered `request` with a finished task's news, and
-    /// the answer reached the model (#1390): the coordinator puts its `key` on
-    /// that turn, so the tasks part is told it was heard only once the turn
-    /// is heard whole, as news told unasked is.
-    NewsAnswered {
-        request: u64,
-        key: String,
     },
     /// The newest of the lines that are for the lamp and wait for the mind's
     /// answer, which it gives to them together: the lamp thinks while there is
