@@ -4895,7 +4895,7 @@ gone ([switches.md](switches.md)). What happens:
      question (both always on), the skill ask
      (`tools::skill_asked`)
      all go through it, and `make_asked` reads the same `past_the_name`.
-     A known face's other name (`PAI_NAMES_RENAME_ASKED`) still uses the whole line. A line said to a person ("Hey, Anna, …")
+     A line said to a person ("Hey, Anna, …")
      is read as said. Host tests:
      `forces_past_name::each_force_reads_its_ask_past_the_lamps_name_set_off_or_misheard`,
      `forces_past_name::a_misheard_name_is_read_past_only_while_the_line_names_the_lamp`.
