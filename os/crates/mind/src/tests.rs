@@ -9635,21 +9635,27 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     assert!(lamp.asked(5).await.contains("Set a timer."));
 }
 
-/// A line whose second reading found no words in its sound is answered by its first words, and the
-/// model is told so, also beside a newer line; of one that wasn't read again nothing is said.
+/// A line that called the lamp and whose second reading found no words in its sound is answered by its
+/// first words, and the model is told so, also beside a newer line; of one that wasn't read again
+/// nothing is said. One nobody called the lamp by is a click, and has no answer.
 #[tokio::test]
 async fn a_line_with_no_words_when_read_again_is_told_as_one() {
     const NONE: &str = "Listening to its sound again, you heard no words in it.";
     let turns = (0..2).map(|_| Turn::says(&["Yes."])).collect();
     let mut lamp = OnABus::new(says_all(), turns).await;
     let first = json!({"words": "Yeah.", "sound": {"for_ms": 380, "heard_by": "parakeet"}});
-    for (n, read, told) in [
-        (1, json!({"words": "", "none_heard": true}), true),
-        (2, json!({"words": ""}), false),
+    let none = json!({"words": "", "none_heard": true});
+    lamp.heard("h-1.2-9", first.clone());
+    lamp.settled("h-1.2-9", Some("for_me"));
+    lamp.read_over("h-1.2-9", none.clone()).await;
+    assert_eq!(lamp.asks_after_a_while().await, 0);
+    for (n, why, read, told) in [
+        (1, "name", none, true),
+        (2, "for_me", json!({"words": ""}), false),
     ] {
         let id = format!("h-1.2-{n}");
         lamp.heard(&id, first.clone());
-        lamp.settled(&id, Some("for_me"));
+        lamp.settled(&id, Some(why));
         lamp.read_over(&id, read).await;
         assert!(lamp.asked(n).await.contains("Yeah."));
         let system = lamp.model.asked()[n - 1].system.clone();
@@ -10914,6 +10920,29 @@ async fn an_early_talk_told_where_a_story_stopped_is_the_answer_unless_a_stop_ca
         assert!(told(1));
         assert_eq!(asked.len(), if pressed { 3 } else { 2 }, "{pressed}");
         assert!(!pressed || !told(2));
+    }
+}
+
+/// The better reader's words are the same but for how they are written: the talk begun with the first
+/// reader's is the answer. Other words are asked anew.
+#[tokio::test]
+async fn a_begun_talk_stays_when_its_line_is_read_again_in_the_same_words() {
+    for (read, asks) in [
+        ("Where are my keys", 2),
+        ("Where are, my keys?", 1),
+        ("Where is my cheese?", 2),
+    ] {
+        let turns = vec![Turn::says(&["One."]), Turn::says(&["Two."])];
+        let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let keys = said_ago("h-1.2-3", "where are my keys?", 1);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        let better = Line {
+            words: read.to_owned(),
+            ..keys
+        };
+        mind.hear_aloud(better).await.expect("answered");
+        assert_eq!(model.asked().len(), asks, "{read}");
     }
 }
 

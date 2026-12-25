@@ -116,8 +116,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. A note nobody said:
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end
   of a heard line's second reading (the speech split), and that line is answered then, by the better words.
-  With `none_heard` too, that reading was made to its end and found no words in the sound: the line is
-  answered by its first words, and the model is told so (contract 0.224).
+  With `none_heard` too, that reading was made to its end and found no words in the sound: a line
+  only the question "was it said to me?" called is over, with no answer, and its begun talk is dropped (`none_heard`). One called
+  by the name or a tap, or with words that may mean harm, is answered by its first words, and the model is told so (contract 0.224).
 - **`mind/moment`** (private, `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms, talk}` gives
   `{taken, said}`. See "Moments" and "The stream's talk".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
@@ -372,7 +373,7 @@ A begun talk that isn't used is one more call of the model, thrown away. The jou
 `not_called` (the answer was no, or there was none), `ended` (a stop, a mute, a forget, or it was answered along with a newer
 line), or because what it was told is no longer so: `a_forget`, `another_line` (an older line waits with it now, or the answer
 before it was cut), `the_last_answer` (how much was heard of that answer, or work that waits for a yes), `something_said` (the
-lamp or a person said more meanwhile) or `the_care_line`. While the question runs the talk looks for such a change every 100 ms
+lamp or a person said more meanwhile) or `the_care_line`. A second reading in the same words, but for commas and capitals, is no change. While the question runs the talk looks for such a change every 100 ms
 and is begun again as it sees one, so the person doesn't wait for a second ask after the yes. One that comes too late for that is
 found at the yes, and the line is asked anew:
 

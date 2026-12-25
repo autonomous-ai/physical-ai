@@ -170,7 +170,7 @@ impl Mind {
     ) -> Option<&'static str> {
         if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
-        } else if begun.line != *line {
+        } else if !same_line(&begun.line, line) {
             Some("another_line")
         } else if begun.left != *left {
             Some("the_last_answer")
@@ -517,6 +517,24 @@ fn of(line: &Line) -> Vec<String> {
     let mut lines = line.also();
     lines.push(line.line.clone());
     lines
+}
+
+/// Whether `one` and `other` are the same line in the same words. Two readers of one sound write its
+/// commas and capitals each in their own way, which is no other line.
+fn same_line(one: &Line, other: &Line) -> bool {
+    let words = |line: &Line| {
+        let words = line.words.to_lowercase().replace('’', "'");
+        let asks = words.trim_end().ends_with('?');
+        let words = words.split(|c: char| !c.is_alphanumeric() && c != '\'');
+        let words: Vec<String> =
+            (words.filter(|word| !word.is_empty()).map(str::to_owned)).collect();
+        (words, asks)
+    };
+    let but_for_words = Line {
+        words: other.words.clone(),
+        ..one.clone()
+    };
+    but_for_words == *other && words(one) == words(other)
 }
 
 /// Whether the same was said lately, whenever each was read.

@@ -368,6 +368,13 @@ impl Mind {
             }
             return None;
         }
+        // Nobody called the lamp, and read again its sound has no words: a click, which nobody is
+        // to answer. One called by the name or a tap is answered, and one that may mean harm.
+        if line.none_heard && line.why == Some(CalledWhy::ForMe) && !line.care {
+            self.line_is(&line.line, LineEnd::Answered);
+            self.drop_begun(&line.line, "none_heard");
+            return None;
+        }
         let (id, start_us, note) = (line.line.clone(), line.start_us, line.is_note());
         self.line_is(&id, LineEnd::Answering);
         self.wait_for_an_answer([Waiting {
