@@ -4939,8 +4939,10 @@ def scene_made_timers_steps(messages, report, args, requests):
                 wrong.append(f"told {len(told)} time(s)")
             one_case(report, name, wrong, "gone, and never told")
             continue
-        # The one that counts is the newest: set anew, it has a time of its setting after the asking.
-        due_us = next(m.at_us for m, item in kept if item.get("set_unix_ms") == kept[-1][1].get("set_unix_ms")) + case["seconds"] * 1_000_000
+        # The one that counts is the newest: set anew, it has a time of its setting after the asking. The virtual lamp tells one setting's time
+        # as either of two seconds, so what is less than three seconds apart is the same one.
+        since = kept[-1][1].get("set_unix_ms", 0) - 3000
+        due_us = next(m.at_us for m, item in kept if item.get("set_unix_ms", 0) > since) + case["seconds"] * 1_000_000
         length = (kept[-1][1].get("due_unix_ms", 0) - kept[-1][1].get("set_unix_ms", 0)) / 1000
         if abs(length - case["seconds"]) > 1:
             wrong.append(f"set for {length:g} s, not {case['seconds']}")
