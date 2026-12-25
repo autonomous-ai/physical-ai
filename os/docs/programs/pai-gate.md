@@ -52,7 +52,7 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 - **On a lamp:** `os/deploy/product/pai-gate.service`
 - **Tests:** beside the code and in `os/crates/gate/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-gate`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

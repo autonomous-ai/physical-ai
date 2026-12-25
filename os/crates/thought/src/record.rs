@@ -80,7 +80,8 @@ pub const MOST_ACTIONS: usize = ThoughtStep::ACTIONS_MOST;
 /// the contract's. A look is a move of the body's ([`look`]).
 pub fn kind(name: &str) -> Option<Kind> {
     match name {
-        "move" | "look" => Some(Kind::Body),
+        "move" => Some(Kind::Act),
+        "look" => Some(Kind::Body),
         "web search" => Some(Kind::Search),
         _ => serde_json::from_value(Value::String(name.to_owned())).ok(),
     }
@@ -89,7 +90,7 @@ pub fn kind(name: &str) -> Option<Kind> {
 /// A kind by the name the model writes.
 pub fn name(kind: Kind) -> String {
     match kind {
-        Kind::Body => return "move".to_owned(),
+        Kind::Body => return "act".to_owned(),
         Kind::Search => return "web_search".to_owned(),
         _ => {}
     }
@@ -195,6 +196,21 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         }
         _ => what,
     };
+    // An act by its name in the library, which `pai-act` knows; how it stands and its head's own
+    // small turns are the body's, and no file's (contract 0.197).
+    let (kind, what) = match kind {
+        Kind::Act => match body_move(&what).filter(|(step, _)| OWN.contains(step)) {
+            Some((step, at)) => {
+                if !at.is_empty() {
+                    args.entry("at".to_owned())
+                        .or_insert_with(|| Value::from(at));
+                }
+                (Kind::Body, step.to_owned())
+            }
+            None => (Kind::Act, act_name(&what)),
+        },
+        _ => (kind, what),
+    };
     let action = Action {
         kind,
         what,
@@ -225,6 +241,23 @@ pub const MOVES: [&str; 12] = [
     "perk up",
     "bob",
 ];
+
+/// The body's words that are no act of the library: how it stands and sits, and its head's small
+/// turns.
+const OWN: [&str; 5] = [
+    pai_msgs::BodyMoveRequest::STAND,
+    pai_msgs::BodyMoveRequest::FOLD,
+    pai_msgs::BodyMoveRequest::SHIFT,
+    "glance",
+    "turn away",
+];
+
+/// An act's name as its file has it: `Happy wiggle.` is `happy_wiggle`.
+fn act_name(what: &str) -> String {
+    what.trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace())
+        .to_ascii_lowercase()
+        .replace([' ', '-'], "_")
+}
 
 /// The looks that name their own side, as the model writes them and as the body plays them.
 const SIDES: [(&str, &str); 4] = [
@@ -450,7 +483,12 @@ pub fn packaged(record: Record, left: bool) -> Record {
     let mut offered = talks.is_none();
     packed.actions.retain(|act| match act.kind {
         // Asked for by a person: an act of its own, that says so.
-        Kind::Body | Kind::Light if act.answers.is_some() => true,
+        Kind::Act | Kind::Body | Kind::Light if act.answers.is_some() => true,
+        // The talker marks the acts the lamp has: a name it lacks is left out there.
+        Kind::Act if moves.len() < MOVES_MOST => {
+            moves.push(Value::from(act.what.clone()));
+            false
+        }
         Kind::Body if moves.len() < MOVES_MOST => match body_name(&act.what, left) {
             Some(name) => {
                 moves.push(Value::from(name));

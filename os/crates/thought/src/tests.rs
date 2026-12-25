@@ -140,7 +140,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert_eq!(attending(2), None);
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
     // Several at once, and what happened goes on the day's page: a hint, with nothing to copy.
-    assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk, Kind::Note]);
+    assert_eq!(kinds, [Kind::Act, Kind::Light, Kind::Talk, Kind::Note]);
     assert_eq!(
         example.actions[3].what,
         "(what he showed you, in your own words)"
@@ -156,7 +156,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         .iter()
         .map(|action| (action.kind, action.what.as_str()))
         .collect();
-    assert_eq!(acts[..2], [(Kind::Body, "lean"), (Kind::Light, "dimmer")]);
+    assert_eq!(acts[..2], [(Kind::Act, "lean"), (Kind::Light, "dimmer")]);
     assert_eq!(sad.actions[1].args["seconds"], 60);
     // What they told it is kept on their page, not on the day's.
     let [.., told] = &sad.actions[..] else {
@@ -3792,21 +3792,55 @@ async fn its_running_notes_come_back_in_its_newest_record() {
     assert_eq!((times(0), times(1), times(2)), (0, 1, 0));
 }
 
-/// Every move the opening offers by name is one the parser takes, so none is dropped.
+/// Every act the opening and the talk's prompt name is a file of the lamp's library, and how it
+/// stands and its head's small turns are the body's own (contract 0.197).
 #[test]
-fn every_move_the_opening_names_is_a_move() {
+fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
     let opening = crate::stream::DEFAULT_OPENING;
-    let line = opening
-        .lines()
-        .find(|line| line.starts_with("- move: one move by its name"))
-        .unwrap();
-    let named = line.split("Small ones: ").nth(1).unwrap();
-    let moves: Vec<&str> = named
-        .split([',', '.'])
-        .map(|name| name.trim().trim_start_matches("For big moments only: "))
-        .filter(|name| !name.is_empty())
+    let files = concat!(env!("CARGO_MANIFEST_DIR"), "/../../acts/acts");
+    let acts: Vec<String> = (std::fs::read_dir(files).unwrap())
+        .filter_map(|file| {
+            let name = file.unwrap().file_name().into_string().unwrap();
+            name.strip_suffix(".py").map(str::to_owned)
+        })
         .collect();
-    assert_eq!(moves.len(), 21, "{moves:?}");
+    let taught = (opening.lines()).filter_map(|line| line.strip_prefix("- act: "));
+    let taught: Vec<&str> = taught.filter(|name| !name.starts_with("one of")).collect();
+    assert_eq!(taught, ["happy_wiggle", "lean"]);
+    let library = pai_msgs::ActLibrary {
+        acts: (acts.iter())
+            .map(|name| pai_msgs::NamedAct {
+                name: name.clone(),
+                line: "What it shows.".into(),
+            })
+            .collect(),
+    };
+    library.check().unwrap();
+    for name in taught {
+        assert!(acts.iter().any(|act| act == name), "{name}");
+    }
+    // Written as a person would, it is the file's name; what no file has goes on to `pai-act`,
+    // which says so.
+    for (said, kind, what) in [
+        ("happy_wiggle", Kind::Act, "happy_wiggle"),
+        ("Happy wiggle.", Kind::Act, "happy_wiggle"),
+        ("dance_529", Kind::Act, "dance_529"),
+        ("kf_07", Kind::Act, "kf_07"),
+        ("stand", Kind::Body, "stand"),
+        ("fold", Kind::Body, "fold"),
+        ("shift", Kind::Body, "shift"),
+        ("glance at the door", Kind::Body, "glance"),
+        ("turn away", Kind::Body, "turn away"),
+    ] {
+        let record = record::parse(&format!("actions:\n- act: {said}\n")).unwrap();
+        let act = &record.actions[0];
+        assert_eq!((act.kind, act.what.as_str()), (kind, what), "{said}");
+    }
+    // With words, it goes to the talker by the same name.
+    let step = record::parse("actions:\n- act: dance_529\n- talk: ask him\n").unwrap();
+    let packed = record::packaged(step, true);
+    assert_eq!(packed.actions.len(), 1);
+    assert_eq!(packed.actions[0].args["moves"], json!(["dance_529"]));
     // The examples' notes say what a note is for and never give a sample: the model copied one,
     // a puppy nobody had mentioned, into its own notes (tests-9674 on #12464, c8001226461).
     let notes: Vec<&str> = opening
@@ -3831,14 +3865,6 @@ fn every_move_the_opening_names_is_a_move() {
     ] {
         assert!(!opening.contains(with_words), "{with_words}");
     }
-    for name in moves {
-        let record = record::parse(&format!("actions:\n- move: {name}\n")).unwrap();
-        assert_eq!(
-            (record.actions.len(), record.dropped.len()),
-            (1, 0),
-            "{name}"
-        );
-    }
 }
 
 /// Each tool the opening tells is a kind of its own, by the name the one list has (contracts 0.188
@@ -3850,7 +3876,8 @@ fn the_opening_tells_each_tool_by_the_lists_name_and_with_its_words() {
         let start = format!("- {name}: ");
         (crate::stream::DEFAULT_OPENING.lines()).find_map(|line| line.strip_prefix(start.as_str()))
     };
-    for name in ["move", "look", "light", "web_search", "timer"] {
+    assert!(told("act").is_some() && told("move").is_none());
+    for name in ["look", "light", "web_search", "timer"] {
         assert!(told(name).is_some(), "{name}");
         let tool = RobotTool::named(name).unwrap();
         assert!(tool.inputs(ToolCaller::Thinking).is_some(), "{name}");

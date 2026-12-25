@@ -583,6 +583,20 @@ mod tests {
         assert_eq!(split("<quiet>"), (String::new(), vec![(Marked::Quiet, 0)]));
     }
 
+    /// Every act the talker is taught by example is a file of the lamp's library, but the look left
+    /// of a story, which is told only once there is one.
+    #[test]
+    fn the_acts_it_is_taught_by_are_files() {
+        let files = concat!(env!("CARGO_MANIFEST_DIR"), "/../../acts/acts");
+        let examples = STORY.join("\n") + MOMENTS;
+        let named = |of: &str| of.split_once(']').map(|(name, _)| name.to_owned());
+        let missing: Vec<String> = (examples.split('[').skip(1).filter_map(named))
+            .filter(|name| !LIGHTS.contains(&name.as_str()))
+            .filter(|name| !std::path::Path::new(&format!("{files}/{name}.py")).exists())
+            .collect();
+        assert_eq!(missing, ["look_left"]);
+    }
+
     /// Every mark the talker is taught by example is one that does something.
     #[test]
     fn the_moments_it_is_taught_by_mark_only_what_it_has() {

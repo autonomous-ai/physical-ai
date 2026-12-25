@@ -44,7 +44,7 @@
     {
       "first_ms": 7000,
       "every_ms": 5,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: a nod to him\nhabits: nothing\naction selection: one nod\nlearning: nothing\nactions:\n- move: nod"
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: a nod to him\nhabits: nothing\naction selection: one nod\nlearning: nothing\nactions:\n- act: nod"
     },
     {
       "first_ms": 7000,
