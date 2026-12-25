@@ -436,6 +436,32 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
     let _ = lines.publish_json(at_us, &line);
 }
 
+/// Tells a skill's line whose words the model writes (a hello, say), once it is over, as the real voice does
+/// (`bus_out.rs`): a reply of the lamp's own, with no skill's name. Its words here are the ones sent, as this
+/// voice has no model.
+fn tell_worded(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64, cut: bool) {
+    let of_a_skill = asked["skill"]
+        .as_str()
+        .is_some_and(|skill| skill != "control");
+    let text = asked["text"].as_str().unwrap_or_default().trim();
+    if asked["exact"] == true || !of_a_skill || text.is_empty() {
+        return;
+    }
+    let line = SaidLine {
+        text: text.to_owned(),
+        by: LineBy::Lamp,
+        source: LineSource::Reply,
+        app: None,
+        request: None,
+        cut,
+        scope: None,
+        ask: ask.map(str::to_owned),
+        own: None,
+        answers: None,
+    };
+    let _ = locked(lines).publish_json(at_us, &line);
+}
+
 /// How often the voice tells pai-control how its stream is doing (`stats`).
 const STATS_EVERY: Duration = Duration::from_secs(1);
 /// How long the stream waits for a block before it looks at the socket again.
@@ -746,6 +772,8 @@ fn say(
     tell(lines, &asked, None, bus.now().monotonic_us);
     locked(state).begin(&cancelled);
     utter(&asked, &cancelled, phonon);
+    let cut = cancelled.load(Ordering::SeqCst);
+    tell_worded(lines, &asked, None, bus.now().monotonic_us, cut);
     // A reminder said to its end is completed before the voice rests, as the real voice completes it: still pending, its skill
     // would ask for it again at once.
     if asked["from"] == "schedule" && !cancelled.load(Ordering::SeqCst) {
@@ -1396,6 +1424,21 @@ mod tests {
                 answers: None,
             }
         );
+        assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
+        // Told once it is over: a skill's line the model words, as a reply; never a computer's, or an exact one again.
+        for (skill, exact) in [
+            ("welcome-back", false),
+            ("control", false),
+            ("bridge", true),
+        ] {
+            let asked = json!({"skill": skill, "text": "Hello again.", "exact": exact});
+            tell_worded(&lines, &asked, None, bus.now().monotonic_us, true);
+        }
+        let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
+        let line: SaidLine = message.parse().unwrap();
+        assert_eq!((line.by, line.source), (LineBy::Lamp, LineSource::Reply));
+        assert_eq!((line.text.as_str(), line.app), ("Hello again.", None));
+        assert!(line.cut);
         assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
         // Told: a skill's exact line, the kit's `pai say` among them (`bridge`), under the skill's name.
         tell(
