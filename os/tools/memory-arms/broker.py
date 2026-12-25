@@ -44,6 +44,9 @@ def made_up_reply(asked):
     schema = ((asked.get("response_format") or {}).get("json_schema") or {}).get("schema")
     if schema and "facts" not in schema.get("properties", {}):
         return json.dumps(fill(schema, schema.get("$defs", {}), said))
+    if "<observations>" in str(asked["messages"][0]["content"]):
+        said = re.findall(r"^\W*(?:User|Assistant)?\W*(?:\([^)]*\))?\W*([\w-]+: .+)$", words, re.M)
+        return "<observations>\n" + "\n".join(f"* {line}" for line in said or ["nothing said"]) + "\n</observations>"
     facts = [{"what": line, "when": "N/A", "where": "N/A", "who": line.split(" ")[0], "why": "N/A", "fact_type": "world",
               "fact_kind": "conversation", "entities": [{"text": line.split(" ")[0]}]} for line in said]
     return json.dumps({"facts": facts, "title": "A talk with the lamp", "content": " ".join(said) or "Nothing was said.",
