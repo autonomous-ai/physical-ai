@@ -1,46 +1,40 @@
 import random
 
-from pai_act.flow import Flow, breathe, burst, over, run
+from pai_act.flow import CHIN_UP, COIL, PECK, Flow, breathe, burst, over, run
 
 
 async def caterpillar(robot, size=1.0, speed=1.0):
-    """Inches sideways in green, arching its back behind its chin, then rears up to look around."""
+    """Inches along a leaf, reaching far out and pulling into a tight green loop twice, then peers up."""
     way = random.choice((-1, 1))
-    # Plant the chin, pull the tail under, reach out again a little farther along the leaf.
-    reach = {"shoulder": 10, "elbow": -14, "nod": 12, "tilt": -9 * way}
-    loop = {"shoulder": -20, "elbow": -27, "nod": -10, "tilt": 8 * way}
-    crawl = over(breathe("green", 0.48, 1, 3.6), run("yellow", 3.6, width=11, way=way))
+    reach = PECK | {"nod": 13, "tilt": -7 * way}
+    loop = COIL | {"nod": -9, "tilt": 10 * way}
+    # One trip around the ring for every length of the body.
+    leaf = (0.12, 1, 0.04)
+    crawl = over(breathe(leaf, 0.16, 0.48, 5), run(leaf, 5, width=14, way=way))
     inch = Flow(
         body=[
-            (1.6, reach | {"turn": -20 * way}),
-            (3.4, loop | {"turn": -14 * way}),
-            (5.2, reach | {"turn": -5 * way}),
-            (7, loop | {"turn": 2 * way}),
-            (8.8, reach | {"turn": 11 * way}),
-            (10.6, loop | {"turn": 19 * way}),
-            (11.1, {"nod": -10}),
-            (13.5, {"turn": 7 * way, "shoulder": 4, "elbow": 12, "nod": 16, "tilt": -17 * way}),
-            (15.7, {}),
+            (2.5, reach | {"turn": -19 * way}),
+            (5, loop | {"turn": -9 * way}),
+            (7.5, reach | {"turn": 7 * way}),
+            (10, loop | {"turn": 19 * way}),
+            (10.5, {"nod": -9}),
+            (13.7, CHIN_UP | {"turn": 4 * way, "tilt": -17 * way}),
+            (16.4, {}),
         ],
         light=[
             (0, crawl),
-            (13, over(burst("yellow", start=16), breathe("green", 0.65, 1)), 0.35),
-            (13.8, breathe("warm", 0.36, 0.8), 1.9),
+            (10.5, breathe(leaf, 0.32, 0.94, 6), 1.4),
+            (13.4, over(burst("yellow", start=16), breathe(leaf, 0.65, 1)), 0.35),
+            (14.2, breathe("warm", 0.36, 0.8), 2.2),
         ],
-        beat=random.uniform(0.46, 0.485) / speed,
+        beat=random.uniform(0.45, 0.47) / speed,
         size=size,
     )
     going = inch.play(robot, "green")
-    await inch.at(2.5)
-    if going.done():
-        return
-    robot.say("[tiny, squeaky] Eep!")
-    await inch.at(6.1)
-    if going.done():
-        return
-    robot.say("[tiny, squeaky] Eep!")
-    await inch.at(13.3)
-    if going.done():
-        return
+    await inch.at(4.9)
+    robot.say("[tiny, squeezing] Squinch!")
+    await inch.at(9.9)
+    robot.say("[tiny, squeezing] Squinch!")
+    await inch.at(13.7)
     robot.say("[surprised, rising] Oop?")
     await going
