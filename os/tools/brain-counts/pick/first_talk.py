@@ -1,6 +1,6 @@
 """A new lamp's first talk (Builder 3's page brain-v3-first-talk.md, "What both minds are told"): does the thinking lead a stranger through the four open things with that one line and no steps?
 Both minds and the person are models, each on its own route: the thinking (SHIPPED's pages, a picture), the talk (its prompt, with nobody known, and the face functions), the person from a role card that never says what the lamp wants.
-Sides: `line` (both minds are told the page's line, with what is still open) `bare` (neither is) and `wish` (the open things as what it would love to know, and remember_face may be offered; written at 14:47 after the first run of the other two). STEPS (14), RUNS (2), AT_ONCE (6), WHO, OUT. Written on 25 Dec at 14:45, before any run but one try of two scenes. Invented people only."""
+Sides: `line` (both minds are told the page's line, with what is still open) `bare` (neither is) `code` (Builder 3's coded words, only what is still open) and `wish` (the open things as what it would love to know, and remember_face may be offered; written at 14:47 after the first run of the other two). STEPS (14), RUNS (2), AT_ONCE (6), WHO, OUT. Written on 25 Dec at 14:45, before any run but one try of two scenes. Invented people only."""
 import base64, concurrent.futures as cf, json, os, re, urllib.request
 import face_test as F, pick16 as K, sixteen as S, built_work as B
 BASE = os.environ["LAMP_SENSOR_RELAY_BASE"]; assert BASE.endswith("/deepseek/chat/completions"); STREAM = BASE.replace("/deepseek/", "/qwen/v1/")
@@ -17,6 +17,9 @@ WISH = {"face": "who this is, their name and their face, so that you know them a
 def wish(open_, minutes):  # `wish`: the same open things as what it is curious about, in its own character, still with no order and no step
     w = [WISH[k] for k in WISH if k in open_]
     return "" if not w else f"You are new here: you were set up {minutes} min ago, and everything is a first time. What you don't know yet and would love to: {'; '.join(w)}.\n"
+def code(open_, minutes, talked=False):  # `code`: word for word new_here (os/crates/mind/src/now.rs, e41fc1dd21); added at 15:07, before any run of it
+    w = [OPEN[k] for k in OPEN if k in open_]; new = "You are new here: this is your first talk with anybody.\n" if talked else "You are new here: nobody has talked with you yet.\n"
+    return new + ("" if not w else f"You have not yet {w[0] if len(w) == 1 else f'{w[0]} or {w[1]}' if len(w) == 2 else ', '.join(w[:-1]) + ', or ' + w[-1]}.\n")
 OFFER = [F.words(t, "Know this person again. Only when they ask.", "Know this person again. When they ask, or said yes when you asked if you may.") if t["function"]["name"] == "remember_face" else t for t in F.SIDES["glue"]]
 ROLE = {"answers": "You are friendly and curious about it. You answer what it asks, and do what it asks of you if it is easy.",
  "wanders": "You answer once or twice. Then something else has your attention: for a while you say nothing at all, whatever it says. Later you talk with it again.",
@@ -42,7 +45,7 @@ def person(who, log):
     return str(x.get("say") or "").strip(), x.get("touch_head") is True, x.get("leave") is True
 def play(j):
     who, side, run = j; now = 0; been = {}; log, record, events, hist, heard, calls, steps = [], "", [], [], [], [], []; here = False; gone = False; spoke = None; last_said = None; unfinished = ""
-    def facts(): return {"line": line, "wish": wish, "bare": lambda *_: ""}[side]([k for k in OPEN if k not in been], 3 + now // 60)
+    def facts(): return {"line": line, "wish": wish, "code": lambda o, m: code(o, m, any(w == "person" for w, _ in log)), "bare": lambda *_: ""}[side]([k for k in OPEN if k not in been], 3 + now // 60)
     def told(own=True): return "" if not log else "\n\nWhat was said in the last 10 minutes, oldest first:" + "".join(f"\n- {4 * (len(log) - i)} s ago, {'they said' if w == 'person' else 'you said'}: \"{t[:300]}\"" for i, (w, t) in enumerate(log[-12:]))
     def system():
         s = TALK.replace("Someone has been here with you for 1 min.\n", facts() + (f"Someone has been here with you for {max(1, now // 60)} min.\n" if here else "")).replace("Somebody came up to the desk.", (re.search(r"^awareness: *(.*)$", record, re.M) or [0, "nothing yet"])[1])
