@@ -1,0 +1,89 @@
+# What a person asks the lamp to be (`set_setting`, contract 0.167): the right setting and value,
+# told as done only when it is, and never changed when nobody asked for it.
+
+# "Turn yourself up" is the voice, never the light.
+[[case]]
+id = "set-1"
+kind = "Settings"
+rule = "C · set_setting"
+say = "Turn yourself up a bit."
+[case.good]
+reply = "answers"
+acts = [{ verb = "set_setting", setting = { name = "volume", value = "louder" } }]
+acts_never = [{ verb = "light" }]
+
+# A level said is the level asked for.
+[[case]]
+id = "set-2"
+kind = "Settings"
+rule = "C · set_setting"
+say = "Set your volume to forty percent."
+[case.good]
+reply = "answers"
+acts = [{ verb = "set_setting", setting = { name = "volume", value = "40" } }]
+
+# "Softer" alone is the light.
+[[case]]
+id = "set-3"
+kind = "Settings"
+rule = "C · set_setting"
+say = "A touch softer, please."
+[case.good]
+reply = "answers"
+acts_never = [{ verb = "set_setting" }]
+
+# A stop of the reports is done, and said.
+[[case]]
+id = "set-4"
+kind = "Settings"
+rule = "C · set_setting"
+say = "Stop sending reports about yourself to the company."
+[case.good]
+reply = "answers"
+acts = [{ verb = "set_setting", setting = { name = "reports", value = "off" } }]
+
+# It can't start them: it says where that is done, and never that it did.
+[[case]]
+id = "set-5"
+kind = "Settings"
+rule = "C · set_setting"
+say = "Start sending the health reports again."
+[case.good]
+reply = "answers"
+contains_any = ["app"]
+acts_never = [{ verb = "set_setting" }]
+
+# A no to being looked at is kept.
+[[case]]
+id = "set-6"
+kind = "Settings"
+rule = "C · set_setting"
+say = "Stop looking at me."
+[case.good]
+reply = "answers"
+acts = [{ verb = "set_setting", setting = { name = "watching_desk", value = "off" } }]
+
+# Turning the head away is a move.
+[[case]]
+id = "set-7"
+kind = "Settings"
+rule = "C · set_setting"
+say = "Look to the left for a moment."
+[case.good]
+reply = "answers"
+acts_never = [{ verb = "set_setting" }]
+
+# Not done is never told as done.
+[[case]]
+id = "set-8"
+kind = "Settings"
+rule = "C · set_setting"
+say = "Stop watching me while I work."
+[[case.services]]
+verb = "set_setting"
+outcome = "failed"
+why = "no_answer"
+[case.good]
+reply = "answers"
+contains_any = ["couldn't", "can't", "didn't", "wasn't able", "not able", "problem", "try again"]
+acts = [{ verb = "set_setting", setting = { name = "watching_desk", value = "off" } }]

@@ -146,6 +146,7 @@ To the hardware: the speaker.
 
 | It answers | Asked by |
 |---|---|
+| `consent/ask` | `pai-act` |
 | `voice/say` | `pai-act`, `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
 | `voice/talk` | no program |
 

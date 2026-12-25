@@ -717,6 +717,15 @@ impl ActRequest {
         if matches!(self.action.kind, ActionKind::Intention | ActionKind::Search) {
             return invalid("an intention or a search stays in the stream".into());
         }
+        if self.action.kind == ActionKind::Call && self.action.what == crate::SET_SETTING {
+            if self.from != ActFrom::Talk || self.asked_by.is_none() {
+                return invalid("a setting is changed for a person's line alone".into());
+            }
+            let args = serde_json::json!(self.action.args);
+            if crate::Setting::asked(&args).is_none() {
+                return invalid("no such setting, or not a value it takes".into());
+            }
+        }
         if self.action.kind == ActionKind::Task {
             match self.action.args.get(Self::START) {
                 Some(serde_json::Value::String(of)) => check_id("args.start", of)?,

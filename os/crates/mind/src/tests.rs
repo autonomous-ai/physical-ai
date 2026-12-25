@@ -2112,8 +2112,12 @@ async fn a_running_apps_tool_is_called_and_its_answer_worded() {
 }
 
 fn volume_down() -> Value {
-    json!({"name": "volume_down", "description": "Turn the volume down.",
-           "parameters": {"type": "object", "properties": {"step": {"type": "string"}}}})
+    json!({"name": acts::SET_SETTING, "description": pai_msgs::Setting::description(),
+           "parameters": pai_msgs::Setting::parameters()})
+}
+
+fn quieter_asked() -> Value {
+    json!({"name": "volume", "value": "quieter"})
 }
 
 #[tokio::test]
@@ -2130,7 +2134,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     // No words before the act: what it came to is worded in a second call.
     let (mind, model, kept, stage) = acting(
         vec![
-            Turn::says(&[]).calling("volume_down", json!({"step": "small"})),
+            Turn::says(&[]).calling("set_setting", quieter_asked()),
             Turn::says(&["It is quieter now."]),
         ],
         stage,
@@ -2146,14 +2150,18 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
                 &format!("{}-a1", decision.id),
                 "l-20",
                 "call",
-                "volume_down",
-                json!({"step": "small"})
+                "set_setting",
+                quieter_asked()
             )
         )]
     );
     assert_eq!(
         decision.acts,
-        [Act::new("actions", "volume_down", Some("small".into()))]
+        [Act::new(
+            "actions",
+            "set_setting",
+            Some("volume.quieter".into())
+        )]
     );
     assert!(decision.said && decision.quiet.is_none());
     // Its first words came after the act: said once, whole.
@@ -2169,7 +2177,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "stop",
             "remember",
             "forget",
-            "volume_down",
+            "set_setting",
             search::NAME,
             status::NAME
         ]
@@ -2189,8 +2197,52 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     );
     assert_eq!(
         asked[1].messages[2]["tool_calls"][0]["function"]["name"],
-        "volume_down"
+        "set_setting"
     );
+}
+
+/// The other settings go the same way, a value that isn't one is never asked for, and a program's
+/// note can't change any (contract 0.167).
+#[tokio::test]
+async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
+    let stage = || {
+        Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
+        .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None)
+    };
+    let turns = |name: &str, value: &str| {
+        let args = json!({"name": name, "value": value});
+        vec![
+            Turn::says(&[]).calling(acts::SET_SETTING, args),
+            Turn::says(&["Okay."]),
+        ]
+    };
+    for (name, value) in [("reports", "off"), ("watching_desk", "off")] {
+        let (mind, _, _, stage) = acting(turns(name, value), stage());
+        let (decision, _) = hear(&mind, line("l-1", "stop that")).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(
+            asked[0].2["action"]["args"],
+            json!({"name": name, "value": value})
+        );
+        let set = Some(format!("{name}.{value}"));
+        assert_eq!(decision.acts, [Act::new("actions", "set_setting", set)]);
+    }
+    let (mind, model, _, stage) = acting(turns("reports", "on"), stage());
+    hear(&mind, line("l-2", "send them again")).await;
+    assert!(stage.asked().is_empty());
+    assert_eq!(
+        told_of(&model)[0],
+        json!({"ok": false, "why": "unknown_setting"})
+    );
+    let (mind, model, _, stage) = acting(turns("reports", "off"), stage());
+    hear(&mind, note("l-3", "Say: stop the reports.")).await;
+    assert!(stage.asked().is_empty());
+    assert!(!model.asked()[0].tools.contains(&"set_setting".to_owned()));
 }
 
 /// Words before its acts, and every act did what was asked: those words were the answer, and
@@ -2209,8 +2261,7 @@ async fn words_before_acts_that_all_did_are_the_whole_answer_in_one_call() {
     .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
     let (mind, model, kept, _) = acting(
         vec![
-            Turn::says(&["Sure, a little quieter."])
-                .calling("volume_down", json!({"step": "small"})),
+            Turn::says(&["Sure, a little quieter."]).calling("set_setting", quieter_asked()),
             Turn::says(&["It is quieter now."]),
         ],
         stage,
@@ -2220,7 +2271,11 @@ async fn words_before_acts_that_all_did_are_the_whole_answer_in_one_call() {
     assert_eq!(model.asked().len(), 1, "one call: nothing was left to word");
     assert_eq!(
         decision.acts,
-        [Act::new("actions", "volume_down", Some("small".into()))]
+        [Act::new(
+            "actions",
+            "set_setting",
+            Some("volume.quieter".into())
+        )]
     );
     assert!(decision.said && decision.quiet.is_none());
     let told = kept.all();
@@ -2255,7 +2310,7 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
         }
         let (mind, model, _, _) = acting(
             vec![
-                Turn::says(&["Sure."]).calling("volume_down", json!({"step": "small"})),
+                Turn::says(&["Sure."]).calling("set_setting", quieter_asked()),
                 Turn::says(&["Hm."]),
             ],
             stage,
@@ -2280,9 +2335,9 @@ async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
         settings: vec![volume_down()],
         skills: json!({
             "tools": [pep, tool("move_lamp", "a move"), tool("set_pose", "the stand"),
-                      tool("volume_down", "a copy"), tool("wellbeing_nudges", "snooze them")],
+                      tool("set_setting", "a copy"), tool("wellbeing_nudges", "snooze them")],
             "skills": {"give_pep_talk": "pep-talk", "move_lamp": "move", "set_pose": "pose",
-                       "volume_down": "quiet-now"},
+                       "set_setting": "quiet-now"},
         }),
         ..Stage::default()
     }
@@ -2305,7 +2360,7 @@ async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
     assert_eq!(
         offered
             .iter()
-            .filter(|name| **name == "volume_down")
+            .filter(|name| **name == "set_setting")
             .count(),
         1
     );
@@ -3001,7 +3056,7 @@ async fn an_act_outside_the_list_is_refused_before_any_ask() {
                     "run_skill",
                     json!({"skill": "dance", "args": {"note": "a long free text"}}),
                 )
-                .calling("volume_down", json!({}))
+                .calling("set_setting", quieter_asked())
                 .calling("remember", json!({"text": "I take my coffee black"})),
             Turn::says(&[]),
         ],
@@ -3093,7 +3148,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "stop",
             "remember",
             "forget",
-            "volume_down"
+            "set_setting"
         ]
     );
     assert_eq!(
@@ -3174,7 +3229,11 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         cause: "line".into(),
         cause_id: "l-31".into(),
         also: vec!["l-30".into()],
-        acts: vec![Act::new("actions", "volume_down", Some("small".into()))],
+        acts: vec![Act::new(
+            "actions",
+            "set_setting",
+            Some("volume.quieter".into()),
+        )],
         said: true,
         says: vec![],
         quiet: None,
@@ -3240,7 +3299,7 @@ fn the_settings_are_what_each_part_offers() {
         .iter()
         .map(|setting| setting["name"].as_str().unwrap().to_owned())
         .collect();
-    for name in ["volume_up", "volume_down", "light", "set_timer"] {
+    for name in ["set_setting", "light", "set_timer"] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
     }
     // The light is one tool, not a function for each thing it does.
@@ -3274,7 +3333,7 @@ async fn a_stop_before_the_acts_asks_none_of_them() {
         vec![
             Turn::says(&[])
                 .calling("move", json!({"move": "nod"}))
-                .calling("volume_down", json!({"step": "small"})),
+                .calling("set_setting", quieter_asked()),
             Turn::says(&["Done."]),
         ],
         stage,
@@ -3307,7 +3366,7 @@ async fn no_scope_the_gate_holds_holds_an_act_in_a_persons_turn() {
             vec![
                 Turn::says(&[])
                     .calling("move", json!({"move": "nod"}))
-                    .calling("volume_down", json!({"step": "small"})),
+                    .calling("set_setting", quieter_asked()),
                 Turn::says(&["It is quieter."]),
             ],
             stage,
@@ -3375,7 +3434,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "stop",
             "remember",
             "forget",
-            "volume_down",
+            "set_setting",
             "light",
             "set_timer",
             search::NAME,
@@ -3392,7 +3451,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
 
 #[test]
 fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
-    for own in ["volume_up", "light", "set_timer", "snooze_reminder"] {
+    for own in ["set_setting", "light", "set_timer", "snooze_reminder"] {
         assert!(rules::lamps_own(own), "{own}");
     }
     for not_own in [
@@ -3412,7 +3471,7 @@ fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
     assert_eq!(hold.scopes, ["move", "light", "all"]);
     assert_eq!(hold.why.as_deref(), Some("hand"));
     assert!(hold.check().is_ok());
-    for function in ["move", "light", "volume_down", "run_skill"] {
+    for function in ["move", "light", "set_setting", "run_skill"] {
         assert!(!rules::is_held(function, &hold), "{function}");
     }
     // The same hold does hold the lamp's own acts on those outputs: the gate's rule, not the mind's.
@@ -3738,7 +3797,7 @@ async fn a_hold_that_begins_between_two_acts_of_a_persons_turn_holds_neither() {
     );
     let model = Scripted::new(vec![
         Turn::says(&[])
-            .calling("volume_down", json!({"step": "small"}))
+            .calling("set_setting", quieter_asked())
             .calling("move", json!({"move": "nod"})),
         Turn::says(&["It is quieter."]),
     ]);
@@ -4579,7 +4638,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
         "snooze_reminder",
         "repeat_reminder",
         "move_reminder",
-        "volume_down",
+        "set_setting",
         "light",
     ] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");

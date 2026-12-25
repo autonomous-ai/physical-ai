@@ -288,6 +288,8 @@ mod privacy;
 pub use privacy::*;
 mod consent_state;
 pub use consent_state::*;
+mod setting;
+pub use setting::*;
 mod output_caps;
 pub use output_caps::*;
 mod chat;

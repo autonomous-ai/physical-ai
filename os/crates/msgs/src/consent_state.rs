@@ -222,9 +222,65 @@ impl ConsentState {
     }
 }
 
-/// The consent topic, separate from the original seventeen.
+/// A person asked the lamp to stop looking at them, or to look again
+/// (`consent/ask`, contract 0.167): the talker asks the voice, the one
+/// writer of the consents. Private, as it names who may ask; no words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConsentAskRequest {
+    /// The line it was asked in.
+    pub line: String,
+    /// False to stop, true to look again: seen activity and face
+    /// expressions both.
+    pub looking: bool,
+}
+
+impl ConsentAskRequest {
+    pub const SERVICE: &str = "consent/ask";
+    pub const STEM: &str = "pai_msgs/ConsentAsk";
+    pub const TYPE: &str = "pai_msgs/ConsentAskRequest";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "consent/ask/request";
+    /// Its one asker, as the kernel names it: the talker, on a person's own
+    /// line.
+    pub const CALLERS: &'static [Writer] = &[Writer::new("pai-act.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        crate::brain_v3::check_id("line", &self.line)
+    }
+}
+
+/// `consent/ask`'s answer, once the choice is kept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConsentAskReply {
+    /// Whether the lamp looks now.
+    pub looking: bool,
+    /// False when it was so already.
+    pub changed: bool,
+    /// `pai-seen` says aloud itself what it will look for.
+    pub said_back: bool,
+}
+
+impl ConsentAskReply {
+    pub const TYPE: &str = "pai_msgs/ConsentAskReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "consent/ask/reply";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+}
+
+/// The consent topics, separate from the original seventeen.
 pub fn consent_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(ConsentState::TOPIC, ConsentState::declaration())]
+    vec![
+        (ConsentState::TOPIC, ConsentState::declaration()),
+        (ConsentAskRequest::TOPIC, ConsentAskRequest::declaration()),
+        (ConsentAskReply::TOPIC, ConsentAskReply::declaration()),
+    ]
 }
 
 /// `key`'s bit in [`ConsentFollow`]'s gate; none for a key the lamp does not
