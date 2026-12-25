@@ -967,8 +967,8 @@ pub fn now_note(world: &Value) -> String {
 fn whereabouts(world: &Value) -> Option<String> {
     let zone = world["zone"].as_str()?;
     Some(format!(
-        "\nYour time zone is {zone}, as a person set it. It tells you the country at most, and \
-         never your town, which may be another than the one in its name."
+        "\nYour time zone is {zone}, as a person set it. It tells you the country at most: \
+         your town may be another than the one in its name."
     ))
 }
 
