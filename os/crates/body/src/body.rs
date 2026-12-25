@@ -11917,7 +11917,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // `look_up` was cut to nothing (Builder 4 on #12464, c7995803831; the PM's 21:18).
             // Only stood, where the floor bounds it (folded, the pitch window does). A
             // holder's look keeps its whole reach.
-            let low_bound = if index == 0 && aimed.is_none() && head_share(stand) > 0.0 {
+            let posture_low = if index == 0 && aimed.is_none() && head_share(stand) > 0.0 {
                 (low_bound + MOVE_HEADROOM)
                     .min(home_now[0])
                     .max(low_bound)
@@ -11926,7 +11926,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 low_bound
             };
             let unbounded = home_now[index] + kept[index] + offset;
-            look_has[index] = unbounded.clamp(low_bound, high_bound) - extra[index] - wander[index];
+            look_has[index] =
+                unbounded.clamp(posture_low, high_bound) - extra[index] - wander[index];
             // Held from the test input (`--hold-from`): the head's pitch
             // keeps the goal it has, as a hand's hold pins it, and is asked
             // nothing. Its command is kept under that goal, so that once
@@ -11983,7 +11984,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 None => {
                     commanded[index] += carried[index];
-                    let wanted = unbounded.clamp(low_bound, high_bound);
+                    let wanted = unbounded.clamp(posture_low, high_bound);
                     // At its bound the wander moves nothing: the joint
                     // rests as before (a head roll of one count's reach).
                     wander_awake[index] &= wanted == unbounded;
