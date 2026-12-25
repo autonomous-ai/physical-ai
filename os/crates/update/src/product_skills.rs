@@ -330,7 +330,7 @@ const TAKEN_AWAY: &str = "";
 
 /// The files of the skills a build before wrote (`recorded`) and this one no longer brings, to take
 /// away. A folder with anything in it that no build wrote is somebody's now, one from the Store by the
-/// same name too, and stays whole.
+/// same name too, and stays whole. One somebody removed is taken as well: only its records go.
 fn left_over(
     root: &Path,
     bundle: &Bundle,
@@ -359,8 +359,8 @@ fn left_over(
             };
         }
         if builds {
-            steps.extend(there.into_iter().map(|path| Step {
-                path,
+            steps.extend(files.into_iter().map(|(path, _)| Step {
+                path: path.clone(),
                 text: String::new(),
                 sha256: TAKEN_AWAY.to_owned(),
                 act: Act::Remove,
@@ -394,19 +394,24 @@ fn files_in(root: &Path, folder: &str, files: &mut Vec<String>) -> io::Result<bo
     Ok(true)
 }
 
-/// The file at `at` gone, and each folder above it up to `top` that is empty then.
+/// The file at `at` gone for good, and each folder above it up to `top` that is empty then.
 fn take_away(at: &Path, top: &Path) -> io::Result<()> {
     match fs::remove_file(at) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}
     }
     let mut folder = at.parent();
-    while let Some(empty) = folder.filter(|folder| *folder != top && folder.starts_with(top)) {
-        // One with something in it stays.
-        if fs::remove_dir(empty).is_err() {
-            break;
+    while let Some(here) = folder.filter(|folder| folder.starts_with(top)) {
+        let gone = here != top
+            && match fs::remove_dir(here) {
+                Err(error) => error.kind() == io::ErrorKind::NotFound,
+                Ok(()) => true,
+            };
+        // One with something in it stays, and a cut doesn't bring back what was in it.
+        if !gone {
+            return crate::records::sync_folder(here);
         }
-        folder = empty.parent();
+        folder = here.parent();
     }
     Ok(())
 }
@@ -1013,7 +1018,8 @@ mod tests {
         let steps = plan(root, &now, &recorded, &BTreeMap::new()).unwrap();
         let mut paths: Vec<_> = steps.iter().map(|step| step.path.as_str()).collect();
         paths.sort_unstable();
-        let gone = ["lights/x.toml", "skill.toml"].map(|file| format!("{FOLDER}/gone/{file}"));
+        let gone = ["gone/lights/x.toml", "gone/skill.toml", "never/skill.toml"]
+            .map(|file| format!("{FOLDER}/{file}"));
         assert_eq!(paths, gone);
         assert!(steps.iter().all(|step| step.act == Act::Remove));
         assert!(writes(&steps));
@@ -1035,6 +1041,7 @@ mod tests {
         ] {
             assert!(at(stays).exists(), "{stays}");
         }
+        recorded.retain(|path, _| !gone.contains(path));
         assert!(
             plan(root, &now, &recorded, &BTreeMap::new())
                 .unwrap()
@@ -1044,6 +1051,7 @@ mod tests {
             restore(root, &backs, &mut |line| panic!("{line}")).unwrap();
             assert_eq!(fs::read_to_string(at("gone/skill.toml")).unwrap(), "old");
             assert_eq!(fs::read_to_string(at("gone/lights/x.toml")).unwrap(), "old");
+            assert!(!at("never").exists(), "it wasn't there before");
         }
     }
 
