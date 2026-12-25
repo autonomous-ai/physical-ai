@@ -924,7 +924,7 @@ def first_minute_test():
         """Calm, happy, sad, 40 s each; `expression/body` in radians, stamped on a host clock that is `host_ahead_s` ahead."""
         r = Recording().world(4.0)
         for felt, start, middle in ((None, 10.0, 0.0), ("happy", 50.0, happy), ("sad", 90.0, sad)):
-            r.add(start, "mood/state", {"asleep": False, "felt": {"kind": felt, "until_us": int((start + 90) * S)} if felt else None})
+            r.add(start, "expression/state", {"mood": {"felt": {"kind": felt, "until_us": int((start + 90) * S)} if felt else None}})
             for k in range(80):
                 t = start + k / 2
                 r.add(t, "expression/body", {"offsets": {"base_yaw": 0, "shoulder": 0, "elbow": 0, "head_roll": 0,
@@ -1320,7 +1320,7 @@ def first_minute_test():
         from_s, to_s = 5.4 + felt_after_ms / 1000, 5.4 + drop_after_s if drop_after_s else 1e9
         for at in [1.0 + n for n in range(139)] + [from_s] + ([to_s] if drop_after_s else []):
             felt = {"felt": {"kind": "happy", "until_us": int(to_s * S)}} if from_s <= at < to_s else {}
-            r.add(at, "mood/state", {"asleep": False, **felt})
+            r.add(at, "expression/state", {"mood": felt})
         r.world(140.0)
         return r.run("thought-mood")
     expect("thought-mood: happy in 300 ms, ended by calm after 20 s, passes", mood_scene(), 0, "PASS calm-ends-it-after-20s")

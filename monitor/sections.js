@@ -15,7 +15,7 @@ const ARROWS = {
     "name/heard", "stop/heard", "controls/touch", "controls/state", "air/state", "body/posture"]},
   world: {to: 2, label: "into one picture of now", topics: ["world/state", "world/events"]},
   think: {to: 3, label: "what the stream, the reflexes and the conversation read and say",
-    topics: ["thought/step", "mood/state", "gate/hold", "call/verdict"]},
+    topics: ["thought/step", "gate/hold", "call/verdict"]},
   act: {to: 4, label: "every wish to act, to the shared action, and the head's aim", topics: ["act/request", "act/turns", "attention/focus", "body/gaze_command"]},
   back: {to: 4, label: "what each part did, back to the stream", topics: ["body/joint_states", "light/state", "robot/outcome", "learn/notes"]},
 };
@@ -400,12 +400,6 @@ function renderBar(t){
   const cutPct = ended ? Math.round(cut / ended * 100) : null;
   out.push(chk("Steps cut < 10%", cutPct == null ? "no step" : cutPct + "%",
     `${cut} cut of ${ended} (the journal's step ends)`, cutPct == null ? null : cutPct < 10));
-  // asleep: as pai-thought says it
-  const ms = M.latest("mood/state", t);
-  if (ms){
-    const asleep = !!ms[1].asleep;
-    out.push(chk("Awake or asleep", asleep ? "asleep" : "awake", `mood/state at ${esc(clock(ms[0]))}`, null));
-  }
   // restarts: each service's count now against the first this server saw, and in the last 10 minutes
   const u = unitsAt(t);
   if (u){

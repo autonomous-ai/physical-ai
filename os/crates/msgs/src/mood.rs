@@ -1,121 +1,59 @@
-//! The creature's temporary inner state. These values describe manner only;
-//! they never grant microphone, camera, speech, motion or listening authority.
-use crate::{ClockStamp, Invalid};
-use pai_bus::{Declaration, Kind};
+//! What the lamp feels, and the one breath that shows it. These values describe manner only: they
+//! never grant microphone, camera, speech, motion or listening authority.
+use crate::{Invalid, WorldView};
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 
-pub const MOOD_STATE_PERIOD_US: u64 = 1_000_000;
-pub const MOOD_STATE_TTL_US: u64 = 2_500_000;
-pub const MOOD_MAX_FACE_ID_BYTES: usize = 128;
+/// How long a reader goes by the last [`Mood`] it was told, once nobody says it any more.
+pub const MOOD_LASTS_US: u64 = 2_500_000;
 
 /// The lamp's one resting breath at the plain pace: the ring's breath and the
 /// head's (`ring_face.rs`, Expression's `alive.rs`) on the boot clock's
-/// seconds within the hour, when no fresh mood says otherwise.
+/// seconds within the hour, when nobody says otherwise.
 pub const MOOD_BREATH_US: u64 = 5_200_000;
-/// The quickest and the slowest pace of that breath, as a share of the plain
-/// pace (#1670): a 5.2 s breath is about 4.2 s at the quickest and 7.4 s at
-/// the slowest. Authored starting values, small on purpose.
+/// The quickest pace of that breath, as a share of the plain pace (#1670): a
+/// 5.2 s breath is about 4.2 s at the quickest. Authored, small on purpose.
 pub const MOOD_PACE_QUICKEST: f32 = 1.25;
-pub const MOOD_PACE_SLOWEST: f32 = 0.7;
-/// Mood's calm energy, at which energy adds no pace, and its highest, at
-/// which it adds the most; under [`MOOD_PACE_DOZING`] awake the breath slows.
+/// The calm energy, which adds no pace, and the highest, which adds the most.
 const CALM_ENERGY: f32 = 0.30;
 const MOST_ENERGY: f32 = 0.70;
-const MOOD_PACE_DOZING: f32 = 0.40;
 
-/// How quickly the lamp breathes in this state, as a share of the plain
-/// pace: 1 when calm and awake (0.40 or more), quicker with energy over the
-/// calm, slower as awake falls, and the slowest asleep.
-pub fn mood_pace(awake: f32, energy: f32, asleep: bool) -> f32 {
-    if asleep {
-        return MOOD_PACE_SLOWEST;
-    }
-    let (lively, dozy) = lively_and_dozy(awake, energy);
-    (1.0 + (MOOD_PACE_QUICKEST - 1.0) * lively - (1.0 - MOOD_PACE_SLOWEST) * dozy)
-        .clamp(MOOD_PACE_SLOWEST, MOOD_PACE_QUICKEST)
+/// How quickly the lamp breathes with this energy, as a share of the plain
+/// pace: 1 when calm, quicker with energy over the calm.
+pub fn mood_pace(energy: f32) -> f32 {
+    1.0 + (MOOD_PACE_QUICKEST - 1.0) * lively(energy)
 }
 
-/// How far the lamp's moves go from their authored style in this state,
-/// from -0.5 to 0.5: its [`mood_pace`] laid on that range, 0 at the plain
-/// pace, 0.5 at the quickest and -0.5 at the slowest, so the moves are
-/// livelier exactly where the breath is quicker and never the other way.
-/// Expression adds it to its catalogue's energy (#1670).
-pub fn mood_liveliness(awake: f32, energy: f32, asleep: bool) -> f32 {
-    let pace = mood_pace(awake, energy, asleep);
-    if pace >= 1.0 {
-        0.5 * (pace - 1.0) / (MOOD_PACE_QUICKEST - 1.0)
-    } else {
-        -0.5 * (1.0 - pace) / (1.0 - MOOD_PACE_SLOWEST)
-    }
-    .clamp(-0.5, 0.5)
+/// How far the lamp's moves go from their authored style with this energy,
+/// from 0 to 0.5, so the moves are livelier exactly where the breath is
+/// quicker. Expression adds it to its catalogue's energy (#1670).
+pub fn mood_liveliness(energy: f32) -> f32 {
+    0.5 * lively(energy)
 }
 
-/// How lively, from energy over the calm, and how dozy, as awake falls
-/// under [`MOOD_PACE_DOZING`]: each from 0 to 1.
-fn lively_and_dozy(awake: f32, energy: f32) -> (f32, f32) {
-    (
-        ((energy - CALM_ENERGY) / (MOST_ENERGY - CALM_ENERGY)).clamp(0.0, 1.0),
-        ((MOOD_PACE_DOZING - awake) / MOOD_PACE_DOZING).clamp(0.0, 1.0),
-    )
+/// How lively, from energy over the calm: 0 to 1.
+fn lively(energy: f32) -> f32 {
+    ((energy - CALM_ENERGY) / (MOST_ENERGY - CALM_ENERGY)).clamp(0.0, 1.0)
 }
 
-/// The lamp's one breath as Mood keeps it (#1670): where it is at the
-/// state's stamp, from 0 (out) through 0.5 (in) to 1, and its pace there.
-/// Every reader takes its phase from this, so the ring and the head breathe
-/// as one; Mood moves it on at the pace and never jumps it.
+/// The lamp's one breath: where it was at `at_us`, from 0 (out) through 0.5
+/// (in) to 1, and the pace it goes on at. It is said anew only when the pace
+/// changes, and never leaps. Every reader takes its phase from this, so the
+/// ring and the head breathe as one.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MoodBreath {
     pub phase: f32,
     pub pace: f32,
+    /// On the lamp's monotonic clock.
+    pub at_us: u64,
 }
 
-/// A single, temporary focus. A face is scoped to its publisher instance,
-/// never a person's identity. Sound carries no invented sound direction.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum AttentionTarget {
-    Face { publisher_boot: String, id: String },
-    Sound,
-    Touch,
-}
-
-impl AttentionTarget {
-    pub fn check(&self) -> Result<(), Invalid> {
-        if let Self::Face { publisher_boot, id } = self {
-            if publisher_boot.len() != 16
-                || !publisher_boot
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-            {
-                return Err(Invalid(
-                    "face publisher boot must be 16 lowercase hex characters".into(),
-                ));
-            }
-            if id.is_empty()
-                || id.len() > MOOD_MAX_FACE_ID_BYTES
-                || id.chars().any(char::is_control)
-            {
-                return Err(Invalid(
-                    "face id must have 1..128 bytes without controls".into(),
-                ));
-            }
-        }
-        Ok(())
+impl MoodBreath {
+    /// Its phase at `now_us`. For a moment before `at_us`, the phase it had then.
+    pub fn phase_at(&self, now_us: u64) -> f64 {
+        let since = now_us.saturating_sub(self.at_us) as f64;
+        (f64::from(self.phase) + since / MOOD_BREATH_US as f64 * f64::from(self.pace)).fract()
     }
 }
-
-/// Recognition is deliberately unavailable. Passing face tracks are not
-/// evidence that the lamp knows someone, even after repeated observations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Familiarity {
-    Unknown,
-}
-
-/// The longest a feeling holds after the state's stamp: someone low's
-/// two-minute spell (#3691). Glad and lively hold less.
-pub const MOOD_FELT_MOST_US: u64 = 120_000_000;
 
 /// What the lamp feels, as its own mind names it. Feeling calm is no feeling
 /// held, so it isn't here.
@@ -269,13 +207,16 @@ impl Felt {
     }
 }
 
-/// A test asks the lamp to feel something ([`Self::SERVICE`], private, served by `pai-thought`), so
-/// that how it shows can be filmed and scored (#12872). It is held as a step's own feeling is, and
-/// its `felt.step` begins with [`Self::STEP`].
+/// The lamp is to feel something ([`Self::SERVICE`], private, served by `pai-expression`):
+/// `pai-act` asks what the mind named ([`crate::ActionKind::Feel`]), and a test asks by hand, so
+/// that how it shows can be filmed and scored (#12872).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeelAsk {
-    /// A feeling's name, or `calm`, which ends the one held at once.
+    /// The step that named it. A test says none, and [`Self::STEP`] begins the one it is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// A feeling's name, or [`Self::CALM`], which ends the one held.
     pub kind: String,
     /// In place of its name's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -285,185 +226,119 @@ pub struct FeelAsk {
 }
 
 impl FeelAsk {
-    pub const SERVICE: &str = "mood/feel";
-    pub const STEM: &str = "pai_msgs/MoodFeel";
+    pub const SERVICE: &str = "expression/feel";
+    pub const STEM: &str = "pai_msgs/ExpressionFeel";
+    pub const CALM: &str = "calm";
     /// What a test's `felt.step` begins with. No step's own id does.
     pub const STEP: &str = "test.";
+
+    /// The feeling `name` names, in any case: `Some(None)` is calm, `None` no feeling's name.
+    pub fn named(name: &str) -> Option<Option<FeltKind>> {
+        if name.eq_ignore_ascii_case(Self::CALM) {
+            return Some(None);
+        }
+        FeltKind::NAMED
+            .into_iter()
+            .find_map(|(kind, own)| name.eq_ignore_ascii_case(own).then_some(Some(kind)))
+    }
 }
 
+/// What the lamp feels and how it breathes, as `pai-expression` holds it: `expression/state`'s
+/// `mood`, which `pai-world` passes on whole as `world/state`'s `self.mood`. Everybody but those
+/// two reads it there.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct MoodState {
-    pub stamp: ClockStamp,
-    pub session_id: String,
-    pub awake: f32,
+pub struct Mood {
+    /// Each from 0 to 1. They leave the lamp and `felt` doesn't, so a low feeling has calm's.
     pub energy: f32,
     pub warmth: f32,
-    /// A metadata sleep latch, not proof that microphones or outputs closed.
-    pub asleep: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attention: Option<AttentionTarget>,
-    pub familiarity: Familiarity,
-    /// How familiar the remembered person at the lamp is, while the eyes
-    /// say they are there (#1670, `humans/familiar`): a level only, no name.
-    /// Optional, beside `familiarity: unknown`, which stays for v1 readers.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub familiar: Option<crate::FamiliarLevel>,
-    /// The lamp's one breath (#1670). Optional: a state without it says
-    /// nothing about the breath.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub breath: Option<MoodBreath>,
-    /// What the lamp felt, while it holds (#3691), kept on the lamp: the
-    /// bridge takes it out of every state it sends (#1671). Optional: a
-    /// state without it felt nothing to name, and an older reader ignores it.
+    pub breath: MoodBreath,
+    /// Absent while it feels nothing to name. It stays on the lamp
+    /// ([`crate::FIELDS_STAY_ON_THE_LAMP`]): a face read starts some of it (#1671, #3691).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<Felt>,
 }
 
-impl MoodState {
-    pub const TYPE: &str = "pai_msgs/MoodState";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "mood/state";
-    /// The name its one writer, `pai-thought`, publishes it by.
-    pub const SOURCE: &str = "thought";
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(Duration::from_micros(MOOD_STATE_PERIOD_US))
-            .lasting(Duration::from_micros(MOOD_STATE_TTL_US))
-    }
-
-    /// Shape only: consumers also check current boot, publisher session,
-    /// monotonic ordering, expiry and their own independent output authority.
+impl Mood {
     pub fn check(&self) -> Result<(), Invalid> {
-        self.stamp.check()?;
-        if self.stamp.sequence == 0
-            || self.session_id.is_empty()
-            || self.session_id.len() > 128
-            || self.session_id.chars().any(char::is_control)
-        {
-            return Err(Invalid(
-                "mood needs a positive sequence and a bounded session identity".into(),
-            ));
-        }
-        for (name, value) in [
-            ("awake", self.awake),
-            ("energy", self.energy),
-            ("warmth", self.warmth),
-        ] {
+        for (name, value) in [("energy", self.energy), ("warmth", self.warmth)] {
             if !(0.0..=1.0).contains(&value) {
-                return Err(Invalid(format!(
-                    "mood {name} must be finite and from 0 to 1"
-                )));
+                return Err(Invalid(format!("mood.{name} is a share from 0 to 1")));
             }
         }
-        if self.asleep && (self.awake > 0.25 || self.attention.is_some()) {
-            return Err(Invalid(
-                "sleeping mood cannot claim high awake or an attention target".into(),
-            ));
-        }
-        if let Some(attention) = &self.attention {
-            attention.check()?;
-        }
-        if let Some(breath) = self.breath
-            && (!(0.0..1.0).contains(&breath.phase)
-                || !(MOOD_PACE_SLOWEST..=MOOD_PACE_QUICKEST).contains(&breath.pace))
+        if !(0.0..1.0).contains(&self.breath.phase)
+            || !(1.0..=MOOD_PACE_QUICKEST).contains(&self.breath.pace)
         {
             return Err(Invalid(
-                "mood breath needs a phase from 0 to 1 and a pace in its bounds".into(),
-            ));
-        }
-        if let Some(felt) = &self.felt
-            && (felt.until_us <= self.stamp.at_us
-                || felt.until_us - self.stamp.at_us > MOOD_FELT_MOST_US)
-        {
-            return Err(Invalid(
-                "mood felt must hold past its stamp, for two minutes at most".into(),
+                "mood.breath needs a phase from 0 to 1 and a pace in its bounds".into(),
             ));
         }
         if let Some(felt) = &self.felt {
             felt.dials().check()?;
-            if felt.since_us.is_some_and(|since| since > self.stamp.at_us)
+            if felt.since_us.is_some_and(|since| since >= felt.until_us)
                 || felt.step.as_ref().is_some_and(|step| !crate::is_id(step))
             {
                 return Err(Invalid(
-                    "mood felt began by its stamp, and its step is an id".into(),
+                    "mood.felt ends after it began, and its step is an id".into(),
                 ));
             }
         }
         Ok(())
     }
 
-    /// The field of a state that names what the lamp felt ([`Felt`]). A
-    /// face read starts some of it (glad at a smile, low beside someone low:
-    /// #1671, #3691), so it never leaves the lamp
-    /// ([`crate::FIELDS_STAY_ON_THE_LAMP`]) and a skill sees it only with the
-    /// face-expressions yes ([`Self::for_skills`]).
-    pub const FELT: &str = "felt";
+    /// What it feels at `now_us`: nothing once that has ended.
+    pub fn felt_at(&self, now_us: u64) -> Option<&Felt> {
+        self.felt.as_ref().filter(|felt| now_us < felt.until_us)
+    }
 
-    /// A message on `topic` as skills may see it: on [`Self::TOPIC`],
-    /// [`Self::FELT`] is taken out unless `allowed`, the face-expressions yes
-    /// as `consent/state` holds it now ([`crate::ConsentFollow::allowed`]: no
-    /// message, one run out, a kept no or a file the voice can't read is no
-    /// yes), says so; it is asked only for a state that carries a feeling. As
-    /// [`crate::Faces::for_skills`] takes out where a face looks: a skill can
-    /// send what it reads off the lamp. Any other topic, a state with no
-    /// feeling, or not JSON, is passed as it came.
+    /// How lively the lamp's own moves are with it ([`mood_liveliness`]).
+    pub fn liveliness(&self) -> f32 {
+        mood_liveliness(self.energy)
+    }
+
+    /// `self.mood` in a `world/state`, while that is fresh. Every reader takes it here.
+    pub fn in_world(message: &pai_bus::Message) -> Option<Self> {
+        #[derive(Deserialize)]
+        struct Seen {
+            #[serde(rename = "self")]
+            lamp: Option<Lamp>,
+        }
+        #[derive(Deserialize)]
+        struct Lamp {
+            mood: Option<Mood>,
+        }
+        if message.expired || message.header.source != crate::WorldState::SOURCE {
+            return None;
+        }
+        let mood = message.parse::<Seen>().ok()?.lamp?.mood?;
+        mood.check().ok()?;
+        Some(mood)
+    }
+
+    /// `felt`'s path in `expression/state`.
+    pub const FELT: &str = "mood.felt";
+
+    /// A message on `topic` as skills may see it: what the lamp feels is taken
+    /// out of `expression/state` and `world/state` unless `allowed`, the
+    /// face-expressions yes as `consent/state` holds it now
+    /// ([`crate::ConsentFollow::allowed`]: no message, one run out, a kept no
+    /// or a file the voice can't read is no yes), says so; it is asked only
+    /// for a message that carries a feeling. A skill can send what it reads
+    /// off the lamp. Any other message is passed as it came.
     pub fn for_skills<'a>(
         topic: &str,
         payload: &'a [u8],
         allowed: impl FnOnce() -> bool,
     ) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
-        if topic != Self::TOPIC {
-            return Cow::Borrowed(payload);
-        }
-        let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(payload) else {
-            return Cow::Borrowed(payload);
+        let field = match topic {
+            crate::ExpressionState::TOPIC => Self::FELT,
+            WorldView::TOPIC => WorldView::FELT,
+            _ => return Cow::Borrowed(payload),
         };
-        let had = value
-            .as_object_mut()
-            .is_some_and(|state| state.remove(Self::FELT).is_some());
-        if !had || allowed() {
-            return Cow::Borrowed(payload);
+        match crate::without(payload, &[field]) {
+            Some(without) if !allowed() => Cow::Owned(without),
+            _ => Cow::Borrowed(payload),
         }
-        Cow::Owned(serde_json::to_vec(&value).unwrap_or_default())
-    }
-
-    /// The breath at `now_us` on the stamp's monotonic clock: its phase,
-    /// moved on from the stamp at the state's pace, and that pace. None
-    /// without a breath, or for a moment before the stamp or at or past the
-    /// state's [`MOOD_STATE_TTL_US`].
-    pub fn breath_at(&self, now_us: u64) -> Option<(f64, f32)> {
-        let breath = self.breath?;
-        let since = now_us.checked_sub(self.stamp.at_us)?;
-        (since < MOOD_STATE_TTL_US).then_some(())?;
-        let moved = since as f64 / MOOD_BREATH_US as f64 * f64::from(breath.pace);
-        Some(((f64::from(breath.phase) + moved).fract(), breath.pace))
-    }
-
-    /// The breath at `now_us` in a bus message: only from source `mood`,
-    /// unexpired, checked, and as [`Self::breath_at`] says. Every reader of
-    /// the breath takes it here, so none reads it differently.
-    pub fn breath_in(message: &pai_bus::Message, now_us: u64) -> Option<(f64, f32)> {
-        Self::fresh_in(message, now_us)?.breath_at(now_us)
-    }
-
-    /// The state in a bus message if it holds at `now_us`: from source
-    /// `mood`, unexpired, checked, stamped no later than now and within its
-    /// [`MOOD_STATE_TTL_US`]. Every reader takes Mood's state here.
-    pub fn fresh_in(message: &pai_bus::Message, now_us: u64) -> Option<Self> {
-        if message.expired || message.header.source != Self::SOURCE {
-            return None;
-        }
-        let state = message.parse::<Self>().ok()?;
-        state.check().ok()?;
-        let since = now_us.checked_sub(state.stamp.at_us)?;
-        (since < MOOD_STATE_TTL_US).then_some(state)
-    }
-
-    /// [`mood_liveliness`] of this state.
-    pub fn liveliness(&self) -> f32 {
-        mood_liveliness(self.awake, self.energy, self.asleep)
     }
 }
 
@@ -473,11 +348,6 @@ impl MoodState {
 pub fn plain_breath_phase(now_us: u64) -> f64 {
     let seconds = (now_us % 3_600_000_000) as f64;
     (seconds / MOOD_BREATH_US as f64).fract()
-}
-
-/// Optional Mood contract, kept separate from the original first topics.
-pub fn mood_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(MoodState::TOPIC, MoodState::declaration())]
 }
 
 /// A part's journal line for what it took from Mood (the first builder on
@@ -551,67 +421,53 @@ mod taken_tests {
 #[cfg(test)]
 mod felt_tests {
     use super::*;
+    use serde_json::json;
 
-    fn state(felt: Option<Felt>) -> MoodState {
-        MoodState {
-            stamp: ClockStamp {
-                clock_id: "boot".into(),
-                at_us: 10_000_000,
-                sequence: 1,
-            },
-            session_id: "s".into(),
-            awake: 0.7,
+    fn mood(felt: Option<Felt>) -> Mood {
+        Mood {
             energy: 0.4,
             warmth: 0.63,
-            asleep: false,
-            attention: None,
-            familiarity: Familiarity::Unknown,
-            familiar: None,
-            breath: None,
+            breath: MoodBreath {
+                phase: 0.25,
+                pace: 1.0625,
+                at_us: 10_000_000,
+            },
             felt,
         }
     }
 
-    /// With a feeling: said as `{kind, until_us}` in snake_case, and read
-    /// back the same.
+    /// With a feeling: said as `{kind, until_us}` in snake_case, and read back the same. With
+    /// none: no `felt` key.
     #[test]
-    fn a_felt_feeling_goes_and_comes_back_whole() {
+    fn a_mood_goes_and_comes_back_whole() {
         for (kind, name) in FeltKind::NAMED {
-            let sent = state(Some(Felt::named(kind, 30_000_000)));
-            let json = serde_json::to_value(&sent).unwrap();
-            assert_eq!(json["felt"]["kind"], name);
-            assert_eq!(json["felt"]["until_us"], 30_000_000u64);
-            assert_eq!(json["felt"]["strength"], "small");
-            assert_eq!(sent.felt.as_ref().unwrap().dials(), kind.dials());
-            let back: MoodState = serde_json::from_value(json).unwrap();
-            assert_eq!(back, sent);
-            assert!(back.check().is_ok());
+            let sent = mood(Some(Felt::named(kind, 30_000_000)));
+            let said = serde_json::to_value(&sent).unwrap();
+            assert_eq!(said["felt"]["kind"], name);
+            assert_eq!(said["felt"]["until_us"], 30_000_000u64);
+            assert_eq!(said["felt"]["strength"], "small");
+            assert_eq!(serde_json::from_value::<Mood>(said).unwrap(), sent);
+            assert!(sent.check().is_ok());
+            assert!(sent.felt_at(29_999_999).is_some());
+            assert_eq!(sent.felt_at(30_000_000), None, "it has ended");
         }
-    }
-
-    /// From a writer before the dials: its name's own, small, and nothing of when it began.
-    #[test]
-    fn an_older_feeling_has_its_names_own_dials() {
-        let felt: Felt = serde_json::from_str(r#"{"kind": "sad", "until_us": 9}"#).unwrap();
-        assert_eq!(felt.dials(), FeltKind::Sad.dials());
-        assert_eq!((felt.strength, felt.since_us), (FeltStrength::Small, None));
-    }
-
-    /// What it is made of and how strong it is say as much as its name, so they leave the lamp no
-    /// more than the name does: they are inside `felt`, which the bridge takes out.
-    #[test]
-    fn the_dials_leave_with_the_name() {
-        let felt = Felt::named(FeltKind::Sad, 30_000_000);
-        let whole = serde_json::to_vec(&state(Some(felt))).unwrap();
-        let seen = MoodState::for_skills(MoodState::TOPIC, &whole, || false);
-        let seen = String::from_utf8(seen.into_owned()).unwrap();
-        for word in ["felt", "dials", "strength", "direction", "sad"] {
-            assert!(!seen.contains(word), "{word}: {seen}");
-        }
+        let calm = serde_json::to_value(mood(None)).unwrap();
+        assert!(calm.get("felt").is_none(), "{calm}");
+        assert_eq!(serde_json::from_value::<Mood>(calm).unwrap(), mood(None));
     }
 
     #[test]
-    fn a_feeling_out_of_its_bounds_is_refused() {
+    fn the_breath_goes_on_from_where_it_was_said() {
+        let breath = mood(None).breath;
+        assert_eq!(breath.phase_at(10_000_000), 0.25);
+        let round = (MOOD_BREATH_US as f64 / 1.0625) as u64;
+        assert!((breath.phase_at(10_000_000 + round / 2) - 0.75).abs() < 1e-5);
+        assert!((breath.phase_at(10_000_000 + round) - 0.25).abs() < 1e-5);
+        assert_eq!(breath.phase_at(0), 0.25, "before it was said");
+    }
+
+    #[test]
+    fn a_mood_out_of_its_bounds_is_refused() {
         let made_of = |energy, warmth, direction| Felt {
             dials: Some(Dials {
                 energy,
@@ -620,14 +476,14 @@ mod felt_tests {
             }),
             ..Felt::named(FeltKind::Happy, 30_000_000)
         };
-        assert!(state(Some(made_of(1.0, -1.0, 1.0))).check().is_ok());
+        assert!(mood(Some(made_of(1.0, -1.0, 1.0))).check().is_ok());
         for felt in [
             made_of(1.1, 0.0, 0.0),
             made_of(-0.1, 0.0, 0.0),
             made_of(0.5, 1.1, 0.0),
             made_of(0.5, 0.0, f32::NAN),
             Felt {
-                since_us: Some(10_000_001),
+                since_us: Some(30_000_000),
                 ..made_of(0.5, 0.0, 0.0)
             },
             Felt {
@@ -635,59 +491,75 @@ mod felt_tests {
                 ..made_of(0.5, 0.0, 0.0)
             },
         ] {
-            assert!(state(Some(felt.clone())).check().is_err(), "{felt:?}");
+            assert!(mood(Some(felt.clone())).check().is_err(), "{felt:?}");
         }
-    }
-
-    /// Without one: no `felt` key, and a state written before `felt` reads
-    /// as none felt.
-    #[test]
-    fn no_feeling_is_left_out_and_an_older_state_reads_as_none() {
-        let sent = state(None);
-        let json = serde_json::to_value(&sent).unwrap();
-        assert!(json.get("felt").is_none(), "{json}");
-        let back: MoodState = serde_json::from_value(json).unwrap();
-        assert_eq!(back.felt, None);
-        assert_eq!(back, sent);
-    }
-
-    /// An older reader, with no `felt` of its own, still reads a state that
-    /// has one.
-    #[test]
-    fn an_older_reader_ignores_the_feeling() {
-        #[derive(Deserialize)]
-        #[allow(dead_code)]
-        struct Older {
-            stamp: ClockStamp,
-            session_id: String,
-            awake: f32,
-            energy: f32,
-            warmth: f32,
-            asleep: bool,
-            familiarity: Familiarity,
-        }
-        let json =
-            serde_json::to_string(&state(Some(Felt::named(FeltKind::Happy, 30_000_000)))).unwrap();
-        let older: Older = serde_json::from_str(&json).unwrap();
-        assert_eq!(older.energy, 0.4);
-    }
-
-    /// A feeling must hold past the stamp, and for no longer than
-    /// [`MOOD_FELT_MOST_US`] after it.
-    #[test]
-    fn a_feeling_holds_past_its_stamp_and_within_its_bound() {
-        let at = 10_000_000;
-        for (until_us, ok) in [
-            (at + 1, true),
-            (at + MOOD_FELT_MOST_US, true),
-            (at, false),
-            (at - 1, false),
-            (at + MOOD_FELT_MOST_US + 1, false),
-            (u64::MAX, false),
+        for (energy, phase, pace) in [
+            (1.1, 0.0, 1.0),
+            (f32::NAN, 0.0, 1.0),
+            (0.4, 1.0, 1.0),
+            (0.4, 0.0, 0.99),
+            (0.4, 0.0, 1.26),
         ] {
-            let value = state(Some(Felt::named(FeltKind::Sad, until_us)));
-            assert_eq!(value.check().is_ok(), ok, "until {until_us}");
+            let mut bad = mood(None);
+            (bad.energy, bad.breath.phase, bad.breath.pace) = (energy, phase, pace);
+            assert!(bad.check().is_err(), "{bad:?}");
         }
-        assert_eq!(MOOD_FELT_MOST_US, 120_000_000, "the two-minute low spell");
+    }
+
+    /// The moves are livelier exactly where the breath is quicker, and calm is the plain breath.
+    #[test]
+    fn calm_is_the_plain_pace_and_energy_quickens_breath_and_moves_together() {
+        assert_eq!((mood_pace(0.30), mood_liveliness(0.30)), (1.0, 0.0));
+        assert_eq!(
+            (mood_pace(0.70), mood_liveliness(0.70)),
+            (MOOD_PACE_QUICKEST, 0.5)
+        );
+        assert!((mood_pace(0.50) - 1.125).abs() < 1e-6);
+        for energy in 0..=20 {
+            let energy = energy as f32 / 20.0;
+            assert!((1.0..=MOOD_PACE_QUICKEST).contains(&mood_pace(energy)));
+            assert_eq!(mood_pace(energy) > 1.0, mood_liveliness(energy) > 0.0);
+        }
+    }
+
+    /// What it is made of and how strong it is say as much as its name, so they go with it, on
+    /// both topics that carry it; the rest stays, and the yes is asked only for a feeling.
+    #[test]
+    fn a_skill_sees_what_the_lamp_feels_only_with_the_yes() {
+        let felt = json!(mood(Some(Felt::named(FeltKind::Sad, 30_000_000))));
+        for (topic, whole) in [
+            ("expression/state", json!({"enabled": true, "mood": felt})),
+            (
+                "world/state",
+                json!({"self": {"mood": felt, "health": "ok"}}),
+            ),
+        ] {
+            let whole = serde_json::to_vec(&whole).unwrap();
+            let seen = Mood::for_skills(topic, &whole, || false).into_owned();
+            let seen = String::from_utf8(seen).unwrap();
+            assert!(seen.contains("energy"), "{seen}");
+            for word in ["felt", "dials", "strength", "direction", "sad"] {
+                assert!(!seen.contains(word), "{word}: {seen}");
+            }
+            assert_eq!(&*Mood::for_skills(topic, &whole, || true), whole);
+            assert_eq!(
+                &*Mood::for_skills("room/activity", &whole, || panic!("asked")),
+                whole
+            );
+            let calm = seen.as_bytes();
+            assert_eq!(&*Mood::for_skills(topic, calm, || panic!("asked")), calm);
+        }
+    }
+
+    #[test]
+    fn only_a_feelings_own_name_names_it() {
+        for (kind, name) in FeltKind::NAMED {
+            assert_eq!(FeelAsk::named(name), Some(Some(kind)));
+            assert_eq!(FeelAsk::named(&name.to_uppercase()), Some(Some(kind)));
+        }
+        assert_eq!(FeelAsk::named("Calm"), Some(None));
+        for other in ["glad", "not happy", ""] {
+            assert_eq!(FeelAsk::named(other), None, "{other:?}");
+        }
     }
 }

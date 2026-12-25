@@ -7799,9 +7799,8 @@ fn lamp_has(topic: &str) -> bool {
 
 /// The topics `pai_msgs` declares a type for that
 /// [`pai_msgs::declaration_of`] doesn't list, each by its own `TOPIC`.
-const DECLARED_BESIDE: [&str; 14] = [
+const DECLARED_BESIDE: [&str; 13] = [
     pai_msgs::AirState::TOPIC,
-    pai_msgs::MoodState::TOPIC,
     pai_msgs::RoomSound::TOPIC,
     pai_msgs::SuddenSound::TOPIC,
     pai_msgs::Addressed::TOPIC,
@@ -7848,7 +7847,6 @@ fn topic_cant_yet(topic: &str) -> Option<&'static str> {
         "schedule/due" => "starting when a reminder comes due",
         "tasks/status" => "starting on the news of your work",
         "controls/state" => "starting on a touch",
-        "mood/state" => "starting on its own mood",
         "robot/health" => "starting on how its parts are",
         "robot/pause" => "starting on a pause",
         _ => return None,

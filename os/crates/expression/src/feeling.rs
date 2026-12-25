@@ -1,6 +1,6 @@
 //! The feeling in the head (Brain v3, `docs/brain-v3.md`, the amygdala's
 //! row: "The feeling shows at once in the light and the head"). The
-//! stream says what the lamp feels, and `mood/state` holds it with what it is
+//! mind says what the lamp feels, and `held.rs` holds it with what it is
 //! made of ([`Dials`]). Here the dials show in how tall the lamp holds itself
 //! and how fast it gets there ([`look`]): up with energy, down without it or
 //! when it pulls away (the living lamp, #12872). The body's breath and the
@@ -129,8 +129,7 @@ pub struct Feeling {
 }
 
 impl Feeling {
-    /// What `mood/state` says the lamp feels; `None` for none,
-    /// or no fresh state.
+    /// What the lamp feels; `None` for nothing.
     pub fn set(&mut self, felt: Option<Felt>) {
         self.felt = felt;
     }

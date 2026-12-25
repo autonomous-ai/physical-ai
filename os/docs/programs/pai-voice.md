@@ -54,7 +54,7 @@
 | `controls/touch_state` | – | `pai-controls` |
 | `devices/answer` | – | `pai-cloud` |
 | `ears/level` | – | `pai-ears` |
-| `expression/state` | – | `pai-expression` |
+| `expression/state` | kept | `pai-expression` |
 | `eyes/camera_closed` | – | `pai-eyes` |
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |

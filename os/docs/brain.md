@@ -32,7 +32,7 @@ section here when it is written.
 | Spinal cord, brainstem | Reflexes: act before thinking | look up at its name, startle, stop talking on a tap, the privacy slide's cut | strong |
 | Hypothalamus | Body clock, balance, drives (hunger, tiredness) | `pai-health` and the self-test, night limits, night sleep; no drives | partly |
 | Amygdala | Fast feelings, before thought | the startle only; reading a person's mood is in progress | missing |
-| Dopamine, noradrenaline, serotonin | Global dials: energy, mood, alertness | `pai-thought`, on `mood/state` ([mood.md](mood.md)); the breath and the light read it | partly |
+| Dopamine, noradrenaline, serotonin | Global dials: energy, mood, alertness | `pai-expression`, as `world/state`'s `self.mood` ([mood.md](mood.md)); the breath and the light read it | partly |
 | Hippocampus | Records the day, replays it in sleep | `pai-memory`'s nightly pass and weekly chapters, partly on ([memory.md](memory.md)) | partly |
 | Cortex memory | Facts, faces, voices | kept facts about a person, known faces, voice prints | strong |
 | Procedural memory | Skills and habits | skills and moves; no habits | partly |

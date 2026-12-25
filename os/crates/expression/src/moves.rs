@@ -70,6 +70,7 @@ impl Moves {
             when: None,
             drawn: None,
             said_us: None,
+            caller: None,
             task: None,
             work: None,
             piece: None,

@@ -8,7 +8,6 @@ use pai_msgs::MindState;
 pub struct Known {
     /// It has a model to ask.
     pub model: bool,
-    pub asleep: bool,
     /// `robot/online`, when it was said.
     pub online: Option<bool>,
     /// There is a fresh `world/state` to think about.
@@ -31,8 +30,6 @@ impl Thinking {
     pub fn why(&self, known: Known) -> Option<&'static str> {
         if !known.model {
             Some(MindState::NO_MODEL)
-        } else if known.asleep {
-            Some(MindState::ASLEEP)
         } else if known.online == Some(false) {
             Some(MindState::OFFLINE)
         } else if !known.world {
@@ -51,7 +48,6 @@ mod tests {
 
     const WELL: Known = Known {
         model: true,
-        asleep: false,
         online: Some(true),
         world: true,
     };
@@ -76,13 +72,6 @@ mod tests {
                     ..WELL
                 },
                 MindState::NO_MODEL,
-            ),
-            (
-                Known {
-                    asleep: true,
-                    ..WELL
-                },
-                MindState::ASLEEP,
             ),
             (
                 Known {

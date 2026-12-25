@@ -2,8 +2,8 @@
 """The live watch (item 3 of the PM's 03:05 on #11876): the stream on the main test lamp after each
 switch, every 30 minutes until 09:30, as counts and kinds only, never words.
 
-Each window runs watch_side.py on the lamp (as root, read-only), which taps `thought/step`,
-`robot/outcome` and `mood/state` and reads `pai-thought`'s journal. It prints one post:
+Each window runs watch_side.py on the lamp (as root, read-only), which taps `thought/step`
+and `robot/outcome` and reads `pai-thought`'s journal. It prints one post:
 
 - steps per minute by cause;
 - acts per hour by kind, and the body's and light's words;
@@ -55,9 +55,8 @@ def post(w, lamp=""):
     start = datetime.datetime.fromtimestamp(w["start_unix"]).strftime("%H:%M") if w.get("start_unix") else "?"
     ms = w.get("step_ms") or {}
     lines = [
-        "**Live watch, %s, %s for %d min:** %d steps%s." % (
-            lamp, start, w["seconds"] // 60, w["steps"],
-            "" if w.get("asleep_share") is None else ", asleep %d%% of the time" % round(100 * w["asleep_share"])),
+        "**Live watch, %s, %s for %d min:** %d steps." % (
+            lamp, start, w["seconds"] // 60, w["steps"]),
         "- **Steps a minute, by cause:** %s." % cells(w.get("steps_per_min")),
         "- **Acts an hour, by kind:** %s. Moves: %s." % (cells(w.get("acts_per_hour")), cells(w.get("moves"))),
         "- **Talks an hour:** %s. **Rests:** %d steps (%s)." % (

@@ -41,6 +41,7 @@ fn state(asleep: bool) -> ExpressionState {
         body: false,
         light: false,
         asleep: Some(asleep),
+        mood: None,
     }
 }
 

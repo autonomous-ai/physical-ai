@@ -244,7 +244,7 @@ const STAND_COUNTS: [u16; JOINT_COUNT] = SHAPES[0].1;
 
 /// The five whole-arm looks, played from the stand with every joint's
 /// stops, keep a drawn move's bounds: they begin and end at nothing, last
-/// 1.5 to 10 s, ask no joint past its fastest and hand over on the way back.
+/// 1.5 to 10 s, ask no joint past its fastest and hand over once there.
 #[test]
 fn the_whole_arm_looks_are_moves_the_body_can_play() {
     for (name, look) in MOVES {
@@ -272,8 +272,9 @@ fn a_whole_arm_look_eases_in_holds_the_aim_and_eases_back() {
     for (name, look) in MOVES {
         let drawn = frames(look, STAND_COUNTS, STOPS);
         let step = u32::from(drawn.step_ms);
-        let back = drawn.hand_over_at_ms.expect("a way back") / step;
-        let held = drawn.frames[back as usize];
+        // It hands over the moment it is there.
+        let there = drawn.hand_over_at_ms.expect("a moment it is there") / step;
+        let held = drawn.frames[there as usize];
         let aim = aim_inside(look, STOPS);
         let order = [4, 3, 0, 1, 2];
         let offset = order.map(|j| (i32::from(aim.counts[j]) - i32::from(STAND_COUNTS[j])) as i16);
@@ -284,7 +285,13 @@ fn a_whole_arm_look_eases_in_holds_the_aim_and_eases_back() {
             .position(|frame| *frame == held)
             .expect("reached") as u32;
         assert!(ease * step >= 1_000, "{name}: in {} ms", ease * step);
-        assert_eq!((back - ease) * step, HOLD_MS, "{name}");
+        assert!(there - ease <= 1, "{name}: there at {there}, in at {ease}");
+        let back = drawn.frames.iter().rposition(|frame| *frame == held);
+        assert_eq!(
+            (back.expect("held") as u32 - there) * step,
+            HOLD_MS,
+            "{name}"
+        );
         // Smooth: each joint moves one way in, never back and forth.
         for joint in 0..JOINT_COUNT {
             let way: Vec<i16> = drawn.frames[..=ease as usize]
@@ -316,6 +323,46 @@ fn a_whole_arm_look_stays_inside_the_spans_it_is_given() {
                 let at = i32::from(STAND_COUNTS[joint]) + i32::from(frame[k]);
                 let [low, high] = narrow[joint].map(i32::from);
                 assert!((low..=high).contains(&at), "{name}: joint {joint} at {at}");
+            }
+        }
+    }
+}
+
+/// A look begun where another holds the lamp goes from there to where it looks in one ease, no
+/// joint back and forth, no faster than a move may, and is a move the body can play but for where
+/// it begins. Held and eased back it is the look from the pose.
+#[test]
+fn a_look_from_where_another_holds_goes_straight_there() {
+    let held_by = |look| {
+        let drawn = frames(look, STAND_COUNTS, STOPS);
+        let there = drawn.hand_over_at_ms.unwrap() / u32::from(drawn.step_ms);
+        (drawn.frames[there as usize], drawn)
+    };
+    for (first, one) in MOVES {
+        let (held, _) = held_by(one);
+        for (then, other) in MOVES {
+            let (wanted, alone) = held_by(other);
+            let drawn = frames_from(other, STAND_COUNTS, STOPS, held);
+            let there = (drawn.hand_over_at_ms.unwrap() / u32::from(drawn.step_ms)) as usize;
+            let what = format!("{first} then {then}");
+            assert_eq!(
+                (drawn.frames[0], drawn.frames[there]),
+                (held, wanted),
+                "{what}"
+            );
+            assert_eq!(drawn.frames.last(), alone.frames.last(), "{what}");
+            assert!(drawn.frames.len() <= DrawnMove::MOST_FRAMES, "{what}");
+            for (joint, fastest) in crate::moves::FASTEST.into_iter().enumerate() {
+                let way = i32::from(wanted[joint] - held[joint]).signum();
+                for pair in drawn.frames[..=there].windows(2) {
+                    let moved = i32::from(pair[1][joint]) - i32::from(pair[0][joint]);
+                    assert!(
+                        moved * way >= 0,
+                        "{what}: joint {joint} goes back and forth"
+                    );
+                    let speed = moved.abs() as f32 * 1_000.0 / f32::from(STEP_MS);
+                    assert!(speed <= fastest, "{what}: joint {joint} at {speed}");
+                }
             }
         }
     }

@@ -806,6 +806,43 @@ struct ReadingOwed {
     told: bool,
 }
 
+impl Shared {
+    /// `sound`, the line of `reading`, is read again if it is settled as
+    /// called after its turn, and let go if it isn't.
+    fn read_once_called(
+        &self,
+        settled: Arc<crate::settled::Settled>,
+        mut reading: ReadingOwed,
+        sound: Vec<i16>,
+        from_us: Option<u64>,
+    ) {
+        let task = tokio::spawn(async move {
+            let said = settled.for_good(reading.request).await;
+            if said.is_some_and(|said| said.called.open && said.kind.is_none()) {
+                let shared = reading.shared.clone();
+                let words = reread(&shared, reading.request, &sound, from_us).await;
+                reading.tell(words.as_deref());
+            }
+        });
+        if let Ok(mut kept) = self.may_be_called.lock() {
+            kept.retain(|other| !other.0.is_finished());
+            kept.push_back(Ends(task));
+            while kept.len() > crate::settled::KEPT {
+                kept.pop_front();
+            }
+        }
+    }
+}
+
+/// A task that ends when this is dropped.
+struct Ends(tokio::task::JoinHandle<()>);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 impl ReadingOwed {
     fn tell(&mut self, words: Option<&str>) {
         if std::mem::replace(&mut self.told, true) {
@@ -1063,6 +1100,9 @@ struct Shared {
     short_line_text: bool,
     /// That line, while its answer waits ([`NameWait`]).
     name_waits: Mutex<Option<NameWait>>,
+    /// Lines of the room that the stream may still say were for the lamp
+    /// ([`Self::read_once_called`]), newest last.
+    may_be_called: Mutex<VecDeque<Ends>>,
     /// With `PAI_NAME_ALONE_LOOKS` and `PAI_SIMPLE_CALL`: when a called
     /// name held with the look ended its wait. The line after it within the
     /// call's carry (`worker::CALL_CARRIES_FOR`) is the call's, as it would
@@ -3192,6 +3232,7 @@ impl Engine {
                 name_alone_greeted: false,
                 short_line_text: false,
                 name_waits: Mutex::new(None),
+                may_be_called: Mutex::default(),
                 held_call: Mutex::new(None),
                 name_refused: Mutex::new(None),
                 one_speaker: None,
@@ -5537,6 +5578,10 @@ impl Engine {
     /// it (a reviewer's P2 on the join, 22 Oct: "Lamp, play some jazz", a
     /// hand stop, then "what time is it?" was asked as one line).
     pub fn stop_through(&mut self, through: u64) {
+        // A mute, or a stop: the sound kept for a late call is let go.
+        if let Ok(mut kept) = self.shared.may_be_called.lock() {
+            kept.clear();
+        }
         // `PAI_SIMPLE_CALL`: with no owner the lamp is quiet. A hand or head
         // stop, the mute or a gap cut its words now, and a turn over ended
         // them already: they end here at the latest, in the route and the
@@ -6354,20 +6399,22 @@ async fn reread(
     sound: &[i16],
     from_us: Option<u64>,
 ) -> Option<String> {
-    use crate::second_config::SttModel;
-    if sound.is_empty() {
+    // Kept to its limit, its end is missing: its own words are the whole line.
+    if sound.is_empty() || sound.len() >= REREAD_MOST_SAMPLES {
         return None;
     }
     let started = Instant::now();
     let read = async {
         // Told on `voice/stt` from here to its end, a wait run out included.
         let mut open = crate::hearing::SttOpen::reread(request, from_us);
-        let listener = shared.services.listen_as(SttModel::Nova).await.ok()?;
-        // 20 ms frames, at once: the sound is already heard.
-        for frame in sound.chunks(320) {
-            listener.send(frame).ok()?;
-        }
-        let words = listener.finish(request).await.ok()?;
+        let read = shared.services.read_whole(request, sound.to_vec());
+        let words = match read.await {
+            Ok(words) => words,
+            Err(error) => {
+                eprintln!("pai-voice second: request {request}: not re-read by nova: {error}");
+                return None;
+            }
+        };
         if !words.trim().is_empty() {
             open.used();
         }
@@ -6387,6 +6434,87 @@ async fn reread(
         started.elapsed().as_millis()
     );
     words
+}
+
+/// Nova taking over a line that Parakeet began to hear, once the lamp is
+/// called by it.
+enum TakesOver {
+    /// Not called, or Nova could not.
+    No,
+    Opening(BoxFuture<'static, net::Result<Box<dyn Listener>>>),
+    Hears(Box<dyn Listener>, crate::hearing::SttOpen),
+    Failed,
+}
+
+impl TakesOver {
+    /// Its listener, once open; never while none is opening.
+    async fn opened(&mut self) -> net::Result<Box<dyn Listener>> {
+        match self {
+            Self::Opening(opening) => opening.await,
+            _ => std::future::pending().await,
+        }
+    }
+
+    /// The listener just `opened` for `request`, sent the line `so_far`.
+    fn hearing(opened: net::Result<Box<dyn Listener>>, request: u64, so_far: &[i16]) -> Self {
+        let sent = opened.and_then(|listener| {
+            for frame in so_far.chunks(320) {
+                listener.send(frame)?;
+            }
+            Ok(listener)
+        });
+        match sent {
+            Ok(listener) => {
+                eprintln!(
+                    "pai-voice second: request {request}: called as it is said: nova hears it, with its {} ms so far",
+                    so_far.len() * 1_000 / pai_audio::CAPTURE_RATE as usize
+                );
+                let nova = crate::hearing::SttOpen::line(request, pai_msgs::HeardBy::Nova);
+                Self::Hears(listener, nova)
+            }
+            Err(error) => {
+                eprintln!(
+                    "pai-voice second: request {request}: called as it is said, and nova could not take it over: {error}"
+                );
+                Self::Failed
+            }
+        }
+    }
+
+    /// More of the line. While Nova opens it is only kept, for as long as
+    /// there is `room`: past that Nova would miss some, so it isn't Nova's.
+    fn send(&mut self, samples: &[i16], room: usize) {
+        let missed = match self {
+            Self::Hears(listener, _) => listener.send(samples).is_err(),
+            Self::Opening(_) => samples.len() > room,
+            Self::No | Self::Failed => false,
+        };
+        if missed {
+            *self = Self::Failed;
+        }
+    }
+
+    /// When it took the line over: Nova's words of the whole of it, or none
+    /// if it is down, late or heard nothing, waited for as a re-read is.
+    /// `kept` is the line's sound, for a listener that is open only now.
+    async fn finish(self, request: u64, kept: &[i16]) -> Option<Option<String>> {
+        if matches!(self, Self::No | Self::Failed) {
+            return None;
+        }
+        let words = async {
+            let hears = match self {
+                Self::Opening(opening) => Self::hearing(opening.await, request, kept),
+                other => other,
+            };
+            let Self::Hears(listener, _nova) = hears else {
+                return None;
+            };
+            listener.finish(request).await.ok()
+        };
+        let words = tokio::time::timeout(REREAD_WITHIN, words).await;
+        let words = words.ok().flatten();
+        Some(words.filter(|words| !words.trim().is_empty()))
+    }
 }
 
 /// A spoken turn: listen until the queue closes, then answer the words.
@@ -6564,6 +6692,16 @@ async fn spoken(
         }
     };
     let mut ahead = Box::pin(ahead);
+    // Called while it is still being said, a line of Parakeet's is Nova's from
+    // there: with all of it so far, and the rest as it comes.
+    let settled = shared.settled.clone().filter(|_| keep_sound);
+    let mut called = Box::pin(async move {
+        match settled {
+            Some(settled) => settled.called(request).await,
+            None => std::future::pending().await,
+        }
+    });
+    let mut takes_over = TakesOver::No;
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
     let mut setup_capture_valid = crate::onboarding::walk_v2::on()
@@ -6596,6 +6734,17 @@ async fn spoken(
         }
         tokio::select! {
             () = &mut ahead, if !answer_waits => answer_waits = true,
+            // Not one whose start is no longer kept: Nova would miss it.
+            () = &mut called, if matches!(takes_over, TakesOver::No)
+                && kept_sound.len() < REREAD_MOST_SAMPLES =>
+            {
+                takes_over = TakesOver::Opening(
+                    shared.services.listen_as(crate::second_config::SttModel::Nova),
+                );
+            }
+            opened = takes_over.opened() => {
+                takes_over = TakesOver::hearing(opened, request, &kept_sound);
+            }
             Some(result) = next_listened(&mut listened) => {
                 words_heard.listened(result);
             }
@@ -6662,6 +6811,7 @@ async fn spoken(
                         }
                         let room = REREAD_MOST_SAMPLES.saturating_sub(kept_sound.len());
                         kept_sound.extend_from_slice(&samples[..samples.len().min(room)]);
+                        takes_over.send(&samples, room);
                     }
                 }
                 // Only time is lost if it can't go: the End asks anyway.
@@ -6711,7 +6861,20 @@ async fn spoken(
         drop(stt_open);
         finished
     };
-    let finished = finish.await;
+    let (finished, novas) = tokio::join!(finish, takes_over.finish(request, &kept_sound));
+    // Called as it was said, its words are Nova's: nothing is left to read
+    // again. With none of Nova's, Parakeet's stand, and it isn't asked twice.
+    let keep_sound = keep_sound && novas.is_none();
+    let finished = match novas.flatten() {
+        Some(words) => {
+            crate::hearing::heard_by(request, pai_msgs::HeardBy::Nova);
+            if let Some(reading) = &mut reading {
+                reading.told = true;
+            }
+            Ok(words)
+        }
+        None => finished,
+    };
     if shared.measure_stages
         && finished.is_ok()
         && let Ok(mut marks) = times.lock()
@@ -8761,6 +8924,15 @@ async fn spoken(
         }
     }
     if empty || held || heeded.is_some() || agent_words.trim().is_empty() {
+        // The stream may still take it as for the lamp, after this turn: the
+        // mind then answers it by itself, with Nova's words.
+        if keep_sound
+            && !empty
+            && let (Some(settled), Some(reading)) = (shared.settled.clone(), reading.take())
+        {
+            let sound = std::mem::take(&mut kept_sound);
+            shared.read_once_called(settled, reading, sound, kept_from_us);
+        }
         // Not asked itself, whatever begins from here on.
         shared.overtaken.not_asked(request);
         // A line called before this one began, and never asked, is asked in

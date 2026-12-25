@@ -17,8 +17,9 @@
 use crate::aim::{self, Look};
 use crate::clips::Clip;
 use crate::collide::{self, Sweep};
+use crate::lease::{REST_SLACK, REST_STOPPED_STEPS, THERE_STEPS, THERE_WITHIN};
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 /// The markers the door takes, one for each move, still (every frame nothing).
 static MARKERS: [Clip; 5] = {
@@ -64,7 +65,8 @@ pub fn warm() {
 pub struct Reach {
     /// Where the head and base are, as the motor loop commands them: pitch, roll, yaw.
     pub head: [f32; 3],
-    /// Where the shoulder and the elbow were last written.
+    /// The shoulder's and the elbow's own goals: the pose a move is laid over, with nothing of the
+    /// last move, its lead or a lean in it.
     pub arm: [f32; 2],
     /// The pose's home now (pitch, roll, yaw), around which the base's own span lies.
     pub home: [f32; 3],
@@ -133,23 +135,151 @@ fn stays_clear(pose: [u16; crate::JOINT_COUNT], frames: &[[i16; 5]]) -> bool {
 }
 
 /// The whole-arm move `look` from `pose` (counts by servo ID: base yaw, shoulder, elbow, head roll,
-/// head pitch) held to `spans` (the same order), named `name`, its way back open to a newer move
-/// (`blend::register`). None when any pose of it, the one it starts from too, isn't one the sweep
-/// calls clear. Each pose and span is made and judged once and kept, at most [`MOST_KEPT`].
+/// head pitch) held to `spans` (the same order), named `name`, open to a newer move
+/// from the moment it is there (`blend::register`). None when any pose of it, the one it starts
+/// from too, isn't one the sweep calls clear. Each pose and span is made and judged once and kept,
+/// at most [`MOST_KEPT`].
+///
+/// `held` is what an earlier look holds the lamp at over `pose` (a drawn move's order), or nothing.
+/// With one, the look goes straight from there to where it looks, if every pose on that way is clear
+/// too; else it is the look from the pose, which begins once the earlier one has eased out.
 pub fn played(
     name: &'static str,
     look: Look,
     pose: [u16; crate::JOINT_COUNT],
     spans: [[u16; 2]; crate::JOINT_COUNT],
+    held: [i16; crate::JOINT_COUNT],
+) -> Option<&'static Clip> {
+    let own = made(name, look, pose, spans, [0; crate::JOINT_COUNT])?;
+    if held == [0; crate::JOINT_COUNT] {
+        return Some(own);
+    }
+    let Some(straight) = made(name, look, pose, spans, held) else {
+        return Some(own);
+    };
+    looks().insert(straight.frames.as_ptr() as usize, own);
+    Some(straight)
+}
+
+/// Every look made, by the address of its frames, to the same look begun from the pose.
+fn looks() -> MutexGuard<'static, HashMap<usize, &'static Clip>> {
+    static LOOKS: OnceLock<Mutex<HashMap<usize, &'static Clip>>> = OnceLock::new();
+    LOOKS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether the lamp's motors have come to where a look has their goals (Peter-actor on #12831,
+/// 8054368243: a head that lifts slowly was 32 to 87 counts off its goal when its look was said
+/// done). The head's pitch and the base by the lease's own numbers ([`crate::lease`]): within
+/// `THERE_WITHIN` of their goals and still for `THERE_STEPS`, or stopped inside `REST_SLACK` for
+/// `REST_STOPPED_STEPS`. An arm that holds its weight often stops further from its goal than that
+/// (lamp-dbda on 25 Dec, standing still: over 24 counts in a third of the seconds), so the arm is
+/// there however far it stopped, once it has for `REST_STOPPED_STEPS`; within `THERE_WITHIN` of its
+/// goals `THERE_STEPS` are enough. An arm still lifting at 30 counts a second passes for stopped over
+/// those (Peter-actor on #12831, 8055208205: `aim_desk` said done with its elbow 36 counts short).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Arrival {
+    goals: [u16; 2],
+    positions: [u16; 2],
+    /// Steps the head and the base, their goals and their motors, have been still.
+    still: u32,
+    head: Stopped,
+    arm: Stopped,
+    there: bool,
+}
+
+/// How long two motors have stood: none further than `THERE_WITHIN` from where they were when the
+/// count began. One that goes on by less than a count a step is seen to move, too.
+#[derive(Clone, Copy, Debug, Default)]
+struct Stopped {
+    at: [u16; 2],
+    steps: u32,
+}
+
+fn near(a: [u16; 2], b: [u16; 2], by: u16) -> bool {
+    std::iter::zip(a, b).all(|(a, b)| a.abs_diff(b) <= by)
+}
+
+impl Stopped {
+    fn step(&mut self, positions: [u16; 2]) -> u32 {
+        if near(self.at, positions, THERE_WITHIN as u16) {
+            self.steps += 1;
+        } else {
+            (self.at, self.steps) = (positions, 0);
+        }
+        self.steps
+    }
+}
+
+impl Arrival {
+    /// One step on: whether the goals are the look's own now, the goals and positions of the head's
+    /// pitch and the base, and the arm's. Once there, it stays so while the goals are.
+    pub fn step(
+        &mut self,
+        due: bool,
+        goals: [u16; 2],
+        positions: [u16; 2],
+        arm_goals: [u16; 2],
+        arm_at: [u16; 2],
+    ) -> bool {
+        if !due {
+            *self = Self::default();
+            return false;
+        }
+        let still = near(self.goals, goals, 1) && near(self.positions, positions, 1);
+        self.still = if still { self.still + 1 } else { 0 };
+        (self.goals, self.positions) = (goals, positions);
+        let (head, arm) = (self.head.step(positions), self.arm.step(arm_at));
+        let on_goal = near(goals, positions, THERE_WITHIN as u16) && self.still >= THERE_STEPS;
+        let short = near(goals, positions, REST_SLACK) && head >= REST_STOPPED_STEPS;
+        let arm_there = (near(arm_goals, arm_at, THERE_WITHIN as u16) && arm >= THERE_STEPS)
+            || arm >= REST_STOPPED_STEPS;
+        self.there |= (on_goal || short) && arm_there;
+        self.there
+    }
+}
+
+/// Whether `clip` is a whole-arm look made here.
+pub fn is_look(clip: &Clip) -> bool {
+    looks().contains_key(&(clip.frames.as_ptr() as usize))
+}
+
+/// Whether `at`, the offsets a look has now, are the ones it holds: neither its way there nor its way
+/// home.
+pub fn holds(clip: &Clip, at: [f32; crate::JOINT_COUNT]) -> bool {
+    is_look(clip)
+        && crate::blend::hand_over_at(clip)
+            .and_then(|held| clip.at(held.as_micros().try_into().unwrap_or(u64::MAX)))
+            == Some(at)
+}
+
+/// `clip` as it is to begin from the pose itself: a look made to begin where an earlier one held the
+/// lamp would jump there. Any other clip is itself.
+pub fn from_the_pose(clip: &'static Clip) -> &'static Clip {
+    looks()
+        .get(&(clip.frames.as_ptr() as usize))
+        .copied()
+        .unwrap_or(clip)
+}
+
+fn made(
+    name: &'static str,
+    look: Look,
+    pose: [u16; crate::JOINT_COUNT],
+    spans: [[u16; 2]; crate::JOINT_COUNT],
+    held: [i16; crate::JOINT_COUNT],
 ) -> Option<&'static Clip> {
     type Key = (
         &'static str,
         [u16; crate::JOINT_COUNT],
         [[u16; 2]; crate::JOINT_COUNT],
+        [i16; crate::JOINT_COUNT],
     );
     static KEPT: OnceLock<Mutex<HashMap<Key, Option<&'static Clip>>>> = OnceLock::new();
     let kept = KEPT.get_or_init(Default::default);
-    let key = (name, pose, spans);
+    let key = (name, pose, spans, held);
     if let Some(clip) = kept
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -157,7 +287,7 @@ pub fn played(
     {
         return *clip;
     }
-    let drawn = aim::frames(look, pose, spans);
+    let drawn = aim::frames_from(look, pose, spans, held);
     let clip = stays_clear(pose, &drawn.frames).then(|| {
         let clip: &'static Clip = Box::leak(Box::new(Clip {
             name,
@@ -167,6 +297,7 @@ pub fn played(
         if let Some(at) = drawn.hand_over_at_ms {
             crate::blend::register(clip, at);
         }
+        looks().insert(clip.frames.as_ptr() as usize, clip);
         clip
     });
     let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
@@ -179,6 +310,46 @@ pub fn played(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_look_is_there_once_its_motors_are() {
+        // Steps until it is there, the pitch and the elbow where they are at each.
+        let steps = |pitch: fn(u16) -> u16, elbow: fn(u16) -> u16| {
+            let mut arrival = Arrival::default();
+            (0..200).find(|&step| {
+                arrival.step(
+                    true,
+                    [1_800, 2_000],
+                    [pitch(step), 2_000],
+                    [2_700, 2_500],
+                    [2_700, elbow(step)],
+                )
+            })
+        };
+        let near = THERE_STEPS as u16;
+        assert_eq!(steps(|_| 1_800, |_| 2_500), Some(near));
+        // Half a count a step from 40 off: not before it is within the lease's six.
+        let slow = steps(|step| 1_840 - (step / 2).min(40), |_| 2_500).unwrap();
+        assert!((68..80).contains(&slow), "{slow}");
+        // Stopped short inside the slack, after the lease's second; past it, never.
+        let stopped = Some(REST_STOPPED_STEPS as u16);
+        assert_eq!(steps(|_| 1_820, |_| 2_500), stopped);
+        assert_eq!(steps(|_| 1_830, |_| 2_500), None);
+        // An arm that moves on two counts a step is waited for, and so is one of 30 counts a
+        // second, which is nowhere more than six from where it was 0.2 s ago.
+        let arm = steps(|_| 1_800, |step| 2_600 - (2 * step).min(100)).unwrap();
+        assert!((47..=50 + near).contains(&arm), "{arm}");
+        let slow = steps(|_| 1_800, |step| 2_560 - (step * 3 / 5).min(60)).unwrap();
+        assert!((90..=100 + near).contains(&slow), "{slow}");
+        // One that stops short of its goals under its weight is there after the lease's second.
+        assert_eq!(steps(|_| 1_800, |_| 2_530), stopped);
+        // The goals left, it begins again.
+        let mut arrival = Arrival::default();
+        let (head, arm) = ([1_800, 2_000], [2_700, 2_500]);
+        let mut at = |due| arrival.step(due, head, head, arm, arm);
+        assert!((0..=near).map(|_| at(true)).last().unwrap());
+        assert!(!at(false) && !at(true));
+    }
 
     #[test]
     fn each_move_has_a_still_marker_the_loop_knows() {
@@ -247,15 +418,16 @@ mod tests {
     fn a_move_is_made_once_for_a_pose_and_its_way_back_may_be_taken() {
         let pose = [2015, 2650, 2600, 2044, 1900];
         let (name, look) = aim::MOVES[3];
-        let first = played(name, look, pose, aim::STOPS).unwrap();
+        let first = played(name, look, pose, aim::STOPS, [0; 5]).unwrap();
         assert!(std::ptr::eq(
             first,
-            played(name, look, pose, aim::STOPS).unwrap()
+            played(name, look, pose, aim::STOPS, [0; 5]).unwrap()
         ));
         assert_eq!(first.name, name);
         assert_eq!(first.frames.first(), Some(&[0; 5]));
         assert_eq!(first.frames.last(), Some(&[0; 5]));
         assert!(crate::blend::hand_over_at(first).is_some());
+        assert!(is_look(first) && !is_look(marker(name).unwrap()));
         // The base stays inside the span it is given.
         let narrow = [
             [1965, 2065],
@@ -264,7 +436,7 @@ mod tests {
             aim::STOPS[3],
             aim::STOPS[4],
         ];
-        let held = played(name, look, pose, narrow).unwrap();
+        let held = played(name, look, pose, narrow, [0; 5]).unwrap();
         assert!(
             held.frames
                 .iter()
@@ -272,6 +444,34 @@ mod tests {
             "{:?}",
             held.frames
         );
+    }
+
+    /// Over a look that holds, the next goes straight from there when the whole way is clear, every
+    /// frame judged; else it is the look from the pose. Either way it knows the look from the pose,
+    /// for when it can't begin where the first one held.
+    #[test]
+    fn a_look_over_another_is_judged_all_the_way_from_where_that_one_holds() {
+        let pose = [2015, 2650, 2600, 2044, 1900];
+        let mut straight = Vec::new();
+        for (first, one) in aim::MOVES {
+            let held = played(first, one, pose, aim::STOPS, [0; 5]).unwrap();
+            let there = crate::blend::hand_over_at(held).unwrap().as_millis() as usize;
+            let held = held.frames[there / usize::from(held.step_ms)];
+            for (then, other) in aim::MOVES {
+                let own = played(then, other, pose, aim::STOPS, [0; 5]).unwrap();
+                let next = played(then, other, pose, aim::STOPS, held).unwrap();
+                assert!(stays_clear(pose, next.frames), "{first} then {then}");
+                assert!(is_look(next) && std::ptr::eq(from_the_pose(next), own));
+                assert!(std::ptr::eq(from_the_pose(own), own));
+                if next.frames[0] == held {
+                    straight.push((first, then));
+                }
+            }
+        }
+        eprintln!("straight there: {} of 25: {straight:?}", straight.len());
+        for pair in [("aim_left", "aim_right"), ("aim_right", "aim_left")] {
+            assert!(straight.contains(&pair), "{pair:?} not in {straight:?}");
+        }
     }
 
     /// Reviewer 4's HOLD on #12656: from a pose other than the stand (the arm leaning, the head low),
@@ -285,7 +485,7 @@ mod tests {
         for (name, look) in aim::MOVES {
             assert!(!aim::aim_inside(look, spans).clear, "{name}");
             for _ in 0..2 {
-                assert!(played(name, look, pose, spans).is_none(), "{name}");
+                assert!(played(name, look, pose, spans, [0; 5]).is_none(), "{name}");
             }
         }
     }
@@ -297,7 +497,7 @@ mod tests {
         assert_eq!(collide::judge(pose.map(f32::from)), Sweep::Clear);
         let (name, look) = aim::MOVES[0];
         assert!(aim::aim_inside(look, aim::STOPS).clear);
-        assert!(played(name, look, pose, aim::STOPS).is_none());
+        assert!(played(name, look, pose, aim::STOPS, [0; 5]).is_none());
     }
 
     /// At every height the lamp stands or sits at, from the fold to its stand, each look still plays.
@@ -316,7 +516,7 @@ mod tests {
                 ];
                 for (name, look) in aim::MOVES {
                     assert!(
-                        played(name, look, pose, spans).is_some(),
+                        played(name, look, pose, spans, [0; 5]).is_some(),
                         "{name} from {pose:?}"
                     );
                 }

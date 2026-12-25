@@ -243,12 +243,10 @@ iMac's camera on 16 Oct.
 
 The ring's resting breath and the head's (Expression's idle layer,
 [alive.md](alive.md)) are one breath: on the boot clock over 5.2 s, as
-always, and with a fresh `mood/state` ([mood.md](mood.md)) at the phase
-`pai-thought` keeps in its `breath`. The ring worker reads it four times a
-second (`crates/ring-loop/src/ring_mood.rs`), Expression's service as often,
-and both take the phase through the one function
-(`pai_msgs::MoodState::breath_in`): from `pai-thought` only, checked, no older
-than its 2.5 s, moved on from its stamp to now at its pace. So the head and
+always, and quicker with some feelings ([mood.md](mood.md)). Expression keeps it, and says it
+in `mood.breath`. The ring worker reads it from a fresh `world/state`'s `self.mood` four times a
+second (`crates/ring-loop/src/ring_mood.rs`), and both take the phase through the one function
+(`pai_msgs::MoodBreath::phase_at`), moved on from when it was said to now at its pace. So the head and
 the ring breathe together at any pace. Listening, thinking, speaking and
 muted keep their own faces.
 
@@ -257,11 +255,10 @@ muted keep their own faces.
 | No feeling, or low | 1 | 5.2 s | every 7 to 16 s |
 | Glad (energy 0.40) | 1.06 | 4.9 s | a little sooner |
 | Lively (energy 0.70) | 1.25 | 4.2 s | sooner |
-| Asleep | 0.7 | 7.4 s | every 10 to 23 s |
 
 **The feeling colours its words** (the PM's 23:49 on #12464, 23 Dec: joy
 couldn't be seen while it answered). The speaking face takes the colour of
-`mood/state`'s `felt` (`ring_face::speaking`), eased in over about a second even in the middle
+what it feels, `self.mood.felt` (`ring_face::speaking`), eased in over about a second even in the middle
 of an answer: from a cool white to an amber with the feeling's warmth. It follows
 the voice as before. Joy keeps more light between the words, sorrow less, and
 the loudest word reaches the colour's full glow with any feeling.
@@ -272,7 +269,7 @@ speaking face is drawn at 0.4 of its light (`SPEAKING_DIMMED`), eased over about
 feeling's, and a brighter light or a skill's changes nothing (`RingLight::dims_words`).
 
 **How deep it goes is the feeling's too** (the PM's 13:35 on #12464: excited
-looked as calm does). The ring reads `mood/state`'s `felt` (`Face::feels`):
+looked as calm does). The ring reads `self.mood.felt` (`Face::feels`):
 at rest it breathes from 0.4 times as deep, with no energy, to 1.6 times with all of it,
 eased in as the head comes into the feeling. A deep breath goes further down
 and a small one less far up, so neither is brighter than the person's light.
@@ -281,8 +278,8 @@ pace alone. Sad keeps the plain pace, since the pace leaves the lamp and
 `felt` doesn't. A light that is off keeps its ember, with no breath.
 
 The breath begins where the plain one is and moves on at the pace, so a
-change of pace never makes it jump. With no fresh state, both go back to the
-plain breath. Tests: `rest.rs` in `pai-thought`, `ring_mood.rs`,
+change of pace never makes it jump. With no fresh `world/state` the ring goes back to the
+plain breath. Tests: `held.rs` in `pai-expression`, `ring_mood.rs`,
 `alive_engine.rs` and `one_breath.rs` in `pai-voice-eval`.
 
 Which way the ring counts was measured on lamp-4ace on 2026-10-14 at 19:54:

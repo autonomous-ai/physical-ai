@@ -20,6 +20,8 @@ pai-local-time = { path = "../local-time" }
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
 [dev-dependencies]
+# A test names `expression/feel`'s caller (`held.rs`).
+pai-bus = { path = "../bus", features = ["test-seam"] }
 jiff = "0.2"
 
 [lints]

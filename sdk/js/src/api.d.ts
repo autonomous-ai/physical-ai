@@ -143,7 +143,7 @@ export declare const topics: {
   readonly expression_rest_state: Topic<"expression/rest_state", ExpressionRestState>;
   /** Said and read by no program since Mood says when the lamp sleeps (alive.md); to be taken out */
   readonly expression_sleep_claim: Topic<"expression/sleep_claim", ExpressionSleepClaim>;
-  /** Planned behaviors, shadow/enabled status, missing facts and warnings */
+  /** Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md). */
   readonly expression_state: Topic<"expression/state", ExpressionState>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   readonly expression_unplug_state: Topic<"expression/unplug_state", unknown>;
@@ -233,8 +233,6 @@ export declare const topics: {
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
   /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``… */
   readonly mind_state: Topic<"mind/state", MindState>;
-  /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`… */
-  readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   readonly name_heard: Topic<"name/heard", NameHeard>;
   /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */
@@ -483,7 +481,7 @@ export type ActionCoverage = { version: number; server: ActionServer; producer_b
 export type ActionDone = { server: ActionServer; caller: ActionCaller; operation: string; outcome: ActionOutcome; reason?: ActionReason | null; elapsed_us: number; request_id: number };
 
 /** What kind of act an action is, and so which actor `pai-choice` asks. */
-export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer" | "call" | "withdraw" | "stop" | "search";
+export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer" | "call" | "withdraw" | "stop" | "feel" | "search";
 
 /** Done means the server's existing success receipt, not physical completion. */
 export type ActionOutcome = "done" | "refused" | "failed";
@@ -560,9 +558,6 @@ export type AttachRef = { path: string; id: string; kind: string; mime: string; 
 
 /** What the lamp attends to when nothing asks for its head (0.143). */
 export type AttendsTo = "person" | "thing" | "nothing";
-
-/** A single, temporary focus. */
-export type AttentionTarget = { kind: "face" } & { publisher_boot: string; id: string } | { kind: "sound" } | { kind: "touch" };
 
 /** One block of sound from a microphone (`mic1/audio`, `mic2/audio`). */
 export type Audio = { sample_rate: number; channels: number; sample_format: string; sequence: number };
@@ -762,10 +757,7 @@ export type ExchangeCall = { name: string; args?: ExchangeWords | null; result?:
 /** Words on `voice/exchange`: at most `EXCHANGE_MOST_BYTES`, cut on a whole character; `cut` says they were. */
 export type ExchangeWords = { text: string; cut?: boolean };
 
-export type ExpressionBody = { lease: ExpressionLease; offsets: BodyOffsets; hold: boolean; gaze?: ExpressionGaze | null };
-
-/** A normalized target, not a fabricated camera-to-joint calibration. */
-export type ExpressionGaze = { face_id: string; x: number; y: number; observed_us: number; valid_until_us: number };
+export type ExpressionBody = { lease: ExpressionLease; offsets: BodyOffsets; hold: boolean };
 
 /** Receivers compare all times to their own CLOCK_MONOTONIC for this boot, reject older sequence/session/turns and expired leases at the hardware boundary, and stop expression when renewal ceases. */
 export type ExpressionLease = { clock_id: string; session_id: string; voice_session_id: string; sequence: number; turn: number; request: number; issued_us: number; apply_us: number; valid_until_us: number };
@@ -784,7 +776,7 @@ export type ExpressionRestState = { stamp: ClockStamp; expression_session_id: st
 export type ExpressionSleepClaim = { skill: string; on: boolean };
 
 /** What the planner intends, never a hardware completion report. */
-export type ExpressionState = { stamp: ClockStamp; enabled: boolean; turn?: number | null; request?: number | null; behaviours: Array<string>; missing: Array<string>; warnings: Array<string>; body: boolean; light: boolean; asleep?: boolean | null };
+export type ExpressionState = { stamp: ClockStamp; enabled: boolean; turn?: number | null; request?: number | null; behaviours: Array<string>; missing: Array<string>; warnings: Array<string>; body: boolean; light: boolean; asleep?: boolean | null; mood?: Mood | null };
 
 /** The mean luma of the eyes' picture (BT.601, 0 black to 255 white). */
 export type EyesLight = { luma: number };
@@ -806,9 +798,6 @@ export type FailedCall = { kind: doctor_CallKind; outcome: CaseOutcome; http?: n
 
 /** How familiar: `new` until they come by often, `regular` about once a week kept up, `close` about three days a week. */
 export type FamiliarLevel = "new" | "regular" | "close";
-
-/** Recognition is deliberately unavailable. */
-export type Familiarity = "unknown";
 
 /** The fault category the voice already gives a failed service call (`net::Error::fault()`): a fixed list, never a service's own text. */
 export type Fault = "local" | "transport" | "connect_timeout" | "response_timeout" | "authentication" | "quota_exceeded" | "rate_limited" | "server_unavailable" | "server_rejected" | "protocol";
@@ -1026,10 +1015,11 @@ export type MindTalk = { id: string; what: string; answers?: string | null; args
 /** A brain's model call or web search through pai-cloud's forwarder (`cloud/model_calls`, #10724 step 5), said once answered. */
 export type ModelCall = { route: string; status: number; bytes_in: number; ms: number; at_unix_ms: number };
 
-/** The lamp's one breath as Mood keeps it (#1670): where it is at the state's stamp, from 0 (out) through 0.5 (in) to 1, and its pace there. */
-export type MoodBreath = { phase: number; pace: number };
+/** What the lamp feels and how it breathes, as `pai-expression` holds it: `expression/state`'s `mood`, which `pai-world` passes on whole as `world/state`'s `self.mood`. */
+export type Mood = { energy: number; warmth: number; breath: MoodBreath; felt?: Felt | null };
 
-export type MoodState = { stamp: ClockStamp; session_id: string; awake: number; energy: number; warmth: number; asleep: boolean; attention?: AttentionTarget | null; familiarity: Familiarity; familiar?: FamiliarLevel | null; breath?: MoodBreath | null; felt?: Felt | null };
+/** The lamp's one breath: where it was at `at_us`, from 0 (out) through 0.5 (in) to 1, and the pace it goes on at. */
+export type MoodBreath = { phase: number; pace: number; at_us: number };
 
 /** One of the body's motors, as it reads itself. */
 export type Motor = { name: string; temperature_c: number; load: number };

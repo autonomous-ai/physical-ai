@@ -106,8 +106,8 @@ impl GateHeld {
 }
 
 /// What is asked of the body at `at_us` on the service's clock, as it goes: on
-/// a scene, its lease and gaze taken over to the host's clock, the same time
-/// left (`pai-body` judges both on the host's); otherwise as it is.
+/// a scene, its lease taken over to the host's clock, the same time
+/// left (`pai-body` judges it on the host's); otherwise as it is.
 fn body_on_host(
     host_now: Option<fn() -> u64>,
     at_us: u64,
@@ -122,10 +122,6 @@ fn body_on_host(
     over(&mut body.lease.issued_us);
     over(&mut body.lease.apply_us);
     over(&mut body.lease.valid_until_us);
-    if let Some(gaze) = &mut body.gaze {
-        over(&mut gaze.observed_us);
-        over(&mut gaze.valid_until_us);
-    }
     (host, std::borrow::Cow::Owned(body))
 }
 
@@ -282,47 +278,14 @@ pub fn input_from_message(
     })
 }
 
-/// What Mood's last state says at `now_us` (#1670): the lamp's one breath's
-/// phase, and how lively the idle layer's moves are. Both `None` for no
-/// state, or one from anyone but Mood, not valid, before its stamp or past
-/// its 2.5 s ([`pai_msgs::MoodState::fresh_in`]).
-pub fn mood_in(message: Option<&pai_bus::Message>, now_us: u64) -> (Option<f64>, Option<f32>) {
-    let Some(mood) = message.and_then(|message| pai_msgs::MoodState::fresh_in(message, now_us))
-    else {
-        return (None, None);
-    };
-    (
-        mood.breath_at(now_us).map(|(phase, _)| phase),
-        Some(mood.liveliness()),
-    )
-}
-
-/// What the lamp feels at `now_us` by its one picture, for the head
-/// (`feeling.rs`), good for as long as a state is: none asleep.
-pub fn felt_in(signals: &pai_msgs::WorldSignals, now_us: u64) -> Option<pai_msgs::Felt> {
-    let felt = signals
-        .felt
-        .clone()
-        .filter(|_| signals.asleep != Some(true))?;
-    Some(pai_msgs::Felt {
-        until_us: now_us.saturating_add(pai_msgs::MOOD_STATE_TTL_US),
-        ..felt
-    })
-}
-
-/// The journal's line when the idle layer takes Mood's liveliness: only from
-/// a fresh state, so with Mood off it says nothing (`pai_msgs::MoodTaken`).
+/// The journal's line when the idle layer takes another liveliness (`pai_msgs::MoodTaken`).
 pub fn liveliness_line(
     said: &mut pai_msgs::MoodTaken,
-    liveliness: Option<f32>,
+    liveliness: f32,
     now_us: u64,
 ) -> Option<String> {
-    let Some(liveliness) = liveliness else {
-        said.gone();
-        return None;
-    };
     said.due(liveliness, now_us)
-        .then(|| format!("pai-expression: Mood's liveliness {liveliness:.2}"))
+        .then(|| format!("pai-expression: the feeling's liveliness {liveliness:.2}"))
 }
 
 /// Gives `inputs` to the engine, each of them, and says the first refusal: a
@@ -470,9 +433,10 @@ pub struct Service {
     /// Asked before each time of day is given: only a clock it says is
     /// set gives one (`--kernel-clock`, #830). None: every clock does.
     clock_set: Option<fn() -> Option<bool>>,
-    /// Mood's last state, read four times a second, for the lamp's one
-    /// breath and how lively it is (#1670), its own rhythm and no sense, and when it was last looked for.
-    mood: Option<(Bus, Option<u64>, Option<pai_bus::Message>)>,
+    /// What the lamp feels, held here (`held.rs`), and who asks for it.
+    mood: Option<(crate::held::Asks, crate::held::Held)>,
+    /// `mood` as `expression/state` last said it.
+    mood_told: Option<pai_msgs::Mood>,
     /// The liveliness last said in the journal (`pai_msgs::MoodTaken`).
     mood_said: pai_msgs::MoodTaken,
     /// With `--head-touch`, where `voice/privacy` is read at each request
@@ -568,6 +532,7 @@ impl Service {
             last_daytime: None,
             clock_set: None,
             mood: None,
+            mood_told: None,
             mood_said: pai_msgs::MoodTaken::default(),
             privacy: None,
             clock_unset: false,
@@ -687,13 +652,11 @@ impl Service {
         self
     }
 
-    /// Breathes the head with the lamp's one breath where Mood keeps it,
-    /// and makes the idle layer's moves livelier or quieter as Mood says
-    /// (#1670, `mood/state`): the same phase the ring's resting breath takes
-    /// ([`pai_msgs::MoodState::breath_in`]). With no fresh mood, the plain
-    /// breath on the boot clock, as before.
-    pub fn with_mood_breath(mut self, bus: &Bus) -> Self {
-        self.mood = Some((bus.clone(), None, None));
+    /// Holds what the lamp feels, asked for on `expression/feel` (`held.rs`), from `now_us`: it says
+    /// it as `expression/state`'s `mood`, breathes the head at its pace and makes the idle layer's
+    /// moves livelier by it. Without it the lamp feels nothing.
+    pub fn with_feelings(mut self, asks: crate::held::Asks, now_us: u64) -> Self {
+        self.mood = Some((asks, crate::held::Held::new(now_us)));
         self
     }
 
@@ -752,18 +715,17 @@ impl Service {
                 self.engine.set_privacy_muted(read_privacy_muted(bus));
             }
         }
-        if let Some((bus, looked, state)) = self.mood.as_mut() {
-            if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {
-                *looked = Some(began);
-                // A bus that cannot be read is no mood.
-                *state = bus.latest(pai_msgs::MoodState::TOPIC).ok().flatten();
-            }
-            let (phase, liveliness) = mood_in(state.as_ref(), began);
-            if let Some(line) = liveliness_line(&mut self.mood_said, liveliness, began) {
+        let mut felt_asks = Vec::new();
+        if let Some((asks, held)) = self.mood.as_mut() {
+            held.tick(began);
+            felt_asks = asks.take(held, began);
+            let mood = held.mood();
+            if let Some(line) = liveliness_line(&mut self.mood_said, mood.liveliness(), began) {
                 eprintln!("{line}");
             }
-            self.engine.set_mood_breath(phase);
-            self.engine.set_mood_liveliness(liveliness);
+            self.engine
+                .set_mood_breath(Some(mood.breath.phase_at(began)));
+            self.engine.set_mood_liveliness(Some(mood.liveliness()));
         }
         // The zone or offset given, and a minute since the last (#820).
         let due = self.local.is_some()
@@ -915,10 +877,8 @@ impl Service {
         let held = view.map(GateHeld::of).unwrap_or_default();
         let someone = view.and_then(|view| view.here).map(|here| here.someone);
         let line = view.and_then(crate::notice::line_for_it).map(str::to_owned);
-        let signals = view.and_then(|view| view.signals.as_ref());
-        let asleep = signals.and_then(|signals| signals.asleep);
-        let felt = signals.and_then(|signals| felt_in(signals, at_us));
-        self.engine.set_rule_asleep(asleep);
+        let mood = self.mood.as_ref().map(|(_, held)| held.mood());
+        let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
         self.engine.set_felt(felt.clone());
         if held != self.held {
             eprintln!("pai-expression: the gate holds {}", held.said());
@@ -930,6 +890,7 @@ impl Service {
         let paused = self.pause.paused();
         self.engine.set_rest_paused(at_us, paused);
         let mut output = self.engine.tick(at_us);
+        output.state.mood = mood;
         if paused != self.paused {
             self.paused = paused;
             eprintln!(
@@ -968,7 +929,6 @@ impl Service {
             } else {
                 self.engine.may_glow()
             };
-            let felt = felt.filter(|felt| at_us < felt.until_us);
             if let Some(ask) = glow.step(
                 at_us,
                 &self.clock,
@@ -1021,9 +981,11 @@ impl Service {
         if let Some(why) = self.engine.take_rest_ended() {
             eprintln!("pai-expression: ended a skill's rest: {why}");
         }
+        // A feeling is said as it begins and as it ends, and not at the next beat.
         if self
             .last_state
             .is_none_or(|last| at_us.saturating_sub(last) >= 200_000)
+            || self.mood_told != output.state.mood
         {
             if let Some((_, receipt)) = &mut self.rest
                 && let Some(rest) = self.engine.rest_state(at_us)
@@ -1035,6 +997,10 @@ impl Service {
                 self.state.publish_json(at_us, &output.state),
             );
             self.last_state = Some(at_us);
+            self.mood_told.clone_from(&output.state.mood);
+        }
+        if let Some((asks, _)) = self.mood.as_mut() {
+            asks.answer(felt_asks);
         }
         if self
             .last_report
@@ -1436,7 +1402,7 @@ mod unplug_tests {
     /// asked to show a feeling either.
     #[test]
     fn a_lamp_ready_to_unplug_shows_no_feeling_in_the_ring() {
-        use pai_msgs::{ActRequest, Felt, FeltKind, JointState};
+        use pai_msgs::{ActRequest, JointState};
         for ready in [false, true] {
             let mut fixture =
                 Fixture::with_initial_voice(true, true, Catalogue::builtin(), false, false);
@@ -1469,14 +1435,7 @@ mod unplug_tests {
                     },
                 )
                 .unwrap();
-            Fixture::publish_world(
-                &bus,
-                WorldSignals {
-                    asleep: Some(false),
-                    felt: Some(Felt::named(FeltKind::Happy, 60_000_000)),
-                    ..Default::default()
-                },
-            );
+            Fixture::publish_world(&bus, WorldSignals::default());
             bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
                 .unwrap()
                 .publish_json(
@@ -1492,6 +1451,10 @@ mod unplug_tests {
                     },
                 )
                 .unwrap();
+            let mut held = crate::held::Held::new(1_000_000);
+            let happy = serde_json::from_value(serde_json::json!({"kind": "happy"})).unwrap();
+            held.asked(&happy, 1_000_000).unwrap();
+            fixture.service.mood = Some((crate::held::Asks::on(&bus).unwrap(), held));
             if ready {
                 fixture.request("ready", "r1");
             }

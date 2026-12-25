@@ -478,7 +478,7 @@ pub enum StateKind {
     Presence,
     /// The person's own light and what the ring shows.
     Light,
-    /// The inner state's energy, warmth, awake and asleep.
+    /// The energy and warmth of what the lamp feels.
     Mood,
     /// Talking, paused, private, asleep, quiet hours, the lease holder.
     Lamp,

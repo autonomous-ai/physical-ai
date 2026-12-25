@@ -11,7 +11,7 @@ use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
     earlier_note, early_note, learned_note, over_note, own_lines_note, person_of, prompt, repair,
-    rules, search, status, tasks, timed, who_note,
+    rules, search, status, tasks, timed, timers, who_note,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -324,10 +324,14 @@ impl Mind {
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its
     /// `care` ([`Self::care_for`]).
     fn first(&self, line: &Line, read: Read, left: &Left, care: &str) -> First {
-        let reminders = read
-            .settings
-            .iter()
-            .any(|setting| setting["name"] == "list_reminders");
+        // With those still to come told below, none has to be looked up first. How long is left
+        // is counted on a clock that is set, or not at all.
+        let clock_set = (read.time.as_deref()).is_some_and(|time| time != crate::time::TOLD_UNSET);
+        let timers = (read.world.as_ref().and_then(timers::of))
+            .zip(clock::wall_ms())
+            .filter(|_| clock_set);
+        let reminders = timers.is_none()
+            && (read.settings.iter()).any(|setting| setting["name"] == "list_reminders");
         let time = read
             .time
             .map(|time| crate::time::for_a_line(time, reminders));
@@ -338,6 +342,15 @@ impl Mind {
         ];
         let world = read.world.as_ref();
         let mut system = prompt(world, time.as_deref(), &read.recalled);
+        if let Some((ahead, now_ms)) = &timers {
+            system.push_str("\n\n");
+            let person = person_of(line, world);
+            let to = match self.senses.private_room() {
+                true => timers::To::Room,
+                false => timers::To::One(person.as_deref()),
+            };
+            system.push_str(&timers::told(ahead, to, *now_ms));
+        }
         system.push_str(&learned_note(&read.learned));
         system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));

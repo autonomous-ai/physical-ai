@@ -15,7 +15,9 @@
 //!
 //! A clip says where its way home begins with `hand_over_at_ms`
 //! ([`crate::moves::Move`]): from there a newer gesture of the same or a
-//! higher rank may take over, and the rest of the way home is dropped.
+//! higher rank may take over, and the rest of the way home is dropped. A
+//! whole-arm look says the moment it is there (`aim::frames`): what follows
+//! it need not wait for its hold.
 //! Absent, the clip hands over only at its end, as before. Only a move from
 //! a file or a skill has one, and it keeps it at every energy level and
 //! variant: `energy::livelier` and `vary` change built-in clips alone and
@@ -340,6 +342,13 @@ impl Table {
         self.0.get(tick).copied().unwrap_or([0.0; 5])
     }
 
+    /// What `offsets` has beside the clip's own first frame, for a [`Carry`]: all of it, but for a
+    /// whole-arm look begun where an earlier one holds the lamp (`aim_run::played`).
+    pub fn beside(&self, offsets: [f32; 5]) -> [f32; 5] {
+        let first = self.at(0);
+        std::array::from_fn(|joint| offsets[joint] - first[joint])
+    }
+
     fn over(&self, carry: &Carry, tick: usize) -> [f32; 5] {
         let (own, over) = (self.at(tick), carry.at(tick as f32 * TICK));
         std::array::from_fn(|joint| own[joint] + over[joint])
@@ -351,12 +360,13 @@ impl Playback<'_> {
         self.clip.duration_within_us(self.stretch) as f32 / 1e6
     }
 
-    /// The clip at each tick, linear between frames as `Clip::at_within` plays it.
+    /// The clip at each tick, between its frames as `Clip::at_within` plays it.
     pub fn table(&self) -> Table {
         let frames = self.clip.frames;
         let ceiling = self.stretch.unwrap_or(f32::MAX);
+        let path = self.clip.path();
         let steps: Vec<u64> = (0..frames.len().saturating_sub(1))
-            .map(|frame| self.clip.step_within_us(frame, ceiling))
+            .map(|frame| self.clip.step_within_us(frame, ceiling, path))
             .collect();
         let total: u64 = steps.iter().sum();
         let ticks = (total as f64 / 1e6 / f64::from(TICK)).ceil() as usize + 1;
@@ -373,13 +383,7 @@ impl Playback<'_> {
                 index += 1;
             }
             let share = (at - start) as f32 / steps[index].max(1) as f32;
-            out.push(std::array::from_fn(|joint| {
-                let (a, b) = (
-                    f32::from(frames[index][joint]),
-                    f32::from(frames[index + 1][joint]),
-                );
-                a + (b - a) * share
-            }));
+            out.push(self.clip.between(index, share, path));
         }
         Table(out)
     }
@@ -590,6 +594,7 @@ impl Planning {
         let table = play.table();
         // A fade that outlasted the clip would end in a jump to nothing.
         let len = USUAL_FADE.min(play.seconds());
+        let from = table.beside(from);
         Planning {
             carry: Carry { from, speed, len },
             table,

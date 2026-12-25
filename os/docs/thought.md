@@ -325,9 +325,8 @@ before 24 Dec it carried the voice's own `open: false`, which reads as a no nobo
 `faced`, 0.141, so no step can judge the line before it knows);
 without it, nobody was seen turned to it.
 
-It runs only while awake (`stream::awake`): **the one sleep rule, and online**
-([below](#awake-asleep-and-the-feeling-held)). It never runs in any of these cases:
-- the rule says asleep;
+It runs while it can think (`stream::awake`): **online, and with a fresh `world/state`**
+([below](#what-the-lamp-feels-is-asked-for)). It never runs in either of these cases:
 - offline (`robot/online` says no);
 - there's no fresh `world/state`.
 
@@ -338,20 +337,18 @@ picture to the model through the relay**: what the eyes see of the person and wh
 doing. A mute still does what it does: no hearing (a muted voice tells no `hearing/line`, so no
 words go) and no speech of its own; the stream can still nod and light. The privacy slide, quiet
 hours and the gate's holds don't stop it either: each closes the lamp's ears or eyes, or holds
-its own speech, as it already does. **Each wake starts a fresh conversation:** when the rule wakes
-(`stream::Waking`), `pai-thought` asks memory's pages again and starts
-afresh on them, as after a forget. A gap is no wake: offline, or `pai-world` restarting, pauses the steps but keeps the conversation (Mood's HOLD on #12525). The
-world's events of the last 2 s before the wake (`WAKE_KEEPS`; never a line or a frame) are told in
-the first step and start it, so what woke the lamp is said even when it came just before the
-rule's word.
+its own speech, as it already does. A gap is no new day:
+offline, or `pai-world` restarting, pauses the steps but keeps the conversation (Mood's HOLD on #12525). The
+world's events of the last 2 s before it can think again (`WAKE_KEEPS`; never a line or a frame) are told in
+the first step and start it.
 
-What arrives while it isn't awake is dropped, never told later. Falling asleep also forgets
-what was waiting for the next moment, so nothing said before the lamp slept is told after it wakes. "Hey Lamp" and a tap stay
-`pai-mind`'s, so the lamp still answers them asleep. **A step in flight is never cut by a new
+What arrives while it can't think is dropped, never told later, and so is
+what was waiting for the next moment. "Hey Lamp" and a tap stay
+`pai-mind`'s, so the lamp still answers them. **A step in flight is never cut by a new
 moment** (the PM's design change, 23 Dec 06:50, #12464: on the main test lamp a line came every
 1 to 3 s, and every step was cut before it ended). What comes meanwhile waits for the next step,
 which carries all of it; an event that came meanwhile starts that step as soon as this one ends.
-Only falling asleep or a forget lets a running step go. **A stuck step is let go after 10 s**
+Only going offline, a world gone quiet or a forget lets a running step go. **A stuck step is let go after 10 s**
 (`STEP_WITHIN`; Qwen 4's whole record takes about 1 s), journaled as failed, and the next one
 starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
@@ -393,7 +390,7 @@ its model can't be reached: why` at start. Then it gives one line per step:
 - `refused: why` when the answer was no record;
 - `failed: why` when the call failed, a refusal with the service's reason (`failed: status 400:
   type=... message=...`);
-- `cut by falling asleep` or `cut by a forget` when one let it go.
+- `cut by going offline` (or with no fresh world) or `cut by a forget` when one let it go.
 
 A cut, refused or failed step adds nothing to the history, so no request ever carries a half or
 empty turn. A step the service refuses (a 4xx but 408 and 429) lets its moment go, as a whole step
@@ -597,40 +594,26 @@ words. `pai-mind` calls the line on a yes.
   starts its answer on that verdict, whatever becomes of the step.
 - **A step that failed on the way** keeps its lines, and nothing is said of them until the next step
   answers.
-- **A line no step will see** gets its no with no `step`: heard asleep or offline, let go by a forget, or
+- **A line no step will see** gets its no with no `step`: heard while it can't think, let go by a forget, or
   let go as too many waited.
 
-## Awake, asleep, and the feeling held
+## What the lamp feels is asked for
 
-`pai-thought` alone says whether the lamp is awake and what it feels, both on `mood/state`
-([mood.md](mood.md)), from a thread of its own (`rest.rs`), so both hold with no model, with no network
-and while a step waits on its answer. If the thread ends, the program ends and systemd starts it
-again.
+`pai-thought` names what the lamp feels and holds nothing: `pai-expression` does ([mood.md](mood.md)).
 
-**The lamp stays awake and thinking.** Sleep is parked while the brain is built (the product owner's,
-#12464 c7991606740): however long nobody is there, `asleep` is false and the stream steps.
-
-**The parked rule** (`Rest`, tested, with no clock; `Keeper` starts it with no time to sleep after):
-- **Someone seen or heard: awake.** Seen is `world/state`'s `people_in_view`; heard is a final
-  `hearing/line`.
-- **Nobody for 15 minutes (`SLEEP_AFTER_US`): asleep,** at any hour. The lamp's own thinking of an
-  answer or speaking (`voice/state`) puts sleep off to the end of its words, and is nobody around.
-- **What wakes it:** a face in view, its name (`name/heard` at 0.9 or more), a touch
-  (`world/events`' `touch`), or a reminder that comes due (`schedule/due`, once each). A voice
-  alone doesn't.
-
-`mood/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
-one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change, once sleep is back.
+**The lamp stays awake and thinking,** however long nobody is there (the product owner's,
+#12464 c7991606740). It takes no step only with no fresh `world/state`, or offline. A person
+can still put it to sleep, which is the gate's and the voice's.
 
 **The feeling** is the one a step's `mood` answer names, the whole answer, with how strong it is after a
 comma (`small`, `medium` or `big`; none is `small`): `curious`, `excited`,
 `happy`, `amused`, `playful`, `surprised`, `scared`, `shy`, `sad`, `sleepy` or `confused`
-(`pai_msgs::FeltKind::NAMED`). It is held for 90 s after a step last named it (`FELT_HOLD_US`), and
-another takes its place only once it has stayed 5 s (`FELT_STAYS_US`). Named stronger than it is, it
-begins anew at that. `calm`, the twelfth, is no
-feeling held: it ends the one there is once that has stayed 20 s (`CALM_WAITS_US`), since most steps
-say `calm` and a feeling must be seen first. An empty answer and anything else change nothing. Sleep
-ends it, and it keeps nothing awake.
+(`pai_msgs::FeltKind::NAMED`). A step that names one, or `calm`, asks for it as its first act
+(`feeling.rs`, `stream::act_requests`): `<step>-feel`, kind `feel`, `what` the name and
+`args.strength`. It is not among the step's own `actions`. An empty answer and anything else ask nothing.
+
+A step is told `energy` and `warmth` alone of `self.mood` (`picture`), never the feeling by name: told its
+own word it names it again, and a small sadness no longer ends (contract 0.116).
 
 ## `mind/state`
 
@@ -638,7 +621,7 @@ What the mind says back to the world (`back.rs`, `pai_msgs::MindState`, contract
 second: whether it can think, and what it attends to. `pai-world` passes it on as `world/state`'s `signals.mind`, where `pai-act`
 ([act.md](act.md#a-lamp-nobody-can-think-for)) and `pai-attention` read it. No words.
 
-**Whether it can think** (`thinking.rs`, 0.119): `why` is `no_model` (no key), `asleep` (the sleep rule), `offline`
+**Whether it can think** (`thinking.rs`, 0.119): `why` is `no_model` (no key), `offline`
 (`robot/online`), `no_world` (no fresh `world/state`) or `unanswered`: its last ask of the model
 failed, the start's chat included, and none has been answered since. An answer it can't use is
 still an answer.
@@ -647,7 +630,7 @@ still an answer.
 0.143): `person`, `thing` or `nothing`, from a step's `attending` line (`record.rs`). It is
 held from the step that named it until a step names another; `still`, or the same one in the same
 words, goes on with its first time, and `said_at_us` says when the newest step that did began. A step without the line changes nothing, and neither does a line
-that can't be read. A wake and a forget end it, and it isn't said while the stream can't think. Which
+that can't be read. Coming back online and a forget end it, and it isn't said while the stream can't think. Which
 thing it is, in the model's words, is on `thought/step` (`attends.what`) alone. `record.md` teaches the line.
 Each moment tells where its eyes have been (`Stream::eyes`), its own choices
 only: `Your eyes: on him for 27 s now. Before that: the mug on the counter, 3 s; nothing, 1 min.`, the newest

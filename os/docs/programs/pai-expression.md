@@ -6,14 +6,14 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 
 - **The turn's signs:** the listening, thinking and speaking postures, and the nods while it speaks. The sizes are in `os/deploy/product/settings/expression.json`.
 - **Idle life in the head:** the breath, a slow drift, the sleep posture and waking.
-- **The feeling as you see it:** one feeling, shown in the head and the ring together.
+- **What the lamp feels:** held here once the mind names it, shown in the head and the ring together, and said as `expression/state`'s `mood`.
 - **The first answer:** the ring lifts when someone comes or looks back, and the lamp starts at a sudden sound.
 
 ## What it never does
 
 - It doesn't move a servo: `pai-body` adds its offsets to the pose, within the body's limits.
 - It doesn't draw the ring: `pai-light` does, from every program's asks.
-- It doesn't choose the feeling, or when to sleep: it reads `mood/state` from `pai-thought`.
+- It doesn't choose the feeling: the mind names it, and `pai-act` asks for it on `expression/feel`.
 - It doesn't choose where to look (`pai-attention`) or play a named move (`pai-body`, asked by `pai-act`).
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -26,7 +26,6 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
 | `expression/rest_request` | – | `pai-skills` |
-| `mood/state` | kept | `pai-thought` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/progress` | kept | `pai-voice` |
@@ -43,8 +42,14 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-voice` |
 | `expression/body` | – | `pai-body`, `pai-peek`, `pai-selftest` |
 | `expression/rest_state` | – | `pai-skills` |
-| `expression/state` | – | `pai-seen`, `pai-skills`, `pai-voice` |
+| `expression/state` | kept | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
 | `expression/unplug_state` | – | `pai-skills` |
+
+## Asks
+
+| It answers | Asked by |
+|---|---|
+| `expression/feel` | `pai-act` |
 
 ## Its code and tests
 
@@ -52,7 +57,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 - **On a lamp:** `os/deploy/product/pai-expression.service`
 - **Tests:** beside the code and in `os/crates/expression/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-expression`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-feelings`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-feelings`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-welcome`
 
 ## Judgments in the register
 
@@ -69,6 +74,7 @@ The ruling is in [design-rules.md](../design-rules.md). Marked by the idle life'
 | Rule | What replaces it |
 |---|---|
 | The ring answers a look of 0.6 s (`LOOKED_US`) after 4 s away (`AWAY_US`), then rests 20 s (`LOOK_REST_US`), doubling up to 5 min (`LOOK_REST_MOST_US`) | Still a question: a named reflex, or the model's choice. The stream is already told "someone turned to you" |
+| A feeling is locked for 5 s (`FELT_STAYS_US`), outlasts "calm" for 20 s (`CALM_WAITS_US`) and ends after 90 s (`FELT_HOLD_US`) | The mind is told its own feeling and since when. An end by time stays only for when steps stop coming |
 | No drift for 30 s after the body moved (`BODY_QUIET_US`) | Nothing. It goes when the breath, the drift and the body's shifts have one author |
 
 The same builder would keep the breath, the drift (every 30 to 90 s) and the body's small shifts: they are life, not judgment. They should all be in one program, this one. When to sit or stand is on [pai-body's page](pai-body.md).

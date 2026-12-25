@@ -179,8 +179,8 @@ struct Ended {
 }
 
 impl Ended {
-    /// The end of a request passed over. None for a note, which no actor plays (it is passed over
-    /// only when it has no words), for an intention, which is asked of nobody, and for the light of
+    /// The end of a request passed over. None for a note and a feeling, which no actor plays (they are
+    /// passed over only when they say nothing), for an intention, which is asked of nobody, and for the light of
     /// a feeling, which is no act of its own.
     fn of(request: &ActRequest) -> Option<Self> {
         use pai_msgs::{ActionKind, Actor, RobotOutcome};
@@ -207,7 +207,8 @@ impl Ended {
                 (who, name.unwrap_or_else(|| "call".to_owned()))
             }
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
-            ActionKind::Note
+            ActionKind::Feel
+            | ActionKind::Note
             | ActionKind::Withdraw
             | ActionKind::Stop
             | ActionKind::Intention
@@ -750,9 +751,9 @@ impl Act {
             return;
         }
         // A marked act has its own way in, a talk comes here with its words,
-        // and only the stream keeps notes this way.
+        // and only the stream keeps notes and names a feeling this way.
         if request.when.is_some()
-            || request.action.kind == ActionKind::Note
+            || matches!(request.action.kind, ActionKind::Note | ActionKind::Feel)
             || (request.action.kind == ActionKind::Talk && request.piece.is_none())
         {
             self.reply(call, refused("not_carried"));
@@ -1346,8 +1347,8 @@ pub fn decision(
     opening: pai_msgs::Opening,
 ) -> Option<pai_msgs::ImpulseDecision> {
     use pai_msgs::{DecisionTo, ImpulseVerdict};
-    // Taking an act back is no choice to act.
-    if request.action.kind == ActionKind::Withdraw {
+    // Taking an act back is no choice to act, and nor is what the lamp feels.
+    if matches!(request.action.kind, ActionKind::Withdraw | ActionKind::Feel) {
         return None;
     }
     let (verdict, why) = match turn {
@@ -1590,17 +1591,19 @@ fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
 const KIT: &str = "pai-bridge.service";
 
 /// Whether the developer kit may ask `request`. A laptop's program could change the lamp's volume,
-/// timers and reminders before their changes came here, and it gains nothing by their coming: those
+/// light, timers and reminders before their changes came here, and it gains nothing by their coming: those
 /// named functions, as an app's own ask for nobody by name, and nothing else.
 fn the_kit_may(request: &ActRequest) -> bool {
     let what = request.action.what.as_str();
     request.from == pai_msgs::ActFrom::App
         && request.action.kind == ActionKind::Call
-        // The one table of who does what. The light isn't among them: a program has its own topic.
-        && matches!(
-            pai_msgs::Actor::of_call(what),
-            pai_msgs::Actor::Voice | pai_msgs::Actor::Schedule
-        )
+        // The one table of who does what; of the light, only the person's own setting, which the
+        // kit's seven older light functions ask for.
+        && (what == "light"
+            || matches!(
+                pai_msgs::Actor::of_call(what),
+                pai_msgs::Actor::Voice | pai_msgs::Actor::Schedule
+            ))
         // Its own ask, never a line a person said to the lamp.
         && request.asked_by.as_ref() == Some(&request.id)
         && request.caller.is_none()
@@ -1669,6 +1672,7 @@ struct Parts {
     schedule: Sender<turns::Ask>,
     light: Sender<turns::Ask>,
     memory: Sender<turns::Ask>,
+    expression: Sender<turns::Ask>,
     tasks: Sender<turns::Ask>,
     voice: Sender<turns::Ask>,
 }
@@ -1685,6 +1689,7 @@ impl Parts {
             schedule: part("act-schedule"),
             light: part("act-light"),
             memory: part("act-memory"),
+            expression: part("act-feel"),
             tasks: part("act-tasks"),
             voice: part("act-voice"),
         }
@@ -1704,6 +1709,7 @@ impl Parts {
                 _ => &self.actions,
             },
             turns::Ask::Note(_) => &self.memory,
+            turns::Ask::Feel { .. } => &self.expression,
             turns::Ask::Task { .. } => &self.tasks,
             turns::Ask::Say { .. } | turns::Ask::More { .. } | turns::Ask::Hush { .. } => {
                 &self.voice
@@ -1729,6 +1735,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut schedule = None::<Client>;
         let mut light = None::<Client>;
         let mut memory = None::<Client>;
+        let mut expression = None::<Client>;
         let mut tasks = None::<tasks::Work>;
         let mut voice = None::<voice::Voice>;
         for ask in asks {
@@ -1776,6 +1783,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 schedule: &mut schedule,
                 light: &mut light,
                 memory: &mut memory,
+                expression: &mut expression,
                 tasks: &mut tasks,
                 voice: &mut voice,
             };
@@ -1806,6 +1814,7 @@ struct Clients<'a> {
     schedule: &'a mut Option<Client>,
     light: &'a mut Option<Client>,
     memory: &'a mut Option<Client>,
+    expression: &'a mut Option<Client>,
     /// `pai-tasks`, with the work it has prepared.
     tasks: &'a mut Option<tasks::Work>,
     /// `pai-voice`, with the talk it says.
@@ -1981,8 +1990,10 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                         // An app and a skill's step say whose it is; for a line a person said, it is
                         // the line's own. A program's whole line says so itself.
                         if name != pai_msgs::Actor::SCHEDULE_CHANGE {
-                            asked["caller"] = caller
-                                .map_or_else(|| self::caller(&by, private_room()), |own| json!(own));
+                            asked["caller"] = caller.map_or_else(
+                                || self::caller(&by, private_room()),
+                                |own| json!(own),
+                            );
                         }
                         (clients.schedule, schedule_client)
                     }
@@ -1997,6 +2008,11 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             let reply = held(clients.memory, || memory_client(bus))
                 .and_then(|client| client.call(&note.id, &asked, ACT_WAIT));
             taken(reply, clients.memory)
+        }
+        Ask::Feel { id, feel } => {
+            let reply = held(clients.expression, || expression_client(bus))
+                .and_then(|client| client.call(&id, &json!(feel), ACT_WAIT));
+            taken(reply, clients.expression)
         }
         Ask::Task {
             id,
@@ -2141,6 +2157,19 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
 fn volume_client(bus: &Bus) -> io::Result<Client> {
     use pai_ipc::volume_call::{SERVER, TYPE, VOLUME_CALL};
     pai_ipc::private_call::client(bus, VOLUME_CALL, TYPE, BUS_NAME, SERVER)
+}
+
+const EXPRESSION: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-expression.service", "pai")];
+
+/// `expression/feel` is private: on a lamp only pai-expression's answer is taken.
+fn expression_client(bus: &Bus) -> io::Result<Client> {
+    pai_ipc::private_call::client(
+        bus,
+        pai_msgs::FeelAsk::SERVICE,
+        pai_msgs::FeelAsk::STEM,
+        BUS_NAME,
+        EXPRESSION,
+    )
 }
 
 /// `light/call` is private: on a lamp only pai-light's answer is taken.
@@ -2600,6 +2629,8 @@ mod tests {
             "snooze_reminder",
             // A program's own guarded request of `schedule/call`, whole.
             "schedule_change",
+            // The person's light, for the seven light functions released programs call.
+            "light",
         ]);
         assert_eq!(taken, pinned);
     }
@@ -3324,6 +3355,68 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Expression is named as its unit runs, or a lamp would take no answer of its.
+    #[test]
+    fn the_user_named_for_pai_expression_is_its_units() {
+        let unit = include_str!("../../../deploy/product/pai-expression.service");
+        let user = unit.lines().find_map(|line| line.strip_prefix("User="));
+        assert_eq!(Some(EXPRESSION[0].user), user);
+    }
+
+    /// A feeling is asked of `pai-expression` with the step it is felt by, on a lamp a person has just
+    /// stopped too: it moves nothing itself.
+    #[test]
+    fn a_feeling_is_asked_of_expression_whatever_holds_the_lamp() {
+        use pai_msgs::FeelAsk;
+        let root = std::path::PathBuf::from(format!("/tmp/pact-fl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut expression = Server::bind_private_for_test(
+            &bus,
+            FeelAsk::SERVICE,
+            FeelAsk::STEM,
+            "expression",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        act.stop(
+            &serde_json::from_value(json!({"id": "l-1", "by": "said", "said_us": 6, "at_us": 6}))
+                .unwrap(),
+            6,
+        );
+        let request: ActRequest = serde_json::from_value(json!({
+            "id": "9-feel", "at_us": 5, "cause": "9", "from": "thought",
+            "action": {"kind": "feel", "what": "happy", "args": {"strength": "big"}}
+        }))
+        .unwrap();
+        request.check().unwrap();
+        let gate = act.gate(7);
+        let taken = act.weigh(&request, &gate, 7);
+        act.taken(&request, taken, 7);
+        let call = expression
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the feeling is asked of expression");
+        assert_eq!(
+            call.body,
+            json!({"id": "9", "kind": "happy", "strength": "big"})
+        );
+        expression
+            .reply(call, Ok(json!({"ok": true, "step": "9"})))
+            .unwrap();
+        // The same step's again is no second ask.
+        let taken = act.weigh(&request, &gate, 8);
+        assert!(matches!(taken, turns::Taken::Passed("seen")), "{taken:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A light a person asked for by name goes to `pai-light` on `light/call`, whole, and its answer
     /// back to the asker. `pai-actions` is asked nothing of it.
     #[test]
@@ -3385,8 +3478,23 @@ mod tests {
                 &json!("l-1")
             )
         );
-        // When they asked, for a stop to end only what was asked before it.
+        // When they asked: a stop leaves the light that is theirs.
         assert_eq!(call.body["said_us"], 4);
+        light.reply(call, Ok(json!({"ok": true}))).unwrap();
+        // One in a line whose end nobody knows, as a written one's, is theirs too.
+        let written = ActRequest {
+            id: "c-2".into(),
+            at_us: 6,
+            asked_by: Some("l-2".into()),
+            ..request
+        };
+        let taken = act.weigh(&written, &gate, 8);
+        act.taken(&written, taken, 8);
+        let call = light
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the light is asked");
+        assert_eq!(call.body["said_us"], 6);
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
         assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&root);

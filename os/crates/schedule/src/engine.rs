@@ -6,7 +6,9 @@ use crate::{
     time::{self, ClockSample, Deadline, When},
 };
 use pai_local_time::LocalTime;
-use pai_msgs::{ClockStamp, ScheduleDue, ScheduleNotice};
+use pai_msgs::{
+    ClockStamp, ScheduleDue, ScheduleNext, ScheduleNotice, ScheduledItem, ScheduledKind,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -43,6 +45,8 @@ fn written_schema(state: &State) -> u32 {
 
 pub const MAX_ITEMS: usize = 128;
 pub const MAX_TEXT_BYTES: usize = 300;
+/// A deadline's `local` up to its minute: `2026-12-25T15:00`.
+const LOCAL_MINUTE: usize = 16;
 pub const LATE_AFTER_MS: u64 = 1000;
 
 /// A one-time reminder or timer said later than this after it was due, or
@@ -1232,6 +1236,33 @@ impl<P: Persistence> Engine<P> {
             pending: pending as u32,
             waiting_for_clock: waiting as u32,
             oldest,
+        }
+    }
+
+    /// What is still to come, the soonest first (`schedule/next`, contract 0.189).
+    pub fn next(&self) -> ScheduleNext {
+        let mut ahead: Vec<&Item> = (self.state.items.iter())
+            .filter(|item| item.pending.is_none())
+            .collect();
+        ahead.sort_by_key(|item| (item.effective().unix_ms, item.id));
+        let more = ahead.len().saturating_sub(ScheduleNext::MOST);
+        ahead.truncate(ScheduleNext::MOST);
+        let items = ahead.into_iter().map(|item| ScheduledItem {
+            id: item.id,
+            kind: match item.timer() {
+                true => ScheduledKind::Timer,
+                false => ScheduledKind::Reminder,
+            },
+            text: item.text.clone(),
+            person: item.person.clone(),
+            set_unix_ms: item.created_unix_ms,
+            due_unix_ms: item.effective().unix_ms,
+            due_local: item.effective().local.chars().take(LOCAL_MINUTE).collect(),
+            again: item.deadline.repeat.is_some(),
+        });
+        ScheduleNext {
+            items: items.collect(),
+            more: u32::try_from(more).unwrap_or(u32::MAX),
         }
     }
 

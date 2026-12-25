@@ -899,6 +899,9 @@ impl Senses for BusSenses {
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }
+    fn private_room(&self) -> bool {
+        pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
+    }
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
         let message = self.bus.latest(pai_msgs::HearingTurn::TOPIC).ok()??;
         let turn = message.parse::<pai_msgs::HearingTurn>().ok()?;

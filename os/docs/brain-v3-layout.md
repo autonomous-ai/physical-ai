@@ -108,6 +108,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.164 | `recoil`, `shrink`, `hide`, `droop`, `startle`, `delight` and `cower` by name on `body/move`: what a surprise, a fright, shyness, a deep sadness, a great surprise, a great joy and a terror each do by themselves | the living lamp (#12872) | Builder #2 | built, on `b2/bright-medium` | no |
 | 0.166 | the model judges whether a line was for the lamp: `why: "window"` goes, `thought/listening` has no reader | one mind, step 3 (#12831) | Core Loop (140c) | built, not yet tested | no |
 | 0.170 | `sitting_since_us` on `world/state`'s `signals.desk`: since when the person at the lamp has sat there, as the eyes count it; absent while nobody sits | the time at the desk is a fact for the talk (#12831) | World | built, not yet tested on a lamp | no |
+| 0.175 | `feel` on `act/request` and `expression/feel`: what the lamp feels is an act of the mind, held and shown by `pai-expression` alone; `mood` on `expression/state`, passed on as `world/state`'s `self.mood`; `mood/state`, `mood/feel`, `signals.felt`, `signals.asleep` and the parked sleep rule are gone | one program for the feeling (#12831) | Mood 2 | built, not yet tested on a lamp | no |
 | 0.179 | `line` on `world/state`'s `focus`: the line the face in focus says now, by its id; stays on the lamp | the living lamp (#12872): the ring answers a line from the one picture | Builder #2 | built, not yet tested on a lamp | no |
 | 0.180 | What the thinking asks to know: a kind of action, `search` (the web), asked by the stream itself and told as something that happened; `pai-thought` may ask `search/ask`, after the talk | one mind (#12831) | Brain Loop, Quiet 2, core-loop-m2 | built, not yet tested | no |
 | 0.181 | `learn/notes` goes, with its watch: what a person did after an act is told to the thinking in order, in `happened` | the one mind (#12831) | Builder #2 | built | no |
@@ -174,7 +175,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 | Name | Why | Piece |
 |---|---|---|
 | `pai-choice` | `pai-act` gives the turns and decides nothing. Its topic `policy/decisions` stays until 10 January, written by `pai-act` (above) | A, M |
-| `pai-mood`, `mood/impulses` and the needs | `pai-thought` writes `mood/state` in their place (0.61). #12577 (Mood, merged) took out the program, its unit, `mood/impulses`, the needs, `thought/state` and `thought/mood`; an update takes `pai-mood` off lamps that have it. **`mood/state` itself stays** | C, M |
+| `pai-mood`, `mood/impulses` and the needs | `pai-thought` writes `mood/state` in their place (0.61). #12577 (Mood, merged) took out the program, its unit, `mood/impulses`, the needs, `thought/state` and `thought/mood`; an update takes `pai-mood` off lamps that have it. `mood/state` itself went with 0.175 | C, M |
 | `skills/impulses` | `pai-skills` says it. `pai-choice`, which acted on it, is gone; `pai-world` (into its view) and `pai-mind` (for the words of the runs a moment names) still read it. **Open, Quiet 2 and Builder 3:** whether it goes, with those two reads, or stays | A, I |
 
 ## New programs

@@ -182,6 +182,7 @@ impl Door {
             work: None,
             piece: None,
             said_us: None,
+            task: None,
             caller: who.caller.cloned(),
         };
         // Its arguments are the schedule's to judge; what no ask can carry is told as it tells them.
