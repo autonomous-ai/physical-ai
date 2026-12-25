@@ -1,0 +1,8 @@
+# A job its agent can't do. Run it with `pai-sim run DIR --brain --tasks --tasks-for 10 --tasks-fail --mind-script task-fails.model.json`:
+# the work ends `failed`, once, and nobody calls it done. Asked how it went, the talk is told that it failed.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, ask the agent to tidy my notes.
+0:25 say Yes, go ahead.
+0:50 say Hey Lamp, how did it go?
+1:05 end

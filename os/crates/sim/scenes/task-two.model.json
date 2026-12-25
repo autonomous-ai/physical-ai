@@ -1,0 +1,17 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "tidy my notes", "calls": [{"name": "start_agent_task", "arguments": {"task": "tidy my notes"}}]},
+    {"role": "tool", "say": "Should I hand tidying your notes to the agent?"},
+    {"when": "go ahead", "calls": [{"name": "confirm_agent_task", "arguments": {}}]},
+    {"role": "tool", "say": "Handing it over."},
+    {"when": "write a packing list", "calls": [{"name": "start_agent_task", "arguments": {"task": "write a packing list"}}]},
+    {"role": "tool", "say": "Should I hand the packing list over too?"},
+    {"when": "do that too", "calls": [{"name": "confirm_agent_task", "arguments": {}}]},
+    {"role": "tool", "say": "Handing that over as well."},
+    {"when": "what are you working on", "say": "Your notes, and a packing list."},
+    {"when": "stop the packing list", "calls": [{"name": "stop_agent_task", "arguments": {"task": 2}}]},
+    {"role": "tool", "say": "I stopped the packing list."},
+    {"again": true, "say": "Okay."}
+  ]
+}
