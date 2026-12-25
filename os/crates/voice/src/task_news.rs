@@ -2667,7 +2667,10 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
                 said => format!(" What you have to say at its end: \"{said}\"."),
             };
             let how = match state {
-                "idle" => format!("You have {when} finished what they asked you for"),
+                "idle" if age_ms <= JUST_MS => {
+                    "You have just finished what they asked you for".to_owned()
+                }
+                "idle" => "A while ago you finished what they asked you for, and you have not told them yet".to_owned(),
                 _ => "You didn't get to the end of what they asked you for".to_owned(),
             };
             return unprompted(&format!(
@@ -6103,6 +6106,15 @@ mod tests {
         ] {
             assert!(!own_words.contains(not), "{own_words}");
         }
+        assert!(
+            own_words.contains("You have just finished what"),
+            "{own_words}"
+        );
+        let late = note(&own(), &skill, &done, JUST_MS + 1).unwrap();
+        assert!(
+            late.contains("(Nobody has spoken. A while ago you finished what they asked you for, and you have not told them yet: \"be a cat"),
+            "{late}"
+        );
         let other = note(&own(), &work(json!({})), &done, 0).unwrap();
         assert!(other.contains(&*ON_THE_LAMP), "{other}");
         for state in ["failed", "stopped"] {
