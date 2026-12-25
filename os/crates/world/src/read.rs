@@ -143,7 +143,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 60] = [
+    pub const ALL: [Input; 61] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
