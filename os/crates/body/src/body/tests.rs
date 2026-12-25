@@ -21357,6 +21357,167 @@ fn a_gentle_hand_past_the_end_of_a_joints_range_is_said_and_the_run_goes_on() {
     }
 }
 
+/// A hand holds the roll 6 counts past the end of its servo's range (2018, the range from 2024) from
+/// `from` on, as a lamp woken from a power cut stands; the pose and the cancel are the caller's.
+fn woken_under_a_hand(
+    from: Duration,
+    cancel: Duration,
+    hand_at: f32,
+    lowest: u16,
+    mood: Mood,
+    load: Option<(Duration, usize, u16)>,
+    push: Option<(Duration, usize, f32)>,
+) -> BodyReport {
+    let (mut lamp, mut clock) = folded(cancel);
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (index, at) in [
+        (YAW, 1_958.0),
+        (1, 2_045.0),
+        (2, 2_083.0),
+        (ROLL, 2_100.0),
+        (PITCH, 2_034.0),
+    ] {
+        let servo = &mut lamp.servos[index];
+        (servo.position, servo.goal, servo.torque, servo.status) = (at, 0, 0, 0);
+    }
+    lamp.hand = Some((from, Duration::from_secs(60), ROLL, hand_at));
+    lamp.strains = vec![(from, Duration::from_secs(60), ROLL, 116)];
+    if let Some((at, servo, load)) = load {
+        lamp.strains
+            .push((at, at + Duration::from_secs(3), servo, load));
+    }
+    lamp.event = push.map(|(at, servo, by)| (at, servo, Event::Push(by)));
+    lamp.servos[ROLL].range = (lowest, 4_095);
+    run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            own_ranges: true,
+            wake: true,
+            torque_on: true,
+            ..giving_way(GiveWay::Return)
+        },
+        Some(HOME),
+        Some(standing(100, 8)),
+        move || Some((mood, 100)),
+        |_| {},
+    )
+}
+
+/// A joint that gave way is commanded where it was read, and on the next steps that command was
+/// written as its goal: past the end of the range it was refused.
+#[test]
+fn a_head_joint_that_gave_way_past_the_end_of_its_range_is_held_inside_it() {
+    let ms = Duration::from_millis;
+    for from in [0, 500, 2_000, 5_000] {
+        let report = woken_under_a_hand(
+            ms(from),
+            ms(14_000),
+            2_018.0,
+            2_024,
+            Mood::Listening,
+            None,
+            None,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+    }
+}
+
+/// Asked to stop while it wakes under such a hand: the lamp is held, the roll at the end of its range.
+#[test]
+fn a_wake_that_stops_under_a_hand_past_the_end_of_a_range_still_holds_the_lamp() {
+    let ms = Duration::from_millis;
+    for cancel in [300, 4_000] {
+        let report = woken_under_a_hand(
+            ms(0),
+            ms(cancel),
+            2_018.0,
+            2_024,
+            Mood::Listening,
+            None,
+            None,
+        );
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "cancel {cancel} ms: {report:?}"
+        );
+        let held = report.held_at.map(|held| held[1]);
+        // Early in the wake the roll is still on its way to the hand: held where it then is.
+        assert!(
+            held.is_some_and(|held| held >= 2_024),
+            "cancel {cancel} ms: {report:?}"
+        );
+        if cancel > 300 {
+            assert_eq!(held, Some(2_024), "cancel {cancel} ms: {report:?}");
+        }
+    }
+}
+
+/// A wake that ends with the joint farther from home than it may be tracked takes its goal where it
+/// reads: past the end of the range, that is the end.
+#[test]
+fn a_wake_that_ends_under_a_hand_past_the_end_of_a_range_runs_on() {
+    let ms = Duration::from_millis;
+    let report = woken_under_a_hand(ms(0), ms(14_000), 2_006.0, 2_012, Mood::Resting, None, None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+}
+
+/// A joint that arrives at rest under such a hand takes its hold inside the range.
+#[test]
+fn a_joint_that_arrives_under_a_hand_past_the_end_of_a_range_is_held_inside_it() {
+    let ms = Duration::from_millis;
+    let report = woken_under_a_hand(
+        ms(15_000),
+        ms(60_000),
+        2_018.0,
+        2_024,
+        Mood::Resting,
+        None,
+        Some((ms(200), 1, 300.0)),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+}
+
+/// A run ended by another joint's load under such a hand is still held where it lies.
+#[test]
+fn a_run_that_ends_under_a_hand_past_the_end_of_a_range_still_holds_the_lamp() {
+    let (mut lamp, mut clock) = folded(Duration::from_millis(1_500));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.hand = Some((Duration::ZERO, Duration::from_secs(60), ROLL, 2_018.0));
+    lamp.strains = vec![
+        (Duration::ZERO, Duration::from_secs(60), ROLL, 116),
+        (
+            Duration::from_millis(600),
+            Duration::from_millis(3_600),
+            YAW,
+            600,
+        ),
+    ];
+    lamp.servos[ROLL].range = (2_024, 4_095);
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            own_ranges: true,
+            ..giving_way(GiveWay::Return)
+        },
+        Some(HOME),
+        Some(standing(100, 8)),
+        || Some((Mood::Resting, 100)),
+        |_| {},
+    );
+    assert!(matches!(report.stop, Stop::Load { .. }), "{report:?}");
+    assert_eq!(
+        report.held_at.map(|held| held[1]),
+        Some(2_024),
+        "{report:?}"
+    );
+}
+
 /// The same hand, there from the start as a lamp let go wakes from power-up: listening as well as resting
 /// (eighth's case on #12831: a joint given way is commanded where it is read, 2018, and its goal went there).
 #[test]
