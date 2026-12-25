@@ -60,6 +60,11 @@ khi ghi, và việc đó kết thúc cả lần chạy, buông cánh tay ra. Chu
 bắt đầu, nghiêng đầu quá cửa sổ về một trong hai phía hoặc cúi quá cửa sổ thì bị bỏ cả động tác và được báo
 (`dropped: past this lamp's reach, its head servo's own window`; `reach` trên `robot/outcome`). Khớp được thấy nằm
 ngoài cửa sổ vẫn được quay về phía cửa sổ, còn khớp bị tay ấn quá đầu dải của servo thì được giữ ở đầu dải đó (`hold_at`), dù đèn đang đứng, đang thức dậy hay đang nghỉ.
+Mọi đích được ghi khi torque đang bật đều bị giữ trong cửa sổ của khớp tại một chỗ duy nhất (`bound_head`), và được
+báo một lần mỗi khi bắt đầu bị cắt (`... is past its window ...: written as ...`), nên lớp chặn cuối không còn kết
+thúc lượt chạy vì một đích của đầu vượt cửa sổ; nó vẫn làm vậy với cánh tay và với số đếm vượt quá bộ mã hoá. Sau
+khi đầu đã bị thả lỏng (slump), lúc torque của đầu đang tắt, một khớp chỉ được giữ lại ở đầu dải khi nó nằm quá đầu
+đó không quá 12 đơn vị; xa hơn thì bị từ chối như trước. Lúc khởi động thì vẫn như cũ.
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
