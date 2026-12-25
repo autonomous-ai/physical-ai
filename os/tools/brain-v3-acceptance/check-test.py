@@ -3448,6 +3448,22 @@ def stand_test():
     expect("seam-stand-fold: asked down before he left fails", run(stand_scene(early=True)), 1, "FAIL not-before-he-left")
 
 
+def last_line_test():
+    """The recorder is stopped while it writes: a last line cut short is left out, and one cut before it is a fault."""
+    rows = [json.dumps(row) for row in line_scene().rows]
+    for name, text, whole in (("its last line cut short is left out", "\n".join(rows) + "\n" + rows[-1][:40], True),
+                              ("a line cut short before the last is a fault", "\n".join([rows[0][:40]] + rows) + "\n", False)):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "rec.jsonl")
+            with open(path, "w") as out:
+                out.write(text)
+            try:
+                read = len(check.read(path)) == sum('"payload_b64"' in row for row in rows)
+            except ValueError:
+                read = False
+        expect(f"recording: {name}", (0 if read == whole else 1, "PASS" if read == whole else "FAIL"), 0, "PASS")
+
+
 def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False, kind="act"):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
@@ -3501,6 +3517,7 @@ def main():
     thought_test()
     thought_laugh_test()
     thought_knock_test()
+    last_line_test()
     first_joke_test()
     look_stays_test()
     lets_go_test()

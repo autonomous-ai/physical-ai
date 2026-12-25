@@ -143,10 +143,15 @@ def read(path):
     messages = []
     with open(path, encoding="utf-8") as lines:
         for raw in lines:
-            raw = raw.strip()
+            whole, raw = raw.endswith("\n"), raw.strip()
             if not raw:
                 continue
-            row = json.loads(raw)
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                if whole:
+                    raise
+                break  # the recorder was stopped while it wrote its last line
             header = row.get("header")
             if header is None or "payload_b64" not in row:
                 continue  # the recording's head, declarations, notices, skipped media
