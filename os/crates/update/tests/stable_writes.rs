@@ -529,7 +529,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: the door of an agent at its work.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "173ae84612bb886caeb8ce0a3caee42768f21c877fa6ae0e5b87781c2560ce57",
+            "bcfae859223b264a0f0e5ab96d50be01439bd7d10a2c74d865a15f41e6136e0c",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
