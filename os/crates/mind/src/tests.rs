@@ -10110,6 +10110,34 @@ async fn after_a_cut_and_silence_the_lamp_says_once_that_it_is_still_here() {
     }
 }
 
+/// Put to sleep in the middle of the answer to such words, the lamp stays quiet: it doesn't say some
+/// seconds later that it is still here.
+#[tokio::test]
+async fn a_mute_that_cuts_the_answer_to_such_words_keeps_the_lamp_quiet() {
+    use pai_msgs::GateSenses;
+    let slow = Turn::says(&["I'm here. ", "Tell me more. ", "I'm listening."])
+        .every(Duration::from_millis(700));
+    let turns = vec![slow, Turn::says(&["Still here."])];
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    let mut gate = (lamp.bus)
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+        .unwrap();
+    gate.publish_json(pai_bus::monotonic_us(), &senses(true))
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
+    lamp.asked(1).await;
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    gate.publish_json(pai_bus::monotonic_us(), &senses(false))
+        .unwrap();
+    let wait = Duration::from_micros(pai_care::STILL_HERE_AFTER_US);
+    tokio::time::sleep(wait + Duration::from_secs(2)).await;
+    assert!(lamp.mind.senses.shut_us() > 0, "the mute was never read");
+    let asked: Vec<String> = lamp.model.asked().iter().map(|a| a.words.clone()).collect();
+    let said = lamp.stage.said.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1, "{asked:?} {said:?}");
+}
+
 /// They go on speaking after they cut it: the lamp doesn't say into their words that it is still
 /// here. It does once the line is over and was nobody's words for it.
 #[tokio::test]
