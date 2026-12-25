@@ -67,7 +67,6 @@ pub fn kinds(calls: &[Call]) -> Vec<DidWhat> {
             // cue or a clip.
             Call::Say(_)
             | Call::Words(_)
-            | Call::SayFrom(..)
             | Call::Text(_)
             | Call::ServiceRead(_)
             | Call::Sound { .. }

@@ -112,7 +112,6 @@ mod tests {
             privacy_generation: 1,
             text: text.into(),
             quoted: false,
-            news: false,
         }
     }
 

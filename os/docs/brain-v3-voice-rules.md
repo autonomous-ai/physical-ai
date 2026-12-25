@@ -175,7 +175,6 @@ What the lamp says unasked, and when. `pai-choice` decides this now.
 | `offer_quiet_one_again` | `coordinator.rs:15753` | **Gone (24 Dec):** the mind has a due one said ([0.177](contract/0.177.md)). A reminder left quiet was offered again when someone came | Choice | — | — |
 | say gate (`skill_sound_now`, `Talk`, `take_asked`) | `coordinator.rs:12961` | A skill's say goes only at rest, after talk plus 60 s, and only asked ones in the care hold | Choice. `quoted_refused` (`:16945`) is dropped with `pai-addons` (decision 5) | — | `PAI_SAY=on`, `PAI_SKILL_SAY_WAITS=on` |
 | `told_who`, `told_hello` | `coordinator.rs:13047` | Welcome back is told who is there and the part of the day | Mind | — | `PAI_SAY=on` |
-| task news (`quiet_for_news`) | `coordinator.rs:14194` | An agent's news is told at a pause, to someone there, and after 10 min as one short line | Choice | — | `PAI_TASK_NEWS=skill`, `PAI_TASK_NEWS_AT_PAUSE=on` |
 | photo face ask | `coordinator.rs:13866` | A face added from a photo is asked about once, while it is quiet | Choice (its yes stays R12) | 130 | `PAI_PHOTO_FACES=on` |
 | computer's turn (`control_turns`) | `coordinator.rs:13188` | A computer's turn is refused while a person talks or the lamp's words wait | Contract: priority, a person's over the rest (lines 58, 61) | — | — |
 | setup walk (`sentence_window`, `step_call`, `sleep_not_now`, `tell_walk`) | `coordinator.rs:5967`, `:5873`, `:18165`, `:18119` | The first-run walk's own lines, its practice call, and "not now" to sleep | Mind | 102 | `PAI_ONBOARDING=on` |
@@ -305,7 +304,6 @@ Design section 5 names the agents' work and news as a family that goes from the 
 | `open_work_note` | `agent_tasks.rs:7630` | A note while the last work handed over is still open, or lost after a restart | Mind (the world view and outcomes) | — | `PAI_TASKS_DIR` |
 | `whole_ask`, `refused_early` | `agent_tasks.rs:4984`, `:5631` | `start_agent_task` is refused once when it drops most of the ask; one fixed line per refusal code | Mind (the outcome's code) | 35 | `PAI_TASKS_DIR` |
 | `task_stop::choose` | `task_stop.rs:441` | **Gone (24 Dec):** the talk asks `pai-act` for the stop ([0.185](contract/0.185.md)). Which work the words single out, or ask which; one fixed line per outcome | Mind | 35 | always |
-| `task_news::note` | `task_news.rs:2818` | What the model is told of an agent's news, up to 3 tasks in one turn | Mind | — | `PAI_TASK_NEWS_AT_PAUSE=on` |
 | `service_records::told::note_now`, `service_read_ids::note_for` | `service_records/told.rs:566`, `service_read_ids.rs:293` | The owner's recent service records and kept ids are told on each owner turn | Mind | — | `PAI_SERVICE_RECORDS_TOLD=on`, `PAI_SERVICE_READ_IDS_KEPT=on` |
 | `services::tools_told`, `services::waiting_note` | `services.rs:226`, `:947` | The services' functions, with their rules in the descriptions, and a note that a write waits | Mind (it offers no send or read today); the hold stays R12 | 57, 126 | `PAI_SERVICES=on` |
 | `redo::fill` | `service_records/redo.rs:306` | A write redone from a record is filled from it | Mind; the send stays R12 | — | `PAI_SERVICE_REDO=on` |
@@ -326,9 +324,7 @@ Design section 5 names the agents' work and news as a family that goes from the 
 | `service_contacts::fill`, `service_read_ids::check_write` | `service_contacts.rs:252`, `service_read_ids.rs:340` | A bare name in "to" is filled from the owner's saved address; a write naming an expired read's id is refused | Kept: R12 | — | `PAI_SERVICE_CONTACTS=on` |
 | `reports_stop::run` | `reports_stop.rs:144` | Only a heard line stops the reports | Kept: R12 (`pai-cloud`) | 163 | `PAI_REPORTS=on` |
 | `told_when_asked::quiet_holds` | `told_when_asked.rs:56` | Quiet hours lift for 5 min for an answer the owner asked for aloud | Contract: no scope holds what a person asked (line 86) | — | `PAI_TOLD_WHEN_ASKED=on` |
-| `task_news::by_skill` | `task_news.rs:60` | News waits for a skill's `from: tasks` ask, is let go after 12 h, and is offered once more after a cut | Contract (lines 154, 155, 173) | — | `PAI_TASK_NEWS=skill` |
 | reminder retries | `reminders/consumer.rs:174` | **Gone (24 Dec):** the mind has a due one said ([0.177](contract/0.177.md)). A cut reminder was offered again (3 light cuts); one stopped over its ring never | Contract (line 173; the stop is R4) | — | — |
-| `quiet_for_news`, `TaskNews::overdue` | `task_news.rs:190`, `:1678` | News waits for a pause and someone there; after 10 min, one fixed "excuse me" line | Choice | — | `PAI_TASK_NEWS_AT_PAUSE=on` |
 | `hand_wait::watch` | `hand_wait.rs:115` | 20 s after a hand-over still queued, one fixed "your computer is waking up" | Choice | — | `PAI_SAY=on` |
 | `Offer::may_begin` | `reminders.rs:588` | **Gone (24 Dec):** the mind has a due one said ([0.177](contract/0.177.md)). A reminder over an hour late was said only with someone there; a late one waited for a pause | Choice | — | — |
 | `new_work_after_news` | `agent_tasks.rs:1760` | Word lists force a hand-over for new work asked just after news | Dropped: news must not force a hand-over | 100 | `PAI_TASKS_AFTER_NEWS=on` |
@@ -366,10 +362,6 @@ The mind reads the world view itself, so the readers that tell the model state g
 | `agent_switch_told::ended_note` | `agent_switch_told.rs:36` | Work ended by an agent switch is said as the lamp's own line | Choice: owed news (line 154) | — | — |
 | `rings_offline` | `offline_rings.rs:185` | **Gone (24 Dec):** the mind has a due one said ([0.177](contract/0.177.md)). With the link down, a due timer rang from a ready-made clip | Choice (a go with the mind away, line 141); playing the clip stays the voice's | 159 | — |
 | `lamp_lines_owner::of`, `Desk::at` | `lamp_lines_owner.rs:78`, `at_desk.rs:173` | The lamp's own lines are kept in the owner's memory while the owner or nobody is at the desk | Kept: R12 (`pai-memory`, `eyes/who`) | 132 | `PAI_LAMP_LINES_OWNER=on` |
-| `sign_in::may_start` | `sign_in.rs:721` | `sign_in_computer` runs only if the person asked, or said yes to the offer in time | Contract: consent (line 156) | — | `PAI_TASKS_SIGN_IN=on` |
-| `sign_in::run`, its `heard` check | `sign_in.rs:1054` | Only a heard line starts or answers a sign-in, within 2 min of the question | Kept: R12 (`pai-tasks`) | — | `PAI_TASKS_SIGN_IN=on` |
-| `sign_in::scrub` | `sign_in.rs:213` | The sign-in code and email are cut from the thread, history and journal | Kept: R12 (the mind's thread, as 147) | — | — |
-| `AskAgain` | `sign_in.rs:65` | The sign-in question is asked unprompted, again after 30 s, 3 times at most | Choice: owed news (line 154) | — | `PAI_TASKS_SIGN_IN=on` |
 | `Onboarding::tick` | `onboarding.rs:4153` | The walk's steps start unprompted after 3 s of quiet with a face in front | Choice; the walk goes (design section 5) | 102 | `PAI_ONBOARDING=on` |
 | `Onboarding::heard` | `onboarding.rs:3654` | Walk steps end on the person's words, by fixed lists in seven languages | Mind; the walk goes | 102 | `PAI_ONBOARDING=on` |
 | `fixed_words`, `own_line` | `onboarding.rs:1727` | The walk's fixed lines, and the first update's wait line, are said as written | Mind; the walk goes | 102, 160 | `PAI_ONBOARDING=on`, `PAI_FIRST_UPDATE=on` |

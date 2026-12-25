@@ -234,7 +234,8 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
 FAILED = []
 
 
-def task_scene(ran="accepted", ended="did", cause="l1", ask="d1-a1", twice=False, other=False, news=True, settles=True):
+def task_scene(ran="accepted", ended="did", cause="l1", ask="d1-a1", twice=False, other=False, news=True, settles=True,
+               work_told=1, let_go=True):
     """Scene 11: the ask at 10 s runs the task, and the tasks end the run at 14 s."""
     r = Recording().world(0.5).add(10.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.",
                                                          "finished": True})
@@ -250,12 +251,18 @@ def task_scene(ran="accepted", ended="did", cause="l1", ask="d1-a1", twice=False
             r.outcome(14.5, "d1-a2", cause, took_ms=4000, who="tasks", what="run", outcome=ended)
     if other:
         r.outcome(15.0, "d9-a1", "l9", took_ms=14000, who="tasks", what="run")
+    if work_told is not None:
+        work = {"id": 1, "status": "done", "line_us": 1, "cause": "l1"}
+        r.add(15.1, "tasks/progress", {"store_id": "s", "tasks": [{**work, "untold": 1}]})
+        for n in range(work_told):
+            r.outcome(17.0 + n, f"work-57a7d1e0-1-1-{n}", None, took_ms=1500, who="act", what="talk")
+        r.add(20.0, "tasks/progress", {"store_id": "s", "tasks": [work if let_go else {**work, "untold": 1}]})
     return r
 
 
 def task_stop_scene(stop="accepted", ended="cut", twice=False, early=False):
     """The ask at 10 s runs the work, the line at 20 s stops it, and the tasks end the run at 20.6 s."""
-    r = task_scene(ended="cut" if early else None)
+    r = task_scene(ended="cut" if early else None, work_told=None)
     r.add(20.0, "voice/heard", {"text": "Hey Lamp, stop that task.", "finished": True})
     r.add(20.5, "mind/decision", {"id": "d3", "cause": "line", "cause_id": "l3", "said": True, "quiet": None,
                                   "acts": [{"actor": "tasks", "verb": "stop", "setting": stop}]})
@@ -4137,6 +4144,10 @@ def main():
     expect("task-stop: ended before the line fails", task_stop_scene(early=True).run("task-stop"), 1, "FAIL run-cut")
     expect("task: a start refused fails", task_scene(ran="conflict").run("task"), 1, "FAIL run-on-the-asking")
     expect("task: no outcome from the tasks fails", task_scene(ended=None).run("task"), 1, "FAIL task-did")
+    expect("task: a result nobody owes them fails", task_scene(work_told=None).run("task"), 1, "FAIL work-owed")
+    expect("task: a result nobody told fails", task_scene(work_told=0).run("task"), 1, "FAIL work-told-once")
+    expect("task: a result told twice fails", task_scene(work_told=2).run("task"), 1, "FAIL work-told-once")
+    expect("task: a result told and still owed fails", task_scene(let_go=False).run("task"), 1, "FAIL work-let-go")
     expect("task: a run that failed fails", task_scene(ended="failed").run("task"), 1, "FAIL task-did")
     expect("task: an outcome for another decision's act fails", task_scene(ask="d9-a1").run("task"), 1,
            "FAIL task-did")

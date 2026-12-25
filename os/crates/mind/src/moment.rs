@@ -332,6 +332,11 @@ impl Mind {
     }
 }
 
+/// Whether they are on a call, read sure enough. Blocking.
+pub(crate) fn on_a_call(senses: &dyn crate::Senses) -> bool {
+    (senses.doing()).is_some_and(|doing| doing.0 == ON_A_CALL && doing.1 >= SURE_ENOUGH)
+}
+
 /// How a line the talker heard as it was settled came out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LineEnd {
@@ -1276,11 +1281,8 @@ impl Mind {
             return Some(quiet::SUPERSEDED);
         }
         let senses = self.senses.clone();
-        let doing = tokio::task::spawn_blocking(move || senses.doing())
-            .await
-            .ok()
-            .flatten()?;
-        (doing.0 == ON_A_CALL && doing.1 >= SURE_ENOUGH).then_some(quiet::ON_A_CALL)
+        let on_a_call = tokio::task::spawn_blocking(move || on_a_call(&*senses));
+        (on_a_call.await.ok()?).then_some(quiet::ON_A_CALL)
     }
 
     /// Each taken impulse with its skill's brief (`skills/brief`), read off the answer's task.

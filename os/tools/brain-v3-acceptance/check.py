@@ -1358,6 +1358,28 @@ def scene_task(messages, report, args, requests):
         report.check(bool(settled), "news-settled",
                      f"world/state says none running again (n={settled[0].n})" if settled
                      else "world/state still says a task running at the recording's end")
+    work_told_once(messages, report)
+
+
+def work_told_once(messages, report):
+    """What came of work somebody asked for aloud is owed to them until they heard it (0.261): `tasks/progress` has the
+    number of its last word (`untold`), the lamp asks for one talk of it at a time, one of them is heard whole, and then
+    the number is gone and it isn't told again."""
+    def owed(m):
+        return any(w.get("untold") is not None for w in m.payload.get("tasks") or [])
+
+    told = on(messages, "tasks/progress")
+    first = next((m for m in told if owed(m)), None)
+    if not need(report, [first] if first else [], "work-owed", "`tasks/progress` with work nobody told them of"):
+        return
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "talk"
+            and (m.payload.get("ask") or "").startswith("work-")]
+    heard = [m for m in ends if m.payload.get("outcome") == "did"]
+    report.check(len(heard) == 1 and ends[-1] is heard[0], "work-told-once",
+                 f"told once, heard whole at n={heard[0].n}" if len(heard) == 1 and ends[-1] is heard[0]
+                 else f"its tellings ended {[(m.n, m.payload.get('outcome')) for m in ends]}, wanted one `did`, the last")
+    left = bool(heard) and not owed(told[-1])
+    report.check(left, "work-let-go", "told, it is owed no more" if left else "it is still owed at the recording's end")
 
 
 def scene_task_stop_late(messages, report, args, requests):

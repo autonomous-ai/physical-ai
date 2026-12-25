@@ -1798,18 +1798,10 @@ mod tests {
         }
         // 8 since the voice's own look turns and the old setup walk went (Brain v3).
         assert!(checked >= 8, "{checked}");
-        for name in [
-            "crate::run_write_yes::BASIS",
-            "crate::long_make::BASIS",
-            "crate::task_news::BASIS",
-        ] {
+        for name in ["crate::run_write_yes::BASIS", "crate::long_make::BASIS"] {
             assert!(COORDINATOR.contains(name));
         }
-        for basis in [
-            crate::run_write_yes::BASIS,
-            crate::long_make::BASIS,
-            crate::task_news::BASIS,
-        ] {
+        for basis in [crate::run_write_yes::BASIS, crate::long_make::BASIS] {
             assert!(
                 WRITTEN_ORIGINS.iter().any(|(listed, _)| *listed == basis),
                 "{basis}"
