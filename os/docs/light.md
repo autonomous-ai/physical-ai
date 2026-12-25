@@ -8,7 +8,7 @@ first step of the ring's move out of the voice ([brain-v3.md](brain-v3.md)):
 | | Topic | What |
 |---|---|---|
 | in | `light/call` (a private service) | the `light` tool: on, off, a colour, a level, a step; from `pai-act` alone |
-| in | `light/command` | the person's own light, from `pai-light` itself for the `light` tool and the app, and `pai-actions` |
+| in | `light/command` | the person's own light, from `pai-light` itself for the `light` tool and the app |
 | in | `light/state`, `light/drawn` | the light the ring took, and the one it last drew: what a step starts from, and when it is done |
 | in | `light/request` | a light asked for that lapses: a skill's, a paired computer's, the app's preview |
 | in | `light/reached` | the voice's word that the ring showed a request's light |
@@ -186,6 +186,9 @@ claim}`, and answers its asker with what comes back
   `light/command`, and the answer waits for `light/state` to say the ring took
   it, at most 600 ms. After that the asker is told it could not be confirmed.
   Other lights are settled meanwhile.
+  While the ring draws something over the person's light (`light/drawn` differs
+  from `light/state`), the answer is said as a change, since the person's ask is
+  what ends it.
 - **One at a time:** a second ask is worked out from the light the first left,
   so "brighter, brighter" is two steps.
 - **Nothing to change** ("it already is") is answered at once. With a skill's

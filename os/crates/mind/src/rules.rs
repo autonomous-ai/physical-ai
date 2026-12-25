@@ -1,6 +1,6 @@
 //! The mind's side of the twelve rules that stay in code (`docs/brain-v3-rules-in-code.md`).
 //!
-//! Each rule is owned by another program: the voice, the gate, the body, `pai-actions`, the
+//! Each rule is owned by another program: the voice, the gate, the body, `pai-light`, the
 //! actors that act in a person's name. The mind must never be the way round one, whatever the
 //! model writes. So these are checked here in code, before any ask, never in the prompt:
 //!
@@ -20,7 +20,7 @@
 //!   nor asked: an act in a person's name needs that person's own yes at its tool, and a new one
 //!   reaches the mind only by a change to this list.
 //! - **A task for an agent waits for its person's yes** (R12, rows 33, 135 and 155). The one act
-//!   in a person's name the mind has, in `tasks.rs`, not through `pai-actions`: its
+//!   in a person's name the mind has, in `tasks.rs`: its
 //!   `start_agent_task` only prepares the work; `confirm_agent_task` starts it only on a later
 //!   line, within 120 s, with no check of who said it (as today's voice, contract 0.6), and is
 //!   offered to the model only while such a yes could count. A plain no drops it.

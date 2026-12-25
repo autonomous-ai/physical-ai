@@ -15,7 +15,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 - It does not draw the ring, or the lights of a turn, the mute and the privacy slide. That is `pai-voice` for now.
 - It does not choose a colour for a feeling or an idea. `pai-expression`, `pai-skills` and `pai-thought` (through `pai-act`) ask for one.
 - It does not give the lamp's minds their turn on the light. That is `pai-act`.
-- It does not understand "make it blue". `pai-actions` turns that into `light/command`.
+- It does not understand "make it blue". `pai-mind` turns that into the `light` tool's call.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -25,7 +25,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 |---|---|---|
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
-| `light/command` | kept | `pai-actions` |
+| `light/command` | kept | – |
 | `light/drawn` | – | – |
 | `light/reached` | – | `pai-voice` |
 | `light/request` | event | `pai-act`, `pai-control`, `pai-skills` |

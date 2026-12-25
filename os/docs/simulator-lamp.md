@@ -54,7 +54,7 @@ The seam is already there: `pai-control` (the real protocol server, WebSocket+TL
 pairing, grants, leases, rates, refusals) touches the rest of the lamp ONLY through Unix
 datagram sockets and the bus directory, never hardware. Its flags: `--mood-socket` (body
 gesture/move), `--lease-socket` (body lease, look), `--say-socket` (voice say/sound/stop/
-turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `actions/call` out),
+turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `act/ask` out),
 `--camera-image-folder` (camera: the eyes' `camera/image` frames, their file read from that folder), `--manage-socket` (skills).
 - Real, unchanged, on the host: `pai-control`, `pai-bus`, `pai-msgs`, `pai-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
@@ -288,7 +288,7 @@ builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing the
 **Two images (8 Dec).** The default build is **lite**: the lamp, its voice, the developer kit, the MuJoCo body and its camera, with the programs' symbols stripped. **Full** (`--build --full`, or `docker build --target full`) adds the lamp's own agent, OpenClaw, which only starts on a lamp with a relay key, and pai-mcp. On a lite lamp with a key the start says the agent is not in it.
 
 `tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the parts `pai-sim`, `pai-body`,
-`pai-control`, `pai-skills`, `pai-actions`, `pai-schedule`, `pai-voice`, `pai-controls`, `pai-memory` and `pai-tasks` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
+`pai-control`, `pai-skills`, `pai-schedule`, `pai-voice`, `pai-controls`, `pai-memory` and `pai-tasks` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
 one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. `--build` compiles with one job per 3 GB of the memory Docker has (2 on Docker Desktop's default 6 GB, where 4 ran out of memory; at most 4); `LAMPOS_BUILD_JOBS=N` sets it. The door (7731, for
 the SDK, pai-mcp and OpenClaw) and the page (8737) are published on the host's `127.0.0.1` only, so the lamp is not open to the
 venue's network; inside the container the door listens on `0.0.0.0` (`--door-host`), because a loopback socket is not reachable
@@ -364,7 +364,6 @@ caller's move against both columns: a part that moves must still answer under `p
 | `pai-ears`, `pai-name` | with the microphone on and the weights there (`sounds.rs`) | through `pai-sim run` |
 | `pai-schedule` | with `--kit`, unless `--services-outside` (`kit_parts.rs`) | itself (`:172`), when the binary is in the image |
 | `pai-expression` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:181`), when the body's `PAI_EXPRESSION_BODY` is on |
-| `pai-actions` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:191`) |
 | `pai-skills` | with `--kit`, unless `--services-outside` (`kit_skills.rs`), with the container's switches and its marker `LAMPOS_CONTAINER=1` (`VIRTUAL_LAMP`), so on a native Linux desktop too it takes `skills/run` and `consent/state` from this user, as in the container | itself (`:212`; a second one for run steps at `:319` when the first is missing) |
 | `pai-memory` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself, when a memory folder is mounted (`:334`). `pai-policy` is gone (#11999) |
 | `pai-tasks`, the real one | with `--agent` and the developer's relay key (`agent.rs`) | itself, with `--tasks-outside` (the full image and a relay key, `:299`) or with no key for a skill's run steps (`:314`) |
@@ -373,7 +372,7 @@ caller's move against both columns: a part that moves must still answer under `p
 | `pai-phonon` | with `--kit`, unless the run is silent (`phonon_run.rs`) | itself, with no relay key and no silent run (`:125`) |
 | Stand-ins: think fast, `eyes/who` | in pai-sim with `--kit` (`kit_stand_ins.rs`) | `think-standin.mjs` and `pai-sim kit-who` (`:325`, `:360`) |
 
-The entrypoint passes `--services-outside` when `pai-skills`, `pai-actions`, `pai-schedule` and the built-in skills are
+The entrypoint passes `--services-outside` when `pai-skills`, `pai-schedule` and the built-in skills are
 in the image (`:75`), and `--tasks-outside` when the full image has OpenClaw and a relay key (`:80`). It never passes
 `--kit`. The line numbers are main's on 20 Dec (`87324dc266`), and the entrypoint is the same file on `first/brain-v3`.
 

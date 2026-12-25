@@ -170,8 +170,8 @@ before that.
   the act it is `behind`; or `refused` with `why`, always a code: the
   part's own, or for a call that failed `not_there`, `no_answer`,
   `not_allowed` or `busy`, else `refused`. How it ended is on
-  `robot/outcome` under the same id. `kind: call` is a setting of
-  `pai-actions`' (`what` its name, `args` its arguments). A talk, a note
+  `robot/outcome` under the same id. `kind: call` is a setting
+  or a function by its name (`what` its name, `args` its arguments). A talk, a note
   and a marked act don't come this way (`not_carried`). Each part has its own
   thread, so a talk being worded holds up no move the talker asks meanwhile.
 - **The talker asks every act here** that a person asks it for: a move, a skill, a
@@ -325,7 +325,7 @@ before that.
   - A light that could not be sent: `failed`, `not_sent`.
   - Work offered: `did`, `prepare`, once `pai-tasks` has prepared it, else `dropped` with its
     code. A start that never reached `pai-tasks` too; one that did, it tells.
-  - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
+  - What `pai-skills` and `pai-body` take or refuse, they tell:
     a move refused at the body's door ends as `dropped`, with the reply's why.
 - **When `pai-act` itself is gone** (it died, or hangs), its `act/now` runs out after 3 s. `pai-body` then ends
   the move under way and `pai-voice` what it is saying, each by itself (contract 0.151).
@@ -358,8 +358,9 @@ before that.
   `already_set`.
 - **A `call`** is a setting by its name, and goes to the part that serves it
   (`pai_msgs::ActionServer::of_setting`): a light to `pai-light` on
-  `light/call`, any other to `pai-actions` on `actions/call`. `set_setting {name, value}` goes to the program
-  that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-actions`, the
+  `light/call`, the volume to `pai-voice` on `volume/call`, a timer or reminder to `pai-schedule` on
+  `schedule/call`. A name nobody has is refused here as `unknown_function`, with `error` in words. `set_setting {name, value}` goes to the program
+  that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
   `tasks/remote_default`. It

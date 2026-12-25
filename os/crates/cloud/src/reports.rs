@@ -117,7 +117,6 @@ pub const SELFTEST_PARTS: &[&str] = &[
 pub const UNITS: &[&str] = &[
     "pai-act-run@.service",
     "pai-act.service",
-    "pai-actions.service",
     "pai-air-clock.service",
     "pai-air.service",
     "pai-apps-folders.service",

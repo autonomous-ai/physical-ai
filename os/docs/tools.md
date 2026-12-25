@@ -57,11 +57,15 @@ costs an ordinary answer's first audio, has not been measured.
 
 ## The executive's
 
-The executive (`pai-actions`, [actions.md](actions.md)) keeps two things in its
+**No program writes this folder on a lamp since 25 December 2026:** the executive, `pai-actions`, is gone
+([actions.md](actions.md)). The voice still reads it where one does, and offers its own volume and Schedule's
+tools only where `PAI_ACTIONS_DIR` is set. What follows about the light's functions is from before.
+
+The executive kept two things in its
 directory, which the voice is given as `PAI_ACTIONS_DIR` (the worker's
 `--actions-dir`, an absolute path):
 
-    <dir>/tools.json    {"tools":[{"name":"light_on","description":"...","parameters":{...}}]}
+    <dir>/tools.json    {"tools":[{"name":"volume_up","description":"...","parameters":{...}}]}
     <dir>/call.sock     a Unix stream socket
 
 `tools.json` is read each time a session opens, so the executive's
@@ -174,9 +178,9 @@ catalog renewal, not only these, now also waits for no turn owned.
 A call is one line to the socket and one line back, on a connection of its
 own:
 
-    {"op":"call","name":"light_colour","args":{"colour":"blue"}}
-    {"ok":true,"result":{"light":"blue"}}
-    {"ok":false,"error":"The light is already at its brightest."}
+    {"op":"call","name":"volume_up","args":{}}
+    {"ok":true,"result":{"result":"..."}}
+    {"ok":false,"error":"I can't do that."}
 
 `result` goes to the model as it is; `error` goes as `{"error": "..."}`,
 and should be words the lamp can say. The answer may be at most 8,192
@@ -729,7 +733,7 @@ a skill cut for it is named on the setup line (#1706).
 
 The switch declares two functions, `reports_stop` and `reports_state`
 (below), so a session is told two more than without it. The product's
-unit sets it: a product lamp's chat request offers 54 of the lamp's own
+unit sets it: a product lamp's chat request offers 47 of the lamp's own
 functions (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`), the
 voice's own 35 with these two among them (and `change_language` and
 `change_voice`, the language and the voice asked out loud, declared
@@ -741,8 +745,8 @@ since `PAI_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
 since `PAI_SLEEP_ASKED` is on in the product, #6853, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk`
 (#6543); its `offer_desk_noticing` only with
-`PAI_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
-17 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
+`PAI_SEEN_VOICE_OFFER=on`, off in the product), the volume's and
+the timers' 11 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
 (#4135, #2826), Move's `move_lamp` (#10552), and Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a core skill's function is never the one cut (the
 owner's rule, on #2614; [install.md](install.md)), and on the chat route

@@ -302,14 +302,14 @@ mod tests {
         let (reporter, receive) = paused();
         for _ in 0..QUEUE_CAPACITY + 10 {
             reporter
-                .begin(ActionCaller::Voice, "light_on")
+                .begin(ActionCaller::Voice, "volume_up")
                 .finish(ActionOutcome::Done, None);
         }
         assert_eq!(reporter.totals().dropped, 10);
         assert_eq!(receive.try_iter().count(), QUEUE_CAPACITY);
         drop(receive);
         reporter
-            .begin(ActionCaller::Voice, "light_on")
+            .begin(ActionCaller::Voice, "volume_up")
             .finish(ActionOutcome::Done, None);
         assert_eq!(reporter.totals().dropped, 11);
     }
@@ -356,7 +356,7 @@ mod tests {
             .unwrap();
         let reporter = Reporter::new(&bus, ActionServer::Actions).unwrap();
         reporter
-            .begin(ActionCaller::Voice, "light_on")
+            .begin(ActionCaller::Voice, "volume_up")
             .finish(ActionOutcome::Done, None);
         let message = subscriber.recv(Duration::from_secs(2)).unwrap().unwrap();
         let receipt = ActionDone::from_message(&message).unwrap();
@@ -380,7 +380,7 @@ mod tests {
         let (reporter, _receive) = paused();
         let mut times = Vec::with_capacity(10_001);
         for _ in 0..10_001 {
-            let call = reporter.begin(ActionCaller::Voice, "light_on");
+            let call = reporter.begin(ActionCaller::Voice, "volume_up");
             let before = Instant::now();
             call.finish(ActionOutcome::Done, None);
             times.push(before.elapsed().as_nanos());

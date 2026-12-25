@@ -61,6 +61,9 @@ macro_rules! embedded {
 /// `pai-expression`'s. It kept nothing on disk.
 /// `pai-call`, the judge of whether a line was for the lamp, runs inside
 /// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
+/// `pai-actions` has nothing left to do (25 Dec 2026): the volume is `pai-voice`'s, the light
+/// `pai-light`'s, timers and reminders `pai-schedule`'s. The kept level and the night's limits, which
+/// were its, stay where they are: `pai-voice` keeps them.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -70,6 +73,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-call.service", &["/opt/pai/call"]),
+    ("pai-actions.service", &["/opt/pai/actions"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -86,7 +90,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-eyes.service"),
     embedded!("pai-name.service"),
     embedded!("pai-expression.service"),
-    embedded!("pai-actions.service"),
     embedded!("pai-memory.service"),
     // The lamp on the company broker, for the Autonomous app (#1396); off
     // unless set.
@@ -223,7 +226,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
 pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-act-run@.service",
     "pai-act.service",
-    "pai-actions.service",
     "pai-air-clock.service",
     "pai-air.service",
     "pai-apps-folders.service",

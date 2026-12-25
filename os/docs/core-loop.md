@@ -21,11 +21,11 @@ then 16977) unless a line says otherwise.
 | **Policy** | Decides *whether and when* the lamp acts, never *what* it says | on the lamp: rules today, Jev only where it wins | milliseconds | a line 10 s after an answer → yes (the window); a reminder due while someone is talking → wait for a pause; a 7th nudge today → drop; slide closed → hold everything |
 | **Fast thinking** | Speech-to-text → **DeepSeek** → a reply and simple actions → speech | pai-voice (Deepgram, DeepSeek, ElevenLabs) | 1.5–2.5 s | "What time is it?" · "Make the light warmer" · "Timer for 10 minutes" · and deciding "this is big, hand it to the agent" |
 | **Deep thinking** | An **agent** working in a loop with tools | pai-tasks → **Hermes** or **OpenClaw** | seconds to minutes | "Find a good Italian place nearby and book it" · "Summarise my unread email" · "Plan my week" |
-| **Actions** | Direct commands that do things | pai-actions, pai-body, the say socket, pai-control | milliseconds | set the light, start a timer, nod, speak a line |
+| **Actions** | Direct commands that do things | pai-act, pai-body, the say socket, pai-control | milliseconds | set the light, start a timer, nod, speak a line |
 | **Feedback** | The person's judgement of what the lamp did | the app's thumbs, "no, I meant…" (#9147, not wired yet) | when given | 👎 on an interruption; "no, I meant the other lamp" |
 | **Goals** | What the person wants over time; the Policy follows them | set by the person, or written by the agent when asked (not built yet) | rarely changes | "Help me focus 9–12" · "Remind me to drink water" · "Quiet after 22:00" |
 | **Topic** | A named stream: one program publishes, any number subscribe, each with its own bounded queue | the lamp's bus | per topic | `voice/state`, `name/heard`, `humans/faces/tracked` |
-| **Direct call (command)** | "Do this and tell me if it worked": a request with an answer | Unix sockets under `/run/pai-*` | milliseconds | voice → pai-actions "set the light"; voice → pai-tasks "start a task" |
+| **Direct call (command)** | "Do this and tell me if it worked": a request with an answer | Unix sockets under `/run/pai-*` | milliseconds | pai-act → pai-light "set the light"; voice → pai-tasks "start a task" |
 
 **Jev** is a decision model (TypeSafe `jev-1.13`), not a language model. It
 takes a structured situation and a small multiple-choice question and returns a
