@@ -32,6 +32,7 @@ pub mod now;
 pub mod outcomes;
 pub mod owed;
 pub mod own;
+pub mod pages;
 mod record;
 pub mod remembered;
 pub mod repair;

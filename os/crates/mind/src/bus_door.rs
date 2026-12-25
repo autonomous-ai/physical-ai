@@ -92,6 +92,8 @@ pub struct BusSenses {
     page: Mutex<Option<Client>>,
     /// `memory/page`'s client, for all that memory tells before the talk.
     told: Mutex<Option<Client>>,
+    /// The same as memory says each change of it since.
+    pages: Arc<Mutex<crate::pages::Pages>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
     /// `tasks/targets`' client, made at the first question about the computer.
@@ -662,6 +664,8 @@ impl BusSenses {
         }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_said(&said);
+        let pages = Arc::new(Mutex::new(crate::pages::Pages::new(&bus)));
+        crate::pages::keep(&pages);
         let told = subscribe_care(&bus);
         if let Err(error) = &told {
             eprintln!("pai-mind: the voice's care line is not read: {error}");
@@ -676,6 +680,7 @@ impl BusSenses {
             recall: Mutex::new(None),
             page: Mutex::new(None),
             told: Mutex::new(None),
+            pages,
             search: Mutex::new(None),
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
@@ -1348,25 +1353,24 @@ impl Senses for BusSenses {
         self.found_for(asked, THINK_WITHIN)
     }
 
-    /// Asked of memory anew each time, and none is kept: a forget is gone from the next answer.
+    /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
     fn remembered(&self, person: Option<&str>) -> Remembered {
         use pai_msgs::memory_page::{SERVICE, TYPE};
-        let told = lent(
-            &self.told,
-            || self.memory(SERVICE, TYPE),
-            |client| {
-                let ask = pai_msgs::MemoryTold::ask(person);
-                client.call(&crate::new_id("told"), &ask, RECALL_LIMIT)
-            },
-        );
-        let told = told.and_then(Result::ok);
-        let told = told.and_then(|told| serde_json::from_value(told).ok());
-        told.map_or_else(Remembered::default, |told: pai_msgs::MemoryTold| {
-            Remembered {
-                week: Some(told.week),
-                person: told.person,
-                today: Some(told.today),
-            }
+        let ask = || {
+            let told = lent(
+                &self.told,
+                || self.memory(SERVICE, TYPE),
+                |client| {
+                    let ask = pai_msgs::MemoryTold::ask(person);
+                    client.call(&crate::new_id("told"), &ask, RECALL_LIMIT)
+                },
+            );
+            serde_json::from_value(told?.ok()?).ok()
+        };
+        let forgot_us = self.forgot_us();
+        let pages = self.pages.lock().ok();
+        pages.map_or_else(Remembered::default, |mut pages| {
+            pages.told(person, forgot_us, ask)
         })
     }
 }

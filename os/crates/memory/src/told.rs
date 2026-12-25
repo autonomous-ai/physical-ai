@@ -69,6 +69,12 @@ impl ToldOut {
         now_unix_ms >= CLOCK_SET_UNIX_MS && self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
     }
 
+    /// From now on `id`'s topic is said too, once something is known of them: the talk asked for
+    /// their page and follows it. Somebody who only asked something of the lamp is on no other list.
+    pub fn follow(&mut self, id: &str) {
+        self.people.entry(id.to_owned()).or_default();
+    }
+
     /// Says each topic that is no longer what `pages` and `store` hold at `now_unix_ms`. One that
     /// can't be read or said is tried again at the next call, and the rest are said.
     pub fn tell(
