@@ -8401,8 +8401,13 @@ route's spoken turn:
   again. With no words from Nova within 2.5 s of the line's end, Parakeet's answer.
 - **A Parakeet line that is answered and was not taken over was called only once it was over.** Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
   with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
-  late, Parakeet's words answer, so the line is never held up or dropped. The journal says
+  late, Parakeet's words answer, so the line is never held up or dropped. It is read in one
+  request, on the relay's route for recorded sound (`net/stt_upload.rs`): 0.5 s for a line of 3 s
+  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. The journal says
   `re-read by nova: N words in T ms`, never the words.
+- **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
+  Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go
+  if it is nobody's, or at a stop or a mute. The mind waits for that reading as for any other.
 - **One model down** (rows 10 and 11): a line whose model won't open is heard by the other.
   Nova down, a conversation's line is Parakeet's, and its re-read failing too, Parakeet's words
   answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,

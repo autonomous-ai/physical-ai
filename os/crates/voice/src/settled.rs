@@ -142,6 +142,22 @@ impl Settled {
         }
     }
 
+    /// What the line `request` was, settled for good; none for a request with
+    /// no line. An earlier no may still become the stream's yes.
+    pub async fn for_good(&self, request: u64) -> Option<CallVerdict> {
+        let mut came = self.came.subscribe();
+        loop {
+            if let Some(said) = self.now(request).filter(|said| said.settled) {
+                return Some(said);
+            }
+            if crate::hearing::final_of(request) == Some(None) {
+                return None;
+            }
+            // Never an error: the sender outlives this.
+            let _ = came.changed().await;
+        }
+    }
+
     /// What the line `request` was, once it is settled; none for a request
     /// with no line, which nobody judges.
     pub async fn of(&self, request: u64) -> Option<CallVerdict> {

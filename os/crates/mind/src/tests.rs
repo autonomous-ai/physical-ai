@@ -8816,8 +8816,9 @@ async fn words_of_harm_the_first_reader_missed_are_answered_as_they_are_settled(
 }
 
 /// Under the speech split a called line is answered once its second reading is over, by the better
-/// words, or by its own where that brought none; and whichever is told first. A line the stream
-/// alone called, or the second reader heard itself, has none to wait for.
+/// words, or by its own where that brought none; and whichever is told first, with readings of other
+/// lines between. One the stream alone called is no other. One the second reader heard itself has
+/// none to wait for.
 #[tokio::test]
 async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     let turns = (0..5).map(|_| Turn::says(&["Yes."])).collect();
@@ -8846,8 +8847,10 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     lamp.settled("h-1.2-5", Some("window"));
     lamp.asked(3).await;
     lamp.heard("h-1.2-6", first("parakeet"));
+    lamp.read_again("h-1.2-6", "And tomorrow?", false).await;
+    lamp.read_again("h-1.2-7", "", false).await;
     lamp.settled("h-1.2-6", Some("for_me"));
-    lamp.asked(4).await;
+    assert!(lamp.asked(4).await.contains("And tomorrow?"));
 }
 
 /// A line settled as said to the lamp whose words the mind hasn't, as after a restart: the turn the

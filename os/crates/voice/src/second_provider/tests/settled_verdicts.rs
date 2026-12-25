@@ -982,3 +982,86 @@ async fn under_the_split_a_line_called_as_it_is_said_is_novas_from_there() {
         assert_eq!(owed, if novas.is_empty() { none } else { vec![] });
     }
 }
+
+/// Under the split, a line of the room that the stream takes as for the lamp only
+/// after its turn is read again then, and the mind is told the better words. One
+/// settled as nobody's never leaves for Nova, nor does one whose sound a stop or a
+/// mute let go: the mind is told that no reading comes.
+#[tokio::test]
+async fn under_the_split_a_line_the_stream_takes_late_is_read_again_then() {
+    use crate::second_config::SttModel;
+    enum Then {
+        Called,
+        Nobodys,
+        Stopped,
+    }
+    for (request, then) in [
+        (9_961, Then::Called),
+        (9_962, Then::Nobodys),
+        (9_963, Then::Stopped),
+    ] {
+        let _thread = thread_held();
+        let script = Arc::new(Script {
+            splits: true,
+            heard: Mutex::new(
+                ["could you dim the whether", "Could you dim the light?"]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            ..Script::default()
+        });
+        let (engine, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let told = settled.clone();
+        let judge = settled.clone();
+        let line = format!("settled-line-{request}");
+        let said = line.clone();
+        let mut engine = engine
+            .telling_every_line(Arc::new(move |request, _| {
+                crate::hearing::line_is(request, Some(&said));
+                // Not called, as far as `pai-call` can tell: the stream is asked.
+                told.take(CallVerdict {
+                    settled: false,
+                    ..verdict(&said, None, None)
+                });
+            }))
+            .heeding(Arc::new(move |request, _, _, _, _| {
+                let said = judge.now(request).expect("judged by now");
+                match crate::settled::answered(&said) {
+                    crate::attention::Verdict::Play(_) => None,
+                    crate::attention::Verdict::Hold(why) => Some(why),
+                }
+            }))
+            .settling(settled.clone());
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+        turn(&mut engine).await;
+        assert_eq!(*script.models.lock().unwrap(), [SttModel::Parakeet]);
+        assert!(script.read_again.lock().unwrap().is_empty(), "still owed");
+        match then {
+            Then::Called => settled.take(verdict(&line, Some(CalledWhy::ForMe), None)),
+            Then::Nobodys => settled.take(verdict(&line, None, None)),
+            Then::Stopped => {
+                engine.stop_through(request);
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                settled.take(verdict(&line, Some(CalledWhy::ForMe), None));
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let models = script.models.lock().unwrap().clone();
+        let (nova, words) = match then {
+            Then::Called => (true, "Could you dim the light?"),
+            Then::Nobodys | Then::Stopped => (false, ""),
+        };
+        assert_eq!(models.contains(&SttModel::Nova), nova, "{request}");
+        assert_eq!(
+            *script.read_again.lock().unwrap(),
+            [(request, words.to_owned(), false)]
+        );
+        assert!(
+            script.asked.lock().unwrap().is_empty(),
+            "no turn of its own"
+        );
+    }
+}
