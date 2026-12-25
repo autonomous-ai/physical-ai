@@ -4987,13 +4987,18 @@ def scene_made_skills30(messages, report, args, requests):
     colour = "green" if part == "broken" else case["colour"]
     done = [m.payload for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills"]
     report.say("INFO", "skill-outcomes", str(done)[:400])
-    if len([e for e in done if e.get("outcome") == "did" and want in str(e)]) != 1:
+    shown = [p.payload["request"] for p in on(messages, "light/show")
+             if p.payload.get("request", {}).get("claim", {}).get("source") == "skill:" + want]
+    asks = {r.get("cause") for r in shown}
+    runs = [e["ask"] for e in done if e.get("outcome") == "did" and e.get("what") == "run"]
+    if len(runs) != 1 or set(runs) != asks:
         wrong.append(f"{want} did not run exactly once")
-    lights = [p.payload.get("request", {}).get("light", {}) for p in on(messages, "light/show")]
-    if not any(l.get("colour") == colour and l.get("level") == 4 for l in lights):
-        wrong.append("no requested light")
-    if part in ("remove", "broken") and any(e.get("outcome") == "did" and name in str(e)
-        for e in (m.payload for m in on(messages, "robot/outcome") if heard and m.recv_us > heard[-1].recv_us)):
+    reached = [p.payload.get("light", {}) for p in on(messages, "light/reached")
+               if p.payload.get("source") == "skill:" + want]
+    if not any(l.get("colour") == colour and l.get("level") == 4 for l in reached):
+        wrong.append("requested light never reached the ring")
+    if part in ("remove", "broken") and any(m.payload.get("skill") == name
+            for m in on(messages, "skills/events") if heard and m.recv_us > heard[-1].recv_us):
         wrong.append("missing skill ran again")
     one_case(report, f"{part} | {name}", wrong, f"ran {want}, showed {colour}")
 
