@@ -601,7 +601,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .or_else(|| pai_env::var("PAI_CONTROL_RUN_SOCKET_USER").ok())
         .filter(|user| !user.is_empty() && user != "off");
     let run_socket = PathBuf::from(
-        option(arguments, "--run-socket").unwrap_or_else(|| pai_control::runs::SOCKET.to_owned()),
+        option(arguments, "--run-socket")
+            .or_else(|| std::env::var("Q2_RUN_SOCKET").ok())
+            .unwrap_or_else(|| pai_control::runs::SOCKET.to_owned()),
     );
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -750,7 +752,10 @@ fn start_run_socket(
     }
     // The virtual lamp's container runs as whatever uid its launcher gave
     // it, often in no `/etc/passwd`: `same-user` there is pai-control's own.
-    let uid = if user == "same-user" && std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1") {
+    let uid = if user == "same-user"
+        && (pai_bus::sim_units::SIM_PATHS
+            || std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1"))
+    {
         rustix::process::geteuid().as_raw()
     } else {
         let passwd =

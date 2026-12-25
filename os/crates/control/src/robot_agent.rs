@@ -37,6 +37,14 @@ pub fn is_agent(cgroup: &str) -> bool {
 /// connected ([`crate::peer`]); never on anything unreadable. Call it
 /// straight after the accept.
 pub fn peer_is_agent(pid: Option<i32>) -> bool {
+    // TRIAL BRANCH ONLY: the virtual lamp's table names its parts where no kernel does.
+    if pai_bus::sim_units::SIM_PATHS
+        && let (Some(pid), Ok(root)) = (pid, std::env::var("Q2_BUS_ROOT"))
+        && let Ok(pid) = u32::try_from(pid)
+    {
+        let unit = pai_bus::sim_units::unit_of_part(std::path::Path::new(&root), pid);
+        return unit.as_deref() == Some("pai-hermes-gateway.service");
+    }
     crate::peer::cgroup_of(pid).is_some_and(|cgroup| is_agent(&cgroup))
 }
 
