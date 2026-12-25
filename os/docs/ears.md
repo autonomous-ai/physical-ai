@@ -50,7 +50,8 @@ while the sound classes don't run (no yes to room sounds, no model).
 
 - **Why a layer:** the model names a knock only when it is loud. What it says of all its 521 sounds together tells a quiet one too. It is asked twice for each patch: as it is, and 20 dB louder.
 - **What it learned from:** 704 free recordings, 544 lines of read speech and made-up room noise and echo ([tools/ears-names](../tools/ears-names/README.md)).
-- **How right it was on recordings and speakers it had not heard, off the lamp:** with the loudest 20 ms at -30 dBFS, 82 of 100 knocks, 78 claps, 93 breaking glasses; at -36 dBFS 71, 59 and 88. Named falsely: 2 of 3,470 half seconds of talk, none of 1,033 of an empty room, 193 of 3,094 of other sounds. Steps are taken for a knock one time in five.
+- **How right it was on recordings and speakers it had not heard, off the lamp,** each sound from its beginning to its end, by the first name it got: with the loudest 20 ms at -30 dBFS 31 of 38 knocks, 26 of 32 claps, 37 of 40 breaking glasses; at -36 dBFS 29, 28 and 33.
+- **Named falsely:** almost never an empty room (1 of 7,823 half seconds) or talk (6 of 3,482). **Often another sound:** of stretches of two and a half seconds, 81 of 144 of steps got a name, 108 of 272 of keys, 58 of 144 of creaking, 465 of 1,816 of all others. So a name is a guess, not yet a fact to tell a person.
 - **Not known:** how right it is through the lamp's microphone in a real room.
 
 **A loud sound, before anybody knows what it is.** A 20 ms block at least 30 dB over the quiet
