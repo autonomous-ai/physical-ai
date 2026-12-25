@@ -2068,14 +2068,8 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let _ = std::fs::remove_dir_all(&folder);
     let bus = pai_bus::Bus::new(&folder).unwrap();
     let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
-    tell_voice_of_turn(
-        &mut out,
-        owner.snapshot(now()).unwrap(),
-        Some(origin),
-        false,
-        false,
-        monotonic_us(),
-    );
+    let phase = voice_phase(owner.snapshot(now()).unwrap(), Some(origin), false, false);
+    out.state(phase, monotonic_us());
     let message = bus.latest(pai_msgs::VoiceState::TOPIC).unwrap().unwrap();
     assert_eq!(
         message.parse::<pai_msgs::VoiceState>().unwrap().state,
