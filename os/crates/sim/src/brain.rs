@@ -817,6 +817,7 @@ pub fn heard_line(
         harm: false,
         cut_answer: false,
         words_unknown: false,
+        again: None,
     }
 }
 
@@ -1518,6 +1519,7 @@ mod tests {
                         over: Vec::new(),
                         stop_sound: false,
                         ended_us: None,
+                        again: None,
                     };
                     verdict.check().unwrap();
                     if call.publish_json(at_us, &verdict).is_err() {

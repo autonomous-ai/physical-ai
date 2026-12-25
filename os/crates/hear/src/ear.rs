@@ -4,6 +4,7 @@
 //! While `pai-voice` still hears for the lamp this says the same on topics of its own, which only the comparison
 //! reads.
 use crate::{
+    again::{Again, Coming},
     line::{Lines, Read},
     reading::{self, Sound, Told},
     stream::{Service, Stream},
@@ -12,7 +13,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
-    ActLibrary, Audio, Diagnostic, GateSenses, HeardBy, HearingLine, HearingTurn, Level,
+    ActLibrary, Audio, CallVerdict, Diagnostic, GateSenses, HeardBy, HearingLine, HearingTurn,
+    Level,
 };
 use std::{
     io,
@@ -58,6 +60,14 @@ fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Res
     }
 }
 
+/// What a reading tells the loop.
+enum Heard {
+    First(Told),
+    /// The line's sound, after its first words.
+    Sound(Vec<i16>),
+    Again(Read, Option<String>),
+}
+
 /// A line being read.
 struct Reading {
     line: String,
@@ -75,8 +85,11 @@ struct Ear {
     /// Where the open line's sound goes.
     sound: Option<mpsc::UnboundedSender<Sound>>,
     readings: Vec<Reading>,
-    tells: mpsc::UnboundedSender<(String, Told)>,
-    told: mpsc::UnboundedReceiver<(String, Told)>,
+    /// Read, and waiting for its sound, which comes with it.
+    over: Vec<HearingLine>,
+    again: Again,
+    tells: mpsc::UnboundedSender<(String, Heard)>,
+    told: mpsc::UnboundedReceiver<(String, Heard)>,
     turns: Publisher,
     says: Publisher,
     turn_said: Instant,
@@ -87,6 +100,7 @@ struct Ear {
 struct Counts {
     lines: u64,
     unread: u64,
+    again: u64,
     lost: u64,
 }
 
@@ -182,9 +196,11 @@ impl Ear {
                 None => open(service).await,
             };
             let tell = |told| {
-                let _ = tells.send((line.clone(), told));
+                let _ = tells.send((line.clone(), Heard::First(told)));
             };
-            reading::read(live, &whole, sounds, tell).await;
+            if let Some(sound) = reading::read(live, &whole, sounds, tell).await {
+                let _ = tells.send((line, Heard::Sound(sound)));
+            }
         });
         self.readings.push(Reading {
             line: id,
@@ -196,7 +212,7 @@ impl Ear {
     fn tells(&mut self) {
         while let Ok((line, told)) = self.told.try_recv() {
             match told {
-                Told::Grew(words) => {
+                Heard::First(Told::Grew(words)) => {
                     // Only the open line grows: one that is over has its words with its end.
                     if self.lines.open() == Some(line.as_str())
                         && let Some(line) = self.lines.grew(&words)
@@ -204,17 +220,67 @@ impl Ear {
                         self.say_line(&line);
                     }
                 }
-                Told::Broke(why) => log(&format!("line {line}: {why}")),
-                Told::Read(read) => {
+                Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
+                Heard::First(Told::Read(read)) => self.first(&line, read),
+                Heard::First(Told::Whole(read)) => {
+                    self.lines.read_by(&line, HeardBy::Nova);
+                    self.first(&line, read);
+                }
+                Heard::Sound(sound) => {
                     self.readings.retain(|reading| reading.line != line);
-                    self.counts.unread += u64::from(read == Read::Failed);
-                    if let Some((line, turn)) = self.lines.read(&line, read) {
+                    if let Some(at) = self.over.iter().position(|over| over.line == line) {
+                        let line = self.over.swap_remove(at);
+                        let coming = self.again.over(line, sound);
+                        if coming.sound.is_empty() {
+                            self.say_line(&coming.line);
+                        } else {
+                            self.read_again(coming);
+                        }
+                    }
+                }
+                Heard::Again(read, why) => {
+                    self.readings.retain(|reading| reading.line != line);
+                    if let Some(why) = why {
+                        log(&format!("line {line}: not read again: {why}"));
+                    }
+                    if let Some(line) = self.again.read(&line, read) {
                         self.say_line(&line);
-                        self.say_turn(&turn);
                     }
                 }
             }
         }
+    }
+
+    /// The first words of a line that is over are in. Its last message goes with its sound, which follows at once.
+    fn first(&mut self, line: &str, read: Read) {
+        self.counts.unread += u64::from(read == Read::Failed);
+        if let Some((line, turn)) = self.lines.read(line, read) {
+            self.over.push(line);
+            self.say_turn(&turn);
+        }
+    }
+
+    fn judged(&mut self, verdict: &CallVerdict) {
+        let waits = self.lines.waits(&verdict.line)
+            || self.over.iter().any(|over| over.line == verdict.line);
+        if let Some(coming) = self.again.judged(verdict, waits) {
+            self.read_again(coming);
+        }
+    }
+
+    /// Says that a line is being read again, and has it read whole.
+    fn read_again(&mut self, Coming { line, sound }: Coming) {
+        self.counts.again += 1;
+        self.say_line(&line);
+        let (id, whole, tells) = (line.line.clone(), self.whole.clone(), self.tells.clone());
+        let task = self.runtime.spawn(async move {
+            let (read, why) = reading::whole_read(&whole, &sound).await;
+            let _ = tells.send((id, Heard::Again(read, why)));
+        });
+        self.readings.push(Reading {
+            line: line.line,
+            task: task.abort_handle(),
+        });
     }
 
     /// The senses shut: no sound is kept, and none goes out any more.
@@ -227,6 +293,11 @@ impl Ear {
             reading.task.abort();
         }
         self.turn.forget();
+        // Told, and nothing more may be read of them.
+        let over = std::mem::take(&mut self.over);
+        for line in over.iter().chain(&self.again.shut()) {
+            self.say_line(line);
+        }
         for (line, turn) in self.lines.shut(monotonic_us()) {
             self.say_line(&line);
             self.say_turn(&turn);
@@ -271,6 +342,8 @@ pub fn serve(
     let mut senses = from(bus, GateSenses::TOPIC, GateSenses::TYPE, writers)?;
     let writers = ActLibrary::WRITERS;
     let mut library = from(bus, ActLibrary::TOPIC, ActLibrary::TYPE, writers)?;
+    let writers = CallVerdict::WRITERS;
+    let mut verdicts = from(bus, CallVerdict::TOPIC, CallVerdict::TYPE, writers)?;
     let mut sound = bus.subscribe_typed(SOUND, NAME, Audio::TYPE)?;
     let whole = Whole::new(&services.whole)?;
     let (tells, told) = mpsc::unbounded_channel();
@@ -283,6 +356,8 @@ pub fn serve(
         next: None,
         sound: None,
         readings: Vec::new(),
+        over: Vec::new(),
+        again: Again::default(),
         tells,
         told,
         turns,
@@ -296,6 +371,7 @@ pub fn serve(
     let mut open = false;
     let mut follows: Option<(String, u64)> = None;
     let mut reported: Option<Instant> = None;
+    let mut again_said = Instant::now();
     while !stop.load(Ordering::Relaxed) {
         let message = sound.recv(LOOK)?;
         while let Some(message) = senses.recv(Duration::ZERO)? {
@@ -373,6 +449,19 @@ pub fn serve(
             }
         }
         ear.tells();
+        while let Some(message) = verdicts.recv(Duration::ZERO)? {
+            if let Ok(verdict) = message.parse::<CallVerdict>()
+                && verdict.check().is_ok()
+            {
+                ear.judged(&verdict);
+            }
+        }
+        if again_said.elapsed() >= HearingTurn::EVERY {
+            again_said = Instant::now();
+            for line in ear.again.told().cloned().collect::<Vec<_>>() {
+                ear.say_line(&line);
+            }
+        }
         if ear.turn_said.elapsed() >= HearingTurn::EVERY
             && let Some(turn) = ear.lines.turn()
         {
@@ -384,6 +473,7 @@ pub fn serve(
                 .with("senses", if open { "open" } else { "shut" })
                 .with("lines", ear.counts.lines)
                 .with("unread", ear.counts.unread)
+                .with("read_again", ear.counts.again)
                 .with("sound_lost", ear.counts.lost);
             let _ = health.publish_json(monotonic_us(), &how);
         }

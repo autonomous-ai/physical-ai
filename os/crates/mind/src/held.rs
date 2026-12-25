@@ -740,6 +740,7 @@ moving too, which makes a sound of its own. "
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
+            again: None,
         };
         let calls = Calls::default();
         calls.keep(&verdict(true));

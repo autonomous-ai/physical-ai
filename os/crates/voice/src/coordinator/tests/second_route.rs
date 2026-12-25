@@ -1640,6 +1640,7 @@ fn a_pause_a_stop_or_a_lost_pai_act_cuts_the_answer_at_once() {
                     over: Vec::new(),
                     stop_sound: false,
                     ended_us: None,
+                    again: None,
                 };
                 call.publish_json(at_us, &verdict).unwrap();
             })
@@ -1725,6 +1726,7 @@ fn a_word_that_stops_a_kept_answer_is_a_line_of_its_own() {
                 over: Vec::new(),
                 stop_sound: false,
                 ended_us: None,
+                again: None,
             };
             call.publish_json(at_us, &verdict).unwrap();
         });

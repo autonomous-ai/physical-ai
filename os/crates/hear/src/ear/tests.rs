@@ -1,10 +1,13 @@
 //! The loop on a real bus, with services of its own on loopback.
 use super::*;
 use futures_util::{SinkExt, StreamExt};
-use pai_msgs::{NamedAct, TurnState};
+use pai_msgs::{AgainHad, NamedAct, ReadAgain, TurnState};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{path::PathBuf, sync::Arc, thread};
-use tokio::net::TcpListener;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpListener,
+};
 use tokio_tungstenite::tungstenite::Message as Frame;
 
 /// Smart Turn isn't there: 600 ms of quiet end a line.
@@ -54,6 +57,29 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
     }
 }
 
+/// Reads a whole recording, always as the same words.
+async fn reading(listener: TcpListener) {
+    let body = r#"{"results":{"channels":[{"alternatives":[{"transcript":"better words"}]}]}}"#;
+    let length = body.len();
+    let answer =
+        format!("HTTP/1.1 200 OK\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}");
+    while let Ok((mut socket, _)) = listener.accept().await {
+        let (mut got, mut piece) = (Vec::new(), [0; 4_096]);
+        while let Ok(read @ 1..) = socket.read(&mut piece).await {
+            got.extend_from_slice(&piece[..read]);
+            let text = String::from_utf8_lossy(&got);
+            let whole = (text.split_once("\r\n\r\n")).and_then(|(head, _)| {
+                let length = head.split("content-length: ").nth(1)?.lines().next()?;
+                Some(head.len() + 4 + length.parse::<usize>().ok()?)
+            });
+            if whole.is_some_and(|whole| got.len() >= whole) {
+                let _ = socket.write_all(answer.as_bytes()).await;
+                break;
+            }
+        }
+    }
+}
+
 struct Room {
     root: PathBuf,
     runtime: tokio::runtime::Runtime,
@@ -62,6 +88,7 @@ struct Room {
     senses: Publisher,
     sound: Publisher,
     acts: Publisher,
+    verdicts: Publisher,
     lines: Subscriber,
     turns: Subscriber,
     opened: mpsc::UnboundedReceiver<()>,
@@ -78,16 +105,19 @@ impl Room {
         let at = listener.local_addr().unwrap();
         let (opens, opened) = mpsc::unbounded_channel();
         runtime.spawn(hearing(listener, opens));
-        let service = |scheme: &str| Service {
-            address: format!("{scheme}://{at}/listen"),
+        let reads = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+        let read_at = reads.local_addr().unwrap();
+        runtime.spawn(reading(reads));
+        let service = |address: String| Service {
+            address,
             key: "the-key".into(),
             language: "en".into(),
             terms: Vec::new(),
         };
         let services = Services {
-            live: service("ws"),
+            live: service(format!("ws://{at}/listen")),
             by: HeardBy::Parakeet,
-            whole: service("http"),
+            whole: service(format!("http://{read_at}/listen")),
         };
         let stop = Arc::new(AtomicBool::new(false));
         let lines = bus.subscribe(LINE, "test").unwrap();
@@ -108,6 +138,7 @@ impl Room {
         Self {
             senses: says(GateSenses::TOPIC, &GateSenses::declaration()),
             sound: says(SOUND, &Audio::declaration()),
+            verdicts: says(CallVerdict::TOPIC, &CallVerdict::declaration()),
             acts: says(ActLibrary::TOPIC, &ActLibrary::declaration()),
             root,
             runtime,
@@ -248,6 +279,47 @@ fn nothing_is_heard_until_the_gate_says_so_and_a_mute_ends_the_line_without_word
     assert!(
         room.lines
             .recv(Duration::from_millis(300))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_line_called_is_read_again_and_told_until_the_mind_has_it() {
+    let mut room = Room::new("again");
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    let first = room.over();
+    assert_eq!((first.words.as_deref(), first.again), (Some("words"), None));
+    let mut verdict: CallVerdict = serde_json::from_value(serde_json::json!({
+        "line": first.line, "called": {"open": true, "why": "name"},
+        "waited_ms": 1, "at_us": 1, "settled": true,
+    }))
+    .unwrap();
+    room.verdicts
+        .publish_json(monotonic_us(), &verdict)
+        .unwrap();
+    let coming = room.over();
+    assert_eq!(coming.again, Some(ReadAgain::Coming));
+    assert_eq!(coming.words, first.words);
+    // Said again and again, whether or not anybody speaks.
+    for _ in 0..3 {
+        let better = room.over();
+        assert_eq!(better.again, Some(ReadAgain::Better));
+        assert_eq!(better.words.as_deref(), Some("better words"));
+        assert_eq!(better.sound.unwrap().heard_by, Some(HeardBy::Nova));
+    }
+    verdict.again = Some(AgainHad::Had);
+    room.verdicts
+        .publish_json(monotonic_us(), &verdict)
+        .unwrap();
+    // One may be on its way still.
+    room.lines.recv(Duration::from_millis(250)).unwrap();
+    while room.lines.recv(Duration::ZERO).unwrap().is_some() {}
+    assert!(
+        room.lines
+            .recv(Duration::from_millis(400))
             .unwrap()
             .is_none()
     );

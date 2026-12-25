@@ -48,6 +48,7 @@ impl Told {
             harm: false,
             cut_answer: false,
             words_unknown: false,
+            again: None,
         }
     }
 
@@ -86,7 +87,7 @@ impl Told {
 }
 
 /// `words` as a message may carry them: none for blanks, and no more than fit.
-fn kept(words: &str) -> Option<String> {
+pub(crate) fn kept(words: &str) -> Option<String> {
     let words = words.trim();
     let fits = words.floor_char_boundary(HearingLine::WORDS_MOST);
     (!words.is_empty()).then(|| words[..fits].to_owned())
@@ -178,6 +179,18 @@ impl Lines {
     pub fn read(&mut self, line: &str, read: Read) -> Option<(HearingLine, HearingTurn)> {
         let at = self.ended.iter().position(|told| told.line == line)?;
         Some(self.ended.remove(at).over(read))
+    }
+
+    /// `line` is open, or over and waiting for its words.
+    pub fn waits(&self, line: &str) -> bool {
+        self.open() == Some(line) || self.ended.iter().any(|told| told.line == line)
+    }
+
+    /// Another reader than the one that began it has read `line`.
+    pub fn read_by(&mut self, line: &str, by: HeardBy) {
+        if let Some(told) = self.ended.iter_mut().find(|told| told.line == line) {
+            told.by = by;
+        }
     }
 
     /// The senses shut: every line not told whole is over, with no words.

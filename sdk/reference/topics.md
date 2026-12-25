@@ -7186,6 +7186,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 | `over` | list of one of `words`, `move` (may be absent) | — | With `settled` (contract 0.122): what the lamp was at as the line was said, each at most once. |
 | `stop_sound` | boolean (may be absent) | — | With `settled` (contract 0.122): `pai-stop` heard what may be a stop in the line, or just before it began. |
 | `ended_us` | integer (may be absent) | µs | With `settled`, or on a stop (contract 0.122): when the line ended, the time of a stop asked in it. |
+| `again` | one of `had` (may be absent) | — | The mind has how the line's second reading went (contract 0.265): until this is said, `hearing/line` says it again and again, as an event may be lost. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7206,7 +7207,8 @@ Example values (made up from the type, not from a lamp):
     "words"
   ],
   "stop_sound": true,
-  "ended_us": 1
+  "ended_us": 1,
+  "again": "had"
 }
 ```
 
@@ -7407,6 +7409,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `harm` | boolean (may be absent) | — | Its own words say a person might harm themselves (contract 0.153): it is answered at once, whoever it was said to, so no reader waits for `call/verdict`. |
 | `cut_answer` | boolean (may be absent) | — | Of a sound with no words (contract 0.153): it ended the mind's answer part way, and the voice holds a turn open for what the mind says now. |
 | `words_unknown` | boolean (may be absent) | — | Speech to text failed on it, so what was said is not known (contract 0.165): a final line with no `words`, which is not one with none in it. |
+| `again` | one of `coming`, `better`, `none`, `not_read` (may be absent) | — | Whether its words are being read a second time, and how that went (contract 0.265). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7434,7 +7437,8 @@ Example values (made up from the type, not from a lamp):
   "care": true,
   "harm": true,
   "cut_answer": true,
-  "words_unknown": true
+  "words_unknown": true,
+  "again": "coming"
 }
 ```
 

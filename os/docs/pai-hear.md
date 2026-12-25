@@ -50,7 +50,7 @@ acts on those; only the comparison reads them.
 
 1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova
-   (the product owner's split). A room's line that is called is read again whole by Nova, from the call on.
+   (the product owner's split). A room's line that is called is read again whole by Nova (contract 0.265).
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
    has listened that far.
 4. **It ends** when the mind says the person has finished. With no answer from the mind, Smart Turn's
@@ -68,7 +68,7 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 | The final line says | It means |
 |---|---|
 | no `again` | these are the words. Nothing follows |
-| `again: coming` | the line was called and is being read again. These are the first reading's words |
+| `again: coming` | the line was called and is being read again. These are the first reading's words, if it had any |
 | `again: better` | the same line once more, with the second reading's words, which count |
 | `again: none` | the same line once more, with no words: it was read whole and there were none in it, as with a click the first reader made a word of |
 | `again: not_read` | the same line once more, with the first words: the second reading failed, so they are all there is |

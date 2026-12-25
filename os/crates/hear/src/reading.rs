@@ -31,17 +31,19 @@ pub enum Told {
     Grew(String),
     /// The line is over and this is how its reading went. The last.
     Read(Read),
+    /// As [`Told::Read`], of a line that was read whole in one request.
+    Whole(Read),
     /// For the journal: why it wasn't read live to its end.
     Broke(String),
 }
 
-/// Reads one line. `live` is a connection opened before it began; none when there was none in time.
+/// Reads one line, and gives its sound back: it may be read again. None when the senses shut. `live` is a connection opened before it began; none when there was none in time.
 pub async fn read(
     mut live: Option<Stream>,
     whole: &Whole,
     mut sounds: mpsc::UnboundedReceiver<Sound>,
     mut told: impl FnMut(Told),
-) {
+) -> Option<Vec<i16>> {
     let (mut sound, mut words) = (Vec::new(), Words::default());
     if live.is_none() {
         told(Told::Broke("no live connection as it began".into()));
@@ -50,7 +52,7 @@ pub async fn read(
         tokio::select! {
             next = sounds.recv() => {
                 let taken = match next {
-                    None => return,
+                    None => return None,
                     Some(Sound::Over) => break,
                     Some(Sound::Pause) => live.as_mut().is_none_or(Stream::ask),
                     Some(Sound::Heard(samples)) => {
@@ -94,20 +96,27 @@ pub async fn read(
         match why {
             None => {
                 let words = words.settled().map(str::to_owned);
-                return told(Told::Read(words.map_or(Read::Nothing, Read::Words)));
+                told(Told::Read(words.map_or(Read::Nothing, Read::Words)));
+                return Some(sound);
             }
             Some(why) => told(Told::Broke(why)),
         }
     }
-    let read = match whole.read(&sound).await {
-        Ok(Some(words)) => Read::Words(words),
-        Ok(None) => Read::Nothing,
-        Err(error) => {
-            told(Told::Broke(error.to_string()));
-            Read::Failed
-        }
-    };
-    told(Told::Read(read));
+    let (read, why) = whole_read(whole, &sound).await;
+    if let Some(why) = why {
+        told(Told::Broke(why));
+    }
+    told(Told::Whole(read));
+    Some(sound)
+}
+
+/// Reads a whole line in one request, and says why when it couldn't.
+pub async fn whole_read(whole: &Whole, sound: &[i16]) -> (Read, Option<String>) {
+    match whole.read(sound).await {
+        Ok(Some(words)) => (Read::Words(words), None),
+        Ok(None) => (Read::Nothing, None),
+        Err(error) => (Read::Failed, Some(error.to_string())),
+    }
 }
 
 /// The live reading's next result, or why there is none any more. With no live reading, never.
@@ -270,17 +279,19 @@ mod tests {
                 panic!("{told:?}")
             };
             assert!(broke.starts_with(why), "{broke}");
-            assert_eq!(last, &words(all));
+            assert_eq!(last, &Told::Whole(Read::Words(all.into())));
         }
         let told = line(None, &whole).await;
-        assert!(matches!(&told[..], [Told::Broke(_), last] if last == &words(all)));
+        assert!(
+            matches!(&told[..], [Told::Broke(_), Told::Whole(Read::Words(last))] if last == all)
+        );
     }
 
     #[tokio::test]
     async fn a_line_nobody_could_read_says_so() {
         let whole = whole("503 Busy", "").await;
         let told = line(None, &whole).await;
-        assert_eq!(told.last(), Some(&Told::Read(Read::Failed)));
+        assert_eq!(told.last(), Some(&Told::Whole(Read::Failed)));
         assert_eq!(told.len(), 3);
     }
 
