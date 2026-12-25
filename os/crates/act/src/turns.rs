@@ -3837,27 +3837,43 @@ mod tests {
     fn a_looks_length_counts_from_when_the_body_plays_it() {
         let (gate, no) = (open(), &unjudged);
         let look = turn_to("a1", Some("arrived"));
-        let glance = req("s1-0", "s1", "thought", "body", "glance");
+        let glance = |id: &str| req(id, "s1", "thought", "body", "glance");
         let mut turns = Turns::new();
         assert!(matches!(
             turns.request(&look, &gate, no, 0),
             Taken::Given(_)
         ));
-        assert_eq!(turns.request(&glance, &gate, no, 700_000), Taken::Waits);
-        // Another's move played says nothing of it, and it isn't begun twice.
-        turns.began("other", 1_000_000);
-        turns.lapse(6_600_000);
-        assert!(turns.has_head("a1"), "not begun: it has the head still");
+        // Asked again while the lamp stands up, it holds on, and no other move's beginning is its own.
+        assert_eq!(
+            turns.request(&look, &gate, no, 1_000_000),
+            Taken::Renewed(None)
+        );
+        turns.began("s0-0", 1_500_000);
+        assert_eq!(
+            turns.request(&glance("s1-0"), &gate, no, 5_000_000),
+            Taken::Waits
+        );
+        // The body says it once a second, and it began once.
         turns.began("a1", 6_700_000);
-        turns.began("a1", 8_000_000);
-        turns.lapse(8_600_000);
+        turns.began("a1", 7_700_000);
+        assert_eq!(
+            turns.request(&glance("s1-1"), &gate, no, 8_600_000),
+            Taken::Waits
+        );
         assert!(turns.has_head("a1"));
-        turns.lapse(8_700_000);
+        let goes = turns.poll(&gate, no, 8_700_000);
+        assert!(
+            goes.iter()
+                .any(|(_, taken)| matches!(taken, Taken::Given(_))),
+            "{goes:?}"
+        );
         assert!(!turns.has_head("a1"), "2 s after it began");
         // One the body never plays and never ends lets the head go as any move does.
         let mut turns = Turns::new();
         turns.request(&look, &gate, no, 0);
-        turns.lapse(MOVE_HOLDS_US);
+        turns.poll(&gate, no, MOVE_HOLDS_US - 1);
+        assert!(turns.has_head("a1"));
+        turns.poll(&gate, no, MOVE_HOLDS_US);
         assert!(!turns.has_head("a1"));
     }
 
@@ -5281,8 +5297,9 @@ mod tests {
         assert!(matches!(&told[..], [(laugh, "withdrawn")] if laugh.id == "m1"));
         let next = turns.outcome("t1-0", &Went::Did, &open(), 1_000_000);
         assert!(next.is_some_and(|next| next.id() == "m2"));
-        // Or its 2 s are over with no word of how it went.
+        // Or its 2 s are over, from when the body began it, with no word of how it went.
         let mut turns = turned();
+        turns.began("t1-0", 0);
         assert!(turns.poll(&open(), no, 1_999_999).is_empty());
         let done = turns.poll(&open(), no, 2_000_000);
         assert!(
