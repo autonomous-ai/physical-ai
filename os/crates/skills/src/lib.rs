@@ -7066,6 +7066,7 @@ fn retired(folder: &Path) -> bool {
         "dusty-air",
         "light-show",
         "night-sleep",
+        "reminders",
         "rest-your-eyes",
         "sip-of-water",
         "stand-up",
