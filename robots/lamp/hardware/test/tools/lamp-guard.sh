@@ -2,7 +2,7 @@
 # lamp-guard.sh start|any|ship|pass — on the lamp, as root: what stands in the way of a factory reset, or of switching the lamp off.
 # One line for each thing, "NO|<why>", then "GUARD|ok" or "GUARD|refused|" and all of them; exit 0 only for ok. It reads, and
 # changes nothing. What only a stricter word asks for is "NOTE|<why>", so that a lamp reset on the lead's word shows what it did
-# not pass.
+# not pass. "lamp-guard.sh slide" says only how the privacy slide is, "SLIDE|open", for what may listen or look only then (measure.py).
 #
 # One place for every way the bench resets a lamp or switches it off: bench/remote/reset.sh (every mode), the self-test's
 # own reset (factory-run.sh), the power-off checks (bench/*/lamp-okoff.sh) and the two power-offs without a check
@@ -316,7 +316,7 @@ record() {
 }
 
 ask=${1:-}; BOARD=""; SLIDE=""
-case $ask in start|any|ship|pass) ;; *) sed -n '2p' "$0"; echo "GUARD|refused|not asked for start, any, ship or pass"; exit 1 ;; esac
+case $ask in start|any|ship|pass) ;; slide) slide; echo "SLIDE|$SLIDE"; exit 0 ;; *) sed -n '2p' "$0"; echo "GUARD|refused|not asked for start, any, ship or pass"; exit 1 ;; esac
 [ $ask = start ] || under_way
 left_behind
 if renamed; then

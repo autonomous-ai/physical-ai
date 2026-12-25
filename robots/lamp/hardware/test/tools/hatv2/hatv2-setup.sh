@@ -163,6 +163,15 @@ if [ $VARIANT = basic ]; then   # the DAC's own level (dac.sh's pick, the AB17X'
     dac_level="no level of its own"
   fi
 fi
+# The room microphone's gain by its card's name (factory-run.sh says why), stored with the volume. It fails nobody, and a mixer that
+# hangs holds nobody up. The record says how the lamp ships: also when the run could not set it before and it is set here.
+gain_not=""
+for c in L R; do
+  timeout -k 1 3 amixer -q -c sndi2s4 cset name="ADC$c PGA Volume" 10 >/dev/null 2>&1
+  timeout -k 1 3 amixer -c sndi2s4 cget name="ADC$c PGA Volume" 2>/dev/null | grep ': values=10$' >/dev/null || gain_not="$gain_not ADC$c"
+done
+if [ -n "$gain_not" ]; then echo "RECORD ROOM_MIC_GAIN=not set: card sndi2s4 does not take 10 for the PGA Volume of$gain_not in the lamp's setup"
+elif ! grep -q '^ROOM_MIC_GAIN=10/10' /var/lib/lamp-test/factory.env 2>/dev/null; then echo "RECORD ROOM_MIC_GAIN=10/10 (set by the lamp's setup, not before)"; fi
 amixer -q -c allwinnerhdmi cset name='Speaker Playback Volume' "$LAMP_VOLUME,$LAMP_VOLUME" && alsactl store \
   || fail "the lamp volume cannot be set to $LAMP_VOLUME"
 [ $ears_was = yes ] && { systemctl reset-failed $PRE-ears 2>/dev/null; systemctl start $PRE-ears; }   # its start limit, 5 in 10 min

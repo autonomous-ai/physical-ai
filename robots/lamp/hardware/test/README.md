@@ -360,6 +360,38 @@ The main board decides which lines are read. `factory-run.sh` reads it first (`i
 
 `input-check-test.py` checks both boards and the v2 filter on stand-in lines: `python3 input-check-test.py`.
 
+## `tools/measure.py`: how strong the speaker and the microphones are
+
+Until 25 Dec the kit asked only whether each of them lives. The hardware lead's word on [#12331](https://github.com/autonomous-ai/lampOS/issues/12331), section 1: measure them. **This version writes numbers down and fails nobody.** There is no limit yet.
+
+Two lines that the run says anyway are said while both microphones listen: "Camera and speaker checked. Checking my servos." (the arm folded and let go) and the one before the arm stress. That is about 5 s more for each.
+
+| Key | What it is |
+|---|---|
+| `SPEAKER_DB` | the line as the room microphone hears it, as if its file were at -20 dBFS: how strong the speaker is. 6 dB less is half the sound pressure |
+| `MIC_VOICE` | whether the voice microphone heard the line. **Never its strength:** its chip evens levels out |
+| `SPEAKER_DB_2`, `MIC_VOICE_2` | both again, with the second line: how well two takes agree |
+| `MIC_ROOM_DB` | the arm's own noise in the first 90 s of the stress test, at the room microphone. The speaker has no part in it, so with `SPEAKER_DB` it should tell a weak speaker (only that one low) from a weak room microphone (both low) |
+| `ROOM_MIC_GAIN` | HAT v2: that microphone's gain, set to 10 (30 dB) by its card's name. It stays at 0 on a lamp whose camera comes up as a sound card first. Set again and stored by `hatv2-setup.sh` |
+| `SPEAKER_LEVEL_WAS` | HAT v1: the speaker's level before the run set it. In a rerun after a power-on it shows a lamp whose start does not set its level |
+
+- **In place of a number:** `not heard` (a match under 0.4, or under 3 dB over the room; for the ReSpeaker a rise under 5 dB) or `not checked: <why>`, which is no pass: a match of 0.4 to 0.7 (somebody else spoke, or the line is broken up), a clear match in a room that was as loud just before it, more than 1 % of the samples at the microphone's ceiling, HAT v1's gain not set as asked, a busy card, the privacy slide closed. The slide is asked before, every second or so meanwhile, and after. Once it is closed the listening stops and what was heard is thrown away.
+- **A part that looks dead** (a flat line, no such card, a speaker that does not open, a line that neither take heard) is said beside the `PASS`, `; WARN look at it: ...`, and kept as `LOOK_AT`. It holds nothing up: look at the lamp.
+- **What the numbers cannot tell:** a weak voice microphone; one dead speaker of two (only 3 to 6 dB less); on HAT v2 the sound the customer gets, since the run plays through its own sound path and the shipped one (`/etc/asound.conf`, `lamp-amp-auto`) is another, not measured yet.
+- **Not known yet:** whether the arm is clearly louder moving than still at that microphone (compare `MIC_ROOM_DB` with its `still`): only then does it tell the two apart. How a HAT v2 lamp reads.
+- **Tried on one HAT v1 lamp (25 Dec):** the same line twice read the same to 0.1 dB, a copy of it 19 dB quieter read within 0.5 dB, and the speaker turned from 100 to 24 % (28 dB) read 28.5 dB lower. At the factory's level nothing was too loud for the microphone. A line takes about 5 s longer than without.
+- **The line is said once** whatever becomes of the measurement, and no sound is kept: the numbers are in the record and in `measure.jsonl` beside it, with a copy in `history/`. HAT v1's room microphone has its gain control off and its gain down while it listens; both are put back.
+
+**How a limit is to be made:** from at least ten lamps known to be good, never by guess. Good: a person heard it speak and be heard at 1 m, and nothing was repaired since. Each kind has its own (HAT v1 with the new speaker, with the old one, ReSpeaker, USB DAC): `results.py --key SPEAKER_DB,SPEAKER_DB_2,MIC_ROOM_DB,SPEAKER_LEVEL,ROOM_MIC_GAIN,HAT_V2_AUDIO` lists them.
+
+**The ring, by hand only.** `measure.py ring` has the head's own camera look at the lamp's base while the ring shows each colour twice, then one LED after the other: `RING_LEDS` names the dark ones, `RING_R`, `RING_G`, `RING_B` and `RING_W` say how bright. Only on a **v2 arm** (`ARM=v2` in the record, or `ring v2`), folded on its rest, since a v1 arm's folded camera looks into the room. Stop lampOS's voice first; it stops the waking face by itself (`RING_STOPPED`). No lamp has been measured with it yet: `not checked: the camera's curve` means that this camera needs another `GAMMA` in the program. Compare only lamps of one colour, looked at in one exposure step (`RING_LOOK`).
+
+```bash
+sudo python3 measure.py ring             # on the lamp, the arm folded, nobody's hands on it, lampOS's voice stopped
+sudo python3 measure.py sound /var/lib/lamp-test/prompts/factory_checks_done.wav device_cmedia device_micro2     # HAT v1; v2: sndi2s4 Lite
+python3 tools/measure-test.py            # on a computer, with stand-ins
+```
+
 ## `tools/ring-check.py`: the ring, each colour within 4 s
 
 ```bash

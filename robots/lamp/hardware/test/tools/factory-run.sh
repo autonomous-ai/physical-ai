@@ -64,7 +64,7 @@
 #
 # Needs in /home/orangepi: steps.sh (of this lamp's lampOS, by its names),
 # lamp-names.sh, factory-voice.py, head-nudge.py,
-# input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py,
+# input-check.py, ring-check.py, measure.py, servo-calibrate.py, servo-stress.py,
 # device-tests.sh, lamp-updates.sh, lamp-guard.sh, hatv2/; body-v2/ (the
 # kit's own lamp-body for a v2 arm, tools/body-v2) on a lamp on the build it
 # is made for; the prompts in /var/lib/lamp-test/prompts.
@@ -98,6 +98,34 @@ cd "$HOME_DIR" || exit 2
 say() { echo "[$(date '+%F %T')] factory-run: $*"; }
 status() { echo "$*" > "$STATUS"; say "status: $*"; }
 speak() { [[ -f $DIR/prompts/$1.wav ]] && aplay -q -D device_speaker "$DIR/prompts/$1.wav" 2>/dev/null; }
+# A line the run says anyway, while both microphones listen (measure.py; review #12331, section 1; the hardware lead, 25 Dec): numbers
+# in the record, and nobody fails by them. Said once, whatever becomes of measure.py: its player leaves the file "said", and where that
+# is missing the line is said here. 25 s at most (a line of 5 s takes about 10); its whole process group is gone after it, so nothing of
+# it holds a microphone. HAT v1's gain is put back here too, when measure.py was killed before it did that.
+ROOM_CARD=""; VOICE_CARD=""                 # the two microphones' cards, known from the speaker step on
+speak_measured() {   # PROMPT [_2]: a second time in a run, its keys end in _2
+  local out="" pid rc k began=$SECONDS limit=25 why="no measure.py in this kit"; local -a m=()
+  rm -f "$DIR/said"
+  [[ -f $DIR/prompts/$1.wav ]] || why="no prompt $1.wav"
+  if [[ -f $HOME_DIR/measure.py && -f $DIR/prompts/$1.wav && ! -e $DIR/said ]]; then
+    timeout -k 5 $limit python3 "$HOME_DIR/measure.py" sound "$DIR/prompts/$1.wav" "$ROOM_CARD" "$VOICE_CARD" >"$DIR/measure.out" 2>&1 & pid=$!
+    wait "$pid"; rc=$?; why="measure.py ended with $rc"
+    if [[ $rc == 124 ]] || (( rc == 137 && SECONDS - began >= limit )); then why="measure.py was not done after $limit s"      # 137: deaf to the first signal
+    elif [[ $rc == 137 ]]; then why="measure.py was killed"; fi
+    for _ in $(seq 40); do pgrep -g "$pid" -f aplay >/dev/null || break; sleep 0.2; done    # it broke while the line was being said
+    measure_over "$pid"
+    out=$(cat "$DIR/measure.out"); echo "$out"
+    mapfile -t m < <(sed -n "s/^RECORD \([A-Z_]*\)=/\1${2:-}=/p" <<<"$out")
+    [[ $rc != 124 ]] || m=(${m[@]+"${m[@]/%: stopped/: $why}"})      # its own word for it, which reads as if a person had
+  fi
+  for k in SPEAKER_DB MIC_VOICE; do [[ $'\n'$out == *$'\n'"RECORD $k="* ]] || m+=("$k${2:-}=not checked: $why"); done
+  rec "${m[@]}"
+  [[ -e $DIR/said ]] || speak "$1"
+}
+measure_over() {   # [PID]: the process group of a measure.py that has just ended; none given: only the gain
+  [[ -z ${1:-} ]] || kill -KILL -- "-$1" 2>/dev/null
+  [[ ! -e $DIR/room-gain ]] || timeout -k 5 15 python3 "$HOME_DIR/measure.py" back
+}
 # The lamp says which one it is, "Lamp, 9, 5, 1, 3", before and after its calibration (kyle-aus 16 Dec: ten lamps on one
 # bench). Joined here from one prompt a character, the silence round each cut short; a prompt missing: nothing is said.
 speak_id() {
@@ -185,11 +213,13 @@ rec "RESULT_${MODE^^}=FAIL: interrupted (this run did not finish)" "RESULT_${MOD
 if [[ $MODE == unset ]]; then
   for k in CAMERA_4B USB_HAT UPDATE_CHANNEL_4F V1_UNITS_4G CARD_4I FAN_TEST FAN_RPM_100 FAN_RPM_50 FAN_RPM_0 FACTORY_FAN \
            INPUTS HEAD_PAD_LINES HEAD_PADS HEAD_PAD_DROPOUT BUTTON_PRIMARY RESET_BUTTON PRIVACY_SWITCH BUTTON_BT3 SLIDE_SWITCH PRIVACY_LEFT \
-           SERVO_STRESS SERVO_STRESS_CPU_RESULT SERVO_RELEASED HATV2_SETUP FACTORY_4C1 FACTORY_4C2 FACTORY_4C3 FACTORY_4D FACTORY_4H; do
+           SERVO_STRESS SERVO_STRESS_CPU_RESULT SERVO_RELEASED HATV2_SETUP FACTORY_4C1 FACTORY_4C2 FACTORY_4C3 FACTORY_4D FACTORY_4H \
+           SPEAKER_LEVEL_WAS ROOM_MIC_GAIN SPEAKER_DB MIC_VOICE SOUND SPEAKER_DB_2 MIC_VOICE_2 SOUND_2 MIC_ROOM_DB; do
     grep -q "^$k=" "$REC" && rec "$k=not run in this run"
   done
+  rm -f "$DIR/measure.jsonl"                  # measure.py adds to it; the run before has its own copy in history/
   # and what a run writes only when there is something to say
-  sed -i -E '/^(SERVO_CAL_NEEDED|DAC_DROPPED|PWM5_REBOOT|BODY_V2_FROM|BODY_V2_STAND|MAC_END0_OTHERS)=/d' "$REC"
+  sed -i -E '/^(SERVO_CAL_NEEDED|LOOK_AT|DAC_DROPPED|PWM5_REBOOT|BODY_V2_FROM|BODY_V2_STAND|MAC_END0_OTHERS)=/d' "$REC"
 fi
 rec "LAMP_ID=$ID" "HOSTNAME=$(hostname)" \
     "BUILD=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)" \
@@ -238,12 +268,39 @@ keep_run() {
   local f to; to=$DIR/history/$(date -d "@$began_run" +%Y%m%d-%H%M%S)-$MODE-$1
   mkdir -p "$to" && cp -p "$REC" "$to/" && echo "$began_run" > "$to/began" || { say "WARN this run is not kept in $to"; return; }
   tail -n +"$((log_from + 1))" "$LOG" > "$to/factory-run.log"
-  for f in input-check.out servo-stress.log cal-touch.json; do
+  for f in input-check.out servo-stress.log cal-touch.json measure.jsonl; do
     [[ -f $DIR/$f ]] && (( $(stat -c %Y "$DIR/$f") >= began_run )) && cp -p "$DIR/$f" "$to/"
   done
   sync
 }
 trap report EXIT
+
+# What measure.py found that needs no limit: a part that looks dead, not a weak one. Said beside the PASS, for a person to look at, and
+# kept as LOOK_AT; it holds nothing up. A part that one of the two takes heard is not dead. The voice microphone is named for not
+# hearing the lamp only where the room microphone heard it: else it may be the speaker.
+look_at() {
+  local i r v o="" room="" loud="" voice="" silent="" deaf="" none="" dead="not checked: dead: "
+  val() { sed -n "s/^$1=//p" "$REC" | tail -1; }
+  for i in "" _2; do
+    r=$(val SPEAKER_DB$i); v=$(val MIC_VOICE$i)
+    if [[ $r =~ ^-?[0-9] ]]; then room=$r; [[ $v != "not heard"* ]] || deaf=yes; fi
+    [[ $r != "not checked: too loud"* ]] || loud=yes            # so it hears
+    [[ $v != heard* ]] || voice=yes
+    [[ $r != "not heard"* ]] || { silent=yes; [[ $v != "not heard"* ]] || none=yes; }
+  done
+  if [[ -z $room && -z $loud && -n $silent ]]; then
+    if [[ -n $voice ]]; then o="the room microphone did not hear the lamp speak, the voice microphone did"
+    elif [[ -n $none ]]; then o="neither microphone heard the lamp speak"
+    else o="the room microphone did not hear the lamp speak"; fi
+  fi
+  [[ -n $voice || -z $deaf ]] || o="${o:+$o; }the voice microphone did not hear the lamp speak, the room microphone did (${room%% (*} dB)"
+  for i in SPEAKER_DB SPEAKER_DB_2 MIC_ROOM_DB MIC_VOICE MIC_VOICE_2; do
+    r=$(val $i)
+    case $i in SPEAKER*) [[ -z $room ]] || continue ;; MIC_VOICE*) [[ -z $voice ]] || continue ;; esac
+    [[ $r != "$dead"* || $o == *"${r#"$dead"}"* ]] || o="${o:+$o; }${r#"$dead"}"
+  done
+  echo "$o"
+}
 
 # --- what an unset run holds, and lets go when it ends (cleanup, armed before anything is held) ---
 stage=waiting                               # run: the updates are held, and parts of the lamp may be stopped
@@ -714,6 +771,9 @@ if [[ $HAT == v1 ]]; then
   if [[ -n $SPK_LATER ]]; then
     mkdir -p "${SPK_LATER%/*}" && cp "$SPK_DROPIN" "$SPK_LATER" || fail "the speaker level could not be written in $SPK_LATER"
   fi
+  # What the lamp itself played at until now: a lamp whose start does not set its level shows it here, at the first run after a power-on.
+  spk=$(timeout -k 1 3 amixer -c device_cmedia sget Speaker 2>/dev/null | sed -n 's/.*\[\([0-9]*%\)\] \[\([-0-9.]*dB\)\].*/\1 \2/p' | head -1)
+  rec "SPEAKER_LEVEL_WAS=${spk:-not checked: the level of the C-Media card cannot be read} (before this run set it)"
   systemctl daemon-reload
   if [[ $PRE == pai ]]; then
     [[ $(systemctl show -p DropInPaths --value "$SPK_UNIT") == *"$SPK_DROPIN"* ]] || fail "$SPK_UNIT does not read $SPK_DROPIN: the speaker level would be gone at the next power-on"
@@ -892,11 +952,22 @@ sleep 5; quiet_voice
 # (hatv2/mics.py); hatv2-setup.sh writes the mapping at the end of a passed run.
 if [[ $HAT == v2 ]]; then
   status "RUNNING mics"
+  # The room microphone is the main board's own codec, and the Orange Pi's start script sets its gain on sound card number 1. When the
+  # camera's sound part comes up first, as in the socket the HAT's cable belongs in, the codec is card 2 and stays at 0, 30 dB too low
+  # (4a07 and 9a27 read; 13 more by their levels). So by its name; hatv2-setup.sh does it again and stores it. It fails nobody,
+  # and a mixer that hangs holds nobody up.
+  codec_gain() { timeout -k 1 3 amixer -c sndi2s4 cget name="ADC$1 PGA Volume" 2>/dev/null | sed -n 's/.*: values=//p'; }
+  gain_was="$(codec_gain L)/$(codec_gain R)"
+  for c in L R; do timeout -k 1 3 amixer -q -c sndi2s4 cset name="ADC$c PGA Volume" 10 >/dev/null 2>&1; done
+  gain="$(codec_gain L)/$(codec_gain R)"
+  if [[ $gain == 10/10 ]]; then rec "ROOM_MIC_GAIN=10/10 (was $gain_was; 10 is 30 dB)"
+  else rec "ROOM_MIC_GAIN=not set: card sndi2s4, ADCL and ADCR PGA Volume read $gain after 10 was asked (was $gain_was)"; fi
   mics=$(python3 "$HOME_DIR/hatv2/mics.py" 2>"$V2_AUDIO/mics.err") || fail "HAT v2: $(tail -1 "$V2_AUDIO/mics.err")"
   eval "$mics"
   rec "MIC_1=$MIC1" "MIC_2=$MIC2"
+  ROOM_CARD=$MIC1_CARD; VOICE_CARD=$MIC2_CARD
+else ROOM_CARD=device_cmedia; VOICE_CARD=device_micro2
 fi
-speak factory_checks_done
 
 # Servo calibration, spoken (kyle-aus 6 Nov, a replaced servo on lamp-a0ae):
 # a servo still at the factory limits 0-4095 (new or replaced) is calibrated
@@ -909,6 +980,7 @@ speak factory_checks_done
 status "RUNNING servo check"
 systemctl stop $PRE-body 2>/dev/null; systemctl reset-failed $PRE-body 2>/dev/null
 release_servos
+quiet_voice; speak_measured factory_checks_done   # said now that every lamp lies folded and still
 out=$(python3 "$HOME_DIR/servo-calibrate.py" check 2>&1); rc=$?; echo "$out"
 mapfile -t sv < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${sv[@]}"
 [[ $rc == 0 || $rc == 3 ]] || fail "servo check: $(tail -1 <<<"$out")"
@@ -1176,7 +1248,7 @@ fi
 STRESS_FULL=25
 SERVO_STRESS_MIN=${SERVO_STRESS_MIN:-$STRESS_FULL}
 if [[ $SERVO_STRESS_MIN == 0 ]]; then
-  rec "SERVO_STRESS=NOT RUN (SERVO_STRESS_MIN=0)"
+  rec "SERVO_STRESS=NOT RUN (SERVO_STRESS_MIN=0)" "MIC_ROOM_DB=not checked: no arm stress in this run"
   not_tested+=("the arm stress (4h): SERVO_STRESS_MIN=0")
 else
   status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min${BODY_V2:+, BODY_V2=$BODY_V2})$slide_left"
@@ -1184,10 +1256,23 @@ else
   # and high stands for 5 min, then holds the lower stand for the rest, 20 of
   # 25 min, to load the shoulder (kyle-aus, 18 Dec; servo-stress.py says how).
   export BODY_V2=${BODY_V2:-no}
-  speak factory_servo_stress
+  speak_measured factory_servo_stress _2
   [[ -f $HOME_DIR/servo-stress.py ]] || fail "no $HOME_DIR/servo-stress.py: copy the kit again (4h)"
   systemctl stop $PRE-body 2>/dev/null; systemctl reset-failed $PRE-body 2>/dev/null
+  # In its first 90 s the room microphone hears the arm move, a sound the speaker has no part in (measure.py). It never outlives the stress.
+  arm_pid=""; ss=("MIC_ROOM_DB=not checked: no measure.py in this kit")
+  if [[ -f $HOME_DIR/measure.py ]]; then
+    timeout -k 5 130 python3 "$HOME_DIR/measure.py" arm 90 "$ROOM_CARD" >"$DIR/measure.out" 2>&1 & arm_pid=$!
+  fi
   out=$(python3 "$HOME_DIR/servo-stress.py" "$SERVO_STRESS_MIN" 2>&1); rc=$?; echo "$out"
+  if [[ -n $arm_pid ]]; then
+    # In a full run it ended 23 min ago, and its number may be another program's by now: killed only while it is still this run's job.
+    if [[ $'\n'$(jobs -pr)$'\n' == *$'\n'"$arm_pid"$'\n'* ]]; then kill "$arm_pid" 2>/dev/null; wait "$arm_pid" 2>/dev/null; measure_over "$arm_pid"
+    else measure_over; fi
+    cat "$DIR/measure.out"; mapfile -t ss < <(sed -n 's/^RECORD //p' "$DIR/measure.out")
+    (( ${#ss[@]} )) || ss=("MIC_ROOM_DB=not checked: measure.py ended without a word")
+  fi
+  rec "${ss[@]}"
   mapfile -t ss < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${ss[@]}"
   # exit 3: the arm passed, the CPU stress did not (kyle-aus, 23 Dec: it must pass before ship)
   [[ $rc == 3 ]] && { speak factory_servo_stress_fail; fail "CPU stress (4h): $(sed -n 's/^RECORD SERVO_STRESS_CPU_RESULT=FAIL: //p' <<<"$out")"; }
@@ -1243,6 +1328,7 @@ if [[ $HAT == v2 ]]; then
   v2_setup_done=yes
 fi
 card_check
+look=$(look_at); [[ -z $look ]] || rec "LOOK_AT=$look"
 
 # A run that left a check out ends PARTLY TESTED: the record says which, the
 # Device Tests API gets it as partial, and the status starts with FAIL, so every
@@ -1259,5 +1345,5 @@ rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$at" "RESULT_UNSET_KIT=${KIT:-not sent}
 # What would stop its reset now, said with the PASS, not when the person has left: the slide closed, for one.
 why=$(LAMP_GUARD_OWN=factory-run bash "$HOME_DIR/lamp-guard.sh" pass 2>&1 | tail -1)
 [[ $why == "GUARD|ok" ]] && why="" || why=": it would not be reset now: ${why#GUARD|refused|}"
-status "PASS unset$why$usb_late"
+status "PASS unset$why$usb_late${look:+; WARN look at it: $look}"
 [[ $spoke_done == yes ]] || speak factory_all_done
