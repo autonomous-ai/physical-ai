@@ -401,10 +401,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: night-sleep is no product skill now, and faq's knowledge
         // doesn't name it. The mind says when the lamp sleeps, and its rest was
         // refused already, so no lamp does anything else. Nor is reminders one:
-        // the mind has a due reminder said.
+        // the mind has a due reminder said. faq's knowledge no longer names
+        // a search setting the voice had; a comment only.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "b3b55a398dcf2f586b6e73fba323b4bf02ba8a3f9d450a46b0d5b993a53e0c60",
+            "fcf1cc61356182cb5d747ee5060e0e09ef83586b9cc10ed0a96060b148bcd869",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
