@@ -346,11 +346,11 @@ v2_wiring() {
 # Which of the Orange Pi's sockets the HAT v2's USB cable is in. The HAT's hub (USB 2.0) brings the camera, the servo board and,
 # without a ReSpeaker, the voice's microphone. The LATE one is the BLUE socket: USB 3.0 has its own lines there, and the USB 2.0
 # lines go to the OTG controller (bus 5, or 6 at full speed; the board's manual v1.4, 5.3.1, and its schematic, sheet 21), which
-# is no host until the image's own script makes it one, 10 to 12 s after the start. In the black sockets the servo board is there
-# after 3 to 6 s: the one right under the blue is bus 1, the other two are bus 3. lampOS's body looks for it at about 11 s and
-# gives up after three starts, so in the blue one each power-on is a race: one lamp lost both of its two (25 Dec). 8 of the 37
-# HAT v2 lamps tested so far are in it. Said and recorded, and the run goes on: at once, for 10 s, as the bench looks every 4 and
-# a look takes its time, and again with the PASS, before the lamp is reset and packed.
+# is no host until the image's own script makes it one, 10 to 12 s after the start. In the other three sockets the servo board is
+# there after 3 to 6 s: the one right under the blue is bus 1, the two beside them are bus 3. lampOS's body looks for it at
+# about 11 s and gives up after three starts, so in the blue one each power-on is a race: one lamp lost both of its two (25 Dec).
+# 8 of the 37 HAT v2 lamps tested so far are in it. Said and recorded, and the run goes on: at once, for 10 s, as the bench looks
+# every 4 and a look takes its time, and again with the PASS, before the lamp is reset and packed.
 usb_late=""
 hat_usb() {
   local d
@@ -359,7 +359,7 @@ hat_usb() {
     case $(readlink -f "$d") in
       */4101000.ehci0*|*/4101400.ohci0*)
         rec "USB_HAT=LATE ${d##*/} (the blue socket: what is on the HAT's hub, the servo board and the camera, comes up 10 s late at every power-on)"
-        usb_late="; WARN the HAT's USB cable is in the BLUE socket (${d##*/}), which comes up late: move it to a black one, best the one right under it"
+        usb_late="; WARN the HAT's USB cable is in the BLUE socket (${d##*/}), which comes up late: move it to the socket right under it"
         status "RUNNING checks$usb_late"
         sleep 10 ;;
       *) rec "USB_HAT=ok ${d##*/}" ;;
