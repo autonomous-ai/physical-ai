@@ -140,6 +140,8 @@ pub fn tools(waiting: bool) -> Vec<Value> {
 pub struct Paged {
     pub skill: String,
     pub does: String,
+    /// It needs the camera and has no yes for it (contract 0.206).
+    pub camera_waits: bool,
 }
 
 /// The skills of a `skills/brief` answer with `all` that are started as work.
@@ -150,6 +152,7 @@ pub fn paged(reply: &Value) -> Vec<Paged> {
         .map(|listed| Paged {
             skill: listed.skill,
             does: listed.does,
+            camera_waits: listed.camera_waits,
         })
         .collect()
 }
@@ -158,7 +161,15 @@ pub fn paged(reply: &Value) -> Vec<Paged> {
 pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
     let names: Vec<&str> = pages.iter().map(|page| page.skill.as_str()).collect();
     let lines: Vec<String> = (pages.iter())
-        .map(|page| format!("- {}: {}", page.skill, page.does))
+        .map(|page| {
+            let waits = if page.camera_waits {
+                " It can't start yet: it looks with your camera, and your owner hasn't said yes to \
+                 that for this skill."
+            } else {
+                ""
+            };
+            format!("- {}: {}{waits}", page.skill, page.does)
+        })
         .collect();
     (!pages.is_empty()).then(|| {
         function(
@@ -177,11 +188,27 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
     })
 }
 
+#[cfg(test)]
+#[test]
+fn a_skill_whose_camera_waits_for_a_yes_is_told_so() {
+    let page = |skill: &str, waits: bool| json!({"skill": skill, "does": "Looks for a thing.", "page": true, "camera_waits": waits});
+    let tool = skill_tool(&paged(
+        &json!({"skills": [page("find", true), page("seek", false)]}),
+    ));
+    let told = tool.unwrap().to_string();
+    assert!(
+        told.contains("- find: Looks for a thing. It can't start yet"),
+        "{told}"
+    );
+    assert!(told.contains("- seek: Looks for a thing.\""), "{told}");
+}
+
 /// Every function about work, offered now or not: no app's tool may have one of their names.
 pub fn every_tool() -> Vec<Value> {
     let any = Paged {
         skill: String::new(),
         does: String::new(),
+        camera_waits: false,
     };
     tools(true).into_iter().chain(skill_tool(&[any])).collect()
 }
