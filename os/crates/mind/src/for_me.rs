@@ -81,6 +81,9 @@ pub struct Heard {
     /// How near the sound at the line's start came to the lamp's name, when it wasn't near enough to
     /// call it ([`super::call::Call::nearly_named`]). None when nothing near it was heard.
     pub nearly: Option<f32>,
+    /// At a pause: they went on after these words, and nothing of it was written
+    /// ([`HearingLine::unwritten`]).
+    pub unwritten: bool,
 }
 
 impl Heard {
@@ -154,6 +157,7 @@ impl Heard {
             before: before.collect(),
             who,
             nearly: None,
+            unwritten: line.unwritten,
         })
     }
 }
@@ -285,11 +289,18 @@ pub fn told(heard: &Heard) -> String {
     text
 }
 
+/// They went on after the words, and speech to text has nothing for it. Told as it is, for a lost
+/// last word looks like a sentence cut in the middle: "Hey Lamp, who wrote", for "… Hamlet?".
+const UNWRITTEN: &str = "\nAfter these words they said something more, or made a sound, and speech to text wrote nothing for it. So the last words of a whole sentence may be missing here.";
+
 /// The same at a pause, and, once the model has waited, each time it did and how long the silence is
 /// now. A length alone moved its answer little, and told at the first ask it made whole sentences
 /// look cut (hear-m2, #12964, 25 Dec).
 pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> String {
     let mut text = told(heard);
+    if heard.unwritten {
+        text.push_str(UNWRITTEN);
+    }
     if waited.is_empty() {
         return text;
     }
@@ -404,6 +415,7 @@ mod tests {
                 before(8, voice("v7"), "Can you make the logo a bit brighter?"),
             ],
             nearly: None,
+            unwritten: false,
         }
     }
 
@@ -605,6 +617,7 @@ mod tests {
             view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             nearly: None,
+            unwritten: false,
         };
         assert_eq!(
             told(&heard),
@@ -620,6 +633,25 @@ mod tests {
         };
         assert!(
             told(&first).starts_with("In view: nobody.\nSaid before, oldest first:\n- nothing\n")
+        );
+    }
+
+    /// "Hey Lamp, who wrote", a pause, "Hamlet?", of which speech to text wrote nothing: told at the
+    /// pause, and of no other line.
+    #[test]
+    fn a_sound_after_the_words_that_was_not_written_is_told_at_the_pause() {
+        let line = |unwritten| Heard {
+            unwritten,
+            ..logo()
+        };
+        let at_the_pause = |heard| told_at_a_pause(&heard, &[], Duration::from_millis(700));
+        let lost = line(true);
+        assert_eq!(at_the_pause(line(false)), told(&line(false)));
+        assert_eq!(told(&lost), told(&line(false)));
+        let asked = at_the_pause(lost);
+        assert!(
+            asked.starts_with(&told(&logo())) && asked.contains("wrote nothing"),
+            "{asked}"
         );
     }
 

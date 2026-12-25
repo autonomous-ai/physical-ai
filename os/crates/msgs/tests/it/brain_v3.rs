@@ -623,6 +623,11 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
             words: Some(" ".into()),
             ..read.clone()
         },
+        // What wasn't written after the words is told at a pause.
+        HearingLine {
+            unwritten: true,
+            ..read.clone()
+        },
         // Words not known are none, and known to be so once it is over.
         HearingLine {
             words_unknown: true,

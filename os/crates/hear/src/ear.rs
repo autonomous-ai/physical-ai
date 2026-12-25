@@ -282,9 +282,9 @@ impl Ear {
                         self.say_line(&line);
                     }
                 }
-                Heard::First(Told::Paused(until_us, words)) => {
+                Heard::First(Told::Paused(until_us, words, unwritten)) => {
                     if self.lines.open() == Some(line.as_str()) {
-                        self.asks(until_us, words.as_deref());
+                        self.asks(until_us, words.as_deref(), unwritten);
                     }
                 }
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
@@ -329,11 +329,11 @@ impl Ear {
     }
 
     /// Asks the mind whether they have finished, with all their words by the pause since `until_us`. With no words, or
-    /// nobody to ask, how it sounded decides.
-    fn asks(&mut self, until_us: u64, words: Option<&str>) {
+    /// nobody to ask, how it sounded decides. `unwritten`: they went on after these words, with none written.
+    fn asks(&mut self, until_us: u64, words: Option<&str>, unwritten: bool) {
         let judges = self.judges();
         let line = (words.filter(|_| !judges.is_empty()))
-            .and_then(|words| self.lines.paused(until_us, words));
+            .and_then(|words| self.lines.paused(until_us, words, unwritten));
         match line {
             Some(line) => {
                 self.say_line(&line);

@@ -37,7 +37,8 @@ pub enum Told {
     /// The settled words so far.
     Grew(String),
     /// All that was said by the pause since then; none when there are no words, or speech to text didn't tell in time.
-    Paused(u64, Option<String>),
+    /// Beside it, whether it has nothing of what they said since they last went on.
+    Paused(u64, Option<String>, bool),
     /// The line is over and this is how its reading went. The last.
     Read(Read),
     /// As [`Told::Read`], of a line that was read whole in one request.
@@ -73,13 +74,15 @@ pub async fn read(
     let mut pause = None;
     // They are quiet since a pause all of whose words are here: these are the line's words.
     let mut said_all = false;
+    // They went on after a pause, and no word has come since.
+    let mut unwritten = false;
     loop {
         // What it was asked at a pause is here, or won't come.
         if let Some(Pause { since_us, sent, by }) = pause {
             let here = live.is_some() && words.covers(sent);
             if here || live.is_none() || by <= Instant::now() {
                 let words = words.settled().filter(|_| here);
-                told(Told::Paused(since_us, words.map(str::to_owned)));
+                told(Told::Paused(since_us, words.map(str::to_owned), unwritten));
                 (pause, said_all) = (None, here);
             }
         }
@@ -93,7 +96,7 @@ pub async fn read(
                     None => return None,
                     Some(Sound::Over) => break,
                     Some(Sound::Speaks) => {
-                        (pause, said_all) = (None, false);
+                        (pause, said_all, unwritten) = (None, false, true);
                         ahead = Ahead::new();
                         true
                     }
@@ -121,6 +124,7 @@ pub async fn read(
             said = next(&mut live) => match said {
                 Ok(heard) => {
                     if words.add(heard) && let Some(words) = words.settled() {
+                        unwritten = false;
                         told(Told::Grew(words.to_owned()));
                     }
                 }
@@ -319,7 +323,7 @@ mod tests {
             line(Some(live), &whole).await,
             [
                 Told::Grew("Hey Lamp,".into()),
-                Told::Paused(7, Some("Hey Lamp,".into())),
+                Told::Paused(7, Some("Hey Lamp,".into()), false),
                 words("Hey Lamp, what time is it?")
             ]
         );
@@ -341,7 +345,7 @@ mod tests {
         .unwrap();
         let reads = read(Some(live), &whole, sounds, |one| tells.send(one).unwrap());
         let ends = async {
-            while !matches!(told.recv().await, Some(Told::Paused(7, Some(_)))) {}
+            while !matches!(told.recv().await, Some(Told::Paused(7, Some(_), false))) {}
             says.send(Sound::Heard(vec![0; 6_400])).unwrap();
             says.send(Sound::Over).unwrap();
             told.recv().await
@@ -350,13 +354,53 @@ mod tests {
         assert_eq!(last, Some(words("Hey Lamp.")));
     }
 
+    /// "Hey Lamp, who wrote", a pause, "Hamlet?", and speech to text has nothing for the last word: that is told with
+    /// the words, and no more once a word comes.
+    #[tokio::test]
+    async fn at_a_pause_it_says_whether_what_came_last_was_written() {
+        let whole = whole("500 Not asked", "").await;
+        let live = live(&["Hey Lamp, who wrote", "", "Hamlet?"], Then::Stays).await;
+        let (says, sounds) = mpsc::unbounded_channel();
+        let (tells, mut told) = mpsc::unbounded_channel();
+        let reads = read(Some(live), &whole, sounds, |one| tells.send(one).unwrap());
+        let speaks = async {
+            let mut paused = Vec::new();
+            for since_us in 1..=3 {
+                if since_us > 1 {
+                    says.send(Sound::Speaks).unwrap();
+                }
+                says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+                let called = false;
+                says.send(Sound::Pause { since_us, called }).unwrap();
+                paused.push(loop {
+                    let one = told.recv().await.unwrap();
+                    if matches!(one, Told::Paused(..)) {
+                        break one;
+                    }
+                });
+            }
+            says.send(Sound::Over).unwrap();
+            paused
+        };
+        let (paused, _) = tokio::join!(speaks, reads);
+        let first = "Hey Lamp, who wrote";
+        assert_eq!(
+            paused,
+            [
+                Told::Paused(1, Some(first.into()), false),
+                Told::Paused(2, Some(first.into()), true),
+                Told::Paused(3, Some(format!("{first} Hamlet?")), false),
+            ]
+        );
+    }
+
     #[tokio::test]
     async fn a_sound_with_no_words_is_read_and_has_none() {
         let whole = whole("500 Not asked", "").await;
         let live = live(&["", ""], Then::Stays).await;
         assert_eq!(
             line(Some(live), &whole).await,
-            [Told::Paused(7, None), Told::Read(Read::Nothing)]
+            [Told::Paused(7, None, false), Told::Read(Read::Nothing)]
         );
     }
 
@@ -377,7 +421,7 @@ mod tests {
         }
         let told = line(None, &whole).await;
         assert!(
-            matches!(&told[..], [Told::Broke(_), Told::Paused(7, None), Told::Whole(Read::Words(last))] if last == all)
+            matches!(&told[..], [Told::Broke(_), Told::Paused(7, None, false), Told::Whole(Read::Words(last))] if last == all)
         );
     }
 

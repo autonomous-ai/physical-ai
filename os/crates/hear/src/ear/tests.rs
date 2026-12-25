@@ -426,6 +426,37 @@ fn a_pause_is_judged_by_who_reads_the_words() {
 
 /// The mind knows by its name that the open line is for the lamp: the second reading begins at the pause. They go on,
 /// and it begins anew at the next one; the line that ends there waits for that one and asks for no third.
+/// They go on after a pause and speech to text has nothing for it: the mind gets the same words, and that.
+#[test]
+fn a_last_word_that_was_not_written_is_told_at_the_pause() {
+    let mut room = Room::new("unwritten");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    room.senses(true);
+    let paused = |room: &mut Room| loop {
+        let line = room.line().expect("the words at the pause");
+        if line.until_us.is_some() {
+            return line;
+        }
+    };
+    room.hears(1_000, true);
+    room.hears(300, false);
+    let first = paused(&mut room);
+    assert!(!first.unwritten);
+    // Too short for this speech to text.
+    room.hears(200, true);
+    room.hears(300, false);
+    let second = paused(&mut room);
+    assert_eq!((&second.line, &second.words), (&first.line, &first.words));
+    assert!(second.unwritten);
+    // The next words are written, so nothing is missing.
+    room.hears(1_000, true);
+    room.hears(300, false);
+    let third = paused(&mut room);
+    assert_eq!(third.words.as_deref(), Some("words words"));
+    assert!(!third.unwritten);
+}
+
 #[test]
 fn a_line_called_already_is_read_again_from_its_pause_on() {
     let mut room = Room::new("ahead");

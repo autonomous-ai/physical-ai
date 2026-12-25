@@ -613,6 +613,7 @@ impl Hearing {
             start_us: waiting.start_us.max(1),
             words: Some(within_most(words).to_owned()).filter(|words| !words.is_empty()),
             until_us: None,
+            unwritten: false,
             sound,
             opened: Some(opened),
             care: care.turn && !words.is_empty(),
@@ -718,6 +719,7 @@ impl Hearing {
             harm: false,
             cut_answer: false,
             until_us,
+            unwritten: false,
         });
     }
 

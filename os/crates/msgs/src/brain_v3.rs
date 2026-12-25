@@ -888,6 +888,10 @@ pub struct HearingLine {
     /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
+    /// With `until_us`: they went on after `words`, and nothing of it was written (contract 0.285). Speech to text
+    /// lost a word there, or it was only a sound.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unwritten: bool,
     /// How it sounded, with
     /// the final line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -981,6 +985,9 @@ impl HearingLine {
             && (self.r#final || self.words.is_none() || until_us == 0)
         {
             return invalid("until_us is a moment, of an open line's words".into());
+        }
+        if self.unwritten && self.until_us.is_none() {
+            return invalid("unwritten is of a pause, with until_us".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
