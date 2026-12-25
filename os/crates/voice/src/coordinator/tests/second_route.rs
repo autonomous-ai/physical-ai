@@ -4250,14 +4250,17 @@ fn a_sound_that_goes_on_does_not_cut_a_ready_answer() {
     let _one = super::pilot_faults::one_session();
     // Heard from frame 20, and ended for the answer at 100, whose first sound
     // comes at about 140: over by then, or going on past the answer's end.
-    for (told, others, until, whole) in [
-        (true, false, 130, true),
-        (true, true, 130, true),
-        (false, false, 130, true),
-        (true, false, 400, false),
-        (true, true, 400, true),
+    for (told, others, called, until, whole) in [
+        (true, false, false, 130, true),
+        (true, true, false, 130, true),
+        (false, false, false, 130, true),
+        (true, false, false, 400, false),
+        (true, true, false, 400, true),
+        // Whoever calls the lamp over it is heard at once.
+        (true, true, true, 400, false),
     ] {
-        let at = format!("told {told}, others {others}, until {until}");
+        let at = format!("told {told}, others {others}, called {called}, until {until}");
+        TEST_CALLED_OVER.with(|slot| slot.set(called));
         let (says, line, answered) = crate::say::Says::talk_for_test("radio-1");
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {

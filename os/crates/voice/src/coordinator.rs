@@ -4825,6 +4825,8 @@ thread_local! {
     /// hold, as `TEST_CAMERA_FOLLOWS_EYES`: the fixture plays no three
     /// unanswered lines.
     static TEST_ROOM_BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The lamp is called once an answer over another voice is heard.
+    static TEST_CALLED_OVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's answers are all kept from a voice over them, as those
     /// asked in a busy room are for [`KEEP_ANSWER_US`].
     static TEST_ANSWER_KEPT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -7613,6 +7615,15 @@ fn conversation_with_gate_inner(
                     .and_then(|current| rule.level_of(current.owner.turn()))
                     .map(crate::asker_first::level_db)
             }));
+            // Another voice talks on through the answer, till the lamp is called.
+            let others_talk_on =
+                others_since_us.is_some_and(|since| name_began_us.is_none_or(|name| name <= since));
+            playback_mask.others_talk_on(
+                others_talk_on
+                    && reply
+                        .as_ref()
+                        .is_some_and(|current| answer_turn == Some(current.owner.turn())),
+            );
             let (heard, yielded) = hear_capture_block(
                 &mut playback_mask,
                 reply,
@@ -7931,9 +7942,7 @@ fn conversation_with_gate_inner(
                     // One known for another voice's takes none while that
                     // answer is heard, either: it talked before the lamp did,
                     // and is not cutting in. Whoever calls the lamp is heard.
-                    let called = others_since_us
-                        .is_some_and(|since| name_began_us.is_some_and(|name| name > since));
-                    let talks_on = others_since_us.is_some() && !called;
+                    let called = others_since_us.is_some() && !others_talk_on;
                     let for_the_answer = answer_ready.is_some()
                         && !called
                         && match reply.as_ref() {
@@ -7941,7 +7950,7 @@ fn conversation_with_gate_inner(
                                 let turn = Some(current.owner.turn());
                                 (answer_ready == turn || answer_turn == turn)
                                     && current.local_input_ended
-                                    && (current.playback.is_none() || talks_on)
+                                    && (current.playback.is_none() || others_talk_on)
                             }
                             // That sound's turn is over, the answer's not begun.
                             None => says.as_ref().is_some_and(crate::say::Says::mind_answers),
@@ -9580,6 +9589,16 @@ fn conversation_with_gate_inner(
             if others_since_us.is_some_and(|since| began > since) {
                 detector.begin_held();
             }
+        }
+        #[cfg(test)]
+        if others_since_us.is_some()
+            && reply
+                .as_ref()
+                .is_some_and(|current| current.playback.is_some())
+            && TEST_CALLED_OVER.with(|called| called.replace(false))
+        {
+            name_began_us = Some(clock);
+            detector.begin_held();
         }
         if fixture_due_us.is_some() {
             let at_rest = reply.is_none()
