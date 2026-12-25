@@ -11661,6 +11661,55 @@ async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
     }
 }
 
+/// Begun at a pause, before anybody knew that the line ends there: when it ended is no new thing to
+/// be told, but what the lamp was at as it was said is.
+#[tokio::test]
+async fn a_talk_begun_before_the_line_was_over_is_its_answer() {
+    for (over, asks) in [(Vec::new(), 1), (vec![pai_msgs::OverWhat::Move], 2)] {
+        let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
+        let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut keys = said_ago("h-1.2-3", "where are my keys?", 1);
+        keys.was = Some(LineWas::default());
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        keys.was = Some(LineWas {
+            over,
+            ended_us: Some(crate::clock::now_us()),
+            ..LineWas::default()
+        });
+        mind.hear_aloud(keys).await.expect("answered");
+        assert_eq!(model.asked().len(), asks);
+    }
+}
+
+/// Whose line it is, is looked at again as it is over: the eyes may have known their face only since.
+/// What was begun for somebody the lamp didn't know is no answer to the one it knows by then, whose
+/// own memory it hasn't read (Reviewer 1, #12964, 26 Dec). Somebody else coming in changes nothing.
+#[tokio::test]
+async fn a_talk_begun_for_somebody_not_known_yet_is_not_the_answer_to_who_they_are() {
+    let not_known = json!({"track": "f1", "ids": ["f1"], "known": false});
+    let known =
+        json!({"track": "f1", "ids": ["f1"], "known": true, "person": "p-0123456789abcdef"});
+    let other = json!({"track": "f2", "ids": ["f2"], "known": false});
+    for (at_the_pause, over, asks) in [
+        (vec![&not_known], vec![&known], 2),
+        (vec![&known], vec![&not_known], 2),
+        (vec![&known], vec![&known, &other], 1),
+        (vec![&not_known], vec![&not_known], 1),
+    ] {
+        let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
+        let (mind, model, room, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"people": at_the_pause}));
+        let mut keys = said_ago("h-1.2-3", "where are my keys?", 1);
+        keys.face = Some("f1".into());
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        *room.world.lock().unwrap() = Some(json!({"people": over}));
+        mind.hear_aloud(keys).await.expect("answered");
+        assert_eq!(model.asked().len(), asks, "{over:?}");
+    }
+}
+
 /// A line said to somebody else: its begun talk leaves nothing behind, in what is said, in what is
 /// told, or in what the next line is told.
 #[tokio::test]
