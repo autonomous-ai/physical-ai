@@ -318,20 +318,23 @@ impl Mind {
     /// before that answer (the virtual lamp, 25 Dec). In a room that is never quiet it waits no
     /// longer than an answer's acts do ([`crate::NEWER_LINE_WAIT_MOST`]).
     fn line_first(&self, owed: &mut Owed) -> bool {
-        let answered = self.aloud.load(Ordering::SeqCst) > 0;
-        if owed.told_in.is_some() && answered {
-            return true;
-        }
-        self.line_under_way(owed.told_in.as_ref(), &mut owed.waits_since)
+        self.answer_first(owed.told_in.as_ref(), &mut owed.waits_since)
     }
 
-    /// Whether a line is open, or isn't judged yet, or its answer, made knowing what is to be told
-    /// (`told_in`), isn't over; `waits_since` is since when it was so.
-    pub(crate) fn line_under_way(
+    /// Whether what is to be told waits for an answer: one made knowing it (`told_in`) that is being
+    /// said, or a line under way ([`Self::line_under_way`]).
+    pub(crate) fn answer_first(
         &self,
         told_in: Option<&String>,
         waits_since: &mut Option<Instant>,
     ) -> bool {
+        let answered = self.aloud.load(Ordering::SeqCst) > 0;
+        told_in.is_some() && answered || self.line_under_way(told_in, waits_since)
+    }
+
+    /// Whether a line is open, or isn't judged yet, or its answer, made knowing what is to be told
+    /// (`told_in`), isn't over; `waits_since` is since when it was so.
+    fn line_under_way(&self, told_in: Option<&String>, waits_since: &mut Option<Instant>) -> bool {
         let line = self.senses.voice_line();
         let verdict = (line.as_ref().and_then(|(turn, _)| turn.request))
             .and_then(|request| self.senses.voice_verdict(request));

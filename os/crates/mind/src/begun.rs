@@ -394,7 +394,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&due);
         }
-        if let Some(looked) = self.looked_note(to) {
+        if let Some(looked) = self.looked_note(&line.line, to) {
             system.push_str("\n\n");
             system.push_str(&looked);
         }
