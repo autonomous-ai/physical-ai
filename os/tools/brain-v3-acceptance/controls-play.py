@@ -171,8 +171,10 @@ def judge(rows, case):
             bad.append("pai-gate: no stop hold after button")
     if kind == "slide":
         for start, end, closed in [(first-1000, first, False), (first, last, True), (last, last+2500, False)]:
-            switch = [(p.get("privacy") or {}).get("muted") for t, p in controls if start <= t < end]
-            senses = [p["open"] for t, p in gate if start <= t < end]
+            # Bus headers have whole milliseconds. The sample sharing the
+            # transition millisecond may already see the new position.
+            switch = [(p.get("privacy") or {}).get("muted") for t, p in controls if start <= t < int(end)]
+            senses = [p["open"] for t, p in gate if start <= t < int(end)]
             if not switch or switch[-1] is not closed:
                 bad.append(f"pai-controls: slide did not read muted={closed}")
             elif not senses or senses[-1] is closed:

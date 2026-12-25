@@ -1,0 +1,121 @@
+seed,machine,kind,controls,reaction,raw_reaction,events,behaviours,head_ms,ring_ms,sleep_ms,max_state_gap_ms,max_logged_pause_ms,findings
+1,0,tap,1,0,0,touch tap,breathing / looking up at a tap,261,,,102,83,ring: no warmth within 200 ms
+2,0,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,290,,,101,103,ring: no warmth within 200 ms
+3,0,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,224,,,101,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+4,0,rest,0,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,211,883,,101,90,pai-controls: head not continuously armed / ring: no warmth within 200 ms
+5,0,both,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,213,,,101,,ring: no warmth within 200 ms / ring: warmth ended early
+6,0,hold,0,0,0,,breathing,2855,,,325,304,pai-controls: touch_state gap over 300 ms / pai-controls: head not continuously armed / pai-controls: wrong contact sequence / pai-expression: wrong look or lean / ring: no warmth within 200 ms
+7,0,button,0,0,0,,breathing,,,,274,297,pai-controls: primary not continuously armed / pai-controls: wrong contact sequence / pai-controls: no latest_stop
+8,0,button-hold,0,0,0,,breathing,,,,170,169,pai-controls: primary not continuously armed / pai-controls: wrong contact sequence / pai-controls: no latest_mute
+9,0,slide,1,1,1,,breathing,,,,103,76,
+10,0,quiet,0,0,0,,breathing,,,,317,403,pai-controls: touch_state gap over 300 ms / pai-controls: head not continuously armed
+11,0,tap,1,0,0,touch tap,breathing / looking up at a tap,302,,,151,75,ring: no warmth within 200 ms
+12,0,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,292,,,101,,ring: no warmth within 200 ms
+13,0,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,289,,,101,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+14,0,rest,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,289,,,101,57,ring: no warmth within 200 ms / ring: warmth ended early
+15,0,both,0,0,0,touch,breathing / looking up at a tap,291,,,229,122,pai-controls: head not continuously armed / pai-controls: wrong contact sequence / pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+16,0,hold,0,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,372,,,266,266,pai-controls: head not continuously armed / pai-controls: wrong contact sequence / ring: no warmth within 200 ms
+17,0,button,0,0,0,tap,breathing,,,,161,97,pai-controls: primary not continuously armed
+18,0,button-hold,0,0,0,,breathing,,,,400,260,pai-controls: touch_state gap over 300 ms / pai-controls: primary not continuously armed / pai-controls: wrong contact sequence / pai-controls: no latest_mute
+19,0,slide,1,1,1,,breathing,,,,102,80,
+20,0,quiet,0,0,0,,breathing,,,,173,113,pai-controls: head not continuously armed
+21,0,tap,1,0,0,touch tap,breathing / looking up at a tap,264,,,101,,ring: no warmth within 200 ms
+22,0,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,289,,,101,63,ring: no warmth within 200 ms
+23,0,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,303,,,101,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+24,0,rest,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,292,,,133,116,ring: no warmth within 200 ms / ring: warmth ended early
+25,0,both,0,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,319,,,123,115,pai-controls: head not continuously armed / ring: no warmth within 200 ms / ring: warmth ended early
+26,0,hold,0,0,0,touch,breathing / looking up at a tap,309,,,162,189,pai-controls: head not continuously armed / pai-controls: wrong contact sequence / pai-expression: wrong look or lean / ring: no warmth within 200 ms
+27,0,button,1,1,1,tap,breathing,,,,152,86,
+28,0,button-hold,0,0,0,,breathing,,,,196,115,pai-controls: primary not continuously armed / pai-controls: wrong contact sequence / pai-controls: no latest_mute
+29,0,slide,0,0,0,,breathing,,,,247,227,pai-controls: head not continuously armed
+30,0,quiet,0,0,0,,breathing,,,,239,169,pai-controls: head not continuously armed
+31,1,tap,1,0,0,touch tap,breathing / looking up at a tap,281,,,108,100,ring: no warmth within 200 ms
+32,1,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,299,,,102,,ring: no warmth within 200 ms
+33,1,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,283,,,101,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+34,1,rest,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,285,,,101,100,ring: no warmth within 200 ms / ring: warmth ended early
+35,1,both,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,283,,,113,72,ring: no warmth within 200 ms / ring: warmth ended early
+36,1,hold,1,0,0,touch stroke hold,breathing / leaning into a hand / looking up at a tap,283,,3005,101,,ring: no warmth within 200 ms
+37,1,button,1,1,1,tap,breathing,,,,101,,
+38,1,button-hold,1,1,1,hold,breathing,,,,101,,
+39,1,slide,1,1,1,,breathing,,,,101,,
+40,1,quiet,1,1,1,,breathing,,,,101,,
+41,1,tap,1,0,0,touch tap,breathing / looking up at a tap,282,,,103,127,ring: no warmth within 200 ms
+42,1,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,283,,,101,,ring: no warmth within 200 ms
+43,1,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,284,1097,,101,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms
+44,1,rest,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,282,,,101,,ring: no warmth within 200 ms / ring: warmth ended early
+45,1,both,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,285,,,101,,ring: no warmth within 200 ms / ring: warmth ended early
+46,1,hold,1,0,0,touch stroke hold,breathing / leaning into a hand / looking up at a tap,284,,3004,101,,ring: no warmth within 200 ms
+47,1,button,1,1,1,tap,breathing,,,,101,,
+48,1,button-hold,1,1,1,hold,breathing,,,,101,402,
+49,1,slide,1,1,1,,breathing,,,,102,,
+50,1,quiet,1,1,1,,breathing,,,,101,,
+51,1,tap,1,0,0,touch tap,breathing / looking up at a tap,283,,,101,,ring: no warmth within 200 ms
+52,1,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,282,,,101,,ring: no warmth within 200 ms
+53,1,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,290,,,102,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+54,1,rest,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,283,,,101,,ring: no warmth within 200 ms / ring: warmth ended early
+55,1,both,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,284,,,101,,ring: no warmth within 200 ms / ring: warmth ended early
+56,1,hold,1,0,0,touch stroke hold,breathing / leaning into a hand / looking up at a tap,284,,3003,101,,ring: no warmth within 200 ms
+57,1,button,1,1,1,tap,breathing,,,,102,,
+58,1,button-hold,1,1,1,hold,breathing,,,,101,,
+59,1,slide,1,1,1,,breathing,,,,103,,
+60,1,quiet,1,1,1,,breathing,,,,101,,
+61,2,tap,0,0,0,touch tap,breathing / looking up at a tap,347,,,185,116,pai-controls: head not continuously armed / ring: no warmth within 200 ms
+62,2,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,292,,,101,,ring: no warmth within 200 ms
+63,2,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,305,,,101,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+64,2,rest,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,295,,,101,79,ring: no warmth within 200 ms / ring: warmth ended early
+65,2,both,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,300,,,101,,ring: no warmth within 200 ms / ring: warmth ended early
+66,2,hold,1,0,0,touch stroke hold,breathing / leaning into a hand / looking up at a tap,290,,3005,101,,ring: no warmth within 200 ms
+67,2,button,1,1,1,tap,breathing,,,,101,,
+68,2,button-hold,1,1,1,hold,breathing,,,,102,,
+69,2,slide,1,1,1,,breathing,,,,101,,
+70,2,quiet,1,1,1,,breathing,,,,101,,
+71,2,tap,1,0,0,touch tap,breathing / looking up at a tap,293,,,101,,ring: no warmth within 200 ms
+72,2,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,292,,,101,,ring: no warmth within 200 ms
+73,2,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,301,,,102,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+74,2,rest,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,292,,,125,,ring: no warmth within 200 ms / ring: warmth ended early
+75,2,both,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,293,,,101,,ring: no warmth within 200 ms / ring: warmth ended early
+76,2,hold,1,0,0,touch stroke hold,breathing / leaning into a hand / looking up at a tap,299,,3003,101,,ring: no warmth within 200 ms
+77,2,button,1,1,1,tap,breathing,,,,122,80,
+78,2,button-hold,1,1,1,hold,breathing,,,,101,,
+79,2,slide,1,1,0,,breathing,,,,101,,
+80,2,quiet,1,1,1,,breathing,,,,101,,
+81,2,tap,1,0,0,touch tap,breathing / looking up at a tap,303,,,101,,ring: no warmth within 200 ms
+82,2,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,293,,,101,,ring: no warmth within 200 ms
+83,2,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,294,,,101,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+84,2,rest,0,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,303,,,101,118,pai-controls: head not continuously armed / ring: no warmth within 200 ms / ring: warmth ended early
+85,2,both,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,294,,,101,,ring: no warmth within 200 ms / ring: warmth ended early
+86,2,hold,1,0,0,touch stroke hold,breathing / leaning into a hand / looking up at a tap,293,,3003,101,,ring: no warmth within 200 ms
+87,2,button,1,1,1,tap,breathing,,,,101,,
+88,2,button-hold,1,1,1,hold,breathing,,,,101,,
+89,2,slide,1,1,1,,breathing,,,,101,50,
+90,2,quiet,1,1,1,,breathing,,,,101,,
+91,3,tap,1,0,0,touch tap,breathing / looking up at a tap,264,,,111,62,ring: no warmth within 200 ms
+92,3,pat,0,0,0,touch,breathing / looking up at a tap,772,,,206,132,pai-controls: head not continuously armed / pai-controls: wrong contact sequence / ring: no warmth within 200 ms
+93,3,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,310,,,101,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+94,3,rest,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,288,,,148,65,ring: no warmth within 200 ms / ring: warmth ended early
+95,3,both,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,289,,,106,,ring: no warmth within 200 ms / ring: warmth ended early
+96,3,hold,1,0,0,touch stroke hold,breathing / leaning into a hand / looking up at a tap,289,,3002,113,,ring: no warmth within 200 ms
+97,3,button,1,1,1,tap,breathing,,,,101,,
+98,3,button-hold,1,1,1,hold,breathing,,,,101,,
+99,3,slide,1,1,1,,breathing,,,,101,,
+100,3,quiet,1,1,1,,breathing,,,,101,,
+101,3,tap,1,0,0,touch tap,breathing / looking up at a tap,286,,,113,,ring: no warmth within 200 ms
+102,3,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,291,,,135,94,ring: no warmth within 200 ms
+103,3,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,290,,,101,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+104,3,rest,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,289,,,101,,ring: no warmth within 200 ms / ring: warmth ended early
+105,3,both,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,290,,,102,72,ring: no warmth within 200 ms / ring: warmth ended early
+106,3,hold,1,0,0,touch stroke hold,breathing / leaning into a hand / looking up at a tap,289,,3003,101,,ring: no warmth within 200 ms
+107,3,button,1,1,1,tap,breathing,,,,101,,
+108,3,button-hold,1,1,1,hold,breathing,,,,101,,
+109,3,slide,1,1,1,,breathing,,,,106,61,
+110,3,quiet,1,1,1,,breathing,,,,102,,
+111,3,tap,1,0,0,touch tap,breathing / looking up at a tap,291,,,103,,ring: no warmth within 200 ms
+112,3,pat,1,0,0,touch tap touch tap touch tap,breathing / looking up at a tap,288,,,101,,ring: no warmth within 200 ms
+113,3,stroke,1,0,0,touch stroke pet,breathing / looking up at a tap,287,,,101,,pai-expression: wrong look or lean / pai-expression: no lean before release / ring: no warmth within 200 ms / ring: warmth ended early
+114,3,rest,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,296,,,101,405,ring: no warmth within 200 ms / ring: warmth ended early
+115,3,both,1,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,288,,,101,,ring: no warmth within 200 ms / ring: warmth ended early
+116,3,hold,1,0,0,touch stroke hold,breathing / leaning into a hand / looking up at a tap,288,,3001,101,,ring: no warmth within 200 ms
+117,3,button,1,1,1,tap,breathing,,,,102,60,
+118,3,button-hold,1,1,1,hold,breathing,,,,101,67,
+119,3,slide,1,1,1,,breathing,,,,101,,
+120,3,quiet,1,1,1,,breathing,,,,102,,

@@ -1,0 +1,46 @@
+"""Recheck the downloaded plays from their recorded inputs and outputs without another run.
+
+python3 -I os/tools/brain-v3-acceptance/controls-audit.py DOWNLOADED > controls.csv
+"""
+import csv
+import json
+from pathlib import Path
+import re
+import runpy
+import sys
+
+
+def main(root):
+    here = Path(__file__).resolve().parent
+    judge = runpy.run_path(str(here / "controls-play.py"))["judge"]
+    plan = json.loads((here / "plays.json").read_text())
+    kinds = runpy.run_path(str(here / "made-scene.py"))["HANDS"]
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(["seed", "machine", "kind", "controls", "reaction", "raw_reaction", "events", "behaviours",
+                     "head_ms", "ring_ms", "sleep_ms", "max_state_gap_ms", "max_logged_pause_ms", "findings"])
+    first = plan["first_seed"]
+    for n in range(plan["machines"] * plan["plays_each"]):
+        seed = first + n
+        machine = n // plan["plays_each"]
+        path = root / f"plays-{machine}" / f"h{seed:03d}"
+        kind = kinds[(seed - 1) % len(kinds)]
+        data = json.loads((path / "cases.json").read_text()) if (path / "cases.json").exists() else {}
+        if "errors" not in data:
+            writer.writerow([seed, machine, kind, "died", "died", "died", *[""]*7, data.get("died", "missing verdict")])
+            continue
+        case = data["cases"][0]
+        assert data["seed"] == seed and case["kind"] == kind
+        with (path / "rec.jsonl").open() as lines:
+            metrics, bad = judge(list(map(json.loads, lines)), case)
+        if bad != data["errors"]:
+            print(f"{seed}: {data['errors']} -> {bad}", file=sys.stderr)
+        log = (path / "sim.log").read_text()
+        pauses = re.findall(r"loop didn't run for (\d+) ms", log)
+        writer.writerow([seed, machine, kind, int(metrics["reader_ok"]), int(not bad), int(not data["errors"]),
+                         " ".join(metrics["events"]), " / ".join(metrics["behaviours"]),
+                         metrics.get("head_ms"), metrics.get("ring_ms"), metrics.get("sleep_ms"), metrics["gap_ms"],
+                         max(map(int, pauses), default=""), " / ".join(bad)])
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))
