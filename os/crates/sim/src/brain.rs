@@ -25,7 +25,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -498,6 +498,8 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
         bus.publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")?;
     voice_now.stamp_monotonic_clock();
     let answering = Mutex::new(None);
+    // A line that began over the lamp's words is still open.
+    let over_it = AtomicBool::new(false);
     let mut told_now: Option<VoiceNow> = None;
     // The line said last, still open on `hearing/turn`, and since when.
     let mut open_turn: Option<(HearingTurn, Instant)> = None;
@@ -528,12 +530,13 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
         let newest = std::sync::Arc::new(AtomicU64::new(0));
         let handed_over = std::sync::Arc::clone(&newest);
         let answering = &answering;
+        let over_it = &over_it;
         scope.spawn(move || {
             answer_lines(
                 bus,
                 asks,
                 say_socket,
-                (&handed, &handed_over, answering),
+                (&handed, &handed_over, answering, over_it),
                 &mut said,
                 &mut lines,
                 &mut phrases,
@@ -630,27 +633,44 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             };
             if shut {
                 begun = None;
+                over_it.store(false, Ordering::Release);
                 continue;
             }
             if !line.finished && begun.is_none() {
-                let turn = HearingTurn {
-                    line: own_id(),
-                    state: TurnState::Speaking,
-                    since_us: now_us.max(1),
-                    request: None,
-                    words: None,
-                };
-                turns.publish_json(now_us, &turn)?;
-                // Whoever begins over the lamp's words cuts them before any word is known, as in the real voice.
+                // Whoever begins over the lamp's words cuts them before any word is known, and the voice says that it is quiet
+                // just before it says the line, as the real one does.
+                let mut since_us = now_us;
+                let id = own_id();
                 if speaking {
+                    over_it.store(true, Ordering::Release);
                     match stop_saying(say_socket) {
-                        Ok(()) => cut_by = Some(turn.line.clone()),
+                        Ok(()) => cut_by = Some(id.clone()),
                         Err(error) => {
                             eprintln!("pai-sim: a cut did not reach the voice ({error})");
                         }
                     }
+                    let quiet_by = Instant::now() + QUIET_WITHIN;
+                    while speaking && Instant::now() < quiet_by {
+                        if let Some(state) = speaks.recv(Duration::from_millis(10))?
+                            && let Ok(state) = state.parse::<VoiceState>()
+                        {
+                            speaking = state.state == Voice::Speaking;
+                        }
+                    }
+                    since_us = bus.now().monotonic_us;
                 }
+                let turn = HearingTurn {
+                    line: id,
+                    state: TurnState::Speaking,
+                    since_us: since_us.max(1),
+                    request: None,
+                    words: None,
+                };
+                turns.publish_json(since_us, &turn)?;
                 begun = Some(turn);
+            }
+            if line.finished {
+                over_it.store(false, Ordering::Release);
             }
             // The sound is over and no word came of it (a scene's `sound`).
             if line.finished
@@ -749,6 +769,10 @@ fn tell_answering(
     *told = Some(now);
 }
 
+/// How soon the voice says that it is quiet, once cut.
+const QUIET_WITHIN: Duration = Duration::from_millis(500);
+/// The longest an answer's end waits for the line that cut it.
+const LINE_OPEN_MOST: Duration = Duration::from_secs(20);
 /// How long a line's turn stays open, and how often the bus is looked at with nothing to wait for.
 const TURN_OPEN: Duration = Duration::from_millis(100);
 /// How often it is looked at while a line waits for its settled verdict.
@@ -824,11 +848,13 @@ pub fn heard_line(
     }
 }
 
-/// The lines handed over, each with what `pai-call` settled of it, the newest one's number, and which line is answered now.
+/// The lines handed over, each with what `pai-call` settled of it, the newest one's number, which line is answered now, and
+/// whether a line that began over the answer is still open.
 type Handed<'a> = (
     &'a std::sync::mpsc::Receiver<(u64, HearingLine, LineWas)>,
     &'a AtomicU64,
     &'a Mutex<Option<String>>,
+    &'a AtomicBool,
 );
 
 /// Asks the mind each line handed over, one at a time and in order, and says its answers. Each line goes with how much was heard of the answer cut last, as the real voice hands it over.
@@ -836,7 +862,7 @@ fn answer_lines(
     bus: &Bus,
     asks: &Bus,
     say_socket: &Path,
-    (handed, newest, answering): Handed<'_>,
+    (handed, newest, answering, over_it): Handed<'_>,
     said: &mut pai_bus::Publisher,
     lines: &mut pai_bus::Publisher,
     phrases: &mut pai_bus::Publisher,
@@ -865,6 +891,17 @@ fn answer_lines(
             bus,
             said: &mut *said,
             lines: &mut |at_us, line| {
+                // The real voice tells an answer that a line cut only once that line is over, with that later time (3.6 s
+                // late on the test lamp, 25 Dec 07:19).
+                let told_by = Instant::now() + LINE_OPEN_MOST;
+                while line.cut && over_it.load(Ordering::Acquire) && Instant::now() < told_by {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                let at_us = if line.cut {
+                    bus.now().monotonic_us
+                } else {
+                    at_us
+                };
                 let _ = lines.publish_json(at_us, line);
             },
             phrases: &mut *phrases,

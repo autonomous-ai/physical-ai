@@ -48,7 +48,7 @@ One question for each line heard: was it for the lamp? The answer is `call/verdi
 - **On a lamp:** `os/deploy/product/pai-call.service`
 - **Tests:** beside the code and in `os/crates/call/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-call`
-- **Scenes that check a topic it writes:** `first-hold-silent`, `first-pause`, `first-stop`, `thought-lets-go`, `thought-reply`
+- **Scenes that check a topic it writes:** `cut-then-go-on`, `first-hold-silent`, `first-pause`, `first-stop`, `thought-lets-go`, `thought-reply`
 
 <!-- /facts -->
 
