@@ -27,10 +27,12 @@ fn instruction(line: Option<&str>) -> String {
     )
 }
 
-/// The instruction, and the note beside a line: `caught`, the voice's check caught its words.
-pub(crate) fn note(caught: bool, voice: Option<&VoiceCare>) -> String {
+/// The instruction, and the note beside a line: `caught`, the voice's check caught its words;
+/// `in_its_turn`, the answer goes out in the voice's own turn. One the mind says by its own ask
+/// (`voice/say`) has none, and the voice says its line after none of those: the model gives it.
+pub(crate) fn note(caught: bool, voice: Option<&VoiceCare>, in_its_turn: bool) -> String {
     let mut text = format!("\n\n{}", instruction(voice.map(|voice| voice.line.trim())));
-    let follows = voice.is_some_and(|voice| voice.follows);
+    let follows = in_its_turn && voice.is_some_and(|voice| voice.follows);
     let said = voice.is_some_and(|voice| voice.said);
     let beside = match (caught, follows, said) {
         (true, true, _) => FOLLOWS,
@@ -73,7 +75,7 @@ mod tests {
             (true, false, true, Some(SAID)),
             (false, true, false, Some(OWED)),
         ] {
-            let told = note(caught, Some(&voice(follows, said)));
+            let told = note(caught, Some(&voice(follows, said)), true);
             assert!(told.contains(LINE), "{told}");
             for one in [FOLLOWS, SAID, OWED] {
                 assert_eq!(told.ends_with(one), beside == Some(one), "{told}");
@@ -82,10 +84,25 @@ mod tests {
         assert!(SAID.ends_with("unless they ask."));
     }
 
+    /// The voice's line follows only an answer of the voice's own turn: any other gives it itself.
+    #[test]
+    fn an_answer_the_mind_says_itself_is_never_told_the_voice_says_the_line() {
+        for (caught, follows, said) in [
+            (true, true, false),
+            (true, true, true),
+            (false, true, false),
+        ] {
+            let told = note(caught, Some(&voice(follows, said)), false);
+            assert!(told.contains(LINE), "{told}");
+            assert!(!told.ends_with(FOLLOWS) && !told.ends_with(OWED), "{told}");
+            assert_eq!(told.ends_with(SAID), caught && said, "{told}");
+        }
+    }
+
     /// With no line known the model has no number to give, and is told to give none.
     #[test]
     fn with_no_line_from_the_voice_no_number_is_given() {
-        let told = note(true, None);
+        let told = note(true, None, true);
         assert!(told.contains("stay with them"), "{told}");
         assert!(told.ends_with("Give no phone number."), "{told}");
     }

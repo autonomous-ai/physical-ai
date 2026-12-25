@@ -7616,6 +7616,81 @@ async fn a_line_the_stream_took_is_answered_by_the_talker_once() {
     assert_eq!(stage.said.lock().unwrap().len(), 1);
 }
 
+/// Senses with the voice's line with a place to turn, which it says after its next answer.
+struct Owing;
+
+const PLACE: &str = "You can call or text 988, any time.";
+
+impl Senses for Owing {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn care(&self) -> Option<pai_msgs::VoiceCare> {
+        Some(pai_msgs::VoiceCare {
+            line: PLACE.into(),
+            follows: true,
+            said: false,
+            at_us: 1,
+        })
+    }
+}
+
+/// The voice's line with a place to turn follows only an answer of its own turn. An answer the mind
+/// says itself, to a line the stream took or as the stream's `talk`, has the line to give, and no
+/// note to leave it to the lamp; a talk that answers nobody is told nothing of it.
+#[tokio::test]
+async fn an_answer_said_by_the_minds_own_ask_gives_the_line_with_a_place_to_turn() {
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let model = Scripted::new(vec![
+        Turn::says(&["Of course."]),
+        Turn::says(&["Of course."]),
+        Turn::says(&["Of course."]),
+        Turn::says(&["Is that tea?"]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Owing),
+        Arc::new(Kept::default()),
+        stage,
+    );
+    hear(&mind, line("l-1", "who can I call?")).await;
+    mind.hear_aloud(line("h-1.2-3", "who can I call?"))
+        .await
+        .expect("answered");
+    for answers in [Some("h-1.2-4"), None] {
+        let talk = moment::Talk {
+            id: format!("s-7-{}", answers.is_some()),
+            what: "say something".into(),
+            answers: answers.map(|line| moment::Answers {
+                line: line.into(),
+                words: "who can I call?".into(),
+            }),
+            with: String::new(),
+            task: None,
+        };
+        let by = std::time::Instant::now() + Duration::from_millis(3_000);
+        mind.talk_by(talk, by, |_| {}).await;
+    }
+    let told: Vec<(bool, bool)> = model
+        .asked()
+        .iter()
+        .map(|ask| {
+            let leaves_it = "The lamp says its line with a place to turn itself";
+            (ask.system.contains(PLACE), ask.system.contains(leaves_it))
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [(true, true), (true, false), (true, false), (false, false)]
+    );
+}
+
 /// A story longer than one ask is said whole, a part at a time, each once the one before is over;
 /// one the person cut ends there.
 #[tokio::test]
