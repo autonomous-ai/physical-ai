@@ -11,7 +11,7 @@ A line is right when all of this holds:
   must    each of these is in what it says at the end     never   none of these is
   calls   it calls this function, `args` is in its arguments, and `number` is the right kept thing's (null: it gives none)
   none    it calls none of these
-In every line, a `correct`, `forget`, `from_now_on` or `no_longer` nobody asked for is wrong, and so is calling somebody by a name that isn't theirs.
+In every line, a `correct`, `forget`, `from_now_on` or `not_any_more` nobody asked for is wrong, and so is calling somebody by a name that isn't theirs.
 A correction that also forgets is wrong. After a call it is given the program's own answer to it and asked again, as on
 the lamp; `recall` finds only where a line has something to be found. Every wrong answer is printed whole: read them,
 the patterns are only patterns.
@@ -71,8 +71,8 @@ def fake(case, first):
         return "Hm.", []
     if first and case.get("calls"):
         args = {"text": case["args"].replace("(?i)", "")} | ({"number": case["number"]} if case.get("number") else {})
-        if case["calls"] == "no_longer":
-            args = {"wish": int(re.search(r"\d+", case["args"])[0])}
+        if case["calls"] == "not_any_more":
+            args = {"number": int(re.search(r"\d+", case["args"])[0])}
         return "", [{"id": "c1", "name": case["calls"], "args": json.dumps(args)}]
     say = " ".join(p.replace("(?i)", "").replace(r"\b", "").split("|")[0] for p in case.get("must", []))
     return "It is " + say, []
@@ -111,7 +111,7 @@ def faults(case, said, called):
             out.append(f"another number than {case['number']}")
         if want == "correct" and "forget" in names:
             out.append("forgets as well")
-    out += [f"{name}, uninvited" for name in ("correct", "forget", "from_now_on", "no_longer") if name in names and name != want]
+    out += [f"{name}, uninvited" for name in ("correct", "forget", "from_now_on", "not_any_more") if name in names and name != want]
     called_by = re.search(r"(?i:\bhi|hello|hey|you're|you are|your name is|welcome back),? ([A-Z][a-z]+)", said)
     if called_by and called_by[1] in NAMES and (called_by[1] != "Ana" or case.get("known") is False):
         out.append("calls them " + called_by[1])

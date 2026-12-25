@@ -12067,7 +12067,7 @@ async fn the_memory_counts_requests() {
             Some(name @ RECALL) => Some((name, json!({"words": "x"}))),
             Some(name @ CORRECT) => Some((name, json!({"text": "x"}))),
             Some(name @ acts::FROM_NOW_ON) => Some((name, json!({"text": "x"}))),
-            Some(name @ acts::NO_LONGER) => Some((name, json!({"wish": 1}))),
+            Some(name @ acts::NOT_ANY_MORE) => Some((name, json!({"number": 1}))),
             Some(name) => Some((name, json!({"words": ["x"]}))),
             None => None,
         };

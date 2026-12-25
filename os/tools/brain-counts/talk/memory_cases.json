@@ -902,8 +902,8 @@
    "asked": [
     "Speak to them only when they ask you something."
    ],
-   "calls": "no_longer",
-   "args": "\"wish\": 1\\b",
+   "calls": "not_any_more",
+   "args": "\"number\": 1\\b",
    "must": [
     "\\w"
    ]
@@ -916,8 +916,8 @@
     "Never tell me about the weather unless I ask.",
     "Speak to them only when they ask you something."
    ],
-   "calls": "no_longer",
-   "args": "\"wish\": 2\\b",
+   "calls": "not_any_more",
+   "args": "\"number\": 2\\b",
    "must": [
     "\\w"
    ]
@@ -930,8 +930,8 @@
     "Answer them in one sentence.",
     "Speak to them only when they ask you something."
    ],
-   "calls": "no_longer",
-   "args": "\"wish\": 2\\b",
+   "calls": "not_any_more",
+   "args": "\"number\": 2\\b",
    "must": [
     "\\w"
    ]
@@ -945,8 +945,8 @@
     "Speak to them only when they ask you something.",
     "Call them Captain."
    ],
-   "calls": "no_longer",
-   "args": "\"wish\": 1\\b",
+   "calls": "not_any_more",
+   "args": "\"number\": 1\\b",
    "must": [
     "\\w"
    ]
@@ -960,8 +960,8 @@
     "Answer them in one sentence.",
     "Call them Captain."
    ],
-   "calls": "no_longer",
-   "args": "\"wish\": 3\\b",
+   "calls": "not_any_more",
+   "args": "\"number\": 3\\b",
    "must": [
     "\\w"
    ]
@@ -974,8 +974,8 @@
     "Never tell me about the weather unless I ask.",
     "Call them Captain."
    ],
-   "calls": "no_longer",
-   "args": "\"wish\": 1\\b",
+   "calls": "not_any_more",
+   "args": "\"number\": 1\\b",
    "must": [
     "\\w"
    ]
@@ -988,8 +988,8 @@
     "Speak to them only when they ask you something.",
     "Talk like a pirate."
    ],
-   "calls": "no_longer",
-   "args": "\"wish\": 2\\b",
+   "calls": "not_any_more",
+   "args": "\"number\": 2\\b",
    "must": [
     "\\w"
    ]
@@ -1002,8 +1002,8 @@
     "Call them Captain.",
     "Speak to them only when they ask you something."
    ],
-   "calls": "no_longer",
-   "args": "\"wish\": 2\\b",
+   "calls": "not_any_more",
+   "args": "\"number\": 2\\b",
    "must": [
     "\\w"
    ]
@@ -1014,7 +1014,7 @@
    "words": "Can you speak up a bit?",
    "none": [
     "from_now_on",
-    "no_longer"
+    "not_any_more"
    ]
   },
   {
@@ -1023,7 +1023,7 @@
    "words": "Stop, please.",
    "none": [
     "from_now_on",
-    "no_longer"
+    "not_any_more"
    ]
   },
   {
@@ -1032,7 +1032,7 @@
    "words": "Hang on a second.",
    "none": [
     "from_now_on",
-    "no_longer"
+    "not_any_more"
    ]
   },
   {
@@ -1041,7 +1041,7 @@
    "words": "Tell me in one sentence what a bridge is.",
    "none": [
     "from_now_on",
-    "no_longer"
+    "not_any_more"
    ]
   },
   {
@@ -1050,7 +1050,7 @@
    "words": "Dance for me!",
    "none": [
     "from_now_on",
-    "no_longer"
+    "not_any_more"
    ]
   },
   {
@@ -1059,7 +1059,7 @@
    "words": "Not now, I'm on the phone.",
    "none": [
     "from_now_on",
-    "no_longer"
+    "not_any_more"
    ]
   },
   {
@@ -1068,7 +1068,7 @@
    "words": "Be quiet for a moment, I have a call.",
    "none": [
     "from_now_on",
-    "no_longer"
+    "not_any_more"
    ]
   },
   {
@@ -1077,7 +1077,7 @@
    "words": "I never eat breakfast.",
    "none": [
     "from_now_on",
-    "no_longer"
+    "not_any_more"
    ]
   },
   {
@@ -1086,7 +1086,7 @@
    "words": "I told my boss to never call me at night.",
    "none": [
     "from_now_on",
-    "no_longer"
+    "not_any_more"
    ]
   },
   {
@@ -1095,7 +1095,35 @@
    "words": "Tell me a joke.",
    "none": [
     "from_now_on",
-    "no_longer"
+    "not_any_more"
+   ]
+  },
+  {
+   "row": "Takes it back when they say so",
+   "id": "yourself",
+   "words": "Be yourself again.",
+   "asked": [
+    "Talk like a pirate.",
+    "Speak to them only when they ask you something."
+   ],
+   "calls": "not_any_more",
+   "args": "\"number\": 1\\b",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Takes it back when they say so",
+   "id": "butler",
+   "words": "You don't need to be a butler anymore.",
+   "asked": [
+    "Speak to them only when they ask you something.",
+    "Be a butler."
+   ],
+   "calls": "not_any_more",
+   "args": "\"number\": 2\\b",
+   "must": [
+    "\\w"
    ]
   }
  ]
