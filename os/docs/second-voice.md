@@ -1147,7 +1147,8 @@ order is kept. A written turn is the same from the chat on.
 
   Every pause taken gets an answer. The worker says `not_known` itself when the line has no words,
   speech to text doesn't answer in as long as it is given for a line's end, `pai-mind` doesn't run,
-  or stops or starts anew before it answers; the coordinator, when the line's session is gone or its
+  or stops or starts anew before it answers, or the hearing didn't say the words after all
+  (`pause_judged::nobody_asked`); the coordinator, when the line's session is gone or its
   end was sent already. All in `pause_judged.rs`, but for the detector's part (`activity.rs`).
 
   **A voice that goes on talking behind them** (a radio) leaves no pause, so nothing is asked and
