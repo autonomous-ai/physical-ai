@@ -62,7 +62,6 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `skills/folder` | – | – |
 | `skills/holds` | – | – |
 | `skills/push_kept` | – | `pai-control` |
-| `tasks/status` | – | `pai-tasks` |
 | `voice/heard` | – | `pai-voice` |
 | `voice/mute` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |

@@ -22,7 +22,7 @@ pub(crate) fn keep(body: &Value) -> Option<Value> {
     ask.check().ok()?;
     let scope = scope(ask.person.as_deref())?;
     Some(json!({"op": "remember", "person": scope.as_str(),
-        "at_unix_ms": ask.at_unix_ms, "text": ask.text}))
+        "at_unix_ms": ask.at_unix_ms, "text": ask.kept()}))
 }
 
 /// `body`, a [`TakeBack`], as the store's own forget of that one; none for any other shape.
@@ -34,7 +34,7 @@ pub(crate) fn take_back(body: &Value) -> Option<Value> {
 }
 
 /// `person`'s list in `store`, the room's when nobody is named, oldest first; none when the store
-/// couldn't read it. As much of it as the store gives of one scope: its newest 16 KiB.
+/// couldn't read it. One whose time is past is left out. As much of it as the store gives of one scope: its newest 16 KiB.
 pub fn list(
     store: &mut (impl Memory + ?Sized),
     person: Option<&str>,
@@ -43,11 +43,14 @@ pub fn list(
     let ask = json!({"op": "kept", "person": scope(person)?.as_str(), "max_bytes": 16_384});
     let answer = store.answer(ask.to_string().as_bytes(), now_unix_ms);
     let answer: Value = serde_json::from_str(&answer.line).ok()?;
-    answer["entries"]
+    let all: Option<Vec<Asked>> = answer["entries"]
         .as_array()?
         .iter()
         .map(|one| Some(Asked::of_kept(one["id"].as_u64()?, one["text"].as_str()?)))
-        .collect()
+        .collect();
+    let mut all = all?;
+    all.retain(|one| one.holds(now_unix_ms));
+    Some(all)
 }
 
 /// The page of it for the stream's opening (contract 0.263): what the lamp's owner asked, whose name

@@ -130,7 +130,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 | động tác | ở mức 1 | |
 |---|---|---|
 | `peek` | đế xoay 70 đơn vị (khoảng 6°) về một phía, đầu ngẩng 25; ra trong 0,3 giây, giữ 0,2 giây, về trong 0,35 giây | lần lượt bên này rồi bên kia |
-| `tilt` | đầu nghiêng (roll) 60 và ngẩng 15; vào trong 0,4 giây, giữ một giây, về trong 0,5 giây | lần lượt hai bên; trên unit có tầm roll 1 đơn vị (của sản phẩm) chỉ thấy phần ngẩng |
+| `tilt` | đầu nghiêng (roll) 115 đơn vị, đế xoay 90 về cùng phía và đầu ngẩng 15; vào trong 0,4 giây, giữ một giây, về trong 0,5 giây | lần lượt hai bên; độ nghiêng của đầu trong mọi cử chỉ được chơi trọn vẹn ở mọi mức năng lượng (từ 26/12), chỉ giữ trong tầm với và tốc độ của servo |
 | `perk_up` | đầu ngẩng 90 đơn vị; ra trong 0,4 giây, giữ 0,6 giây, về trong 0,5 giây | |
 | `bob` | đầu cúi nhẹ hai lần, 52 đơn vị, mỗi lần 0,4 giây | 35 cho tới 24/12: ít hơn mức servo của đầu luôn theo được |
 
@@ -475,6 +475,11 @@ toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lầ
 - **Động tác do người hay chương trình (SDK qua `pai-bridge`, máy tính đã ghép qua `pai-control`) yêu
   cầu vẫn chạy,** và vẫn được bắt đầu: lệnh giữ chỉ áp dụng cho
   hành động của chính đèn. Lệnh dừng thật thì ngắt tất cả (ở trên). Động tác an toàn cũng chạy tiếp.
+- **Nhưng khi đèn có thể vừa được bảo dừng thì tất cả đều chờ** (`why: "maybe_stop"`,
+  `Asked::maybe_stop`; 26/12): thứ người ta vừa yêu cầu chính là thứ họ có thể muốn dừng. Động tác do
+  người hay chương trình yêu cầu tạm ngừng như của chính đèn, rồi chạy tiếp từ chỗ đó khi lời nói cho
+  biết không phải lệnh dừng. Động tác được yêu cầu trong lúc ấy không bị từ chối mà bắt đầu sau đó.
+  Chỉ động tác an toàn chạy tiếp.
 - **Đầu ngừng nhìn theo khuôn mặt,** kể cả khi đang quay dở: đèn nghe "dừng" mà vẫn quay thì trông như
   không nghe thấy. Khi lệnh giữ hết, đèn quay nốt.
 - **Đèn vẫn sống:** hơi thở vẫn tiếp tục.

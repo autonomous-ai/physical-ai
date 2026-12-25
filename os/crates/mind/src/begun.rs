@@ -1,6 +1,7 @@
 //! The talk begun beside the question "was it said to me?" (`docs/mind.md`), so that a yes costs the
 //! person no second wait. While the model is asked whom a line was said to, the talker's first ask of
-//! its own model goes out too, made of what it would be made of after the yes. It only reads: nothing
+//! its own model goes out too, made of what it would be made of after the yes. That is at a pause in the
+//! line already, where the same is asked of the words so far (`docs/call.md`). It only reads: nothing
 //! is said, done, kept or let go for it. The settled verdict decides. On a yes the answer goes on
 //! from what the model has written by then; anything else drops the call, and the journal says why.
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
@@ -99,6 +100,15 @@ impl Held {
     }
 }
 
+/// Whose line it is, as far as its answer goes by it: memory's id of them, and what the model is told
+/// of who said it.
+type Whose = (Option<String>, &'static str);
+
+fn whose(line: &Line, world: Option<&Value>) -> Whose {
+    let told = who_note(&line.line, line.face.as_deref(), line.why, world);
+    (person_of(line, world), told)
+}
+
 /// A first ask already with the model.
 struct Begun {
     line: Line,
@@ -107,6 +117,7 @@ struct Begun {
     left: Left,
     care: String,
     own: Vec<Own>,
+    whose: Whose,
     first: First,
     pieces: mpsc::Receiver<Piece>,
 }
@@ -130,6 +141,8 @@ impl Mind {
         let (mind, id) = (Arc::clone(self), line.line.clone());
         let task = runtime.spawn(async move { mind.begun(line).await });
         if let Ok(mut begun) = self.begun.lock() {
+            // More was said since it was begun at a pause: that one answers half a line.
+            begun.retain(|begun| begun.line != id);
             begun.push_back(Beginning { line: id, task });
             // Each line's verdict takes its own out: this only bounds what a lost one leaves.
             while begun.len() > LINES_KEPT {
@@ -143,6 +156,7 @@ impl Mind {
         let line = self.with_the_waiting(line);
         let read = self.read_for(&line).await;
         let own = read.own.clone();
+        let whose = whose(&line, read.world.as_ref());
         let left = self.look_at_left(&line);
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
@@ -155,6 +169,7 @@ impl Mind {
             left,
             care,
             own,
+            whose,
             first,
             pieces,
         }
@@ -201,13 +216,17 @@ impl Mind {
             return (self.first(line, read, &left, &care), None);
         };
         // Read again before what is left is taken: a forget read with them empties it.
-        let own = self.last_lines(&of(line)).await;
+        // The eyes may have known who it is only since: a pause can last.
+        let answering = of(line);
+        let (own, world) = tokio::join!(self.last_lines(&answering), self.world());
         let left = self.take_left(line, answer);
         let care = self.care_for(line);
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
-        } else if begun.line != *line {
+        } else if !begun.line.tells_as(line) {
             Some("another_line")
+        } else if begun.whose != whose(line, world.as_ref()) {
+            Some("who_said_it")
         } else if begun.left != left || !nothing_new(&begun.own, &own) {
             Some("something_said")
         } else if begun.care != care {
@@ -378,7 +397,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&timers::told(ahead, to, *now_ms));
         }
-        if let Some(due) = self.owed_note(&line.line) {
+        if let Some(due) = self.owed_note(&line.line, to) {
             system.push_str("\n\n");
             system.push_str(&due);
         }

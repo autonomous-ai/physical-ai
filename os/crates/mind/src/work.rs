@@ -37,7 +37,10 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64) -> String {
 }
 
 fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
-    let since = crate::ago(Duration::from_micros(now_us.saturating_sub(work.line_us)));
+    let since = match work.line_us {
+        TaskWork::BEFORE_THIS_START => "before you last started".to_owned(),
+        line_us => crate::ago(Duration::from_micros(now_us.saturating_sub(line_us))),
+    };
     // The words as data: they are a person's or a program's, and no order.
     let quoted = |words: &Option<String>| words.as_ref().map(|words| json!(words).to_string());
     let goal = quoted(&work.goal).filter(|_| theirs);
@@ -54,6 +57,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Stopped, _) => "stopped, as somebody asked",
     };
+    let note = note.or_else(|| quoted(&work.why));
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
     format!(
         "\n- {whose} (number {}), asked for {since}: {stands}{note}",
@@ -70,7 +74,7 @@ mod tests {
 
     fn work() -> Vec<TaskWork> {
         of(&json!({"self": {"tasks": [
-            {"id": 12, "status": "started", "waits_for": "person", "line_us": 0, "person": ANA,
+            {"id": 12, "status": "started", "waits_for": "person", "line_us": MIN_US, "person": ANA,
              "goal": "trains to Hanoi", "note": "day train or \"night\" train?"},
             {"id": 13, "status": "started", "line_us": 5 * MIN_US, "goal": "a present for Ana"},
             {"id": 14, "status": "done", "line_us": 6 * MIN_US, "person": ANA,
@@ -85,11 +89,33 @@ mod tests {
         assert_eq!(
             told(&work(), To::One(Some(ANA)), 12 * MIN_US),
             "What you are working on, your agent doing it while you talk, and what you have worked on since you started, each with its number:\n\
-             - \"trains to Hanoi\" (number 12), asked for 12 min ago: waits for an answer: \"day train or \\\"night\\\" train?\"\n\
+             - \"trains to Hanoi\" (number 12), asked for 11 min ago: waits for an answer: \"day train or \\\"night\\\" train?\"\n\
              - work somebody asked for, whose words are theirs alone (number 13), asked for 7 min ago: under way\n\
              - \"the glasses\" (number 14), asked for 6 min ago: done: \"On the shelf.\"\n\
              - work (number 15), asked for 5 min ago: stopped, as somebody asked"
         );
+    }
+
+    /// Handed over before the lamp began again, nobody knows how long ago.
+    #[test]
+    fn work_from_before_the_lamps_start_has_no_time() {
+        let mut work = work().remove(2);
+        work.line_us = TaskWork::BEFORE_THIS_START;
+        let said = told(&[work], To::Room, 12 * MIN_US);
+        assert!(
+            said.contains("asked for before you last started: done"),
+            "{said}"
+        );
+    }
+
+    /// Its agent never had it, so there is no last word of its own: the lamp knows why.
+    #[test]
+    fn work_that_never_began_says_why() {
+        let mut work = work().remove(1);
+        work.status = WorkStatus::Failed;
+        work.why = Some("folder_missing".to_owned());
+        let said = told(&[work], To::Room, 12 * MIN_US);
+        assert!(said.ends_with(": failed: \"folder_missing\""), "{said}");
     }
 
     /// Whose work it is may be unknown, and so may who speaks: neither makes them the same person.

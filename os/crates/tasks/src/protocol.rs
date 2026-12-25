@@ -198,6 +198,14 @@ pub enum Request {
         observation_id: u64,
         session_id: String,
     },
+    /// The mind told whoever asked for work `id` its word `word`
+    /// ([`pai_msgs::TaskWork::untold`]), and they heard it. It needs no
+    /// guard: it names one word of one store, and told twice is told.
+    WorkTold {
+        store_id: String,
+        id: u64,
+        word: u64,
+    },
     /// Start Harness's sign-in by a spoken code, or give back the one open
     /// (`serve --sign-in-by-code`, [`crate::sign_in`]): on the trusted
     /// route only, since the code it gives is said aloud by the voice.
@@ -328,6 +336,7 @@ impl Request {
                 | Self::ClaimSpeech { .. }
                 | Self::AckSpeech { .. }
                 | Self::Told { .. }
+                | Self::WorkTold { .. }
                 | Self::SignInStart {}
                 | Self::SignInState {}
                 | Self::SignInTakeCode { .. }
@@ -389,6 +398,7 @@ impl Request {
             Self::ClaimSpeech { .. } => "claim_speech",
             Self::AckSpeech { .. } => "ack_speech",
             Self::Told { .. } => "told",
+            Self::WorkTold { .. } => "work_told",
             Self::SignInStart {} => "sign_in_start",
             Self::SignInState {} => "sign_in_state",
             Self::SignInTakeCode { .. } => "sign_in_take_code",

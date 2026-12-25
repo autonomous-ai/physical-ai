@@ -7,8 +7,7 @@
 //! - **A person's:** the owner's spoken ask (`run_now`), a model's call in a
 //!   conversation, and a `skills/run` ask whose claim says `person` (the mind
 //!   for a line said to the lamp).
-//! - **Owed:** an owed impulse's run, or a run that says what is owed (a
-//!   task's news: [`Call::SayFrom`]).
+//! - **Owed:** an owed impulse's run.
 //! - **The lamp's own** is every other run. `own` and `all` hold it; `speak`,
 //!   `move` and `light` hold it when it would speak, move or light.
 //! - **A warning is never held**, by any scope, `all` included (Smoky air:
@@ -75,21 +74,6 @@ pub fn held() -> Option<GateHold> {
     })
 }
 
-/// A run that says what is owed: a task's news.
-pub fn owed(calls: &[Call]) -> bool {
-    calls.iter().any(|call| matches!(call, Call::SayFrom(..)))
-}
-
-/// Whose a run of the lamp's with `calls` is: owed when it says what is owed,
-/// else its own.
-pub fn lamps(calls: &[Call]) -> ActFor {
-    if owed(calls) {
-        ActFor::Owed
-    } else {
-        ActFor::Own
-    }
-}
-
 /// Whether `hold` keeps a run of `skill` with `calls`, done `act` for, from
 /// starting. A warning is never held.
 pub fn holds(hold: Option<&GateHold>, act: ActFor, skill: &str, calls: &[Call]) -> bool {
@@ -125,7 +109,6 @@ pub fn keeps(act: ActFor, skill: &str, calls: &[Call]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Source;
 
     fn hold(scope: &str) -> GateHold {
         GateHold {
@@ -143,11 +126,9 @@ mod tests {
     #[test]
     fn the_lamps_own_runs_are_held_and_what_is_owed_or_asked_never_is() {
         let nudge = [Call::Say("Time for some water.".into())];
-        assert_eq!(lamps(&nudge), ActFor::Own);
         for scope in ["own", "all", "speak"] {
             assert!(held_by(scope, ActFor::Own, "water", &nudge), "{scope}");
         }
-        assert_eq!(lamps(&[Call::SayFrom(Source::Tasks, None)]), ActFor::Owed);
         for scope in SCOPES {
             for act in [ActFor::Owed, ActFor::Person] {
                 assert!(!held_by(scope, act, "water", &nudge), "{scope} {act:?}");
@@ -180,13 +161,6 @@ mod tests {
         assert!(held_by("speak", ActFor::Own, "stretch-reminder", &remind));
         assert!(!held_by("move", ActFor::Own, "stretch-reminder", &remind));
         assert!(!held_by("light", ActFor::Own, "stretch-reminder", &remind));
-        // What is owed still goes: a run that says what is owed, with a
-        // reminder in it, is never held, `speak` included.
-        let owed = [Call::SayFrom(Source::Tasks, None), remind[0].clone()];
-        assert_eq!(lamps(&owed), ActFor::Owed);
-        for scope in SCOPES {
-            assert!(!held_by(scope, lamps(&owed), "task-news", &owed), "{scope}");
-        }
         // A run with no output of its own is held by `own` and `all` alone.
         for scope in SCOPES {
             let whole = matches!(scope, "own" | "all");

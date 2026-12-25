@@ -108,35 +108,22 @@ pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
 /// The time at `unix_ms` in `zone`, the date, and how the time is said aloud.
 fn said(zone: &LocalTime, unix_ms: u64) -> String {
     let minute_of_day = i64::from(zone.minute_of_day(unix_ms));
+    let days = zone.day(unix_ms);
+    let (year, month, day) = civil(days);
     let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
-    format!(
-        "{}. Said aloud: {} {}",
-        at(zone, unix_ms),
-        aloud(if hour % 12 == 0 { 12 } else { hour % 12 }, minute),
-        part(hour)
-    )
-}
-
-fn part(hour: i64) -> &'static str {
-    match hour {
+    let part = match hour {
         5..=11 => "in the morning",
         12..=16 => "in the afternoon",
         17..=20 => "in the evening",
         _ => "at night",
-    }
-}
-
-/// The time at `unix_ms` in `zone`, and the date.
-pub fn at(zone: &LocalTime, unix_ms: u64) -> String {
-    let minute_of_day = i64::from(zone.minute_of_day(unix_ms));
-    let days = zone.day(unix_ms);
-    let (year, month, day) = civil(days);
-    let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
-    let part = part(hour);
+    };
     let weekday = DAYS[days.rem_euclid(7) as usize];
     let month = MONTHS[month - 1];
     let hour = if hour % 12 == 0 { 12 } else { hour % 12 };
-    format!("{hour}:{minute:02} {part}, {weekday} {day} {month} {year}")
+    format!(
+        "{hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}",
+        aloud(hour, minute)
+    )
 }
 
 /// What a line's call adds to the time paragraph while `list_reminders` is offered: a person's own
@@ -154,9 +141,15 @@ pub fn for_a_line(told: String, reminders: bool) -> String {
     }
 }
 
-/// The time and date alone, now, by the clock [`told_now`] reads; none while it is not set.
-pub fn at_now() -> Option<String> {
-    zone_now().map(|(zone, unix_ms)| at(&zone, unix_ms))
+/// The moment `local` names in `zone`: `YYYY-MM-DDTHH:MM`, as a model writes a day and time.
+pub fn unix_ms_of(zone: &LocalTime, local: &str) -> Option<u64> {
+    let as_utc = pai_local_time::unix_of(&format!("{}:00Z", local.get(..16)?))?;
+    let near = u64::try_from(as_utc).ok()? * 1000;
+    let ahead = i64::from(zone.offset_minutes_at(near)) * 60;
+    // By its own offset, not that of the hour the same digits name in UTC.
+    let there = u64::try_from(as_utc - ahead).ok()? * 1000;
+    let ahead = i64::from(zone.offset_minutes_at(there)) * 60;
+    u64::try_from(as_utc - ahead).ok().map(|s| s * 1000)
 }
 
 /// The time paragraph now: the system's zone, and this process's wall clock
@@ -341,6 +334,24 @@ mod tests {
 
     /// On the scene's clock the mind is told the scene's wall time (Reviewer 4 on #11984), and
     /// the host's unset clock doesn't matter there; on the host's, an unset clock gives no time.
+    #[test]
+    fn a_day_and_time_is_the_moment_it_names_there() {
+        let zone = LocalTime::zone("America/New_York").unwrap();
+        for (local, utc) in [
+            ("2026-12-26T15:10", "2026-12-26T20:10:00Z"),
+            // The clocks go forward at 2:00 on this day, and back on the other.
+            ("2026-03-08T03:30", "2026-03-08T07:30:00Z"),
+            ("2026-03-08T00:30", "2026-03-08T05:30:00Z"),
+            ("2026-11-01T04:00:00", "2026-11-01T09:00:00Z"),
+        ] {
+            let there = pai_local_time::unix_of(utc).unwrap() as u64 * 1000;
+            assert_eq!(unix_ms_of(&zone, local), Some(there), "{local}");
+        }
+        for none in ["15:10", "tomorrow", "2026-02-30T10:00", "2026-12-26 15:10"] {
+            assert_eq!(unix_ms_of(&zone, none), None, "{none}");
+        }
+    }
+
     #[test]
     fn the_time_is_the_clock_the_mind_runs_on() {
         let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();

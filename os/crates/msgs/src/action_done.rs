@@ -100,6 +100,7 @@ impl ActionServer {
                 "claim_speech",
                 "ack_speech",
                 "told",
+                "work_told",
                 "sign_in_start",
                 "sign_in_state",
                 "sign_in_take_code",
