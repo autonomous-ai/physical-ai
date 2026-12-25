@@ -77,6 +77,16 @@ pub fn serve(
         // Kept as it was heard, before anyone had judged it. None after a restart, or a forget.
         let sound = mind.senses.heard_sound(&verdict.line);
         let heard = sound.or_else(|| mind.senses.heard_line(&verdict.line));
+        eprintln!(
+            "pai-mind: WHY verdict {}: settled {}, kind {:?}, unsure {}, open {}; heard {}, with words {}",
+            verdict.line,
+            verdict.settled,
+            verdict.kind,
+            verdict.unsure,
+            verdict.called.open,
+            heard.is_some(),
+            heard.as_ref().is_some_and(|heard| heard.words.is_some()),
+        );
         if let Some(sound) = heard.as_ref().filter(|heard| no_words(heard, &verdict)) {
             let (line, start_us) = (sound.line.clone(), sound.start_us);
             let was = LineWas::from(&verdict);
@@ -272,6 +282,15 @@ impl Mind {
     pub async fn hear_no_words(&self, sound: String, start_us: u64, was: LineWas) -> Option<Heard> {
         let _turn = self.aloud_turn.lock().await;
         self.let_go_of_the_waiting();
+        eprintln!(
+            "pai-mind: WHY sound {sound}: last cut {:?}, {} waiting, stopped since {}",
+            self.last_cut
+                .lock()
+                .ok()
+                .and_then(|cut| cut.as_ref().map(|cut| (cut.heard, cut.unheard))),
+            self.all_waiting().len(),
+            self.stopped_since(start_us),
+        );
         let cut = self.last_cut.lock().ok()?.clone()?;
         if cut.unheard || !self.all_waiting().is_empty() || self.stopped_since(start_us) {
             self.nothing_to_say(&sound).await;
@@ -426,6 +445,7 @@ impl Mind {
 
     /// What the next line is told of the answer to `line`, by how it went.
     fn keep_cut(&self, line: &str, said: Said) {
+        eprintln!("pai-mind: WHY answer to {line} went {said:?}");
         let cut = match said {
             Said::Nothing => return,
             Said::Whole => None,
