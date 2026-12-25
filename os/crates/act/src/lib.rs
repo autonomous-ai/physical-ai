@@ -2351,6 +2351,8 @@ mod tests {
                 ask("c5", "agent", "light", "blue"),
             ];
             bodies.map(|body| {
+                // Each in a turn of the loop of its own, so that the light is seen between two.
+                thread::sleep(Duration::from_millis(20));
                 let id = body["id"].as_str().unwrap().to_owned();
                 let reply = client.call(&id, &body, Duration::from_secs(5)).unwrap();
                 let reply = serde_json::from_value::<ActAskReply>(reply).unwrap();
