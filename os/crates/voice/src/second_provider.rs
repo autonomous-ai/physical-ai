@@ -816,14 +816,15 @@ impl Shared {
         &self,
         settled: Arc<crate::settled::Settled>,
         mut reading: ReadingOwed,
-        sound: Vec<i16>,
-        from_us: Option<u64>,
+        (sound, from_us): (Vec<i16>, Option<u64>),
+        (window, marks): (Arc<Mutex<(u64, u64)>>, Arc<Marks>),
     ) {
         let task = tokio::spawn(async move {
             let said = settled.for_good(reading.request).await;
             if said.is_some_and(|said| said.called.open && said.kind.is_none()) {
                 let shared = reading.shared.clone();
-                let words = reread(&shared, reading.request, &sound, from_us).await;
+                let sound = (&sound[..], from_us);
+                let words = reread(&shared, reading.request, sound, &window, &marks).await;
                 reading.tell(words.as_deref());
             }
         });
@@ -6401,13 +6402,15 @@ pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
 
 /// The speech split's re-read (the PM's 15:26 on #12464): a line Parakeet heard that is about
 /// to be answered, so was called, read again whole by Nova from its kept `sound` (which starts
-/// with the line's pre-roll). Its words, or none, and then the line's own words answer: Nova
+/// with the line's pre-roll). Its words without the lamp's own ([`persons_words`]), or none, and
+/// then the line's own words answer: Nova
 /// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`].
 async fn reread(
     shared: &Shared,
     request: u64,
-    sound: &[i16],
-    from_us: Option<u64>,
+    (sound, from_us): (&[i16], Option<u64>),
+    said: &Mutex<(u64, u64)>,
+    marks: &Marks,
 ) -> Option<String> {
     // Kept to its limit, its end is missing: its own words are the whole line.
     if sound.is_empty() || sound.len() >= REREAD_MOST_SAMPLES {
@@ -6419,7 +6422,7 @@ async fn reread(
         let mut open = crate::hearing::SttOpen::reread(request, from_us);
         let read = shared.services.read_whole(request, sound.to_vec());
         let words = match read.await {
-            Ok(words) => words,
+            Ok(words) => persons_words(shared, request, &words, said, marks),
             Err(error) => {
                 eprintln!("pai-voice second: request {request}: not re-read by nova: {error}");
                 return None;
@@ -7975,11 +7978,8 @@ async fn spoken(
         && let crate::attention::Verdict::Play(_) = crate::settled::answered(&verdict)
     {
         if split {
-            // Without the lamp's own among them, as a line's first words are.
-            found = reread(&shared, request, &kept_sound, kept_from_us)
-                .await
-                .map(|words| persons_words(&shared, request, &words, &said, &marks))
-                .filter(|words| !words.trim().is_empty());
+            let sound = (&kept_sound[..], kept_from_us);
+            found = reread(&shared, request, sound, &said, &marks).await;
         }
         if let Some(reading) = &mut reading {
             reading.tell(found.as_deref());
@@ -9018,7 +9018,8 @@ async fn spoken(
             && let (Some(settled), Some(reading)) = (shared.settled.clone(), reading.take())
         {
             let sound = std::mem::take(&mut kept_sound);
-            shared.read_once_called(settled, reading, sound, kept_from_us);
+            let line = (said.clone(), marks.clone());
+            shared.read_once_called(settled, reading, (sound, kept_from_us), line);
         }
         // Not asked itself, whatever begins from here on.
         shared.overtaken.not_asked(request);
@@ -9180,7 +9181,10 @@ async fn spoken(
     }
     // A Parakeet line answered was called: Nova reads it again, whole, before it is.
     let again = match keep_sound {
-        true => reread(&shared, request, &kept_sound, kept_from_us).await,
+        true => {
+            let sound = (&kept_sound[..], kept_from_us);
+            reread(&shared, request, sound, &said, &marks).await
+        }
         false => None,
     };
     if let Some(reading) = &mut reading {

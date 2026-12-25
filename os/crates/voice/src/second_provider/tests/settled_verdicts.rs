@@ -1084,7 +1084,9 @@ async fn a_line_whose_end_was_not_kept_is_not_read_again() {
             ..Script::default()
         });
         let (engine, _) = scripted(script.clone());
-        let read = reread(&engine.shared, 9_971, &vec![1; samples], None).await;
+        let (sound, said) = (vec![1; samples], Mutex::default());
+        let sound = (&sound[..], None);
+        let read = reread(&engine.shared, 9_971, sound, &said, &Marks::default()).await;
         assert_eq!(read.as_deref(), words);
         assert_eq!(script.models.lock().unwrap().len(), words.iter().len());
     }
@@ -1252,6 +1254,86 @@ async fn under_the_split_the_lamps_own_words_over_a_call_are_no_words_of_the_cal
         if asks == 2 {
             assert_eq!(asked[1], [Message::user(String::new())]);
         }
+    }
+}
+
+/// A line begun over the lamp's voice that Parakeet heard, as when Nova couldn't open, called as it
+/// ends or by the stream after its turn: the lamp's own words, in the second reading alone, are not
+/// told as the person's, by the same rules as in a first one (a question beside them keeps them).
+/// With nothing else in it, the line's own words answer.
+#[tokio::test(start_paused = true)]
+async fn under_the_split_the_lamps_own_words_in_a_second_reading_are_taken_out() {
+    const BEGAN_US: u64 = 100_000_000;
+    const OWN: &str = "The dragon slept under the mountain.";
+    const ASKED: &str = "Open the window.";
+    for (late, reread, better) in [
+        (false, format!("{OWN} {ASKED}"), ASKED),
+        (false, OWN.to_owned(), ""),
+        (true, format!("{OWN} {ASKED}"), ASKED),
+        (true, OWN.to_owned(), ""),
+    ] {
+        let _thread = thread_held();
+        let script = Arc::new(Script {
+            splits: true,
+            heard: Mutex::new(
+                ["Tell me a story."; 2]
+                    .map(str::to_owned)
+                    .into_iter()
+                    .chain(["open the widow".to_owned(), reread])
+                    .map(Ok)
+                    .collect(),
+            ),
+            chats: Mutex::new(
+                [OWN, "Ten."]
+                    .map(|says| vec![text(says), Ok(ChatEvent::Done)])
+                    .into(),
+            ),
+            ..Script::default()
+        });
+        let (engine, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let (told, judge) = (settled.clone(), settled.clone());
+        let mut engine = engine
+            .holding_own_echo(true)
+            .telling_every_line(Arc::new(move |request, _| {
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                let unsure = late && request == 2;
+                told.take(CallVerdict {
+                    settled: !unsure,
+                    ..verdict(&line, (!unsure).then_some(CalledWhy::Window), None)
+                });
+            }))
+            .heeding(Arc::new(
+                move |request, _, _, _, _| match crate::settled::answered(&judge.now(request)?) {
+                    crate::attention::Verdict::Play(_) => None,
+                    crate::attention::Verdict::Hold(why) => Some(why),
+                },
+            ))
+            .settling(settled.clone());
+        spoken_turn(&mut engine);
+        turn_within(&mut engine, Duration::from_secs(20)).await;
+        // Out of the reply window on the lamp's clock, so the line is Parakeet's; its own sound
+        // says it began in the lamp's tail.
+        let until = &engine.shared.said_until_us;
+        until.store(BEGAN_US - 300_000, Ordering::Relaxed);
+        engine.submit(start(2));
+        engine.submit(audio_at(2, 1, BEGAN_US));
+        engine.submit(end(2));
+        turn_within(&mut engine, Duration::from_secs(20)).await;
+        if late {
+            settled.take(verdict("settled-line-2", Some(CalledWhy::ForMe), None));
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let models = script.models.lock().unwrap()[2..].to_vec();
+        use crate::second_config::SttModel::{Nova, Parakeet};
+        assert_eq!(models, [Parakeet, Nova], "late {late}");
+        let read = script.read_again.lock().unwrap().clone();
+        assert_eq!(
+            read.last(),
+            Some(&(2, better.to_owned(), false)),
+            "late {late}"
+        );
     }
 }
 
