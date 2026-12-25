@@ -8350,7 +8350,9 @@ route's spoken turn:
   with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
   late, Parakeet's words answer, so the line is never held up or dropped. It is read in one
   request, on the relay's route for recorded sound (`net/stt_upload.rs`): 0.5 s for a line of 3 s
-  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. The journal says
+  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. Its connection is
+  opened as a line begins, like the speech's, and no sound goes on it before the line is called:
+  a new one costs 0.15 s in the middle and 0.5 s in the slowest tenth (32 each, from a Mac). The journal says
   `re-read by nova: N words in T ms`, never the words.
 - **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
   Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go

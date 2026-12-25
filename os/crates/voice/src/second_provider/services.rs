@@ -1409,7 +1409,20 @@ impl Services for Net {
             .filter(|_| self.speaks_the_persons_pcm())
             .map(|(own, _)| own.clone());
         let provider = self.config.tts_provider.name();
+        // The second reading's too: it comes right after the line, before
+        // the lamp can think of an answer.
+        let upload = self.upload.clone().filter(|_| self.splits());
         Box::pin(async move {
+            let reading = async {
+                if let Some(upload) = upload
+                    && let Some((status, took)) = upload.warm().await
+                {
+                    eprintln!(
+                        "pai-voice second: the second reading's connection opened ahead in {} ms (HTTP {status})",
+                        took.as_millis()
+                    );
+                }
+            };
             let speech = async {
                 if let Some(gemini) = gemini
                     && let Some((status, took)) = gemini.warm().await
@@ -1441,7 +1454,7 @@ impl Services for Net {
                     );
                 }
             };
-            tokio::join!(speech, configured_speech, own_speech);
+            tokio::join!(reading, speech, configured_speech, own_speech);
         })
     }
 }
