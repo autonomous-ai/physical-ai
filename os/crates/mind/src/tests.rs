@@ -971,7 +971,7 @@ pub(crate) fn note(id: &str, words: &str) -> Line {
 }
 
 /// Hears a line and gathers what went out, in order.
-async fn hear(mind: &Arc<Mind>, line: Line) -> (Decision, Vec<String>) {
+pub(crate) async fn hear(mind: &Arc<Mind>, line: Line) -> (Decision, Vec<String>) {
     let (heard, out) = hear_how(mind, line).await;
     (heard.decision, out)
 }
@@ -6580,7 +6580,11 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         }
     };
     assert_eq!(due.body["claim"]["priority"], "person");
-    assert_eq!(due.body["answers"], false);
+    // As a talk of one piece, so that its end tells how much was heard (0.209).
+    let piece: pai_msgs::TalkPiece = serde_json::from_value(due.body.clone()).unwrap();
+    piece.check().unwrap();
+    assert_eq!((&piece.talk[..], piece.n), ("d-1.ab-2-s1", 1));
+    assert_eq!(piece.ended, Some(pai_msgs::AnswerEnd::Whole));
     assert!(due.body.get("answers_line").is_none());
     let start_before = due.body["start_before_us"].as_u64().unwrap();
     assert!(start_before > now + acts::SAY_START_WITHIN_US);

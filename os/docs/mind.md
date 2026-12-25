@@ -204,6 +204,14 @@ expires with the choice's deadline, so the voice never starts words asked too la
 a skill plain only on this answer, never on its own clock, so words the voice took by the deadline
 are taken, and any it took past it are stopped (`cancel`). The lamp never says a hello twice.
 
+**A due reminder or timer** (`owed.rs`; contract 0.177, 0.209) is a talk the mind itself asks
+`pai-act` for, at a person's rank. Its words go to the voice as a talk of one piece, so its end says
+how much of it was heard (`heard`). A newer line doesn't drop it: the voice says it in its first
+pause. Cut, it is asked again, and the model is told which words were heard. Words nobody heard any
+of are said at the next ask as they were written, but not past a forget or a mute. While the voice's own service is away
+(`voice/link`), the plain words are said, which it has rendered already. Until it was heard to its end, a line's own call
+is told that it is due, so "is my tea ready?" has an answer.
+
 ## Its rules
 
 Checked in code, before any ask, never left to the prompt ([the twelve rules](brain-v3-rules-in-code.md)):

@@ -178,6 +178,16 @@ chỉ cho kỹ năng tự nói khi có câu trả lời này, không bao giờ t
 nói nhận trong hạn được tính là đã nhận, còn lời nhận sau hạn thì bị dừng (`cancel`). Đèn không bao
 giờ chào hai lần.
 
+**Lời nhắc hay hẹn giờ đã đến hạn** (`owed.rs`; hợp đồng 0.177, 0.209) là một `talk` do chính bộ óc
+nhờ `pai-act`, ở mức ưu tiên của một người. Lời của nó đến giọng nói dưới dạng `talk` một mảnh, nên khi
+kết thúc biết được người ta đã nghe bao nhiêu (`heard`). Một câu mới hơn không bỏ nó đi: giọng nói nói
+nó ở quãng ngừng đầu tiên. Bị cắt ngang thì nó được nhờ lại, và mô hình được cho biết những từ nào đã
+được nghe. Lời chưa ai nghe từ nào thì lần nhờ sau được nói đúng như đã viết,
+trừ khi sau đó có lần quên hoặc đèn bị tắt tiếng.
+Khi dịch vụ giọng nói không liên lạc được (`voice/link`), câu nói đơn giản đã dựng sẵn được nói thay.
+Cho đến khi được nghe trọn, lần gọi trả lời một câu của người được cho biết nó đã đến hạn, nên "trà của
+tôi xong chưa?" có câu trả lời.
+
 ## Luật của nó
 
 Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prompt

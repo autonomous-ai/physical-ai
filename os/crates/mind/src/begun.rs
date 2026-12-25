@@ -363,6 +363,10 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&timers::told(ahead, to, *now_ms));
         }
+        if let Some(due) = self.owed_note() {
+            system.push_str("\n\n");
+            system.push_str(&due);
+        }
         if let Some(work) = world.and_then(work::of) {
             system.push_str("\n\n");
             system.push_str(&work::told(&work, to, clock::now_us()));

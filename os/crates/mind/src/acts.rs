@@ -54,8 +54,11 @@ pub const REST_START_WITHIN_US: u64 = ANSWER_START_WITHIN_US;
 pub enum SaidFor<'a> {
     /// The person's line they answer, by its id.
     Line(&'a str),
-    /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177).
+    /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177), as a
+    /// talk whose end tells how much of it was heard (0.209).
     Due,
+    /// The same in plain words, which the voice has rendered already: one line, said with no link.
+    Ring,
     /// Nobody asked: the lamp's own words.
     Own,
 }
@@ -69,7 +72,7 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due | Self::Own => None,
+            Self::Due | Self::Ring | Self::Own => None,
         }
     }
 }
@@ -949,7 +952,7 @@ impl Actors for BusActors {
         let (now, clock_id) = self.clock();
         let claim = Claim {
             source: "pai-mind".to_owned(),
-            priority: if to == SaidFor::Due {
+            priority: if matches!(to, SaidFor::Due | SaidFor::Ring) {
                 Priority::Person
             } else {
                 Priority::Skill
@@ -960,7 +963,21 @@ impl Actors for BusActors {
         let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": to.line().is_some(),
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
-        if !marks.is_empty() {
+        if to == SaidFor::Due {
+            let piece = pai_msgs::TalkPiece {
+                talk: call_id.to_owned(),
+                n: 1,
+                text: text.to_owned(),
+                marks: marks.to_vec(),
+                ended: Some(pai_msgs::AnswerEnd::Whole),
+                why: None,
+                back_at: None,
+            };
+            asked = json!(piece);
+            asked["start_before_us"] = json!(start_before_us);
+            asked["cause"] = json!(cause);
+            asked["claim"] = json!(claim);
+        } else if !marks.is_empty() {
             asked["marks"] = json!(marks);
         }
         if let Some(line) = to.line() {
