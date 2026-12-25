@@ -10811,17 +10811,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let leaves = !stays
                 && !idle::is_move(clip)
                 && clip.frames.iter().any(|frame| frame[3..] != [0, 0]);
-            // The pose under the clip this many seconds after it began.
-            let under = |after: f32| -> [f32; 5] {
-                let mut then = pose.map(f32::from);
+            // How far the arm has come back up this many seconds after the clip began.
+            let back_up_after = |after: f32| -> [f32; 2] {
                 let Some(up) = standing.filter(|_| leaves) else {
-                    return then;
+                    return [0.0; 2];
                 };
                 let (now_down, then_down) = (rest.down(), rest.down_after(after));
                 let breath_left = breath.under() - breath.under_after(after);
-                for (joint, count) in then[3..].iter_mut().enumerate() {
+                std::array::from_fn(|joint| {
                     let way = f32::from(up.pose[3 + joint]) - f32::from(up.folded[joint]);
-                    *count += way * (now_down[joint] - then_down[joint] + breath_left);
+                    way * (now_down[joint] - then_down[joint] + breath_left)
+                })
+            };
+            let back_up =
+                |frame: usize| back_up_after(frame as f32 * f32::from(clip.step_ms) / 1_000.0);
+            // The pose under the clip this many seconds after it began.
+            let under = |after: f32| -> [f32; 5] {
+                let mut then = pose.map(f32::from);
+                for (count, back) in then[3..].iter_mut().zip(back_up_after(after)) {
+                    *count += back;
                 }
                 then
             };
@@ -10843,9 +10851,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 })
                 .and_then(|map| {
                     let rooms = clip.frames.iter().enumerate().filter_map(|(index, frame)| {
-                        let under = under(index as f32 * f32::from(clip.step_ms) / 1_000.0);
+                        let back = back_up(index);
                         let arm = |joint: usize| {
-                            f64::from(under[3 + joint]) + f64::from(frame[3 + joint])
+                            f64::from(pose[3 + joint])
+                                + f64::from(back[joint])
+                                + f64::from(frame[3 + joint])
                         };
                         let nod = f64::from(frame[0]);
                         let (low, high) = map.pitch_room(crate::reach_map::Pose {
