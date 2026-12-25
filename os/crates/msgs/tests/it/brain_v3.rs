@@ -2784,7 +2784,7 @@ fn a_computers_name_is_its_doors_to_give() {
     assert!(may(None, paired) && may(None, program));
 }
 
-/// A skill and a computer name themselves under their own prefix, a computer always. The app needs
+/// A skill names itself under its own prefix, a computer always and never as the lamp. The app needs
 /// no name, and what anyone else says is read by nobody.
 #[test]
 fn an_act_goes_under_its_askers_own_name() {
@@ -2805,7 +2805,11 @@ fn an_act_goes_under_its_askers_own_name() {
     assert_eq!(ask("computer", ().into()), None);
     let show = "skill:my-show#3fa9c1-2";
     assert_eq!(ask("computer", show.into()), named(show));
-    assert_eq!(ask("computer", "act".into()), None);
+    assert_eq!(ask("computer", "build#3fa9".into()), named("build#3fa9"));
+    for lamps in ["cloud", "pai-act", "expression", "expression-feeling"] {
+        assert_eq!(ask("computer", lamps.into()), None, "{lamps}");
+    }
+    assert_eq!(ask("computer", "".into()), None);
     assert_eq!(ask("computer", "control:".into()), None);
     assert_eq!(ask("skill", "skill:tea".into()), named("skill:tea"));
     assert_eq!(ask("skill", ().into()), Some(None));

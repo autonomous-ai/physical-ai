@@ -229,8 +229,8 @@ pub struct NamedAct {
     pub line: String,
 }
 
-/// Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say. Kept, and told
-/// when a file changes and each second.
+/// Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say. Told each
+/// second, so that a mind that begins to listen has it too, and at once when a file changes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActLibrary {
