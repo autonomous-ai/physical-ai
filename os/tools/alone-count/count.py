@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""What the lamp did alone, hour by hour, from a recording of its bus.
+
+    python3 -I os/tools/alone-count/count.py REC [REC ...] [--band HEAD ARM] [--utc-offset HOURS]
+
+REC is a `pai-bus record` folder or one of its files. It prints names, counts and times: no word anybody said, and none the
+model wrote. So its table may be posted where the recording may not.
+
+--band: the lamp is still to the eye while no joint leaves a band this wide, in degrees (3 for the base and the head, 9 for the
+shoulder and the elbow, which its breath moves by about 7 each way against the other), and its ring doesn't change. The table says
+how far the arm went in a middle ten seconds: near the band, the band is too narrow for that lamp's breath."""
+import argparse
+import base64
+import collections
+import json
+import math
+import pathlib
+import statistics
+import sys
+
+TOPICS = ("act/request", "act/turns", "robot/outcome", "body/joint_states", "body/posture", "light/drawn", "light/show",
+          "expression/state", "room/presence", "voice/state", "thought/step")
+RECORD = f"pai-bus record DIR {' '.join(TOPICS)} --seconds 3600 --max-mb 200"
+PEOPLE = ("app", "computer")        # asks of a person or a person's program, whatever `asked_by` says
+ARM = (1, 2)                        # the shoulder and the elbow, of base, shoulder, elbow, roll, pitch
+NOT_ACTS = ("feel", "withdraw", "call")
+GAP_S = 5.0                         # joints or states not told for this long: the recording has a hole there
+
+
+def files(paths):
+    for path in map(pathlib.Path, paths):
+        yield from sorted(path.rglob("*.jsonl")) if path.is_dir() else [path]
+
+
+def read(paths):
+    """The messages of `TOPICS`, `(seconds on the wall clock, topic, payload)`, in turn: each writer's `at_us` may be on a clock of its own."""
+    out = []
+    for path in files(paths):
+        with open(path, encoding="utf-8") as lines:
+            for line in lines:
+                try:
+                    row = json.loads(line)
+                    head = row["header"]
+                    topic = head.get("topic") or row.get("topic")
+                    if topic in TOPICS:
+                        out.append((head["at_unix_ms"] / 1000, topic, json.loads(base64.b64decode(row["payload_b64"]))))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    return sorted(out, key=lambda one: one[0])
+
+
+def still(joints, changes, band):
+    """The longest time with every joint inside its band and no change of the ring, `band` the head's and the arm's: `(seconds, from)`."""
+    best, first = (0.0, None), 0
+    low, high = [collections.deque() for _ in range(5)], [collections.deque() for _ in range(5)]
+    changes = collections.deque(changes)
+    for i, (at, pose) in enumerate(joints):
+        restart = i > 0 and at - joints[i - 1][0] > GAP_S
+        while changes and changes[0] <= at:
+            changes.popleft()
+            restart = True
+        if restart:
+            first = i
+            for one in (*low, *high):
+                one.clear()
+        for j, value in enumerate(pose[:5]):
+            while low[j] and joints[low[j][-1]][1][j] >= value:
+                low[j].pop()
+            while high[j] and joints[high[j][-1]][1][j] <= value:
+                high[j].pop()
+            low[j].append(i)
+            high[j].append(i)
+            while joints[high[j][0]][1][j] - joints[low[j][0]][1][j] > band[j in ARM]:
+                first += 1
+                for one in (*low, *high):
+                    while one and one[0] < first:
+                        one.popleft()
+        if at - joints[first][0] > best[0]:
+            best = (at - joints[first][0], joints[first][0])
+    return best
+
+
+def breath(joints):
+    """How far the shoulder or the elbow went in a middle ten seconds, in degrees."""
+    tens = collections.defaultdict(list)
+    for at, pose in joints:
+        tens[at // 10].append(pose)
+    return statistics.median([max(max(p[j] for p in ten) - min(p[j] for p in ten) for j in ARM) for ten in tens.values()] or [0.0])
+
+
+def lasting(rows, value):
+    """How long each value was told for: `rows` of `(at, payload)`, a hole left out."""
+    out = collections.Counter()
+    for (at, said), (then, _) in zip(rows, rows[1:]):
+        if then - at <= GAP_S:
+            out[value(said)] += then - at
+    return out
+
+
+def hour(rows, band):
+    """What one hour's messages say, as plain numbers."""
+    by = collections.defaultdict(list)
+    for at, topic, said in rows:
+        by[topic].append((at, said))
+    ends = {said["ask"]: said for _, said in by["robot/outcome"] if said.get("ask")}
+    passed = {said["id"]: said.get("why") for _, said in by["act/turns"] if said.get("turn") == "passed" and said.get("id")}
+    asks, people = {}, set()
+    for _, said in by["act/request"]:
+        action = said.get("action") or {}
+        if action.get("kind") in NOT_ACTS:
+            continue
+        if said.get("asked_by") or said.get("from") in PEOPLE:
+            people.add(said.get("id"))
+        else:
+            # A light asked again under its id is the same light, going on.
+            asks.setdefault(said.get("id"), (said.get("from"), action.get("kind"), str(action.get("what") if action.get("kind") != "talk" else "talk")))
+    acts, whys = collections.defaultdict(collections.Counter), collections.Counter()
+    done = collections.Counter()
+    for ident, (who, kind, what) in asks.items():
+        end = ends.get(ident)
+        went = end["outcome"] if end else "dropped" if ident in passed else "no end seen"
+        acts[who][went] += 1
+        if went == "did":
+            done[what] += 1
+        elif went != "no end seen":
+            whys[(what, went, (end or {}).get("why") or passed.get(ident) or "no why")] += 1
+    joints = [(at, [math.degrees(p) for p in said["position"]]) for at, said in by["body/joint_states"] if len(said.get("position") or ()) >= 5]
+    ring, last = [], None
+    for at, said in by["light/drawn"]:
+        if last is not None and said != last:
+            ring.append(at)
+        last = said
+    # A light that breathes or runs is something to see for as long as it does.
+    ring = sorted(ring + [at for at, said in by["light/show"] if (said.get("request") or {}).get("pattern")])
+    felt = {}
+    for at, said in by["expression/state"]:
+        one = (said.get("mood") or {}).get("felt") or {}
+        if one.get("since_us") is not None:
+            kept = felt.setdefault(one["since_us"], {"kind": one.get("kind"), "from": at, "lit": 0.0})
+            kept["to"] = at
+    shows = by["light/show"]
+    for (at, said), (then, _) in zip(shows, shows[1:]):
+        if (((said.get("request") or {}).get("claim") or {}).get("source")) == "expression-feeling" and then - at <= GAP_S:
+            for one in felt.values():
+                if one["from"] <= at <= one["to"]:
+                    one["lit"] += then - at
+    moved = {since for since in felt if (ends.get(f"feeling-{since}") or {}).get("outcome") == "did"}
+    times = [at for at, _, _ in rows]
+    return {
+        "minutes": (times[-1] - times[0]) / 60, "acts": acts, "whys": whys, "done": done, "people": len(people),
+        "still": still(joints, ring, band), "breath": breath(joints), "ring": len(set(map(int, ring))),
+        "felt": len(felt), "kinds": collections.Counter(one["kind"] for one in felt.values()),
+        "moved": len(moved), "lit": sum(one["lit"] >= 1 for one in felt.values()),
+        "seen": sum(since in moved or one["lit"] >= 1 for since, one in felt.items()),
+        "stand": lasting(by["body/posture"], lambda said: said.get("stand")),
+        "someone": lasting(by["room/presence"], lambda said: bool(said.get("someone_now")))[True],
+        "talk": sum(s for state, s in lasting(by["voice/state"], lambda said: said.get("state")).items() if state != "resting"),
+        "steps": len(by["thought/step"]), "missing": [t for t in TOPICS if not by[t]],
+    }
+
+
+def clock(at, offset, seconds=False):
+    """The time of day `at`, `offset` hours from UTC."""
+    day = int(at + offset * 3600) % 86_400
+    return f"{day // 3600:02}:{day // 60 % 60:02}" + (f":{day % 60:02}" if seconds else "")
+
+
+def names(counter, most=8):
+    return ", ".join(f"{name} {n}" if n > 1 else str(name) for name, n in counter.most_common(most)) or "none"
+
+
+def table(hours, offset, band):
+    out = [f"| Hour | Recorded, min | Asked by itself | Done | Longest with nothing to see (head within {band[0]:g}, arm within {band[1]:g} degrees, same ring) | Feelings | Seen: a whole move or its light |",
+           "|---|---:|---:|---:|---|---:|---:|"]
+    for start, one in hours:
+        asked, done = sum(sum(c.values()) for c in one["acts"].values()), sum(one["done"].values())
+        long, at = one["still"]
+        nothing = f"{int(long) // 60} min {int(long) % 60:02} s, from {clock(at, offset, True)}" if at else "no joints told"
+        out.append(f"| {clock(start, offset)} | {one['minutes']:.0f} | {asked} | {done} | {nothing} | {one['felt']} | {one['seen']} ({one['moved']} moved, {one['lit']} lit) |")
+    for start, one in hours:
+        out += ["", f"**{clock(start, offset)}**"]
+        out += [f"- {who}: " + ", ".join(f"{went} {n}" for went, n in went_.most_common()) for who, went_ in sorted(one["acts"].items(), key=lambda kv: str(kv[0]))]
+        out.append(f"- Done: {names(one['done'], 12)}.")
+        out.append("- Not done: " + ("; ".join(f"{what} {went}, {why}{f' ({n})' if n > 1 else ''}" for (what, went, why), n in one["whys"].most_common(10)) or "none") + ".")
+        out.append(f"- Felt: {names(one['kinds'])}.")
+        stand = ", ".join(f"{name} {s / 60:.0f}" for name, s in one["stand"].most_common()) or "not told"
+        out.append(f"- Minutes: {stand}; the arm went {one['breath']:.1f} degrees in a middle ten seconds; somebody seen {one['someone'] / 60:.0f}; in a talk {one['talk'] / 60:.0f}. The ring changed or moved in {one['ring']} seconds of it; the thinking took {one['steps']} steps; people asked {one['people']} acts.")
+        if one["missing"]:
+            out.append(f"- Not in the recording: {', '.join(one['missing'])}.")
+    return out
+
+
+def main(args):
+    asked = argparse.ArgumentParser(description=__doc__, epilog=RECORD, formatter_class=argparse.RawDescriptionHelpFormatter)
+    asked.add_argument("rec", nargs="+")
+    asked.add_argument("--band", type=float, nargs=2, default=(3.0, 9.0), metavar=("HEAD", "ARM"))
+    asked.add_argument("--utc-offset", type=float, default=7.0)
+    asked = asked.parse_args(args)
+    hours = collections.defaultdict(list)
+    for row in read(asked.rec):
+        hours[row[0] // 3600].append(row)
+    if not hours:
+        sys.exit("none of the topics is in it; record them so:\n  " + RECORD)
+    print("\n".join(table([(start * 3600, hour(rows, asked.band)) for start, rows in sorted(hours.items())], asked.utc_offset, asked.band)))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
