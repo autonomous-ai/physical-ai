@@ -3089,6 +3089,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             does,
             asked: skill.tool.is_some(),
             page: skill.page,
+            camera_waits: skill.looks() && engine.picture_refused(&skill.name).is_some(),
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.
@@ -15611,7 +15612,7 @@ mod tests {
     fn the_streams_list_says_what_each_skill_takes_and_a_run_takes_it() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let mut engine = Engine::new(vec![load("pose"), load("look-for-things"), load("posture")]);
+        let mut engine = Engine::new(vec![load("pose"), load("posture")]);
         let list = listed(&engine);
         let takes = |name: &str| {
             let one = list.iter().find(|one| one.skill == name).unwrap();
@@ -15628,11 +15629,6 @@ mod tests {
             args.insert(pose.name.clone(), json!(value));
             assert!(made_for(&mut engine, "pose", None, &json!(args), 1).is_ok());
         }
-        // A search's "found" answers a look and starts none, so it isn't offered.
-        let [place] = &takes("look-for-things")[..] else {
-            panic!("a search takes one thing")
-        };
-        assert!(!place.one_of.iter().any(|one| one == "found"), "{place:?}");
         // Its steps go by `on`, and it takes nothing else.
         assert!(takes("posture").is_empty());
 
@@ -15654,6 +15650,25 @@ mod tests {
         ]));
         assert_eq!(list.len(), 1, "left out of the list");
         assert!(list[0].takes[0].about.starts_with("How tall to stand"));
+    }
+
+    /// The list says which skill's camera still waits for its owner's yes, and no longer once it is
+    /// given.
+    #[test]
+    fn the_list_says_a_skills_camera_waits_until_its_owner_says_yes() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let mut engine = Engine::new(vec![load("look-for-things"), load("pose")]);
+        let kept = tempfile::tempdir().unwrap();
+        engine.keep_off_in(kept.path()).unwrap();
+        let waits = |engine: &Engine| {
+            let waiting = listed(engine).into_iter().filter(|one| one.camera_waits);
+            waiting.map(|one| one.skill).collect::<Vec<_>>()
+        };
+        assert_eq!(waits(&engine), ["look-for-things"]);
+        let yes = kept.path().join(pai_skills::CAMERA_FILE);
+        std::fs::write(yes, "look-for-things\n").unwrap();
+        assert!(waits(&engine).is_empty());
     }
 
     /// A function's run made for `skills/run` isn't marked as run until it starts: one refused
@@ -15682,11 +15697,7 @@ mod tests {
     fn a_run_for_skills_run_is_refused_what_a_function_call_is() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let (looks, unplug, pose) = (
-            load("look-for-things"),
-            load("prepare-unplug"),
-            load("pose"),
-        );
+        let (looks, unplug, pose) = (load("desk-tutor"), load("prepare-unplug"), load("pose"));
         let granted = May {
             skill: unplug.name.clone(),
             permissions: unplug.permissions.clone(),

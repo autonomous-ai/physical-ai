@@ -295,6 +295,8 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "task-news",
     "onboarding",
     "dance",
+    // Done by the agent, by its page alone, with the robot's own tools (#12831).
+    "act-it-out",
     "bedtime-morning",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
@@ -435,9 +437,8 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     // product's install until it has been tried on a lamp.
     (
         "look-for-things",
-        "an installable skill, not yet tried on a lamp (#1685): its turns need a lamp-body with \
-         `toward` and the lamp's `--gaze`, and its function would put a product session past its \
-         32 without `LAMP_USE_SKILL=on`",
+        "an installable skill, not yet tried on a lamp (#1685): the agent does it by its page, with \
+         the camera, which waits for its owner's yes",
     ),
     (
         "meal-check",
@@ -544,6 +545,8 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("onboarding", "skill.toml"),
     skill_file!("onboarding", "SKILL.md"),
     skill_file!("dance", "skill.toml"),
+    skill_file!("act-it-out", "SKILL.md"),
+    skill_file!("act-it-out", "skill.toml"),
     skill_file!("dance", "SKILL.md"),
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),

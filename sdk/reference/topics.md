@@ -5210,6 +5210,7 @@ Example values (made up from the type, not from a lamp):
       "does": "example",
       "asked": true,
       "page": true,
+      "camera_waits": true,
       "on": [
         "example"
       ],
@@ -9005,6 +9006,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `does` | string | bytes | One line of at most `SkillsBriefReply::BRIEF_MOST` bytes. |
 | `asked` | boolean (may be absent) | — | It has a function of its own, so a person can ask for it: the skills the thinking is told of. |
 | `page` | boolean (may be absent) | — | An agent does it by its page (contract 0.200): it is started as work (`tasks/run {skill}`), never on `skills/run`. |
+| `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
 | `on` | list of string (may be absent) | — | — |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |
 
