@@ -270,10 +270,14 @@ pub fn told(heard: &Heard) -> String {
     text
 }
 
-/// The same at a pause, and the silence since then: how often the model has waited already, and how
-/// long it is now. A length alone moved its answer little (hear-m2, #12964, 25 Dec).
+/// The same at a pause, and, once the model has waited, each time it did and how long the silence is
+/// now. A length alone moved its answer little, and told at the first ask it made whole sentences
+/// look cut (hear-m2, #12964, 25 Dec).
 pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> String {
     let mut text = told(heard);
+    if waited.is_empty() {
+        return text;
+    }
     text.push_str("\nThen silence.");
     for quiet in waited {
         let quiet = quiet.as_secs_f32();
@@ -645,6 +649,7 @@ mod tests {
         ] {
             let model = Scripted::new(vec![Turn::says(pieces)]);
             let ms = Duration::from_millis;
+            assert_eq!(told_at_a_pause(&logo(), &[], ms(400)), told(&logo()));
             let said = finished(&*model, &logo(), &[ms(400)], ms(1_100)).await;
             let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(said, answer, "{pieces:?}");

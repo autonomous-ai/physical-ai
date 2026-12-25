@@ -3,7 +3,7 @@
 use super::{Asking, SUBSCRIBER, serve};
 use crate::acts::BusActors;
 use crate::bus_door::{BusDecisions, BusSenses};
-use crate::model::{Model, Scripted, Turn};
+use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
@@ -337,9 +337,13 @@ impl Model for AtAPause {
 
 /// Said on an open line: until when its words are.
 async fn paused(lamp: &mut Lamp, pauses: &mut Subscriber) -> (u64, CallPause) {
+    paused_in(lamp, pauses, "l-1").await
+}
+
+async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64, CallPause) {
     lamp.room();
     let until_us = monotonic_us();
-    let line = json!({"line": "l-1", "final": false, "called": {"open": false, "why": null},
+    let line = json!({"line": line, "final": false, "called": {"open": false, "why": null},
         "who": null, "start_us": until_us - 900_000, "words": "what time is it",
         "until_us": until_us});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
@@ -387,4 +391,36 @@ async fn at_a_pause_with_no_model_the_voice_is_told_that_nobody_knows() {
     );
     lamp.says("l-1", "What time is it?");
     assert!(!lamp.settled("l-1").await.called.open);
+}
+
+/// A model that failed the last time: the next pause is told so at once, before it answers, and its
+/// answer still counts. Then it is in reach again.
+#[tokio::test]
+async fn a_pause_never_waits_for_a_model_that_failed_the_last_time() {
+    let finished = Scripted::new(vec![
+        Turn::says(&[]).ending(End::Failed),
+        Turn::says(&["done"]).every(Duration::from_millis(300)),
+    ]);
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+        finished: finished.clone(),
+    });
+    let mut lamp = Lamp::new("pause-failed", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, failed) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(failed.finished, Finished::NotKnown);
+    let (until_us, at_once) = paused_in(&mut lamp, &mut pauses, "l-2").await;
+    assert_eq!(
+        (at_once.line.as_str(), at_once.finished),
+        ("l-2", Finished::NotKnown)
+    );
+    let by = Instant::now() + Duration::from_secs(10);
+    let late: CallPause = loop {
+        assert!(Instant::now() < by, "its own answer never came");
+        if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
+            break message.parse().unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    };
+    assert_eq!((late.until_us, late.finished), (until_us, Finished::Yes));
 }
