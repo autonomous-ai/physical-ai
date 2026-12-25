@@ -840,6 +840,8 @@ fn mind_beside(
             .arg(root.join("bus"))
             .args(["--listen", &listen.to_string(), "--second-config"])
             .arg(&settings)
+            // As the product's unit has it.
+            .env("PAI_PRIVATE_ROOM", "on")
             .arg("--models")
             .arg(&door)
             .args(clock.iter().flat_map(|clock| {

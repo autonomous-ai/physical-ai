@@ -50,6 +50,8 @@ class Count(unittest.TestCase):
         before, now = self.told("asks-before.jsonl"), self.told("asks.jsonl")
         self.assertEqual((len(before), len(now)), (38, 55))
         self.assertLess(before, now)
+        self.assertEqual(self.told("asks-next.jsonl") - now, {"it-said-4"})
+        self.assertLess(now, self.told("asks-next.jsonl"))
 
     def test_a_list_is_filled_to_all_it_can_hold(self):
         body = count.asks_of(HERE / "asks.jsonl")["at the desk"]

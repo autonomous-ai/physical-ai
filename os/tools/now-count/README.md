@@ -7,7 +7,10 @@ the lamp did last and why, what that sound was, whether it is dark, whether anyb
   that find that fact in the request.
 - `asks.jsonl`: for each page the first request `pai-mind` sends. `asks-before.jsonl`: the same before the talk was
   told what happened lately (`os/crates/mind/src/lately.rs`).
+  `asks-next.jsonl`: with how long somebody was away, how long a mute was and that a face has gone.
 - `count.py --told`: which facts are in the request at all. No model, no key.
+- `count.py --first-word N --base URL --key-file FILE --model NAME`: how long the first word takes, with the list of
+  what happened as it is and with all 64 things in it.
 - `count.py OUT.jsonl --base URL --key-file FILE --model NAME`: asks the model, two at a time. A person reads whether
   each answer is right. A wrong one is then one of three: not in the world, not told (`told` is false), or told and
   not used by the model.

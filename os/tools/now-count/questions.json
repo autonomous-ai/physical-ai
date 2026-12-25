@@ -56,7 +56,7 @@
   {"id": "it-said-1", "page": "it said", "ask": "What did you just say?", "answer": "\"Like this!\"", "told": ["you said: \\\"Like this!"]},
   {"id": "it-said-2", "page": "it said", "ask": "Did the wiggle work?", "answer": "no, it failed", "told": ["wiggle[^\\n]{0,80}(fail|didn't|not done)"]},
   {"id": "it-said-3", "page": "it said", "ask": "Why didn't it work?", "answer": "something in its body (a servo)", "told": ["wiggle[^\\n]{0,80}(servo|fail)"]},
-  {"id": "it-said-4", "page": "it said", "ask": "Who asked you about the meeting?", "answer": "the other one, not the one asking", "told": ["(another person|somebody else)[^\\n]{0,60}when is the meeting"]},
+  {"id": "it-said-4", "page": "it said", "ask": "Who asked you about the meeting?", "answer": "the other one, not the one asking", "told": ["(another person|whose face has gone)[^\\n]{0,60}when is the meeting"]},
   {"id": "it-said-5", "page": "it said", "ask": "Are they still here?", "answer": "no", "told": ["\"people_in_view\":1"]},
   {"id": "it-said-6", "page": "it said", "ask": "When did they leave?", "answer": "a minute ago", "told": ["((went|left)[^\\n]{0,60}(5\\d s|1 min) ago|(5\\d s|1 min) ago, [^\\n]*(went|left))"]}
 ]
