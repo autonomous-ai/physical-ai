@@ -566,7 +566,7 @@ mod tests {
 
     fn lamp(turns: Vec<Turn>) -> Lamp {
         let (web, comes) = channel();
-        let ana = json!({"here": {"someone": true}, "people": [{"track": "t-1", "person": ANA}]});
+        let ana = json!({"here": {"someone": true}, "people": [{"track": "t-1", "person": ANA, "face": {"n": 1, "ids": ["t-1"]}}]});
         let room = Arc::new(Room {
             world: Mutex::new(ana),
             stopped_us: AtomicU64::new(0),
@@ -781,7 +781,7 @@ mod tests {
     /// is told to whoever is there.
     #[tokio::test]
     async fn it_waits_for_whoever_asked_to_be_back_in_view() {
-        let ana = json!({"here": {"someone": true}, "people": [{"track": "t-1", "person": ANA}]});
+        let ana = json!({"here": {"someone": true}, "people": [{"track": "t-1", "person": ANA, "face": {"n": 1, "ids": ["t-1"]}}]});
         let ben = json!({"here": {"someone": true}, "people": [{"track": "t-2"}]});
         for private in [false, true] {
             let (room, web, mind, model) = lamp(vec![
