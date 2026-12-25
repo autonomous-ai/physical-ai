@@ -31,7 +31,7 @@ async def in_love(robot, size=1.0, speed=1.0):
             (9, cheek(-side)),
             (11, point),
             (11.8, point),
-            (13.6, {"turn": side * 8, "shoulder": 19, "elbow": -4, "tilt": -side * 27, "nod": 15}),
+            (13.6, {"turn": side * 5, "shoulder": 19, "elbow": 6, "tilt": -side * 24, "nod": 17}),
             (14.7, {"shoulder": 16, "tilt": -side * 23, "nod": 10}),
             (17, {}),
         ],
@@ -39,7 +39,7 @@ async def in_love(robot, size=1.0, speed=1.0):
             (0, glow("warm", 0.4)),
             (0.2, over(heartbeat, run("pink", 3.5), run("pink", 3.5, way=-1)), 1.4),
             (11, glow("red", 0.45), 0.8),
-            (13.3, burst((1, 0.45, 0.65), 2.8, low=0.3, start=16), 0.35),
+            (13.3, burst((1, 0.65, 0.81), 2.8, low=0.3, start=16), 0.35),
             (14.9, glow("warm", 0.4), 2.3),
         ],
         beat=random.uniform(0.415, 0.45) / speed,
@@ -53,6 +53,6 @@ async def in_love(robot, size=1.0, speed=1.0):
     else:
         await blush.at(5.4)
         robot.say("[shyly] Aww.")
-    await blush.at(12.9)
+    await blush.at(13.4)
     robot.say("[softly] Mwah!")
     await going
