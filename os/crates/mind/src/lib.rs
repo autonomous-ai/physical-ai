@@ -1079,6 +1079,7 @@ fn told_world(world: &Value) -> Value {
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             person.remove("ids");
+            person.remove("face");
             person.remove("person");
         }
     }

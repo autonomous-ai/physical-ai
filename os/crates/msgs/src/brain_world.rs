@@ -33,6 +33,11 @@ pub struct WorldPerson {
     /// stand by then. An id in no list is a face no longer held.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<String>,
+    /// Their very face (contract 0.270), whoever `track` and `ids` take them for: those go on by
+    /// the time alone too, for whoever comes just after one was lost. What is written down of a
+    /// person goes by this. It stays on the lamp, and no skill or model is given it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<WorldFace>,
     /// Memory's id for them (contract 0.159; [`crate::known::is_person_id`]), while the eyes know
     /// whose this face is: what `memory/people/<person>` is told by ([`crate::person_topic`]).
     /// Never a name. It stays on the lamp, and no skill or model is given it. None is not known.
@@ -51,6 +56,15 @@ pub struct WorldPerson {
     pub speaking: bool,
     /// How long they have been there, in seconds.
     pub here_s: u32,
+}
+
+/// One face, for as long as the eyes hold it: by their word alone, never by a guess.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldFace {
+    /// Its number, never given to another face, also not once the eyes begin again.
+    pub n: u64,
+    /// The passing ids it has had since the eyes began, newest last.
+    pub ids: Vec<String>,
 }
 
 /// An act under way, as `pai-world` holds it.
@@ -626,6 +640,9 @@ impl WorldView {
                 .any(|before| before.track == person.track)
             {
                 return invalid(format!("track {} twice", person.track));
+            }
+            for id in person.face.iter().flat_map(|face| &face.ids) {
+                check_id("people.face.ids", id)?;
             }
             for id in &person.ids {
                 check_id("people.ids", id)?;
