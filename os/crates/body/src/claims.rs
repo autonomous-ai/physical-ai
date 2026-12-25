@@ -398,7 +398,7 @@ fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Cli
         frames: drawn.frames.clone(),
         hand_over_at_ms: drawn.hand_over_at_ms,
     };
-    sent.keep_positions(file, drawn.path)
+    sent.keep_positions(file, drawn.path, drawn.as_it_is)
 }
 
 /// The open ask `by`'s move was asked with: what an outcome's `by_ask` says.

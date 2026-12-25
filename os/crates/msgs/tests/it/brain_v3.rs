@@ -1846,6 +1846,7 @@ fn a_move_may_be_sent_whole() {
             frames: vec![[0; 5]; frames],
             hand_over_at_ms: None,
             path: Default::default(),
+            as_it_is: false,
         };
         let ask = BodyMoveRequest {
             drawn: Some(drawn),
@@ -1853,6 +1854,15 @@ fn a_move_may_be_sent_whole() {
         };
         assert!(ask.check().is_err(), "{frames} frames");
     }
+    // For the lamp as it is: said only when it is so.
+    assert!(!whole.drawn.as_ref().unwrap().as_it_is);
+    assert!(!serde_json::to_string(&whole).unwrap().contains("as_it_is"));
+    let glance: BodyMoveRequest = contract(
+        json!({"id": "move-5", "claim": claim(), "move": "glance",
+               "drawn": {"step_ms": 120, "frames": [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], "as_it_is": true}}),
+        &["id", "claim", "move"],
+    );
+    assert!(glance.drawn.unwrap().as_it_is);
     let named: BodyMoveRequest =
         serde_json::from_value(json!({"id": "move-4", "claim": claim(), "move": "nod"})).unwrap();
     assert_eq!(named.drawn, None);

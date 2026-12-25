@@ -76,6 +76,8 @@ pub fn ask(clip: &Behaviour, heard_us: u64, now_us: u64) -> ActRequest {
             frames,
             hand_over_at_ms: None,
             path: DrawnPath::Straight,
+            // A knock never stands a folded lamp up.
+            as_it_is: true,
         })),
         said_us: None,
         task: None,

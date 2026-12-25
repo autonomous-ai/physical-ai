@@ -8575,12 +8575,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         {
             gaze.look_away();
         }
-        // A folded lamp has no way of sitting to change, and it doesn't stand up for one.
-        if stand <= 0.0
-            && let Some(clip) = asked_now
-                .gesture
-                .take_if(|clip| std::ptr::eq(*clip, &clips::SHIFT))
-        {
+        // A folded lamp has no way of sitting to change, and it doesn't stand up for one. Nor does it
+        // for a move that is for the lamp as it is, and one on its way down isn't turned round for it.
+        let folding = chosen == Some(false) || awake_until.is_none_or(|until| now >= until);
+        if let Some(clip) = asked_now.gesture.take_if(|clip| {
+            stand <= 0.0 && std::ptr::eq(*clip, &clips::SHIFT)
+                || (stand <= 0.0 || folding) && crate::moves::is_as_it_is(clip)
+        }) {
             gesture_fates.push_told(
                 (clip.name, crate::moves::FOLDED),
                 Told {
