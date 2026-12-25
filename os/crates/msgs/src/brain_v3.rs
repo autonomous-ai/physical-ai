@@ -1411,7 +1411,7 @@ pub enum MindCause {
 
 /// One act the mind asked for: the actor, the verb, and a closed setting:
 /// one short code, as every act's is. A tasks act (`prepare`, `run`,
-/// `cancel`) says `accepted` or its refusal's code, and never its target
+/// `stop`, `cancel`) says `accepted` or its refusal's code, and never its target
 /// (contract 0.6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindAct {
@@ -1423,7 +1423,7 @@ pub struct MindAct {
 
 impl MindAct {
     /// The verbs of a tasks act: a `cancel` is a plain no to an offer.
-    pub const TASK_VERBS: [&str; 3] = ["prepare", "run", "cancel"];
+    pub const TASK_VERBS: [&str; 4] = ["prepare", "run", "stop", "cancel"];
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_name("verb", &self.verb)?;
@@ -1561,6 +1561,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
         (crate::VoiceNow::TOPIC, crate::VoiceNow::declaration()),
+        (crate::VoiceCare::TOPIC, crate::VoiceCare::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
         (crate::MindTurn::TOPIC, crate::MindTurn::declaration()),

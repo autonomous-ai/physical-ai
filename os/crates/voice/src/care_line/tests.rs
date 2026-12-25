@@ -208,6 +208,8 @@ fn a_line_is_owed_until_played_once_and_holds_the_unasked() {
     let line = care.owed_line(start).unwrap();
     assert!(line.contains("115") && line.is_ascii(), "{line}");
     assert!(care.owes(start), "not played yet: still owed");
+    let told = care.told(start);
+    assert!(told.follows && !told.said && told.line == line);
     care.said(&line, start);
     assert!(!care.owes(start));
     assert_eq!(care.owed_line(start), None);
@@ -215,6 +217,8 @@ fn a_line_is_owed_until_played_once_and_holds_the_unasked() {
     care.mark(soon, false);
     assert_eq!(care.owed_line(soon), None, "within five minutes");
     assert!(!care.owes(soon), "let go, not due");
+    let told = care.told(soon);
+    assert!(!told.follows && told.said, "said a moment ago, not again");
     care.mark(soon, true);
     assert!(care.owed_line(soon).is_some(), "asked who to call");
     assert!(care.holds(soon + HOLD - std::time::Duration::from_secs(1)));
@@ -406,4 +410,27 @@ fn decomposed_vietnamese_is_caught() {
         assert_ne!(decomposed, heard);
         assert!(said_harm(&decomposed), "{heard}");
     }
+}
+
+/// `voice/care` says a care turn's line follows as soon as it is marked, so a mind handed that
+/// line next knows it, and that it was said once it has played (contract 0.186).
+#[test]
+fn the_bus_is_told_when_the_line_comes_and_when_it_was_said() {
+    let root = std::env::temp_dir().join(format!("care-told-{}", std::process::id()));
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let care = std::sync::Arc::new(Care::new(CareLines::shipped(), Some("US".into()), "en"));
+    care.tell_on(&bus).unwrap();
+    let told = || {
+        let kept = bus.latest(pai_msgs::VoiceCare::TOPIC).unwrap().unwrap();
+        let told: pai_msgs::VoiceCare = kept.parse().unwrap();
+        assert!(told.line.contains("988"), "{told:?}");
+        (told.follows, told.said)
+    };
+    assert_eq!(told(), (false, false));
+    let now = std::time::Instant::now();
+    care.mark(now, false);
+    assert_eq!(told(), (true, false));
+    care.said(&care.line(), now);
+    assert_eq!(told(), (false, true));
+    let _ = std::fs::remove_dir_all(root);
 }

@@ -356,9 +356,21 @@ whole steps; older ones are let go and counted in the next moment.
 **The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each
 published step, `pai-thought` sends one `act/request` for each action, in the record's order:
 `id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
-the record gives it (`stream::act_requests`). A rest sends none, and an `intention` stays in the
-stream. The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
+the record gives it (`stream::act_requests`). A rest sends none, an `intention` stays in the
+stream, and a `search` is no act (next). The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
 by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
+
+**What it asks to know** (contract 0.180, `lookup.rs`): `- search: words` looks something up on the web
+(`search/ask`). It is a read, so this program asks the service itself, on a thread of its own, one
+after the other, and no step waits. The answer is one of the things that happened, with the words it
+belongs to, and is told in the next step that begins after it: `you looked up "small blue bird" on the
+web. A web page (birds.example) says: "…"` (at most 3 results, 500 characters of each). A page's words are told as a page's, never as somebody's. Nothing found, a
+late answer, a service that is away or the voice's own look-up being first is told too, with its why, so
+it doesn't ask again blindly. It starts no step. How often it asks is the model's to say; past one step's
+worth (8) still waiting, the next is told as not asked. **A search's words leave the house:** a step whose
+words may be kept nowhere (`withheld`, 0.121 and 0.124) sends none, and is told that they stay here. The
+journal says that it looked and how many things came, never the words. A forget and a wake let go of every
+search still waiting, which is never asked, and of every answer on its way. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
 
 **Who asked for an act** (stage 1, seam 1): the model writes `(asked)` after an act a person asked it
 for (`record::ASKED`). **What a person says to the lamp is the talker's alone** (the product owner,
@@ -412,7 +424,7 @@ actions:
 (`pai_msgs::StepAnswers`, `StepAction`). It allows small slips: any case, a bullet or number before
 a line, `action_selection` or `selection`, a missing answer, and `actions: none` or `actions: nothing`. Each answer is cut
 to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
-not on the contract's list (body, light, skill, talk, task, note, intention, timer; a `talk` is what
+not on the contract's list (body, light, skill, talk, task, note, intention, timer, search; a `talk` is what
 to say, and the talker words it), args that are no object, an action with nothing to do, an action the
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
 checked by `ThoughtStep::check` before it goes out. A `timer` (contract 0.51) is a short label and

@@ -1450,6 +1450,7 @@ where
     let mut held = QuietHeld::default();
     // `CloseStream` went: its final words, or its close, are waited for.
     let mut closing = false;
+    let mut close = CloseWait::default();
     let mut last_final: Option<Instant> = None;
     let mut at_end = String::new();
     // The words at the end, and the journal's account: `Finalize`'s answer
@@ -1622,6 +1623,7 @@ where
             _ = tokio::time::sleep_until(finalize_by.unwrap_or(last_sent)), if finalize_by.is_some() && !closing => {
                 // `Finalize` went unanswered: the proxy may not pass it.
                 closing = true;
+                close.went = Some(Instant::now());
                 write
                     .send(close_stream())
                     .await
@@ -1645,6 +1647,9 @@ where
                             let _ = said.send(words.transcript.clone());
                         }
                         let finalized = words.from_finalize;
+                        if words.is_final {
+                            close.answered(words.end, !words.transcript.is_empty());
+                        }
                         if words.is_final && finalize_by.is_none() {
                             last_final = Some(Instant::now());
                         }
@@ -1704,9 +1709,15 @@ where
                             }
                         }
                         pause_chat.update(&transcript, &early);
-                        if closing && transcript.settled(sent) {
-                            // `CloseStream`'s words cover all the audio sent:
-                            // its close is not waited for.
+                        // `CloseStream`'s words cover all the audio sent, or
+                        // all but a request's quiet end, as for `Finalize`'s
+                        // answer below: its close is not waited for.
+                        if closing
+                            && (transcript.settled(sent)
+                                || (quiet_end.load(Ordering::Acquire)
+                                    && transcript.covers_the_sound(sound.to)))
+                        {
+                            at_end.push_str(&close.told("not waited for"));
                             return Ok(ending(&transcript, &at_end, Some(answered), "close_stream"));
                         }
                         if finalize_by.is_some() && !closing {
@@ -1759,6 +1770,7 @@ where
                                     (sound.to * 1000.0).round() as i64
                                 ));
                                 closing = true;
+                                close.went = Some(Instant::now());
                                 write
                                     .send(close_stream())
                                     .await
@@ -1786,6 +1798,9 @@ where
                     if finalize_by.is_none() {
                         return Err(Error::Transport("speech-to-text stream"));
                     }
+                    if closing {
+                        at_end.push_str(&close.told("came"));
+                    }
                     let from = closed_by_service(&mut at_end, &transcript, sent, closing, finalize_went);
                     let (words, told) = ending(&transcript, &at_end, Some(answered), from);
                     // Closed before it answered, with no result that had words: what was said is not
@@ -1805,6 +1820,50 @@ where
                 }
             }
         }
+    }
+}
+
+/// What the wait after `CloseStream` brought, for the journal: 75 of
+/// hear-m2's 370 lines (#12831, 24 Dec) waited 1.3 s there, and nothing told
+/// whether the words were that late or only the socket's close.
+#[derive(Default)]
+struct CloseWait {
+    went: Option<Instant>,
+    /// How long after it the last final came, where in the audio that one
+    /// ends, and the same time for the last with words.
+    last: Option<(Duration, f64)>,
+    words: Option<Duration>,
+}
+
+impl CloseWait {
+    /// A final result that ends `end` seconds in; those before `CloseStream`
+    /// are not its answer.
+    fn answered(&mut self, end: f64, with_words: bool) {
+        let Some(after) = self.went.map(|went| went.elapsed()) else {
+            return;
+        };
+        self.last = Some((after, end));
+        if with_words {
+            self.words = Some(after);
+        }
+    }
+
+    /// `the_close` is `came` or `not waited for`. Times only, never a word.
+    fn told(&self, the_close: &str) -> String {
+        let after = self.went.map_or(0, |went| went.elapsed().as_millis());
+        let last = self.last.map_or("none".to_owned(), |(came, end)| {
+            format!(
+                "in {} ms to {} ms",
+                came.as_millis(),
+                (end * 1000.0).round() as i64
+            )
+        });
+        let words = self.words.map_or("none".to_owned(), |came| {
+            format!("in {} ms", came.as_millis())
+        });
+        format!(
+            ", close asked: last words {words}, last final {last}, the close {the_close} at {after} ms"
+        )
     }
 }
 
@@ -2630,6 +2689,19 @@ mod tests {
         finalized: &'static str,
         quiet_end: bool,
     ) -> (String, String, Duration) {
+        const LAST: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"start":0.5,"duration":0.5,"channel":{"alternatives":[{"transcript":"from close"}]}}"#;
+        finish_sounding_closing(runs, finalized, quiet_end, LAST, Duration::ZERO).await
+    }
+
+    /// The same, with `last` as `CloseStream`'s words and the socket's close
+    /// `close_after` later.
+    async fn finish_sounding_closing(
+        runs: &[(usize, i16)],
+        finalized: &'static str,
+        quiet_end: bool,
+        last: &'static str,
+        close_after: Duration,
+    ) -> (String, String, Duration) {
         use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
         let (near, far) = tokio::io::duplex(1 << 16);
         let server = tokio::spawn(async move {
@@ -2649,8 +2721,8 @@ mod tests {
                 }
             }
             tokio::time::sleep(Duration::from_millis(800)).await;
-            let last = r#"{"type":"Results","is_final":true,"speech_final":true,"start":0.5,"duration":0.5,"channel":{"alternatives":[{"transcript":"from close"}]}}"#;
             let _ = socket.send(Message::text(last)).await;
+            tokio::time::sleep(close_after).await;
             let _ = socket.close(None).await;
         });
         let stream =
@@ -3155,6 +3227,48 @@ mod tests {
             (words.as_str(), took),
             ("hello lamp from close", Duration::from_millis(800))
         );
+    }
+
+    /// `CloseStream`'s words cover the line's sound but not its quiet end,
+    /// and the service closes 500 ms after them (#12831, 25 Dec): they are
+    /// the line's at once, as `Finalize`'s would be. Short of the sound, or
+    /// for a stop word's stream, the close is waited for as before. The
+    /// journal tells when the words came and how far, apart from the close.
+    #[tokio::test(start_paused = true)]
+    async fn close_streams_words_short_of_only_the_quiet_end_do_not_wait_for_the_close() {
+        const HANG: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":0.3,"channel":{"alternatives":[{"transcript":"hang"}]}}"#;
+        const ON: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"start":0.3,"duration":0.3,"channel":{"alternatives":[{"transcript":"on"}]}}"#;
+        let close = Duration::from_millis(500);
+        // 0.6 s of sound, then 0.4 s of quiet.
+        let (words, at_end, took) =
+            finish_sounding_closing(&[(30, SOUND), (20, 0)], HANG, true, ON, close).await;
+        assert_eq!(
+            (words.as_str(), took),
+            ("hang on", Duration::from_millis(800))
+        );
+        assert!(
+            at_end.contains(
+                ", close asked: last words in 800 ms, last final in 800 ms to 600 ms, \
+                 the close not waited for at 800 ms"
+            ),
+            "{at_end}"
+        );
+        // A word may be left past them; and a stop word's stream, whatever is.
+        for (runs, request) in [
+            (&[(40, SOUND), (10, 0)], true),
+            (&[(30, SOUND), (20, 0)], false),
+        ] {
+            let (words, at_end, took) =
+                finish_sounding_closing(runs, HANG, request, ON, close).await;
+            assert_eq!(
+                (words.as_str(), took),
+                ("hang on", Duration::from_millis(1_300))
+            );
+            assert!(
+                at_end.contains("last final in 800 ms to 600 ms, the close came at 1300 ms"),
+                "{at_end}"
+            );
+        }
     }
 
     /// Jarvis on #1993: a whole word past `Finalize`'s answer, however short
@@ -3886,7 +4000,8 @@ mod tests {
         assert!(
             at_end.ends_with(
                 "of 1000 ms sent, pending=interim 600 ms after the last final, last final none, \
-                 1 words before the wait, sound to 1000 ms, finalize answered in 0 ms to 300 ms, results 3 with words, 1 without, words from=close_stream"
+                 1 words before the wait, sound to 1000 ms, close asked: last words in 850 ms, \
+                 last final in 850 ms to 1000 ms, the close not waited for at 850 ms, finalize answered in 0 ms to 300 ms, results 3 with words, 1 without, words from=close_stream"
             ),
             "{at_end}"
         );
