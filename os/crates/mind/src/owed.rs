@@ -46,9 +46,11 @@ pub(crate) struct Owed {
     cut: u32,
     /// What was heard of it each time, where the voice told, and when that was written.
     heard: Vec<(u64, String)>,
-    /// Its words as last given to the voice, and when.
+    /// Its words as last given to the voice, and when the ask they were written for began.
     sent: String,
     sent_us: u64,
+    /// When the ask worded now began, before memory was read for it.
+    begun_us: u64,
     /// What the model last wrote, marks and all, while nobody has heard any of it.
     written: Option<String>,
     /// Heard: only `pai-schedule` is still to be told.
@@ -200,6 +202,7 @@ impl Mind {
         let mut owed = self.owed.lock().ok()?;
         let owed = owed.as_mut().filter(|owed| owed.request.id == id)?;
         owed.forget(self.senses.forgot_us());
+        owed.begun_us = clock::now_us();
         // The model's words need the voice's service; the plain ones are rendered already.
         if owed.plain || away {
             return Some(Wording::Plain(plain(&owed.item)));
@@ -245,29 +248,41 @@ impl Mind {
         {
             owed.written = written.map(str::to_owned);
             sent.clone_into(&mut owed.sent);
-            owed.sent_us = clock::now_us();
+            owed.sent_us = owed.begun_us;
         }
     }
 
     /// `schedule/due` as it is now: asks for the oldest one's turn, or tells `pai-schedule` that it
-    /// was said. Blocking, and called at each of its heartbeats.
+    /// was said. Blocking, and called at each of its heartbeats. The schedule is never asked with
+    /// `owed` held: a line's answer looks at it too ([`Self::owed_note`]).
     pub(crate) fn due(&self, due: &ScheduleDue) {
         let world = self.senses.world().unwrap_or_default();
-        let Ok(mut owed) = self.owed.lock() else {
-            return;
-        };
         let Some(begins) = begins(due) else {
-            *owed = None;
+            if let Ok(mut owed) = self.owed.lock() {
+                *owed = None;
+            }
             if due.enabled && due.ready {
                 self.line_since();
             }
             return;
         };
-        if owed.as_ref().is_none_or(|owed| owed.begins != begins) {
+        let kept_one = self.owed.lock().is_ok_and(|owed| {
+            let owed = owed.as_ref();
+            owed.is_some_and(|owed| owed.begins == begins)
+        });
+        let got = if kept_one {
+            None
+        } else {
             let id = due.oldest.as_ref().map(|notice| notice.id);
             let Ok(got) = self.schedule(&json!({"op": "get", "id": id})) else {
                 return;
             };
+            Some(got)
+        };
+        let Ok(mut owed) = self.owed.lock() else {
+            return;
+        };
+        if let Some(got) = got {
             // How it went with the mind that ran before this one, which couldn't tell the schedule.
             let before = kept(&world, &begins);
             let mut one = Owed {
@@ -279,6 +294,7 @@ impl Mind {
                 heard: Vec::new(),
                 sent: String::new(),
                 sent_us: 0,
+                begun_us: 0,
                 written: None,
                 said: false,
             };
@@ -305,7 +321,9 @@ impl Mind {
             }
         }
         if one.said {
-            self.heard(due, &one.request.id);
+            let ask = one.request.id.clone();
+            drop(owed);
+            self.heard(due, &ask);
         } else if self.senses.open() {
             self.actors.request(&one.request);
         } else {
@@ -760,6 +778,25 @@ mod tests {
             let told = asked[1].messages.last().unwrap().to_string();
             assert!(!told.contains("What they heard of it"), "{told}");
         }
+    }
+
+    /// A forget while the model still writes: it was given what memory recalled before that.
+    #[tokio::test]
+    async fn words_a_forget_came_into_are_not_kept() {
+        let words = || Turn::says(&["Time to call Ana."]).every(Duration::from_millis(200));
+        let (room, mind, model) = lamp(vec![words(), words()]);
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        let (said, ()) = tokio::join!(worded(&mind, &first), async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            room.forgot_us.store(clock::now_us(), Ordering::SeqCst);
+        });
+        assert!(said.said, "{said:?}");
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+        mind.due(&one(1));
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &next).await.said);
+        assert_eq!(model.asked().len(), 2);
     }
 
     /// Written just before the link went, its words can't be said: the plain ones are, which the
