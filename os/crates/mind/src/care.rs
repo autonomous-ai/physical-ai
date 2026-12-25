@@ -51,10 +51,14 @@ fn told_later(ago: Duration) -> String {
 
 impl Mind {
     /// Words that belong to a care turn were heard: the lines after are told of it, those of whoever
-    /// said them alone. Said by nobody the eyes saw, nobody's are.
+    /// said them alone. Said by nobody the eyes saw, nobody's are. Kept for hours, so without the
+    /// face's passing id: once the eyes begin again, that is somebody else's.
     fn keep_hard(&self, line: &Line) {
         let world = self.senses.world();
-        let by = Sayer::seen(line.face.as_deref(), world.as_ref());
+        let by = Sayer {
+            face: None,
+            ..Sayer::seen(line.face.as_deref(), world.as_ref())
+        };
         if by.face_n.is_none() {
             return;
         }
