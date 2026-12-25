@@ -164,11 +164,13 @@ const TAKE_HOLD_SLACK: u16 = 12;
 /// apart, before the run ends. Just after the power comes on a servo may not
 /// answer yet: on lamp-52e6 on 2026-10-15, 19 s after power, the head's tilt
 /// did not acknowledge its goal and the run ended; 15 s later it stood.
+/// The run's first read is given the same (`Bus::first_read`).
 const TAKE_HOLD_TRIES: u8 = 10;
 const TAKE_HOLD_RETRY: Duration = Duration::from_millis(300);
-/// A start's read-back of what it just wrote is asked this many times in all
-/// while no clean answer comes, `READ_BACK_RETRY` apart: one reply lost on the
-/// wire is not a servo that does not keep its settings (#6591).
+/// A start's read-back of what it just wrote, and what else it reads of the
+/// servos before it moves, is asked this many times in all while no clean answer
+/// comes, `READ_BACK_RETRY` apart: one reply lost on the wire is not a servo
+/// that does not keep its settings (#6591).
 const READ_BACK_TRIES: u8 = 3;
 const READ_BACK_RETRY: Duration = Duration::from_millis(20);
 /// A joint that has arrived is given its own position as its goal, in any
@@ -4041,6 +4043,28 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         }
     }
 
+    /// The first read of a run. Nothing is written yet and nothing moves, so a servo that doesn't
+    /// answer is given the time a joint taken hold of is (`TAKE_HOLD_TRIES`), and each miss is
+    /// counted. One lost reply at a start left a lamp lying for 15 s until systemd started its body
+    /// again, and three such starts in ten minutes would have left it without one (25 December).
+    fn first_read(&mut self, missed: &mut u64) -> Result<[Sample; 5], String> {
+        let mut tries = 1;
+        loop {
+            match self.samples() {
+                Err(_)
+                    if tries < TAKE_HOLD_TRIES
+                        && self.refused.is_none()
+                        && matches!(self.runtime.cancelled(), Ok(false)) =>
+                {
+                    tries += 1;
+                    *missed += 1;
+                    self.settle(TAKE_HOLD_RETRY);
+                }
+                done => return done,
+            }
+        }
+    }
+
     /// A write acknowledged as in `write_acknowledged`, tried again after
     /// `TAKE_HOLD_RETRY` while it fails, `TAKE_HOLD_TRIES` times in all.
     fn write_patiently(&mut self, joint: Joint, packet: &[u8]) -> Result<(), String> {
@@ -5417,7 +5441,7 @@ pub(crate) fn let_go_stopped<P: PortIo, R: Runtime>(
 ) -> LetGo {
     let mut bus = Bus::new(io, runtime, None);
     let mut out = LetGo::default();
-    let found = match bus.samples() {
+    let found = match bus.read_back(Bus::samples) {
         Ok(found) => found,
         Err(error) => {
             out.error = Some(format!("first read: {error}"));
@@ -6597,7 +6621,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let refused = |why: String| Stop::Refused { why };
 
     // What is there, before anything is written.
-    let mut found = match bus.samples() {
+    let mut found = match bus.first_read(&mut report.missed_reads) {
         Ok(found) => found,
         Err(detail) => {
             report.stop = refused(format!("first read: {detail}"));
@@ -6751,7 +6775,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     }
     report.found = Some(found);
     report.last = Some(found);
-    let mut profiles = match bus.profiles() {
+    let mut profiles = match bus.read_back(Bus::profiles) {
         Ok(profiles) => profiles,
         Err(detail) => {
             report.stop = refused(format!("first read: {detail}"));
@@ -6763,7 +6787,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut pitch_limits = None;
     if limits.pitch_window != Limits::FOLDED.pitch_window {
         let (low, high) = limits.pitch_window;
-        let read = bus.position_limits(Joint::WristPitch);
+        let read = bus.read_back(|bus| bus.position_limits(Joint::WristPitch));
         pitch_limits = read.as_ref().ok().copied();
         match read {
             Ok((min, max)) if min <= low && high <= max => {}
@@ -6785,7 +6809,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         Some(pitch) if pitch < limits.pitch_floor => {
             let read = match pitch_limits {
                 Some(range) => Ok(range),
-                None => bus.position_limits(Joint::WristPitch),
+                None => bus.read_back(|bus| bus.position_limits(Joint::WristPitch)),
             };
             let floor = read
                 .map_err(|detail| format!("first read: {detail}"))
@@ -6813,7 +6837,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         for joint in Joint::ALL {
             let read = match pitch_limits {
                 Some(range) if joint == Joint::WristPitch => Ok(range),
-                _ => bus.position_limits(joint),
+                _ => bus.read_back(|bus| bus.position_limits(joint)),
             };
             // A stored range past the encoder or upside down is not one to
             // bound the lamp by: refused, never clamped wider later. Only
@@ -6963,7 +6987,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // The shoulder and the elbow only of a lamp that may stand: of
         // any other they are not this body's to write to.
         if standing.is_some() {
-            match bus.arm_profiles() {
+            match bus.read_back(Bus::arm_profiles) {
                 Ok(arm) => {
                     arm_found_off = Some(arm.map(|profile| profile.0 != 1));
                     for (index, joint) in ARM.iter().enumerate() {
@@ -7010,7 +7034,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             };
             report.found = Some(found);
-            profiles = match bus.profiles() {
+            profiles = match bus.read_back(Bus::profiles) {
                 Ok(profiles) => profiles,
                 Err(detail) => {
                     report.stop = refused(format!("first read: {detail}"));
@@ -7076,7 +7100,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut not_folded: Option<String> = None;
     let mut folded_pose: Option<[u16; 3]> = None;
     if let Some(up) = standing {
-        arm_profiles = match bus.arm_profiles() {
+        arm_profiles = match bus.read_back(Bus::arm_profiles) {
             Ok(profiles) => profiles,
             Err(detail) => {
                 report.stop = refused(format!("first read: {detail}"));
@@ -7341,7 +7365,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
             }
-            arm_profiles = match bus.arm_profiles() {
+            arm_profiles = match bus.read_back(Bus::arm_profiles) {
                 Ok(profiles) => profiles,
                 Err(detail) => {
                     report.stop = Stop::Bus {

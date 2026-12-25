@@ -139,10 +139,17 @@ let go, and nothing is written after that, when:
 | A read, or a write, that fails on every step for half a second (25 steps) | missing, late, malformed or unexpected bytes |
 | An arm goal outside its joint's window, or too far in one step (below) | refused before it is written, at once |
 
+**The first read of a run** has nothing to let go of: nothing is written yet. A
+servo that doesn't answer it is given the time a joint taken hold of is, ten
+tries 300 ms apart (`Bus::first_read`), since one just given power may not
+answer yet. Then the start is refused (`first read: …`) and systemd tries again
+15 s later. Each miss is counted in `missed_reads`.
+
 The same let-go ends every run that stops on a surprise, not only one in
 the loop: taking hold, a profile or force limit that does not write or read
 back at start (a read-back with no clean answer is asked three times in all,
-20 ms apart, before it counts, #6591; one that answers a wrong value counts at
+20 ms apart, before it counts, #6591, and so is what a start reads of how the
+joints are set and of their limits; one that answers a wrong value counts at
 once), a wake that does not reach home, and a shoulder that does
 not come down when it is lowered all end with torque off on all five, after
 the hold where there is one. Every way a run ends passes through one place

@@ -1904,6 +1904,57 @@ fn a_force_limit_read_back_that_goes_unanswered_once_is_asked_again() {
     assert_eq!(report.force, None);
 }
 
+/// One reply lost at the first read of all doesn't end the start (the main test lamp, 25 December:
+/// it lay for 15 s until systemd started its body again). A servo is given the time a joint taken
+/// hold of is, nothing is written meanwhile, and one that never answers still ends it.
+#[test]
+fn a_first_read_that_goes_unanswered_is_asked_again_before_anything_is_written() {
+    const TELEMETRY: u8 = 56;
+    for lost in [0, 1, TAKE_HOLD_TRIES - 1, TAKE_HOLD_TRIES] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+        lamp.lost_reads = vec![(TELEMETRY, lost)];
+        let news = script(&clock.time);
+        let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+        let answered = lamp.read_times.get(usize::from(lost)).copied();
+        if lost < TAKE_HOLD_TRIES {
+            assert_eq!(report.stop, Stop::Cancelled, "{lost} lost: {report:?}");
+            assert_eq!(report.missed_reads, u64::from(lost));
+            assert!(report.moved, "{lost} lost");
+            let written = lamp.goal_times.iter().chain(&lamp.register_times).min();
+            assert!(
+                written.copied() > answered,
+                "{lost} lost: {written:?}, {answered:?}"
+            );
+        } else {
+            let why = "first read: a reply did not come in time".to_owned();
+            assert_eq!(report.stop, Stop::Refused { why });
+            assert!(lamp.nothing_was_written());
+            let asked = (lamp.sync_reads.iter()).filter(|read| **read == TELEMETRY);
+            assert_eq!(asked.count(), usize::from(TAKE_HOLD_TRIES));
+        }
+    }
+    // Told to stop meanwhile, it doesn't go on asking.
+    let (mut lamp, mut clock) = folded(Duration::from_millis(400));
+    lamp.lost_reads = vec![(TELEMETRY, u8::MAX)];
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert!(matches!(report.stop, Stop::Refused { .. }), "{report:?}");
+    assert!(lamp.sync_reads.len() <= 3, "{:?}", lamp.sync_reads);
+}
+
+/// Nor does one lost at what a start reads next: how the joints are set, and their own limits.
+#[test]
+fn what_a_start_reads_of_the_servos_is_asked_again_too() {
+    for (name, address) in [("profiles", 40), ("position limits", 9)] {
+        let (mut lamp, mut clock) = ranged(PAI_52E6_RANGES, Duration::from_secs(8));
+        lamp.lost_reads = vec![(address, 1)];
+        let news = script(&clock.time);
+        let report = run(&mut lamp, &mut clock, own(), Some(HOME), news, |_| {});
+        assert_eq!(report.stop, Stop::Cancelled, "{name}: {report:?}");
+        assert_eq!(report.own_ranges, Some(PAI_52E6_RANGES), "{name}");
+    }
+}
+
 /// Each of a start's read-backs is asked `READ_BACK_TRIES` times in all
 /// while no answer comes (#6591, Heron's P2 on #7096): two lost answers are
 /// ridden, a third ends it with the read's own error, and nothing is asked
