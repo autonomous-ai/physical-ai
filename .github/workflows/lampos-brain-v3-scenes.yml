@@ -27,7 +27,7 @@ on:
       - '.github/workflows/lampos-brain-v3-scenes.yml'
   push:
     # `tests-9674/run-*`: several PRs joined on a branch and played with no PR of their own (PM 23:28).
-    branches: ['first/brain-v3', 'tests-9674/run-*']
+    branches: ['first/brain-v3', 'tests-9674/run-*', 'rebrand/build-computer-b3']
     paths:
       - 'os/crates/thought/**'
       - 'os/crates/sim/**'
@@ -157,7 +157,7 @@ jobs:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
-    if: needs.build.outputs.built == 'yes'
+    if: needs.build.outputs.built == 'yes' && github.ref != 'refs/heads/rebrand/build-computer-b3'
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     # Not blocking, as the build job above.
