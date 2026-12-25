@@ -4034,6 +4034,7 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
         "at_us": T0, "settled": false, "kind": "stop"});
     run.feed(Input::Faces, "eyes", T0, faces)
         .feed(Input::Bodies, "eyes", T0, bodies)
+        .feed(Input::NameNearing, "name", T0, name(60))
         .feed(Input::NameRising, "name", T0, name(40))
         .feed(Input::Verdict, "call", T0, stop)
         .feed(
@@ -4073,6 +4074,8 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     assert_eq!(signals.body.unwrap().it.score, 0.5, "the surest");
     let rising = signals.name.unwrap();
     assert!(!rising.sure && rising.began_us == T0 - 40 * MS);
+    let near = signals.nearly_name.unwrap();
+    assert_eq!((near.began_us, near.at_us), (T0 - 60 * MS, T0));
     let stop = signals.stop.unwrap();
     assert_eq!((stop.id.as_str(), stop.by), ("l-1", StopBy::Said));
     assert_eq!((stop.said_us, stop.at_us), (T0, T0), "not its line's time");

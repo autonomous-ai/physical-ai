@@ -259,7 +259,9 @@ the light answers first (`crates/expression/src/notice.rs`).
   yet.
 - **A call** (contract 0.258) is for the lamp and nobody else, so it is answered over every light, a
   work light and a dance's too. The ring lifts at its name's first sign (`name/rising`, in
-  `signals.name`), while it is still being said, for 1 s; and for as long as a line is named that its
+  `signals.name`), while it is still being said, for 1 s, and as soon at something so like the name that
+  it may be it (`name/nearing`, 0.85 and over, `signals.nearly_name`, contract 0.259): a person looks up
+  at that too. It stays up for as long as a line is named that its
   name called, or that is said in an open conversation. One level up; at the two brightest, where one
   more is hardly seen over the ring's own breath, white turns warm and a colour opens to white, at the
   brightest. A light they put out comes on warm at its lowest. It is asked with `cause: "called"`, and
