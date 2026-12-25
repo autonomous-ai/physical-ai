@@ -20113,7 +20113,7 @@ mod tests {
             }
         }
         assert!(DAYS.set(Some(client)).is_ok());
-        let route = crate::tools::Route::Memory(memory.clone(), None, None, None);
+        let route = crate::tools::Route::Memory(memory.clone(), None, None);
         crate::thread::THREAD
             .lock()
             .unwrap()
