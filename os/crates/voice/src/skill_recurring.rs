@@ -193,11 +193,6 @@ pub const RULE_TOLD: &str = " A rule is how you answer when they speak to you, e
      event, when a web value passes a mark, or a lamp act or a fetch each time they say a \
      phrase (\"when I say movie time, dim the light\").";
 
-/// What `web_search`'s description adds with [`STANDING_ENVIRONMENT`] on.
-pub const SEARCH_TOLD: &str = " An ask to be told when or if a value passes a mark, on a repeat, or each time they say a \
-     phrase with an action is make_skill's: call it, never this alone. A value asked as it is \
-     now (\"is Bitcoin above sixty thousand right now?\") stays a search.";
-
 /// Each of `tools` named `name` told `told` after its own words, once, when
 /// the two still fit `most`, the route's bound for a description; one that
 /// would not is left as it was.
@@ -348,7 +343,7 @@ mod tests {
         ] {
             assert!(STANDING_TOLD.contains(shape), "{shape}");
         }
-        assert!(SEARCH_TOLD.contains("make_skill's"));
+
         assert!(REMEMBER_TOLD.contains("make_skill's"));
         assert!(RULE_TOLD.contains("make_skill's"));
         // #10046's P2: how the lamp talks or behaves stays a rule; no told
@@ -369,13 +364,13 @@ mod tests {
         assert!(STANDING_TOLD.contains("every day at nine, say good morning"));
         assert!(STANDING_TOLD.contains("stay a reminder"));
         assert!(REMEMBER_TOLD.contains("with an action"));
-        assert!(SEARCH_TOLD.contains("with an action"));
+
         assert!(!STANDING_TOLD.contains("greetings"));
         assert!(!RULE_TOLD.contains("greetings"));
-        for told in [STANDING_TOLD, REMEMBER_TOLD, RULE_TOLD, SEARCH_TOLD] {
+        for told in [STANDING_TOLD, REMEMBER_TOLD, RULE_TOLD] {
             assert!(!told.contains(" again"), "{told}");
         }
-        assert!(SEARCH_TOLD.ends_with("stays a search."));
+
         // #10680 (21434: "Every morning at seven, turn the light on warm."
         // set a reminder and the light now on Hermes, no make): the light
         // at a time is shown as a make on both sides of the choice.

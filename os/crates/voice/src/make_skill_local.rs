@@ -1706,43 +1706,8 @@ pub fn asks_a_new_make(args: &Value) -> bool {
     args.get(REQUEST).is_some()
 }
 
-/// Whether a call (`name`, `args`) makes a skill: a new make of
-/// `make_skill` ([`asks_a_new_make`]), or a change read as one
-/// ([`crate::made_change::as_make`]).
-pub fn makes_a_skill(name: &str, args: &Value) -> bool {
-    (name == made_skill::MAKE && asks_a_new_make(args))
-        || crate::made_change::as_make(name, args).is_some()
-}
-
 /// How a make's answer begins when nothing was made ([`told`]).
 const NOT_MADE_HEAD: &str = "the skill couldn't be made: ";
-
-/// Whether a make's answer `told` is the lamp's plain line for the
-/// person's own words for its start breaking a rule no writer can change
-/// ([`made_skill::their_ask`], #8451). The person spoke once: within the
-/// same request, a later make is given this answer and makes nothing
-/// (lamp-06c1 on #8469: round 2 made "pebble-yes" started by "go pebble",
-/// words the person never said).
-pub fn their_ask_told(told: &Value) -> bool {
-    told["error"]
-        .as_str()
-        .and_then(|error| error.strip_prefix(NOT_MADE_HEAD))
-        .is_some_and(made_skill::their_ask)
-}
-
-/// What a streamed `make_skill` call's first argument, `name`, decides:
-/// a new make for its [`REQUEST`], none for any other, and nothing yet
-/// (`None`) for its [`GIVEN_NAME`]. The schema's keys sort, so that one
-/// streams first in any call that carries it, a remove's too (Heron's
-/// HOLD on #7926): the whole calls decide then, by their `request`
-/// ([`asks_a_new_make`]), so a named make still has its opening (Twelve's
-/// HOLD on #7926).
-pub fn new_make_argument(name: &str) -> Option<bool> {
-    if name == GIVEN_NAME {
-        return None;
-    }
-    Some(name == REQUEST)
-}
 
 /// The function the model is given with the switch: the lamp makes it
 /// itself, at once, and puts it on as soon as it is kept.
@@ -1809,12 +1774,6 @@ pub fn tool() -> pai_gemini::Tool {
     {
         parameters["properties"]["request"]["description"] =
             json!(format!("{request}{}", crate::skill_recurring::REQUEST_TOLD));
-    }
-    // A make while another is made waits its turn (`PAI_MAKE_QUEUE`,
-    // #7679): its label, and the id of a waiting one to drop. Off, the
-    // parameters are as before.
-    if crate::make_queue::on() {
-        crate::make_queue::with_parameters(&mut parameters);
     }
     pai_gemini::Tool {
         name: made_skill::MAKE.into(),
@@ -2246,7 +2205,7 @@ fn make_in_heard(
     // The line heard for the make, as `forget` takes it (`tools`): a
     // write is held to it. None heard is no words, so a write fails
     // closed; `made_in` 0 is no request of the voice's. A make that waited
-    // its turn (`PAI_MAKE_QUEUE`, #7679) brings its own, kept at the ask
+    // its turn (#7912) brings its own, kept at the ask
     // ([`with_heard_kept`]).
     let heard = (made_in != 0).then(|| {
         heard_lines
@@ -2285,17 +2244,17 @@ fn make_in_heard(
 }
 
 std::thread_local! {
-    /// The line heard for a make that waited its turn, kept when it was
+    /// The line heard for a make run off its turn, kept when it was
     /// asked ([`with_asker_kept`]); none for any other make.
     static KEPT_HEARD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-    /// The owner read at the ask of a make that waited its turn: `Some`
+    /// The owner read at the ask of a make run off its turn: `Some`
     /// while one runs ([`with_asker_kept`]), holding none for an ask not
     /// the owner's; `None` for any other make, whose lease is read.
     static KEPT_OWNER: std::cell::RefCell<Option<Option<String>>> = const { std::cell::RefCell::new(None) };
 }
 
-/// `f` run with `heard`, the line heard for a make that waited its turn
-/// (`PAI_MAKE_QUEUE`, #7679), as [`make_in`]'s heard line and own line
+/// `f` run with `heard`, the line heard for a make run off its turn
+/// (#7912), as [`make_in`]'s heard line and own line
 /// in place of the thread's: kept at the ask, it can't be pushed out of the
 /// thread's history while the make waits. Cleared after, a panic too.
 pub fn with_heard_kept<R>(heard: Option<String>, f: impl FnOnce() -> R) -> R {
@@ -2312,7 +2271,7 @@ pub fn with_heard_kept<R>(heard: Option<String>, f: impl FnOnce() -> R) -> R {
 
 /// [`with_heard_kept`], and `owner`, the lamp's owner whose line asked for
 /// it as read at the ask (none for anyone else's): what [`answer`] holds
-/// the make to in place of its lease's, gone by the time a waiting make
+/// the make to in place of its lease's, gone by the time a make off its turn
 /// runs (`PAI_MAKE_NO_ASKS`: a make with code put on, or a clash replacing
 /// the owner's skill, only on the owner's ask). Cleared after, a panic too.
 pub fn with_asker_kept<R>(
@@ -2332,39 +2291,33 @@ pub fn with_asker_kept<R>(
 }
 
 /// The skill made, kept as made in this conversation (#7660): the owner's
-/// by the owner read at the ask of a make that waited its turn, its lease
+/// by the owner read at the ask of a make run off its turn, its lease
 /// gone (#7679), else by its lease's.
 fn keep_just_made(told: &Value, request: u64, lease: Option<&crate::memory_scope::ScopeLease>) {
     crate::just_made::after_make_by(told, request, || owner_for_make(lease));
 }
 
 /// The owner a make's ask is held to: the one kept at the ask of a make
-/// that waited its turn ([`with_asker_kept`]), else its `lease`'s.
+/// run off its turn ([`with_asker_kept`]), else its `lease`'s.
 fn owner_for_make(lease: Option<&crate::memory_scope::ScopeLease>) -> Option<String> {
     KEPT_OWNER
         .with(|kept| kept.borrow().clone())
         .unwrap_or_else(|| crate::services::owner_of(lease))
 }
 
-/// Tests: the owner and the line a make on this thread is held to now.
-#[cfg(test)]
-pub(crate) fn kept_for_test() -> (Option<String>, Option<String>) {
-    (owner_for_make(None), kept_heard())
-}
-
-/// The line kept for a make that waited its turn, if this is one.
+/// The line kept for a make run off its turn, if this is one.
 fn kept_heard() -> Option<String> {
     KEPT_HEARD.with(|kept| kept.borrow().clone())
 }
 
 /// The line `made_in` heard, as [`make_in`] reads it: the kept line of a
-/// make that waited its turn ([`with_heard_kept`]), else the thread's.
+/// make run off its turn ([`with_heard_kept`]), else the thread's.
 fn heard_for_make(made_in: u64, thread: &crate::thread::Thread) -> Option<String> {
     kept_heard().or_else(|| thread.heard_for(made_in, std::time::Instant::now()))
 }
 
 /// The person's own line for `made_in`, as [`make_in`] reads it: the kept
-/// line of a make that waited its turn, else the thread's own line.
+/// line of a make run off its turn, else the thread's own line.
 fn own_line_for_make(made_in: u64, thread: &crate::thread::Thread) -> Option<String> {
     kept_heard().or_else(|| thread.heard_in_own_line(made_in))
 }
@@ -2571,7 +2524,7 @@ fn make_with_by(
     if let Err(Refused(why, _)) = &made
         && why == made_skill::UNRELATED
     {
-        // Keep the failure for a queued make.
+        // Keep the failure for a make off its turn.
         MADE_LINE
             .with(|kept| kept.replace(Some((made_skill::UNRELATED.to_owned(), Outcome::Failed))));
         return json!({
@@ -3281,17 +3234,6 @@ pub const WONT_MAKE_NEXT: &str = "It is dropped: nothing of it is on. Say only, 
      conversation's language: \"Alright, I won't make it.\" Never say it is on, or how to \
      start it. Ask nothing, call nothing.";
 
-/// What every note of a skill being made or waiting for its yes
-/// ([`making_note`], `crate::skill_write_yes::waiting_note`) ends with
-/// (lamp-9adf, 18 Nov 02:24–02:26: after a make waited for its yes, three
-/// new make asks each got "I'll make that now. This takes about a minute.
-/// I'm on it." with no call, nothing made): a skill asked for now is its
-/// own ask, made by its own call, and a make is never said as begun
-/// without one.
-pub const NEW_ASK_OWN_CALL: &str = "A different skill they ask for now is a new ask, not \
-     this one: call make_skill for it with its own request, as always. Never say a skill is \
-     being made unless make_skill is called for it in this turn.";
-
 /// What the model is told of a make still under way, to any answer but a
 /// no: there is nothing to agree to yet.
 const STILL_MAKING_NEXT: &str = "It is still being made: nothing is on yet, and there is \
@@ -3311,18 +3253,6 @@ const FINISHING_NEXT: &str = "It is just being finished, too late to stop: nothi
 const NOT_MAKING_NEXT: &str = "Nothing is being made now, and nothing was changed. Say so in \
      a few words, in the conversation's language. Call nothing.";
 
-/// The note a later heard line `request` is told while a voice make is
-/// under way (lamp-9adf, 17 Nov: an agent's make takes about a minute,
-/// and lines heard meanwhile were answered as if the skill were on, or
-/// with a question): what is being made, that nothing of it is on yet,
-/// and the id a no drops it by ([`making_answered`]). The newest under
-/// way, never in its own request; none with none. Read from memory: no
-/// call, no file.
-/// Only with `approve_id` declared.
-pub fn making_note(request: u64) -> Option<String> {
-    making_note_where(request, |_| true)
-}
-
 /// The newest voice make under way that a later `request` is told of
 /// ([`making_note`]): its id and its ask.
 fn making_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<(u64, u64, String)> {
@@ -3338,29 +3268,6 @@ fn making_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<(
         .max_by_key(|ask| ask.id)
         .map(|ask| (ask.id, ask.made_in, ask.asked.clone()))
 }
-
-fn making_note_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<String> {
-    let (id, _, asked) = making_where(request, of)?;
-    Some(format!(
-        "{MAKING_NOTE_OPENS} \"{}\", \
-         approve_id \"{MAKING_ID}{}\". It isn't made or on yet, and they'll hear when it is: \
-         never say it is on, or how to start it. If this line changes it or adds to it (a \
-         number, its name, another step), call make_skill with that approve_id, answer \
-         \"change\" and request: the ask as it is now, whole, their change in it, never the \
-         change alone; it is made with the first ask as its earlier wording, their latest \
-         word winning. \
-         A change is never a no: only a line that means stop declines it. If this line \
-         declines it or puts it off, call make_skill with only that approve_id and answer \
-         \"no\": it is dropped. Otherwise don't call it with that approve_id. \
-         {NEW_ASK_OWN_CALL})",
-        asked, id
-    ))
-}
-
-/// How [`making_note`] begins: what [`making_force`] reads a make under
-/// way by.
-const MAKING_NOTE_OPENS: &str =
-    "(For you to know, not to answer: a skill is still being made for their ask";
 
 /// Words that take a make back. A bare stop ("Stop.", "Okay, stop.") is
 /// none: it ends the lamp's speech and the make goes on (First on #7570).
@@ -3534,37 +3441,6 @@ fn more_than_a_take_back_where(
         && making_where(request, of).is_some_and(|(_, made_in, _)| made_in == over)
 }
 
-/// The `make_skill` fields the forced round is told ([`making_force`]): the
-/// make's id, the person's answer, and the ask as it is now for a change.
-const MAKING_FIELDS: [&str; 3] = [
-    crate::skill_write_yes::APPROVE_ID,
-    crate::skill_write_yes::ANSWER,
-    REQUEST,
-];
-
-/// The force the second route's chat is given with `make_skill` declared
-/// (#7912): a person's line that takes a make under way back
-/// ([`takes_back`]), told its [`making_note`], must call `make_skill`. On
-/// lamp-52e6 (2 Dec, 17417) "Stop. Don't make it." was answered "Dropped"
-/// in words with no call, and the make was kept 32 s later: code decides
-/// when, the model what (its answer, a no or a change).
-pub fn making_force() -> net::Force {
-    Arc::new(|messages: &[Message]| {
-        let last = messages.last().filter(|message| message.role == "user")?;
-        let noted = messages.iter().any(|message| {
-            message.role == "system"
-                && message
-                    .words()
-                    .is_some_and(|words| words.starts_with(MAKING_NOTE_OPENS))
-        });
-        (noted && takes_back(last.words()?)).then_some(net::Forced {
-            name: made_skill::MAKE,
-            only: None,
-            fields: Some(&MAKING_FIELDS),
-        })
-    })
-}
-
 /// What a `make_skill` call with `approve_id` `id` in `request` is, when
 /// `id` names a voice make ([`making_note`]).
 #[derive(Debug, PartialEq)]
@@ -3627,8 +3503,7 @@ fn made_change_next(name: &str, unapproved: bool) -> String {
 /// Who said a line: their person in the memory scope, and the lamp's
 /// owner whose line it was (`services::owner_of`), none for anyone else's.
 /// Kept with a voice make's ask, so a change said while it is made counts
-/// only from whoever asked for it or the owner (Heron's HOLD 1 on #7936,
-/// the queue's cancel rule, `make_queue::cancel`).
+/// only from whoever asked for it or the owner (Heron's HOLD 1 on #7936).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AskedBy {
     pub speaker: Option<String>,
@@ -3664,7 +3539,7 @@ std::thread_local! {
 }
 
 /// `f` run with `by` as whoever asked for the make it runs, kept with its
-/// ask ([`OneAsk::begin_in`]): a make that waited its turn, or a remake,
+/// ask ([`OneAsk::begin_in`]): a remake,
 /// keeps the one read at its ask. Restored after, a panic too.
 pub fn with_asked_by<R>(by: AskedBy, f: impl FnOnce() -> R) -> R {
     struct Restored(Option<AskedBy>);
@@ -3686,8 +3561,7 @@ fn asked_by_now() -> AskedBy {
         .unwrap_or_default()
 }
 
-/// Whether whoever asked for this thread's make is kept already (a make
-/// that waited its turn, or a remake).
+/// Whether whoever asked for this thread's make is kept already (a remake).
 fn asked_by_kept() -> bool {
     ASKED_BY.with(|kept| kept.borrow().is_some())
 }
@@ -3741,12 +3615,6 @@ const CHANGE_TOO_LONG_NEXT: &str = "Nothing was changed: with that change the as
      made as first asked, and once it's ready they can ask again, more shortly. Call nothing \
      else.";
 
-/// What the model is told of a change to a make waiting for its yes while
-/// another make holds the queue (`PAI_MAKE_QUEUE`): nothing changed.
-const CHANGE_BUSY_NEXT: &str = "Nothing was changed: another skill is being made now. Say in a \
-     few words, in the conversation's language, that they can ask for the change once that one \
-     is done; this one still waits for their yes as it was said back. Call nothing else.";
-
 /// The person's change to the voice make `id` names, in a later `request`
 /// (#7912: "make it fifty" while a make was under way was read as a no,
 /// and nothing was made): `change`, the whole ask as it is now with the
@@ -3761,10 +3629,8 @@ const CHANGE_BUSY_NEXT: &str = "Nothing was changed: another skill is being made
 /// ([`OneAsk::settled`]), and the model is told so ([`CHANGED_NEXT`]);
 /// declined a moment before, the change takes it back. Made with code of
 /// its own and waiting for its yes, by the make's id or the wait's own:
-/// the queue's slot is taken first (`retake`, given the request of the
-/// make that waits; false while another make holds it, and nothing
-/// changes), then the wait and its package (never on) are dropped, and it
-/// is to be made again ([`Making::Again`]). Made and on, the model is told
+/// the wait and its package (never on) are dropped, and it is to be made
+/// again ([`Making::Again`]). Made and on, the model is told
 /// the change is `change_skill`'s ([`made_change_next`], #8008).
 /// [`Making::NotOurs`] for an id of no voice make.
 pub fn making_changed(
@@ -3772,7 +3638,6 @@ pub fn making_changed(
     request: u64,
     change: (Option<&str>, &str),
     changer: &AskedBy,
-    retake: impl FnOnce(u64) -> bool,
 ) -> Making {
     let (merged, heard) = change;
     let held = id
@@ -3887,18 +3752,6 @@ pub fn making_changed(
             json!({ "approved": false, "next": made_change_next(&name, unapproved) }),
         );
     };
-    // The queue's slot first, before the wait goes (Heron's HOLD 2 on
-    // #7936): nothing waiting starts beside the remake.
-    if !retake(ask.made_in) {
-        eprintln!(
-            "pai-voice: request {request}: a change to {name} waiting for its yes wasn't taken: another make holds the queue (#7912)"
-        );
-        return Making::Told(json!({
-            "approved": false,
-            "error": "busy",
-            "next": CHANGE_BUSY_NEXT
-        }));
-    }
     ask.dropped = true;
     let sha256 = ask.yes.as_ref().map(|(yes, _)| yes.sha256.clone());
     let directory = ask.directory.clone();
@@ -4557,275 +4410,6 @@ pub fn read_back(
     }
 }
 
-/// The words that start a question about a skill ([`read_back_asked`]).
-const READ_BACK_QUESTIONS: [&str; 2] = ["what", "which"];
-
-/// The words that may come between the question word and a skill's name
-/// ([`read_back_asked`]): "what does desk check use", "what can it reach".
-const READ_BACK_AUX: [&str; 4] = ["does", "do", "can", "will"];
-
-/// The words that may come right before a skill's name
-/// ([`read_back_asked`]): "what does my desk check skill need".
-const READ_BACK_DETERMINERS: [&str; 5] = ["the", "my", "your", "this", "that"];
-
-/// The words right after a skill's name (or after "skill") that ask what
-/// it reaches ([`read_back_asked`]): "what does desk check use?", "what
-/// can desk check reach". Never "say": what a skill says is not what it
-/// reaches. Never "do" or "does" either, which most questions carry; "do"
-/// counts only right after the name, with "does", "can" or "will" before
-/// it ("what does desk check do with my mail", [`READ_BACK_DO`]).
-const READ_BACK_ASKS: [&str; 13] = [
-    "use", "uses", "using", "need", "needs", "access", "accesses", "reach", "reaches", "touch",
-    "touches", "send", "sends",
-];
-
-/// The ask word only right after a skill's name, with an auxiliary before
-/// it ([`READ_BACK_ASKS`]).
-const READ_BACK_DO: &str = "do";
-
-/// The words that run a skill ([`read_back_asked`]): a line that also runs
-/// the skill asked about runs it, never read back in its place.
-const READ_BACK_RUNS: [&str; 4] = ["run", "start", "use", "turn"];
-
-/// The words a run verb may aim at the skill asked about by
-/// ([`read_back_asked`]): "what does desk check use, and run it".
-const READ_BACK_IT: [&str; 4] = ["it", "that", "this", "them"];
-
-/// The most words a skill's name is said in ([`read_back_asked`]).
-const READ_BACK_NAME_WORDS: usize = 6;
-
-/// A heard line's words, lower case, split on anything but a letter or a
-/// digit.
-fn heard_words(heard: &str) -> Vec<String> {
-    heard
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect()
-}
-
-/// A heard line's clauses, each its words ([`heard_words`]): broken at
-/// `,` `;` `.` `?` `!` and at "and" and "then", so an ask word in one
-/// clause is never another's ("what time is it? then run desk check, I
-/// need it").
-fn heard_clauses(heard: &str) -> Vec<Vec<String>> {
-    let mut clauses = Vec::new();
-    for part in heard.split([',', ';', '.', '?', '!']) {
-        let mut clause = Vec::new();
-        for word in heard_words(part) {
-            if word == "and" || word == "then" {
-                clauses.push(std::mem::take(&mut clause));
-            } else {
-                clause.push(word);
-            }
-        }
-        clauses.push(clause);
-    }
-    clauses.retain(|clause| !clause.is_empty());
-    clauses
-}
-
-/// The skill among `names` (kept made skills and pushed ones, as written:
-/// `desk-check`) that a heard line asks what it uses, needs, does,
-/// reaches or sends (V2 on #6413, lamp-52e6 at 12337: "what does desk
-/// check use?" was answered by running the skill, "Hey Lamp, what does
-/// desk check use?" by nothing). Within one clause ([`heard_clauses`]):
-/// "what" or "which", at most one word ("which files"), then "does",
-/// "do", "can" or "will" (needed after that one word), then "the", "my",
-/// "your", "this" or "that" if said, then the name, then "skill" if said,
-/// and then, as the very next word, one of [`READ_BACK_ASKS`], or "do"
-/// after "does", "can" or "will" (SubDarren's and the Reviewer-lead's
-/// HOLDs on #6619: "what music does she like" asks nothing of a `music`
-/// skill). The name is matched loosely, number words as digits and the
-/// dashes left out ([`made_skill::name_digits`]: "desk check",
-/// "deskcheck", "skill two"). The longest name said wins; two different
-/// names said as long, none, and the model is left the line (it never
-/// picks one; no "which one?" is asked). A line that also runs the skill
-/// asked about ([`READ_BACK_RUNS`] before its name, or before "it",
-/// "that", "this" or "them", in any clause but the ask word itself: "what
-/// does desk check use, and run it") asks none, so the run asked for
-/// happens. "Use desk check", "run desk check" and "what time is it" ask
-/// none. The name as written.
-pub fn read_back_asked(heard: &str, names: &[String]) -> Option<String> {
-    let loose = |name: &str| made_skill::name_digits(name).replace('-', "");
-    let wanted: Vec<(String, &String)> = names
-        .iter()
-        .map(|name| (loose(name), name))
-        .filter(|(wanted, _)| !wanted.is_empty())
-        .collect();
-    let clauses = heard_clauses(heard);
-    // The name said at `words[start..]`, with its length.
-    let named_at = |words: &[String], start: usize| -> Vec<(usize, &String)> {
-        let mut found = Vec::new();
-        for length in 1..=READ_BACK_NAME_WORDS.min(words.len().saturating_sub(start)) {
-            let said = loose(&words[start..start + length].join("-"));
-            for (wanted, name) in &wanted {
-                if *wanted == said {
-                    found.push((length, *name));
-                }
-            }
-        }
-        found
-    };
-    let mut best: Option<(usize, &String)> = None;
-    let mut tied = false;
-    // Each ask word matched, by clause and word, so a run check skips it.
-    let mut ask_at: Vec<(usize, usize)> = Vec::new();
-    for (index, words) in clauses.iter().enumerate() {
-        let word = |at: usize| words.get(at).map(String::as_str);
-        for question in 0..words.len() {
-            if !READ_BACK_QUESTIONS.contains(&words[question].as_str()) {
-                continue;
-            }
-            // Where the name may start: after the auxiliary (needed after
-            // one word between), and after a determiner.
-            let mut starts: Vec<(usize, bool)> = Vec::new();
-            let after = question + 1;
-            if word(after).is_some_and(|aux| READ_BACK_AUX.contains(&aux)) {
-                starts.push((after + 1, word(after) != Some("do")));
-            } else {
-                starts.push((after, false));
-                if word(after + 1).is_some_and(|aux| READ_BACK_AUX.contains(&aux)) {
-                    starts.push((after + 2, word(after + 1) != Some("do")));
-                }
-            }
-            for (start, may_do) in starts {
-                let mut at = vec![start];
-                if word(start).is_some_and(|det| READ_BACK_DETERMINERS.contains(&det)) {
-                    at.push(start + 1);
-                }
-                for start in at {
-                    for (length, name) in named_at(words, start) {
-                        let mut next = start + length;
-                        if word(next) == Some("skill") {
-                            next += 1;
-                        }
-                        let asks = word(next).is_some_and(|ask| {
-                            READ_BACK_ASKS.contains(&ask) || (may_do && ask == READ_BACK_DO)
-                        });
-                        if !asks {
-                            continue;
-                        }
-                        ask_at.push((index, next));
-                        match best {
-                            Some((longest, _)) if longest > length => {}
-                            Some((longest, kept)) if longest == length => tied |= kept != name,
-                            _ => {
-                                best = Some((length, name));
-                                tied = false;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let (_, name) = best.filter(|_| !tied)?;
-    let asked = loose(name);
-    let runs_it = clauses.iter().enumerate().any(|(index, words)| {
-        (0..words.len()).any(|at| {
-            if !READ_BACK_RUNS.contains(&words[at].as_str()) || ask_at.contains(&(index, at)) {
-                return false;
-            }
-            let mut target = at + 1;
-            if words[at] == "turn" {
-                if words.get(target).map(String::as_str) != Some("on") {
-                    return false;
-                }
-                target += 1;
-            }
-            if words
-                .get(target)
-                .is_some_and(|it| READ_BACK_IT.contains(&it.as_str()))
-            {
-                return true;
-            }
-            if words
-                .get(target)
-                .is_some_and(|det| READ_BACK_DETERMINERS.contains(&det.as_str()))
-            {
-                target += 1;
-            }
-            (1..=READ_BACK_NAME_WORDS.min(words.len().saturating_sub(target)))
-                .any(|length| loose(&words[target..target + length].join("-")) == asked)
-        })
-    });
-    (!runs_it).then(|| name.clone())
-}
-
-/// The skill a heard line asks what it uses ([`read_back_asked`]), among
-/// the made skills kept on the lamp ([`made_skill::kept_on_names`]) and
-/// those pushed from a computer ([`crate::skill_task_yes::pushed_names`]),
-/// with the read-back on: the
-/// second route reads it back in code, never left to the model (V2 on
-/// #6413). The skills' folders are read only for a line with a question
-/// word and an ask word.
-pub fn read_back_heard(heard: &str) -> Option<String> {
-    let words = heard_words(heard);
-    let shaped = words
-        .iter()
-        .any(|word| READ_BACK_QUESTIONS.contains(&word.as_str()))
-        && words
-            .iter()
-            .any(|word| READ_BACK_ASKS.contains(&word.as_str()) || word == READ_BACK_DO);
-    if !shaped {
-        return None;
-    }
-    let keeping = Keeping::when(true)?;
-    read_back_asked(heard, &read_back_names(&keeping))
-}
-
-/// The skills [`read_back_heard`] reads back, from `keeping`: the made
-/// skills kept on the lamp, those no longer on it dropped first
-/// ([`made_skill::drop_gone`], #7100), and the pushed ones.
-pub(crate) fn read_back_names(keeping: &Keeping) -> Vec<String> {
-    made_skill::drop_gone(keeping);
-    let mut names = made_skill::kept_on_names(&keeping.directory);
-    names.extend(crate::skill_task_yes::pushed_names(&made_skill::pushed(
-        &keeping.installed,
-    )));
-    names
-}
-
-/// Whether a model's call `name` with `args` is the skill `asked` run or
-/// read back again, in a turn whose heard words already read it back in
-/// code ([`read_back_asked`]): a `use_skill` of it (lamp-52e6 at 12337
-/// ran it instead), or a `make_skill` read-back of it. Names match as
-/// [`made_skill::name_asked`] writes them, number words as digits and
-/// dashes left out.
-pub fn same_skill_again(name: &str, args: &Value, asked: &str) -> bool {
-    let named = match name {
-        crate::use_skill::NAME => args.get("skill"),
-        made_skill::MAKE => args.get(READ_BACK),
-        _ => None,
-    };
-    let loose =
-        |name: &str| made_skill::name_digits(&made_skill::name_asked(name)).replace('-', "");
-    named
-        .and_then(Value::as_str)
-        .is_some_and(|named| loose(named) == loose(asked))
-}
-
-/// What a model's call of the skill already read back in code is told
-/// ([`same_skill_again`]): not run, and the read-back's own result to say.
-pub fn read_back_already(told: &Value) -> Value {
-    json!({
-        "error": "Not run: they asked what this skill uses, not to run it, and it was read back already.",
-        "read_back": told,
-        "next": "Say only what the read-back above tells you to say. Call nothing."
-    })
-}
-
-/// The note round 1 gets once the heard words read `spoken` back in code
-/// ([`read_back_asked`]), with its result `told`.
-pub fn read_back_note(spoken: &str, told: &Value) -> String {
-    format!(
-        "(For you to know: they asked what {spoken} uses, so it was read back for them now, with \
-         this result: {told}. Do as its \"next\" says. Do not run the skill, and do not call \
-         use_skill or make_skill for it.)"
-    )
-}
-
 /// What the model is told of a made skill whose writes wait for the yes
 /// (#6066): its say-back said whole, every address and quoted word as
 /// written, then nothing asked to repeat; on an agreement in any words, a
@@ -4906,8 +4490,8 @@ pub fn set_said_line(line: String) {
 }
 
 /// A make that failed with no line of its own set on this thread: `line`,
-/// as one failed line, said once by whoever takes it (a make that waited
-/// its turn, `crate::make_queue::Entry::run`). A line already set stays.
+/// as one failed line, said once by whoever takes it (a remake after a
+/// change, `second_provider::worker::run_remade`). A line already set stays.
 pub fn failed_unless_said(line: impl FnOnce() -> Option<String>) {
     MADE_LINE.with(|kept| {
         if kept.borrow().is_none()
@@ -4953,7 +4537,7 @@ static PENDING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize:
 /// its turn or, its turn cut, the make ended: dropped then, and after a cut
 /// only by lines with no words once its line was said through the say
 /// service (23 Dec, #10680, Lead; a cut by words says nothing). A make that
-/// waited its turn or was made again holds one until its line is said.
+/// was made again holds one until its line is said.
 /// While any is held, and at most [`MAKE_WITHIN`] after the make's call
 /// (the second route's `Shared::quiet_for_a_make`), a wordless cut-in is
 /// not asked "did anyone say something?" ([`pending`]).
@@ -4970,149 +4554,6 @@ impl Drop for Pending {
     fn drop(&mut self) {
         PENDING.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
     }
-}
-
-/// Whether a voice make is under way, or its line is still to be said
-/// ([`Pending`]).
-pub fn pending() -> bool {
-    PENDING.load(std::sync::atomic::Ordering::Acquire) > 0
-}
-
-/// The heard lines since a voice make's turn, by request, for whether its
-/// turn was cut only by sound with no words ([`cut_only_by_wordless_lines`]).
-/// A line with 0 words is room noise, not a person cutting in, so it does
-/// not silence the made skill's line; a line with words does (23 Dec,
-/// #10680, Lead: on Finn, request 1's 108 s make was cut by request 2, heard
-/// 0 words, and the skill was made and put on with nothing said). Keyed on
-/// each line's settled word count alone, never on what the words are. Each
-/// line is tracked by its own request until its words are known, so one
-/// line heard never stands in for an older one still unheard. Per worker
-/// process: each service cycle starts a new second worker, its requests
-/// numbered from 1 again, so nothing is kept across cycles.
-pub struct LinesSince(std::sync::Mutex<Lines>);
-
-/// [`LinesSince`]'s record.
-struct Lines {
-    /// The newest request whose spoken line began.
-    newest: u64,
-    /// The lines begun whose words are not known yet, oldest first.
-    open: Vec<u64>,
-    /// The newest request heard with words, or taken as a person's: a
-    /// written line, the first line after a stop, a line whose words could
-    /// not be heard, or one let go unheard past [`MOST_OPEN`].
-    worded: u64,
-}
-
-/// The most lines [`LinesSince`] keeps open. One let go past it is taken as
-/// a person's, so nothing is said over it.
-const MOST_OPEN: usize = 64;
-
-impl Default for LinesSince {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl LinesSince {
-    pub const fn new() -> Self {
-        Self(std::sync::Mutex::new(Lines {
-            newest: 0,
-            open: Vec::new(),
-            worded: 0,
-        }))
-    }
-
-    fn with<T>(&self, f: impl FnOnce(&mut Lines) -> T) -> T {
-        f(&mut self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()))
-    }
-
-    /// `request`'s spoken line began: its words are not known yet.
-    pub fn begun(&self, request: u64) {
-        self.with(|lines| {
-            lines.newest = lines.newest.max(request);
-            if !lines.open.contains(&request) {
-                lines.open.push(request);
-            }
-            if lines.open.len() > MOST_OPEN {
-                let old = lines.open.remove(0);
-                lines.worded = lines.worded.max(old);
-            }
-        });
-    }
-
-    /// `request`'s line was heard, its words settled at `words`.
-    pub fn heard(&self, request: u64, words: usize) {
-        self.with(|lines| {
-            lines.open.retain(|open| *open != request);
-            if words > 0 {
-                lines.worded = lines.worded.max(request);
-            }
-        });
-    }
-
-    /// `request` counts as a line with words, a person's.
-    pub fn worded(&self, request: u64) {
-        self.with(|lines| {
-            lines.open.retain(|open| *open != request);
-            lines.worded = lines.worded.max(request);
-        });
-    }
-
-    /// `request`'s sound goes again into a newer line, begun already: its
-    /// words are heard as that line's, and that line stays open until then.
-    pub fn goes_on_in_a_newer_line(&self, request: u64) {
-        self.with(|lines| lines.open.retain(|open| *open != request));
-    }
-
-    /// Whether `request`'s turn was cut only by lines with no words: a line
-    /// began after it, the words of every line begun after it are known,
-    /// and none of them had any. The make can finish before a line after it
-    /// is heard, so such a line is waited for, up to `wait`; still unheard
-    /// by then, it is taken as a person's and nothing is said. A line given
-    /// up before its words were known, and not gone on in a newer one, stays
-    /// unheard. The made line is never said while any later line's words
-    /// are not known.
-    pub fn only_wordless_after(&self, request: u64, wait: std::time::Duration) -> bool {
-        let until = std::time::Instant::now() + wait;
-        loop {
-            let known = self.with(|lines| {
-                if lines.worded > request {
-                    return Some(false);
-                }
-                (lines.newest > request && lines.open.iter().all(|open| *open <= request))
-                    .then_some(true)
-            });
-            if let Some(known) = known {
-                return known;
-            }
-            if std::time::Instant::now() >= until {
-                return false;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-    }
-}
-
-worker_global! {
-    /// This worker's heard lines ([`LinesSince`]), told by the second route
-    /// as each spoken line begins and is heard (one a test's thread).
-    pub fn lines_since() -> LinesSince = LinesSince::new();
-}
-
-/// How long a finished make waits for a line still being heard
-/// ([`LinesSince::only_wordless_after`]). The wordless lines that cut
-/// request 1 on Finn were heard 0.2 to 1.9 s after they ended (23 Dec,
-/// #10680).
-const WORDLESS_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// Whether the voice make of `request`, its turn cut, says its line through
-/// the say service: only when every line since had no words ([`LinesSince`],
-/// 23 Dec, #10680, Lead). Blocking, up to [`WORDLESS_WAIT`].
-pub fn cut_only_by_wordless_lines(request: u64) -> bool {
-    lines_since().only_wordless_after(request, WORDLESS_WAIT)
 }
 
 /// The requests whose make's work runs now in this process ([`MakeUnderWay`]),
@@ -7081,8 +6522,7 @@ pub fn answer(
         // (#7912), as the model judged the line: never a no.
         let change = call.args[crate::skill_write_yes::ANSWER] == CHANGE;
         // Only the make's asker or the owner changes it (Heron's HOLD 1 on
-        // #7936); with `PAI_MAKE_QUEUE`, a remake after a waiting yes
-        // takes the queue's slot first (HOLD 2).
+        // #7936).
         let answered = if heard && change {
             let heard_line = heard_in(request).unwrap_or_default();
             making_changed(
@@ -7090,10 +6530,6 @@ pub fn answer(
                 request,
                 (call.args[REQUEST].as_str(), &heard_line),
                 &AskedBy::of(lease),
-                |held| {
-                    !crate::make_queue::on()
-                        || crate::make_queue::retake(request, held, std::time::Instant::now())
-                },
             )
         } else {
             let given = call.args[crate::skill_write_yes::ANSWER].as_str();
@@ -7405,7 +6841,7 @@ fn owned_make(
 ) -> Value {
     // Whose ask it was, asked only for a make with code of its own
     // (`PAI_MAKE_NO_ASKS`): the line's owner read now, the lease's, or
-    // the one kept at the ask of a make that waited its turn (#7679).
+    // the one kept at the ask of a make run off its turn (#7679).
     if crate::make_no_asks::on() {
         let owner = owner_for_make(lease);
         MAKE_OWNER.with(|asked| {
@@ -7415,7 +6851,7 @@ fn owned_make(
         });
     }
     // Who asked, kept with its ask for a change said while it is made
-    // (#7912): the line's, unless a make that waited its turn or a remake
+    // (#7912): the line's, unless a remake
     // keeps the one read at its ask.
     let told = if asked_by_kept() {
         make()
@@ -7442,8 +6878,7 @@ fn heard_in(request: u64) -> Option<String> {
 /// the person hears the change taken within the turn, never seconds or
 /// minutes of silence while it is made), and the remake handed to `run`,
 /// off the turn: the amended ask with the lines heard for it, held to
-/// whoever asked first, its line said through the say service as a make
-/// that waited its turn's is (`second_provider::worker::run_remade`).
+/// whoever asked first, its line said through the say service (`second_provider::worker::run_remade`).
 fn changed_after_yes(
     request: u64,
     again: Again,
@@ -7536,7 +6971,7 @@ pub(crate) mod tests {
         assert!(told.contains("compares it with the mark"), "{told}");
     }
 
-    /// #7679 (`PAI_MAKE_QUEUE`): a make waiting its turn while a busy room
+    /// #7679 (#7912): a remake while a busy room
     /// talks on (13 more exchanges, past the thread's twelve) still runs
     /// with its own heard line, kept at the ask, never the newest words; and
     /// only while it runs.
@@ -7568,9 +7003,9 @@ pub(crate) mod tests {
         assert_eq!(own_line_for_make(4, &thread), None);
     }
 
-    /// #7679 with #7660: the owner's queued make, run with no lease, is kept
+    /// #7679 with #7660: the owner's make off its turn, run with no lease, is kept
     /// as just made in the owner's conversation, so "the skill you just
-    /// made" finds it; a guest's queued make is no one's.
+    /// made" finds it; a guest's make off its turn is no one's.
     #[test]
     fn a_queued_owners_make_is_kept_as_their_just_made_skill() {
         if crate::person::private_room() {
@@ -7588,7 +7023,7 @@ pub(crate) mod tests {
         made_skill::set_off_said_here(None);
     }
 
-    /// #7679 with `PAI_MAKE_NO_ASKS`: a queued make runs with no lease, so
+    /// #7679 with `PAI_MAKE_NO_ASKS`: a make off its turn runs with no lease, so
     /// its owner is the one read at its ask: the owner's own make is held
     /// to them (a make with code put on, a clash replacing their skill), a
     /// guest's to no one; only while it runs, and any other make reads its
@@ -7740,122 +7175,6 @@ pub(crate) mod tests {
         assert_eq!(told["approved"], true, "{told}");
         // Nothing waiting: not asked whose it is.
         assert_eq!(not_owners_yes_refused(&id, || panic!("asked whose")), None);
-    }
-
-    /// V2 on #6413: the heard words, not the model, ask for a read-back.
-    /// A question word, the skill's name said loosely, then what it
-    /// reaches; asking to run it, or another question, asks none.
-    #[test]
-    fn the_heard_words_ask_what_a_skill_uses_by_its_name() {
-        let names: Vec<String> = ["desk-check", "skill-2", "desk", "leaving-mail"]
-            .iter()
-            .map(|name| (*name).to_owned())
-            .collect();
-        for (heard, asked) in [
-            ("what does desk check use?", Some("desk-check")),
-            ("Hey Lamp, what does desk check use?", Some("desk-check")),
-            ("What does my desk check skill need?", Some("desk-check")),
-            ("what can desk check reach", Some("desk-check")),
-            ("Which files does deskcheck access?", Some("desk-check")),
-            ("what does desk check do with my mail", Some("desk-check")),
-            ("What does skill two touch?", Some("skill-2")),
-            (
-                "what does my leaving mail skill send?",
-                Some("leaving-mail"),
-            ),
-            ("what does desk use", Some("desk")),
-            ("use desk check", None),
-            ("run desk check", None),
-            ("what time is it", None),
-            ("what does desk check say?", None),
-            ("what do you think of desk check", None),
-            ("run desk check and tell me what it uses", None),
-            ("what does the weather skill use", None),
-            ("what does desk check use, and run it", None),
-            ("what does desk check use? then use it", None),
-            ("what time is it? then run desk check, I need it", None),
-            ("what does desk check use and turn on desk check", None),
-            ("which song should I play, desk check needs me", None),
-        ] {
-            assert_eq!(read_back_asked(heard, &names).as_deref(), asked, "{heard}");
-        }
-    }
-
-    /// SubDarren's and the Reviewer-lead's HOLDs on #6619: the ask word
-    /// comes right after the name, in the same clause, so a one-word name
-    /// in an ordinary question, an ask word in another clause and a line
-    /// that runs a skill ask none.
-    #[test]
-    fn ordinary_questions_and_mixed_lines_ask_no_read_back() {
-        let names: Vec<String> = ["desk-check", "timer", "focus", "news", "music", "mail"]
-            .iter()
-            .map(|name| (*name).to_owned())
-            .collect();
-        for heard in [
-            "what does desk check use, and run it",
-            "what time is it? then run desk check, I need it",
-            "what's the weather, and start the timer so I do my homework",
-            "which song should I play, start focus, I need to concentrate",
-            "what time does the news start, do you know?",
-            "what music does she like",
-            "which mail do I need to answer",
-            "what mail do you need",
-            "what does she do with the mail",
-        ] {
-            assert_eq!(read_back_asked(heard, &names), None, "{heard}");
-        }
-        for (heard, asked) in [
-            ("what does desk check use", "desk-check"),
-            ("what does the news skill need", "news"),
-            ("what does the timer do with my mail", "timer"),
-            ("which mail does my music skill send", "music"),
-        ] {
-            assert_eq!(
-                read_back_asked(heard, &names).as_deref(),
-                Some(asked),
-                "{heard}"
-            );
-        }
-        // Two names alike give none: the model is left the line.
-        let alike: Vec<String> = vec!["desk-check".into(), "deskcheck".into()];
-        assert_eq!(read_back_asked("what does desk check use", &alike), None);
-    }
-
-    /// The model's `use_skill` or `make_skill` read-back of the skill the
-    /// words read back already is the same skill, however it is written.
-    #[test]
-    fn a_call_of_the_skill_read_back_is_the_same_skill_again() {
-        let use_skill = crate::use_skill::NAME;
-        assert!(same_skill_again(
-            use_skill,
-            &json!({"skill": "desk_check"}),
-            "desk-check"
-        ));
-        assert!(same_skill_again(
-            use_skill,
-            &json!({"skill": "desk-check"}),
-            "desk-check"
-        ));
-        assert!(same_skill_again(
-            made_skill::MAKE,
-            &json!({ READ_BACK: "my desk check skill" }),
-            "desk-check"
-        ));
-        assert!(!same_skill_again(
-            use_skill,
-            &json!({"skill": "dance"}),
-            "desk-check"
-        ));
-        assert!(!same_skill_again(
-            made_skill::MAKE,
-            &json!({"request": "desk check"}),
-            "desk-check"
-        ));
-        assert!(!same_skill_again(
-            "light_on",
-            &json!({"skill": "desk-check"}),
-            "desk-check"
-        ));
     }
 
     /// Thirteen's P2 on #5985: with no spoken yes, a `make_skill` call in a
@@ -9018,155 +8337,6 @@ light = { dim = 1 }
         drop(held);
     }
 
-    /// lamp-9adf, 17 Nov: lines heard while a make was under way were
-    /// answered as if it were on ("Just say joke time whenever you want
-    /// one."), or with a question ("Should I stop making it altogether?").
-    /// A later line is told what is being made, that nothing of it is on,
-    /// and the id a no drops it by; the model's no drops it, and the make,
-    /// done, is never put on and says nothing; any other answer is told it
-    /// is still being made. Never in the make's own request.
-    #[test]
-    fn a_make_under_way_is_told_to_later_lines_and_a_no_drops_it() {
-        let directory = std::env::temp_dir().join(format!("one-ask-making-{}", std::process::id()));
-        let of = |at: &std::path::Path| at == directory;
-        let held = OneAsk::begin_in(
-            &directory,
-            Some("make a skill that tells me a joke whenever I say joke time"),
-            "tell me a joke whenever I say joke time",
-            NOW,
-            40,
-        )
-        .unwrap();
-        assert!(making_note_where(40, of).is_none(), "its own request");
-        let note = making_note_where(41, of).unwrap();
-        assert!(
-            note.contains("\"tell me a joke whenever I say joke time\""),
-            "{note}"
-        );
-        assert!(note.contains("never say it is on"), "{note}");
-        let id = format!("{MAKING_ID}{}", held.0);
-        assert!(note.contains(&id), "{note}");
-        // Not a make's id: the call goes on as a yes's.
-        assert_eq!(
-            making_answered("yes-0000abcd", 41, Some("no")),
-            Making::NotOurs
-        );
-        // A yes, or none: still being made, nothing dropped.
-        for answer in [Some("yes"), None, Some("unclear")] {
-            let Making::Told(told) = making_answered(&id, 41, answer) else {
-                panic!("{answer:?}");
-            };
-            assert_eq!(told["making"], true, "{told}");
-            assert!(!held.dropped());
-        }
-        // A no: dropped, and told the plain line.
-        let Making::Told(told) = making_answered(&id, 41, Some("no")) else {
-            panic!("no");
-        };
-        assert_eq!(told["dropped"], true, "{told}");
-        assert!(
-            told["next"]
-                .as_str()
-                .unwrap()
-                .contains("Alright, I won't make it."),
-            "{told}"
-        );
-        assert!(held.dropped());
-        assert!(making_note_where(42, of).is_none(), "dropped: no note");
-        // Asked again, it is made again.
-        let again = OneAsk::begin_in(
-            &directory,
-            Some("make a skill that tells me a joke whenever I say joke time"),
-            "tell me a joke whenever I say joke time",
-            NOW,
-            43,
-        );
-        assert!(again.is_ok());
-        drop(again);
-        drop(held);
-        // Gone: nothing under way, nothing changed.
-        let Making::Told(told) = making_answered(&id, 44, Some("no")) else {
-            panic!("gone");
-        };
-        assert!(told.get("dropped").is_none(), "{told}");
-    }
-
-    /// lamp-9adf, 18 Nov 02:24–02:26 (#7554's row): a make ended waiting
-    /// for its yes, and later make asks got a waiting line with no call.
-    /// Ended (waiting for its yes, failed or dropped), a make is never told
-    /// to a later line as under way, and a different ask is its own make;
-    /// while one is under way, its note has a new ask made by its own call.
-    #[test]
-    fn a_make_ended_waiting_for_its_yes_is_never_told_under_way() {
-        let directory = std::env::temp_dir().join(format!("one-ask-ended-{}", std::process::id()));
-        let of = |at: &std::path::Path| at == directory;
-        let under_way = OneAsk::begin_in(
-            &directory,
-            Some("make me a skill that tells me my first calendar event every evening at six"),
-            "tell me my first calendar event every evening at six",
-            NOW,
-            5,
-        )
-        .unwrap();
-        let note = making_note_where(6, of).unwrap();
-        assert!(
-            note.contains("a new ask, not this one: call make_skill for it with its own request"),
-            "{note}"
-        );
-        assert!(
-            note.contains("Never say a skill is being made unless make_skill is called"),
-            "{note}"
-        );
-        // Made, its code waiting for the person's yes.
-        under_way.made_with(
-            "first-event",
-            &json!({"made": "first-event", "on": false, "code_waits_for_yes": true}),
-            NOW,
-            None,
-        );
-        assert!(
-            making_note_where(8, of).is_none(),
-            "waits for its yes: not under way"
-        );
-        // A different make ask is its own: begun, and only it is under way.
-        let other = OneAsk::begin_in(
-            &directory,
-            Some("make me a skill that tells me how many unread emails I have at noon"),
-            "tell me how many unread emails I have at noon",
-            NOW,
-            8,
-        )
-        .unwrap();
-        let note = making_note_where(9, of).unwrap();
-        assert!(note.contains("unread emails"), "{note}");
-        assert!(!note.contains("calendar"), "{note}");
-        // Failed (let go): nothing under way.
-        drop(other);
-        assert!(making_note_where(10, of).is_none(), "failed: not under way");
-        // Dropped: nothing under way.
-        let dropped = OneAsk::begin_in(
-            &directory,
-            Some("make me a skill that reads me my next meeting every weekday at nine"),
-            "read me my next meeting every weekday at nine",
-            NOW,
-            11,
-        )
-        .unwrap();
-        let id = format!("{MAKING_ID}{}", dropped.0);
-        assert!(matches!(
-            making_answered(&id, 12, Some("no")),
-            Making::Told(_)
-        ));
-        assert!(
-            making_note_where(13, of).is_none(),
-            "dropped: not under way"
-        );
-        drop(dropped);
-        ASKS.lock()
-            .unwrap()
-            .retain(|ask| ask.directory != directory);
-    }
-
     /// A make declined while it was made ([`making_answered`]) is kept
     /// nowhere on: never put on, no line left to say, and its turn told it
     /// was dropped.
@@ -9307,137 +8477,12 @@ light = { dim = 1 }
         answer(&call, request, true, None, None)
     }
 
-    /// The id of the make under way in `directory`.
-    fn making_id_in(directory: &Path) -> String {
-        let id = ASKS
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|ask| ask.directory == directory && ask.made.is_none() && !ask.dropped)
-            .map(|ask| ask.id)
-            .unwrap();
-        format!("{MAKING_ID}{id}")
-    }
-
-    /// The owner's change `change` of the make under way in `directory`,
-    /// said in `request` (a later line's `make_skill` call, the queue off).
-    pub(crate) fn owner_changes(directory: &Path, request: u64, change: &str) -> Making {
-        making_changed(
-            &making_id_in(directory),
-            request,
-            (Some(change), change),
-            &by("ann", true),
-            free,
-        )
-    }
-
     /// Whoever's line `speaker` is, the lamp's owner (`owner`) or not.
     fn by(speaker: &str, owner: bool) -> AskedBy {
         AskedBy {
             speaker: Some(speaker.to_owned()),
             owner: owner.then(|| speaker.to_owned()),
         }
-    }
-
-    /// A slot always free: the queue's off.
-    fn free(_: u64) -> bool {
-        true
-    }
-
-    /// #7912 (lamp-9adf, 19 Nov, both runs): "…remind me to take a break
-    /// after forty five minutes", then "make it fifty" while it was made,
-    /// was answered "Alright, I won't make it." and nothing was made. A
-    /// line the model judges a change of the make under way is never a no:
-    /// the make goes on, made again with the change, and only that one is
-    /// kept and put on. The note tells the model a change is no decline.
-    #[test]
-    fn a_change_said_while_made_makes_it_with_the_change() {
-        let (root, keeping) = keeping("changed-while-made");
-        let fifty = good().replace("to = \"22:30\"", "to = \"22:50\"");
-        let (url, served) = service_sent(vec![(200, good()), (200, fifty)]);
-        let helper = manage_helper(&keeping.manage);
-        let directory = keeping.directory.clone();
-        let chat = chat_at(url);
-        let change_told = Arc::new(std::sync::OnceLock::new());
-        let seen = change_told.clone();
-        let note = Arc::new(std::sync::OnceLock::new());
-        let noted = note.clone();
-        let told = make_with(
-            70,
-            Some("make me a skill that dims the light at 10 pm"),
-            REQUEST,
-            &keeping,
-            move || {
-                // "Make it fifty", while the model writes the first.
-                if seen.get().is_none() {
-                    let of = |at: &std::path::Path| at == directory;
-                    let _ = noted.set(making_note_where(71, of));
-                    // The owner's own line.
-                    let _ = seen.set(making_changed(
-                        &making_id_in(&directory),
-                        71,
-                        (
-                            Some("make me a skill that dims the light at 10:50 pm"),
-                            "make it ten fifty",
-                        ),
-                        &by("ann", true),
-                        free,
-                    ));
-                }
-                chat()
-            },
-            NOW,
-            || None,
-        );
-        let Making::Told(changed) = change_told.get().unwrap() else {
-            panic!("told");
-        };
-        assert_eq!(changed["changed"], true, "{changed}");
-        assert!(changed.get("dropped").is_none(), "{changed}");
-        assert!(
-            !changed["next"].as_str().unwrap().contains("won't make it"),
-            "{changed}"
-        );
-        let note = note.get().unwrap().clone().unwrap();
-        assert!(note.contains("answer \"change\""), "{note}");
-        assert!(note.contains("A change is never a no"), "{note}");
-        assert!(note.contains("never the change alone"), "{note}");
-        // Made again with the change: the second answer is the one kept.
-        let bodies = served.join().unwrap();
-        assert_eq!(bodies.len(), 2, "made again with the change");
-        assert!(!bodies[0].contains("fifty"), "{}", bodies[0]);
-        // Made from the first ask as its earlier wording, the ask as put now
-        // and the change's line as the person's latest word (#7936's ROW,
-        // and the HOLD on bdd4728407).
-        assert!(
-            bodies[1].contains(&format!(
-                "{EARLIER_WORDING}{REQUEST}{AS_NOW}make me a skill that dims the light at 10:50 pm\
-                 {LATEST_WORD_WINS}make it ten fifty"
-            )),
-            "{}",
-            bodies[1]
-        );
-        assert!(told.get("dropped").is_none(), "{told}");
-        assert_eq!(told["made"], "evening-dim", "{told}");
-        assert_eq!(told["on"], true, "{told}");
-        assert!(
-            told["description"].as_str().unwrap().contains("22:50"),
-            "{told}"
-        );
-        assert!(helper.join().unwrap()["install_made"].is_string());
-        // Only the changed one is kept: the first is forgotten.
-        assert_eq!(
-            made_skill::entries(&keeping.directory).len(),
-            1,
-            "{:?}",
-            made_skill::entries(&keeping.directory)
-        );
-        let said = take_said_line().unwrap();
-        assert!(!said.contains("won't make it"), "{said}");
-        ASKS.lock()
-            .unwrap()
-            .retain(|ask| ask.directory != keeping.directory);
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Twelve's and Heron's HOLD on #7936 at bdd4728407: a model that sends
@@ -9527,96 +8572,6 @@ light = { dim = 1 }
                 .retain(|ask| ask.directory != keeping.directory);
             let _ = std::fs::remove_dir_all(&root);
         }
-    }
-
-    /// #7936's ROW on lamp-9adf (20 Nov 01:15): "every thirty minutes while
-    /// I sit at the desk, remind me to roll my shoulders", then "Actually,
-    /// make it forty five minutes" while it was made: the remake was told
-    /// the first ask whole with the change after it, and both DeepSeek and
-    /// the agent kept `cooldown = "30m"`. The model's call gives the whole
-    /// ask as it is now as its `request`, which the note asks for: the
-    /// remake's request to the maker is that whole ask, never the first
-    /// wording, and says the person's latest word, their line, wins.
-    #[test]
-    fn a_change_while_made_is_remade_from_the_whole_ask_the_latest_word_winning() {
-        // This test's scripted replies include the judge's (#7621).
-        made_skill::set_english_here(Some(true));
-        const FIRST: &str =
-            "every thirty minutes while I sit at the desk, remind me to roll my shoulders";
-        const NOW_ASKED: &str =
-            "every forty five minutes while I sit at the desk, remind me to roll my shoulders";
-        // The change's line: a request no other test's.
-        const LINE: u64 = 7_936_077;
-        let (root, keeping) = keeping("changed-whole-while-made");
-        // Each make's judge (#7621, always on) says yes, as above.
-        let (url, served) = service_sent(vec![
-            (200, good()),
-            (200, "Yes.".to_owned()),
-            (200, good()),
-            (200, "Yes.".to_owned()),
-        ]);
-        let helper = manage_helper(&keeping.manage);
-        let directory = keeping.directory.clone();
-        let chat = chat_at(url);
-        let changed = Arc::new(std::sync::OnceLock::new());
-        let seen = changed.clone();
-        let told = make_with(
-            76,
-            Some(
-                "Lamp, make a skill: every thirty minutes while I sit at the desk, remind me to roll my shoulders.",
-            ),
-            FIRST,
-            &keeping,
-            move || {
-                if seen.get().is_none() {
-                    // Its note asks for the whole ask as it is now.
-                    let note = making_note_where(LINE, |at| at == directory).unwrap();
-                    assert!(note.contains("request: the ask as it is now"), "{note}");
-                    crate::thread::THREAD
-                        .lock()
-                        .unwrap()
-                        .line_of(LINE, "Actually, make it forty five minutes.");
-                    // The owner's line: every line is, in the private room.
-                    crate::person::set_private_room_for_test(Some(true));
-                    let _ = seen.set(answered_while_made(
-                        &directory,
-                        LINE,
-                        json!({ "answer": "change", "request": NOW_ASKED }),
-                    ));
-                    crate::person::set_private_room_for_test(None);
-                }
-                chat()
-            },
-            NOW,
-            || None,
-        );
-        let changed = changed.get().unwrap();
-        assert_eq!(changed["changed"], true, "{changed}");
-        let bodies = made_bodies(served.join().unwrap());
-        assert_eq!(bodies.len(), 2, "made again with the change");
-        assert!(bodies[0].contains(FIRST), "{}", bodies[0]);
-        // The remake: the first ask as its earlier wording, the ask as it
-        // is now, and the change said as the person's latest word.
-        assert!(
-            bodies[1].contains(&format!(
-                "{EARLIER_WORDING}{FIRST}{AS_NOW}{NOW_ASKED}{LATEST_WORD_WINS}"
-            )),
-            "{}",
-            bodies[1]
-        );
-        assert!(
-            bodies[1].contains("Actually, make it forty five minutes."),
-            "{}",
-            bodies[1]
-        );
-        assert!(bodies[1].contains("latest word"), "{}", bodies[1]);
-        assert!(bodies[1].contains("wins over"), "{}", bodies[1]);
-        assert_eq!(told["made"], "evening-dim", "{told}");
-        assert!(helper.join().unwrap()["install_made"].is_string());
-        ASKS.lock()
-            .unwrap()
-            .retain(|ask| ask.directory != keeping.directory);
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// #7936's ROW and the HOLD on bdd4728407: a remake keeps the first ask
@@ -9714,7 +8669,7 @@ light = { dim = 1 }
             Some((asks, "It runs code of its own.".to_owned())),
         );
         assert_eq!(
-            making_changed(&id, 81, (None, ""), &by("ann", true), free),
+            making_changed(&id, 81, (None, ""), &by("ann", true)),
             Making::Told(json!({ "approved": false, "next": CHANGE_UNSAID_NEXT }))
         );
         assert!(crate::skill_write_yes::waits(&id), "nothing changed yet");
@@ -9722,23 +8677,9 @@ light = { dim = 1 }
             Some("when I say start studying, remind me to take a break after fifty minutes"),
             "make it fifty",
         );
-        // Heron's HOLD 2 on #7936: with `PAI_MAKE_QUEUE`, the remake must
-        // take the queue's slot before the wait goes; while another make
-        // holds it, nothing changes and the wait stands.
-        let Making::Told(busy) = making_changed(&id, 81, change, &by("ann", true), |_| false)
-        else {
-            panic!("told");
-        };
-        assert_eq!(busy["error"], "busy", "{busy}");
-        assert!(crate::skill_write_yes::waits(&id), "the wait stands");
-        let mut slot_of = None;
-        let Making::Again(again) = making_changed(&id, 81, change, &by("ann", true), |held| {
-            slot_of = Some(held);
-            true
-        }) else {
+        let Making::Again(again) = making_changed(&id, 81, change, &by("ann", true)) else {
             panic!("made again");
         };
-        assert_eq!(slot_of, Some(80), "the slot taken from the make that waits");
         // The first ask as its earlier wording, the ask as put now (#7936's
         // ROW), the change's line its latest word.
         assert_eq!(
@@ -9786,8 +8727,7 @@ light = { dim = 1 }
             Some("also message my sister every evening"),
             "and also message my sister every evening",
         );
-        let Making::Told(refused) = making_changed(&id, 91, sister, &by("guest", false), free)
-        else {
+        let Making::Told(refused) = making_changed(&id, 91, sister, &by("guest", false)) else {
             panic!("told");
         };
         assert_eq!(refused["error"], "not_theirs", "{refused}");
@@ -9814,8 +8754,7 @@ light = { dim = 1 }
         assert_eq!(making_no_refused(&id, 91, &by("ann", true)), None);
         assert_eq!(making_no_refused(&id, 91, &by("ann", false)), None);
         // Anyone not known, outside the private room: no one's change.
-        let Making::Told(nobody) = making_changed(&id, 91, sister, &AskedBy::default(), free)
-        else {
+        let Making::Told(nobody) = making_changed(&id, 91, sister, &AskedBy::default()) else {
             panic!("told");
         };
         assert_eq!(nobody["error"], "not_theirs", "{nobody}");
@@ -9825,7 +8764,6 @@ light = { dim = 1 }
             92,
             (Some("at ten fifty"), "make it ten fifty"),
             &by("ann", true),
-            free,
         ) else {
             panic!("told");
         };
@@ -9848,7 +8786,6 @@ light = { dim = 1 }
             94,
             (Some("hum twice"), "make it hum twice"),
             &by("guest", false),
-            free,
         ) else {
             panic!("told");
         };
@@ -9858,7 +8795,6 @@ light = { dim = 1 }
             95,
             (Some("hum thrice"), "hum three times"),
             &by("bob", false),
-            free,
         ) else {
             panic!("told");
         };
@@ -9870,7 +8806,6 @@ light = { dim = 1 }
             96,
             (Some("hum thrice"), "hum three times"),
             &by("bob", false),
-            free,
         ) else {
             panic!("told");
         };
@@ -9920,8 +8855,7 @@ light = { dim = 1 }
             Some("also message my sister every night"),
             "and also message my sister every night",
         );
-        let Making::Told(refused) =
-            making_changed(&id, 102, sister, &AskedBy::of(Some(&lease)), free)
+        let Making::Told(refused) = making_changed(&id, 102, sister, &AskedBy::of(Some(&lease)))
         else {
             panic!("told");
         };
@@ -9942,7 +8876,6 @@ light = { dim = 1 }
             103,
             (Some("at ten fifty"), "make it ten fifty"),
             &AskedBy::of(Some(&voiced.lease())),
-            free,
         ) else {
             panic!("told");
         };
@@ -10022,8 +8955,7 @@ light = { dim = 1 }
         // Past the one bound whatever it is (#8630 raised it to 7,500), never a fixed count.
         let piece = "and then hum a little ";
         let long = piece.repeat(made_skill::MOST_REQUEST_CHARS / piece.len() + 2);
-        let Making::Told(told) =
-            making_changed(&id, 100, (Some(&long), &long), &by("ann", true), free)
+        let Making::Told(told) = making_changed(&id, 100, (Some(&long), &long), &by("ann", true))
         else {
             panic!("told");
         };
@@ -10042,73 +8974,6 @@ light = { dim = 1 }
         ASKS.lock()
             .unwrap()
             .retain(|ask| ask.directory != directory);
-    }
-
-    /// #7912 (lamp-52e6, 2 Dec, 17417): a line that takes a make under way
-    /// back must call make_skill with the make's id, its answer and the ask
-    /// as it is now; a change, another question, a line with no make told,
-    /// and "Don't stop." are asked as before.
-    #[test]
-    fn a_line_taking_a_make_back_must_call_make_skill() {
-        let note = format!(
-            "{MAKING_NOTE_OPENS} \"dims the light at 10 pm\", approve_id \"{MAKING_ID}3\". It isn't made or on yet."
-        );
-        let force = making_force();
-        let forced = |noted: bool, said: &str| {
-            let mut messages = vec![Message::system("You are a lamp.")];
-            if noted {
-                messages.push(Message::system(note.clone()));
-            }
-            messages.push(Message::user(said));
-            force(&messages)
-        };
-        let must = Some(net::Forced {
-            name: made_skill::MAKE,
-            only: None,
-            fields: Some(&MAKING_FIELDS),
-        });
-        for said in [
-            // The played lines of row-8707's leg 2 on lamp-52e6, 2 Dec.
-            "Hello. Stop. Don't make it.",
-            "Actually, forget it. Don't make that.",
-            "Scratch that. Never mind.",
-            "Lamp, cancel that.",
-            // A curly apostrophe, as speech to text may write it (Seventh's P3).
-            "Stop. Don’t make it.",
-            // A "don't" in an earlier sentence, or a take-back that is a
-            // "don't" itself, is never turned round (Sixth's P2 1 on #9405).
-            "Don't. Don't make it.",
-            "Don't, don't make it.",
-            "No, no. Forget it.",
-        ] {
-            assert_eq!(forced(true, said), must, "{said}");
-            assert_eq!(forced(false, said), None, "no make told: {said}");
-            assert!(only_takes_back(said), "only a take-back: {said}");
-        }
-        // A take-back with a change in it is still forced (its answer the
-        // model's "change"), and is never only a take-back.
-        for said in [
-            "Never mind, make it blue.",
-            "Forget it, make it fifty instead.",
-        ] {
-            assert_eq!(forced(true, said), must, "{said}");
-            assert!(!only_takes_back(said), "{said}");
-        }
-        for said in [
-            // A bare stop ends the speech only (First on #7570).
-            "Stop.",
-            "Okay, stop.",
-            "Make it fifty minutes instead.",
-            "What's the weather like?",
-            "Don't stop.",
-            "Make me a skill that hums at noon.",
-            // A phrase turned round is no decline (Seventh's P3).
-            "Don't forget it, make it fifty.",
-            "Never cancel that, just make it louder.",
-            "I won’t forget it.",
-        ] {
-            assert_eq!(forced(true, said), None, "{said}");
-        }
     }
 
     /// #7912 (First on #7570): "never mind" said over the lamp's answer
@@ -15193,24 +14058,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             "{asked}"
         );
         crate::skill_recurring::set_on_here(None);
-    }
-
-    /// Fifth's P3 on #8706 at 0484d043e6: the watch is told in words for
-    /// the model to judge, never matched, so a plain "how much is Bitcoin
-    /// now?" stays a read: no reader forces it to a make, nor the watch
-    /// either (the model's call, by meaning).
-    #[test]
-    fn a_price_asked_now_is_never_forced_to_a_make() {
-        for said in [
-            "How much is Bitcoin now?",
-            "Tell me when Bitcoin drops under ninety thousand.",
-        ] {
-            assert!(
-                !crate::tools::make_skill_asked::asks_to_make(said),
-                "{said}"
-            );
-            assert!(!crate::tools::make_skill_asked::make_asked(said), "{said}");
-        }
     }
 
     /// #8002's ARM64 row: with every switch the product's `pai-voice`
@@ -21787,134 +20634,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert!(agents.contains("lamp.service_read"), "{agents}");
     }
 
-    /// The `make_skill` call of a later line `request`, its id the make
-    /// under way in `directory` and the model's answer `args`, through
-    /// [`answer`] as the voice gives it, said in the private room (every
-    /// line the owner's). The note that line is told comes with it.
-    fn said_while_made(directory: &Path, request: u64, args: Value) -> (Option<String>, Value) {
-        let id = ASKS
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|ask| ask.directory == directory && ask.made.is_none() && !ask.dropped)
-            .map(|ask| ask.id)
-            .unwrap();
-        let note = making_note_where(request, |at| at == directory);
-        let mut args = args;
-        args[crate::skill_write_yes::APPROVE_ID] = json!(format!("{MAKING_ID}{id}"));
-        let call = pai_gemini::ToolCall {
-            id: "c1".to_owned(),
-            name: crate::made_skill::MAKE.to_owned(),
-            args,
-        };
-        crate::person::set_private_room_for_test(Some(true));
-        let told = answer(&call, request, true, None, None);
-        crate::person::set_private_room_for_test(None);
-        (note, told)
-    }
-
-    /// #7912 (lamp-9adf, 19 Nov, both runs): "…remind me to take a break
-    /// after forty five minutes", then "make it fifty", was answered
-    /// "Alright, I won't make it.", and nothing was made. A line said while
-    /// a skill is made that changes it is made with the change, never read
-    /// as a no: the note offers the model `answer "change"` for it, the
-    /// change's turn is told it is taken and never that it won't be made,
-    /// and the one skill kept and put on has the change.
-    #[test]
-    fn a_change_said_while_made_is_made_with_it_never_declined() {
-        let (root, keeping) = keeping("change-said-while-made-7912");
-        let fifty = good().replace("to = \"22:30\"", "to = \"22:50\"");
-        let (url, served) = service_sent(vec![(200, good()), (200, fifty)]);
-        let helper = manage_helper(&keeping.manage);
-        let directory = keeping.directory.clone();
-        let chat = chat_at(url);
-        let change = Arc::new(std::sync::OnceLock::new());
-        let seen = change.clone();
-        let told = make_with(
-            7_912_001,
-            Some(REQUEST),
-            REQUEST,
-            &keeping,
-            move || {
-                // "Make it ten fifty", while the model writes the first.
-                if seen.get().is_none() {
-                    let _ = seen.set(said_while_made(
-                        &directory,
-                        7_912_002,
-                        json!({
-                            crate::skill_write_yes::ANSWER: "change",
-                            super::REQUEST: "make me a skill that dims the light at 10:50 pm"
-                        }),
-                    ));
-                }
-                chat()
-            },
-            NOW,
-            || None,
-        );
-        let (note, changed) = change.get().unwrap();
-        let note = note.clone().expect("a make under way is noted");
-        assert_eq!(changed["changed"], true, "{changed}");
-        assert!(changed.get("dropped").is_none(), "{changed}");
-        assert!(
-            !changed["next"].as_str().unwrap().contains("won't make it"),
-            "{changed}"
-        );
-        assert!(note.contains("answer \"change\""), "{note}");
-        assert!(note.contains("A change is never a no"), "{note}");
-        // Made with the change: the one skill kept and on has it.
-        assert!(told.get("dropped").is_none(), "{told}");
-        assert_eq!(told["made"], "evening-dim", "{told}");
-        assert_eq!(told["on"], true, "{told}");
-        assert!(
-            told["description"].as_str().unwrap().contains("22:50"),
-            "{told}"
-        );
-        assert_eq!(
-            served.join().unwrap().len(),
-            2,
-            "made again with the change"
-        );
-        assert!(helper.join().unwrap()["install_made"].is_string());
-        assert_eq!(made_skill::entries(&keeping.directory).len(), 1);
-        let said = take_said_line().unwrap_or_default();
-        assert!(!said.contains("won't make it"), "{said}");
-        ASKS.lock()
-            .unwrap()
-            .retain(|ask| ask.directory != keeping.directory);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// #7912: only a line that means stop ends a make. "Never mind" while a
-    /// skill is made (the model's `answer "no"`) still ends it: never put
-    /// on, told the plain line, nothing made again.
-    #[test]
-    fn a_never_mind_said_while_made_still_ends_it() {
-        let (root, keeping) = keeping("never-mind-while-made-7912");
-        let (url, served) = service(vec![(200, good())]);
-        let directory = keeping.directory.clone();
-        let chat = chat_at(url);
-        let told = make_with(
-            7_912_003,
-            Some(REQUEST),
-            REQUEST,
-            &keeping,
-            move || {
-                let (_, no) = said_while_made(&directory, 7_912_004, json!({"answer": "no"}));
-                assert_eq!(no["dropped"], true, "{no}");
-                chat()
-            },
-            NOW,
-            || None,
-        );
-        assert_eq!(served.join().unwrap(), 1);
-        assert_eq!(told["dropped"], true, "{told}");
-        assert_eq!(told["next"], WONT_MAKE_NEXT, "{told}");
-        assert!(!any_on(&keeping.directory));
-        assert!(made_skill::entries(&keeping.directory).is_empty());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     /// Where #7912's change meets #8008's: a change to the skill a make made
     /// a moment ago and put on is `change_skill`'s (`crate::made_change`),
     /// which changes it in place under its name, never a new make of the
@@ -21945,7 +20664,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             7_912_012,
             (Some("dims the light at 10:50 pm"), "make it ten fifty"),
             &by("ann", true),
-            free,
         ) else {
             panic!("told");
         };
@@ -22002,7 +20720,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             7_912_022,
             (Some("dims the light at 10:50 pm"), "make it ten fifty"),
             &by("ann", true),
-            free,
         ) else {
             panic!("told");
         };
@@ -22096,7 +20813,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 "make it fifty",
             ),
             &by("ann", true),
-            free,
         ) else {
             panic!("told");
         };

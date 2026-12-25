@@ -50,13 +50,9 @@ pub(crate) fn set_on_for_test(on: bool) {
 
 /// Whether a written turn is the lamp's own line, not one going on from a
 /// person's: see the module's list.
-pub fn written_own(text: &str, look: bool, search: bool, quoted: bool) -> bool {
-    !(look
-        || search
-        || quoted
-        || text == crate::speak_up::NO_LOOK_NOTE
+pub fn written_own(text: &str, quoted: bool) -> bool {
+    !(quoted
         || text == crate::speak_up::ASK_AGAIN_NOTE
-        || text == crate::holding_answer::NOTE
         || crate::onboarding::learn_later::is_ask(text))
 }
 
@@ -82,13 +78,7 @@ pub fn of(input: &ProviderInput) -> Option<String> {
         return None;
     }
     let own = match input {
-        ProviderInput::Written {
-            text,
-            look,
-            search,
-            quoted,
-            ..
-        } => written_own(text, *look, *search, *quoted),
+        ProviderInput::Written { text, quoted, .. } => written_own(text, *quoted),
         _ => return None,
     };
     if !own {
@@ -123,11 +113,8 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             text: text.into(),
-            look: false,
-            search: false,
             quoted: false,
             news: false,
-            look_of: None,
             typed: None,
         }
     }
@@ -189,21 +176,10 @@ mod tests {
 
     #[test]
     fn a_turn_going_on_from_a_persons_line_is_never_the_lamps_own() {
-        for text in [
-            crate::speak_up::NO_LOOK_NOTE,
-            crate::speak_up::ASK_AGAIN_NOTE,
-            crate::holding_answer::NOTE,
-        ] {
-            assert!(!written_own(text, false, false, false), "{text}");
-        }
+        assert!(!written_own(crate::speak_up::ASK_AGAIN_NOTE, false));
         let note = "(A skill says: time to stretch.)";
-        assert!(written_own(note, false, false, false));
-        assert!(!written_own(note, true, false, false), "a look");
-        assert!(!written_own(note, false, true, false), "a skill's search");
-        assert!(
-            !written_own(note, false, false, true),
-            "an add-on's quoted line"
-        );
+        assert!(written_own(note, false));
+        assert!(!written_own(note, true), "an add-on's quoted line");
         let _desk = desk_held_for_test();
         set_on_for_test(true);
         crate::known_faces::owner_for_test(Some(Some("Ann".into())));
