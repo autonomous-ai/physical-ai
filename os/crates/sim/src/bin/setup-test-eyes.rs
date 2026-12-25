@@ -1,8 +1,8 @@
 //! Test companion to made-new-lamp, only on the plays branch. Feed the virtual
 //! lamp's own recognition service a synthetic vector when a face is in view.
 //! No camera, model, saved face, name or 'known' label supplied by the test.
-use pai_bus::Bus;
 use pai_msgs::Faces;
+use pai_sim::scene::{Clock, clock_path};
 use pai_sim::{
     units,
     who_here::{Recognition, Seen},
@@ -14,7 +14,11 @@ fn main() {
     let seed: f32 = std::env::args().nth(2).unwrap().parse().unwrap();
     let root = dir.join("bus");
     units::started_outside(&root, std::process::id(), "pai-eyes").unwrap();
-    let bus = Bus::new(&root).unwrap();
+    // Tracked faces carry the scene boot ID and expire on the scene clock.
+    let bus = Clock::attach(&clock_path(&dir))
+        .unwrap()
+        .bus(&root)
+        .unwrap();
     let mut looks = bus
         .subscribe_typed(Faces::TOPIC, "setup_eyes", Faces::TYPE)
         .unwrap();
@@ -31,6 +35,19 @@ fn main() {
                 Duration::from_secs(2),
             );
             eprintln!("probe {:?}", answer.map(|v| v.to_string()));
+            if let Ok(reply) = pai_ipc::eyes_who::ask(
+                &root,
+                "voice",
+                &serde_json::json!({"known":true}),
+                Duration::from_secs(2),
+            ) {
+                eprintln!(
+                    "match name={} id={} track={}",
+                    reply["name"].is_string(),
+                    reply["id"].is_string(),
+                    reply["face"].is_string()
+                );
+            }
             std::thread::sleep(Duration::from_secs(1));
         }
     });
