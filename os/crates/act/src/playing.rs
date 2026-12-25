@@ -754,6 +754,30 @@ mod tests {
         }
     }
 
+    /// The next act marked in the same answer begins as its phrase does: the one before ends there, cut by it.
+    #[test]
+    fn the_next_act_marked_in_an_answer_takes_the_place_of_the_one_before() {
+        let mut lamp = Lamp::new("a9marks", SWAYS);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        for (id, moves) in [("a1", 1), ("a2", 2)] {
+            let now = pai_ipc::monotonic_us();
+            let ask = json!({"id": id, "at_us": now, "cause": "l-7", "from": "talk",
+                "action": {"kind": "act", "what": "sway"}, "when": {"of": "l-7", "mark": id}});
+            lamp.requests.publish_json(now, &ask).unwrap();
+            lamp.act.phrases.begins("l-7", id, now);
+            lamp.until("its first move", |lamp| lamp.moves() == moves);
+        }
+        let cut = [(Went::Cut, Some("instead".into()))];
+        lamp.until("the first one's end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), cut);
+        assert_eq!(lamp.cut_by("a1"), (Some("talk".into()), Some("a2".into())));
+        lamp.moved(1);
+        lamp.until("the second move", |lamp| lamp.moves() == 3);
+        lamp.moved(2);
+        lamp.until("its end", |lamp| !lamp.end_of("a2").is_empty());
+        assert_eq!(lamp.end_of("a2"), [(Went::Did, None)]);
+    }
+
     /// A light named beside a move waits for the body's word that this move plays, though it is asked
     /// before it; and an act that asks nothing more lets the head go as any turn does.
     #[test]
