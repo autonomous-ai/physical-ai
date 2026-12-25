@@ -26,7 +26,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `body/stand_asked` | – | `pai-skills` |
+| `body/stand_asked` | – | – |
 | `call/verdict` | kept | `pai-mind` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |

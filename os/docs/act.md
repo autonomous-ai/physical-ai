@@ -225,15 +225,16 @@ before that.
   caller says it too: by its claim alone the body kept a program's gesture asked
   at a talk's level, or a person's dance, and dropped the look (the laptop team
   on #12831, 8061082778). An app's own move says nothing of it, nor does a move
-  asked while one plays that a sender asked of the body itself, as the skills
-  still do, a call included (`body/now`'s `other`): their claims rank the two.
+  asked while one plays that a sender asked of the body itself, a call included
+  (`body/now`'s `other`): their claims rank the two.
 - **A person's newer move takes the older one's place at once** (0.161), as
   people change their minds: it cuts the move that plays, and what still waited
   of the older line is told `withdrawn`. Newer is the line that ended later
   (`call/verdict`'s `ended_us`), whichever ask comes first, so a move the
   thinking asks for late, in the older line, is `withdrawn` too. With either end
-  not known it waits. A step of a skill still running doesn't take the head
-  back.
+  not known it waits. A skill's step or an agent's counts by the line its run
+  was asked in: "sit down" during a dance ends the dance, and a dance still
+  running waits for the nod asked for since and takes nothing back.
 - **Moves of one line wait their turn** (`waits`), and so does an answer behind
   another. They go in the order they came, each when its device is free, and
   before the lamp's own next idea. No `gate/hold` holds it (contract 0.9), nor a
