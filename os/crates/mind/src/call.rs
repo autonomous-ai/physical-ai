@@ -372,6 +372,12 @@ impl Call {
         line.judged &= line.called.is_some() || line.asked.is_some();
         let Some(words) = heard.words.as_deref() else {
             line.wordless = true;
+            // It cut an answer and there was no word in it, so no stop either: after a click the
+            // answer never went on (the test lamp, 25 Dec 19:06). Where that is not known, what the
+            // model heard stands.
+            if line.unsure && heard.cut_answer && !heard.words_unknown {
+                self.was_no_stop(index);
+            }
             return;
         };
         // The sound and the words agree on a stop: what else is in a short
@@ -514,13 +520,19 @@ impl Call {
             if !the_name {
                 continue;
             }
-            let line = &mut self.lines[index];
-            line.asked = None;
-            line.unsure = false;
-            line.judged = false;
-            if line.asked_of_words {
-                self.paused_us = None;
-            }
+            self.was_no_stop(index);
+        }
+    }
+
+    /// The stop only the model heard in the line at `index` was none: the pause it made is over, and
+    /// the line is judged as if none had been heard.
+    fn was_no_stop(&mut self, index: usize) {
+        let line = &mut self.lines[index];
+        line.asked = None;
+        line.unsure = false;
+        line.judged = false;
+        if line.asked_of_words {
+            self.paused_us = None;
         }
     }
 
@@ -787,6 +799,11 @@ impl Call {
             score,
         ))
     }
+}
+
+/// Whether the lamp's name, as speech to text writes it, is anywhere among `words`.
+pub(crate) fn names_the_lamp(words: &str) -> bool {
+    asked::has_the_name(words)
 }
 
 impl Line {

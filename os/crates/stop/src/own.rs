@@ -4,11 +4,14 @@
 //!
 //! The voice says its words before they sound (`voice/said`, or
 //! `voice/line` for a line said as written) and each piece of its sound
-//! with when it plays (`voice/playout`). So where a word lies in the text
-//! says about when it sounds: the words before it at the lamp's pace, which
-//! is learnt from each reply played to its end. A hearing that falls in
-//! that time is taken as the lamp's own. A person's stop in the same moment
-//! is then left to its words, as it is with no `pai-stop`.
+//! with when it plays (`voice/playout`). It also says where each sentence
+//! lies in that sound (`voice/sentence`), and a word lies in its sentence
+//! where its letters do. A line said as written, and a reply no sentence was
+//! told of, have only the letters before the word, at the lamp's pace, which
+//! is learnt from each such reply played to its end. A hearing that falls in
+//! a word's time is taken as the lamp's own. A person's stop in the same
+//! moment is then left to its words, as it is with no `pai-stop`.
+use pai_msgs::VoiceSentence;
 use std::collections::VecDeque;
 
 /// Letters a second (spaces and marks included) before any reply has been
@@ -21,7 +24,8 @@ const PACES: std::ops::RangeInclusive<f64> = 8.0..=25.0;
 /// The shortest reply that teaches a pace, in letters.
 const LEAST_TAUGHT: usize = 40;
 /// How long before and after its word a hearing may come: the pace is even
-/// only roughly, and a score comes up to 0.46 s after its word, with the
+/// only roughly (32 words in 6 s sentences by four voices lay up to 0.37 s
+/// from their letters' share of it), and a score comes up to 0.46 s after its word, with the
 /// sound's way to the loudspeaker and back.
 const BEFORE_S: f64 = 0.3;
 const AFTER_S: f64 = 0.9;
@@ -42,6 +46,45 @@ struct Saying {
     /// Its sound so far and when the last of it ends.
     sounded_us: u64,
     sounds_until_us: Option<u64>,
+    /// Where its sentences lie in its sound, as far as they are told.
+    sentences: Vec<VoiceSentence>,
+}
+
+impl Saying {
+    /// When a word of it sounds, in seconds into its sound: from when, until when, and when its end
+    /// is due. None for one of a sentence not told yet, which has no sound.
+    fn sounds(&self, (from, to): (usize, usize), learnt: Option<f64>) -> Option<(f64, f64, f64)> {
+        if self.sentences.is_empty() {
+            let (pace, off) = learnt.map_or((PACE, UNSURE), |pace| (pace, LEARNT));
+            return Some(at_a_pace((from, to), pace, off));
+        }
+        let sentence = self
+            .sentences
+            .iter()
+            .rfind(|sentence| sentence.at as usize <= from)?;
+        let (from, to) = (from - sentence.at as usize, to - sentence.at as usize);
+        let (letters, begins_s) = (sentence.characters as usize, sentence.from_ms as f64 / 1e3);
+        if from >= letters {
+            return None;
+        }
+        let Some(to_ms) = sentence.to_ms else {
+            // Its sound is still coming, so how long it takes isn't known.
+            let (first_s, last_s, due_s) = at_a_pace((from, to), PACE, UNSURE);
+            return Some((begins_s + first_s, begins_s + last_s, begins_s + due_s));
+        };
+        let lasts_s = to_ms as f64 / 1e3 - begins_s;
+        let into_s = |letter: usize| begins_s + lasts_s * letter as f64 / letters as f64;
+        Some((into_s(from), into_s(to), into_s(to)))
+    }
+}
+
+/// When letters `from` to `to` sound at `pace` letters a second, which may be `off` by that share.
+fn at_a_pace((from, to): (usize, usize), pace: f64, off: f64) -> (f64, f64, f64) {
+    (
+        from as f64 / (pace * (1.0 + off)),
+        to as f64 / (pace * (1.0 - off)),
+        to as f64 / pace,
+    )
 }
 
 /// One of the lamp's own words, taken as the word heard: times into its
@@ -50,10 +93,12 @@ struct Saying {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Due {
     pub heard_s: f64,
-    /// When the word ends, at the pace in use.
+    /// When the word ends, by its sentence's place or at the pace in use.
     pub due_s: f64,
     /// Whether that pace was learnt from a reply.
     pub learnt: bool,
+    /// Whether the voice told where its sentence lies.
+    pub placed: bool,
 }
 
 impl Due {
@@ -92,6 +137,7 @@ impl Own {
                 text: String::new(),
                 sounded_us: 0,
                 sounds_until_us: None,
+                sentences: Vec::new(),
             });
             self.sayings.len() - 1
         });
@@ -121,7 +167,18 @@ impl Own {
             text: text.chars().take(MOST_LETTERS).collect(),
             sounded_us: lasts_us as u64,
             sounds_until_us: Some(now_us + lasts_us as u64),
+            sentences: Vec::new(),
         });
+    }
+
+    /// Where a sentence of a reply lies in its sound (`voice/sentence`), told
+    /// again with its end once all of it has come.
+    pub fn sentence(&mut self, told: VoiceSentence) {
+        let sentences = &mut self.reply(told.request).sentences;
+        sentences.retain(|had| had.at < told.at);
+        if sentences.len() < MOST_LETTERS {
+            sentences.push(told);
+        }
     }
 
     /// A piece of a reply's sound, when it plays (`voice/playout`).
@@ -173,8 +230,6 @@ impl Own {
     /// Which of the lamp's own words a word heard at `now_us` may be: the
     /// one due nearest to then, if any is.
     pub fn word_at(&self, now_us: u64) -> Option<Due> {
-        let learnt = self.pace.is_some();
-        let (pace, off) = self.pace.map_or((PACE, UNSURE), |pace| (pace, LEARNT));
         let words = self.sayings.iter().flat_map(|saying| {
             let until_us = saying
                 .sounds_until_us
@@ -184,13 +239,14 @@ impl Own {
             let in_s = until_us
                 .map(|until_us| (saying.sounded_us as f64 - until_us as f64 + now_us as f64) / 1e6);
             in_s.into_iter().flat_map(move |heard_s| {
-                stop_words(&saying.text).filter_map(move |(from, to)| {
-                    let first_s = from as f64 / (pace * (1.0 + off)) - BEFORE_S;
-                    let last_s = to as f64 / (pace * (1.0 - off)) + AFTER_S;
-                    (first_s..=last_s).contains(&heard_s).then_some(Due {
+                stop_words(&saying.text).filter_map(move |word| {
+                    let (first_s, last_s, due_s) = saying.sounds(word, self.pace)?;
+                    let around = first_s - BEFORE_S..=last_s + AFTER_S;
+                    around.contains(&heard_s).then_some(Due {
                         heard_s,
-                        due_s: to as f64 / pace,
-                        learnt,
+                        due_s,
+                        learnt: self.pace.is_some(),
+                        placed: !saying.sentences.is_empty(),
                     })
                 })
             })
@@ -266,6 +322,62 @@ mod tests {
         assert!(own.is_saying(108 * S), "its own");
         assert!(!own.is_saying(115 * S), "a person's stop after it");
         assert!(!own.is_saying(200 * S));
+    }
+
+    fn sentence(at: usize, characters: usize, from_ms: u64, to_ms: Option<u64>) -> VoiceSentence {
+        VoiceSentence {
+            request: 7,
+            at: at as u32,
+            characters: characters as u32,
+            from_ms,
+            to_ms,
+        }
+    }
+
+    #[test]
+    fn a_word_far_into_a_story_is_due_where_its_sentence_sounds() {
+        let mut own = Own::new();
+        // Read slowly: 5 s for each 60 letters, 50 s before the word.
+        own.said(7, &FILL.repeat(10));
+        let last = "The boat stopped at the mill. ";
+        own.said(7, last);
+        for n in 0..10 {
+            let at = n * FILL.len();
+            own.sentence(sentence(at, FILL.len(), n as u64 * 5_000, None));
+            let ends = Some((n as u64 + 1) * 5_000);
+            own.sentence(sentence(at, FILL.len(), n as u64 * 5_000, ends));
+        }
+        play(&mut own, 7, 100 * S, 53);
+        // Its sentence isn't told: no sound of it has come.
+        assert!((1_000..1_530).all(|tenth| !own.is_saying(tenth * S / 10)));
+        own.sentence(sentence(10 * FILL.len(), last.len(), 50_000, Some(53_000)));
+        // "stopped" is letters 9 to 16 of 30, 50.9 to 51.6 s in.
+        let due = own.word_at(152 * S).unwrap();
+        assert!(due.placed && (due.due_s - 51.6).abs() < 0.01, "{due:?}");
+        let taken = (1_000..1_600).filter(|tenth| own.is_saying(tenth * S / 10));
+        let taken: Vec<_> = taken.collect();
+        assert_eq!((taken[0], taken[taken.len() - 1]), (1_506, 1_525));
+        assert_eq!(taken.len(), 20);
+    }
+
+    #[test]
+    fn a_sentence_still_coming_is_placed_from_its_start() {
+        let mut own = Own::new();
+        own.said(7, &FILL.repeat(4));
+        own.said(7, "It stopped. ");
+        let at = 4 * FILL.len();
+        for n in 0..4 {
+            own.sentence(sentence(
+                n * FILL.len(),
+                FILL.len(),
+                n as u64 * 4_000,
+                Some((n as u64 + 1) * 4_000),
+            ));
+        }
+        own.sentence(sentence(at, 12, 16_000, None));
+        play(&mut own, 7, 100 * S, 17);
+        assert!(!own.is_saying(115 * S), "a person's stop before it");
+        assert!(own.is_saying(116 * S + S / 2));
     }
 
     #[test]

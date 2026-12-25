@@ -387,9 +387,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // of the kept level and the night's limits, pai-actions' until then.
         // The spoken setup is out, and so are the switches of a face kept or
         // renamed by the voice: no line of either is left.
+        // Its own functions for the settings are out (`pai-act` has `set_setting`),
+        // and with them `PAI_REPORTS` and `PAI_SLEEP_ASKED` and their comments.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "5c2176e77f8492f22358f15c58244279900ccd15a3900eafb7fc28f0620bcfad",
+            "2d1d39048b8bdfffaa1cbdab70519ed2cd0d2235714c4d06b574c8bd4e217378",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -434,7 +436,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "06121dad8bd405b37f0676604ca071c60d4a7bf6bfc0fc7e7cd4b4d9280d881c",
+            "aab57398772a540d3da848805ac928460cb3593ee6ece276df1a6b639b085a32",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -1499,6 +1501,13 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 (
                     "# and after a new room sounds yes pai-ears' try-restart under the same lock; the privacy light's look\n",
                     "# which pai-voice says on consent/state (#11414); the privacy light's look\n",
+                ),
+                // A new language or voice restarts nothing (#12831).
+                (
+                    "# after a new language (#4473) restarts pai-voice once it rests between turns (5 s, at most 45 s),\n\
+                     # holding the same lock. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts\n",
+                    "# after new character words (#5394) restarts pai-voice once it rests between turns (5 s, at most 45 s),\n\
+                     # holding the same lock; a new language or voice restarts nothing, pai-voice takes it at the next line. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts\n",
                 ),
             ],
         );

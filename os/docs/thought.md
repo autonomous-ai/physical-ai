@@ -185,6 +185,16 @@ the line ends `, because a hand left you there`. A stand from 95% up is told as 
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); look_up (your own
 idea, for 2 s).`, so it isn't asked again.
+**A skill under way** is told after that, for as long as it is (`Stream::under_way`, from
+`tasks/progress`, contract 0.217): `Work of yours under way: be a storm (act-it-out, your own idea, for 12 s);
+look-for-things (a person asked for it, for 4 s).` Its own is told in its own words, any other by the skill's
+name alone: what a person asked for, in their words, stays on the lamp. The clock's next step begins with the answer to an
+ask (`Stream::awaits_a_start`), for as long as `tasks/progress` is heard. One that a change starts sooner is told
+`(act-it-out, your own idea, asked for 0 s ago, not begun yet)`: told only that, it asked again in 11 of 17 runs, and told that it
+began, in 1 of 20 (#12831 c8064839297). That it began is told once,
+where the acts' ends are: `your act: task be a storm (began, act-it-out, your ask)`; one that never began, there too,
+with why, also when `pai-tasks` lost it in a restart (`since_us` is after the ask). With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
+#12831 c8063165055).
 **What it asked its voice to say** is told among what has happened, in its own words, until it is said or let go
 (`Stream::not_said_yet`): `3 s ago, your talk: ask what the noise was (asked, not said yet)`. It is said once
 `pai-act` names it no more in `act/now`'s `voice`, and let go once its end is told, with why. The clock's next step begins
@@ -327,6 +337,8 @@ moment, like a frame, and never makes a step a change.
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
 before 24 Dec it carried the voice's own `open: false`, which reads as a no nobody had said.
+`your_voice_is_answering_this: true` stands on every line that called the lamp: the talk has the same line, answers
+it and does what it asks, so nothing is left for the stream to start. It isn't on a line nobody has judged yet.
 `said_turned_to_you: true` stands on a line said by someone turned to the lamp (the line's own
 `faced`, 0.141, so no step can judge the line before it knows);
 without it, nobody was seen turned to it.
@@ -370,8 +382,8 @@ by its fixed rank and carries the act out, and its `robot/outcome` names the act
 (`search/ask`). It is a read, so this program asks the service itself, on a thread of its own, one
 after the other, and no step waits. The answer is one of the things that happened, with the words it
 belongs to, and is told in the next step that begins after it: `you looked up "small blue bird" on the
-web. A web page (birds.example) says: "…"` (at most 3 results, 500 characters of each). A page's words are told as a page's, never as somebody's. Nothing found, a
-late answer, a service that is away or the voice's own look-up being first is told too, with its why, so
+web. A web page (birds.example, 2026-11-20) says: "…"` (at most 3 results, 500 characters of each, with the page's date when it has one). A page's words are told as a page's, never as somebody's. Nothing found, a
+late answer, a service that is away or one that is looking up something else is told too, with its why, so
 it doesn't ask again blindly. It starts no step. How often it asks is the model's to say; past one step's
 worth (8) still waiting, the next is told as not asked. **A search's words leave the house:** a step whose
 words may be kept nowhere (`withheld`, 0.121 and 0.124) sends none, and is told that they stay here. The
@@ -387,7 +399,10 @@ the step says that line was for the lamp, or `pai-mind` called it, they are left
 talker`). The stream's history keeps
 the step without them (`record::without`), as the model writes again what it sees it wrote: with the
 old answers still there it repeated them as remarks of its own in 6 of 9 runs, though none was sent
-(core-loop-m2, 24 Dec). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
+(core-loop-m2, 24 Dec). The next step is told of a talk left out so, and why: `0 s ago, your talk: tell him the
+time (not said, your voice is answering them now)`, and the history has it from then on, `(not said, your voice answered them)`. With
+nothing said of it, it wished it again in 27 of 30 steps; told so, in none, nor a step later (told once and not kept, 7 of
+30; core-loop-m2, 25 Dec, on #12964). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
 idea, and answer nobody.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:

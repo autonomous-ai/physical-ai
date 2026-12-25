@@ -149,8 +149,6 @@ export declare const topics: {
   readonly expression_state: Topic<"expression/state", ExpressionState>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   readonly expression_unplug_state: Topic<"expression/unplug_state", unknown>;
-  /** The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device r… */
-  readonly eyes_camera_closed: Topic<"eyes/camera_closed", CameraClosed>;
   /** How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and… */
   readonly eyes_light: Topic<"eyes/light", EyesLight>;
   /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
@@ -354,7 +352,7 @@ export declare const topics: {
   readonly update_status: Topic<"update/status", UpdateStatus>;
   /** Actual admitted human speech or pause, with session and turn */
   readonly voice_activity: Topic<"voice/activity", PersonActivity>;
-  /** Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no once, at once, when it is not, with `close_receipt` (the close's token) when a no ask… */
+  /** Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. */
   readonly voice_camera_permit: Topic<"voice/camera_permit", CameraPermit>;
   /** What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`… */
   readonly voice_decision: Topic<"voice/decision", VoiceDecision>;
@@ -382,6 +380,8 @@ export declare const topics: {
   readonly voice_progress: Topic<"voice/progress", VoiceProgress>;
   /** Text, whether it is finished, and the locale and the request's number if known. */
   readonly voice_said: Topic<"voice/said", Speech>;
+  /** Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`… */
+  readonly voice_sentence: Topic<"voice/sentence", VoiceSentence>;
   /** What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
   readonly voice_set_reply: Topic<"voice/set/reply", VoiceSetReply>;
   /** A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` */
@@ -657,14 +657,11 @@ export type BrainTurn = { engine: string; agent?: string | null; hop: BrainHop; 
 
 export type ButtonControlState = { name: string; pressed: boolean; armed: boolean; held_us?: number | null; tier: HoldTier };
 
-/** The eyes' receipt that the camera was closed for one close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): sent once the camera is shut, never while it is open. */
-export type CameraClosed = { close: number; released: boolean };
-
 /** The decoded look the ring holds now (`camera/decoded`), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs (faces, speaking, gaze, who, hands, bodies,… */
 export type CameraDecoded = { gen: number; frame: number; look: number; at_us: number; at_unix_ms: number; width: number; height: number; filled: number; closed: boolean };
 
 /** Whether the camera may be open: the voice's grant to the eyes (`voice/camera_permit`, #10152; until then the datagrams on the eyes' `permit.sock`). */
-export type CameraPermit = { allowed: boolean; close_receipt?: number | null };
+export type CameraPermit = { allowed: boolean };
 
 /** How a call failed. */
 export type CaseOutcome = "error" | "timeout" | "refused";
@@ -1040,7 +1037,7 @@ export type MindMomentRequest = { impulses: Array<string>; opening: Opening; dea
 export type MindState = { at_us: number; thinking: boolean; why?: string | null; since_us: number; attends?: ThoughtAttends | null };
 
 /** A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`, which asks it only while speech is open, one at a time. */
-export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null };
+export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null; forgot_us?: number | null };
 
 /** A brain's model call or web search through pai-cloud's forwarder (`cloud/model_calls`, #10724 step 5), said once answered. */
 export type ModelCall = { route: string; status: number; bytes_in: number; ms: number; at_unix_ms: number };
@@ -1446,6 +1443,9 @@ export type VoicePlayout = { stamp: ClockStamp; session_id: string; turn: number
 
 /** Opt-in replacement for `voice/timing` for a planner that understands a temporarily held turn. */
 export type VoiceProgress = { audio_generation: number; held: boolean } & VoiceTiming & RingTurn;
+
+/** `voice/sentence`: a piece of the lamp's own words, most often a sentence, and where its sound lies in the sound of the answer it is part of (contract 0.236). */
+export type VoiceSentence = { request: number; at: number; characters: number; from_ms: number; to_ms?: number | null };
 
 /** `voice/set`'s answer, once the setting is kept. */
 export type VoiceSetReply = { value: string; changed: boolean; note?: string | null };

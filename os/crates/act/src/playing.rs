@@ -20,7 +20,8 @@ pub(crate) struct Playing {
     undone: Vec<Undone>,
     /// How each ask that wasn't done ended, by its script's own name, for the act's own end.
     ends: Vec<(String, Went, String, By)>,
-    /// One of its asks was done.
+    /// One of its asks was done, or the body said that a move of its own plays: something of it was seen,
+    /// however that move ended.
     did_some: bool,
     /// It has had the head, and let it go: it lost nothing when somebody else took it since.
     let_go: bool,
@@ -224,6 +225,10 @@ impl Act {
         let id = playing.request.id.clone();
         if playing.moves().next().is_some() {
             self.turns.moves_on(&id, now_us);
+        }
+        let plays = gate.head_plays.as_ref();
+        if playing.moves().any(|id| plays == Some(id)) {
+            playing.did_some = true;
         }
         let has = self.turns.has_head(&id);
         if !has
@@ -615,7 +620,7 @@ mod tests {
         read end; echo '{"done": true}'"#;
 
     /// An act is one act: its moves go in its own turn, one after the other, and a lower rank's comes in
-    /// between none of them. Its light goes with it, and it has one end.
+    /// between none of them: it waits for the act's end. Its light goes with it, and it has one end.
     #[test]
     fn an_acts_script_moves_and_lights_inside_its_one_turn() {
         let mut lamp = Lamp::new("a1", SWAYS);
@@ -635,10 +640,11 @@ mod tests {
             "action": {"kind": "body", "what": "nod"}});
         lamp.requests.publish_json(now, &own).unwrap();
         lamp.until("its second move", |lamp| lamp.moves() == 2);
-        lamp.until("the lamp's own idea", |lamp| {
-            !lamp.end_of("s1-0").is_empty()
-        });
-        assert_eq!(lamp.end_of("s1-0"), [(Went::Dropped, Some("busy".into()))]);
+        for _ in 0..5 {
+            lamp.turn();
+        }
+        assert_eq!(lamp.moves(), 2);
+        assert_eq!(lamp.end_of("s1-0"), []);
         assert_eq!(lamp.moves.lock().unwrap()[1]["move"], "tilt");
         assert_eq!(lamp.end_of("a1"), []);
         lamp.moved(1);
@@ -650,7 +656,9 @@ mod tests {
         // By its name, once, though its light and its two moves each began: the lamp knows what it does.
         let sways = (ActSort::Light, "act.sway".into(), Some("a1".into()));
         assert_eq!(lamp.started(), [sways]);
-        assert_eq!(lamp.act.turns.now().head.now, None);
+        // Its turn over, the lamp's own idea goes.
+        lamp.until("the lamp's own idea", |lamp| lamp.moves() == 3);
+        assert_eq!(lamp.moves.lock().unwrap()[2]["move"], "nod");
         // Given back: the same light's claim again, over as it is asked.
         assert_eq!(lamp.lit.len(), 2, "{:?}", lamp.lit);
         assert!(lamp.lit[1].get("id").is_none_or(Value::is_null));
@@ -967,6 +975,34 @@ mod tests {
         lamp.moved(0);
         lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
         assert_eq!(lamp.end_of("a1"), [(Went::Failed, Some("script".into()))]);
+    }
+
+    /// A move that played and came up short was seen, so an act whose next one is dropped was cut. One the
+    /// body never played wasn't.
+    #[test]
+    fn an_act_whose_move_came_up_short_was_seen() {
+        let two = r#"
+            echo '{"id": "1", "action": {"kind": "body", "what": "nod"}}'; read end
+            echo '{"id": "2", "action": {"kind": "body", "what": "nod"}}'; read end
+            echo '{"failed": "dropped: hand", "id": "2"}'"#;
+        for (dir, plays, told) in [("e1", true, Went::Cut), ("e2", false, Went::Dropped)] {
+            let mut lamp = Lamp::new(dir, two);
+            lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+            lamp.ask("a1", "act", "sway");
+            lamp.until("its move", |lamp| lamp.moves() == 1);
+            let first = lamp.move_id(0);
+            if plays {
+                lamp.act.plays_at = Some((pai_ipc::monotonic_us(), Some(first.clone())));
+                lamp.turn();
+            }
+            let (went, why) = (Went::Failed, if plays { "servo" } else { "not_known" });
+            lamp.act.step_over(&first, went, Some(why), None);
+            lamp.until("its next move", |lamp| lamp.moves() == 2);
+            let next = lamp.move_id(1);
+            lamp.act.step_over(&next, Went::Dropped, Some("hand"), None);
+            lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+            assert_eq!(lamp.end_of("a1"), [(told, Some("hand".into()))], "{dir}");
+        }
     }
 
     /// An act that goes on past a move it didn't get is done, and its end names that move.

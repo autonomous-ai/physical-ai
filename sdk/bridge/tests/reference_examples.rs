@@ -42,7 +42,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SoundClasses>(&mut failed, "topics.md ears/classes", r#"{"status": "unavailable", "reason": "warming_up"}"#);
     check::<pai_msgs::RoomSound>(&mut failed, "topics.md ears/level", r#"{"level_db": 0.5, "floor_db": 0.5, "own_voice": true}"#);
     check::<pai_msgs::SuddenSound>(&mut failed, "topics.md ears/sudden", r#"{"peak_db": 0.5, "floor_db": 0.5, "loud_ms": 1, "short": true, "ago_ms": 1}"#);
-    check::<pai_msgs::CameraClosed>(&mut failed, "topics.md eyes/camera_closed", r#"{"close": 1, "released": true}"#);
     check::<pai_msgs::EyesLight>(&mut failed, "topics.md eyes/light", r#"{"luma": 0.5}"#);
     check::<pai_msgs::EyesNear>(&mut failed, "topics.md eyes/near", r#"{"size": 0.5}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md mic1/audio", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
@@ -73,7 +72,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SpeakerVolume>(&mut failed, "topics.md speaker/volume", r#"{"volume": 1, "muted": true}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md speaker1/play", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
     check::<pai_msgs::PersonActivity>(&mut failed, "topics.md voice/activity", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "speaking": true}"#);
-    check::<pai_msgs::CameraPermit>(&mut failed, "topics.md voice/camera_permit", r#"{"allowed": true, "close_receipt": 1}"#);
+    check::<pai_msgs::CameraPermit>(&mut failed, "topics.md voice/camera_permit", r#"{"allowed": true}"#);
     check::<pai_msgs::VoiceDecision>(&mut failed, "topics.md voice/decision", r#"{"request": 1, "kind": "answered", "tools": ["example"], "task": 1, "engine": "example", "stage": "prepared", "first_reply_ms": 1, "host_request": 1, "error": "example"}"#);
     check::<pai_msgs::VoiceExchange>(&mut failed, "topics.md voice/exchange", r#"{"request": 1, "calls": [{"name": "example", "args": {"text": "example", "cut": true}, "result": {"text": "example", "cut": true}}], "words_ms": 1, "cue_ms": 1, "chat_first_ms": 1, "first_answer_audio_ms": 1, "sent": {"text": "example", "cut": true}, "reply": {"text": "example", "cut": true}}"#);
     check::<pai_msgs::Speech>(&mut failed, "topics.md voice/heard", r#"{"text": "example", "finished": true, "locale": "example", "request": 1}"#);
@@ -86,6 +85,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::MicrophonePrivacy>(&mut failed, "topics.md voice/privacy", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "controller_boot": "example", "microphone_generation": 1, "observed_us": 1, "expires_at_us": 1, "permitted": true, "physical_muted": true, "no_slide": true}"#);
     check::<pai_msgs::VoiceProgress>(&mut failed, "topics.md voice/progress", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "state": "resting", "accepting_input": true, "event": "state", "first_audio_us": 1, "audio_generation": 1, "held": true, "face": "listening"}"#);
     check::<pai_msgs::Speech>(&mut failed, "topics.md voice/said", r#"{"text": "example", "finished": true, "locale": "example", "request": 1}"#);
+    check::<pai_msgs::VoiceSentence>(&mut failed, "topics.md voice/sentence", r#"{"request": 1, "at": 1, "characters": 1, "from_ms": 1, "to_ms": 1}"#);
     check::<pai_msgs::VoiceSetReply>(&mut failed, "topics.md voice/set/reply", r#"{"value": "example", "changed": true, "note": "example"}"#);
     check::<pai_msgs::VoiceSetRequest>(&mut failed, "topics.md voice/set/request", r#"{"line": "example", "name": "example", "value": "example"}"#);
     check::<pai_msgs::VoiceSound>(&mut failed, "topics.md voice/sound", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "start_us": 1, "end_us": 1, "level": 0.5, "audio_generation": 1}"#);
@@ -191,7 +191,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::MindHearReply>(&mut failed, "topics.md mind/hear/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "care": true, "again": true, "none_heard": true}"#);
     check::<pai_msgs::MindMomentReply>(&mut failed, "topics.md mind/moment/reply", r#"{"taken": ["example"], "said": true, "why": "example", "say": "example"}"#);
-    check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}, "task": "example"}}"#);
+    check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}, "task": "example", "forgot_us": 1}}"#);
     check::<pai_msgs::MindState>(&mut failed, "topics.md mind/state", r#"{"at_us": 1, "thinking": true, "why": "example", "since_us": 1, "attends": {"step": "example", "to": "person", "since_us": 1, "said_at_us": 1, "seen_at_us": 1, "at": {"x": 0.5, "y": 0.5}}}"#);
     check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);

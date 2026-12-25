@@ -92,12 +92,16 @@ pub struct BusSenses {
     page: Mutex<Option<Client>>,
     /// `memory/page`'s client, for all that memory tells before the talk.
     told: Mutex<Option<Client>>,
+    /// The same as memory says each change of it since.
+    pages: Arc<Mutex<crate::pages::Pages>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
     /// `tasks/targets`' client, made at the first question about the computer.
     computers: Mutex<Option<Client>>,
     /// `services/linked`'s client, made at the first question about the accounts.
     accounts: Mutex<Option<Client>>,
+    /// `camera/glimpse`'s client, made at the first picture asked for.
+    eyes: Mutex<Option<Client>>,
     /// What people let it look at (`consent/state`).
     consents: Arc<Consents>,
     calls: AtomicU64,
@@ -339,6 +343,8 @@ struct SaidLately {
     kept: VecDeque<Kept>,
     /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
+    /// When it began to hear of forgets: it holds nothing from before.
+    began_us: u64,
 }
 
 /// A line of the lamp's, as `voice/line` told it.
@@ -374,6 +380,7 @@ impl SaidLately {
             forgets,
             kept: VecDeque::new(),
             forgot_us: 0,
+            began_us: crate::clock::now_us(),
         }
     }
 
@@ -389,6 +396,7 @@ impl SaidLately {
             forgets,
             kept,
             forgot_us,
+            began_us: _,
         } = self;
         // The lines heard first, so an answer finds the one it is for.
         if let Some(heard) = heard {
@@ -662,6 +670,8 @@ impl BusSenses {
         }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_said(&said);
+        let pages = Arc::new(Mutex::new(crate::pages::Pages::new(&bus)));
+        crate::pages::keep(&pages);
         let told = subscribe_care(&bus);
         if let Err(error) = &told {
             eprintln!("pai-mind: the voice's care line is not read: {error}");
@@ -676,9 +686,11 @@ impl BusSenses {
             recall: Mutex::new(None),
             page: Mutex::new(None),
             told: Mutex::new(None),
+            pages,
             search: Mutex::new(None),
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
+            eyes: Mutex::new(None),
             consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
@@ -715,6 +727,21 @@ impl BusSenses {
         use crate::search::{SERVER, SERVICE, TYPE};
         #[cfg(all(target_os = "linux", not(test)))]
         let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, &[SERVER]);
+        // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
+        // would never be taken.
+        #[cfg(not(all(target_os = "linux", not(test))))]
+        let client = {
+            let _ = SERVER;
+            Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
+        };
+        client
+    }
+
+    /// `camera/glimpse`'s client: replies taken only from `pai-eyes`' unit.
+    fn eyes_client(&self) -> io::Result<Client> {
+        use pai_msgs::camera_glimpse::{SERVER, SERVICE, TYPE};
+        #[cfg(all(target_os = "linux", not(test)))]
+        let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, SERVER);
         // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
         // would never be taken.
         #[cfg(not(all(target_os = "linux", not(test))))]
@@ -818,45 +845,55 @@ pub fn lent<C, R>(
     Some(done)
 }
 
-/// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
-/// they were said, the day before and the day after it ([`crate::time::said_day`]) when the
-/// lamp's zone and clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
+/// A recall's entries for the model, oldest first: each day once, with the day before it and the
+/// day after it ([`crate::time::said_day`]) when the lamp's zone and clock are known (`now`), and
+/// under it what was said and kept that day. Told with each entry, the days were a third of all
+/// the model was given (Bench M2, 25 Dec). Each says whose it is when memory does (`speaker`).
 /// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
 /// know that yet" was said again with the answer in the line beside it (24 Dec).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
-    let Some(entries) = reply["entries"].as_array() else {
-        return Vec::new();
-    };
-    entries
-        .iter()
-        .filter_map(|entry| match entry["kind"].as_str() {
-            Some("kept") => entry["text"]
-                .as_str()
-                .map(|text| format!("kept{}{}: {text}", number(entry), whose(entry))),
-            Some("exchange") => {
-                let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
-                let sides = match (side("heard"), side("said")) {
-                    (None, None) => return None,
-                    (Some(heard), None) => format!("they said: {heard}"),
-                    (None, Some(said)) => format!("you said: {said}"),
-                    (Some(heard), Some(said)) => {
-                        format!("they said: {heard} (you answered then: {said})")
-                    }
-                };
-                Some(format!(
-                    "earlier{}{}, {sides}",
-                    whose(entry),
-                    now.zip(entry["at_unix_ms"].as_u64())
-                        .map(|((zone, now_ms), at)| format!(
-                            ", on {}",
-                            crate::time::said_day(zone, now_ms, at)
-                        ))
-                        .unwrap_or_default(),
-                ))
-            }
-            _ => None,
-        })
-        .collect()
+    let mut lines: Vec<String> = Vec::new();
+    let mut under = None;
+    for entry in reply["entries"].as_array().into_iter().flatten() {
+        let Some(line) = recalled_line(entry) else {
+            continue;
+        };
+        let day = now
+            .zip(entry["at_unix_ms"].as_u64())
+            .map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        match (&day, lines.last_mut()) {
+            (Some(_), Some(last)) if day == under => last.push_str(&format!("\n  - {line}")),
+            (Some(day), _) => lines.push(format!("on {day}:\n  - {line}")),
+            (None, _) if entry["kind"] == "kept" => lines.push(line),
+            (None, _) => lines.push(format!("earlier, {line}")),
+        }
+        under = day;
+    }
+    lines
+}
+
+fn recalled_line(entry: &Value) -> Option<String> {
+    if entry["kind"] == "kept" {
+        let whose = match whose(entry) {
+            "they" => String::new(),
+            whose => format!(", from {whose}"),
+        };
+        let text = entry["text"].as_str()?;
+        return Some(format!("kept{}{whose}: {text}", number(entry)));
+    }
+    if entry["kind"] != "exchange" {
+        return None;
+    }
+    let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
+    match (side("heard"), side("said")) {
+        (None, None) => None,
+        (Some(heard), None) => Some(format!("{} said: {heard}", whose(entry))),
+        (None, Some(said)) => Some(format!("you said: {said}")),
+        (Some(heard), Some(said)) => Some(format!(
+            "{} said: {heard} (you answered then: {said})",
+            whose(entry)
+        )),
+    }
 }
 
 /// A kept entry's number, which a correction names it by.
@@ -917,12 +954,12 @@ pub fn learned_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Whose a recalled entry is, against the person of this line: told only when memory knows.
+/// Whose a recalled entry is, against the person of this line: "they" when memory doesn't know.
 fn whose(entry: &Value) -> &'static str {
     match entry["speaker"].as_str() {
-        Some("this") => ", from the person here now",
-        Some("other") => ", from somebody else",
-        _ => "",
+        Some("this") => "the person here now",
+        Some("other") => "somebody else",
+        _ => "they",
     }
 }
 
@@ -1100,6 +1137,7 @@ impl Senses for BusSenses {
                 text: line.text.clone(),
                 cut: line.cut,
                 as_is: false,
+                misnamed: false,
             })
             .collect()
     }
@@ -1128,6 +1166,13 @@ impl Senses for BusSenses {
 
     fn forgot_us(&self) -> u64 {
         self.said.lock().map_or(0, |said| said.forgot_us)
+    }
+
+    fn knows_us(&self) -> u64 {
+        self.said.lock().map_or(0, |mut said| {
+            said.read();
+            said.forgot_us.max(said.began_us)
+        })
     }
 
     fn step_withheld(&self) -> Option<(u64, Withheld)> {
@@ -1160,14 +1205,14 @@ impl Senses for BusSenses {
         // process's clock, as the stream stamps it: the host's on a lamp, the scene's on the
         // virtual lamp, where the host's told every step as 25 s old (24 Dec).
         let now = crate::clock::now_us();
-        // One from before a forget may have what was forgotten in mind.
+        // One told from what didn't know of the last forget may have what was forgotten in mind.
         let forgot_us = self.said.lock().map_or(0, |mut said| {
             said.read();
             said.forgot_us
         });
         newest
             .as_ref()
-            .filter(|step| step.at_us > forgot_us && fresh(step.at_us, now))
+            .filter(|step| step.forgot_us.unwrap_or(0) >= forgot_us && fresh(step.at_us, now))
             .and_then(|step| crate::awareness(step, now))
     }
 
@@ -1214,6 +1259,38 @@ impl Senses for BusSenses {
             },
         )
         .unwrap_or(Err(search::why::UNAVAILABLE))
+    }
+
+    fn see(&self, since_us: u64) -> Result<crate::see::Seen, &'static str> {
+        use crate::see::{FRAME, LONGEST, Seen, WITHIN, refused, why};
+        use pai_msgs::camera_glimpse::{Glimpse, MOST_BYTES, NONE};
+        let (id, asked) = (
+            crate::new_id("see"),
+            serde_json::json!({"longest": LONGEST}),
+        );
+        let given = lent(
+            &self.eyes,
+            || self.eyes_client(),
+            |client| client.call_attached(&id, &asked, None, MOST_BYTES, WITHIN),
+        );
+        let seen = match given {
+            Some(Ok((said, Some(jpeg)))) => serde_json::from_value::<Glimpse>(said)
+                .ok()
+                .filter(Glimpse::check)
+                .map(|glimpse| Seen { glimpse, jpeg })
+                .ok_or(why::AWAY),
+            Some(Err(error)) if error.to_string().contains(NONE) => {
+                Err(refused(self.world().as_ref(), self.consents().as_ref()))
+            }
+            _ => Err(why::AWAY),
+        }?;
+        // One from the way there. A camera that gives no newer one is told as none by the eyes, once
+        // it is older than they give (`camera_glimpse::FRESH`).
+        if seen.glimpse.at_us < since_us {
+            std::thread::sleep(FRAME);
+            return self.see(since_us);
+        }
+        Ok(seen)
     }
 
     fn status(&self, of: &str) -> Value {
@@ -1348,25 +1425,25 @@ impl Senses for BusSenses {
         self.found_for(asked, THINK_WITHIN)
     }
 
-    /// Asked of memory anew each time, and none is kept: a forget is gone from the next answer.
+    /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
     fn remembered(&self, person: Option<&str>) -> Remembered {
         use pai_msgs::memory_page::{SERVICE, TYPE};
-        let told = lent(
-            &self.told,
-            || self.memory(SERVICE, TYPE),
-            |client| {
-                let ask = pai_msgs::MemoryTold::ask(person);
-                client.call(&crate::new_id("told"), &ask, RECALL_LIMIT)
-            },
-        );
-        let told = told.and_then(Result::ok);
-        let told = told.and_then(|told| serde_json::from_value(told).ok());
-        told.map_or_else(Remembered::default, |told: pai_msgs::MemoryTold| {
-            Remembered {
-                week: Some(told.week),
-                person: told.person,
-                today: Some(told.today),
-            }
+        let ask = || {
+            let told = lent(
+                &self.told,
+                || self.memory(SERVICE, TYPE),
+                |client| {
+                    let ask = pai_msgs::MemoryTold::ask(person);
+                    client.call(&crate::new_id("told"), &ask, RECALL_LIMIT)
+                },
+            );
+            serde_json::from_value(told?.ok()?).ok()
+        };
+        // The newest forget there is by now, not the one last read off the queue.
+        let forgot_us = self.knows_us();
+        let pages = self.pages.lock().ok();
+        pages.map_or_else(Remembered::default, |mut pages| {
+            pages.told(person, forgot_us, ask)
         })
     }
 }

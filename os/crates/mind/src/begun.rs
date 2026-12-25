@@ -11,7 +11,7 @@ use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, over_note, own_lines_note, person_of,
+    earlier_note, early_note, learned_note, name_note, over_note, own_lines_note, person_of,
     prompt_remembering, repair, rules, search, set_note, status, tasks, timed, timers, who_note,
     work,
 };
@@ -394,6 +394,10 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&due);
         }
+        if let Some(looked) = self.looked_note(&line.line, to) {
+            system.push_str("\n\n");
+            system.push_str(&looked);
+        }
         if let Some(work) = world.and_then(work::of) {
             system.push_str("\n\n");
             system.push_str(&work::told(&work, to, clock::now_us()));
@@ -408,6 +412,7 @@ impl Mind {
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&earlier_note(line, world, clock::now_us()));
         system.push_str(&over_note(line));
+        system.push_str(name_note(line));
         system.push_str(early_note(line));
         system.push_str(care);
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
@@ -428,12 +433,16 @@ impl Mind {
                 name != acts::STOP && !acts::is_a_persons(name)
             });
         }
-        // What the lamp can't know itself (the weather, the news) is looked up in this answer,
-        // through pai-cloud's search, and worded in the next round: never an agent's task.
+        // What the lamp can't know itself (the weather, the news) is looked up through pai-cloud's
+        // search, and told in a turn of its own (`looked`): never an agent's task.
         tools.push(search::tool());
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
+        // A program's note has no question that eyes could answer: the thinking saw for itself.
+        if !line.is_note() {
+            tools.extend(crate::see::tool());
+        }
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
             let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();

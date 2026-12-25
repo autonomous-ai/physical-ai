@@ -334,3 +334,20 @@ fn undiscoverable_actions_are_rejected_before_opening_either_service() {
             .is_some()
     );
 }
+
+#[test]
+fn a_client_that_only_asks_leaves_no_result_unread() {
+    let f = Fixture::new();
+    let mut s = f.server().unwrap();
+    let mut c = Client::asking_private(&f.0, NAME, STEM, "tester").unwrap();
+    assert_eq!(
+        c.result(POLL).unwrap_err().kind(),
+        io::ErrorKind::Unsupported
+    );
+    for name in ["result", "feedback"] {
+        let folder = f.0.root().join(NAME).join(name).join("subs");
+        let ears = fs::read_dir(folder).map_or(0, |found| found.count());
+        assert_eq!(ears, 0, "nobody listens on {name}");
+    }
+    drop(s.recv_goal(POLL));
+}

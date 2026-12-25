@@ -122,31 +122,33 @@ about its manner that never changes the rules above it
 ## Asked out loud at the lamp
 
 The person at the lamp can also change the voice by asking for it: "Lamp,
-use Brian's voice". The voice's function `change_voice`
-(`crates/voice/src/language_asked.rs`, beside `change_language`) takes a
-name in `ELEVENLABS_VOICES`, matched without case or accents (NFD), and sends
-the app's own `{"voice": name}` line to root's helper, which takes it from
-`pai-voice.service` ([setup.md](setup.md), "The helper"). A kind of voice
-("a man's voice") or an unknown name changes nothing: the model is told the
-names to offer. Louder, softer or a whisper is not a change of voice. Only
-for a line heard at the lamp, not during onboarding, and at most 3 changes
-of the language and the voice together in 10 minutes. Declared only with
-`PAI_CHOSEN_VOICE=on`, as the app's `voice.set` (without it the voice never
-reads the file). The voice in use again changes nothing. The journal names a
-voice from the list or `other`, never what was said.
+use Brian's voice". `pai-act` does it, with `set_setting {name: voice}`
+([contract 0.167](contract/0.167.md)): it asks the voice on `voice/set`, and
+the voice (`crates/voice/src/language_asked.rs`) sends the app's own
+`{"voice": name}` line to root's helper, which takes it from
+`pai-voice.service` ([setup.md](setup.md), "The helper"). The voice in use
+again changes nothing.
 
 ## Where they are kept, and when they take
 
 Root's helper (`pai-setup change`) keeps them beside the language, one line
 each, 644 root: `/etc/pai/setup/voice` and `/etc/pai/setup/character`
 ([setup.md](setup.md), "Changed after setup"). Updates leave `/etc/pai`
-alone, so both are kept across updates. The voice reads them at start, so
-after a change that altered a file the helper restarts `pai-voice` once it
-rests between turns (5 s, at most 45 s), under lamp-update's lock, as for a
-new language: the next line is in the new voice and the next answer has the
-words. The same value again restarts nothing. A change made while the one
-before it still holds the lock (until its voice has restarted) waits up to
-8 s for it and then applies, so the app hears `success`; past that it is
+alone, so both are kept across updates.
+
+**A voice, as a language, takes with no restart.** `pai-voice` reads the file
+as each line begins, and makes its speech services again when another voice or
+language is kept (`second_provider/in_language.rs`), by the steps a start
+makes them. An answer already begun keeps its voice to its end. The fixed
+lines are rendered in the new voice as soon as setup says it on the bus
+(`setup/voice`).
+
+**The character's words are read at start,** so after a change that altered
+their file the helper restarts `pai-voice` once it rests between turns (5 s,
+at most 45 s), under lamp-update's lock: the next answer has the words. The
+same words again restart nothing. New words sent while the ones before them
+still hold the lock (until their voice has restarted) wait up to 8 s for it
+and then apply, so the app hears `success`; past that it is
 refused, "the lamp is still applying a change; try again in a moment", and
 nothing is written.
 
@@ -168,7 +170,7 @@ is said once in the journal ("the chosen voice is not used …: the default
 voice", never the value) and left out: the default voice, or no words.
 Nothing is spoken about it and the voice starts as usual.
 
-Each start says the voice it speaks with, once, after the language's and the
+Each start, and each change, says the voice the lamp speaks with, once, after the language's and the
 chosen voice are applied: `pai-voice: the voice speaks as Piper` (the
 chosen voice, the language's, or the default). A voice set in `second.json`
 by id is said as "a voice id from the configuration", never the id. This is

@@ -224,10 +224,12 @@ Who writes it at onboarding is not built (below).
 The lamp speaks English, Vietnamese, Japanese, Chinese, Korean, French
 (#8381), Danish (#9703) or Spanish (#10520), as the owner chooses (`crates/voice/src/language.rs`). The setting
 is one line, `en`, `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es`, in the file `PAI_LANGUAGE_FILE` names; the
-product's unit names `/etc/pai/setup/language`. Each process reads it as
-it starts, so a change takes effect at the voice's next start. Writing it
-from the app (`pai-cloud`, root's change helper) is not built yet: its
-contract is agreed on #4473 and #4474 first.
+product's unit names `/etc/pai/setup/language`. It is read where it is used
+(`language::now`), so a change from the app or asked out loud takes with no
+restart: speech to text, the voice and the fixed lines are the new language's
+from the next line on (`second_provider/in_language.rs`). An answer already
+begun is finished as it began, and a stream kept open for the next line in
+the old language is not used.
 
 **The owner's chosen voice wins over the language's** (#5394,
 `PAI_CHOSEN_VOICE=on`, [chosen-voice.md](chosen-voice.md)): with a voice
@@ -252,7 +254,7 @@ For `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es`:
 | English-only gates | #926 (removed in Brain v3 with asking again): a cut-in with no English word was no fragment in any of them; Vietnamese, written in the Latin script, still asked again for a turn heard in another script, while Japanese, Chinese and Korean had no `--ask-unclear` (their script is the conversation's own). The stop-word stream: Vietnamese keeps it, hearing in Vietnamese with #2939's Vietnamese backchannels; Japanese, Chinese and Korean, which it has no words for, have none | `not_speech::unclear_arguments_from_environment`, `not_speech::unclear_in_conversation`, `stop_words::listen`, the coordinator's stop stream |
 | The lamp's name | heard as English hears it, unchanged, and also as the language's speech to text writes it (#4473: on lamp-52e6 on 30 Oct, with `ja`, "Hey Lamp. 今何時ですか？" came back as 「エイランク、今何時ですか。」 and was not answered). Each clause (split at any punctuation, 、 and 。 too) is read past greetings at its start; the name itself counts opening a clause, a stand-in (also an everyday word) only set off, alone in its clause past any greetings (a greeting alone is not enough: "Ê làm bài tập chưa?", 「エイランクだね。」 are none). `ja`: greetings ヘイ, エイ, a (Latin, 「Aランク。」 on lamp-52e6, #4554; 「Aランクだね。」 is none); name ランプ, らんぷ, not with more katakana or ー right after (「ランプシェード」 is none, 「ランプを消して」 a call); stand-ins ランク, マンプ (「ヘイ、マンプ。」 on lamp-52e6, #4554; 「マンプス」 is none), in any clause: 「今何時ですか。ランク。」 is a call. Also 前, only as the line's whole first token with no greeting, followed by punctuation, a space or the line's end (「前、今何時？」, 「前。ちょっと…」, 「前 今夜は…」 on lamp-52e6, #4866): 前 is a common word (「前に言ったけど」, 「前回」, 「この前の話」, 「駅の前で」, a bare 「前。」 as "forward." later in a line), so 前 joined to the next character, past a filler (「はい、前。」) or past the first clause is none. Seen on lamp-52e6 but missed on purpose: 「前のプレゼントを…」 (the call merged into a word) and 「はい、前。…」, taken over answering room talk that opens with 前の. `zh`: greetings 嘿, 嗨; name 兰普, 蓝普, "Lamp" with no space after a greeting, and anything after it ("兰普现在几点" is a call). `ko`: greeting 헤이; name 램프, 렘프, "야" attached ("렘프야"); with a subject or object particle (가, 를, 이, 은, 는, 의, 도) it is talk about the lamp ("램프가 고장났어." is none). `vi`: greetings hey, hây, hê, ê, này; stand-ins lam, lăm, làm, lắm, lem, whole words, and everyday one-word replies, so only in the line's first clause, greeted ("Hây lăm, …", "Hây lăm.") or with more clauses after ("Làm, mấy giờ rồi?"); a bare one, greeted in a clause of its own or not ("Làm!", "Lắm.", "Này, làm.", "Nhiều không? Lắm."), is no call and never the name alone. Every language also takes "hey". The sound inside a word is no call (「クランクを回す」, 「캠프」). It reaches the wake and address checks (`called`, `called_by_name_on`, `called_by_real_name`, which takes the name and not a stand-in), `begins_with_the_name` (greeted or set off), `only_the_name`, and onboarding how_you_sound's call by text (`second_provider::name_alone`). The key term stays "Lamp" in every language | `attention::calls_as_written`, `attention::only_the_name_as_written` |
 | The first route (Live) | stays English: only the `second` worker is given `PAI_LANGUAGE_FILE` | `process::second_route_worker_environment` |
-| The change said | at start, a language other than the one recorded in `/var/lib/pai/voice/language-said` (absent is English) is said once in its own words through the say service (skill `language`, priority 8, 10 minutes to begin), and recorded only once spoken; an English lamp never changed owes nothing | `language::announce` |
+| The change said | at start, and as setup says a change on the bus (`setup/language`), a language other than the one recorded in `/var/lib/pai/voice/language-said` (absent is English) is said once in its own words through the say service (skill `language`, priority 8, 10 minutes to begin), and recorded only once spoken; an English lamp never changed owes nothing | `language::announce`, `language::announce_changes` |
 
 The speech cache's key (`say/tts_cache.rs`) holds the voice, model and
 language, so a new language renders its lines again.
@@ -268,7 +270,6 @@ each line plays exactly as before.
 |---|---|---|---|
 | The shutdown's | `pai_msgs::GOING_TO_SLEEP` | speech cache, warmed at start | cached `text` played in the owner's words (`Recordings::cached`) |
 | A hand's hold's sleep line | `pai_msgs::SLEEP_LINE` | speech cache, warmed at start (`PAI_SLEEP_LINE`) | the owner's when kept, else the English kept line, else the breath; the breath in the quiet hours (#6028) |
-| `go_to_sleep`'s line | `pai_msgs::SLEEP_LINE` | the model told to say the words; with `PAI_SLEEP_LINE=on` and the line kept, the hold's cached line in its place | the model told the owner's words (`sleep_asked::told`); the cached line as a hold's, when kept |
 | Offline, service down, back online | `language::PROVIDER_UNAVAILABLE`, `VOICE_SERVICE_UNREACHABLE`, `BACK_ONLINE` | the notices release's English file | the cache's line when kept (`FailureNotices::owners_line`), the English file otherwise |
 | A failed turn | `language::TURN_LOST` ("Sorry, I couldn't answer that. Could you ask me again?", #4883) | the notices release's file (none in the product: the sigh) | the cache's line when kept (`FailureNotices::owners_line`), the release's file or the sigh otherwise |
 | No Wi-Fi, recovery hotspot | `language::WIFI_LOST`, `WIFI_RECOVERING` | the notices release's English file, asked by name through the say service | the same (`Recordings::samples`) |
@@ -320,9 +321,8 @@ Tests: `language::tests::each_fixed_line_has_its_words_in_each_language`,
 `say::tests::the_owners_language_is_played_when_kept_and_english_otherwise`,
 `failure_notice::offline_lines_are_said_in_the_owners_language_when_kept_and_english_otherwise`,
 `notices::loading_tests::the_owners_language_adds_no_notice_kind_and_keys_the_product_words`,
-`sleep_asked::tests::the_model_is_told_the_line_in_the_owners_language`,
 `a_stop_that_ends_a_run_is_answered_in_the_owners_language`. The route reads the
-language once, at start, into one field (`Shared::fixed`), which a test sets
+language at each line (`Shared::language`); a test gives its own
 (`Engine::in_language`).
 Not heard yet: no line has been rendered or listened to on a lamp, and the
 words want a native speaker's check.
@@ -2376,22 +2376,6 @@ When the coordinator switches (below):
   `over_the_lamps_voice`, as Live's does. On
   lamp-4ace on 2026-10-16 this route answered "Me." and half a question
   between colleagues while Gemini's session was renewed; both are held now.
-  With `PAI_REPORTS=on`, a held line whose heard words name `report`,
-  `reports`, `sharing`, `sending` or `data` (`attention::HELD_ASKED_WORDS`,
-  #1925; any other is sent nowhere) is still asked once, told only the
-  functions done though a line's answer is held
-  (`attention::DONE_THOUGH_HELD`, today `reports_stop`), with a note that
-  nothing said now is heard (`HELD_NOTE`), as the Live route's model hears
-  every line and its `reports_stop` is done though held (the first builder
-  on #1722, 16:44). That round is
-  told for the line's admitted person or room alone, as every other turn
-  is, never for the session's sticky person
-  ([memory.md](memory.md#second-route-context-scope)). Only those calls are run, with no round after; any
-  words are dropped and nothing is played. The turn ends when that round
-  does, given up after `HELD_WITHIN` (6 s); a line begun meanwhile replaces
-  it, and words carried from a line it cut short are answered beside it.
-  The round costs one more chat request per held line naming reports, only
-  with the switch.
 - **Back to Gemini:** silently, at the next idle moment with Gemini Ready,
   or at the start of the next turn if the room never goes quiet. Nothing
   is said about it.
@@ -4227,9 +4211,8 @@ after a take-over, but now for every turn:
     after a call is timed for it too; one sound a round (a tool's sound
     stands for the round after it, a round's own sound for its tools;
     only a sound that played counts), none
-    once a newer line began, so never over the person's own words, and none
-    for a held line's calls (`attention::DONE_THOUGH_HELD`), whose line the
-    lamp won't answer, nor after the gap's sound in the same wait
+    once a newer line began, so never over the person's own words,
+    nor after the gap's sound in the same wait
     (`GAP_CUE_AFTER`, #8615). Journal: `made a sound while chat
     round N had not begun in 1500 ms (PAI_BUSY_FOLLOW_UP_RENEWS)`.
   Latency: nothing waits for it. The renewal, the note and the question
@@ -8346,11 +8329,18 @@ route's spoken turn:
   before it is settled), Nova takes the line over: it is opened then, gets the kept sound at once
   and the rest as it comes, and its words are the line's (`heard_by: nova`). Nothing is read
   again. With no words from Nova within 2.5 s of the line's end, Parakeet's answer.
+- **A sound that cut an answer and in which Parakeet found no word,** as Nova could not be opened for it, is told
+  with `words_unknown`: Parakeet misses a faint "stop", so the answer is not taken up again over it.
+- **A sound the stop model took for a stop before any line had begun** cuts the lamp's voice first and becomes the next
+  line after it (`TurnDetector::begin_held`). That line was said over the lamp's voice, though it is silent by then, and
+  its Start says so (`over_the_lamps_voice`, with how much was heard): with no word in it, the answer goes on.
 - **A Parakeet line that is answered and was not taken over was called only once it was over.** Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
   with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
   late, Parakeet's words answer, so the line is never held up or dropped. It is read in one
   request, on the relay's route for recorded sound (`net/stt_upload.rs`): 0.5 s for a line of 3 s
-  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. The journal says
+  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. Its connection is
+  opened as a line begins, like the speech's, and no sound goes on it before the line is called:
+  a new one costs 0.15 s in the middle and 0.5 s in the slowest tenth (32 each, from a Mac). The journal says
   `re-read by nova: N words in T ms`, never the words.
 - **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
   Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go

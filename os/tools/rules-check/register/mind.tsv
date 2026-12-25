@@ -20,5 +20,10 @@ mind/marks.rs STORY	plumbing	not new: the example that was in the talk's text, a
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/now.rs What you don't know yet and would love to:	signal	what a new lamp has not met yet, told as its own wish (0.212); it forbids nothing and gives no order or step, and the model picks (counted 25 Dec: the name asked in 20 of 20 first talks, as bare facts in 6 of 15)
 mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message
+mind/pages.rs READ_EVERY	plumbing	how often what memory said is taken off the bus's queue while nobody talks, so that a full queue drops nothing; each line reads it anew all the same
 mind/remembered.rs days are YYYY-MM-DD, oldest first, at most 14 of them	plumbing	what pai-memory's own refusal of a span means, told to the model so it can ask again rightly; the limit is memory's
+mind/see.rs ARRIVED	plumbing	the most a picture waits for the end of a turn asked before it; the turn's own outcome ends the wait
+mind/see.rs FRAME	plumbing	the pause before the eyes are asked again for a picture newer than the turn's end
+mind/see.rs LONGEST	signal	the size of the picture the talk's model is shown, the size counted to read a label; it decides nothing
+mind/see.rs WITHIN	plumbing	how long the eyes have to make a picture; past it the model is told the camera is away, and a camera that is shut answers at once
 mind/status.rs WITHIN	plumbing	how long an ask of another program waits, as every ask of an actor

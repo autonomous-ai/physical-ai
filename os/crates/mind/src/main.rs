@@ -105,6 +105,8 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
 }
 
 fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let args = match args(std::env::args().skip(1)) {
         Ok(args) => args,
         Err(why) => {
@@ -190,13 +192,17 @@ fn run(args: Args) -> Result<(), String> {
         if let Err(error) = pai_mind::outcomes::read(told_on, Arc::clone(&outcomes)) {
             eprintln!("pai-mind: robot/outcome not read: {error}");
         }
+        if let Err(error) = pai_mind::outcomes::read_works(told_on, Arc::clone(&outcomes)) {
+            eprintln!("pai-mind: tasks/progress not read: {error}");
+        }
     }
+    let tasks = pai_mind::tasks::ActTasks::new(asks.clone(), Arc::clone(&outcomes));
     let mind = Mind::with_tasks(
         model,
         Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
         decisions,
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
-        Arc::new(pai_mind::tasks::ActTasks::new(asks.clone())),
+        Arc::new(tasks),
     );
     // What it asks, is answered and does, for the day's record (contract 0.124): without it the
     // mind answers as well.

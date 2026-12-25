@@ -358,12 +358,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/ExpressionState"
   },
-  "eyes/camera_closed": {
-   "count": 0,
-   "lamp_kind": "latest",
-   "seconds": 4.0,
-   "type": "pai_msgs/CameraClosed"
-  },
   "humans/doing": {
    "count": 0,
    "lamp_kind": "latest",

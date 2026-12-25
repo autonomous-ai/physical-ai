@@ -74,6 +74,7 @@ pub mod camera;
 pub mod controls;
 pub mod eyes;
 pub mod faces;
+pub mod kept_settings;
 pub mod key_store;
 pub mod keys;
 pub mod kit;

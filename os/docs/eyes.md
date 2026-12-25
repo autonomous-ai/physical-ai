@@ -139,8 +139,8 @@ does any other end of that conversation (a fault, a stop): the camera closes
 on the mute, not 1.0 to 1.5 s after it (#1802). The no is a datagram to the
 eyes' subscriber that the voice never waits on, said at once and again twice,
 10 ms apart, from a thread of the voice's own, so one lost on a full queue
-still closes the camera at once; anything the voice says meanwhile (a yes, a
-receipt's ask) stops the repeats, so no no ever follows a newer yes. With no
+still closes the camera at once; a yes said meanwhile
+stops the repeats, so no no ever follows a newer yes. With no
 eyes listening it is nothing. The journal marks it with `pai-voice: the eyes are
 told no at once: software mute` (or `head sleep`, `physical mute (privacy
 event)`, `physical mute (privacy gate)`), and the eyes' own `pai-eyes:
@@ -150,8 +150,7 @@ as for its ears: the camera may look exactly while the microphone may
 listen.
 
 Until #10152 the grant came as datagrams on the eyes' own socket,
-`/run/pai-eyes/permit.sock` (`{"camera":true}`, `{"camera":false}`,
-`{"close_receipt":N}`), under the same check; the owner's strict rule puts
+`/run/pai-eyes/permit.sock` (`{"camera":true}`, `{"camera":false}`), under the same check; the owner's strict rule puts
 all vision data on bus topics (#10152 c7726864919), so the socket is gone. A
 unit from before it still passes `--permit-socket` to the eyes, which is
 taken once and ignored, and still sets `PAI_EYES_PERMIT_SOCKET` to the
@@ -173,7 +172,7 @@ datagram comes with its sender's pid and uid (`SCM_CREDENTIALS`,
 The sender's unit is read from its pid's cgroup when the datagram is read
 (`pai_bus::caller::unit_of`). A datagram from anyone else, or from a sender
 the kernel did not name, is passed over before it is parsed: it never
-opens, keeps or extends the camera, and asks for no close receipt. Each one
+opens, keeps, extends or closes the camera. Each one
 is counted (`Permit::refused`). The first from each sender (by unit and uid,
 up to 16 senders) is said once, by the bus in the eyes' journal, with
 numbers and a unit name only, never what it sent:
@@ -207,20 +206,6 @@ at `subs/` (with each yes, as the voice says one every 0.5 s) and the
 subscriber's checks: some 30 µs, against the 1.5 s a grant lasts and the
 eyes' loop, which acts on a no at its next turn. A lamp's numbers are its
 kit's.
-
-The voice may follow its no with a no that asks for a receipt (`{"allowed":false,"close_receipt":N}`). Once the camera
-is shut, after the device's stop has
-returned and never while it is open, the eyes say so on `eyes/camera_closed`
-(`pai_msgs::CameraClosed`, `{"close":N,"released":true|false}`, with
-`PAI_BUS=on`): `released` is whether that last stop (STREAMOFF, buffers
-freed, file closed) returned without a fault; a camera not opened since the
-eyes started is released. An ask that comes while the camera is open waits
-for the next close. The eyes hold one ask at a time: a second ask before the
-first is answered replaces it, and the first is never answered. Only the setup
-walk ever asked for one; nothing asks since it went. The publisher is kept alive on every turn of the
-eyes' loop, camera open or shut (before, the looks kept only the faces'
-alive, so with the camera open it lapsed), which is how the voice knows
-these eyes give receipts.
 
 This is a narrower arrangement than the camera worker described in
 [camera-runtime.md](camera-runtime.md), which takes its permission from the
@@ -274,8 +259,8 @@ together after it)
 (`pace::tests`).
 
 **The camera still closes at once.** The sleep is the camera grant's own
-wait (`permit::Permit::wait`). Any grant the voice gives (a yes, a no, a
-receipt's ask), on `voice/camera_permit`, the one way a grant comes, ends
+wait (`permit::Permit::wait`). Any grant the voice gives (a yes or a
+no), on `voice/camera_permit`, the one way a grant comes, ends
 it as it is taken (`permit::Permit::apply`), so a no is acted on as soon as
 it is heard, not at the sleep's end; and the sleep never outlasts the
 permission (`permit::Permit::remaining`), so one that runs out (the voice
@@ -3135,7 +3120,8 @@ The stream shows its model the camera's newest pictures at every step while
 it is awake, and asks for one every third of a second (the product owner's "stream images directly to Qwen 4 every few
 seconds... like human vision", the PM's 15:15 and 15:17 on #12464). The
 picture reaches `pai-thought` by a private call, never on a topic. `pai-control` may ask it too, for an
-agent at its work that asks to `see` or `look` (contract 0.204), and nobody else:
+agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`, for the talk's own `see`
+(contract 0.237), and nobody else:
 
 - **The camera loop keeps the newest frame** in this process's memory, as the
   camera made it, in place of the one before. It is kept under the
@@ -3164,11 +3150,12 @@ agent at its work that asks to `see` or `look` (contract 0.204), and nobody else
   `consent/state`. After that yes is taken back the next ask, a third of a
   second later, is refused `no picture`, and the stream lets go of those it
   kept. No yes heard for 3 s is no, as for every reader of it.
-- **Only `pai-thought.service` as root, and `pai-control.service` as `pai` for
-  an agent that asks to `see` (contract 0.204), may ask**, as the kernel names
+- **Only `pai-thought.service` as root, `pai-control.service` as `pai` for
+  an agent that asks to `see` (contract 0.204), and `pai-mind.service` as `pai` for the
+  talk's own `see` (contract 0.237), may ask**, as the kernel names
   the caller (`pai_msgs::camera_glimpse::CALLERS`), and each takes the
   answer only from `pai-eyes.service` as `pai` (`SERVER`). The camera's
-  permission and the yes are judged here for both alike; `changed_pct` is the
+  permission and the yes are judged here for all alike; `changed_pct` is the
   stream's alone. The picture goes to the caller that asked alone: no other part, no recording and nothing that carries
   the bus off the lamp ever has it. The journal says once a minute how many
   pictures were given, their time and their size, never a picture.

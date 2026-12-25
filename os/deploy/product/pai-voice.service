@@ -179,9 +179,6 @@ Environment=PAI_HEAD_TOUCH=on
 # #6028): the speech cache's kept line at the hold's 2 s mark, the breath in the quiet hours (22:00 to 07:00) or
 # while the line is not kept yet. The mute comes once the cue has played, at most 6 s after the hold.
 Environment=PAI_SLEEP_LINE=on
-# "Lamp, go to sleep" asks the same sleep the 3 s hold asks, with the same kept line (#3748, controls.md): played on
-# lamp-52e6 on 2 Nov 09:18-09:24, PASS, and the one-breath fix 4/4 there (#4886). On in the product for #6853.
-Environment=PAI_SLEEP_ASKED=on
 # PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
 # pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
@@ -235,8 +232,8 @@ Environment=PAI_ACTIONS_DIR=/run/pai-actions
 # read after it for one release.
 Environment=PAI_SKILLS_DIR=/run/pai-skills
 # Every skill reached through one function, use_skill, instead of one function each (#2826, use_skill.rs):
-# installed skills no longer push the lamp's own past the chat route's 48 (lamp-9adf, 6 Nov, on 10441: the_time,
-# reports_state and fetch_page left out). Who was here and Guard mode answered through it there by drop-in (#1685).
+# installed skills no longer push the lamp's own past the chat route's 48 (lamp-9adf, 6 Nov, on 10441: the_time
+# and fetch_page left out). Who was here and Guard mode answered through it there by drop-in (#1685).
 Environment=PAI_USE_SKILL=on
 # #7335, docs/skills.md; owner, 16 Nov
 Environment=PAI_SKILL_STATE_TOLD=on
@@ -244,9 +241,6 @@ Environment=PAI_SKILL_STATE_TOLD=on
 Environment=PAI_NUDGES_PRESENT=on
 # Music to relax: a skill's checked recording plays on request (#1685, #5749, requested-audio.md); same line in pai-skills.
 Environment=PAI_REQUESTED_AUDIO=on
-# "Stop sending reports" and asking whether they're sent (#2862, reports_stop.rs): the voice can only
-# turn them off, never on.
-Environment=PAI_REPORTS=on
 Environment=PAI_TASKS_DIR=/run/pai-tasks
 # The tasks part runs only with Harness (its unit's condition): without it the voice says work
 # can't be handed on yet, not that a part failed (#811).
@@ -445,7 +439,7 @@ Environment=PAI_PHOTO_FACES=on
 # The name typed at setup (pai-setup writes it; a reset and the owner's own "forget everything" wipe it,
 # #4461), told to the model (docs/setup.md, #806). No file, no name.
 Environment=PAI_PERSON_NAME=/etc/pai/person/name
-# The owner's language (#4473), read at each start: en, vi, ja, zh or ko. No file, empty, en or unknown is English,
+# The owner's language (#4473), read as each line begins: en, vi, ja, zh or ko. No file, empty, en or unknown is English,
 # as before (docs/second-voice.md, "The owner's language").
 Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language
 # Never in the character: told only to the owner's own known face alone in view, and by default below

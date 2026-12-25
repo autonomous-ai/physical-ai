@@ -118,9 +118,18 @@ pub fn all_did(results: &[Value]) -> bool {
         })
 }
 
-/// Whether a function's act is the body's own motion, or a skill's run, which goes on for seconds.
+/// Whether a function's act is the body's own motion, a skill's run or a look on the web, which goes
+/// on for seconds.
 pub fn goes_on(name: &str) -> bool {
-    matches!(name, ACT | LOOK | "run_skill" | SET_POSE)
+    matches!(
+        name,
+        ACT | LOOK | "run_skill" | SET_POSE | crate::search::NAME
+    )
+}
+
+/// Whether a call turns the head to stay where it goes, so that a picture asked after it is of there.
+pub fn turns_the_head(name: &str) -> bool {
+    matches!(name, LOOK | SET_POSE)
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
@@ -330,6 +339,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 || matches!(
                     name,
                     crate::search::NAME
+                        | crate::see::NAME
                         | crate::status::NAME
                         | crate::remembered::RECALL
                         | crate::time::THERE
@@ -457,13 +467,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
     if acts.acts.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != ACT);
     }
-    let places =
-        pai_msgs::RobotTool::named(LOOK).and_then(|look| look.inputs(pai_msgs::ToolCaller::Talk));
-    if let Some(places) = places {
-        let told = "Turn your head to one of these places, when someone asks you to look there. \
-                    \"Look at me\" is person. It only turns your head.";
-        tools.push(function(LOOK, told, places));
-    }
+    let look = pai_msgs::RobotTool::named(LOOK);
+    tools.extend(look.and_then(|look| look.declared(pai_msgs::ToolCaller::Talk)));
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
         tools.extend(skills.iter().map(|skill| skill.declared.clone()));
@@ -506,12 +511,12 @@ fn fixed(name: &str) -> bool {
     )
 }
 
-/// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height
-/// or a stop.
+/// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
+/// a stop or a look at what is there.
 pub fn is_harmless_twice(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | SET_POSE | STOP | crate::remembered::RECALL
+        ACT | LOOK | SET_POSE | STOP | crate::see::NAME | crate::remembered::RECALL
     )
 }
 
@@ -652,6 +657,7 @@ pub fn act(
                 args: args.into_iter().collect(),
             },
             when: None,
+            forgot_us: None,
             drawn: None,
             work: None,
             piece: None,
@@ -813,6 +819,7 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
             args: Default::default(),
         },
         when: None,
+        forgot_us: None,
         drawn: None,
         work: None,
         piece: None,
@@ -844,7 +851,8 @@ impl BusActors {
     fn ask_voice(&self, call_id: &str, asked: &Value, within: Duration) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
         if voice.is_none() {
-            let client = pai_bus::action::Client::new_private(
+            // How the words went is told on `robot/outcome` and `act/progress`: no result is read here.
+            let client = pai_bus::action::Client::asking_private(
                 &self.bus,
                 "voice/say",
                 "pai_msgs/Say",

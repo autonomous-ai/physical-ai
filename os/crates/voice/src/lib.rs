@@ -196,7 +196,6 @@ pub mod remember;
 pub mod reminders;
 #[cfg(test)]
 mod replay;
-pub mod reports_stop;
 pub mod requested_audio;
 pub mod ring_link;
 pub mod room_floor;
@@ -228,7 +227,6 @@ pub mod skill_recurring;
 pub mod skill_task_yes;
 pub mod skill_words;
 pub mod skill_write_yes;
-pub mod sleep_asked;
 pub mod slide_wake;
 pub mod speak_up;
 pub mod speaker_check;

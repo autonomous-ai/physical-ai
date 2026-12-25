@@ -716,16 +716,25 @@ stop model; the offline replay example below still does.
   `pai-mind` decides what a hearing means ([call.md](call.md)).
 - **The lamp's own "wait" is not said.** The voice writes the lamp's words
   before they sound (`voice/said`, `voice/line`) and says when each piece
-  of its sound plays (`voice/playout`). `pai-stop` places each stop word in
-  the text ("stop…", "wait…", "hold on", and "sounds like", the commonest
-  mistake above) by the letters before it at the lamp's pace: 15 letters a
-  second, 30 % either way, until a reply of 40 letters or more has played
-  to its end, then that reply's pace, 15 % either way. A hearing from 0.3 s
-  before that time to 0.9 s after it is counted as its own and not said.
-  Against six of the Mac's voices, words 10 to 40 s into a story all fell
-  inside the window. **The cost:** a person's stop in that same time is
-  left to the line's words, 0.5 to 0.9 s later. The window grows with how
-  far into the reply the word is.
+  of its sound plays (`voice/playout`). It also says where each sentence
+  lies in the answer's sound (`voice/sentence`). `pai-stop` places each stop
+  word in the text ("stop…", "wait…", "hold on", and "sounds like", the
+  commonest mistake above) in its sentence, by its share of the sentence's
+  letters. A hearing from 0.3 s before that time to 0.9 s after it is counted
+  as its own and not said. In 32 sentences by four of the Mac's voices (25
+  Dec) every such word fell inside, and lay up to 0.37 s from its share.
+  **The cost:** a person's stop in that same time is left to the line's
+  words, 0.5 to 0.9 s later. That time is as long for a word late in a story
+  as for one at its start: 50 s of those 205 s of sentences, each with such a
+  word. By the pace alone, with the sentences in stories of 50 s, it was 178 s.
+  No lamp has run it.
+- **A sentence whose sound is still coming** is placed from its start, at 15
+  letters a second, 30 % either way.
+- **With no sentence told** (a line said as written, the first route, an older
+  voice) a word is placed by all the letters before it at the lamp's pace: 15
+  letters a second, 30 % either way, until a reply of 40 letters or more has
+  played to its end, then that reply's pace, 15 % either way. Its time then
+  grows with how far into the reply the word is.
 - **Why the bar is lower over the lamp's voice.** A word under a voice scores
   lower. On 24 Dec a real "stop" over a story reached 0.881 on a lamp, and the
   story went on for 11 s; the first model of that day gives such a sound about
@@ -760,7 +769,8 @@ stop model; the offline replay example below still does.
   bar with what the lamp was doing, never a word of what was
   said: one played run shows what another bar would have heard. Each of its
   own words also has how far into the reply it was heard and was due, which
-  shows how narrow the window can be.
+  shows how narrow the window can be, and whether its sentence was told
+  (`placed`).
 - **A word counts only with speech beside it** (`speech.rs`): the voice's own
   detector must score 0.5 or more for 30 ms on end within the last 0.8 s. The
   model alone takes knocks and hum for a word in an office. Heard at the bar

@@ -3001,6 +3001,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "serde",
  "serde_json",
@@ -3239,6 +3240,7 @@ dependencies = [
  "libc",
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "serde",
  "serde_json",
@@ -3410,6 +3412,7 @@ dependencies = [
 name = "pai-mind"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "pai-actions",
  "pai-bus",
  "pai-env",

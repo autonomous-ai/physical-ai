@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
+pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -15,6 +16,8 @@ libc = "0.2"
 signal-hook = "0.4"
 
 [dev-dependencies]
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 pai-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 

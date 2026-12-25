@@ -131,6 +131,9 @@ struct Told {
     sender: broadcast::Sender<Arc<Frame>>,
     /// Changed, and joined, under this lock alone.
     kept: Mutex<Option<Kept>>,
+    /// Whether its messages name light sources, told back as their programs chose them
+    /// ([`crate::names`]).
+    names: AtomicBool,
 }
 
 impl Told {
@@ -141,7 +144,11 @@ impl Told {
     /// A bus message to every client, and, of kind `latest`, the value a
     /// client that joins later is given first.
     fn tell(&self, message: &Message) {
-        let frame = Arc::new(Frame::of(message));
+        let mut frame = Frame::of(message);
+        if self.names.load(Ordering::Acquire) {
+            crate::names::told(&mut frame.payload);
+        }
+        let frame = Arc::new(frame);
         let mut kept = self.kept();
         if message.header.kind == Kind::Latest {
             *kept = Some(Kept {
@@ -170,6 +177,15 @@ pub struct Feed {
 }
 
 impl Feed {
+    /// A message of the bridge's own to every client of this feed, kept for none.
+    pub(crate) fn say(&self, payload: Vec<u8>) {
+        let _ = self.told.sender.send(Arc::new(Frame {
+            at_ns: now_ns(),
+            payload,
+            key: None,
+        }));
+    }
+
     /// Listen from now on, and the newest kept value the feed has had unless
     /// it has expired by `now`: both under the lock the feed tells under.
     pub fn join(&self, now: &Now<'_>) -> (broadcast::Receiver<Arc<Frame>>, Option<Arc<Frame>>) {
@@ -230,6 +246,7 @@ enum Held {
     Topic(String),
     Camera,
     Mood,
+    Gestures,
 }
 
 /// A feed as the bridge keeps it: its holders' handle, and what lets it be
@@ -274,6 +291,8 @@ impl Feeds {
     /// topic's file, and is never counted had unseen.
     pub fn topic(&self, bus: &Bus, topic: &str) -> io::Result<Arc<Feed>> {
         self.hold(Held::Topic(topic.to_owned()), |told| {
+            told.names
+                .store(crate::names::tells(topic), Ordering::Release);
             let mut subscriber = bus.subscribe(topic, NAME)?;
             if let Ok(Some(message)) = subscriber.latest()
                 && !message.expired
@@ -313,6 +332,31 @@ impl Feeds {
         })
     }
 
+    /// The feed of `body/gesture`, what a program's gesture is asked as told under the program's
+    /// name ([`crate::gestures`]).
+    pub(crate) fn gestures(
+        &self,
+        bus: &Bus,
+        book: Arc<crate::gestures::Book>,
+    ) -> io::Result<Arc<Feed>> {
+        self.hold(Held::Gestures, |_| {
+            let mut subscriber = bus.subscribe(pai_msgs::BodyGesture::TOPIC, NAME)?;
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    match subscriber.recv(WAIT) {
+                        Ok(Some(message)) => {
+                            let mut frame = Frame::of(&message);
+                            book.told(&mut frame.payload);
+                            let _ = told.sender.send(Arc::new(frame));
+                        }
+                        Ok(None) => {}
+                        Err(_) => thread::sleep(WAIT),
+                    }
+                }
+            }))
+        })
+    }
+
     /// The feed of the camera's newest frame ([`look`]), the voice's words
     /// heard while it runs ([`Voice`]): none if they can't be subscribed to.
     pub fn camera(&self, camera: Camera) -> io::Result<Arc<Feed>> {
@@ -333,6 +377,19 @@ impl Feeds {
                 });
             }))
         })
+    }
+
+    /// A message of the bridge's own to the clients subscribed to `topic` now, beside what the
+    /// bus says there; with none, nothing is kept.
+    pub fn say(&self, topic: &str, payload: Vec<u8>) {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entry) = held.get(&Held::Topic(topic.to_owned())) {
+            let _ = entry.told.sender.send(Arc::new(Frame {
+                at_ns: now_ns(),
+                payload,
+                key: None,
+            }));
+        }
     }
 
     /// Feed threads alive now.
@@ -380,6 +437,7 @@ impl Feeds {
         let told = Arc::new(Told {
             sender: broadcast::channel(QUEUED).0,
             kept: Mutex::new(None),
+            names: AtomicBool::new(false),
         });
         let work = start(&told)?;
         let life = Arc::new(AtomicU8::new(RUNNING));

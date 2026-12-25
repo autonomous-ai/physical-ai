@@ -1,6 +1,7 @@
 //! One local notice for a still-owned failed reply. No provider or device I/O.
 use super::*;
 use crate::options::NoticeOptions;
+use crate::say::tts_cache::Store;
 use pai_audio::notice::{Approval, Missing, NoticeInfo, NoticeKind, Notices};
 use pai_audio::ownership::PlaybackCursor;
 use pai_msgs::OwnLine;
@@ -34,15 +35,15 @@ pub(super) struct FailureNotices {
     /// stays silent as before.
     fallback: Option<Arc<Recording>>,
     language: Option<String>,
-    /// The speech cache, only when the owner's language is not English
-    /// (#4473 (c)): a line it keeps in that language is said in place of
+    /// The speech cache, which has lines of the owner's only when their
+    /// language is not English (#4473 (c)): a line it keeps in that language is said in place of
     /// the release's English file, read when the line is chosen.
-    owners: Option<Arc<crate::say::tts_cache::TtsCache>>,
+    owners: Store,
     /// the outage's line again (#8235): the outage's line on every
     /// speech turn of it, and `turn_lost` from the speech cache.
     line_again: bool,
     /// The speech cache on an English lamp, with the switch (#8235).
-    english: Option<Arc<crate::say::tts_cache::TtsCache>>,
+    english: Store,
 }
 
 /// How loud the fallback sigh is, as RMS over its loudest tenth of a
@@ -108,14 +109,11 @@ impl FailureNotices {
                 samples: crate::head_cue::breath(FALLBACK_DBFS).into_boxed_slice(),
             })),
             language: Some(options.language().to_owned()),
-            owners: crate::language::at_start()
-                .and_then(|_| crate::say::tts_cache::from_environment()),
+            owners: Store::Lamps,
             line_again,
             // `turn_lost` from the speech cache on an English lamp, whose
             // release has no file for it (#8235).
-            english: (line_again && crate::language::at_start().is_none())
-                .then(crate::say::tts_cache::from_environment)
-                .flatten(),
+            english: Store::Lamps,
         }
     }
     pub(super) fn none() -> Self {
@@ -129,9 +127,9 @@ impl FailureNotices {
             signed_out: Err(Missing::NoDirectory),
             fallback: None,
             language: None,
-            owners: None,
+            owners: Store::Off,
             line_again: false,
-            english: None,
+            english: Store::Off,
         }
     }
     /// `kind`'s line in the owner's language, read from the speech cache
@@ -152,9 +150,9 @@ impl FailureNotices {
         kind: NoticeKind,
         english: &'static str,
     ) -> Option<std::result::Result<Arc<Recording>, Missing>> {
-        let cache = self.owners.as_ref()?;
+        let cache = self.owners.now()?;
         let (language, words) = cache.owners_words(english)?;
-        cached_line(cache, kind, language.code(), words)
+        cached_line(&cache, kind, language.code(), words)
     }
     /// With the outage's line again (#8235), on an English lamp: the
     /// English `words` from the speech cache, rendered at start in the
@@ -168,7 +166,9 @@ impl FailureNotices {
             return None;
         }
         let language = self.language.as_deref().unwrap_or("en-US");
-        cached_line(self.english.as_ref()?, kind, language, words)
+        // An owner's language that is not English has its own line, or none.
+        let cache = self.english.now().filter(|cache| cache.in_english())?;
+        cached_line(&cache, kind, language, words)
     }
     /// With the outage's line again (#8235), what a local-only turn of
     /// an outage of the service alone says: the second route's down line
@@ -896,13 +896,13 @@ impl FailureNotices {
         self
     }
     pub(super) fn with_english(mut self, cache: crate::say::tts_cache::TtsCache) -> Self {
-        self.english = Some(Arc::new(cache));
+        self.english = Store::Given(Arc::new(cache));
         self
     }
 
     /// The catalog with the speech cache of an owner's language (#4473 (c)).
     pub(super) fn with_owners(mut self, cache: crate::say::tts_cache::TtsCache) -> Self {
-        self.owners = Some(Arc::new(cache));
+        self.owners = Store::Given(Arc::new(cache));
         self
     }
 
@@ -944,9 +944,9 @@ impl FailureNotices {
             // The other tests' catalog stays silent on a missing line.
             fallback: None,
             language: Some("en-US".into()),
-            owners: None,
+            owners: Store::Off,
             line_again: false,
-            english: None,
+            english: Store::Off,
         }
     }
 }
@@ -1087,7 +1087,7 @@ mod loading_tests {
             ]
         );
         // An English lamp's catalog has no cache of the owner's.
-        assert!(FailureNotices::synthetic_offline().owners.is_none());
+        assert!(FailureNotices::synthetic_offline().owners.now().is_none());
     }
 
     /// #4883: the failed turn's line has its words in each language, in

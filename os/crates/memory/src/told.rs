@@ -10,7 +10,7 @@ use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES, MemoryTold};
 use pai_msgs::{Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 
@@ -39,6 +39,9 @@ pub struct ToldOut {
     today: Option<Said<MemoryToday>>,
     week: Option<Said<MemoryWeek>>,
     people: BTreeMap<String, Option<Said<MemoryOfPerson>>>,
+    /// Those the talk follows: said also while nothing is known of them, so that a later start of
+    /// memory finds their topic and goes on with it.
+    followed: BTreeSet<String>,
     /// The day of the last look, none while the clock wasn't set.
     day: Option<String>,
 }
@@ -60,6 +63,7 @@ impl ToldOut {
             today: None,
             week: None,
             people,
+            followed: BTreeSet::new(),
             day: None,
         })
     }
@@ -67,6 +71,13 @@ impl ToldOut {
     /// Whether `now_unix_ms` is on another day than the last look was, so another page is today's.
     pub fn day_turned(&self, pages: &Pages, now_unix_ms: u64) -> bool {
         now_unix_ms >= CLOCK_SET_UNIX_MS && self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
+    }
+
+    /// From now on `id`'s topic is said too: the talk asked for their page and follows it. Somebody
+    /// new, or who only asked something of the lamp, is on no other list.
+    pub fn follow(&mut self, id: &str) {
+        self.people.entry(id.to_owned()).or_default();
+        self.followed.insert(id.to_owned());
     }
 
     /// Says each topic that is no longer what `pages` and `store` hold at `now_unix_ms`. One that
@@ -119,7 +130,11 @@ impl ToldOut {
                 .map(|(_, name)| name.as_str());
             let told = person(pages, store, id, name, now_unix_ms).and_then(|now| {
                 let topic = pai_msgs::person_topic(id).ok_or(io::ErrorKind::InvalidInput)?;
-                if said.is_none() && now.nothing_known() && self.bus.latest(&topic)?.is_none() {
+                if said.is_none()
+                    && now.nothing_known()
+                    && !self.followed.contains(id)
+                    && self.bus.latest(&topic)?.is_none()
+                {
                     return Ok(());
                 }
                 let forgot = forgot.clone();

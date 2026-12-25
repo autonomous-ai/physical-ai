@@ -2,15 +2,15 @@
 //! whoever stands before them in mind before a word is said, and thinks back for the rest.
 //!
 //! - **Before every line:** the last seven days, the one who speaks, and today, as `pai-memory`
-//!   answers them in one reply (`pai_msgs::MemoryTold`). They stand right after who the lamp is, the one that changes least first,
-//!   so a model that keeps the start of what it read doesn't read them again.
+//!   last said them ([`crate::pages`]). They stand right after who the lamp is, the one that
+//!   changes least first, so a model that keeps the start of what it read doesn't read them again.
 //! - **For the line:** what memory finds by its words and by its meaning ([`Asked`]).
 //! - **[`RECALL`]:** the one look more, by the model's own words or by days.
 //! - **[`CORRECT`]:** what is right in place of what was kept, as one step.
 //!
 //! A person's page is read only for the one whose face said the line, or who alone is in view and
-//! known. All of it is asked anew each time and none is kept here, so a forget is gone from the very
-//! next line; an answer under way is let go by the forget itself.
+//! known. A forget is gone from the very next line: nothing held from before it is told again. An
+//! answer under way is let go by the forget itself.
 use crate::{Line, Mind};
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryWeek};
 use serde_json::{Value, json};
@@ -20,7 +20,7 @@ pub const RECALL: &str = "recall";
 /// The function that keeps what is right in place of what was kept.
 pub const CORRECT: &str = "correct";
 
-/// What memory told. All none when it didn't answer in time.
+/// What memory told. None of what it hasn't told yet.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Remembered {
     pub week: Option<MemoryWeek>,
@@ -192,9 +192,9 @@ impl Mind {
         let senses = self.senses.clone();
         let found = tokio::task::spawn_blocking(move || senses.think_back(&asked)).await;
         let found = found.unwrap_or(Err(why::AWAY));
-        // Its words are never logged: only how many came.
+        // Its words are never logged: only of how many days they are.
         let how = found.as_ref().map(|found| found.lines.len());
-        eprintln!("pai-mind: line {}: recall: {how:?}", line.line);
+        eprintln!("pai-mind: line {}: recall, days: {how:?}", line.line);
         match found {
             Ok(found) if found.lines.is_empty() => json!({"ok": false, "why": why::NOTHING_FOUND}),
             Ok(found) => {
