@@ -1,9 +1,11 @@
 //! `camera/glimpse` (the PM's 15:15 and 15:17 on #12464, the product owner's
 //! "stream images directly to Qwen 4 every few seconds"): the camera's newest
-//! picture, small, for the stream to show its model. A private call
-//! (`docs/bus.md`, "Private calls"): `pai-eyes` serves it, `pai-thought` alone
-//! may ask ([`CALLERS`]), and the stream takes the answer only from the eyes
-//! ([`SERVER`]), as the kernel names each sender. The picture goes as the
+//! picture, small, for the stream to show its model, and for an agent at its
+//! work that asks what the lamp sees (`see`, `crate::robot_tools`). A private
+//! call (`docs/bus.md`, "Private calls"): `pai-eyes` serves it, `pai-thought`
+//! and the agents' door, `pai-control`, alone may ask ([`CALLERS`]), and each
+//! takes the answer only from the eyes ([`SERVER`]), as the kernel names each
+//! sender. The eyes judge every ask alike, whoever's it is. The picture goes as the
 //! reply's attachment, a sealed memory file to that one caller: never on a
 //! topic, so no other part of the lamp, no recording and nothing that carries
 //! the bus off the lamp ever has it.
@@ -12,7 +14,8 @@
 //! [`LEAST_SIDE`] to [`MOST_SIDE`] ([`LONGEST`] when not given). The answer is
 //! [`Glimpse`], with the JPEG attached. With no picture to give (the camera
 //! shut, or its newest frame older than [`FRESH`]) the call is refused
-//! [`NONE`]: the stream shows nothing then, and says nothing of a picture.
+//! [`NONE`]: the stream shows nothing then, and says nothing of a picture;
+//! the agent is told `no_picture`.
 use pai_bus::Writer;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -21,8 +24,10 @@ use std::time::Duration;
 pub const SERVICE: &str = "camera/glimpse";
 /// Its message type.
 pub const TYPE: &str = "pai_msgs/CameraGlimpse";
-/// `pai-thought`, run as root: the only caller.
-pub const CALLERS: &[Writer] = &[Writer::new("pai-thought.service", "root")];
+/// `pai-thought`, run as root: the stream.
+pub const STREAM: Writer = Writer::new("pai-thought.service", "root");
+/// Who may ask: the stream, and `pai-control`, run as `pai`, for an agent.
+pub const CALLERS: &[Writer] = &[STREAM, Writer::new("pai-control.service", "pai")];
 /// `pai-eyes`, run as `pai`: the only server whose answers the stream takes.
 pub const SERVER: &[Writer] = &[Writer::new("pai-eyes.service", "pai")];
 /// The longest side when the ask names none: small, as the PM asked, and
@@ -64,8 +69,8 @@ pub struct Glimpse {
     pub at_us: u64,
     /// The same moment in Unix milliseconds.
     pub at_unix_ms: u64,
-    /// How much of the picture changed since the one given just before it, in percent of its
-    /// area; left out when there was none within [`FRESH`]. The lamp's own turning head changes
+    /// For the stream: how much of the picture changed since the one given it just before, in
+    /// percent of its area; left out when there was none within [`FRESH`]. The lamp's own turning head changes
     /// it too. The number is what the eyes measured; what counts as something moving is the
     /// asker's to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
