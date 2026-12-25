@@ -51,7 +51,7 @@
 //! runs the photo booth that asks it, and "Lamp, can you play some relaxing
 //! music?" the relaxing music. A phrase two skills give runs neither, and
 //! one that holds another installed skill's name (core and with a choice
-//! included: "light scene", "dance for me") is dropped; the names still run.
+//! included: "light show", "dance for me") is dropped; the names still run.
 //! With `PAI_MADE_SKILL_ASKS` on, a phrase two skills give, one of them
 //! made on the lamp, still runs neither, but the lamp says so, naming each
 //! ([`SHARED`], the first builder's answer 2 on #7249), so the person
@@ -581,8 +581,8 @@ pub fn same_ask(one: &str, other: &str) -> bool {
 }
 
 /// Whether `ask` holds the skill `name` (a function's or a skill's, loosely,
-/// [`loose`]) as words in a row: "dance for me" holds `dance`,
-/// "light scene" `light_scene`.
+/// [`loose`]) as words in a row: "dance for me" holds `dance`, "light
+/// show" `light_show`.
 pub fn ask_holds_name(ask: &str, name: &str) -> bool {
     let name = loose(name);
     let words = lower_words(ask);

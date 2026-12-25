@@ -1,18 +1,21 @@
-//! Words that plainly ask for a light scene, and plain
-//! questions about the lamp itself, each with the skill's function it means:
+//! Words that plainly ask for a light scene or a light show, and plain
+//! questions about the lamp itself, each with the skill's function or the act it means:
 //! `skill_named` reads them to tell an ask from a skill's name.
 
 /// Light scenes' function.
 pub const SCENE: &str = "light_scene";
+/// The light show, an act of `pai-act`'s library (`os/acts/acts/light_show.py`).
+pub const SHOW: &str = "light_show";
 /// The lamp's help skill's function (faq's `tool`): the name `use_skill`
 /// gives it, as it gives light-scenes' as `light_scene`.
 pub const HELP: &str = "lamp_help";
 
 /// The asks, as words in a row, and the skill's function each calls: the
 /// scenes' names before "light" (light-scenes' `one_of`, and "relaxing" as
-/// its SKILL.md says it).
-// ponytail: one skill's asks named here, not read from the skill; a
-// skill-declared list of asks when another needs one.
+/// its SKILL.md says it) and a light show, no skill's
+/// to take though it is an act now.
+// ponytail: two asks named here, not read from the skill or the act; a
+// declared list of asks when a third needs one.
 pub(crate) const ASKS: &[(&[&str], &str)] = &[
     (&["reading", "light"], SCENE),
     (&["focus", "light"], SCENE),
@@ -20,6 +23,8 @@ pub(crate) const ASKS: &[(&[&str], &str)] = &[
     (&["relaxing", "light"], SCENE),
     (&["movie", "light"], SCENE),
     (&["night", "light"], SCENE),
+    (&["light", "show"], SHOW),
+    (&["party", "lights"], SHOW),
 ];
 
 /// The plain questions about the lamp itself, each whole, and the help
