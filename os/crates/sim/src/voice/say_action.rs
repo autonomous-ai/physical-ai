@@ -16,9 +16,10 @@
 //! own name. Which line is being answered is told on `voice/now`, as the real
 //! voice tells it: from the line's settled verdict until its talk ends.
 //!
-//! Who asks is not told apart as on a lamp: every part of a virtual lamp
-//! runs as its developer, so the door lets in that user, and a claim is held
-//! to what the voice takes from the mind (`person` only with a cause).
+//! Who asks is told by the parts' table (`pai_bus::sim_units`), as a lamp's
+//! kernel would: the door lists the real voice's callers, so the mind may take
+//! back a talk it began ([`CALLERS`]). A claim is held to what the voice takes
+//! from the mind (`person` only with a cause).
 
 use super::{State, locked, tell, tell_worded, utter};
 use crate::phonon_say::Phonon;
@@ -50,6 +51,18 @@ pub const NAME: &str = "voice/say";
 pub const TYPE: &str = "pai_msgs/Say";
 /// A say's act, by name, on `robot/outcome`, as the real voice names it.
 const WHAT: &str = "say";
+/// Who may ask it, as the real voice lists them (`crates/voice/src/say/action.rs`). A caller let in
+/// as the same user has no unit, and an action's goal can be ended only by the unit that asked it.
+const CALLERS: [Writer; 8] = [
+    Writer::new("pai-control.service", "pai"),
+    Writer::new("pai-cloud.service", "pai"),
+    Writer::new("pai-body.service", "pai"),
+    Writer::new("pai-skills.service", "pai"),
+    Writer::new("pai-seen.service", "pai"),
+    Writer::new("pai-voice.service", "root"),
+    Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-act.service", "pai"),
+];
 /// Why a say a person stopped ended, as the real voice says it.
 const INTERRUPTED: &str = "user_interrupted";
 /// How long a called line waits for its talk before the stand-in takes the
@@ -623,8 +636,14 @@ pub(super) fn serve(
     state: Arc<Mutex<State>>,
     phonon: Option<Arc<Phonon>>,
 ) -> io::Result<()> {
-    let callers = [Writer::same_user()];
-    let server = Server::bind_private(asks, NAME, TYPE, "voice", &callers)?;
+    // Only the virtual lamp's own build reads the table: a test's takes its own process.
+    let own = [Writer::same_user()];
+    let callers = if pai_bus::sim_units::SIM_PATHS {
+        &CALLERS[..]
+    } else {
+        &own[..]
+    };
+    let server = Server::bind_private(asks, NAME, TYPE, "voice", callers)?;
     serve_on(server, bus, lines, state, phonon)
 }
 
