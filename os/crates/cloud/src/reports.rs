@@ -2602,8 +2602,8 @@ pub(crate) mod tests {
         ] {
             assert!(failed_units(&ambiguous).is_empty(), "{ambiguous:?}");
             // A bad record cannot hide an unrelated, unambiguous failure.
-            let with_other = format!("{ambiguous}\nId=pai-actions.service\nActiveState=failed\n");
-            assert_eq!(failed_units(&with_other), ["pai-actions.service"]);
+            let with_other = format!("{ambiguous}\nId=pai-light.service\nActiveState=failed\n");
+            assert_eq!(failed_units(&with_other), ["pai-light.service"]);
         }
     }
 
