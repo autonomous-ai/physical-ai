@@ -365,9 +365,6 @@ pub const SOUND_ORIGINS: [(&str, Origin); 9] = [
 
 /// The origin a sound turn's `basis` is admitted as.
 pub fn sound_origin(basis: &str) -> Origin {
-    if basis == "asked_sleep_line" {
-        return Origin::System;
-    }
     SOUND_ORIGINS
         .iter()
         .find(|(listed, _)| *listed == basis)
@@ -1967,8 +1964,7 @@ mod tests {
             if argument.starts_with('"') {
                 let basis = literals(&argument).remove(0);
                 assert!(
-                    SOUND_ORIGINS.iter().any(|(listed, _)| *listed == basis)
-                        || basis == "asked_sleep_line",
+                    SOUND_ORIGINS.iter().any(|(listed, _)| *listed == basis),
                     "a sound basis off the map: {basis}"
                 );
                 checked += 1;
@@ -1982,7 +1978,6 @@ mod tests {
             ("skill_sound", Origin::App),
             ("head_tap_cue", Origin::System),
             ("head_sleep_line", Origin::System),
-            ("asked_sleep_line", Origin::System),
             ("a basis nobody listed", Origin::Other),
         ] {
             assert_eq!(sound_origin(basis), origin, "{basis}");

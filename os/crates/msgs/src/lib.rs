@@ -460,8 +460,7 @@ pub const SETUP_OPENED: &str = "Setup is open. Set my Wi-Fi again in the app.";
 
 /// The sleep line (#3748, `docs/controls.md`): said by a hand's hold on the
 /// head with `PAI_SLEEP_LINE=on`, played from the voice's speech cache
-/// (rendered at start in the product voice), and by the `go_to_sleep`
-/// function. The cache is keyed by these exact words.
+/// (rendered at start in the product voice). The cache is keyed by these exact words.
 pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 
 /// The line a replugged lamp says once (#9036, `docs/controls.md`), only
