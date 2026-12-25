@@ -817,8 +817,8 @@ pub struct Face {
     /// face looks at the lamp", #10529), each gaze voted from the look after
     /// it. A face that stops being the largest keeps it for up to that
     /// second, from its last gazes. Absent is unknown (too few looks, or not
-    /// read), not away. The voice does not read it yet: no line is held on
-    /// it.
+    /// read), not away. A line's `faced` goes by it, else by `facing`
+    /// ([`FacedLooks`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looking: Option<bool>,
     /// Whether the face's mouth moves as a speaking mouth does, if the
