@@ -290,6 +290,8 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
         diagnostics.stamp_monotonic_clock();
     }
     let mut call = Call::new();
+    // The model answered the last time it was asked about a pause.
+    let mut in_reach = true;
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut voice_seq = 0;
@@ -502,6 +504,7 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                     quiet,
                     finished,
                 } => {
+                    in_reach = finished != Finished::NotKnown;
                     let now_us = clock_now();
                     let said = call.finished(&line, until_us, quiet, finished, now_us);
                     if let Some(said) = said {
@@ -518,17 +521,15 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             if pause.to_whom && !asks(&|asking| asking.ask(bus, line, now_us, &told, None)) {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
             }
-            if !asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told)) {
-                eprintln!(
-                    "pai-call: line {}: nobody could be asked at a pause",
-                    line.line
-                );
-                let _ = told.send(Told::Finished {
-                    line: line.line.clone(),
-                    until_us,
-                    quiet: Duration::ZERO,
-                    finished: Finished::NotKnown,
-                });
+            let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told));
+            // The voice waits for what is said of a pause. A model that gave no answer the last time
+            // is asked all the same, and what it says still counts.
+            if !asked || !in_reach {
+                let (quiet, nobody) = (Duration::ZERO, Finished::NotKnown);
+                if let Some(said) = call.finished(&line.line, until_us, quiet, nobody, now_us) {
+                    eprintln!("pai-call: line {}: nobody to ask at a pause", line.line);
+                    let _ = pauses.publish_json(now_us, &said);
+                }
             }
         }
         for id in call.to_ask() {
