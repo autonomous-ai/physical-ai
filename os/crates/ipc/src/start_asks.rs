@@ -118,14 +118,10 @@ pub struct Starts {
 }
 
 impl Starts {
-    pub fn open(bus: &Bus, subscribe: Subscribe) -> io::Result<Self> {
+    /// `asks` reads `tasks/request`; `subscribe`, what they are weighed by.
+    pub fn open(asks: Subscriber, bus: &Bus, subscribe: Subscribe) -> io::Result<Self> {
         Ok(Self {
-            asks: subscribe(
-                bus,
-                TasksRequest::TOPIC,
-                TasksRequest::TYPE,
-                TasksRequest::WRITERS,
-            )?,
+            asks,
             verdicts: subscribe(
                 bus,
                 CallVerdict::TOPIC,

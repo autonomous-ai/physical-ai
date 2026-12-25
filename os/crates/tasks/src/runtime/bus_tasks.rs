@@ -310,13 +310,28 @@ fn guard_now(current: &Mutex<Report>, request_id: String) -> io::Result<Guard> {
     })
 }
 
+/// `tasks/request`, from either mind alone.
+#[cfg(all(target_os = "linux", not(test)))]
+fn asks(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    let (kind, writers) = (TasksRequest::TYPE, TasksRequest::WRITERS);
+    bus.subscribe_from(TasksRequest::TOPIC, "tasks_starts", kind, writers)
+}
+
+/// Read typed off a lamp, as the verdicts are ([`yes::subscribe`]).
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn asks(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(TasksRequest::TOPIC, "tasks_starts", TasksRequest::TYPE)
+}
+
 /// `tasks/request` and what a start is weighed by, each from its own writers.
 fn starts(bus: &Bus) -> Option<Starts> {
-    Starts::open(bus, |bus, topic, kind, writers| {
+    let subscribe = |bus: &Bus, topic: &str, kind: &str, writers: &'static [pai_bus::Writer]| {
         yes::subscribe(bus, topic, "tasks_starts", kind, writers)
-    })
-    .inspect_err(|error| eprintln!("pai-tasks: {}: {error}", TasksRequest::TOPIC))
-    .ok()
+    };
+    asks(bus)
+        .and_then(|asks| Starts::open(asks, bus, subscribe))
+        .inspect_err(|error| eprintln!("pai-tasks: {}: {error}", TasksRequest::TOPIC))
+        .ok()
 }
 
 impl Bridge {

@@ -55,7 +55,9 @@ impl Door {
         if outcomes.this_boot() == Some(crate::scene::BOOT_ID) {
             publisher.stamp_monotonic_clock();
         }
-        let starts = Starts::open(outcomes, |bus, topic, kind, _| {
+        let asks =
+            outcomes.subscribe_typed(TasksRequest::TOPIC, "tasks_starts", TasksRequest::TYPE)?;
+        let starts = Starts::open(asks, outcomes, |bus, topic, kind, _| {
             bus.subscribe_typed(topic, "tasks_starts", kind)
         })?;
         Ok(Self {
