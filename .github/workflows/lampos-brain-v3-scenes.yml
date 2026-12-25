@@ -27,7 +27,7 @@ on:
       - '.github/workflows/lampos-brain-v3-scenes.yml'
   push:
     # `tests-9674/run-*`: several PRs joined on a branch and played with no PR of their own (PM 23:28).
-    branches: ['first/brain-v3', 'tests-9674/run-*']
+    branches: ['first/brain-v3', 'tests-9674/run-*', 'rebrand/build-word-4g']
     paths:
       - 'os/crates/thought/**'
       - 'os/crates/sim/**'
@@ -128,6 +128,17 @@ jobs:
           cd os/target/release
           find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"
           echo ./builtin-skills >> "$RUNNER_TEMP/programs"
+          if [ "$GITHUB_REF_NAME" = rebrand/build-word-4g ]; then
+            test -x pai-stop && test -x pai-scene-audio || exit 1
+            mkdir -p stop-models
+            for f in melspectrogram.onnx embedding_model.onnx; do
+              curl --fail --location --silent --show-error --retry 3 "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/$f" -o "stop-models/$f"
+            done
+            # The two hashes in os/deploy/product/models.json
+            echo "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f  stop-models/melspectrogram.onnx" | sha256sum --check
+            echo "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f  stop-models/embedding_model.onnx" | sha256sum --check
+            echo ./stop-models >> "$RUNNER_TEMP/programs"
+          fi
           tar -czf "$RUNNER_TEMP/virtual-lamp.tgz" -T "$RUNNER_TEMP/programs"
           echo "built=yes" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
@@ -157,7 +168,7 @@ jobs:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
-    if: needs.build.outputs.built == 'yes'
+    if: needs.build.outputs.built == 'yes' && github.ref != 'refs/heads/rebrand/build-word-4g'
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     # Not blocking, as the build job above.
