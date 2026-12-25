@@ -1829,12 +1829,11 @@ def giver_scene(free=(), missing=None):
     """The stream's nod, the talker's words and the dance it started, each with its turn but those in `free`."""
     r = Recording().world(4.0)
     for at, ident, cause, who, what in ((17.0, "s3-0", "s3", "body", "move.nod"), (28.0, "d1-a1", "l-1", "voice", "say"),
-                                        (55.0, "skills-run-2", "d2-a1", "body", "move.dance_groove")):
+                                        (55.0, "d2-a1", "d2", "body", "act.music_groove")):
         if ident == missing:
             continue
         if ident not in free:
-            asked = "d2-a1" if ident.startswith("skills") else ident
-            r.add(at - 2, "act/turns", {"id": asked, "cause": cause, "from": "thought", "kind": "body", "turn": "given", "why": None})
+            r.add(at - 2, "act/turns", {"id": ident, "cause": cause, "from": "thought", "kind": "body", "turn": "given", "why": None})
         r.outcome(at, ident, cause, who=who, what=what, took_ms=1000)
     r.add(18.0, "act/turns", {"id": "s4-0", "cause": "s4", "from": "thought", "kind": "body", "turn": "passed", "why": "busy"})
     return r
@@ -1842,7 +1841,7 @@ def giver_scene(free=(), missing=None):
 
 def giver_test():
     run = lambda r: r.run("seam-one-giver")
-    expect("seam-one-giver: passes, a skill's move by the turn its run had", run(giver_scene()), 0, "PASS one-turn-giver")
+    expect("seam-one-giver: passes", run(giver_scene()), 0, "PASS one-turn-giver")
     r = giver_scene(missing="d1-a1")
     r.add(26.0, "act/turns", {"id": "d1-a1", "cause": "l-1", "from": "talk", "kind": "talk", "turn": "given", "why": None})
     r.outcome(28.0, "d1-a1", "l-1", what="reply")
@@ -1856,8 +1855,8 @@ def giver_test():
     expect("seam-one-giver: answers `voice/now` told need no turn", answers("l-1", None, "l-2"), 0, "PASS one-turn-giver")
     expect("seam-one-giver: an answer it never told counts", answers("l-1", "l-1", None), 1, "1 of 5 had none: voice reply 1")
     expect("seam-one-giver: words with no turn fail", run(giver_scene(free=("d1-a1",))), 1, "1 of 3 had none: voice say 1")
-    expect("seam-one-giver: a dance with no turn fails", run(giver_scene(free=("skills-run-2",))), 1, "FAIL one-turn-giver")
-    expect("seam-one-giver: no dance is no case", run(giver_scene(missing="skills-run-2")), 1, "FAIL case-dance")
+    expect("seam-one-giver: a dance with no turn fails", run(giver_scene(free=("d2-a1",))), 1, "FAIL one-turn-giver")
+    expect("seam-one-giver: no dance is no case", run(giver_scene(missing="d2-a1")), 1, "FAIL case-dance")
     r = giver_scene()
     r.outcome(20.0, "s4-0", "s4", who="body", what="move.lean")
     expect("seam-one-giver: an act done though passed over fails", run(r), 1, "FAIL one-turn-giver")
@@ -1887,7 +1886,7 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing
             (6.0, "s1-0", "body", "glance", "passed", "busy", "dropped"),
             (17.0, "s2-0", "talk", "say something funny back", "given", None, "dropped"),
             (17.0, "s2-1", "body", "somersault", "passed", "unknown_move", "dropped"),
-            (27.0, "s3-0", "skill", "dance", "given", None, dance), (53.0, "s4-0", "talk", "ask what that knock was", "given", None, "did"),
+            (27.0, "s3-0", "act", "music_groove", "given", None, dance), (53.0, "s4-0", "talk", "ask what that knock was", "given", None, "did"),
             (63.0, "s5-0", "body", "nod", "given", None, "did"), (73.0, "s6-0", "timer", "tea", "given", None, "did"),
             (83.0, "s7-0", "timer", "tea", "passed", "running", "dropped")):
         if ident in unasked:
@@ -1900,14 +1899,14 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing
                                             "why": None if outcome == "did" else why or code or "unsaid",
                                             "by": by if outcome == "cut" else None, "at_us": int((at + 3) * S), "took_ms": 0})
     r.stop(31.0, "voice-stop-1")
-    r.files = {"thought.jsonl": stream_asked([ask(28.0, "What you are doing now: dance_jazz (body, for 1 s)."), ask(40.0, told)])}
+    r.files = {"thought.jsonl": stream_asked([ask(28.0, "What you are doing now: act.music_jazz (body, for 1 s)."), ask(40.0, told)])}
     return r.add(96.0, "world/state", {"people": [], "self": {}})
 
 
 def ends_test():
     run = lambda r: r.run("seam-asks-end", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-asks-end: told of the dance after the stop fails",
-           run(ends_scene(told="What you are doing now: dance_jazz (body, for 13 s).")), 1, "FAIL cut-is-over: 1 of the stream's 1 asks")
+           run(ends_scene(told="What you are doing now: act.music_jazz (body, for 13 s).")), 1, "FAIL cut-is-over: 1 of the stream's 1 asks")
     told = "  - 0 s ago, your act: body somersault (dropped, unknown move, your ask)"
     expect("seam-asks-end: an unknown move the stream itself ends passes", run(ends_scene(unasked=("s2-1",), told=told)), 0, "PASS ends-no-such-move: the stream's model")
     late = ends_scene(ends={"s4-0": "dropped"}).add(54.0, "mind/decision", {"id": "s4-0", "cause_id": None, "said": False, "quiet": "late"})

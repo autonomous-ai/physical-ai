@@ -144,7 +144,8 @@ impl Act {
             return;
         }
         if let Some(older) = self.playing.take() {
-            self.act_over(older, Went::Cut, "instead", now_us);
+            let by = Some(asker(request.from, &request.id));
+            self.act_over(older, Went::Cut, "instead", by, now_us);
         }
         let mut args = request.action.args.clone();
         // Who asks, and how much it matters, are said to `pai-act`: the act's own function has no such words.
@@ -188,8 +189,12 @@ impl Act {
             self.turns.moves_on(&id, now_us);
         }
         let has = self.turns.has_head(&id);
-        if !has && !playing.let_go && self.turns.now().head.now.is_some() {
-            self.act_over(playing, Went::Cut, "outranked", now_us);
+        if !has
+            && !playing.let_go
+            && let Some(other) = self.turns.now().head.now
+        {
+            let by = Some(asker(other.from, &other.id));
+            self.act_over(playing, Went::Cut, "outranked", by, now_us);
             return;
         }
         playing.let_go = !has;
@@ -208,7 +213,7 @@ impl Act {
                 Ok(Some(line)) => line,
                 Err(why) => {
                     (self.note)(format!("act {}: its script: {why}", playing.request.id));
-                    self.act_over(playing, Went::Failed, "script", now_us);
+                    self.act_over(playing, Went::Failed, "script", None, now_us);
                     return;
                 }
             };
@@ -217,7 +222,7 @@ impl Act {
                     failed: Some(why), ..
                 } => {
                     (self.note)(format!("act {}: its script: {why}", playing.request.id));
-                    self.act_over(playing, Went::Failed, "script", now_us);
+                    self.act_over(playing, Went::Failed, "script", None, now_us);
                     return;
                 }
                 acts::Line { done: true, .. } => playing.done = true,
@@ -258,7 +263,7 @@ impl Act {
             }
         }
         if playing.done && playing.moves().next().is_none() {
-            self.act_over(playing, Went::Did, "", now_us);
+            self.act_over(playing, Went::Did, "", None, now_us);
         } else {
             self.playing = Some(playing);
         }
@@ -319,7 +324,15 @@ impl Act {
 
     /// The act is over: its script stops, its light is given back, and its one end is told. A move of
     /// its own still under way is taken back, unless another has taken its place: a stop ends it itself.
-    pub(crate) fn act_over(&mut self, playing: Playing, went: Went, why: &str, now_us: u64) {
+    /// `by` is who cut it, and with which ask.
+    pub(crate) fn act_over(
+        &mut self,
+        playing: Playing,
+        went: Went,
+        why: &str,
+        by: Option<(String, Option<String>)>,
+        now_us: u64,
+    ) {
         let id = playing.request.id.clone();
         if self.turns.has_head(&id) {
             for of in playing.moves() {
@@ -350,9 +363,17 @@ impl Act {
                 .map_or(0, |at_us| now_us.saturating_sub(at_us));
             end.took_ms = took_us / 1_000;
             end.undone = playing.undone;
+            if let Some((by, by_ask)) = by {
+                (end.by, end.by_ask) = (Some(by), by_ask);
+            }
             self.tell_end(&end, now_us);
         }
     }
+}
+
+/// Who cut an act: the asker `from`, by its ask `id`.
+fn asker(from: pai_msgs::ActFrom, id: &str) -> (String, Option<String>) {
+    (format!("{from:?}").to_lowercase(), Some(id.to_owned()))
 }
 
 impl Playing {
@@ -495,6 +516,14 @@ mod tests {
         fn end_of(&self, id: &str) -> Vec<(Went, Option<String>)> {
             let its = self.ended.iter().filter(|end| end.ask == id);
             its.map(|end| (end.outcome, end.why.clone())).collect()
+        }
+    }
+
+    impl Lamp {
+        /// Who cut `id`, and with which ask.
+        fn cut_by(&self, id: &str) -> (Option<String>, Option<String>) {
+            let its = self.ended.iter().find(|end| end.ask == id).unwrap();
+            (its.by.clone(), its.by_ask.clone())
         }
     }
 
@@ -655,7 +684,30 @@ mod tests {
             lamp.turn();
         }
         assert_eq!(lamp.end_of("a1"), [(Went::Cut, Some("stopped".into()))]);
+        assert_eq!(lamp.cut_by("a1"), (Some("person".into()), None));
         assert_eq!((lamp.moves(), lamp.lit.len()), (1, 2));
+    }
+
+    /// An act another ask takes the place of says whose: a nod the person asked for, or another act.
+    #[test]
+    fn an_act_cut_for_another_ask_names_it() {
+        for (kind, what, why) in [("body", "nod", "outranked"), ("act", "sway", "instead")] {
+            let mut lamp = Lamp::new(&format!("a9{kind}"), SWAYS);
+            lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+            let now = pai_ipc::monotonic_us();
+            let own = json!({"id": "a1", "at_us": now, "cause": "s1", "from": "thought",
+                "action": {"kind": "act", "what": "sway"}});
+            lamp.requests.publish_json(now, &own).unwrap();
+            lamp.until("its first move", |lamp| lamp.moves() == 1);
+            lamp.ask("b1", kind, what);
+            lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+            assert_eq!(lamp.end_of("a1"), [(Went::Cut, Some(why.into()))]);
+            assert_eq!(
+                lamp.cut_by("a1"),
+                (Some("talk".into()), Some("b1".into())),
+                "{kind}"
+            );
+        }
     }
 
     /// A light named beside a move waits for the body's word that this move plays, though it is asked
