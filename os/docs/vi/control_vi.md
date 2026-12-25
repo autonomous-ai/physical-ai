@@ -20,6 +20,9 @@ token của pai-tasks, và `{"notes_forget_skills": true}` → `{"forgot": N}`:
 xoá ghi chú của mọi kỹ năng tự tạo khi chủ đèn nói "quên hết", #7245) và
 socket cho skill run. Cả hai đều tắt thì nó báo vậy
 và thoát với mã 0.
+Trước khi việc tắt được trả lời, mọi thứ mỗi máy tính đang giữ hay đã yêu cầu
+(lease, luồng âm thanh) đều được buông, và không yêu cầu nào nó đã gửi còn được
+thực hiện sau đó, kể cả với máy không đọc gì.
 
 Trong giai đoạn đổi tên, cả hai trình chạy tập lệnh đều truyền cùng một
 socket và mã dùng một lần qua `PAI_CONTROL_SOCKET`, `PAI_CONTROL_TOKEN`
@@ -130,6 +133,21 @@ chối và không token nào được cấp. Lời đồng ý được giữ mà
 (một skill có mã không dùng gì của đèn, như skill mã do #6307 tạo) vẫn là
 lời đồng ý: token của nó không nêu quyền nào (`"grants": []`), nên lần chạy
 chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `no_grant`.
+
+### Agent của chính robot trên socket này
+
+(hợp đồng 0.188, #12831) Việc một người nói ra thành lời chạy trong gateway thường trực của Hermes. Gateway này không giữ token của lượt chạy nào, vì việc đó không cần hỏi chủ đèn. pai-control nhận ra nó qua unit `pai-hermes-gateway.service`, đọc từ cgroup ngay sau khi nhận kết nối (`robot_agent.rs`), như cách nhận ra một ứng dụng đã cài. Mọi thứ trong unit đó đều là agent, kể cả lệnh shell nó chạy.
+
+- **`hello` của nó không cần token**, và trả về `"agent": true` cùng `"grants": []`. Nếu có token của một lượt chạy thì nó là lượt chạy đó, như mọi bên khác.
+- **Nó chỉ được dùng các công cụ của robot dành cho agent.** Mọi op khác bị từ chối `no_grant` "the robot's own agent asks by its tools alone", kể cả các op không cần quyền (`stop`, `get`, `subscribe`).
+- **Gọi công cụ bằng `tool.call`:** `{"id": 2, "op": "tool.call", "name": "move", "args": {"moves": [{"name": "nod"}]}}`. Chỉ agent của chính robot được gọi; máy tính, ứng dụng và lượt chạy của skill bị từ chối `no_grant`, vì mỗi bên có op riêng trong quyền mà người dùng đã cho.
+- **`hello` nêu việc đang làm** (`task`, số của việc trong `pai-tasks`): mỗi việc một phiên. Số này không cho thêm quyền nào. Phiên không nêu việc thì không gọi được công cụ.
+- **Hãy đọc `answer.ok`:** `{"ok": true, "result"}` hoặc `{"ok": false, "why"}`. `ok` ở ngoài chỉ nói cửa đã nhận lời gọi. Động tác được trả lời khi đã xong, không có giới hạn thời gian; nếu `pai-act` không còn đó thì là `away`, còn nếu `pai-act` không còn giữ hành động đó mà một giây sau vẫn không có báo kết thúc thì là `uncertain`. Đèn phải có `seconds` (đèn không có hạn là đèn của chính người dùng) và được trả lời ngay khi đèn nhận lệnh; nếu bị từ chối, lý do bằng lời nằm trong `result.error`.
+- **`stop` kết thúc các lời gọi chưa được trả lời của chính việc này,** cả một chuỗi động tác, và tắt ánh đèn mà việc này bật gần nhất nếu còn sáng, không đụng đến của ai khác. `ended` là số việc đã dừng. Việc vẫn tiếp tục và có thể yêu cầu lại.
+- **`web_search` đi tới `pai-search`** (`search/ask`), chỉ là đọc nên không chờ lượt. Tìm kiếm của cuộc trò chuyện được ưu tiên, khi đó agent nhận `busy`.
+- **Hiện có:** `move`, `light`, `stop` và `web_search`. `look`, `see`, `timer` và `status` trả lời `why: away`.
+- **Tắt Connect SDK không đóng đường này:** đây là socket cục bộ.
+- Bản ghi chỉ nằm trong bộ nhớ, không bao giờ có trong danh sách máy tính của chủ đèn. Lượt chạy của một skill không ở trong unit đó (pai-tasks chạy nó) và vẫn cần token.
 
 ### Lần chạy thử của một lần tạo
 

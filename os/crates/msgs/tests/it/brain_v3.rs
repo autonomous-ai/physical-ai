@@ -2844,6 +2844,24 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
     assert!(!ask("agent", 7.into(), "skill", None));
     assert!(!ask("agent", 0.into(), "body", None));
     assert!(!ask("agent", ().into(), "body", None));
+    // Its light has its end: one with none would be the person's own.
+    let light = |args: serde_json::Value, what: &str| {
+        serde_json::from_value::<ActRequest>(serde_json::json!({"id": "l1", "at_us": 1,
+            "from": "agent", "task": 7,
+            "action": {"kind": "call", "what": what, "args": args}}))
+        .unwrap()
+        .check()
+        .is_ok()
+    };
+    assert!(light(
+        serde_json::json!({"to": "blue", "seconds": 5}),
+        "light"
+    ));
+    assert!(!light(serde_json::json!({"to": "blue"}), "light"));
+    assert!(!light(
+        serde_json::json!({"text": "tea", "seconds": 5}),
+        "set_timer"
+    ));
     assert!(!ask("talk", 7.into(), "body", None));
     assert!(ask("talk", ().into(), "body", None));
     let may = pai_msgs::ActAskReply::may_ask;
@@ -3373,9 +3391,10 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
 }
 
 /// A task's args (contract 0.185): a stop names a work by its number, or the only one going, and
-/// who asks is memory's id. Only the talk, which has a person's line, gives either.
+/// who asks is memory's id. A skill is started by its name, alone (0.201). Only the talk, which has
+/// a person's line, gives any of them.
 #[test]
-fn only_the_talk_stops_work_or_says_who_asks() {
+fn only_the_talk_stops_work_starts_a_skill_or_says_who_asks() {
     let good = |from: &str, args: serde_json::Value| {
         let ask = json!({"id": "a-1", "at_us": 5, "from": from, "cause": "l-1",
             "action": {"kind": "task", "what": "stop", "args": args}});
@@ -3401,6 +3420,12 @@ fn only_the_talk_stops_work_or_says_who_asks() {
         (json!({"on": "Ana's laptop", "person": ana}), false),
         (json!({"on": "Office", "person": ana}), false),
         (json!({"on": "office", "stop": 7}), false),
+        (json!({"skill": "look-for-things"}), true),
+        (json!({"skill": "look-for-things", "person": ana}), true),
+        (json!({"skill": "Look for things"}), false),
+        (json!({"skill": "look-for-things", "start": "a-0"}), false),
+        (json!({"skill": "look-for-things", "stop": 7}), false),
+        (json!({"skill": "look-for-things", "on": "robot"}), false),
         (
             json!({"on": "office", "start": "a-0", "person": ana}),
             false,
