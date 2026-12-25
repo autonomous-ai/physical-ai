@@ -536,3 +536,25 @@ fn a_turn_can_ask_how_the_message_ends() {
         "Voice A said: \"And tomorrow?\"\nVoice B said: \"No.\""
     )));
 }
+
+/// A call's `number_of` is the number the request tells beside those words, on its newest line; none told, none given.
+#[test]
+fn a_call_takes_the_number_the_request_tells() {
+    let turn = script(
+        r#"{"turns": [{"calls": [{"name": "correct", "arguments": {"text": "x"}, "number_of": "called Luna"}]}]}"#,
+    )
+    .turns
+    .remove(0);
+    let told = |told: &str| {
+        let body = json!({"messages": [{"role": "system", "content": told}, {"role": "user", "content": "no, Nora"}]});
+        turn.read_from(&body).calls[0].arguments.clone()
+    };
+    assert_eq!(
+        told(
+            "kept (number 4): the dog is called Rex\nkept (number 12), from the person here now: The cat is called LUNA."
+        ),
+        json!({"text": "x", "number": 12})
+    );
+    assert_eq!(told("the cat is called Luna"), json!({"text": "x"}));
+    assert_eq!(told("nothing"), json!({"text": "x"}));
+}
