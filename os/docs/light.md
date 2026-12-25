@@ -158,7 +158,8 @@ claim}`, and answers its asker with what comes back
 - **For a while:** with `seconds` (1 to a day) it is a light that ends by itself,
   and the person's own is there again after it. `pattern` (`breathe`, `candle`,
   `pulse`) goes with it. It is answered as it begins. Its time counts from when
-  the ring first shows it, since the talk's own face is drawn over it, and one
+  the ring first shows it, since the talk's own face is drawn over it (a talk
+  that begins after that still covers a part of it), and one
   not shown within a claim's 30 s is dropped. `pai-light` renews its claim, a
   newer one takes its place, and the person's own light ends it.
 - **Without `seconds` it is refused to the thinking** (`not_theirs`, by

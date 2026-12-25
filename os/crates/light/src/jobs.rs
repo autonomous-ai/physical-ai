@@ -135,8 +135,7 @@ pub fn pattern(kind: PatternKind, light: &Light) -> Option<LightPattern> {
     (light.on && pattern.check(light.level).is_ok()).then_some(pattern)
 }
 
-/// What a light that ends by itself is answered with. The time counts from when it is first seen:
-/// while the lamp talks, the talk's own face is drawn.
+/// What a light that ends by itself is answered with.
 pub fn for_a_while_line(light: &Light, seconds: u64) -> String {
     let time = match seconds {
         1 => "1 second".to_owned(),
@@ -159,7 +158,7 @@ pub fn for_a_while_line(light: &Light, seconds: u64) -> String {
     } else {
         "off".to_owned()
     };
-    format!("My light will be {is}, for {time} from when I stop talking, and then as it was.")
+    format!("My light will be {is}, for {time}, and then as it was.")
 }
 
 /// The job `args` ask for, from `shown`, the light the ring says it shows,

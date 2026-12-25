@@ -363,7 +363,10 @@ fn a_light_for_a_while_says_how_long_and_moves_only_where_it_is_seen() {
         (3600, "1 hour"),
     ] {
         let said = for_a_while_line(&warm, seconds);
-        assert!(said.contains(&format!(" for {time} from ")), "{said}");
+        assert!(
+            said.contains(&format!(" for {time}, and then as it was")),
+            "{said}"
+        );
     }
     assert!(pattern(PatternKind::Breathe, &warm).is_some());
     assert!(pattern(PatternKind::Candle, &warm).is_none(), "too low");
