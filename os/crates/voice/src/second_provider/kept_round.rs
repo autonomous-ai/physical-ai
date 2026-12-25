@@ -442,9 +442,6 @@ pub(super) struct KeptAnswer {
     /// ended for it ([`answer_ready`]), or it is for a line before its own too
     /// ([`start_answer`]).
     goes_on: bool,
-    /// It is what comes after an answer `sayer` cut in its middle, asked while
-    /// `sayer` had no words: over once `sayer` has some.
-    rest: bool,
 }
 
 /// A kept answer to say in a line's place ([`take_answer`]).
@@ -509,7 +506,6 @@ pub(super) fn start_answer(
         stopped: Arc::clone(&stopped),
         from: None,
         goes_on: for_two,
-        rest: false,
     };
     match shared.kept_answer.lock() {
         Ok(mut slot) => {
@@ -540,12 +536,10 @@ pub(super) fn start_answer(
 }
 
 /// The agent's answer to `of` (`chat`), asked while the newer line `sayer` is
-/// still open: kept for that line to say, as one its start cut would be. `rest`
-/// is one that goes on with what `sayer` cut.
+/// still open: kept for that line to say, as one its start cut would be.
 pub(super) fn ask_ahead(
     shared: &Shared,
     (of, sayer): (u64, u64),
-    rest: bool,
     chat: BoxStream<'static, net::Result<ChatEvent>>,
 ) {
     let log = Arc::new(RoundLog::new());
@@ -563,7 +557,6 @@ pub(super) fn ask_ahead(
             stopped: Arc::default(),
             from: None,
             goes_on: true,
-            rest,
         });
     } else {
         task.abort();
@@ -596,23 +589,12 @@ pub(super) fn coming_answer(
 /// The line just before `request` whose answer nobody heard, asked while
 /// `request` was open or in its own turn: `request` had words, and is asked
 /// itself. The agent is told so. An answer that was over with no words is
-/// none, unless it was asked for `request`'s sake too; nor is the rest of an
-/// answer: they heard that answer begin.
+/// none, unless it was asked for `request`'s sake too.
 pub(super) fn unheard_ahead(shared: &Shared, request: u64) -> Option<u64> {
     let slot = shared.kept_answer.lock().ok()?;
     slot.as_ref()
-        .filter(|kept| !kept.rest && may_be_said(shared, kept, request))
+        .filter(|kept| may_be_said(shared, kept, request))
         .filter(|kept| kept.goes_on || !kept.log.wordless())
-        .map(KeptAnswer::request)
-}
-
-/// The line whose answer is gone on with ([`ask_ahead`]'s `rest`), some of it
-/// written and none heard: the agent's last words for it are these, so what was
-/// heard of the ones before them is not counted in these.
-pub(super) fn rest_unheard(shared: &Shared, request: u64) -> Option<u64> {
-    let slot = shared.kept_answer.lock().ok()?;
-    slot.as_ref()
-        .filter(|kept| kept.rest && may_be_said(shared, kept, request) && kept.log.worded())
         .map(KeptAnswer::request)
 }
 
@@ -803,21 +785,11 @@ pub(super) fn rest_goes_on(shared: &Shared, line: u64) {
     }
 }
 
-/// Whether what `line` would say goes on with an answer it cut in its middle.
-pub(super) fn is_the_rest(shared: &Shared, line: u64) -> bool {
-    shared.kept_answer.lock().is_ok_and(|slot| {
-        slot.as_ref()
-            .is_some_and(|kept| kept.sayer == line && kept.rest)
-    })
-}
-
 /// `line` had words after all: an answer it cut in its middle is over, as it
 /// is for a line whose words come in time.
 pub(super) fn rest_is_over(shared: &Shared, line: u64) {
     if let Ok(mut slot) = shared.kept_answer.lock() {
-        slot.take_if(|kept| {
-            kept.request < line && kept.sayer > line && (kept.from.is_some() || kept.rest)
-        });
+        slot.take_if(|kept| kept.request < line && kept.sayer > line && kept.from.is_some());
     }
 }
 

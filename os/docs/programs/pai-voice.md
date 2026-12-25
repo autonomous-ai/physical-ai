@@ -126,7 +126,7 @@ From the hardware: microphone 2.
 | `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-peek`, `pai-stop`, `pai-thought`, `pai-world` |
 | `voice/link` | – | no program |
 | `voice/mute` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `voice/now` | – | `pai-act` |
+| `voice/now` | – | `pai-act`, `pai-mind` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/playout` | – | `pai-expression`, `pai-stop`, `pai-world` |
 | `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |
@@ -156,7 +156,6 @@ To the hardware: the speaker.
 | `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-gate` |
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
-| `mind/words` | `pai-mind` |
 | `search/ask` | `pai-search` |
 | `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
@@ -217,8 +216,8 @@ The crate is about 800,000 lines with its tests. These hold its structure:
 - `os/crates/voice/src/coordinator.rs`: the centre. Start at `run_serve`: one
   loop holds the turn, the permits and the playing.
 - `os/crates/voice/src/second_provider.rs` and its folder: one line's way from
-  sound to words to answer to speech. `second_provider/mind_ask.rs` is the
-  hand-over to `pai-mind`.
+  sound to words to answer to speech. `second_provider/agent_line.rs` takes
+  `pai-mind`'s talk for the line.
 - `os/crates/voice/src/hearing.rs`, `say.rs` and `bus_out.rs`: what it says on the
   bus, and how others ask it to speak.
 - Leave for later: `remember.rs`, `made_skill.rs`, `agent_tasks.rs`,

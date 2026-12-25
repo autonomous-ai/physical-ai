@@ -47,7 +47,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 ## `act/request`
 
 ```
-{id, at_us, cause, asked_by?, from: thought|attention|expression|talk|skill, action: {kind, what, answers?, args?}, when?, drawn?, work?}
+{id, at_us, cause, asked_by?, from: thought|attention|expression|talk|skill|agent, action: {kind, what, answers?, args?}, when?, drawn?, work?, task?}
 ```
 
 - The type is `pai_msgs::ActRequest`, beside the stream's step (`action` is a
@@ -67,6 +67,20 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   asked, in the place of its last one, which the body blends into when that one
   is on its way home. A stop ends the run, so a step of it that comes later
   is `held`.
+- An agent's act (`from: agent`, 0.188) names its work as `task`: the work's number in `pai-tasks`. It
+  comes on `act/ask` alone, from the agent's door (`pai-control`) or from `pai-tasks`; a move, a light
+  or a `withdraw`, for now. It says nothing of who asked: `pai-act` started the work and knows the
+  person's line, and the act ranks as that person's ask. The number says whose act it is and gives no
+  right.
+- **After a person's stop** an agent's act is refused as `stopped` when its work was asked for before the
+  stop, also when the act is asked after it and however long ago the work was. Nothing here says which
+  work is "acting now": the time of the line decides, as for every other act. The work itself is
+  `pai-tasks`' to end.
+- An act for work that `pai-act` didn't start, or no longer knows after a restart, is refused as
+  `unknown_work`: nobody could tell whether a stop has ended it.
+- `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
+  way and its light end, what waits leaves its queue, and nothing asked for it later gets a turn. Any
+  other `what` is an act of the same work.
 - `drawn` is a move a skill drew, whole, from `skill` alone: `pai-act` passes it
   to `body/move` unread, and `what` only names it. Every move goes with when it
   was asked (`asked_at_us`), so none asked before a stop plays after it.
@@ -98,7 +112,7 @@ light and a paired computer's moves go as before.
   before, as it does today. One that doesn't is passed over as `busy`, unless
   a person asked for it.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
-  and `pai-skills` for a step of a run, such as a light the person keeps), with an `act/request` as its body, and is answered: `given` once its
+  `pai-skills` for a step of a run, such as a light the person keeps, and `pai-control` and `pai-tasks` for an agent alone), with an `act/request` as its body, and is answered: `given` once its
   part took it, with the part's `next` and `result` as they came; `waits`, with
   the act it is `behind`; or `refused` with `why`, always a code: the
   part's own, or for a call that failed `not_there`, `no_answer`,
