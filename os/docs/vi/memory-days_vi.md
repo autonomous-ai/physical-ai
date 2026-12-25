@@ -2948,6 +2948,11 @@ nó thay đổi: `memory/today` (trang của hôm nay và điều căn phòng d�
 
 - `about` tối đa 60 dòng và 2 KiB: nếp thường ngày của họ, họ là ai, rồi các ghi
   chú; khi quá dài thì phần cuối của tóm tắt và các ghi chú cũ nhất bị bỏ.
+- `last` (contract 0.245) là những câu mới nhất giữa họ và đèn, tối đa 6 câu: câu của
+  chính họ, và câu nói trong phòng mà mắt thấy là họ nói. Câu của họ vừa ghi thêm được báo
+  ngay sau câu trả lời của nó, chỉ trên chủ đề của người đó, nên không lượt nói nào phải chờ. `owner` cho biết
+  họ có phải là người đèn đang sống cùng không, và `name` có cho mọi người mà mắt
+  biết tên (hỏi mắt qua `eyes/who`, `{"list":true}`, mỗi lần dựng lại).
 - Được dựng lại từ các trang và kho sau mỗi yêu cầu có thể làm chúng thay đổi, và
   chỉ báo khi khác lần báo trước. Gợi lại, tìm kiếm và ghi thêm một dòng không
   thuộc loại đó, dù qua socket hay qua bus, nên lượt nói không phải chờ. Sang nửa
@@ -2973,7 +2978,7 @@ thông báo `memory/forgot`. Các chương trình đang dùng socket không cầ
 | `memory/forget` | như trên | pai-mind.service chạy bằng `pai` (Brain v3, contract 0.105) | Chỉ `{op: forget_about, about: [[từ]]}`: lời nói, điều đã giữ và dòng trên các trang của căn phòng có đủ mọi từ của chủ đề |
 | `memory/remember` | như trên | pai-mind.service chạy bằng `pai` | `{op: asked, at_unix_ms, text, person?, until_unix_ms?}`: điều người đó dặn đèn từ nay về sau ("đừng bao giờ báo thời tiết", "hãy làm cướp biển"); không có `person` thì là của căn phòng; một dòng tối đa 280 ký tự, không bao giờ bị cắt (`pai_msgs::memory_asked`). Giữ cùng chỗ với các quy tắc của voice (`r-<hex>`), nên những điều đã dặn trước đây nằm trong cùng danh sách, bỏ các dấu đứng trước. Không bao giờ có trong recall. Mất khi quên người đó |
 | `memory/forget` | như trên | pai-mind.service chạy bằng `pai` | `{op: asked_back, id, person?}`: bỏ một điều khỏi danh sách đó; `removed` là 0 khi người đó không dặn gì dưới id ấy. Đây không phải là một lần quên: những gì ghi trong ngày vẫn còn và dấu `forgot` không đổi (hợp đồng [0.263](../contract/0.263.md)) |
-| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service chạy bằng root (hợp đồng 0.263) | `{page: "asked"}`: những điều người sống cùng đèn, và những ai đèn không biết là ai, đã dặn từ nay về sau; mỗi dòng nói rõ là của ai. Đọc từ kho, không phải từ tệp; `pages.asked` trong `memory/pages` đếm số lần danh sách này đổi |
+| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service chạy bằng root (hợp đồng 0.263) | `{page: "asked"}`: những điều người sống cùng đèn, và những ai đèn không biết là ai, đã dặn từ nay về sau; mỗi dòng nói rõ là của ai. Đọc từ kho, không phải từ tệp; `until_unix_ms`, nếu có, là lúc một điều dặn có thời hạn hết hạn, và khi đó trang này được hỏi lại; `pages.asked` trong `memory/pages` đếm số lần danh sách này đổi |
 | `memory/forget` | như trên | pai-cloud.service chạy bằng pai | Chỉ `forget_person` kèm mã người đã biết |
 | `memory/forget` | như trên | pai-control.service chạy bằng pai | Chỉ `forget_app_facts` kèm nguồn của ứng dụng đã cài |
 

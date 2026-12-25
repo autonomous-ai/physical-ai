@@ -180,7 +180,7 @@ fn an_ask_to_stop_is_acknowledged_and_said_once() {
 fn a_mute_asked_is_kept_across_a_gate_killed_and_lifted_only_by_asking() {
     use pai_msgs::{
         ClockStamp, ControlsState, GateMuteBy, GateMuteReply, GateMuteRequest, HoldTier, MutedBy,
-        PrivacySwitch,
+        PrivacySwitch, VoiceMute,
     };
     let root = tempfile::Builder::new()
         .prefix("gm")
@@ -286,14 +286,22 @@ fn a_mute_asked_is_kept_across_a_gate_killed_and_lifted_only_by_asking() {
         }
     };
     let kept = |muted| Ok(GateMuteReply { muted, kept: true });
+    // The mute on its own, as the readers of it have it.
+    let muted_says = || {
+        let said = bus.latest(VoiceMute::GATE_TOPIC).unwrap().expect("said");
+        let said: VoiceMute = said.parse().unwrap();
+        (said.muted, said.muted_by)
+    };
     let first = start();
     assert_eq!(ask(true, Some(MutedBy::Button)), kept(true));
     assert!(state.join("mute.json").exists());
     drop(first);
     let _second = start();
     senses_say((false, Some("muted")));
+    assert_eq!(muted_says(), (true, Some(MutedBy::Button)));
     assert_eq!(ask(false, Some(MutedBy::Button)), Err(()));
     senses_say((false, Some("muted")));
     assert_eq!(ask(false, None), kept(false));
     senses_say((true, None));
+    assert_eq!(muted_says(), (false, None));
 }

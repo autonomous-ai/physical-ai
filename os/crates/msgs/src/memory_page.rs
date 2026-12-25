@@ -18,7 +18,8 @@
 //!
 //! `asked` is what the person the lamp lives with, and somebody nobody could name, asked of it from
 //! then on (contract 0.263, [`crate::memory_asked`]), one `- what they asked` a line, until it is taken
-//! back. Answered from the store.
+//! back. Answered from the store. One asked for a time leaves the page as that time comes, and
+//! `until_unix_ms` is when the next one does: the page is another then, and is asked for again.
 //!
 //! `learned` is `pai-learn`'s list of what it has learned about the people
 //! the lamp talks with (contract 0.100), one `- sentence` a line: with `who`, one person's, and
@@ -129,6 +130,9 @@ pub struct Answer {
     pub day: Option<String>,
     /// The page, or its newest lines; empty when there is none.
     pub text: String,
+    /// Until when the page is what it says, of [`Page::Asked`] with something asked for a time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_unix_ms: Option<u64>,
 }
 
 impl Answer {
@@ -236,6 +240,7 @@ mod tests {
             page: "today".into(),
             day: Some("2026-12-22".into()),
             text: cut,
+            until_unix_ms: None,
         };
         assert!(answer.check().is_ok());
         let over = Answer {

@@ -106,13 +106,13 @@ mà Bridge giữ ở mỗi lần nhìn camera, theo thứ tự này
   của Voice nói được phép thu và công tắc không đóng, và được nói cách đây
   chưa đến 1 s.
 - **Không bị tắt tiếng** (PM, c7962976286 mục 4, thay cho dấu camera trên vòng
-  đèn): `voice/mute` của Voice nói không tắt tiếng, và được nói cách đây chưa
+  đèn): `gate/muted` của `pai-gate` nói không tắt tiếng, và được nói cách đây chưa
   đến 3 s. Bất kể điều gì tắt tiếng đèn (đang ngủ, nút bấm, restart guard hay
   một app), camera đều đóng.
 
 Lời chưa từng nghe thấy, quá cũ hoặc không đọc được đều tính là đóng, nên khung
-đầu tiên có thể chờ đến một giây cho lời `voice/mute` kế tiếp. Bridge chỉ nhận
-cả hai từ `pai-voice.service`, theo người gửi mà kernel nêu cho mỗi tin nhắn;
+đầu tiên có thể chờ đến một giây cho lời `gate/muted` kế tiếp. Bridge chỉ nhận
+công tắc từ `pai-voice.service` và tắt tiếng từ `pai-gate.service`, theo người gửi mà kernel nêu cho mỗi tin nhắn;
 trình mô phỏng không chạy Voice trong service nào, nên với `--kit-flag` Bridge
 dựa vào tên nguồn trong tin nhắn. Bridge hỏi lại cả ba điều kiện trước khi gửi
 một khung.

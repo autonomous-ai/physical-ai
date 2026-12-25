@@ -754,6 +754,8 @@ impl Mind {
             },
             None => alone_in_view(world.as_ref()),
         };
+        // Neither an answer nor what somebody asked to be told.
+        let own_words = talk.answers.is_none() && !due;
         let (time, own, aware, (remembered, recalled), learned, had) = tokio::join!(
             self.time(),
             self.last_lines(&answering),
@@ -811,6 +813,9 @@ impl Mind {
             time.as_deref(),
             &recalled.lines,
         );
+        if own_words && let Some(of) = &remembered.person {
+            system.push_str(&self.last_note(of, world.as_ref()).await);
+        }
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own, face, world.as_ref()));
         let saying = self.saying_note(&own);
@@ -1056,7 +1061,7 @@ impl Mind {
                 }),
             );
             decision.acts.extend(acts);
-            self.look_again(&ids, again, &calls);
+            self.look_again(&ids, again, &calls, "");
             return self.quiet(reply, kept, decision).await;
         }
         let within = by.saturating_duration_since(Instant::now());
@@ -1157,7 +1162,7 @@ impl Mind {
             // the yes to what these words asked.
             whole = false;
         }
-        self.look_again(&ids, again, &calls);
+        self.look_again(&ids, again, &calls, &sent);
         if whole && let Some(mark) = &feeling {
             self.ask_feeling(id, id, mark);
         }

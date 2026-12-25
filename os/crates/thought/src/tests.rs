@@ -503,9 +503,19 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     // Which passing ids a face has had, and whose it is, are for programs, not for the model
     // (contracts 0.139 and 0.159).
     let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"],
-        "person": "p-0123456789abcdef", "near": true}]});
+        "person": "p-0123456789abcdef", "near": true, "away_s": 3_600}]});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    // How long they had been away is told in words (0.245).
     assert_eq!(told, json!({"people": [{"track": "f1", "near": true}]}));
+}
+
+/// The time zone a person set tells the thinking its country, and nowhere the zone's name: a step
+/// that looks something up took it for the town the lamp is in.
+#[test]
+fn the_picture_names_the_country_and_no_town() {
+    let told = picture(&json!({"zone": "Asia/Ho_Chi_Minh"}));
+    assert_eq!(told, json!({"country": "Vietnam"}).to_string());
+    assert_eq!(picture(&json!({"zone": "Etc/UTC"})), "{}");
 }
 
 #[test]
@@ -626,6 +636,26 @@ async fn the_stream_is_told_what_came_of_a_moment_it_kept() {
         "Moments you chose to keep for good, oldest first:\n  - 9 s ago: \"a cake\" (kept with \
          its picture, taken 1 s before)\n"
     ));
+}
+
+/// What was asked of the lamp from then on stands last in the moment, while it holds, and is not in
+/// what the stream keeps of a moment gone by: taken back, or over by the clock, it is nowhere.
+#[tokio::test]
+async fn what_was_asked_of_it_stands_in_the_moment_while_it_holds() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let holds = "What somebody here asked of you, and it holds: Speak only when asked.";
+    let view = View {
+        asked: vec![holds.into()],
+        ..awake()
+    };
+    stream.poll(1_000, &view, Fresh::default());
+    until_said(&mut stream, 2_000, &view).await;
+    assert!(model.asked()[0].words.trim_end().ends_with(holds));
+    stream.poll(3_000, &awake(), called("Hello?"));
+    until_said(&mut stream, 4_000, &awake()).await;
+    let next = &model.asked()[1];
+    assert!(!format!("{:?}", next.messages).contains("it holds"));
 }
 
 #[tokio::test]
@@ -2085,15 +2115,16 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b""), "");
 }
 
-/// Only the ten kinds the contract names start a step at once (0.47): not the lamp's
+/// Only the eleven kinds the contract names start a step at once (0.47, 0.245): not the lamp's
 /// own doing, not what each line in a busy room brings.
 #[test]
-fn only_the_ten_kinds_start_a_step() {
+fn only_the_eleven_kinds_start_a_step() {
     use pai_msgs::WorldEventKind as K;
     for kind in [
         K::Arrived,
         K::Left,
         K::FaceCame,
+        K::Known,
         K::Facing,
         K::Touch,
         K::Called,
@@ -5287,4 +5318,227 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
         let why = "talk ask what the 'thud' was (dropped, expired, your ask)";
         assert_eq!(told[2].contains(why), !did.is_empty(), "{}", told[2]);
     }
+}
+
+/// Answers `came` to the moment that tells a face came, `there` while somebody is in view, and
+/// `empty` to every other.
+struct ByMoment {
+    came: String,
+    there: &'static str,
+    empty: &'static str,
+    asked: std::sync::Arc<Scripted>,
+}
+
+impl Model for ByMoment {
+    fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+        let _ = self.asked.ask(ask);
+        let asked = self.asked.asked();
+        let words = &asked.last().unwrap().words;
+        let says = if words.contains("face_came (") {
+            self.came.as_str()
+        } else if words.contains("In view (") {
+            self.there
+        } else {
+            self.empty
+        };
+        Scripted::new(vec![Turn::says(&[says])]).ask(pai_mind::model::Ask::default())
+    }
+}
+
+/// Not a test: writes the thinking's requests for the count of "You come back, and it knows you"
+/// (`tools/brain-counts/stream/come_back.py`), worded by this build. `COUNT_CASES` names the talks,
+/// `COUNT_OUT` the file. Each case has two sides: `told`, as this build tells it, and `before`, with
+/// neither who is there nor `known`. Two kinds have the side `told` alone and two steps: `late`, the
+/// eyes know them a step after their face came, and `later`, ten minutes after it was glad to see them.
+#[tokio::test]
+#[ignore = "writes a count's requests"]
+async fn the_come_back_counts_requests() {
+    const OWNER: &str = "p-00000000000000a1";
+    const FRIEND: &str = "p-00000000000000b2";
+    const QUIET: &str = "seeing: an empty desk\nlistening: nothing\nthe people: nobody\n\
+        the mood: calm\nawareness: a quiet room\nthought: nothing new\nattending: nothing\n\
+        habits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\n\
+        actions: none";
+    const SAT: &str = "seeing: somebody sits down at the desk\nlistening: nothing\n\
+        the people: one, just come\nthe mood: calm\nawareness: somebody came to the desk\n\
+        thought: somebody is here now\nattending: the one who came\nhabits: nothing\n\
+        action selection: whether to greet them\nlearning: nothing\nmy notes: nothing\nactions: none";
+    let file = |name: &str| std::env::var(name).unwrap();
+    let talks: Vec<serde_json::Value> =
+        serde_json::from_slice(&std::fs::read(file("COUNT_CASES")).unwrap()).unwrap();
+    let opening = [
+        include_str!("../../../deploy/robots/lamp/thought/character.md"),
+        include_str!("../../../deploy/robots/lamp/thought/steps.md"),
+        include_str!("../../../deploy/robots/lamp/thought/manners.md"),
+        include_str!("../../../deploy/robots/lamp/thought/record.md"),
+    ]
+    .map(str::trim)
+    .join("\n\n");
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    // Thursday 24 December 2026, 09:12 there.
+    let now_ms = 1_798_078_320_000;
+    let ago_s = |kind: &str| match kind {
+        "hour" | "late" | "later" => 3_900,
+        "week" => 7 * 86_400 + 1_500,
+        _ => 15 * 3_600 + 1_200,
+    };
+    let mut cases = Vec::new();
+    for (n, talk) in talks.iter().enumerate() {
+        for kind in [
+            "hour", "morning", "week", "two", "friend", "stranger", "late", "later",
+        ] {
+            let away = ago_s(kind);
+            let of = |id: &str| {
+                (id == OWNER || id == FRIEND).then(|| pai_msgs::MemoryOfPerson {
+                    name: talk["name"].as_str().map(str::to_owned),
+                    owner: id == OWNER,
+                    about: match id {
+                        OWNER => talk["about"].as_str().unwrap().into(),
+                        _ => "- a friend who comes by now and then".into(),
+                    },
+                    last: serde_json::from_value(json!([{
+                        "at_unix_ms": now_ms - (away + 60) * 1_000,
+                        "heard": talk["heard"], "said": talk["said"]}]))
+                    .unwrap(),
+                    ..Default::default()
+                })
+            };
+            let person = |track: &str, id: Option<&str>| {
+                json!({"track": track, "person": id, "known": id.is_some(), "near": true,
+                    "facing": true, "speaking": false, "here_s": 1,
+                    "away_s": id.map(|_| away)})
+            };
+            let people = match kind {
+                "stranger" => json!([person("f9", None)]),
+                "friend" => json!([person("f4", Some(FRIEND))]),
+                "two" => json!([person("f1", Some(OWNER)), person("f9", None)]),
+                _ => json!([person("f1", Some(OWNER))]),
+            };
+            let count = people.as_array().unwrap().len();
+            let world = json!({"here": {"someone": true}, "people": people,
+                "people_in_view": count, "conversation_open": false});
+            let day = crate::day::Day {
+                person: match kind {
+                    "friend" => "- works at this desk most days".into(),
+                    _ => talk["about"].as_str().unwrap().into(),
+                },
+                ..Default::default()
+            };
+            let system = crate::day::with_day(&opening, day.told().as_deref());
+            for side in ["before", "told"] {
+                let twice = matches!(kind, "late" | "later");
+                if twice && side == "before" {
+                    continue;
+                }
+                let first = match kind {
+                    "late" => SAT.to_owned(),
+                    "later" => {
+                        let (name, heard) = (talk["name"].as_str(), talk["heard"].as_str());
+                        let (name, heard) = (name.unwrap(), heard.unwrap());
+                        let hello = format!(
+                            "\n- talk: {name} is back: glad to see them, and how did it go? They said: {heard}"
+                        );
+                        SAT.replace("actions: none", &format!("actions:{hello}"))
+                    }
+                    _ => QUIET.to_owned(),
+                };
+                let model = Scripted::new(Vec::new());
+                let answers = std::sync::Arc::new(ByMoment {
+                    came: first,
+                    there: SAT,
+                    empty: QUIET,
+                    asked: model.clone(),
+                });
+                let mut stream = Stream::new(answers, system.clone());
+                let empty = View {
+                    people: 0,
+                    picture: picture(&json!({"people_in_view": 0, "conversation_open": false})),
+                    time: "09:11 on Thursday".into(),
+                    due: Vec::new(),
+                    ..awake()
+                };
+                stream.poll(1_000_000, &empty, Fresh::default());
+                assert!(!until_said(&mut stream, 2_000_000, &empty).await.is_empty());
+                let track = world["people"][0]["track"].as_str().unwrap();
+                let came = vec!["arrived".to_owned(), format!("face_came ({track})")];
+                let known = format!("known ({track})");
+                // Each step: how long after they came, whether the eyes know them, what is new.
+                let steps = match kind {
+                    "late" => vec![(0, false, came), (2, true, vec![known])],
+                    "later" => {
+                        let first = [came, vec![known]].concat();
+                        vec![(0, true, first), (600, true, Vec::new())]
+                    }
+                    "stranger" => vec![(0, true, came)],
+                    _ if side == "told" => vec![(0, true, [came, vec![known]].concat())],
+                    _ => vec![(0, true, came)],
+                };
+                let mut asked = None;
+                for (after_s, knows, events) in steps {
+                    let mut world = world.clone();
+                    let one = &mut world["people"][0];
+                    one["here_s"] = json!(1 + after_s);
+                    if !knows {
+                        one["known"] = json!(false);
+                        for field in ["person", "away_s"] {
+                            one.as_object_mut().unwrap().remove(field);
+                        }
+                    }
+                    let now_ms = now_ms + after_s * 1_000;
+                    let mut view = View {
+                        people: count as _,
+                        picture: picture(&world),
+                        time: crate::stream::time_told(now_ms, &zone),
+                        due: Vec::new(),
+                        ..awake()
+                    };
+                    if side == "told" {
+                        view.who = crate::who::told(&world, Some((now_ms, &zone)), of);
+                    }
+                    // A step may be under way: the one that tells this is the next.
+                    let theirs = |asked: &String| {
+                        let mut all = events.iter().chain(&view.who);
+                        asked.contains(&view.time) && all.all(|one| asked.contains(one))
+                    };
+                    let at_us = (61 + after_s) * 1_000_000;
+                    let mut fresh = Fresh {
+                        cause_id: (!events.is_empty()).then(|| track.to_owned()),
+                        events: events.clone(),
+                        ..Fresh::default()
+                    };
+                    // The request itself, as the program sent it.
+                    let told = || model.asked().into_iter().find(|ask| theirs(&ask.words));
+                    for _ in 0..1_000 {
+                        stream.poll(at_us, &view, std::mem::take(&mut fresh));
+                        if told().is_some() {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                    asked = told();
+                    assert!(asked.is_some(), "the step that tells it");
+                    if twice && after_s == 0 {
+                        // Its answer is in the conversation before the next moment.
+                        let said = until_said(&mut stream, at_us, &view).await;
+                        assert!(!said.is_empty());
+                    }
+                }
+                let asked = asked.unwrap();
+                let words = &asked.words;
+                assert_eq!(words.contains("In view ("), side == "told", "{words}");
+                assert!(kind == "later" || words.contains(track), "{words}");
+                let messages = &asked.messages;
+                if twice {
+                    let before = messages[messages.len() - 2]["content"].as_str();
+                    assert!(before.unwrap().contains("sits down"), "{before:?}");
+                }
+                let greeted = |m: &serde_json::Value| m.to_string().contains("is back: glad");
+                assert_eq!(messages.iter().any(greeted), kind == "later");
+                cases.push(json!({"talk": n, "kind": kind, "side": side,
+                    "messages": messages}));
+            }
+        }
+    }
+    let out = json!({"cases": cases, "talks": talks});
+    std::fs::write(file("COUNT_OUT"), serde_json::to_vec_pretty(&out).unwrap()).unwrap();
 }

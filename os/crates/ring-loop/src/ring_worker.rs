@@ -901,6 +901,7 @@ fn service(
                 face.light(asked);
             }
             face.pattern(light.pattern());
+            face.feeling(light.feeling());
             face.fade(light.fade(), at);
             face.pixels(light.pixels());
             face.dims_words(light.dims_words());

@@ -92,6 +92,23 @@ impl Record {
         }
     }
 
+    /// Itself as `gate/muted` says it.
+    pub fn says(&self) -> pai_msgs::VoiceMute {
+        let by = |by: &String| serde_json::from_value(serde_json::json!(by)).ok();
+        let muted_by = self.muted_by.as_ref().and_then(by);
+        pai_msgs::VoiceMute {
+            muted: self.muted,
+            reason: (self.muted && self.sleep).then_some(pai_msgs::MuteReason::Sleep),
+            muted_by: match (self.muted, self.sleep) {
+                (false, _) => None,
+                (true, true) => Some(pai_msgs::MutedBy::Sleep),
+                (true, false) => muted_by.filter(|by| *by != pai_msgs::MutedBy::Sleep),
+            },
+            control: self.muted && (self.control || self.by == "computer"),
+            hears_name: false,
+        }
+    }
+
     /// A `gate/mute` ask (contract 0.19, 0.21), as a record: a sleep is a
     /// sleep, `muted_by` as asked, and who asked.
     pub fn of_ask(ask: &pai_msgs::GateMuteRequest, at_ms: u64) -> Record {
@@ -275,6 +292,20 @@ pub fn load(dir: &Path, voice_record: &Path) -> Mute {
     }
 }
 
+/// The record that `mute`, as [`load`]ed, stands for: `kept` when it says so, else one that says why
+/// none does, as that one couldn't be read.
+pub fn standing(mute: Mute, kept: Option<Record>) -> Record {
+    kept.filter(|kept| kept.mute() == mute)
+        .unwrap_or_else(|| match mute {
+            Mute::Open => Record::open(),
+            Mute::Muted => unreadable(),
+            Mute::PutToSleep => Record {
+                sleep: true,
+                ..unreadable()
+            },
+        })
+}
+
 /// `record` kept whole in `dir`'s [`FILE`], 0600: written beside it, synced,
 /// moved over it and the folder synced, never through a link. Only once this
 /// returns is an ask answered `kept: true`.
@@ -327,7 +358,7 @@ impl Follow {
     /// republish, and a restarted voice saying again what it said, are no
     /// change. A mute asked on `gate/mute` is not the voice's: nothing it says
     /// touches one, so the voice, which knows nothing of it, never lifts it.
-    pub fn said(&mut self, said: &pai_msgs::VoiceMute, at_ms: u64) -> Option<Mute> {
+    pub fn said(&mut self, said: &pai_msgs::VoiceMute, at_ms: u64) -> Option<Record> {
         let record = Record::of_voice(said, at_ms);
         let before = self.voice.replace(record.clone());
         let newest = self.to_keep.as_ref().unwrap_or(&self.kept);
@@ -337,9 +368,8 @@ impl Follow {
         {
             return None;
         }
-        let mute = record.mute();
-        self.to_keep = Some(record);
-        Some(mute)
+        self.to_keep = Some(record.clone());
+        Some(record)
     }
 
     /// The change said, kept in `dir`: synced first. A failed write stays
@@ -381,9 +411,6 @@ impl Follow {
 /// 0.19, "A mute closes at once"): a mute shuts them now, before the sync,
 /// since closing is always safe; a lift opens them only once kept, so a
 /// failed write never opens a muted lamp.
-pub fn before_kept(record: &Record) -> Option<Mute> {
-    match record.mute() {
-        Mute::Open => None,
-        mute => Some(mute),
-    }
+pub fn before_kept(record: &Record) -> Option<&Record> {
+    Some(record).filter(|record| record.muted)
 }

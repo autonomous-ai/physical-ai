@@ -168,6 +168,8 @@ class topics:
     """`muted`, the mute as it now is, and `kept: true`, on disk."""
     gate_mute_request = Topic("gate/mute/request")
     """The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: 'sleep'` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`…"""
+    gate_muted = Topic("gate/muted")
+    """Whether the voice's software mute is on (`muted`), and why: `reason: 'sleep'` when a hold (the head's, the button's or the base's, #9036) or a spoken 'go to sleep' put the lamp to sleep, absent for…"""
     gate_senses = Topic("gate/senses")
     """Whether the senses may take anything in: `open`, `why` (always when shut)"""
     hearing_turn = Topic("hearing/turn")
