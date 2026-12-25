@@ -1065,3 +1065,23 @@ async fn under_the_split_a_line_the_stream_takes_late_is_read_again_then() {
         );
     }
 }
+
+/// A line longer than what is kept of its sound is not read again: its end would be
+/// missing from the better words.
+#[tokio::test]
+async fn a_line_whose_end_was_not_kept_is_not_read_again() {
+    for (samples, words) in [
+        (REREAD_MOST_SAMPLES - 160, Some("All of it.")),
+        (REREAD_MOST_SAMPLES, None),
+    ] {
+        let script = Arc::new(Script {
+            splits: true,
+            heard: Mutex::new([Ok("All of it.".to_owned())].into()),
+            ..Script::default()
+        });
+        let (engine, _) = scripted(script.clone());
+        let read = reread(&engine.shared, 9_971, &vec![1; samples], None).await;
+        assert_eq!(read.as_deref(), words);
+        assert_eq!(script.models.lock().unwrap().len(), words.iter().len());
+    }
+}

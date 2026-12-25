@@ -6399,7 +6399,8 @@ async fn reread(
     sound: &[i16],
     from_us: Option<u64>,
 ) -> Option<String> {
-    if sound.is_empty() {
+    // Kept to its limit, its end is missing: its own words are the whole line.
+    if sound.is_empty() || sound.len() >= REREAD_MOST_SAMPLES {
         return None;
     }
     let started = Instant::now();

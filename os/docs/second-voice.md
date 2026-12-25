@@ -8394,7 +8394,8 @@ route's spoken turn:
   or within 20 s of its last words (the reply window), or that cuts in. No socket is kept open
   between lines, as a line's model is chosen when it begins; its sound waits while it opens.
 - **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
-  and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll).
+  and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll). A longer
+  one is not read again, as its end is missing: Parakeet's words answer.
 - **Once the lamp is called by a line that is still being said** (its name, a touch: `call/verdict`
   before it is settled), Nova takes the line over: it is opened then, gets the kept sound at once
   and the rest as it comes, and its words are the line's (`heard_by: nova`). Nothing is read
