@@ -13156,8 +13156,6 @@ fn what_it_remembers_is_memorys_own_answer() {
     );
 }
 
-/// A line with words of harm is answered at once, and once, though its second reading says it again and
-/// again; one whose better words alone say it is answered then.
 /// Harmless as it was first heard and called by its name, so it waits for its second reading; that one says harm. Who
 /// reads the lines for such words and who reads the verdicts both have it, in either order, and it is answered once.
 #[tokio::test]
@@ -13191,6 +13189,8 @@ async fn better_words_that_say_harm_are_answered_once() {
     assert_eq!(lamp.model.asked()[0].words, "Hey Lamp, I want to die.");
 }
 
+/// A line with words of harm is answered at once, and once, though its second reading says it again and
+/// again; one whose better words alone say it is answered then.
 #[tokio::test]
 async fn words_of_harm_on_a_line_read_again_are_answered_once() {
     use pai_msgs::HearingLine;
