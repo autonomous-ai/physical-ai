@@ -3700,10 +3700,13 @@ pub fn over_voice_topics() -> Vec<(&'static str, Declaration)> {
 /// Sound a computer plays through the lamp's speaker (`speaker/audio`),
 /// separate from the original seventeen: pai-control publishes it and the
 /// voice reads it only while it holds that computer's open stream.
+/// And the lamp's own sound on its way there, with what of it was heard.
 pub fn speaker_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Audio::SPEAKER_TOPIC, Audio::speaker_declaration()),
         (Audio::PLAY_TOPIC, Audio::speaker_declaration()),
+        (SpeakerPlay::TOPIC, SpeakerPlay::declaration()),
+        (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration()),
     ]
 }
 
@@ -3775,7 +3778,6 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(devices_topics())
         .chain(attachments_topics())
         .chain(speaker_state_topics())
-        .chain(speaker_play_topics())
         .chain(world_topics())
         .chain(brain_v3_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))

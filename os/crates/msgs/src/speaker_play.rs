@@ -158,14 +158,6 @@ impl SpeakerPlayed {
     }
 }
 
-/// The way to the speaker, separate from the original seventeen.
-pub fn speaker_play_topics() -> Vec<(&'static str, Declaration)> {
-    vec![
-        (SpeakerPlay::TOPIC, SpeakerPlay::declaration()),
-        (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration()),
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
