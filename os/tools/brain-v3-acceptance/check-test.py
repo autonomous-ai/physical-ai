@@ -1586,6 +1586,21 @@ def living_heard_test():
     expect("living-heard: two looks for one line fail", run(times=2), 1, "FAIL looks-once: 2 looks")
 
 
+def act_nod_called_test():
+    def run(outcome="did", look_s=33.0, ended=True):
+        r = Recording().world(4.0).add(32.0, "voice/heard", {"text": "Hey Lamp, nod for me.", "finished": True})
+        r.add(32.2, "act/request", {"id": "d-1-m1", "cause": "l1", "from": "talk", "action": {"kind": "act", "what": "nod"}, "when": {"of": "l1", "mark": "m1"}})
+        r.add(32.3, "act/turns", {"id": "d-1-m1", "from": "talk", "kind": "act", "turn": "given" if outcome == "did" else "passed", "why": None if outcome == "did" else "busy"})
+        if ended:
+            r.outcome(34.0 if outcome == "did" else 32.3, "d-1-m1", "l1", who="body", what="act.nod", outcome=outcome)
+        r.outcome(look_s, "attention-2", "attention", who="body", what="move.look_at_face")
+        return r.run("act-nod-called")
+    expect("act-nod-called: made once the turn to him is over, passes", run(), 0, "PASS nod-made: the nod ended did")
+    expect("act-nod-called: passed as busy fails", run("dropped"), 1, "FAIL nod-made: the nod ended dropped; its turn: passed (busy)")
+    expect("act-nod-called: never ended fails", run(ended=False), 1, "FAIL nod-ended")
+    expect("act-nod-called: the turn over before the nod is asked is no case", run(look_s=32.1), 1, "FAIL case-in-the-turn")
+
+
 def cut_by_sound_test():
     first, rest = "Once there was a small lamp. ", "It lived on the desk of an old clockmaker who mended every watch."
     def run(heard=first + "It lived on the desk of", lasted="what sounded like speech in it lasted 0.8 s; somebody was turned to you as it came. ",
@@ -2852,6 +2867,7 @@ def main():
     cut_then_go_on_test()
     skill_dance_test()
     skill_start_test()
+    act_nod_called_test()
     skill_look_test()
     act_dance_test()
     exact_lines_test()
