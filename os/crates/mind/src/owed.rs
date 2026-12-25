@@ -642,7 +642,10 @@ mod tests {
             self.0.asked.lock().unwrap().push(request.clone());
         }
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
-            let (went, why) = self.0.end.lock().unwrap().take()?;
+            // The end is the ask's own. Its words have an id of their own (`say_id`), and the mind
+            // looks for their end meanwhile: that look must not take this one.
+            let words = ask.contains("-s");
+            let (went, why) = self.0.end.lock().unwrap().take_if(|_| !words)?;
             Some(
                 serde_json::from_value(json!({"ask": ask, "who": "voice", "what": "talk",
                     "outcome": went, "why": why, "at_us": 1, "took_ms": 1,
