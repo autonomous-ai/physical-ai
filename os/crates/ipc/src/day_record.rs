@@ -43,6 +43,7 @@ pub struct About {
     record: DayRecord,
     id: String,
     began_us: u64,
+    forgot_us: Option<u64>,
     withheld: Option<Withheld>,
 }
 
@@ -73,12 +74,19 @@ impl DayRecord {
             record: self.clone(),
             id: id.to_owned(),
             began_us: crate::monotonic_us(),
+            forgot_us: None,
             withheld: None,
         }
     }
 }
 
 impl About {
+    /// It is told from what knows of no forget after `forgot_us` ([`Row::forgot_us`]): the oldest of
+    /// all it is told from counts.
+    pub fn knows(&mut self, forgot_us: u64) {
+        self.forgot_us = Some(self.forgot_us.map_or(forgot_us, |had| had.min(forgot_us)));
+    }
+
     /// No words of it are handed over from here on: they are a care turn's or from before a forget,
     /// or it was told of such words and may say them again.
     pub fn withhold(&mut self, why: Withheld) {
@@ -97,6 +105,7 @@ impl About {
                 .map_or(0, |since| since.as_millis() as u64),
             at_us,
             began_us: self.began_us,
+            forgot_us: self.forgot_us,
             withheld: self.withheld,
             facts: fields(facts),
             words: if out { Map::new() } else { fields(words) },
@@ -195,5 +204,12 @@ mod tests {
         assert_eq!((row.check(), row.withheld), (Ok(()), Some(Withheld::Care)));
         assert!(row.words.is_empty() && row.parts.is_empty());
         assert_eq!((row.facts["round"].as_u64(), row.at_us), (Some(1), 7));
+        assert_eq!(row.forgot_us, None);
+        // The oldest of all it is told from counts.
+        for (told, knows) in [(9, 9), (4, 4), (6, 4)] {
+            about.knows(told);
+            say(&about);
+            assert_eq!(rows.try_recv().unwrap().forgot_us, Some(knows));
+        }
     }
 }

@@ -5048,6 +5048,13 @@ def scene_seam_forget(messages, report, args, requests):
         bad = sum(word in text.lower() for text in lines)
         report.check(not bad, "record-lets-go", f"{bad} of {len(lines)} lines of the record still have it" if bad
                      else "the day's record has nothing of it")
+    # A record that keeps no words at all lets go of everything too (contract 0.238).
+    rows = [json.loads(text) for text in lines if text.strip()]
+    asks = [row for row in rows if row.get("what") == "asked" and row.get("at_us", 0) > since]
+    for name, own in (("talker", True), ("stream", False)):
+        its = [row for row in asks if row["id"].startswith("d-") == own]
+        kept = sum("words" in row for row in its)
+        report.check(kept > 0, f"record-has-{name}", f"{kept} of {len(its)} asks of the {name} after the forget are in the record with their words")
 
 
 SAT_SHARE = 30      # the least a person sees as sitting down, in percent of its height
