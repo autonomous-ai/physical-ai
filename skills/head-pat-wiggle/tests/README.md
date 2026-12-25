@@ -6,8 +6,7 @@ written by Head pat's script, in the format `pai-bus record` writes:
 `controls/pet` as Controls says a pet (told apart, then every 100 ms, each
 good for 500 ms, then `ended`; 2 s long unless said); `voice/state` once a
 second; `expression/state` every 400 ms, each good for 500 ms, with
-`asleep`; and, where a case needs it, `onboarding/pending` every 500 ms and
-`body/hand`; `controls/state` every 100 ms, good for 300 ms, ready, the
+`asleep`; and, where a case needs it, `body/hand`; `controls/state` every 100 ms, good for 300 ms, ready, the
 head's pads touched from each pet's contact start (1.2 s before it is told
 apart) to its end. Each `expect.toml` sets the local time of the case's first
 message (`clock`). Re-recording a case on lamp-06c1, at its lamp check,
@@ -28,9 +27,6 @@ held to the body's check and to half its caps by
 | `nothing-while-the-hand-stays` | A pet with no `ended` (its last message runs out) | Pass: nothing |
 | `never-while-asleep` | Asleep all through, a pet | Pass: nothing |
 | `not-for-the-pet-that-woke-it` | Asleep until 19 s, a pet from 19.2 s; another from 90 s | Pass: nothing for the first, a wiggle at 94 s |
-| `never-during-setup` | An onboarding step pending all through, a pet | Pass: nothing |
-| `a-lamp-done-with-setup-wiggles` | Setup done: nothing pending and `walk` false, a pet | Pass: a wiggle at 24 s |
-| `never-in-a-setup-step-without-an-invitation` | The walk under way (`walk` true) in a step led by talk, nothing pending, a pet | Pass: nothing |
 | `never-in-quiet-hours` | From 23:00, a pet | Pass: nothing, and nothing kept for the morning |
 | `wiggles-while-it-speaks` | Speaking from 15 s to 30 s, a pet from 20 s | Pass: a wiggle at 24 s |
 | `never-while-a-hand-pushes-the-body` | `body/hand` pushed from 15 s to 30 s, pets from 20 s and 40 s | Pass: a wiggle at 44 s only |

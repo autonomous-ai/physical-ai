@@ -31,8 +31,8 @@ does and `tests/README.md` for its cases.
     `light = true` to `[permissions]`.
   `pai-skills test` on this folder after a change runs its cases; a changed
   response changes what the `say` cases expect.
-- **When it stays silent:** asleep (and the pet that woke it), the whole setup
-  walk (`onboarding/pending`: an invitation or `walk`, #4367), quiet hours (22:00 to 07:00, or the time not known), the
+- **When it stays silent:** asleep (and the pet that woke it),
+  quiet hours (22:00 to 07:00, or the time not known), the
   voice listening, thinking or speaking or within 3 s of it. A pet held
   back is let go, never answered late.
 - **Latency:** the line is a say at priority 8 (a second's quiet since the

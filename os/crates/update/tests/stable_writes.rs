@@ -428,9 +428,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Nor is light-show: the shows are acts of pai-act's library, and faq's
         // knowledge says "stop" ends one.
         // #12831: act-it-out, a skill the agent does by its page, is new.
+        // Contract 0.212: head-pat and head-pat-wiggle answer a pet in a new lamp's first talk too.
+        // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "37f3438258ed55e261d0ede3869d980141e6124e2058922ea3e49af2bef2d05d",
+            "4089d279e9ddbfee06a9efc17ec712f6b8ebe41616b81c8e7664f456aaf0d9c4",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -463,9 +465,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // the `sleep` grant, `through` and `broken_by`: only night-sleep used them,
         // and `[reminder]` and `from = "schedule"`: only reminders did.
         // #12831: `page`, a skill an agent does by its page alone.
+        // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "46b3d41849b142bde3798b1a1bbdd4a368e1db5a444863ca62e16184747a1075",
+            "32ae2feffe36fff71c1445c383747597b9fa3da7b6b53ef150e767469261d957",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

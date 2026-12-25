@@ -2328,8 +2328,8 @@ on lamp-e82d on 11 Nov.
 
 1. With its done marker, setup writes `/var/lib/pai-setup/first-update`,
    `{"at_unix_ms": <ms>}` (`pai_msgs::FIRST_UPDATE_FILE`). It is owed for
-   20 minutes from `at_unix_ms` (`pai_msgs::FirstUpdate::owed`), and the
-   voice holds the walk's beginning while it is there.
+   20 minutes from `at_unix_ms` (`pai_msgs::FirstUpdate::owed`), and
+   `setup/meeting` says `updating` while it is there.
    On a lamp not yet renamed (no `pai.target`), the old product's setup
    writes it under its own name (`first_update::LEGACY_FILE`, in the old setup folder), and
    the new updater, which runs on that product until the migration job
@@ -2408,9 +2408,8 @@ on lamp-e82d on 11 Nov.
    run once per file in each lamp-update run and said once (`… but its file
    cannot be removed: Read-only file system (os error 30); nor by a unit of
    its own: <why>`). Nothing waits on it: lamp-update owes the file no more
-   by its records (step 4), and the voice begins the walk on the round's end
-   as `update/status` says it ([onboarding.md](onboarding.md), "Held for the
-   first update").
+   by its records (step 4), and `setup/meeting` says `updating` no more once
+   the file is gone or the 20 minutes are over.
 8. Before setup is done (no `/var/lib/pai-setup/done`, with the switch
    on), a round that couldn't reach the channel is not kept as the last
    round's end: `update/status` stays as it was, so the app never shows
@@ -2483,9 +2482,9 @@ each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
   In the lamp's quiet hours (the owner's setting from the app, off by
   default, `pai_local_time::quiet_hours`) nothing is said before or after and the
   ring shows nothing; only someone who speaks during the round (a turn
-  under way, or speech since the voice saw the round) is told it is
-  updating, and a line heard during the give-way is answered with the same
-  words, day or night.
+  under way, or speech since the voice saw the round) is told once that it is
+  updating, day or night. A line heard during the give-way goes to the mind as
+  any other does.
 - **The mark there (off):** the round fetches and checks as before but does
   not switch: it ends `not-quiet` with "Auto update is off: the new build
   waits for the owner's Update now", and its end's `sequence` is the build

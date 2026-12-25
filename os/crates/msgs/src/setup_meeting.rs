@@ -76,7 +76,6 @@ impl SetupMeeting {
                 step: step.into(),
                 outcome: outcome.into(),
                 at,
-                tries: None,
             })
         })
         .collect();

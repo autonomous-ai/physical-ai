@@ -564,7 +564,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "move",
             "music-sway",
             "not-feeling-well",
-            "onboarding",
             "point-light",
             "pose",
             "posture",
@@ -14550,139 +14549,6 @@ fn watch_you_leave_asked_of_the_policy_goes_ahead_only_while_a_side_is_chosen() 
     }
 }
 
-/// A current onboarding invitation is not old task news: restart may deliver
-/// it once, and the runner still decides whether its exact token is current.
-#[test]
-fn onboarding_pending_snapshot_is_asked_once_and_retry_is_an_explicit_edge() {
-    let skill = load(&skills_root().join("onboarding")).unwrap();
-    let message = |id, ready| {
-        serde_json::json!({"invitations":[{
-            "invitation":id,"generation":7,"attempt":2,"step":"privacy","ready":ready
-        }]})
-        .to_string()
-    };
-    let mut engine = Engine::new(vec![skill.clone()]);
-    let send = |engine: &mut Engine, at, text: String| {
-        engine
-            .observe(
-                pai_msgs::OnboardingPending::TOPIC,
-                at,
-                text.as_bytes(),
-                None,
-            )
-            .into_iter()
-            .flat_map(|run| run.calls)
-            .collect::<Vec<_>>()
-    };
-    let expected = vec![Call::SayFrom(pai_skills::Source::Onboarding, Some(81))];
-    assert_eq!(send(&mut engine, 1, message(81, true)), expected);
-    assert!(send(&mut engine, 2, message(81, true)).is_empty());
-    assert!(send(&mut engine, 2, "{\"invitations\":[{}]}".into()).is_empty());
-    assert!(send(&mut engine, 2, message(81, true)).is_empty());
-    // Reload with the same pending token is not another request.
-    engine.replace(vec![skill.clone()]);
-    assert!(send(&mut engine, 3, message(81, true)).is_empty());
-    // A refusal is retried only when the runner publishes another ready edge.
-    assert!(send(&mut engine, 4, message(81, false)).is_empty());
-    assert_eq!(send(&mut engine, 5, message(81, true)), expected);
-    assert!(send(&mut engine, 6, message(81, true)).is_empty());
-    // The restarted skill has no run in progress; its pending snapshot is read.
-    let mut restarted = Engine::new(vec![skill]);
-    assert_eq!(send(&mut restarted, 7, message(81, true)), expected);
-    assert!(send(&mut restarted, 8, message(81, true)).is_empty());
-    assert_eq!(
-        send(&mut restarted, 9, message(82, true)),
-        vec![Call::SayFrom(pai_skills::Source::Onboarding, Some(82))]
-    );
-    // A step a newer voice names is still asked: the say service decides
-    // (the reviewer on #1964).
-    assert_eq!(
-        send(
-            &mut restarted,
-            10,
-            message(83, true).replace("privacy", "giving_way")
-        ),
-        vec![Call::SayFrom(pai_skills::Source::Onboarding, Some(83))]
-    );
-}
-
-#[test]
-fn onboarding_refuses_wrong_kind_wrong_trigger_and_unbounded_pending_identity() {
-    let dir = tempfile::tempdir().unwrap();
-    for (i, from, to) in [
-        (0, "kind = \"core\"", "kind = \"installable\""),
-        (1, "key = \"invitation\"", "key = \"generation\""),
-        (2, "field = \"ready\"", "field = \"other\""),
-    ] {
-        let folder = repo_skill_with(&dir.path().join(i.to_string()), "onboarding", from, to);
-        assert!(load(&folder).unwrap_err().contains("core onboarding"));
-    }
-    let renamed = dir.path().join("other-core");
-    copy(&skills_root().join("onboarding"), &renamed);
-    let front = fs::read_to_string(renamed.join("SKILL.md")).unwrap();
-    fs::write(
-        renamed.join("SKILL.md"),
-        front.replace("name: onboarding", "name: other-core"),
-    )
-    .unwrap();
-    // The grant is declared, not known by name: a renamed copy that keeps
-    // it is the same skill; one without it gets nothing.
-    assert!(load(&renamed).is_ok());
-    let manifest = fs::read_to_string(renamed.join("skill.toml")).unwrap();
-    fs::write(
-        renamed.join("skill.toml"),
-        manifest.replace("core = [\"onboarding\"]\n", ""),
-    )
-    .unwrap();
-    assert!(load(&renamed).unwrap_err().contains("core onboarding"));
-    let skill = load(&skills_root().join("onboarding")).unwrap();
-    for bad in [
-        serde_json::json!({"invitations":[{"invitation":0,"generation":1,"attempt":1,"step":"privacy","ready":true}]}),
-        serde_json::json!({"invitations":[
-            {"invitation":1,"generation":1,"attempt":1,"step":"privacy","ready":true},
-            {"invitation":2,"generation":1,"attempt":1,"step":"privacy","ready":true}]}),
-    ] {
-        let mut engine = Engine::new(vec![skill.clone()]);
-        assert!(
-            engine
-                .observe(
-                    pai_msgs::OnboardingPending::TOPIC,
-                    1,
-                    bad.to_string().as_bytes(),
-                    None
-                )
-                .is_empty()
-        );
-    }
-}
-
-#[test]
-fn onboarding_request_names_invitation_and_has_no_extra_tool_or_authority() {
-    let skill = load(&skills_root().join("onboarding")).unwrap();
-    assert!(skill.tool.is_none());
-    assert_eq!(skill.kind, SkillKind::Core);
-    assert_eq!(
-        skill.permissions.topics,
-        [pai_msgs::OnboardingPending::TOPIC]
-    );
-    assert!(skill.permissions.speak);
-    assert!(
-        !skill.permissions.body
-            && !skill.permissions.light
-            && !skill.permissions.look
-            && !skill.permissions.camera
-    );
-    assert!(skill.permissions.actions.is_empty());
-    let call = Call::SayFrom(pai_skills::Source::Onboarding, Some(81));
-    assert_eq!(
-        call.named(),
-        (
-            "say",
-            serde_json::json!({"from":"onboarding","invitation":81})
-        )
-    );
-}
-
 /// #1669, Jarvis on #1920: a dotted `rise` field and a dotted `each` list
 /// and `key` read inside objects, as a trigger's field does; an empty step
 /// is refused at load.
@@ -15274,7 +15140,7 @@ fn news_words_are_checked_as_the_voice_reads_them() {
 fn an_installable_or_addon_declaring_a_core_grant_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     for (kind, grant) in [
-        ("installable", "onboarding"),
+        ("installable", "startle"),
         ("addon", "prepare_unplug"),
         ("installable", "prepare_unplug"),
         ("installable", "own_move"),
@@ -15897,99 +15763,6 @@ fn a_yes_in_the_echo_tail_is_not_taken_and_the_wait_ends_standing_up() {
     assert_eq!(notes.len(), 2, "{notes:?}");
     assert!(notes[1].contains("Okay, I'll stay"), "{notes:?}");
     assert!(stood);
-}
-
-#[test]
-fn onboarding_consent_clauses_cannot_be_removed_when_loading_or_packaging() {
-    let dir = tempfile::tempdir().unwrap();
-    let folder = dir.path().join("onboarding");
-    copy(&skills_root().join("onboarding"), &folder);
-    let shipped = fs::read_to_string(folder.join("skill.toml")).unwrap();
-    let edit = |text: &str, step: &str, mode: &str, from: &str, to: &str| {
-        let header = format!("[onboarding.steps.{step}]\n");
-        let (before, section) = text.split_once(&header).unwrap();
-        let key = format!("{mode} = ");
-        let (before_note, note_and_rest) = section.split_once(&key).unwrap();
-        let (note, rest) = note_and_rest.split_once('\n').unwrap();
-        assert!(note.contains(from));
-        format!(
-            "{before}{header}{before_note}{key}{}\n{rest}",
-            note.replace(from, to)
-        )
-    };
-    for (step, clause) in [
-        (
-            "who_you_are",
-            "only after a clear yes call remember_my_face",
-        ),
-        ("room_sounds", "done only after a clear yes"),
-        ("face_expressions", "done only after a clear yes"),
-    ] {
-        for mode in ["first", "reoffer"] {
-            for replacement in ["", "a yes is not needed"] {
-                let text = edit(&shipped, step, mode, clause, replacement);
-                fs::write(folder.join("skill.toml"), text).unwrap();
-                assert!(load(&folder).is_err(), "loaded {step}/{mode}/{replacement}");
-                let error =
-                    pai_skills::package::pack(&folder, &dir.path().join("bad")).unwrap_err();
-                assert!(error.contains("clear-yes consent clause"), "{error}");
-            }
-        }
-    }
-    fs::write(folder.join("skill.toml"), shipped).unwrap();
-    assert!(load(&folder).is_ok());
-    // Core skills ship with the product: after valid data passes loading,
-    // packaging still refuses them for that existing, separate reason.
-    let error = pai_skills::package::pack(&folder, &dir.path().join("good")).unwrap_err();
-    assert!(error.contains("is a core skill"), "{error}");
-}
-
-#[test]
-fn onboarding_data_is_required_and_checked_before_a_skill_loads() {
-    let dir = tempfile::tempdir().unwrap();
-    for (i, from, to) in [
-        (
-            0,
-            "order = [\"where_you_sit\",",
-            "order = [\"who_you_are\",",
-        ),
-        (1, "reoffer_after_s = 86400", "reoffer_after_s = 0"),
-        (2, "after_answers = 1", "after_answers = 9"),
-        (3, "{location}", "{wrong}"),
-        (4, "{name}", "{name}{name}"),
-    ] {
-        let folder = repo_skill_with(&dir.path().join(i.to_string()), "onboarding", from, to);
-        assert!(
-            load(&folder).is_err(),
-            "accepted invalid onboarding data {i}"
-        );
-        assert!(
-            pai_skills::package::pack(&folder, &dir.path().join(format!("bad-{i}"))).is_err(),
-            "packaged invalid onboarding data {i}"
-        );
-    }
-    let missing = dir.path().join("missing/onboarding");
-    copy(&skills_root().join("onboarding"), &missing);
-    let manifest = fs::read_to_string(missing.join("skill.toml")).unwrap();
-    let without = manifest
-        .split("# The walk reads this checked data once")
-        .next()
-        .unwrap();
-    fs::write(missing.join("skill.toml"), without).unwrap();
-    assert!(
-        load(&missing)
-            .unwrap_err()
-            .contains("requires [onboarding]")
-    );
-    let oversized = dir.path().join("oversized/onboarding");
-    copy(&skills_root().join("onboarding"), &oversized);
-    fs::write(
-        oversized.join("skill.toml"),
-        format!("{manifest}\n#{}", "x".repeat(65_536)),
-    )
-    .unwrap();
-    assert!(load(&oversized).is_err());
-    assert!(load(&skills_root().join("onboarding")).is_ok());
 }
 
 /// #2602: a nudge's due chance that a gate drops or holds back says one
