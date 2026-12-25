@@ -1412,6 +1412,7 @@ impl Act {
                 work: String::new(),
                 start: None,
                 skill: None,
+                on: None,
                 stop: Some(turns::Which::Task(task)),
                 person: None,
                 priority: Priority::Person,
