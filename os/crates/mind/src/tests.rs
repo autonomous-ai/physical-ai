@@ -10123,10 +10123,10 @@ async fn the_line_with_a_place_to_turn_comes_once_and_again_when_asked_for() {
     assert_eq!(back, pai_care::Heard::default());
 }
 
-/// An answer cut before its end still owes the line: the next answer ends with it, whatever it is
-/// about.
+/// An answer cut before its end still owes the line: whatever the next one is about, its model is
+/// told that the line follows it.
 #[tokio::test]
-async fn a_place_to_turn_they_did_not_hear_is_said_after_the_next_answer() {
+async fn a_place_to_turn_they_did_not_hear_is_owed_to_the_next_answer() {
     let stage = Stage {
         says_end: Some(Went::Cut),
         heard: Some(4),
@@ -10134,25 +10134,18 @@ async fn a_place_to_turn_they_did_not_hear_is_said_after_the_next_answer() {
     };
     let turns = vec![Turn::says(&["I'm here."]), Turn::says(&["It's noon."])];
     let mut lamp = OnABus::new(stage, turns).await;
-    let pieces = |lamp: &OnABus| {
-        let pieces = lamp.stage.pieces.lock().unwrap();
-        let of = |line: &str| {
-            let of = pieces
-                .iter()
-                .filter(|(_, answers)| answers.as_deref() == Some(line));
-            of.map(|(piece, _)| piece.text.clone()).collect::<String>()
-        };
-        (of("h-1.2-3"), of("h-1.2-4"))
-    };
+    assert_eq!(lamp.mind.place_owed(), None);
     lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
     lamp.asked(1).await;
     lamp.asks_after_a_while().await;
+    let line = lamp.mind.place_told().line;
+    assert_eq!(lamp.mind.place_owed(), Some(line));
     lamp.heard("h-1.2-4", json!({"words": "what time is it?"}));
     lamp.settled("h-1.2-4", Some("window"));
     lamp.asked(2).await;
-    lamp.asks_after_a_while().await;
-    let (_, next) = pieces(&lamp);
-    assert_eq!(next, format!("It's noon. {}", lamp.mind.place_told().line));
+    let system = lamp.model.asked()[1].system.clone();
+    let owed = "The lamp says its line with a place to turn itself, right after your answer";
+    assert!(system.contains(owed), "{system}");
 }
 
 /// The line is in the language the lamp speaks, and changes with it.
