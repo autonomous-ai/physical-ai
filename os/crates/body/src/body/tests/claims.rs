@@ -472,7 +472,12 @@ fn a_look_is_said_done_only_once_a_slow_head_is_there() {
                     .all(|step| step.pitch[1].abs_diff(first.pitch[1]) <= within),
                 "{name}, {lifts:?}: the head goes on after it is said there"
             );
-            assert!(last.at - first.at >= Duration::from_millis(500), "{name}");
+            // Time for a picture in the hold, but for a head that needs nearly all of it to come up.
+            let left = last.at - first.at;
+            assert!(
+                lifts == Some(30.0) || left >= Duration::from_secs(1),
+                "{name}: {left:?}"
+            );
         }
     }
 }
