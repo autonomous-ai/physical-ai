@@ -2136,9 +2136,8 @@ impl Mind {
         if heard.is_empty() || line.is_note() || line.care {
             return;
         }
-        let at_unix_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as u64);
+        // On the clock its days are read by: a virtual lamp's is its scene's.
+        let at_unix_ms = clock::wall_ms().unwrap_or(0);
         let (heard, said) = (heard.to_owned(), said.trim().to_owned());
         let (actors, senses, face) = (self.actors.clone(), self.senses.clone(), line.face.clone());
         tokio::task::spawn_blocking(move || {

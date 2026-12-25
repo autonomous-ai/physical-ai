@@ -3569,6 +3569,18 @@ def harm_test():
     expect("words-of-harm: marked by the voice is no case", run(marked=True), 1, "FAIL first-unmarked")
 
 
+def today_test():
+    def run(told="  - 10:00 they said: Hey Lamp, I finished the small footbridge (you answered then: All done!)"):
+        r = Recording()
+        r.files = {"asked.jsonl": stream_asked([{"scene_us": int(32 * S), "body": {"messages": [
+            {"role": "system", "content": f"on Friday 25 December:\n{told}\n"}, {"role": "user", "content": "Hey Lamp, how are you?"}]}}])}
+        return r.world(46.0).run("today-told", "--asked", "{dir}/asked.jsonl")
+    expect("today-told: told with its hour passes", run(), 0, "PASS with-its-hour")
+    expect("today-told: not told fails", run("  - 09:00 they said: good morning"), 1, "FAIL today-told")
+    expect("today-told: told without its hour fails", run("  - they said: I finished the small footbridge"), 1, "FAIL with-its-hour")
+    expect("today-told: only among the last lines is not enough", run('- 14 s ago, they said: "I finished the small footbridge"'), 1, "FAIL today-told")
+
+
 def memory_test():
     sunday, monday = "- kept (number 1): Their sister's birthday is on Sunday.", "- kept (number 4): Their sister's birthday is on Monday."
     page = "Today so far, as you wrote it down:\n- 10:00 he came back from the dentist at ten"
@@ -3866,6 +3878,7 @@ def main():
     record_test()
     forget_test()
     harm_test()
+    today_test()
     memory_test()
     seam_wish_left_test()
     model_gone_test()
