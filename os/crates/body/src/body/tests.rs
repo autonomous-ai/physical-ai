@@ -32011,3 +32011,77 @@ fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
         );
     }
 }
+
+/// V1's recordings are drawn over a standing lamp. Sitting low, seven of them would tip it and were
+/// refused whole (`laugh`, 25 Dec). Each plays now with as much of its arm as the lamp takes there
+/// and its head whole; standing, each is as it was recorded.
+#[test]
+fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
+    let ms = Duration::from_millis;
+    // The test lamp's own numbers.
+    let up = [1_772, 2_047, 2_044, 2_641, 2_579];
+    let play = |clip: &'static Clip, share: f32| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(32));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut fates, mut worst, mut nods, mut lowest) = (Vec::new(), 0.0f64, 0u16, 1.0f32);
+        let mut before = None;
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(Standing::new([2_050, 2_047], up, 100, 6, 60, [950, 950]).unwrap()),
+            None,
+            || Some((Mood::Reading, 60)),
+            move || Asked {
+                stand_share: Some(share),
+                gesture: (asked_at.get() >= ms(18_000) && asked_at.get() < ms(18_020))
+                    .then_some(clip),
+                ..Asked::default()
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates.iter().map(|fate| fate.1));
+                // While it plays, and well before the run's end folds the lamp.
+                if (ms(18_000)..ms(28_000)).contains(&seen_at.get()) {
+                    let ([pitch, roll, yaw], [shoulder, elbow]) =
+                        (glimpse.goals, glimpse.arm_goals);
+                    let at = [yaw, shoulder, elbow, roll, pitch].map(f32::from);
+                    worst = worst.max(crate::cog::off_axis_mm(at));
+                    nods = nods.max(pitch.abs_diff(*before.get_or_insert(pitch)));
+                    lowest = lowest.min(glimpse.stand);
+                }
+            },
+        );
+        (report.tipping.refused, fates, worst, nods, lowest)
+    };
+    std::thread::scope(|scope| {
+        for chunk in crate::v1_moves::NAMES.chunks(7) {
+            scope.spawn(move || {
+                for (name, _) in chunk {
+                    let clip = crate::v1_moves::played(name, None).unwrap();
+                    let whole = play(clip, 1.0);
+                    for share in [1.0f32, 0.6, 0.3, 0.15] {
+                        let (refused, fates, worst, nods, lowest) = play(clip, share);
+                        assert_eq!(refused, 0, "{name} at {share}: {fates:?}");
+                        assert!(
+                            fates.contains(&"taken: it plays"),
+                            "{name} at {share}: {fates:?}"
+                        );
+                        assert!(worst < 22.05, "{name} at {share}: {worst:.2} mm");
+                        assert!(
+                            nods.abs_diff(whole.3) <= 2,
+                            "{name} at {share}: a nod of {nods}"
+                        );
+                        // Its arm's swing is never taken for the lamp's own height.
+                        assert!(
+                            lowest > share - 0.001,
+                            "{name} at {share}: down to {lowest}"
+                        );
+                    }
+                }
+            });
+        }
+    });
+}
