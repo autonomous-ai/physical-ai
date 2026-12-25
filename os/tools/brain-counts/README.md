@@ -25,6 +25,7 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/attention3.py` | what the thinking does while the voice answers, with and without being told. **Its "not told" side is wrong:** it gives the person's line again in every moment, step 1 only once. Use `again7.py` |
 | `stream/again5.py`, `again6.py`, `again7.py` | does the thinking ask the talk's own question again? Told as step 1 tells it (`moment()` in `thought/src/stream.rs`), and with the shared facts (0.162) |
 | `stream/ninth.py` | the lamp's own minute round 03:07:28 on 25 Dec, step by step, with invented words: does the thinking ask the talk's question again? `SIDES`, `RUNS`. `EMPTY` is shown here: a still of an empty desk |
+| `stream/own_skill.py` | does the thinking start a skill by itself (0.201), at a bad moment, or again while one runs? `HEAD`: a checkout, whose own words are used; `SCENES`, `RUNS`, `ATONCE`, `PERSON`, `EMPTY`. It asks once and never sends an ask again |
 | `stream/lean2.py` | does it say "sit back" again, once it has said it? |
 | `stream/pick3.py` | hello and music, chosen by the mind itself |
 | `stream/night.py`, `night2.py` | does the night find a routine, and only where there is one? (the talker's route) |
