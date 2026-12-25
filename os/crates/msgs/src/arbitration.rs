@@ -204,6 +204,10 @@ pub enum PatternKind {
     /// the ring when the light is first drawn, then the steady light. Only
     /// at level 2 and up, where the arc can be seen.
     Pulse,
+    /// A point of the light's colour goes round and round with a tail fading
+    /// behind it, for as long as the light is asked: the lamp thinks
+    /// (contract 0.261). No skill is offered it, so it says that and nothing else.
+    Circle,
 }
 
 /// A light's movement: its kind, its time (a breath's, a candle's wander,
@@ -230,6 +234,9 @@ impl LightPattern {
     /// slower than the thinking face's point (1.15 s a turn).
     pub const PULSE_MS: std::ops::RangeInclusive<u32> = 3_000..=6_000;
     pub const PULSE_DEFAULT_MS: u32 = 4_000;
+    /// The thinking point's way around, the pace it has always had.
+    pub const CIRCLE_MS: std::ops::RangeInclusive<u32> = 1_000..=2_000;
+    pub const CIRCLE_DEFAULT_MS: u32 = 1_150;
     /// The lowest level a candle may flicker at: under it, a fifth of a
     /// level is less than a step of the ring's channels at the product's
     /// ceiling, and a pixel's colour changes as it rounds.
@@ -248,6 +255,7 @@ impl LightPattern {
             PatternKind::Breathe => Self::BREATHE_DEFAULT_MS,
             PatternKind::Candle => Self::CANDLE_DEFAULT_MS,
             PatternKind::Pulse => Self::PULSE_DEFAULT_MS,
+            PatternKind::Circle => Self::CIRCLE_DEFAULT_MS,
         }
     }
 
@@ -258,6 +266,7 @@ impl LightPattern {
             PatternKind::Breathe => Self::BREATHE_MS,
             PatternKind::Candle => Self::CANDLE_MS,
             PatternKind::Pulse => Self::PULSE_MS,
+            PatternKind::Circle => Self::CIRCLE_MS,
         };
         if !bounds.contains(&self.period_ms) {
             return Err(Invalid(format!(
@@ -776,6 +785,8 @@ mod tests {
             (PatternKind::Candle, 999),
             (PatternKind::Pulse, 2_999),
             (PatternKind::Pulse, 6_001),
+            (PatternKind::Circle, 999),
+            (PatternKind::Circle, 2_001),
         ] {
             let pattern = LightPattern {
                 kind,
@@ -949,9 +960,11 @@ mod tests {
                 .collect()
         };
         assert_eq!(names("colour"), crate::Light::COLOURS);
-        // A new kind does not build here until it is listed below and in the schema.
+        // A new kind does not build here until it is listed below and in the schema, or is the
+        // lamp's own sign, which no program is offered.
         let _listed = |kind: PatternKind| match kind {
             PatternKind::Breathe | PatternKind::Candle | PatternKind::Pulse => (),
+            PatternKind::Circle => (),
         };
         let patterns: Vec<String> = [
             PatternKind::Breathe,

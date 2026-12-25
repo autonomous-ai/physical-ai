@@ -204,10 +204,16 @@ impl RingChoreographer {
     }
 
     /// Whether a frame in `phase` is the lamp's own light: in a turn that shows
-    /// nothing, and while the lamp listens. `pai-expression` alone lifts it for
-    /// a call; the voice draws no face of its own for one.
+    /// nothing, while the lamp listens, and while it thinks. `pai-expression`
+    /// alone lifts it for a call and lets the point go round in it; the voice
+    /// draws no face of its own for either.
     fn own_light(&self, phase: RingPhase) -> bool {
-        self.unshown || phase == RingPhase::Listening && !self.listening && !self.offline
+        self.unshown
+            || match phase {
+                RingPhase::Listening => !self.listening && !self.offline,
+                RingPhase::Waiting => !self.listening,
+                RingPhase::Speaking => false,
+            }
     }
 
     /// Whether the internet cannot be reached. Like the level, it changes

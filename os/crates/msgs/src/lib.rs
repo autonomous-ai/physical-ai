@@ -1068,6 +1068,8 @@ impl VoiceState {
     pub const TYPE: &str = "pai_msgs/VoiceState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/state";
+    /// Said each second, it holds this long: a voice gone quiet thinks no more.
+    pub const LASTS: Duration = Duration::from_secs(3);
 
     /// The state now replaces the one before. When it changes, and once a
     /// second.

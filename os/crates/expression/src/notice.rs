@@ -41,6 +41,12 @@
 //! hardly seen, white turns warm and a colour opens to white; a light they put out comes on low. The
 //! voice draws no face of its own while it listens, so this is the ring's one sign of it.
 //!
+//! **That it thinks** (contract 0.261) goes on from there: once the line is over and the voice says
+//! that the lamp thinks (`voice/state`), the point goes round in its amber, over every light, until
+//! the voice says something else. Its answer may have no turn of the voice's open yet, so nothing
+//! else could show it. The voice draws the speaking face itself. Called again as it thinks, the
+//! ring lifts for that first.
+//!
 //! What it never does but for a call: show over a light the person put out, or while the gate holds
 //! the lamp's own light, as it does after a stop until someone calls. What it never does at all:
 //! show late what it couldn't show then.
@@ -51,7 +57,9 @@
 //! skill or a person's light wins over it, and the glow's renewals neither cut
 //! it nor are cut by it.
 use crate::glow;
-use pai_msgs::{ActRequest, CalledWhy, Faces, Light, WorldHappened, WorldView};
+use pai_msgs::{
+    ActRequest, CalledWhy, Faces, Light, LightPattern, PatternKind, WorldHappened, WorldView,
+};
 
 /// What it is asked for: its own cause, not the glow's, as the ring keeps one
 /// request per asker (`light/src/requests.rs`).
@@ -243,6 +251,8 @@ pub struct Notice {
     called: Option<String>,
     /// What the ring was last asked for a call.
     named: Option<ActRequest>,
+    /// What the ring was last asked while the lamp thinks.
+    thinking: Option<ActRequest>,
     /// Presence as last known: `None` while not known.
     someone: Option<bool>,
     /// Since when a face has looked at the lamp without a break.
@@ -260,7 +270,48 @@ pub struct Notice {
     hearing: Option<Hearing>,
 }
 
+/// The point that goes round while the lamp thinks: the face of it that people know.
+fn point(clock_id: &str, now_us: u64) -> ActRequest {
+    let light = Light {
+        on: true,
+        colour: "warm".to_owned(),
+        level: Light::BRIGHTEST,
+    };
+    let pattern = LightPattern {
+        kind: PatternKind::Circle,
+        period_ms: LightPattern::CIRCLE_DEFAULT_MS,
+        low: 1,
+    };
+    let id = glow::ask_id("thinks", clock_id, now_us);
+    glow::ask(id, CALLED, now_us, &light, Some(pattern), None, LOOK_US)
+}
+
 impl Notice {
+    /// That it thinks, for as long as it does: asked as it begins, in the place of the lift for the
+    /// line that is over, and asked on. True with the ask that begins it.
+    pub fn thinks(
+        &mut self,
+        now_us: u64,
+        clock_id: &str,
+        thinks: bool,
+        may: May,
+    ) -> Option<(bool, ActRequest)> {
+        if !(thinks && may.answer) {
+            self.thinking = None;
+            return None;
+        }
+        let Some(ask) = &mut self.thinking else {
+            self.named = None;
+            let ask = self.thinking.insert(point(clock_id, now_us));
+            return Some((true, ask.clone()));
+        };
+        if self.named.is_some() || now_us < ask.at_us + LOOK_US / 2 {
+            return None;
+        }
+        ask.at_us = now_us;
+        Some((false, ask.clone()))
+    }
+
     /// The lift for a call: at each first sign of the lamp's name, and as a line calls it that no
     /// sign came for; asked on while that line is named. What was said before the world was first heard is over.
     fn answers_a_call(
@@ -278,6 +329,9 @@ impl Notice {
         let line = said.line.as_deref().filter(|_| said.calls);
         let calls = line.filter(|line| self.called.as_deref() != Some(*line));
         self.called = line.map(str::to_owned);
+        // What it thinks of is a line that is over.
+        let thinks = self.thinking.is_some();
+        let (line, calls) = (line.filter(|_| !thinks), calls.filter(|_| !thinks));
         self.named = (self.named.take()).filter(|ask| may && now_us < ask.at_us + LOOK_US);
         if !may {
             return None;
@@ -576,6 +630,66 @@ mod tests {
         said.calls = true;
         let late = named(&mut notice, (9 * S, 10 * S), &said, &person);
         assert_eq!(late[0].0, 9 * S);
+    }
+
+    /// It thinks: the point goes round from the tick it does, in the place of the line's lift, with
+    /// no gap, and is asked no more once it doesn't. A hold on the lamp's own light is not on it.
+    #[test]
+    fn the_point_goes_round_for_as_long_as_it_thinks() {
+        let held = May {
+            answer: true,
+            lift: false,
+        };
+        let mut talk = line_said("l-1");
+        talk.calls = true;
+        let mut notice = Notice::default();
+        let person = white(2);
+        assert!(!named(&mut notice, (0, S), &talk, &person).is_empty());
+        let mut asks = Vec::new();
+        for now in (S..6 * S).step_by(20_000) {
+            asks.extend(notice.thinks(now, "boot", now < 5 * S, held));
+            // Its line may be named for a while yet.
+            assert!(
+                named(&mut notice, (now, now + 1), &talk, &person).is_empty(),
+                "{now}"
+            );
+        }
+        assert!(asks[0].0 && asks[1..].iter().all(|(begins, _)| !begins));
+        assert_eq!(asks[0].1.at_us, S);
+        for (_, ask) in &asks {
+            ask.check().unwrap();
+            assert!(ask.answers_a_call() && ask.id == asks[0].1.id);
+            assert_eq!(ask.action.args["pattern"]["kind"], "circle");
+        }
+        for two in asks.windows(2) {
+            assert!(two[1].1.at_us < two[0].1.at_us + LOOK_US, "a gap: {two:?}");
+        }
+        assert!(asks.last().unwrap().1.at_us < 5 * S);
+    }
+
+    /// Called again as it thinks, the ring lifts for it at once, and then thinks on.
+    #[test]
+    fn a_call_while_it_thinks_is_answered_first() {
+        let mut notice = Notice::default();
+        let person = white(2);
+        named(&mut notice, (0, S), &Said::default(), &person);
+        let mut lit = Vec::new();
+        for now in (S..5 * S).step_by(20_000) {
+            let said = if now < 2 * S {
+                Said::default()
+            } else {
+                signed(2 * S)
+            };
+            let points = notice.thinks(now, "boot", true, all(true));
+            lit.extend(points.map(|(_, ask)| (now, ask.id)));
+            let lifts = named(&mut notice, (now, now + 1), &said, &person);
+            lit.extend(lifts.into_iter().map(|(at, _, ask)| (at, ask.id)));
+        }
+        let point = lit[0].1.clone();
+        let lift = lit.iter().position(|(_, id)| *id != point).unwrap();
+        assert_eq!(lit[lift].0, 2 * S);
+        assert_eq!(lit[lift + 1], (3 * S, point.clone()));
+        assert!(lit[lift + 1..].iter().all(|(_, id)| *id == point));
     }
 
     /// The gate holds the lamp's own light, as after a stop: a call is answered, by its name and in

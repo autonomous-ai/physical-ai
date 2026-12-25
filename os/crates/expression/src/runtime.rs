@@ -961,6 +961,13 @@ impl Service {
                 answer: asking,
                 lift: asking && !self.held.own_light,
             };
+            let thinks = self.engine.thinks(at_us);
+            if let Some((begins, ask)) = (self.notice).thinks(at_us, &self.clock, thinks, may) {
+                if begins {
+                    eprintln!("pai-expression: the light shows that it thinks, at {at_us} us");
+                }
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
             if let Some((why, ask)) = self.notice.step(
                 at_us,
                 &self.clock,

@@ -990,6 +990,8 @@ pub fn toward(xmin: f32, ymin: f32, xmax: f32, ymax: f32) -> [f32; 2] {
 /// - Pulse: at the level, one soft arc a sixth of the ring wide, up to a
 ///   third brighter, goes once around over the period; then the light as
 ///   it rests ([`look`]), drawn by [`Face::render`].
+/// - Circle: a point at the level goes round, its tail fading behind it: the
+///   lamp thinks.
 fn moving(lit: Lit, (kind, cycles, low): (PatternKind, f32, u8), pixel: usize) -> [f32; 3] {
     let glow = |level: u8| LEVEL_GLOW[usize::from(level.clamp(1, LEVELS)) - 1].0;
     let top = glow(lit.level);
@@ -1017,6 +1019,10 @@ fn moving(lit: Lit, (kind, cycles, low): (PatternKind, f32, u8), pixel: usize) -
             top + ((top * PULSE_RISE).min(1.0) - top) * near
         }
         PatternKind::Pulse => top,
+        PatternKind::Circle => {
+            let behind = (TAU * cycles - angle).rem_euclid(TAU);
+            top * (0.15 + 0.85 * (-behind / 0.75).exp())
+        }
     };
     lit.tint.map(|channel| channel * shown)
 }
