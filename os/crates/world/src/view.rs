@@ -27,7 +27,7 @@ pub const ARRIVED_US: u64 = 10_000_000;
 /// presence says nobody (which itself holds 20 s): a face lost while they
 /// look down or the head turns is not a leaving, and coming back into view
 /// is not coming back (the product owner was told "you're back" at his desk,
-/// 23 Dec). A lone face found again within it is the same person's.
+/// 23 Dec). A face found again within it is the same person's, when only one was lost.
 pub const STAY_US: u64 = 60_000_000;
 /// `light/show` and `light/drawn` are said each second, and each holds this
 /// long.
@@ -109,6 +109,12 @@ struct FaceKept {
     track: String,
     /// Since when that one is in view.
     since: u64,
+    /// When this id was last in a look.
+    seen: u64,
+    /// When `face` itself came, whoever it was taken for.
+    came: u64,
+    /// Memory's id for whose `face` is, as the eyes last knew it.
+    person: Option<String>,
 }
 
 /// Music in the room: its times, and its likeliest styles.
@@ -150,9 +156,8 @@ pub(crate) struct Grown {
     here: Option<WorldHere>,
     /// While `here` says someone: since when nothing has shown them.
     unseen_since: Option<u64>,
-    /// The face last in view alone: its track, since when, and when it was
-    /// last seen.
-    lone: Option<(String, u64, u64)>,
+    /// When the stay before this one ended: a face from before it is no lost one.
+    stay_over: u64,
     arrived_at: Option<u64>,
     events: Vec<WorldEvent>,
     pub(crate) happened: crate::happened::List,
@@ -407,7 +412,7 @@ impl Grown {
                 return;
             }
             // The next face is someone who comes.
-            self.lone = None;
+            self.stay_over = at_us;
         }
         if was == Some(someone) {
             return;
@@ -439,42 +444,36 @@ impl Grown {
     /// follows another kept as that one, with when it came into view.
     pub(crate) fn faces(&mut self, faces: &Faces, at_us: u64) {
         let mut seen = Vec::with_capacity(faces.faces.len());
-        // Two in view: whoever comes next may be either's, so nobody's.
-        let alone = faces.faces.len() == 1 && self.here.is_some_and(|here| here.someone);
-        if faces.faces.len() > 1 {
-            self.lone = None;
-        }
+        let lost = self.lost(faces, at_us);
         for face in &faces.faces {
             let Some(id) = to_code(&face.id) else {
                 continue;
             };
-            let held = self.kept(&id).cloned();
-            let followed = || {
-                let was = face.follows.as_deref().and_then(to_code)?;
-                self.kept(&was).cloned()
-            };
-            let (face_of, track, since) = held
-                .clone()
+            let held = self.kept(&id);
+            let followed = || self.kept(&to_code(face.follows.as_deref()?)?);
+            let (face_of, track, since, came, person) = held
                 .or_else(followed)
-                .map(|kept| (kept.face, kept.track, kept.since))
+                .map(|kept| {
+                    let (face, track) = (kept.face.clone(), kept.track.clone());
+                    (face, track, kept.since, kept.came, kept.person.clone())
+                })
                 .or_else(|| {
                     // Taken for the one lost: the same stay, and never whose face it is.
-                    self.lone
-                        .clone()
-                        .filter(|(_, _, seen)| alone && at_us.saturating_sub(*seen) < STAY_US)
-                        .map(|(track, since, _)| (id.clone(), track, since))
+                    let (track, since) = lost.clone()?;
+                    Some((id.clone(), track, since, at_us, None))
                 })
-                .unwrap_or_else(|| (id.clone(), id.clone(), at_us));
-            if held.is_none() {
-                self.tracks.push_back(FaceKept {
+                .unwrap_or_else(|| (id.clone(), id.clone(), at_us, at_us, None));
+            match self.tracks.iter_mut().find(|kept| kept.id == id) {
+                Some(kept) => kept.seen = at_us,
+                None => self.tracks.push_back(FaceKept {
                     id: id.clone(),
                     face: face_of,
                     track: track.clone(),
                     since,
-                });
-            }
-            if alone {
-                self.lone = Some((track.clone(), since, at_us));
+                    seen: at_us,
+                    came,
+                    person,
+                }),
             }
             seen.push(FaceSeen {
                 id,
@@ -514,6 +513,64 @@ impl Grown {
             self.face_at = Some((at_us, place));
         }
         self.faces = Some((at_us, seen));
+    }
+
+    /// Whose stay the one new face in this look goes on with, and since when: theirs who was lost
+    /// last, in this stay and less than [`STAY_US`] ago. Nobody's when two are new, or two were
+    /// lost in the same look: it may be either's.
+    fn lost(&self, faces: &Faces, at_us: u64) -> Option<(String, u64)> {
+        let kept = |id: Option<&str>| self.kept(&to_code(id?)?);
+        let known =
+            |face: &pai_msgs::Face| kept(Some(&face.id)).or_else(|| kept(face.follows.as_deref()));
+        let new = faces.faces.iter().filter(|face| known(face).is_none());
+        if new.count() != 1 || !self.here.is_some_and(|here| here.someone) {
+            return None;
+        }
+        let in_look: Vec<&str> = faces
+            .faces
+            .iter()
+            .filter_map(|face| Some(known(face)?.track.as_str()))
+            .collect();
+        let gone = || {
+            let kept = self.tracks.iter();
+            kept.filter(|kept| !in_look.contains(&kept.track.as_str()))
+        };
+        let last = gone().map(|kept| kept.seen).max()?;
+        let mut theirs = gone().filter(|kept| kept.seen == last);
+        let one = theirs.next()?;
+        let alone = theirs.all(|other| other.track == one.track);
+        let lately = last > self.stay_over && at_us.saturating_sub(last) < STAY_US;
+        (alone && lately).then(|| (one.track.clone(), one.since))
+    }
+
+    /// The eyes know whose `face` is. One taken for a lost face that was somebody else's is told
+    /// as itself from now on, since it came.
+    pub(crate) fn knows(&mut self, face: &str, person: &str) {
+        let Some((face, track)) = self
+            .kept(face)
+            .map(|kept| (kept.face.clone(), kept.track.clone()))
+        else {
+            return;
+        };
+        let anothers = self.tracks.iter().any(|kept| {
+            kept.track == track
+                && kept.face != face
+                && kept.person.as_deref().is_some_and(|had| had != person)
+        });
+        for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
+            kept.person = Some(person.to_owned());
+            // The lost one's own ids keep the track.
+            if anothers && track != face {
+                (kept.track, kept.since) = (face.clone(), kept.came);
+            }
+        }
+        if let Some((_, seen)) = &mut self.faces {
+            for face in seen {
+                if let Some(kept) = self.tracks.iter().find(|kept| kept.id == face.id) {
+                    face.track.clone_from(&kept.track);
+                }
+            }
+        }
     }
 
     /// What is kept of a passing id.

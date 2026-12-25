@@ -1147,6 +1147,108 @@ fn a_new_face_after_two_is_nobodys_return() {
     assert_eq!(view.people[0].track, "f3");
 }
 
+/// Two sit there. One reads for a while and looks up under a new id, again and again, the other in
+/// view all along: nobody new, each time (Builder 4, #12831 c8050569049).
+#[test]
+fn one_of_two_lost_and_found_is_the_same_one() {
+    let mut run = Replay::new();
+    let other = || face_json("f2", 0.2, true, None);
+    let mine = |id: &str| face_json(id, 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..=5 {
+        desk_second(&mut run, T0 + s * S, 0, &[mine("f1"), other()]);
+    }
+    for (n, id) in ["f11", "f12", "f13"].into_iter().enumerate() {
+        let from = T0 + (6 + 30 * n as u64) * S;
+        for s in 0..25 {
+            desk_second(&mut run, from + s * S, 0, &[other()]);
+        }
+        for s in 25..30 {
+            desk_second(&mut run, from + s * S, 0, &[mine(id), other()]);
+        }
+        let view = run.world.view(from + 29 * S, false);
+        let tracks: Vec<_> = view.people.iter().map(|p| p.track.as_str()).collect();
+        assert_eq!(tracks, ["f1", "f2"], "{id}");
+        assert_eq!(view.people[0].ids.last().map(String::as_str), Some(id));
+        assert_eq!(
+            view.people[0].here_s,
+            (from + 29 * S - T0 - S) as u32 / S as u32
+        );
+    }
+    // Two new at once: neither can be told, so both are new.
+    let at = T0 + 96 * S;
+    desk_second(&mut run, at, 0, &[other()]);
+    let two = [mine("f21"), face_json("f22", 0.25, true, None), other()];
+    desk_second(&mut run, at + S, 0, &two);
+    let view = run.world.view(at + S, false);
+    let tracks: Vec<_> = view.people.iter().map(|p| p.track.as_str()).collect();
+    assert_eq!(tracks, ["f21", "f22", "f2"]);
+}
+
+/// Taken for the one lost, until the eyes know that it is somebody else: then told as itself,
+/// since it came. Known as the same one, nothing changes.
+#[test]
+fn the_eyes_word_undoes_a_wrong_guess() {
+    for (whose, track, here_s) in [
+        ("p-0123456789abcdef", "f1", 9),
+        ("p-fedcba9876543210", "f3", 2),
+    ] {
+        let mut run = Replay::new();
+        let known = |face: &str, person: &str| crate::known::KnownFace {
+            face: face.into(),
+            person: person.into(),
+        };
+        let other = || face_json("f2", 0.2, true, None);
+        desk_second(&mut run, T0, 60, &[]);
+        desk_second(
+            &mut run,
+            T0 + S,
+            0,
+            &[face_json("f1", 0.3, true, None), other()],
+        );
+        run.world
+            .known_faces(vec![known("f1", "p-0123456789abcdef")]);
+        desk_second(&mut run, T0 + 4 * S, 0, &[other()]);
+        for s in 8..=10 {
+            let new = face_json("f3", 0.3, true, None);
+            desk_second(&mut run, T0 + s * S, 0, &[new, other()]);
+        }
+        assert_eq!(run.world.view(T0 + 10 * S, false).people[0].track, "f1");
+        run.world.known_faces(vec![known("f3", whose)]);
+        let one = run.world.view(T0 + 10 * S, false).people.remove(0);
+        assert_eq!((one.track.as_str(), one.here_s), (track, here_s));
+        assert_eq!(one.person.as_deref(), Some(whose));
+    }
+}
+
+/// One of two left more than a minute ago: a new face is new.
+#[test]
+fn a_new_face_beside_another_is_new_when_nobody_was_just_lost() {
+    let mut run = Replay::new();
+    let other = || face_json("f2", 0.2, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    desk_second(
+        &mut run,
+        T0 + S,
+        0,
+        &[face_json("f1", 0.3, true, None), other()],
+    );
+    for s in 2..=62 {
+        desk_second(&mut run, T0 + s * S, 0, &[other()]);
+    }
+    desk_second(
+        &mut run,
+        T0 + 63 * S,
+        0,
+        &[face_json("f3", 0.3, true, None), other()],
+    );
+    let view = run.world.view(T0 + 63 * S, false);
+    assert_eq!(
+        (view.people[0].track.as_str(), view.people[0].here_s),
+        ("f3", 0)
+    );
+}
+
 /// The lamp speaking first opens the window for an answer. That is its own
 /// doing: only a person's part in it makes it a conversation.
 #[test]
