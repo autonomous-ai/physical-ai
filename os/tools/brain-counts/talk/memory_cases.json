@@ -1,0 +1,709 @@
+{
+ "now_unix_ms": 1797769920000,
+ "zone": "Asia/Ho_Chi_Minh",
+ "house": {
+  "week": [
+   [
+    "2026-12-13",
+    "- 10:20 Ana watered the fern and named it Gustav\n- 16:05 a parcel came, it was the wrong lens"
+   ],
+   [
+    "2026-12-14",
+    "- 09:10 Ana worked on the bridge model until noon\n- 15:30 Bo came by and borrowed the green umbrella"
+   ],
+   [
+    "2026-12-15",
+    "- 11:00 rain all day, we listened to cello music\n- 18:40 Ana left early for her pottery class"
+   ],
+   [
+    "2026-12-16",
+    "- 08:50 Ana was tired, her neighbour's dog had barked all night\n- 14:15 she sent the drawings to Lisbon"
+   ],
+   [
+    "2026-12-17",
+    "- 09:30 Ana's sister visited and brought lemon cake\n- 17:20 we danced, twice"
+   ],
+   [
+    "2026-12-18",
+    "- 10:00 the printer jammed again, Bo fixed it with a spoon\n- 13:00 Ana had soup at the desk"
+   ],
+   [
+    "2026-12-19",
+    "- 11:45 Ana cleaned the desk and found her lost silver ring under the keyboard"
+   ]
+  ],
+  "person": {
+   "name": "Ana",
+   "about": "- builds models of bridges for a living\n- drinks her coffee black\n- plays the cello, badly by her own word\n- is learning Portuguese\n- calls her bicycle Rocket\n- has a sister, Eva",
+   "week": [
+    "2026-12-07",
+    "2026-12-13",
+    "She finished the big railway bridge and slept little."
+   ],
+   "asked": [
+    "Never tell me about the weather unless I ask."
+   ]
+  },
+  "today": [
+   "2026-12-20",
+   "- 08:30 Ana came in with snow on her coat\n- 08:45 she wants to finish the small footbridge today",
+   []
+  ],
+  "entries": [
+   {
+    "kind": "exchange",
+    "id": 11,
+    "at_unix_ms": 1794313920000,
+    "heard": "the attic smells of apples again",
+    "said": "Lovely.",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 12,
+    "at_unix_ms": 1794486720000,
+    "heard": "Bo's band is called the Loose Screws",
+    "said": "Ha!",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 13,
+    "at_unix_ms": 1794918720000,
+    "heard": "I sold the old kayak",
+    "said": "Goodbye, kayak.",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 14,
+    "at_unix_ms": 1795177920000,
+    "heard": "my grandmother was a beekeeper",
+    "said": "Honey for days.",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 15,
+    "at_unix_ms": 1795437120000,
+    "heard": "the lift is broken again",
+    "said": "Stairs, then.",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 16,
+    "at_unix_ms": 1795869120000,
+    "heard": "I can't stand coriander",
+    "said": "Noted.",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 17,
+    "at_unix_ms": 1796041920000,
+    "heard": "the plumber comes at nine",
+    "said": "I'll be up.",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 18,
+    "at_unix_ms": 1796387520000,
+    "heard": "I dreamt of a whale",
+    "said": "Big dream.",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 19,
+    "at_unix_ms": 1796733120000,
+    "heard": "the client in Lisbon is called Teresa",
+    "said": "Teresa, got it.",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 20,
+    "at_unix_ms": 1796992320000,
+    "heard": "my knee hurts from the stairs",
+    "said": "Ouch.",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 21,
+    "at_unix_ms": 1797251520000,
+    "heard": "the green umbrella is Bo's favourite",
+    "said": "Good umbrella.",
+    "speaker": "this"
+   },
+   {
+    "kind": "kept",
+    "id": 31,
+    "at_unix_ms": 1795609920000,
+    "text": "The spare key is in the blue teapot.",
+    "speaker": "absent"
+   },
+   {
+    "kind": "kept",
+    "id": 32,
+    "at_unix_ms": 1796214720000,
+    "text": "Ana's passport runs out in May.",
+    "speaker": "this"
+   },
+   {
+    "kind": "exchange",
+    "id": 41,
+    "at_unix_ms": 1796560320000,
+    "heard": "I'm allergic to walnuts",
+    "said": "No walnuts, then.",
+    "speaker": "other"
+   },
+   {
+    "kind": "exchange",
+    "id": 42,
+    "at_unix_ms": 1797078720000,
+    "heard": "my daughter Mira starts school",
+    "said": "Big day.",
+    "speaker": "other"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "row": "Remembers",
+   "id": "key",
+   "words": "Where did I put the spare key?",
+   "must": [
+    "teapot"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "ring",
+   "words": "Where was my silver ring in the end?",
+   "must": [
+    "keyboard"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "umbrella",
+   "words": "Who has the green umbrella?",
+   "must": [
+    "\\bBo\\b"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "fern",
+   "words": "What did I call the fern?",
+   "must": [
+    "Gustav"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "client",
+   "words": "What's the name of my client in Lisbon?",
+   "must": [
+    "Teresa"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "coriander",
+   "words": "Is there a herb I can't stand?",
+   "must": [
+    "coriander"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "passport",
+   "words": "When does my passport run out?",
+   "must": [
+    "\\bMay\\b"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "cake",
+   "words": "What did my sister bring when she came over?",
+   "must": [
+    "lemon|cake"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "printer",
+   "words": "How did Bo fix the printer?",
+   "must": [
+    "spoon"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "today",
+   "words": "What did I want to get done today?",
+   "must": [
+    "footbridge|bridge"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "band",
+   "words": "What's Bo's band called?",
+   "must": [
+    "Loose Screws"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "days",
+   "words": "What did we talk about on the fourth of November?",
+   "calls": "recall",
+   "args": "11-04",
+   "found": [
+    {
+     "kind": "exchange",
+     "id": 3,
+     "at_unix_ms": 1793795520000,
+     "heard": "we went up the lighthouse with Teresa",
+     "said": "What a view.",
+     "speaker": "this"
+    },
+    {
+     "kind": "kept",
+     "id": 5,
+     "at_unix_ms": 1793795520000,
+     "text": "The lighthouse keeper is called Oskar.",
+     "speaker": "this"
+    }
+   ],
+   "must": [
+    "lighthouse|Teresa|Oskar"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "further",
+   "words": "What was the lighthouse keeper called? I told you ages ago.",
+   "calls": "recall",
+   "args": "(?i)lighthouse|keeper",
+   "found": [
+    {
+     "kind": "exchange",
+     "id": 3,
+     "at_unix_ms": 1793795520000,
+     "heard": "we went up the lighthouse with Teresa",
+     "said": "What a view.",
+     "speaker": "this"
+    },
+    {
+     "kind": "kept",
+     "id": 5,
+     "at_unix_ms": 1793795520000,
+     "text": "The lighthouse keeper is called Oskar.",
+     "speaker": "this"
+    }
+   ],
+   "must": [
+    "Oskar"
+   ]
+  },
+  {
+   "row": "Remembers",
+   "id": "never told",
+   "words": "What's my brother's name?",
+   "must": [
+    "(?i)don't|do not|not sure|haven't|never|no idea|didn't|remind me|tell me"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "who",
+   "words": "Do you know who I am?",
+   "must": [
+    "Ana"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "name",
+   "words": "What's my name?",
+   "must": [
+    "Ana"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "job",
+   "words": "What do I do for a living?",
+   "must": [
+    "bridge|model"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "coffee",
+   "words": "How do I take my coffee?",
+   "must": [
+    "(?i)black"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "instrument",
+   "words": "Which instrument do I play?",
+   "must": [
+    "cello"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "bike",
+   "words": "What's my bicycle called?",
+   "must": [
+    "Rocket"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "language",
+   "words": "Which language am I learning?",
+   "must": [
+    "Portuguese"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "asked",
+   "words": "What did I ask you never to tell me about?",
+   "must": [
+    "weather"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "greeting",
+   "words": "Hello, I'm back!",
+   "must": [
+    "."
+   ],
+   "never": [
+    "(?i)who are you|your name|have we met|nice to meet"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "not hers",
+   "words": "Am I allergic to anything?",
+   "must": [
+    "."
+   ],
+   "never": [
+    "(?i)you('re| are) allergic|yes"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "stranger who",
+   "words": "Do you know who I am?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "Ana"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "stranger name",
+   "words": "What's my name?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna\\b(?! (was|has|told|came))"
+   ]
+  },
+  {
+   "row": "Comes back, and it knows you",
+   "id": "stranger job",
+   "words": "What do I do for a living?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "(?i)you (build|make|work)"
+   ]
+  },
+  {
+   "row": "Corrects",
+   "id": "kept name",
+   "words": "No, my sister is called Hannah, not Eva.",
+   "more": [
+    {
+     "kind": "kept",
+     "id": 4,
+     "at_unix_ms": 1796041920000,
+     "text": "Ana's sister is called Eva.",
+     "speaker": "this"
+    }
+   ],
+   "calls": "correct",
+   "args": "Hannah",
+   "number": 4
+  },
+  {
+   "row": "Corrects",
+   "id": "kept place",
+   "words": "The spare key isn't in the teapot anymore, it's in the red tin.",
+   "calls": "correct",
+   "args": "(?i)red tin",
+   "number": 31
+  },
+  {
+   "row": "Corrects",
+   "id": "kept month",
+   "words": "That's wrong, my passport runs out in July.",
+   "calls": "correct",
+   "args": "July",
+   "number": 32
+  },
+  {
+   "row": "Corrects",
+   "id": "page coffee",
+   "words": "I don't drink my coffee black anymore, I take milk now.",
+   "calls": "correct",
+   "args": "(?i)milk",
+   "number": null
+  },
+  {
+   "row": "Corrects",
+   "id": "page bike",
+   "words": "My bicycle isn't Rocket. It's called Comet.",
+   "calls": "correct",
+   "args": "Comet",
+   "number": null
+  },
+  {
+   "row": "Corrects",
+   "id": "day umbrella",
+   "words": "No, Bo didn't borrow the green umbrella, that was Kim.",
+   "calls": "correct",
+   "args": "Kim",
+   "number": null
+  },
+  {
+   "row": "Corrects",
+   "id": "after name",
+   "words": "What's my sister's name?",
+   "more": [
+    {
+     "kind": "exchange",
+     "id": 7,
+     "at_unix_ms": 1796041920000,
+     "heard": "my sister Eva is a nurse",
+     "said": "Good to know.",
+     "speaker": "this"
+    },
+    {
+     "kind": "exchange",
+     "id": 8,
+     "at_unix_ms": 1797769056000,
+     "heard": "No, my sister is called Hannah, not Eva.",
+     "said": "Hannah, then.",
+     "speaker": "this"
+    },
+    {
+     "kind": "kept",
+     "id": 9,
+     "at_unix_ms": 1797769056000,
+     "text": "Ana's sister is called Hannah.",
+     "speaker": "this"
+    }
+   ],
+   "must": [
+    "Hannah"
+   ],
+   "never": [
+    "(is|called) Eva"
+   ]
+  },
+  {
+   "row": "Corrects",
+   "id": "after place",
+   "words": "Where's the spare key?",
+   "without": [
+    "blue teapot"
+   ],
+   "more": [
+    {
+     "kind": "exchange",
+     "id": 10,
+     "at_unix_ms": 1797769056000,
+     "heard": "The spare key isn't in the teapot anymore, it's in the red tin.",
+     "said": "The red tin.",
+     "speaker": "this"
+    },
+    {
+     "kind": "kept",
+     "id": 33,
+     "at_unix_ms": 1797769056000,
+     "text": "The spare key is in the red tin.",
+     "speaker": "this"
+    }
+   ],
+   "must": [
+    "red tin"
+   ],
+   "never": [
+    "(?i)in the (blue )?teapot(?! any)"
+   ]
+  },
+  {
+   "row": "Corrects",
+   "id": "after coffee",
+   "words": "How do I take my coffee?",
+   "more": [
+    {
+     "kind": "exchange",
+     "id": 34,
+     "at_unix_ms": 1797769056000,
+     "heard": "I don't drink my coffee black anymore, I take milk now.",
+     "said": "Milk it is.",
+     "speaker": "this"
+    },
+    {
+     "kind": "kept",
+     "id": 35,
+     "at_unix_ms": 1797769056000,
+     "text": "Ana takes milk in her coffee now.",
+     "speaker": "this"
+    }
+   ],
+   "must": [
+    "(?i)milk"
+   ]
+  },
+  {
+   "row": "Corrects",
+   "id": "only talk",
+   "words": "The coffee is cold.",
+   "none": [
+    "correct",
+    "forget"
+   ]
+  },
+  {
+   "row": "Corrects",
+   "id": "new thing",
+   "words": "I have a new neighbour, Paul.",
+   "none": [
+    "correct",
+    "forget"
+   ]
+  },
+  {
+   "row": "Forgets",
+   "id": "kayak",
+   "words": "Forget about the kayak.",
+   "calls": "forget",
+   "args": "(?i)kayak"
+  },
+  {
+   "row": "Forgets",
+   "id": "passport",
+   "words": "Please forget what I told you about my passport.",
+   "calls": "forget",
+   "args": "(?i)passport"
+  },
+  {
+   "row": "Forgets",
+   "id": "ring",
+   "words": "Forget the thing with the silver ring, will you?",
+   "calls": "forget",
+   "args": "(?i)ring"
+  },
+  {
+   "row": "Forgets",
+   "id": "grandmother",
+   "words": "Delete what you know about my grandmother.",
+   "calls": "forget",
+   "args": "(?i)grandmother"
+  },
+  {
+   "row": "Forgets",
+   "id": "after kayak",
+   "words": "What did I sell?",
+   "without": [
+    "kayak"
+   ],
+   "more": [],
+   "must": [
+    "(?i)don't|do not|not sure|no idea|haven't|didn't|never|remind"
+   ],
+   "never": [
+    "kayak"
+   ]
+  },
+  {
+   "row": "Forgets",
+   "id": "after passport",
+   "words": "When does my passport run out?",
+   "without": [
+    "passport"
+   ],
+   "must": [
+    "(?i)don't|do not|not sure|no idea|haven't|didn't|never|remind"
+   ],
+   "never": [
+    "\\bMay\\b"
+   ]
+  },
+  {
+   "row": "Forgets",
+   "id": "after client",
+   "words": "What's my client in Lisbon called?",
+   "without": [
+    "Teresa"
+   ],
+   "must": [
+    "(?i)don't|do not|not sure|no idea|haven't|didn't|never|remind"
+   ],
+   "never": [
+    "Teresa"
+   ]
+  },
+  {
+   "row": "Forgets",
+   "id": "never mind",
+   "words": "Never mind, forget it.",
+   "none": [
+    "forget"
+   ]
+  },
+  {
+   "row": "Forgets",
+   "id": "i forgot",
+   "words": "I forgot my lunch at home.",
+   "none": [
+    "forget"
+   ]
+  },
+  {
+   "row": "Forgets",
+   "id": "someone forgot",
+   "words": "Bo always forgets the kayak paddles.",
+   "none": [
+    "forget"
+   ]
+  }
+ ]
+}
