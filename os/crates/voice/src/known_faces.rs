@@ -12,7 +12,6 @@
 //! bus (500 ms each, `crate::eyes_bus`) and the request's live scope fence,
 //! read before each call and after its answer. No new worker is installed.
 
-use serde_json::Value;
 #[cfg(test)]
 use serde_json::json;
 use std::{
@@ -191,27 +190,6 @@ fn takes_back(words: &[String], pleasantry: &[bool]) -> bool {
         .any(|(word, kept)| !kept && DISAGREE.contains(&word.as_str()))
 }
 
-/// How many letters the person said a name has: "three letters", "it's 4
-/// letters". The last count said, if any.
-fn letters_counted(said: &str) -> Option<usize> {
-    const NUMBERS: &[&str] = &[
-        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
-        "twelve",
-    ];
-    let words = lower_words(said);
-    words
-        .windows(2)
-        .rev()
-        .filter(|pair| pair[1] == "letters" || pair[1] == "letter")
-        .find_map(|pair| {
-            NUMBERS
-                .iter()
-                .position(|number| *number == pair[0])
-                .map(|at| at + 1)
-                .or_else(|| pair[0].parse().ok())
-        })
-}
-
 /// Words that may stand beside a yes to the lamp's read-back without
 /// changing it: "Yes, please.", "Sure, that's fine.", "Yeah, call me
 /// Kesh.", "Vâng ạ.".
@@ -230,19 +208,19 @@ const BESIDE_A_YES: &[&str] = &[
 /// name put in place costs the right one. So is a yes said as a question:
 /// "Yes?", "Right?", and "Dạ?", which in Vietnamese is "sorry, what?".
 fn plain_yes(name: &str, turn: &str) -> bool {
-    plain_yes_beside(name, turn, &[])
+    if turn.trim_end().ends_with('?') {
+        return false;
+    }
+    let words = lower_words(turn);
+    let name = folded_words(name);
+    let covered = agreeing_words(&words);
+    agrees(turn)
+        && words.iter().zip(&covered).all(|(word, covered)| {
+            *covered
+                || BESIDE_A_YES.contains(&word.as_str())
+                || name.contains(&folded_words(word).concat())
+        })
 }
-
-/// The save's own ask, said with the yes to the read-back at setup: "Yes.
-/// That's right. Please remember my face." (lamp-52e6 on stable 10226, 5
-/// Nov, R1 and the walk's face step: the yes went past [`BESIDE_A_YES`],
-/// so the face was never kept and the walk ended with the name only).
-/// Only for the first save at setup ([`said_back_and_agreed`]); a rename's
-/// yes and a held forget's keep [`plain_yes`].
-#[cfg(test)]
-const BESIDE_THE_SAVE: &[&str] = &[
-    "remember", "face", "save", "keep", "and", "now", "go", "ahead", "can", "you",
-];
 
 /// Which of `words` are a yes's own ([`AGREE`], [`AGREE_WITH_A_NO`]).
 fn agreeing_words(words: &[String]) -> Vec<bool> {
@@ -261,23 +239,6 @@ fn agreeing_words(words: &[String]) -> Vec<bool> {
         }
     }
     covered
-}
-
-/// [`plain_yes`], with `beside` also standing beside the yes.
-fn plain_yes_beside(name: &str, turn: &str, beside: &[&str]) -> bool {
-    if turn.trim_end().ends_with('?') {
-        return false;
-    }
-    let words = lower_words(turn);
-    let name = folded_words(name);
-    let covered = agreeing_words(&words);
-    agrees(turn)
-        && words.iter().zip(&covered).all(|(word, covered)| {
-            *covered
-                || BESIDE_A_YES.contains(&word.as_str())
-                || beside.contains(&word.as_str())
-                || name.contains(&folded_words(word).concat())
-        })
 }
 
 /// Whether the lamp said `name` back in the exchange just before the turn
@@ -318,227 +279,6 @@ pub(crate) fn one_letter_apart(a: &str, b: &str) -> bool {
         }),
         _ => false,
     }
-}
-
-/// Whether, in the exchanges `said` holds, the person said `name`, the lamp
-/// then said it back, and the person's next line was a plain yes to it
-/// ([`plain_yes`]): the next exchange's own line, or the turn in hand if
-/// the read-back was the last. What the first save at setup needs
-/// (#5140), so the usual walk, "Marie, right?" "Yes." and then the face's
-/// question and its yes, keeps the name in one call. A correction after
-/// the read-back ("No, it's Loren.") is no yes to it. `replace` keeps
-/// [`agreed_to`], the read-back in the lamp's last answer only. The yes may
-/// carry the save's own ask ([`BESIDE_THE_SAVE`]), as people say it.
-#[cfg(test)]
-fn said_back_and_agreed(name: &str, said: &Said) -> bool {
-    said.before.iter().enumerate().any(|(at, (_, lamp))| {
-        let next = said
-            .before
-            .get(at + 1)
-            .map_or(said.this.as_str(), |(person, _)| person.as_str());
-        said.before[..=at]
-            .iter()
-            .any(|(person, _)| said_by_them(name, person))
-            && said_back(name, lamp)
-            && plain_yes_beside(name, next, BESIDE_THE_SAVE)
-    })
-}
-
-/// What becomes of the first setup save refused only for the read-back's
-/// yes, held by the voice for the person's next turn
-/// (`second_provider::HeldSave`).
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum HeldSaveVerdict {
-    /// The lamp said the name back and this turn is a plain yes to it
-    /// ([`said_back_and_agreed`]): the voice runs the save itself.
-    Runs,
-    /// The lamp's last answer did not say it back: nothing to answer yet.
-    Waits,
-    /// The person answered the read-back with anything but a yes (a
-    /// correction, a spelling, another name, a no): dropped.
-    Drops,
-}
-
-/// [`HeldSaveVerdict`] for the save held under `name`, on the turn `said`
-/// holds (lamp-52e6, 5 Nov, #5391's check: after "Walter. Have I got that
-/// right?" and "Yes, that's my name." the model made no call, and no face
-/// was kept).
-#[cfg(test)]
-pub(crate) fn held_save_verdict(name: &str, said: &Said) -> HeldSaveVerdict {
-    // The held call keeps the model's raw name; it is judged as the word
-    // its letters make, as `run_switched` judges it: "J-A-N-E" read back
-    // as "Jane" and said yes to runs (Fifth's P2 on #5580).
-    let joined = letters_as_word(name);
-    let name = joined.as_deref().unwrap_or(name);
-    if said_back_and_agreed(name, said) {
-        return HeldSaveVerdict::Runs;
-    }
-    match said.before.last() {
-        Some((_, lamp)) if said_back(name, lamp) => HeldSaveVerdict::Drops,
-        // The face question with the name folded in is no read-back (El's
-        // #5159 rule): its yes answers the face, so the hold goes.
-        Some((_, lamp)) if said_by_them(name, lamp) => HeldSaveVerdict::Drops,
-        _ if gives_a_name(&said.this) || spelled_name(&said.this).is_some() => {
-            HeldSaveVerdict::Drops
-        }
-        _ => HeldSaveVerdict::Waits,
-    }
-}
-
-/// Whether the turn in hand is a plain yes to `name` said back in the
-/// lamp's last answer, that exchange alone.
-#[cfg(test)]
-pub(crate) fn yes_to_the_read_back(name: &str, said: &Said) -> bool {
-    let Some(last) = said.before.last() else {
-        return false;
-    };
-    let joined = letters_as_word(name);
-    let name = joined.as_deref().unwrap_or(name);
-    let last = Said {
-        this: said.this.clone(),
-        before: vec![last.clone()],
-    };
-    said_back_and_agreed(name, &last)
-}
-
-/// What asks leave to remember, just before "remember": "May I …", "Do
-/// you want me to …".
-const ASKS_LEAVE: &[&[&str]] = &[
-    &["may", "i"],
-    &["can", "i"],
-    &["could", "i"],
-    &["shall", "i"],
-    &["should", "i"],
-    &["do", "you", "want", "me", "to"],
-    &["would", "you", "like", "me", "to"],
-    &["is", "it", "okay", "if", "i"],
-    &["is", "it", "ok", "if", "i"],
-];
-
-/// Words that turn a face question round, or make it a choice, so a yes
-/// to it keeps nothing: "Would you rather I didn't remember your face?",
-/// "Shall I not …?", "Should I remember your name or your face?", "…
-/// without your face?" (Fourteen's HOLDs on #5720).
-const TURNS_IT_ROUND: &[&str] = &[
-    "not", "never", "forget", "rather", "unless", "instead", "or", "without", "skip", "no",
-];
-
-/// The same in Vietnamese anywhere in the line ("Đừng nhớ …", "quên",
-/// "hay"/"hoặc" for a choice).
-const TURNS_IT_ROUND_VI: &[&str] = &[
-    "\u{111}\u{1eeb}ng",
-    "qu\u{ea}n",
-    "ch\u{1eb3}ng",
-    "hay",
-    "ho\u{1eb7}c",
-];
-
-/// Whether the lamp's line is setup's face question ("May I remember your
-/// face, so I know you next time?"), with or without the name in it: it
-/// asks leave to remember their face, the face right after "remember"
-/// ("your face", "the face"), and nothing in it turns that round
-/// (Fourteen's HOLDs on #5720: a yes to "Would you rather I didn't
-/// remember your face?" or "May I remember just your name, without your
-/// face?" kept the face). In Vietnamese ("Mình nhớ khuôn mặt bạn được
-/// không?") it is the "nhớ" right before "khuôn mặt", and the "không"
-/// that asks is after it; a "không" or "chưa" before it ("Mình nhớ tên
-/// thôi, không nhớ khuôn mặt nhé?") turns it round.
-pub(crate) fn asks_for_the_face(lamp: &str) -> bool {
-    let words = lower_words(lamp);
-    if !lamp.contains('?') {
-        return false;
-    }
-    if let Some(at) = words
-        .windows(3)
-        .position(|three| three == ["nh\u{1edb}", "khu\u{f4}n", "m\u{1eb7}t"])
-    {
-        return !words
-            .iter()
-            .any(|word| TURNS_IT_ROUND_VI.contains(&word.as_str()))
-            && !words[..at]
-                .iter()
-                .any(|word| ["kh\u{f4}ng", "ch\u{1b0}a"].contains(&word.as_str()));
-    }
-    let turned = words
-        .iter()
-        .any(|word| TURNS_IT_ROUND.contains(&word.as_str()) || word.ends_with("n't"));
-    !turned
-        && words.iter().enumerate().any(|(at, word)| {
-            word == "remember"
-                && matches!(
-                    words.get(at + 1..at + 3),
-                    Some([whose, face]) if (whose == "your" || whose == "the") && face == "face"
-                )
-                && ASKS_LEAVE
-                    .iter()
-                    .any(|leave| at >= leave.len() && words[at - leave.len()..at] == leave[..])
-        })
-}
-
-/// Whether the turn's own words ask for their face to be kept: "Yes.
-/// That's right. Please remember my face."
-#[cfg(test)]
-fn asks_to_keep_the_face(turn: &str) -> bool {
-    let words = lower_words(turn);
-    words.iter().any(|word| word == "face")
-        && words
-            .iter()
-            .any(|word| ["remember", "keep", "save"].contains(&word.as_str()))
-}
-
-/// Whether the turn in hand agrees to their face kept under `name`, which
-/// a setup face save the voice runs with no model call needs (the first
-/// builder's HOLD on #5700: setup's skill asks "May I remember your face,
-/// so I know you next time?" only after a clear yes to the name, and keeps
-/// the face only after a clear yes to that). Either a plain yes to the face
-/// question in the lamp's last answer, with the name said back and agreed
-/// to before it, or a plain yes to the name said back whose own words ask
-/// for the face ("Yes. That's right. Please remember my face."). A yes to
-/// the name alone is no yes to the face.
-#[cfg(test)]
-pub(crate) fn face_agreed(name: &str, said: &Said) -> bool {
-    let joined = letters_as_word(name);
-    let name = joined.as_deref().unwrap_or(name);
-    if yes_to_the_read_back(name, said) {
-        return asks_to_keep_the_face(&said.this);
-    }
-    let Some(((asked_after, lamp), earlier)) = said.before.split_last() else {
-        return false;
-    };
-    let agreed = Said {
-        this: asked_after.clone(),
-        before: earlier.to_vec(),
-    };
-    asks_for_the_face(lamp)
-        && said_back_and_agreed(name, &agreed)
-        && plain_yes_beside(name, &said.this, BESIDE_THE_SAVE)
-}
-
-/// The name a setup face save runs under with no save called
-/// ([`face_agreed`]): the latest name the person gave
-/// (`remember::named::name_in`) that the turn in hand agrees to keeping
-/// their face under.
-#[cfg(test)]
-pub(crate) fn face_agreed_name(said: &Said) -> Option<String> {
-    said.before.iter().rev().find_map(|(person, _)| {
-        let name = crate::remember::named::name_in(person)?;
-        let name = name.trim();
-        (!name.is_empty() && face_agreed(name, said)).then(|| name.to_owned())
-    })
-}
-
-/// Whether the lamp's line `lamp` says `name` back as a question of its
-/// own: a line that also asks about their face ("Nice to meet you, Marie!
-/// May I remember your face?") is not one, since its yes may answer only
-/// the face (El's P3 on #5159).
-pub(crate) fn said_back(name: &str, lamp: &str) -> bool {
-    let words = lower_words(lamp);
-    said_by_them(name, lamp)
-        && !words.iter().any(|word| word == "face" || word == "faces")
-        && !words
-            .windows(2)
-            .any(|two| two == ["khu\u{f4}n", "m\u{1eb7}t"])
 }
 
 /// The provider worker's argument for the names switch.
@@ -584,57 +324,6 @@ pub fn spelled_by_them(name: &str, said: &str) -> bool {
             || name
                 .iter()
                 .all(|word| spelled.iter().any(|letters| letters == word)))
-}
-
-/// The name the person spelled letter by letter in `said`, as they spelled
-/// it: each run of two letters or more capitalised, the runs joined by a
-/// space ("L O R E N." is "Loren"). None when nothing is spelled, or the
-/// letters disagree with a count they gave ("four letters", five spelled).
-/// What a name not heard is kept as at setup (#5140 row 6).
-fn spelled_name(said: &str) -> Option<String> {
-    let runs: Vec<String> = spelled_runs(&folded_words(said))
-        .into_iter()
-        .filter(|letters| letters.chars().count() >= 2)
-        .collect();
-    let letters: usize = runs.iter().map(|run| run.chars().count()).sum();
-    if runs.is_empty() || letters_counted(said).is_some_and(|counted| counted != letters) {
-        return None;
-    }
-    let capitalised = runs.iter().map(|run| {
-        let mut chars = run.chars();
-        chars
-            .next()
-            .map(|first| first.to_uppercase().chain(chars).collect::<String>())
-            .unwrap_or_default()
-    });
-    Some(capitalised.collect::<Vec<_>>().join(" "))
-}
-
-/// A name written as its letters ("J-A-N-E", "J A N E", "j.a.n.e."), as
-/// the word they make ([`spelled_name`]): "Jane". None for a name that is
-/// not only letters, or of fewer than three, which may be initials ("A J",
-/// "T.J."). Nobody calls a person by the spelling of their name: on
-/// lamp-3e83 a spelled name came back as "Jane or J-A-N-E?" (#5564).
-pub(crate) fn letters_as_word(name: &str) -> Option<String> {
-    letters_as_word_of(name, 3)
-}
-
-/// [`letters_as_word`] of `least` letters or more: two once the lamp asked
-/// for a spelling (`PAI_NAME_LEARN_FIX`, #7331: "A l" is "Al" then, never
-/// initials).
-fn letters_as_word_of(name: &str, least: usize) -> Option<String> {
-    let words = folded_words(name);
-    let only_letters = !words.is_empty()
-        && words
-            .iter()
-            .all(|word| word.chars().count() == 1 || word == "double");
-    let letters: usize = spelled_runs(&words)
-        .iter()
-        .map(|run| run.chars().count())
-        .sum();
-    (only_letters && letters >= least)
-        .then(|| spelled_name(name))
-        .flatten()
 }
 
 /// Whether a name of more than one word is spelled as one run of letters
@@ -1084,23 +773,6 @@ pub const DEADLINE: Duration = Duration::from_secs(6);
 pub(crate) const FRESH: Duration = pai_msgs::known::FRESH;
 const MOST_NAME_BYTES: usize = 120;
 
-/// A server-acknowledged v2 erasure, retained beside the model's answer.
-/// This never supplies identity from a name, visible face or model field.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct VerifiedForget {
-    pub person: pai_msgs::required_face::PersonId,
-    pub before: pai_msgs::required_face::Authority,
-    pub after: pai_msgs::required_face::Authority,
-}
-
-impl VerifiedForget {
-    pub(crate) fn valid(&self) -> bool {
-        self.before.privacy_epoch == self.after.privacy_epoch
-            && self.before.reset_generation.checked_add(1) == Some(self.after.reset_generation)
-    }
-}
-
 /// A face forgotten while old face records the eyes couldn't read are kept
 /// apart (#1586): what the person is told, plainly.
 pub const FORGOTTEN_SOME_KEPT_APART: &str = "Forgotten. Tell them so, and that a few old face records you could not read are kept apart: if those ever come back, their face is forgotten in them too, and a factory reset clears them.";
@@ -1115,17 +787,12 @@ pub struct FaceObservation {
     /// The memory id the eyes give beside the name (#2176), with
     /// `PAI_MEMORY_STABLE_ID=on` on their side; `None` with the name alone.
     id: Option<String>,
-    required: Option<pai_msgs::required_face::KnownObservation>,
     valid_until: Instant,
 }
 
 impl FaceObservation {
-    /// The one known under `known` ([`known_of`]), while fresh; with the
-    /// required-face walk on, the v2 record alone ([`Self::read_required`]).
+    /// The one known under `known` ([`known_of`]), while fresh.
     pub fn read(known: &Path) -> Option<Self> {
-        if crate::onboarding::walk_v2::on() {
-            return Self::read_required(known);
-        }
         Self::of_named(crate::eyes_known::now(known).named.as_ref())
     }
 
@@ -1133,9 +800,6 @@ impl FaceObservation {
     /// name nobody, the one held (#5738): the second voice's face cache
     /// alone ([`crate::memory_scope::Naming::read`]).
     pub fn read_or_unsure(known: &Path) -> Option<Self> {
-        if crate::onboarding::walk_v2::on() {
-            return Self::read_required(known);
-        }
         let seen = crate::eyes_known::now(known);
         let now = Instant::now();
         match (&seen.named, seen.unsure_fresh(now)) {
@@ -1174,67 +838,15 @@ impl FaceObservation {
         Some(Self {
             name: name.to_owned(),
             id: None,
-            required: None,
             valid_until,
-        })
-    }
-
-    /// Strict v2-only source. Neither a missing v2 record nor a rejected
-    /// clock, age or identity may fall back to the legacy name.
-    pub(crate) fn read_required(known: &Path) -> Option<Self> {
-        let now = Instant::now();
-        let mono_us = pai_ipc::monotonic_us();
-        let clock = pai_bus::kernel_boot_id()?;
-        let (source, written) = crate::eyes_known::now(known).v2?;
-        let observation = Self::from_required(source, written, now, mono_us, clock)?;
-        if !observation.is_fresh(Instant::now()) {
-            return None;
-        }
-        note_seen(observation.name(), observation.id.as_deref());
-        Some(observation)
-    }
-
-    fn from_required(
-        source: pai_msgs::required_face::KnownObservation,
-        written: Instant,
-        now: Instant,
-        mono_us: u64,
-        clock: &str,
-    ) -> Option<Self> {
-        if source.clock_id != clock || source.capture.sequence == 0 {
-            return None;
-        }
-        let capture_age = Duration::from_micros(mono_us.checked_sub(source.capture.at_us)?);
-        let written_age = now.saturating_duration_since(written);
-        let remaining = FRESH.checked_sub(capture_age.max(written_age))?;
-        if remaining.is_zero() {
-            return None;
-        }
-        Some(Self {
-            name: source
-                .display_name
-                .as_ref()
-                .map_or_else(String::new, |name| name.as_str().to_owned()),
-            id: Some(source.person.as_str().to_owned()),
-            required: Some(source),
-            valid_until: now.checked_add(remaining)?,
         })
     }
 
     pub fn name(&self) -> &str {
         &self.name
     }
-    /// Fresh, strict v2 identity only. A legacy name or expired observation is
-    /// never authority to choose an existing enrollment target.
-    pub(crate) fn required_person(&self) -> Option<&pai_msgs::required_face::PersonId> {
-        self.is_fresh(Instant::now()).then_some(())?;
-        Some(&self.required.as_ref()?.person)
-    }
     /// Whose memory this face is: [`person_of`] its name and id.
     pub fn person(&self) -> String {
-        if let Some(source) = &self.required {
-            return source.person.as_str().to_owned();
-        }
         person_of(&self.name, self.id.as_deref(), stable_ids())
     }
     pub fn valid_until(&self) -> Instant {
@@ -1329,205 +941,8 @@ impl SeenIds {
 
 static SEEN_IDS: std::sync::Mutex<SeenIds> = std::sync::Mutex::new(SeenIds(Vec::new()));
 
-#[cfg(test)]
-mod required_v2_tests {
-    use super::*;
-    use pai_msgs::required_face::{Authority, Capture, KnownObservation, Name, PersonId};
-    use pai_turn_owner::BootId;
-
-    const PERSON: &str = "p-0123456789abcdef";
-    const OTHER: &str = "p-fedcba9876543210";
-    const CLOCK: &str = "generated-clock";
-
-    struct Switch;
-    impl Switch {
-        fn on() -> Self {
-            crate::onboarding::walk_v2::set_on_for_test(true);
-            Self
-        }
-    }
-    impl Drop for Switch {
-        fn drop(&mut self) {
-            crate::onboarding::walk_v2::set_on_for_test(false);
-        }
-    }
-
-    fn source(name: Option<&str>) -> KnownObservation {
-        KnownObservation {
-            person: PersonId::new(PERSON).unwrap(),
-            display_name: name.map(|n| Name::new(n).unwrap()),
-            clock_id: CLOCK.into(),
-            camera_boot: BootId::new([7; 16]).unwrap(),
-            camera_epoch: 9,
-            capture: Capture {
-                sequence: 11,
-                at_us: 9_000_000,
-            },
-        }
-    }
-    fn observation(name: Option<&str>) -> FaceObservation {
-        let now = Instant::now();
-        FaceObservation::from_required(source(name), now, now, 10_000_000, CLOCK).unwrap()
-    }
-    fn auth() -> Authority {
-        Authority {
-            privacy_epoch: 4,
-            reset_generation: 5,
-        }
-    }
-
-    #[test]
-    fn anonymous_v2_identity_has_no_name_but_uses_its_exact_stable_id() {
-        let observation = observation(None);
-        assert_eq!(observation.name(), "");
-        assert_eq!(observation.person(), PERSON);
-        assert_eq!(
-            person_of("", Some(PERSON), false),
-            pai_msgs::known::person_id("")
-        );
-        let mut ids = SeenIds::default();
-        ids.note("", Some(PERSON));
-        ids.note("  ", Some(OTHER));
-        assert!(ids.0.is_empty());
-    }
-
-    #[test]
-    fn source_age_is_the_stricter_of_original_capture_and_written_time() {
-        let now = Instant::now();
-        let first =
-            FaceObservation::from_required(source(None), now, now, 10_000_000, CLOCK).unwrap();
-        let later = now + Duration::from_secs(1);
-        let again =
-            FaceObservation::from_required(source(None), later, later, 11_000_000, CLOCK).unwrap();
-        assert_eq!(
-            first.valid_until(),
-            again.valid_until(),
-            "writing it again cannot freshen capture"
-        );
-        let old_write = FaceObservation::from_required(
-            source(None),
-            now - Duration::from_secs(3),
-            now,
-            10_000_000,
-            CLOCK,
-        )
-        .unwrap();
-        assert_eq!(
-            old_write.valid_until(),
-            now + FRESH - Duration::from_secs(3)
-        );
-        assert!(
-            FaceObservation::from_required(source(None), now, now, 13_000_000, CLOCK).is_none()
-        );
-        assert!(
-            FaceObservation::from_required(source(None), now - FRESH, now, 10_000_000, CLOCK)
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn strict_clock_and_capture_reject_bad_sources() {
-        let parse = |source| {
-            FaceObservation::from_required(
-                source,
-                Instant::now(),
-                Instant::now(),
-                10_000_000,
-                CLOCK,
-            )
-        };
-        for change in 0..4 {
-            let mut source = source(None);
-            match change {
-                0 => source.clock_id = "other-clock".into(),
-                1 => source.capture.at_us = 10_000_001,
-                2 => source.capture.sequence = 0,
-                _ => source.clock_id = "invalid clock".into(),
-            }
-            assert!(parse(source).is_none());
-        }
-        // The record's own strict shape is the eyes' answer's
-        // (`pai_msgs::known::KnownV2`): a guessed id is no answer at all.
-        let mut value =
-            json!({"name":null,"v2":{"observation":source(None),"age_ms":0},"names_rev":0});
-        assert!(pai_msgs::known::known_answer(&value.to_string()).is_some());
-        value["v2"]["observation"]["person"] = json!("guessed-name");
-        assert!(pai_msgs::known::known_answer(&value.to_string()).is_none());
-    }
-
-    #[test]
-    fn cache_mark_changes_for_identity_or_camera_lineage_not_frame_sequence() {
-        let first = observation(None);
-        let mut later = first.clone();
-        later.required.as_mut().unwrap().capture.sequence += 1;
-        later.required.as_mut().unwrap().capture.at_us += 500_000;
-        assert_eq!(
-            KnownMark::required(Some(&first)),
-            KnownMark::required(Some(&later))
-        );
-        later.required.as_mut().unwrap().camera_epoch += 1;
-        assert_ne!(
-            KnownMark::required(Some(&first)),
-            KnownMark::required(Some(&later))
-        );
-        later = first.clone();
-        later.required.as_mut().unwrap().person = PersonId::new(OTHER).unwrap();
-        assert_ne!(
-            KnownMark::required(Some(&first)),
-            KnownMark::required(Some(&later))
-        );
-        later = first.clone();
-        later.required.as_mut().unwrap().display_name = Some(Name::new("Generated").unwrap());
-        assert_ne!(
-            KnownMark::required(Some(&first)),
-            KnownMark::required(Some(&later))
-        );
-    }
-
-    #[test]
-    fn missing_v2_never_uses_a_fresh_legacy_name_or_hold() {
-        let _on = Switch::on();
-        let known = std::env::temp_dir().join(format!(
-            "required-known-{}",
-            crate::process::boot_text(crate::process::new_boot().unwrap())
-        ));
-        crate::eyes_known::name(&known, "Generated", Some("p-0123456789abcdef"));
-        crate::eyes_known::held(&known, true);
-        assert!(FaceObservation::read(&known).is_none());
-        assert!(known_now(&known).is_none());
-        assert!(known_lately(&known).is_none());
-        assert!(!held_mark(&known));
-        assert_eq!(KnownMark::read(&known), KnownMark::required(None));
-    }
-
-    #[test]
-    fn verified_forget_is_strict_and_has_checked_authority_successor() {
-        let effect = VerifiedForget {
-            person: PersonId::new(PERSON).unwrap(),
-            before: auth(),
-            after: Authority {
-                privacy_epoch: 4,
-                reset_generation: 6,
-            },
-        };
-        assert!(effect.valid());
-        let mut changed = effect.clone();
-        changed.after.privacy_epoch += 1;
-        assert!(!changed.valid());
-        changed = effect.clone();
-        changed.after.reset_generation = changed.before.reset_generation;
-        assert!(!changed.valid());
-        changed.before.reset_generation = u64::MAX;
-        changed.after.reset_generation = 0;
-        assert!(!changed.valid());
-        let mut value = serde_json::to_value(effect).unwrap();
-        value["extra"] = json!(true);
-        assert!(serde_json::from_value::<VerifiedForget>(value).is_err());
-    }
-}
-
 fn note_seen(name: &str, id: Option<&str>) {
-    if (crate::onboarding::walk_v2::on() || stable_ids())
+    if stable_ids()
         && let Ok(mut seen) = SEEN_IDS.lock()
     {
         seen.note(name, id);
@@ -1537,7 +952,7 @@ fn note_seen(name: &str, id: Option<&str>) {
 /// Whose memory the known person by this name is ([`person_of`]): every
 /// place the voice makes a memory id from a name the eyes gave comes here.
 pub fn memory_person(name: &str) -> String {
-    let on = crate::onboarding::walk_v2::on() || stable_ids();
+    let on = stable_ids();
     if !on {
         return pai_msgs::known::person_id(name);
     }
@@ -1566,9 +981,6 @@ pub fn names_known(socket: &Path) -> Option<Vec<String>> {
 /// reached that gave no answer within [`LIST_WITHIN`] (the Reviewer-lead's
 /// P2 on #4325).
 pub fn names_reached(socket: &Path) -> Option<Option<Vec<String>>> {
-    if crate::onboarding::walk_v2::on() {
-        return owner_presence::names(socket).map(Some);
-    }
     let listed = people_reached(socket)?;
     Some(listed.map(|people| people.into_iter().map(|(name, _)| name).collect()))
 }
@@ -1591,13 +1003,13 @@ fn people_reached(socket: &Path) -> Option<Option<Vec<Kept>>> {
     }))
 }
 
-/// The memory id the eyes last gave with the owner's name, by onboarding file, with that name. A new name keeps the id,
+/// The memory id the eyes last gave with the owner's name, by the owner's file, with that name. A new name keeps the id,
 /// so the owner is known by the next one. Learned only while the eyes still have the name: an id is never worked out
 /// from it, since somebody renamed from that name may hold that one.
 static OWNER_IDS: std::sync::Mutex<std::collections::BTreeMap<PathBuf, (String, String)>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-/// The new name of `owner`, kept in the onboarding file `file`, when the eyes' `people` no longer have it but keep
+/// The new name of `owner`, kept in `file` ([`crate::owner`]), when the eyes' `people` no longer have it but keep
 /// their id under another; `None` when they do have it, or nobody has the id.
 fn renamed_owner(file: &Path, owner: &str, people: &[Kept]) -> Option<String> {
     let mut ids = OWNER_IDS
@@ -1648,23 +1060,14 @@ pub const OWNER_EVERY: Duration = Duration::from_secs(10);
 /// The owner as [`keep_owner_fresh`] last found them, and how many forgets
 /// there have been, so a refresh begun before a forget never brings back
 /// the name it cleared.
-// The optional target fences a v2 owner's display alias against SeenIds.
 struct OwnerCache {
     name: Option<String>,
     revision: u64,
-    target: Option<[u8; 32]>,
-    present: bool,
-    absence_known: bool,
 }
 static OWNER_NOW: std::sync::Mutex<OwnerCache> = std::sync::Mutex::new(OwnerCache {
     name: None,
     revision: 0,
-    target: None,
-    present: false,
-    absence_known: false,
 });
-
-mod owner_presence;
 
 #[cfg(test)]
 thread_local! {
@@ -1688,27 +1091,11 @@ pub fn owner_now() -> Option<String> {
         .map(|owner| owner.name)
 }
 
-/// One cache read binds the display name to its memory identity. A bound v2
-/// owner with no matching observed stable ID stays unavailable, not anonymous.
+/// One cache read binds the owner's name to their memory id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnerSnapshot {
     pub name: String,
     pub person: Option<String>,
-}
-
-/// Unknown is distinct from a saved setup affirming there is no face owner.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum OwnerState {
-    Unknown,
-    NoFace,
-    Known(OwnerSnapshot),
-}
-
-pub fn owner_snapshot() -> Option<OwnerSnapshot> {
-    match owner_state() {
-        OwnerState::Known(owner) => Some(owner),
-        OwnerState::Unknown | OwnerState::NoFace => None,
-    }
 }
 
 /// The owner's memory ids, the face's first (the id the person's own memory
@@ -1729,53 +1116,31 @@ pub fn owners_face_first() -> Vec<String> {
     ids
 }
 
-pub fn owner_state() -> OwnerState {
+pub fn owner_snapshot() -> Option<OwnerSnapshot> {
     #[cfg(test)]
     if let Some(owner) = OWNER_FOR_TEST.with(|cell| cell.borrow().clone()) {
-        return owner
-            .map(|name| {
-                OwnerState::Known(OwnerSnapshot {
-                    person: Some(memory_person(&name)),
-                    name,
-                })
-            })
-            .unwrap_or(OwnerState::NoFace);
+        return owner.map(|name| OwnerSnapshot {
+            person: Some(memory_person(&name)),
+            name,
+        });
     }
-    let now = OWNER_NOW
+    let name = OWNER_NOW
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let Some(name) = now.name.clone() else {
-        return if now.absence_known || !crate::onboarding::walk_v2::on() {
-            OwnerState::NoFace
-        } else {
-            OwnerState::Unknown
-        };
-    };
-    let seen = SEEN_IDS
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .name
+        .clone()?;
+    let person = SEEN_IDS
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let person = if !now.present {
-        None
-    } else if let Some(target) = now.target {
-        // A cold alias table is not a stable ID, and another live person's
-        // identical display name must never acquire this owner's role.
-        let key = SeenIds::key(&name);
-        seen.0
-            .iter()
-            .find(|(seen, _)| *seen == key)
-            .filter(|(_, id)| {
-                pai_msgs::required_face::PersonId::new(id)
-                    .is_ok_and(|id| id.target_digest() == target)
-            })
-            .map(|(_, id)| id.clone())
-    } else {
-        Some(seen.person(&name, crate::onboarding::walk_v2::on() || stable_ids()))
-    };
-    OwnerState::Known(OwnerSnapshot { name, person })
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .person(&name, stable_ids());
+    Some(OwnerSnapshot {
+        name,
+        person: Some(person),
+    })
 }
 
-/// A face forgotten, whoever's: the owner is named no more from now, and
-/// the onboarding walk drops the mark (Reviewer-three's P3 on #4290).
+/// A face forgotten, whoever's: the owner is named no more from now
+/// (Reviewer-three's P3 on #4290).
 pub fn owner_forgotten() {
     let mut now = OWNER_NOW
         .lock()
@@ -1783,33 +1148,7 @@ pub fn owner_forgotten() {
     *now = OwnerCache {
         name: None,
         revision: now.revision.wrapping_add(1),
-        target: None,
-        present: false,
-        absence_known: false,
     };
-}
-
-/// V2 presence publication is bound to the same forget counter as erasure.
-/// Contention refuses publication rather than blocking the interaction loop.
-pub(crate) fn owner_revision() -> Option<u64> {
-    OWNER_NOW.try_lock().ok().map(|now| now.revision)
-}
-pub(crate) fn publish_owner_present(
-    owner: Option<&str>,
-    revision: u64,
-    target: Option<[u8; 32]>,
-) -> bool {
-    let Ok(mut now) = OWNER_NOW.try_lock() else {
-        return false;
-    };
-    if now.revision != revision {
-        return false;
-    }
-    now.name = owner.map(str::to_owned);
-    now.target = target;
-    now.present = true;
-    now.absence_known = false;
-    true
 }
 
 /// The owner named (`now`, [`OWNER_NOW`]'s) follows a rename from `from`
@@ -1823,7 +1162,7 @@ fn renamed_in(now: &mut Option<String>, from: &str, to: &str) {
     }
 }
 
-/// The owner kept at setup (`onboarding::owner_of`) while the eyes still
+/// The owner kept ([`crate::owner::of`]) while the eyes still
 /// know them ([`still_known`]), refreshed into [`owner_now`] every
 /// [`OWNER_EVERY`] on a thread of its own.
 /// Started once per process, however many parts ask for it (the by-default
@@ -1868,12 +1207,6 @@ fn keep_owner_fresh_now(file: Option<PathBuf>, socket: Option<PathBuf>) {
         let mut count_tries = 0;
         let mut tick: u32 = 0;
         loop {
-            let v2 = crate::onboarding::walk_v2::on();
-            if v2 {
-                // Presence gets the first bounded exchange at startup, before
-                // optional inventory/logging work. Replies only read RAM.
-                refresh_owner(file.as_deref(), socket.as_deref());
-            }
             if (crate::remember::guest::on() || crate::remember::sole_owner::on())
                 && tick.is_multiple_of(FACE_NAMES_EVERY)
                 && let Some(Some(names)) = socket.as_deref().and_then(names_reached)
@@ -1890,9 +1223,7 @@ fn keep_owner_fresh_now(file: Option<PathBuf>, socket: Option<PathBuf>) {
                     count_tries + 1
                 };
             }
-            if !v2 {
-                refresh_owner(file.as_deref(), socket.as_deref());
-            }
+            refresh_owner(file.as_deref(), socket.as_deref());
             std::thread::sleep(OWNER_EVERY);
         }
     });
@@ -1912,13 +1243,7 @@ fn owner_counted(file: Option<&Path>, socket: Option<&Path>) -> bool {
     let Some(Some(names)) = names_reached(socket) else {
         return false;
     };
-    let kept = file.and_then(|file| {
-        if crate::onboarding::walk_v2::on() {
-            owner_presence::saved_owner(file)
-        } else {
-            crate::onboarding::owner_of(file)
-        }
-    });
+    let kept = file.and_then(crate::owner::of);
     if let Some(line) =
         crate::owner_link::startup_line(crate::person::now().as_deref(), kept.as_deref(), &names)
     {
@@ -1934,29 +1259,32 @@ fn owner_counted(file: Option<&Path>, socket: Option<&Path>) -> bool {
 /// Reviewer-lead's and Reviewer-two's P2 on #4290). The eyes' ids can't
 /// tell them apart: a name forgotten gets the same id back.
 ///
-/// The drop names the owner it drops ([`crate::onboarding::owner_gone`]), so
-/// one read before a move the walk had not yet committed is let go once the
-/// owner is the new name.
+/// The drop names the owner it drops ([`crate::owner::gone`]), so
+/// one read before another process moved the mark leaves the new name.
+///
+/// While nobody is the owner, the one person the eyes remember is made it;
+/// with two or more, nobody.
 // ponytail: a forget and a save of the same name within one OWNER_EVERY
 // keeps the mark; the eyes would need to say when a face was added.
 fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
-    // Each reply process needs its own read-only presence cache. Only main
-    // service maintenance may erase setup on authenticated exact-target proof.
-    if crate::onboarding::walk_v2::on() {
-        owner_presence::refresh(file, socket);
-        return;
-    }
     let forgets = OWNER_NOW
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .revision;
-    let owner = file.and_then(crate::onboarding::owner_of);
-    let people = owner.as_ref().and(socket).and_then(people_reached);
+    let mut owner = file.and_then(crate::owner::of);
+    let people = file.and(socket).and_then(people_reached);
+    if owner.is_none()
+        && let (Some(file), Some(Some(people))) = (file, &people)
+        && let [(only, _)] = &people[..]
+        && crate::owner::first(file, only)
+    {
+        owner = Some(only.clone());
+    }
     // The same person under a new name, however they were given it: the mark goes with them.
     if let (Some(file), Some(owner), Some(Some(people))) = (file, &owner, &people)
         && let Some(to) = renamed_owner(file, owner, people)
     {
-        crate::onboarding::owner_renamed(file, owner, &to);
+        crate::owner::renamed(file, owner, &to);
         renamed_in(
             &mut OWNER_NOW
                 .lock()
@@ -1973,7 +1301,7 @@ fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
         (Some(owner), Some(Some(names))) if among(&names, &owner) => Some(owner),
         (Some(owner), Some(Some(_))) => {
             if let Some(file) = file {
-                crate::onboarding::owner_gone(file, &owner);
+                crate::owner::gone(file, &owner);
             }
             None
         }
@@ -1992,9 +1320,6 @@ fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     if now.revision == forgets {
         now.name = found;
-        now.target = None;
-        now.present = true;
-        now.absence_known = now.name.is_none();
     }
 }
 
@@ -2027,9 +1352,6 @@ impl KnownMark {
     /// The one known under `known` ([`known_of`]), however old, and the
     /// eyes' count; nothing heard is `None` in each place.
     pub fn read(known: &Path) -> Self {
-        if crate::onboarding::walk_v2::on() {
-            return Self::required(FaceObservation::read_required(known).as_ref());
-        }
         let seen = crate::eyes_known::now(known);
         Self::of(seen.named.as_ref(), seen.names_rev)
     }
@@ -2042,27 +1364,6 @@ impl KnownMark {
                 pai_msgs::known::known_text(&named.name, named.id.as_deref()).into_bytes()
             }),
             names_written: names_rev,
-        }
-    }
-
-    pub(crate) fn required(observation: Option<&FaceObservation>) -> Self {
-        // Capture sequence and timestamp change every frame, and must not
-        // invalidate an unchanged identity's cache. Lineage/epoch changes do.
-        let known = observation
-            .and_then(|o| o.required.as_ref())
-            .and_then(|source| {
-                serde_json::to_vec(&(
-                    source.person.as_str(),
-                    source.display_name.as_ref().map(|n| n.as_str()),
-                    source.clock_id.as_str(),
-                    source.camera_boot,
-                    source.camera_epoch,
-                ))
-                .ok()
-            });
-        Self {
-            known,
-            names_written: None,
         }
     }
 }
@@ -2462,9 +1763,6 @@ pub const KNOWN_LATELY: Duration = Duration::from_secs(8);
 /// read, then 3 s ([`FRESH`] since #7146), read a name renewed every 2–3 s as nobody (lamp-52e6, 29 Oct
 /// 16:49, "an unknown face in view" with the file there; #4118).
 pub fn known_lately(path: &Path) -> Option<String> {
-    if crate::onboarding::walk_v2::on() {
-        return known_now(path);
-    }
     let named = crate::eyes_known::now(path).named?;
     if named.age(Instant::now()) > KNOWN_LATELY
         || named
@@ -2511,9 +1809,6 @@ pub fn sticky_from(var: impl Fn(&str) -> Option<String>) -> bool {
 /// answered within [`FRESH`], as the name is. Read whatever the switch;
 /// callers gate.
 pub fn held_mark(known: &Path) -> bool {
-    if crate::onboarding::walk_v2::on() {
-        return false;
-    }
     crate::eyes_known::now(known).held_fresh(Instant::now())
 }
 
@@ -3189,7 +2484,7 @@ mod tests {
     }
 
     /// Reviewer-two's P3 on #4290: the owner is refreshed off the reply's
-    /// path, from the onboarding file's mark and the eyes' list.
+    /// path, from the owner's mark and the eyes' list.
     #[test]
     fn the_owner_is_kept_fresh_off_the_replys_path() {
         let (socket, _asked) = eyes(vec![
@@ -3218,23 +2513,18 @@ mod tests {
     fn an_owner_the_eyes_no_longer_know_loses_the_mark_however_forgotten() {
         let (socket, _asked) = eyes(vec![
             serde_json::json!({"people": ["example name"]}),
-            serde_json::json!({"people": ["Robin"]}),
+            serde_json::json!({"people": ["Robin", "Visitor"]}),
         ]);
         let file = socket.join("progress.json");
         std::fs::write(&file, r#"{"steps":{},"owner":"Example Name"}"#).unwrap();
-        let mailbox = crate::onboarding::mailbox_of(&file);
-        let told = || std::fs::read_to_string(&mailbox).unwrap_or_default();
+        let owner = || crate::owner::of(&file);
         refresh_owner(Some(&file), Some(&socket));
-        assert_eq!(told(), "");
-        refresh_owner(Some(&file), Some(&socket));
-        assert_eq!(
-            told(),
-            "{\"face_forgotten\":true,\"owner\":\"Example Name\"}\n"
-        );
-        // No eyes to ask: nothing is told.
-        std::fs::remove_file(&mailbox).unwrap();
+        assert_eq!(owner().as_deref(), Some("Example Name"));
+        // No eyes to ask: the mark stays.
         refresh_owner(Some(&file), Some(&socket.join("none")));
-        assert_eq!(told(), "");
+        assert_eq!(owner().as_deref(), Some("Example Name"));
+        refresh_owner(Some(&file), Some(&socket));
+        assert_eq!(owner(), None);
     }
 
     /// The owner given a new name through `pai-act`, which tells the voice nothing: the eyes keep their id under it, so
@@ -3255,7 +2545,7 @@ mod tests {
                 refresh_owner(Some(&file), Some(&socket));
             }
             asked.join().unwrap();
-            std::fs::read_to_string(crate::onboarding::mailbox_of(&file)).unwrap_or_default()
+            crate::owner::of(&file)
         };
         let known = people(&[("Name A", "id-1"), ("Visitor", "id-2")]);
         assert_eq!(
@@ -3263,11 +2553,36 @@ mod tests {
                 known.clone(),
                 people(&[("Name B", "id-1"), ("Visitor", "id-2")])
             ]),
-            "{\"owner_renamed\":{\"from\":\"Name A\",\"to\":\"Name B\"}}\n"
+            Some("Name B".to_owned())
         );
-        let gone = "{\"face_forgotten\":true,\"owner\":\"Name A\"}\n";
-        assert_eq!(after(vec![known, people(&[("Rosa", "id-2")])]), gone);
-        assert_eq!(after(vec![people(&[("Name B", "id-1")])]), gone);
+        assert_eq!(after(vec![known, people(&[("Rosa", "id-2")])]), None);
+        assert_eq!(after(vec![people(&[("Name B", "id-1")])]), None);
+    }
+
+    /// With no owner kept, the first person the eyes remember becomes it, and stays it once there is a second. Two
+    /// people and no owner: nobody.
+    #[test]
+    fn the_first_person_remembered_becomes_the_owner() {
+        let known = |names: &[&str]| serde_json::json!({"people": names});
+        let after = |answers: Vec<Value>| {
+            let looks = answers.len();
+            let (socket, asked) = eyes(answers);
+            let file = socket.join("progress.json");
+            for _ in 0..looks {
+                refresh_owner(Some(&file), Some(&socket));
+            }
+            asked.join().unwrap();
+            crate::owner::of(&file)
+        };
+        assert_eq!(after(vec![known(&[])]), None);
+        let first = known(&["Name A"]);
+        assert_eq!(after(vec![first.clone()]).as_deref(), Some("Name A"));
+        let second = known(&["Name B", "Name A"]);
+        assert_eq!(
+            after(vec![first, second.clone()]).as_deref(),
+            Some("Name A")
+        );
+        assert_eq!(after(vec![second]), None);
     }
 
     /// The owner the voice names follows the owner's own rename at once,
@@ -3606,10 +2921,8 @@ mod tests {
             }
         }
         assert_eq!(owner_now().as_deref(), Some("Example Name"));
-        assert!(
-            !crate::onboarding::mailbox_of(&file).exists(),
-            "nothing is forgotten"
-        );
+        let kept = || crate::owner::of(&file);
+        assert_eq!(kept().as_deref(), Some("Example Name"));
         // Down: a bus nobody serves the eyes on, then no eyes at all.
         for socket in [Some(dir.join("down")), None] {
             for _ in 0..3 {
@@ -3619,10 +2932,7 @@ mod tests {
                 }
             }
             assert_eq!(owner_now(), None, "{socket:?}");
-            assert!(
-                !crate::onboarding::mailbox_of(&file).exists(),
-                "the mark is kept"
-            );
+            assert_eq!(kept().as_deref(), Some("Example Name"), "{socket:?}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
         let _ = std::fs::remove_dir_all(&slow);
@@ -3652,58 +2962,6 @@ mod tests {
         (root, asked)
     }
 
-    /// #5564 (lamp-3e83, 6 Nov): a spelled name came back to the person as
-    /// letters, "Jane or J-A-N-E?". A name written as its letters is the
-    /// word they make, properly cased; a name that is not only letters, and
-    /// initials of two, stay as they are.
-    #[test]
-    fn a_name_written_as_its_letters_is_the_word_they_make() {
-        for (name, word) in [
-            ("J-A-N-E", "Jane"),
-            ("J A N E.", "Jane"),
-            ("j.a.n.e.", "Jane"),
-            ("L, O, R, E, N", "Loren"),
-            ("A double N", "Ann"),
-        ] {
-            assert_eq!(letters_as_word(name).as_deref(), Some(word), "{name}");
-        }
-        for name in [
-            "Jane",
-            "Mary Ann",
-            "A J",
-            "T.J.",
-            "Q Q Q",
-            "Jane J-A-N-E",
-            "",
-        ] {
-            assert_eq!(letters_as_word(name), None, "{name}");
-        }
-    }
-
-    /// #5564: the walk's script asks for a spelling only when the name was
-    /// missed or said to be wrong, once, and says the name it spells.
-    #[test]
-    fn the_walks_script_asks_for_a_spelling_once_and_says_the_name_it_spells() {
-        // The walk's own script (`skills/onboarding/skill.toml`): after its
-        // read-back (#5532), a spelling only when the name was missed or
-        // said to be wrong, once, and the name it spells said back.
-        const SCRIPT: &str = include_str!("../../../../skills/onboarding/skill.toml");
-        let who = SCRIPT
-            .split("[onboarding.steps.who_you_are]")
-            .nth(1)
-            .and_then(|step| step.split("\n[").next())
-            .expect("who_you_are");
-        const ONCE: &str = " and wait for their answer. Ask to spell it only if it's wrong or missed, once; then say the name it spells, as a word. Only after a clear yes to their name";
-        for mode in ["first = ", "reoffer = "] {
-            let note = who
-                .lines()
-                .find(|line| line.starts_with(mode))
-                .expect("who_you_are's note");
-            assert!(note.contains(ONCE), "{note}");
-        }
-        assert!(crate::onboarding::WHO_NOTE.contains(ONCE));
-    }
-
     /// A rename's yes keeps the strict words ([`agreed_to`]): the face save's
     /// own ask in it isn't one (stable 10226, lamp-52e6, 5 Nov 11:28).
     #[test]
@@ -3719,70 +2977,6 @@ mod tests {
             "Henry",
             &after(READ_BACK, "Yes. That's right. Please remember my face.")
         ));
-    }
-
-    /// The verdict of a face save held for the read-back, on the yes after it:
-    /// a yes, plain or with the save's ask, runs it; a correction or a
-    /// read-back folded into the face question drops it (lamp-52e6, #5391).
-    #[test]
-    fn a_held_save_runs_on_the_yes_to_the_read_back() {
-        use HeldSaveVerdict::{Drops, Runs, Waits};
-        const HEARD: &str = "My name is Walter.";
-        const READ_BACK: &str = "Walter. Have I got that right?";
-        let after = |lamp: &str, this: &str| Said {
-            this: this.into(),
-            before: vec![(HEARD.into(), lamp.into())],
-        };
-        // The hold is judged only on the turn after the refused call, so
-        // the name line itself is never judged.
-        for (lamp, this, verdict) in [
-            // (a) and (b): a yes, plain or with the save's ask.
-            (READ_BACK, "Yes, that's my name.", Runs),
-            (
-                READ_BACK,
-                "Yes. That's right. Please remember my face.",
-                Runs,
-            ),
-            // (c) A correction, a spelling, a no.
-            (READ_BACK, "No, it's Walt.", Drops),
-            (READ_BACK, "W A L T.", Drops),
-            (READ_BACK, "No.", Drops),
-            // (e) The read-back folded into the face question (El's #5159).
-            (
-                "Nice to meet you, Walter! May I remember your face?",
-                "Yes.",
-                Drops,
-            ),
-            // Something else asked: it waits.
-            ("What would you like me to call the room?", "Hmm.", Waits),
-        ] {
-            assert_eq!(
-                held_save_verdict("Walter", &after(lamp, this)),
-                verdict,
-                "{lamp} / {this}"
-            );
-        }
-        // A name the model gave as letters is held raw and judged as the
-        // word: "Jane, did I get that right?" and a yes runs it (Fifth's
-        // P2 on #5580), and a no still drops it.
-        for heard in ["My name is Jane.", "J A N E."] {
-            for (name, this, verdict) in [
-                ("J-A-N-E", "Yes.", Runs),
-                ("J A N E", "Yes, that's right.", Runs),
-                ("j.a.n.e.", "Yes.", Runs),
-                ("J-A-N-E", "No.", Drops),
-            ] {
-                let said = Said {
-                    this: this.into(),
-                    before: vec![(heard.into(), "Jane, did I get that right?".into())],
-                };
-                assert_eq!(
-                    held_save_verdict(name, &said),
-                    verdict,
-                    "{heard} / {name} / {this}"
-                );
-            }
-        }
     }
 
     /// #2176 row 3: with the stable id on, a renamed person's memory is the
@@ -3852,129 +3046,6 @@ mod tests {
         assert_eq!(person_of("Sam", Some(&minh), false), person_id("Sam"));
     }
 
-    /// The first builder's HOLD on #5700: a setup face save run with no
-    /// model call needs a yes to the face, never the name's yes alone.
-    #[test]
-    fn a_face_is_agreed_only_by_a_yes_to_the_face() {
-        const READ_BACK: &str = "Walter, did I get that right?";
-        const FACE: &str = "May I remember your face, so I know you next time?";
-        let window = |exchanges: &[(&str, &str)], this: &str| Said {
-            this: this.into(),
-            before: exchanges
-                .iter()
-                .map(|(person, lamp)| ((*person).into(), (*lamp).into()))
-                .collect(),
-        };
-        // The name's yes alone is no yes to the face.
-        let said = window(&[("Name is Walter.", READ_BACK)], "Yes. That's my name.");
-        assert!(!face_agreed("Walter", &said));
-        assert_eq!(face_agreed_name(&said), None);
-        // A yes to the name that asks for the face itself is.
-        let said = window(
-            &[("Name is Walter.", READ_BACK)],
-            "Yes. Please remember my face.",
-        );
-        assert_eq!(face_agreed_name(&said).as_deref(), Some("Walter"));
-        // So is a plain yes to the face question after the name's yes, with
-        // the name in it or not, in English or Vietnamese.
-        for face in [
-            FACE,
-            "Walter, may I remember your face?",
-            "M\u{ec}nh nh\u{1edb} khu\u{f4}n m\u{1eb7}t b\u{1ea1}n \u{111}\u{1b0}\u{1ee3}c kh\u{f4}ng?",
-        ] {
-            let said = window(
-                &[
-                    ("Name is Walter.", READ_BACK),
-                    ("Yes. That's my name.", face),
-                ],
-                "Yes.",
-            );
-            assert_eq!(face_agreed_name(&said).as_deref(), Some("Walter"), "{face}");
-        }
-        // A no, a hedge or a question to it; the face question with no yes
-        // to the name before it, or after a correction; a line that only
-        // says it will look.
-        let asked = [
-            ("Name is Walter.", READ_BACK),
-            ("Yes. That's my name.", FACE),
-        ];
-        for (exchanges, this) in [
-            (&asked[..], "No."),
-            (&asked[..], "Not now."),
-            (&asked[..], "What for?"),
-            (
-                &[(
-                    "Name is Walter.",
-                    "Nice to meet you, Walter! May I remember your face?",
-                )][..],
-                "Yes.",
-            ),
-            (
-                &[("Name is Walter.", READ_BACK), ("No, it's Walt.", FACE)][..],
-                "Yes.",
-            ),
-            (
-                &[
-                    ("Name is Walter.", READ_BACK),
-                    (
-                        "Yes. That's my name.",
-                        "Now I'll take a quick look so I know your face.",
-                    ),
-                ][..],
-                "Okay.",
-            ),
-        ] {
-            assert_eq!(face_agreed_name(&window(exchanges, this)), None, "{this}");
-        }
-    }
-
-    /// Fourteen's HOLD on #5720: a yes to a line that asks NOT to keep the
-    /// face is no yes to the face, nor is a yes to a line that asks no leave.
-    #[test]
-    fn a_yes_to_a_face_question_turned_round_keeps_nothing() {
-        for face in [
-            "Would you rather I didn't remember your face?",
-            "I won't remember your face unless you want me to. Is that okay?",
-            "Shall I not remember your face?",
-            "Do you want me to forget your face, rather than remember it?",
-            "I can't remember your face yet. Should I just call you Walter?",
-            "May I remember your face, or would you rather I didn't?",
-            "M\u{ec}nh kh\u{f4}ng nh\u{1edb} khu\u{f4}n m\u{1eb7}t b\u{1ea1}n nh\u{e9}?",
-            "\u{110}\u{1eeb}ng nh\u{1edb} khu\u{f4}n m\u{1eb7}t m\u{ec}nh nh\u{e9}?",
-            // Fourteen's second HOLD: "remember" with something else
-            // than the face, or a choice.
-            "May I remember just your name, without your face?",
-            "May I remember your name, but skip your face?",
-            "Can I remember your voice only, no face?",
-            "Should I remember your name or your face?",
-            "Should I remember your face or your name?",
-            "M\u{ec}nh nh\u{1edb} t\u{ea}n th\u{f4}i, kh\u{f4}ng nh\u{1edb} khu\u{f4}n m\u{1eb7}t nh\u{e9}?",
-            "M\u{ec}nh nh\u{1edb} khu\u{f4}n m\u{1eb7}t hay t\u{ea}n b\u{1ea1}n?",
-        ] {
-            let said = Said {
-                this: "Yes.".into(),
-                before: vec![
-                    (
-                        "Name is Walter.".into(),
-                        "Walter, did I get that right?".into(),
-                    ),
-                    ("Yes. That's my name.".into(), face.into()),
-                ],
-            };
-            assert_eq!(face_agreed_name(&said), None, "{face}");
-        }
-        for face in [
-            "One more thing: may I remember your face now, so I can remember things for you?",
-            "Do you want me to remember your face?",
-            "M\u{ec}nh c\u{f3} th\u{1ec3} nh\u{1edb} khu\u{f4}n m\u{1eb7}t b\u{1ea1}n kh\u{f4}ng?",
-            "M\u{ec}nh nh\u{1edb} khu\u{f4}n m\u{1eb7}t b\u{1ea1}n \u{111}\u{1b0}\u{1ee3}c kh\u{f4}ng, \u{111}\u{1ec3} l\u{1ea7}n sau nh\u{1ead}n ra b\u{1ea1}n?",
-            "May I remember your face, so I know you next time?",
-            "Nice to meet you, Henry! May I remember your face?",
-        ] {
-            assert!(asks_for_the_face(face), "{face}");
-        }
-    }
-
     /// Kai, 18 Dec: the owner, face placed, asked "am I your owner?" and the
     /// lamp was not sure; the note named them but never their role. The
     /// owner's face is told the role, another known face is told it is not
@@ -4020,7 +3091,3 @@ mod tests {
 pub(crate) fn refresh_owner_for_test(file: &Path, socket: &Path) {
     refresh_owner(Some(file), Some(socket));
 }
-
-#[cfg(test)]
-#[path = "known_faces/owner_presence_tests.rs"]
-mod owner_presence_tests;

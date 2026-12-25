@@ -1335,13 +1335,9 @@ fn known_with_face_written(known: &Path) -> Option<(String, String, SystemTime)>
     let seen = crate::eyes_known::now(known);
     let named = seen.named.as_ref()?;
     let face = face_in(named)?;
-    let name = if crate::onboarding::walk_v2::on() {
-        crate::known_faces::known_now(known)?
-    } else {
-        crate::known_faces::FaceObservation::of_named(Some(named))?
-            .name()
-            .to_owned()
-    };
+    let name = crate::known_faces::FaceObservation::of_named(Some(named))?
+        .name()
+        .to_owned();
     Some((name, face, named.written_wall))
 }
 

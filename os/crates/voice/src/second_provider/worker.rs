@@ -261,23 +261,6 @@ impl Gate {
                 privacy_generation,
                 ..
             }
-            | ProviderInput::CountOnly {
-                request,
-                privacy_generation,
-            }
-            | ProviderInput::StepCall {
-                request,
-                privacy_generation,
-            }
-            | ProviderInput::SetupInput {
-                request,
-                privacy_generation,
-                ..
-            }
-            | ProviderInput::Onboarding {
-                request,
-                privacy_generation,
-            }
             | ProviderInput::LampSaid {
                 request,
                 privacy_generation,
@@ -286,16 +269,6 @@ impl Gate {
             | ProviderInput::TurnOpened {
                 request,
                 privacy_generation,
-            }
-            | ProviderInput::WalkUnderWay {
-                request,
-                privacy_generation,
-                ..
-            }
-            | ProviderInput::LongMakeHeard {
-                request,
-                privacy_generation,
-                ..
             }
             | ProviderInput::Written {
                 request,
@@ -1614,8 +1587,6 @@ pub fn serve(
     let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
     let declared = tools.clone();
     let declare: crate::second_provider::net::Declare = Arc::new(move || chat_tools(&declared));
-    // Seen activity's offer is never made during setup's walk (#6543).
-    let declare = without_desk_offer_in_walk(declare);
     // Texts from the Autonomous app (#1673): a client of their own, on the
     // same model, beside the spoken turns.
     let texts = match (&files.bus_root, files.messages) {
@@ -1689,7 +1660,7 @@ pub fn serve(
     // What the texts' task is built from (`texts_task`).
     let texts_from = (character, tools.clone());
     let owner_faces = tools.who.clone();
-    let owner_file = tools.onboarding.clone();
+    let owner_file = Some(PathBuf::from(crate::owner::FILE));
     // The connected services are the owner's only, and read in full only
     // with them alone in view (`crate::services`): the owner and the faces
     // counted, whatever the by-default name's switch.
@@ -2788,63 +2759,6 @@ static NAME_SIGNAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 /// The request whose model said last that it heard its name, and when, by
 /// this process's clock.
 static NAMED: Mutex<Option<(u64, u64)>> = Mutex::new(None);
-
-/// `declare` without seen activity's offer (`seen_yes::OFFER`) while
-/// setup's walk is under way ([`crate::onboarding::under_way_now`], told to
-/// this worker with each turn), always, not behind a switch: the offer asks
-/// the owner to let pictures go to the cloud, and setup's walk is no time to
-/// ask it (the first builder's condition on #7506). Without the offer the
-/// owner's yes (`look_at_my_desk`) has nothing to answer, so it is refused
-/// as before an offer.
-fn without_desk_offer_in_walk(
-    declare: crate::second_provider::net::Declare,
-) -> crate::second_provider::net::Declare {
-    Arc::new(move || no_desk_offer_in_walk(declare(), crate::onboarding::under_way_now()))
-}
-
-/// `tools` without `seen_yes::OFFER` while `walk`.
-fn no_desk_offer_in_walk(mut tools: Vec<pai_gemini::Tool>, walk: bool) -> Vec<pai_gemini::Tool> {
-    if walk {
-        tools.retain(|tool| tool.name != crate::seen_yes::OFFER);
-    }
-    tools
-}
-
-#[cfg(test)]
-mod desk_offer_tests {
-    use super::*;
-
-    fn names(tools: &[pai_gemini::Tool]) -> Vec<String> {
-        tools.iter().map(|tool| tool.name.clone()).collect()
-    }
-
-    /// Seen activity's offer is left out of every request while setup's
-    /// walk is under way,
-    /// and given again once it ends (#6543, the first builder's condition
-    /// on #7506).
-    #[test]
-    fn the_desk_offer_is_never_made_during_setups_walk() {
-        let mut declared = vec![pai_gemini::Tool {
-            name: "light_on".into(),
-            description: "Turn the light on.".into(),
-            parameters: None,
-            silent: false,
-        }];
-        declared.extend(crate::onboarding::tools());
-        declared.extend(crate::seen_yes::tools());
-        let all = names(&declared);
-        let plain = without_desk_offer_in_walk(Arc::new(move || declared.clone()));
-        crate::onboarding::set_under_way(true);
-        let told = names(&plain());
-        assert!(
-            !told.iter().any(|name| name == crate::seen_yes::OFFER),
-            "during the walk: {told:?}"
-        );
-        assert!(told.iter().any(|name| name == "light_on"), "{told:?}");
-        crate::onboarding::set_under_way(false);
-        assert_eq!(names(&plain()), all, "after the walk");
-    }
-}
 
 /// The first sound of `request`'s answer, with `PAI_NAME_SIGNAL=on`: how
 /// long after the model said it heard its name, if it did, as the Live
@@ -7166,22 +7080,8 @@ impl Heeding {
         attention.one_person_present(one_person);
         let (heard, busy, lamp_asked, turned) =
             (seen.heard.as_str(), seen.busy, seen.lamp_asked, seen.turned);
-        // The walk Lamp leads by voice (#8871): while its ask waits, the
-        // person's plain answer is the walk's own conversation going on,
-        // however long after the lamp's words; another voice's is not.
-        let walk_holds = crate::onboarding::walk_v2::holds_answer(seen.other_voice);
-        if walk_holds && !seen.going_on {
-            eprintln!(
-                "pai-voice second: request {request}: the setup walk's ask waits for its answer: taken as said to the lamp"
-            );
-        }
-        let mut verdict = attention.first_output_busy(
-            request,
-            seen.room,
-            seen.going_on || walk_holds,
-            self.strict,
-            turned,
-        );
+        let mut verdict =
+            attention.first_output_busy(request, seen.room, seen.going_on, self.strict, turned);
         if attention.news_reply_held() {
             eprintln!(
                 "pai-voice second: request {request}: {}, but said_to_me held it: not a reply (PAI_NEWS_REPLY_HEEDS_HELD)",

@@ -233,15 +233,6 @@ impl GiveWay {
         }
     }
 
-    /// The line a heard line is answered with while the round gives way:
-    /// told to the worker as the first update's hold is.
-    /// Auto update with its switch off: none.
-    pub(super) fn active_line(&self) -> Option<String> {
-        self.round
-            .filter(|_| !self.silent())
-            .and_then(|_| Self::line())
-    }
-
     /// Auto update's round with [`SAY_SWITCH`] off: nothing is said for it.
     fn silent(&self) -> bool {
         self.auto && !self.tell
@@ -324,7 +315,6 @@ mod tests {
         let mut way = told();
         way.take(Some(&switching(auto, give, 9)), false, 0);
         assert!(way.owed(false), "by day, said with nobody near");
-        assert!(way.active_line().is_some());
         way.said();
         assert!(!way.owed(true), "said once a round");
     }
@@ -337,10 +327,6 @@ mod tests {
         way.take(Some(&switching(auto, give, 9)), true, 0);
         assert!(!way.owed(false), "at night, nothing to an empty room");
         assert!(way.owed(true), "someone talking is told");
-        assert!(
-            way.active_line().is_some(),
-            "a line heard is answered with it"
-        );
     }
 
     /// A give-way with Auto update's unasked lines on.
@@ -362,7 +348,6 @@ mod tests {
         );
         assert!(!way.owed(false), "by day, nothing to an empty room");
         assert!(!way.owed(true), "nor to someone talking");
-        assert_eq!(way.active_line(), None, "a line heard is answered as any");
         way.take(
             Some(&switching(auto, Some(UpdateRound::WAITING_GIVE_WAY), 9)),
             true,
@@ -376,7 +361,6 @@ mod tests {
             0,
         );
         assert!(way.owed(true), "Update now's line is not this switch's");
-        assert!(way.active_line().is_some());
         let mut watching = switching(auto, None, 9);
         watching.now = "watching".into();
         way.take(Some(&watching), false, 0);
@@ -512,18 +496,15 @@ mod tests {
         let now = Some(UpdateRound::ASKED_NOW);
         let give = Some(UpdateRound::WAITING_GIVE_WAY);
         assert!(!way.owed(true));
-        assert_eq!(way.active_line(), None);
         way.take(Some(&switching(now, give, 7)), false, 0);
-        // Nobody near: not owed, but a line heard is still answered with it.
+        // Nobody near: not owed.
         assert!(!way.owed(false));
-        assert!(way.active_line().is_some());
         assert!(way.owed(true));
         way.said();
         assert!(!way.owed(true), "said once a round");
         // The give-way over: nothing more, and nothing told.
         way.take(None, false, 0);
         assert!(!way.owed(true));
-        assert_eq!(way.active_line(), None);
         // A later round's Update now is its own.
         way.take(Some(&switching(now, give, 9)), false, 0);
         assert!(way.owed(true));

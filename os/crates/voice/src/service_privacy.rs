@@ -9,7 +9,6 @@ pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + S
 #[derive(Debug)]
 pub(crate) struct PhysicalMute {
     pub(crate) observed_at_us: u64,
-    pub(crate) onboarding: Option<crate::onboarding::privacy::Checkpoint>,
 }
 impl fmt::Display for PhysicalMute {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

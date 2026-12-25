@@ -56,9 +56,6 @@ pub mod reminders_asked;
 #[path = "tools/skill_asked.rs"]
 pub mod skill_asked;
 
-#[path = "tools/walk_runtime.rs"]
-pub(crate) mod walk_runtime;
-
 #[path = "tools/schedule_whose.rs"]
 pub mod schedule_whose;
 
@@ -351,9 +348,6 @@ pub struct Settings {
     /// The serving session's folder, for marking a bad moment
     /// ([`crate::marked`]).
     pub mark: Option<PathBuf>,
-    /// The onboarding file, whose mailbox the model's reports go to
-    /// ([`crate::onboarding`]).
-    pub onboarding: Option<PathBuf>,
     /// The skills are reached through one function, `use_skill`
     /// ([`crate::use_skill`], `PAI_USE_SKILL=on`), not one each.
     pub use_skill: bool,
@@ -430,15 +424,6 @@ pub fn arguments_from_environment() -> Vec<String> {
         }
     }
     flags.extend(crate::marked::arguments_from_environment());
-    if let Some(file) = crate::onboarding::switched_on(
-        pai_env::var(crate::onboarding::ENVIRONMENT).ok().as_deref(),
-        pai_env::var(crate::onboarding::FILE_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        flags.push(crate::onboarding::FLAG.to_owned());
-        flags.push(file.display().to_string());
-    }
     flags.extend(crate::use_skill::arguments(
         pai_env::var(crate::use_skill::ENVIRONMENT).ok().as_deref(),
     ));
@@ -650,21 +635,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
             return Err(std::io::Error::other("--mark-weird must be absolute"));
         }
         settings.mark = Some(PathBuf::from(folder));
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
-        && flag == crate::onboarding::FLAG
-    {
-        let [file, rest @ ..] = rest else {
-            return Err(std::io::Error::other("--onboarding-file needs a path"));
-        };
-        if !Path::new(file).is_absolute() {
-            return Err(std::io::Error::other("--onboarding-file must be absolute"));
-        }
-        settings.onboarding = Some(PathBuf::from(file));
-        // The walk's order, read as the worker starts (the Reviewer-lead's
-        // P3 on #5521).
-        crate::onboarding::installed_order();
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -1109,9 +1079,6 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.mark.is_some() {
         tools.push(crate::marked::tool());
     }
-    if settings.onboarding.is_some() {
-        tools.extend(crate::onboarding::tools());
-    }
     // A system function, never a skill (#1683): before the executive's and
     // the skills', so it is never the one cut past 32; a skill cut for it is
     // named on the setup line (#1706).
@@ -1247,7 +1214,6 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || crate::agent_tasks::is_tool(name)
         || crate::photo_faces::is_tool(name)
         || crate::marked::is_tool(name)
-        || crate::onboarding::is_tool(name)
         || name == crate::use_skill::NAME
         || crate::reports_stop::is_tool(name)
         || crate::reports_stop::is_state_tool(name)
@@ -1354,8 +1320,6 @@ pub enum Route {
     Faces(PathBuf),
     /// Mark the last minute of this session for review.
     Mark(PathBuf),
-    /// A step of the first meeting reported, through this onboarding file.
-    Onboarding(PathBuf),
     /// Health and crash reports stopped, through `pai-cloud` on the bus;
     /// `true` when the line's answer is held, as `pai-cloud` keeps it
     /// (#1880).
@@ -1376,8 +1340,7 @@ pub enum Route {
     /// the settings that find it: made the skill's own call when it is run.
     UseSkill(Box<Settings>),
     /// The person asked the lamp to sleep ([`crate::sleep_asked`]):
-    /// answered here, at once, with the line to say, or not now while
-    /// onboarding is under way.
+    /// answered here, at once, with the line to say.
     Sleep,
     /// The language or the voice changed from now on
     /// ([`crate::language_asked`]): answered here, at once.
@@ -1452,12 +1415,6 @@ pub fn route(settings: &Settings, name: &str) -> Route {
     }
     if crate::marked::is_tool(name) {
         return settings.mark.clone().map_or(Route::Nobody, Route::Mark);
-    }
-    if crate::onboarding::is_tool(name) {
-        return settings
-            .onboarding
-            .clone()
-            .map_or(Route::Nobody, Route::Onboarding);
     }
     if crate::reports_stop::is_tool(name) {
         return if settings.reports_stop {
@@ -1751,18 +1708,14 @@ fn answer_inner(
             &mut crate::reports_stop::Bus::of_the_lamp(),
         )),
         Route::Decline => ToolAnswer::plain(declined()),
-        Route::Sleep => {
-            let onboarding = crate::sleep_asked::during_onboarding(request);
-            ToolAnswer {
-                sleep: !onboarding,
-                ..ToolAnswer::plain(crate::sleep_asked::told(onboarding))
-            }
-        }
+        Route::Sleep => ToolAnswer {
+            sleep: true,
+            ..ToolAnswer::plain(crate::sleep_asked::told())
+        },
         Route::Language => ToolAnswer::plain(crate::language_asked::answer(
             &call.name,
             &call.args,
             heard,
-            crate::sleep_asked::during_onboarding(request),
             Path::new(crate::language_asked::SOCKET),
         )),
         Route::Nobody => ToolAnswer::plain(unavailable()),
@@ -2157,8 +2110,7 @@ fn run_spoken_call_inner(
             return ("the agent skill's yes", ToolAnswer::plain(told), true);
         }
         let call = stop_as_heard(directory, call, request, heard);
-        let ticket = walk_runtime::begin(&call, request, heard, lease);
-        let (mut answer, answered) = ask_with_context(
+        let (answer, answered) = ask_with_context(
             directory,
             &call,
             ASK_DEADLINE,
@@ -2166,16 +2118,6 @@ fn run_spoken_call_inner(
             Some((request, heard, lease)),
             true,
         );
-        if spoken_scope_current(lease, request, context) {
-            walk_runtime::finish(
-                ticket,
-                &call,
-                (request, heard, lease),
-                &mut answer.told,
-                answered,
-                || spoken_scope_current(lease, request, context),
-            );
-        }
         ("the executive", answer, answered)
     } else {
         let (whom, (mut told, answered)) =
@@ -2298,11 +2240,7 @@ pub(crate) fn run_call_routed(
         );
     }
     let deadline = deadline_for(call, request);
-    let walk_ticket = matches!(route, Route::Executive(_) | Route::MakeLocal(_))
-        .then(|| walk_runtime::begin(call, request, heard, lease))
-        .flatten();
-    let mut committed_make = None;
-    let mut result = match route {
+    let result = match route {
         Route::Memory(socket, reminders, tasks) => {
             // Any memory call but a forget ends what a bare forget could
             // take as the one-face keep just made ([`ONE_FACE_KEPT`]): after
@@ -2721,11 +2659,8 @@ pub(crate) fn run_call_routed(
                     args,
                 });
             let call = as_make.as_ref().unwrap_or(call);
-            let mut told = walk_runtime::with_make(walk_ticket.as_ref(), || {
-                crate::make_skill_local::answer(call, request, heard, lease, skills.as_deref())
-            });
-            committed_make =
-                walk_runtime::committed_make(walk_ticket.as_ref(), request, heard, lease, &told);
+            let mut told =
+                crate::make_skill_local::answer(call, request, heard, lease, skills.as_deref());
             // A question about their skills that came to the made ones
             // (`PAI_SKILL_STATE_TOLD`, #7335's row): the answer carries
             // every skill's line too. A make's is untouched; off, as before.
@@ -2766,7 +2701,6 @@ pub(crate) fn run_call_routed(
         Route::Faces(..) if !heard => ("the eyes", (json!({"error": FACES_IN_PERSON}), false)),
         Route::Faces(socket) => ("the eyes", crate::photo_faces::run(socket, call)),
         Route::Mark(session) => ("the marks", crate::marked::run(session, call, heard)),
-        Route::Onboarding(file) => ("the onboarding", crate::onboarding::run(file, call)),
         Route::Devices(read) => (
             "the devices",
             // The kept list is copied out and back: the lock is never held
@@ -2885,21 +2819,7 @@ pub(crate) fn run_call_routed(
         | Route::Language
         | Route::Nobody => ("nobody", (unavailable(), false)),
     };
-    // The native action's receipt was frozen while its request was current.
-    // A later speech cut keeps completion, but never receives reply content.
-    let committed = committed_make
-        .is_some_and(|receipt| walk_runtime::finish_committed(receipt, &mut result.1.0));
     if scope_current(lease, request) {
-        if !committed {
-            walk_runtime::finish(
-                walk_ticket,
-                call,
-                (request, heard, lease),
-                &mut result.1.0,
-                result.1.1,
-                || scope_current(lease, request),
-            );
-        }
         result
     } else {
         (result.0, (unavailable(), false))
@@ -3619,7 +3539,6 @@ mod tests {
             names_checked: true,
             photo_faces: false,
             mark: Some("/var/lib/pai-voice/session".into()),
-            onboarding: Some("/var/lib/pai-voice/onboarding.json".into()),
             reports_stop: true,
             devices: false,
             watch: false,
@@ -3725,74 +3644,6 @@ mod tests {
         assert_eq!(settings.exec, Some("/run/actions".into()));
     }
 
-    /// On lamp-52e6 (#3769) the model was told of face_expressions by `setup_step`
-    /// and, after the hello, asked "Do you mind if I notice whether you're
-    /// smiling or frowning". The worker's functions name no step at all
-    /// (#5499): the walk's order is the runner's, not the model's.
-    #[test]
-    fn the_worker_tells_the_model_of_no_step() {
-        let flags: Vec<String> = vec![
-            crate::onboarding::FLAG.into(),
-            "/var/lib/onboarding.json".into(),
-        ];
-        let (settings, rest) = take(&flags).unwrap();
-        assert!(rest.is_empty(), "{rest:?}");
-        let told = serde_json::to_string(
-            &declared(&settings)
-                .into_iter()
-                .map(|tool| json!([tool.name, tool.description, tool.parameters]))
-                .collect::<Vec<_>>(),
-        )
-        .unwrap();
-        assert!(told.contains(crate::onboarding::STEP), "{told}");
-        for word in pai_msgs::ONBOARDING_STEPS
-            .into_iter()
-            .chain(["face", "smil", "frown", "express"])
-        {
-            assert!(!told.contains(word), "{word}: {told}");
-        }
-    }
-
-    #[test]
-    fn without_the_onboarding_switch_nothing_changes() {
-        let old: Vec<String> = arguments(Some("on"), None, None, None, Some("on"), None);
-        let (off, rest) = take(&old).unwrap();
-        assert!(rest.is_empty());
-        assert_eq!(off.onboarding, None);
-        let names = |settings: &Settings| {
-            declared(settings)
-                .into_iter()
-                .map(|tool| tool.name)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(names(&off), [NOT_FOR_ME, THE_TIME]);
-        for name in [crate::onboarding::STEP, crate::onboarding::REDO] {
-            assert_eq!(route(&off, name), Route::Nobody);
-        }
-        let mut flags = old.clone();
-        flags.extend([
-            crate::onboarding::FLAG.into(),
-            "/var/lib/pai-voice/onboarding.json".into(),
-        ]);
-        let (on, rest) = take(&flags).unwrap();
-        assert!(rest.is_empty());
-        let file = PathBuf::from("/var/lib/pai-voice/onboarding.json");
-        assert_eq!(on.onboarding, Some(file.clone()));
-        assert_eq!(
-            names(&on),
-            [
-                NOT_FOR_ME,
-                THE_TIME,
-                crate::onboarding::STEP,
-                crate::onboarding::REDO
-            ]
-        );
-        assert_eq!(route(&on, crate::onboarding::STEP), Route::Onboarding(file));
-        flags.pop();
-        flags.push("onboarding.json".into());
-        assert!(take(&flags).is_err());
-    }
-
     /// The Schedule's functions, whose calls a later turn's history keeps
     /// with their arguments (lamp-52e6 at 9928, 4 Nov), are the executive's
     /// own, in its order (`pai_actions::schedule::NAMES`).
@@ -3879,7 +3730,6 @@ mod tests {
                 names_checked: false,
                 photo_faces: false,
                 mark: None,
-                onboarding: None,
                 reports_stop: false,
                 devices: false,
                 watch: false,
@@ -6440,10 +6290,9 @@ mod tests {
 
     /// #3748: `go_to_sleep` is declared and routed only with
     /// `PAI_SLEEP_ASKED=on`, its flag is taken last, and it is answered at
-    /// once with the line to say, or not now for a request begun while
-    /// onboarding was under way, on either route.
+    /// once with the line to say, on either route.
     #[test]
-    fn go_to_sleep_is_the_voices_own_and_says_its_line_or_not_now() {
+    fn go_to_sleep_is_the_voices_own_and_says_its_line() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
         let mut flags = crate::requested_audio::arguments_from_environment();
         flags.extend(crate::sleep_asked::arguments(Some("on")));
@@ -6466,13 +6315,8 @@ mod tests {
         assert_eq!(answer(&off, &call, 7, true), unavailable());
         // Asked: the line, and the route is told a sleep was asked.
         let asked = answer_inner(&on, &call, 70_001, true, None, None, true);
-        assert_eq!(asked.told, crate::sleep_asked::told(false));
+        assert_eq!(asked.told, crate::sleep_asked::told());
         assert!(asked.sleep);
-        // Begun while onboarding was under way: not now, and no sleep.
-        crate::sleep_asked::mark_onboarding(70_002);
-        let walking = answer_inner(&on, &call, 70_002, true, None, None, true);
-        assert_eq!(walking.told, crate::sleep_asked::told(true));
-        assert!(!walking.sleep);
     }
 
     /// #6543: the seen activity functions are declared and routed with their

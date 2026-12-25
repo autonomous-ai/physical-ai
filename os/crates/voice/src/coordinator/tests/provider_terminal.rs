@@ -373,12 +373,6 @@ fn run_with_notice_policy(
                                     | ProviderInput::Voiced { .. }
                                     | ProviderInput::Paused { .. }
                                     | ProviderInput::StopWords { .. }
-                                    | ProviderInput::CountOnly { .. }
-                                    | ProviderInput::StepCall { .. }
-                                    | ProviderInput::SetupInput { .. }
-                                    | ProviderInput::Onboarding { .. }
-                                    | ProviderInput::LongMakeHeard { .. }
-                                    | ProviderInput::WalkUnderWay { .. }
                                     | ProviderInput::LampSaid { .. }
                                     | ProviderInput::TurnOpened { .. },
                                 ) => {}

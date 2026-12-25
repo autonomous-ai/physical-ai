@@ -236,8 +236,6 @@ pub struct Thread {
     /// last read or written, or the moment of the last forgetting, whichever
     /// is later. A file no newer than this is not read again.
     held: Option<SystemTime>,
-    /// Onboarding's sentence in hand ([`Self::count_only`]).
-    count_only: Option<u64>,
     /// An add-on's quoted line, the newest ([`Self::quoted`]).
     quoted: Option<u64>,
     /// Each request's own line, as its route held it when the request was
@@ -382,14 +380,6 @@ pub fn unsay(request: u64) {
     }
 }
 
-/// Onboarding's sentence (#1803) is `request`, or with `None` a new line
-/// is not it: [`Thread::count_only`] on this process's thread.
-pub fn count_only(request: Option<u64>) {
-    if let Ok(mut thread) = THREAD.lock() {
-        thread.count_only(request);
-    }
-}
-
 /// Whether lines `a` and `b` say the same words, in order: lower case, any
 /// run of what is not a letter or a digit between words
 /// ([`Thread::answered_between_but_in_place`]).
@@ -450,7 +440,6 @@ impl Thread {
             opened_for: None,
             note: None,
             held: None,
-            count_only: None,
             quoted: None,
             lines: VecDeque::new(),
             calling: VecDeque::new(),
@@ -558,12 +547,8 @@ impl Thread {
             self.opened_for.take(),
             self.note.take(),
         );
-        let (count_only, quoted, closed_at, closed_request) = (
-            self.count_only,
-            self.quoted,
-            self.closed_at,
-            self.closed_request,
-        );
+        let (quoted, closed_at, closed_request) =
+            (self.quoted, self.closed_at, self.closed_request);
         let marks: Vec<_> = self
             .exchanges
             .iter()
@@ -631,7 +616,6 @@ impl Thread {
         self.opened_for = opened_for;
         self.note = note;
         // The sentence in hand stays out of a thread read meanwhile.
-        self.count_only = count_only;
         self.quoted = quoted;
         // The close is this process's too: a thread read back keeps it, so
         // the exchanges before it stay out of a conversation going on.
@@ -754,28 +738,16 @@ impl Thread {
         Ok(thread)
     }
 
-    /// The line in hand is onboarding's sentence (#1803), or with `None`
-    /// it is not: while it is, nothing heard is kept, and nothing of the
-    /// lamp's answer to it either, so its words reach no exchange, no file,
-    /// no journal and no later prompt. Set just after its Start; a Start
-    /// clears it.
-    pub fn count_only(&mut self, request: Option<u64>) {
-        self.count_only = request;
-    }
-
     /// Request `request` is an add-on's quoted line (#2530 part 2c):
     /// nothing the lamp says of it is kept, so no later turn is told it
     /// (the reviewer-lead on #2675). What a person says meanwhile is
-    /// theirs, kept as ever, and an onboarding sentence stays marked.
+    /// theirs, kept as ever.
     pub fn quoted(&mut self, request: u64) {
         self.quoted = Some(request);
     }
 
     /// A piece of what the provider heard a person say.
     pub fn person(&mut self, text: &str, finished: bool, now: Instant) {
-        if self.count_only.is_some() {
-            return;
-        }
         // A sign-in's code or email is never kept (#1676).
         let text = &crate::sign_in::scrub(text);
         // Something new after something that was never answered: the old
@@ -1020,8 +992,6 @@ impl Thread {
         // conversation going on.
         let guard = if self.unsaid == Some(request) {
             Some("it opened with a function's name")
-        } else if self.count_only == Some(request) {
-            Some("onboarding's sentence")
         } else if self.quoted == Some(request) {
             Some("an add-on's quoted line")
         } else if self.cut == Some(request) {
@@ -1765,56 +1735,6 @@ impl Thread {
                 && exchange.lamp.chars().any(char::is_alphanumeric)
                 && self.after_close(exchange)
         })
-    }
-
-    /// What a name is kept from ([`crate::known_faces::name_heard`]): the
-    /// person's words of the turn in hand, which is what is being heard or,
-    /// once the lamp has begun to answer, the newest exchange; and the
-    /// `exchanges` before it, oldest first, each with what the lamp said
-    /// back. A note the lamp was given in writing is not anyone's words.
-    pub fn names_window(&self, exchanges: usize) -> crate::known_faces::Said {
-        // The face question the walk hands out in writing
-        // (`onboarding::skill::FACE_ASK`, #5931) is the lamp's own words
-        // after the line before it: kept as that exchange's, so its yes runs
-        // the setup save (`yes_save`) and the read-back stays in the window
-        // (the Reviewer-lead's HOLD on #6013). Any other written note is
-        // not anyone's words, and is left out.
-        let mut spoken: Vec<(String, String)> = Vec::new();
-        for exchange in &self.exchanges {
-            if exchange.written.is_none() {
-                spoken.push((exchange.person.clone(), exchange.lamp.clone()));
-            } else if crate::known_faces::asks_for_the_face(&exchange.lamp)
-                && let Some((_, lamp)) = spoken.last_mut()
-            {
-                if !lamp.trim().is_empty() {
-                    lamp.push(' ');
-                }
-                lamp.push_str(exchange.lamp.trim());
-            }
-        }
-        let (this, earlier) = match spoken.split_last() {
-            Some((last, rest)) if self.heard.trim().is_empty() => (last.0.clone(), rest),
-            _ => (self.heard.clone(), &spoken[..]),
-        };
-        // An exchange where neither they nor the lamp said a word is
-        // nothing: it never pushes the lamp's read-back out of the window
-        // (Fifth's run B on #5415). One where the lamp spoke stays, a
-        // read-back said in a turn with no words of theirs (the first
-        // builder's P3) or the wordless cut-in's own question, "did anyone
-        // say something?", whose yes answers it and never the read-back
-        // before it (the Reviewer-lead's P2).
-        let earlier: Vec<&(String, String)> = earlier
-            .iter()
-            .filter(|(person, lamp)| !(person.trim().is_empty() && lamp.trim().is_empty()))
-            .collect();
-        let from = earlier.len().saturating_sub(exchanges);
-        crate::known_faces::Said {
-            this,
-            before: earlier[from..]
-                .iter()
-                .map(|&exchange| exchange.clone())
-                .collect(),
-        }
     }
 
     /// How many exchanges a scope keeps ([`EXCHANGES`]), so the summary's
@@ -3286,139 +3206,6 @@ mod tests {
         assert!(read.recall(at(202), ROOM).unwrap().contains("2468"));
     }
 
-    /// What a name is kept from (`PAI_NAMES=checked`, #1057): the turn in
-    /// hand is what is being heard, or, once the lamp has begun to answer
-    /// it, the newest exchange; the exchanges before it come with what the
-    /// lamp said back.
-    #[test]
-    fn a_names_window_is_the_turn_in_hand_and_the_exchanges_before_it() {
-        let now = Instant::now();
-        let mut thread = Thread::new();
-        for (i, (said, lamp)) in [("Hello.", "Hi!"), ("My name is A.", "Shall I call you A?")]
-            .iter()
-            .enumerate()
-        {
-            thread.person(said, true, now);
-            thread.lamp(i as u64 + 1, lamp, now);
-        }
-        thread.person("Yes.", true, now);
-        let before = vec![
-            ("Hello.".to_owned(), "Hi!".to_owned()),
-            ("My name is A.".to_owned(), "Shall I call you A?".to_owned()),
-        ];
-        let window = |before: &[(String, String)]| crate::known_faces::Said {
-            this: "Yes.".into(),
-            before: before.to_vec(),
-        };
-        assert_eq!(thread.names_window(2), window(&before));
-        thread.lamp(3, "Okay, A.", now);
-        assert_eq!(thread.names_window(2), window(&before));
-        assert_eq!(thread.names_window(1), window(&before[1..]));
-    }
-
-    /// Fifth's run B on #5415 (5 Nov): a wordless cut-in answered with a
-    /// question came between the read-back and its yes. A silent
-    /// exchange is no exchange of the window, so the read-back stays in
-    /// it; the cut-in's own question stays too, and its yes is never the
-    /// read-back's.
-    #[test]
-    fn a_wordless_cut_in_never_pushes_the_read_back_out_of_a_names_window() {
-        const WORDLESS: &str = "Did anyone say something?";
-        let now = Instant::now();
-        let mut thread = Thread::new();
-        for (i, (said, lamp)) in [
-            ("My name is Walter.", "Walter, did I get that right?"),
-            ("", WORDLESS),
-            ("", ""),
-        ]
-        .iter()
-        .enumerate()
-        {
-            thread.person(said, true, now);
-            thread.lamp(i as u64 + 1, lamp, now);
-        }
-        thread.person("Yes.", true, now);
-        let said = thread.names_window(crate::known_faces::SAID_EXCHANGES);
-        assert_eq!(said.this, "Yes.");
-        // The silent exchange is left out; the cut-in's question stays, so
-        // the read-back is still in the window...
-        assert_eq!(
-            said.before,
-            [
-                (
-                    "My name is Walter.".to_owned(),
-                    "Walter, did I get that right?".to_owned()
-                ),
-                (String::new(), WORDLESS.to_owned()),
-            ]
-        );
-        // ...but a yes to "did anyone say something?" never answers the
-        // read-back before it (the Reviewer-lead's P2 on #5415).
-        assert_ne!(
-            crate::known_faces::held_save_verdict("Walter", &said),
-            crate::known_faces::HeldSaveVerdict::Runs
-        );
-
-        // A lamp line of its own words in a turn with no words of theirs
-        // stays in the window (the first builder's P3 on #5415).
-        let mut thread = Thread::new();
-        thread.person("My name is Walter.", true, now);
-        thread.lamp(1, "Nice to meet you.", now);
-        thread.person("", true, now);
-        thread.lamp(2, "Walter, did I get that right?", now);
-        thread.person("Yes.", true, now);
-        let said = thread.names_window(crate::known_faces::SAID_EXCHANGES);
-        assert_eq!(said.before.len(), 2, "{:?}", said.before);
-        assert_eq!(said.before[1].1, "Walter, did I get that right?");
-    }
-
-    /// The Reviewer-lead's HOLD on #6013: the walk's face question goes out
-    /// as a written note, and a window that dropped it never let its yes run
-    /// the setup save. It stays the lamp's words after the line before it,
-    /// with the read-back still in the window; a no to it saves nothing.
-    #[test]
-    fn the_walks_written_face_question_is_in_the_names_window() {
-        let now = Instant::now();
-        let asked = |answer: &str| {
-            let mut thread = Thread::new();
-            thread.person("My name is Walter.", true, now);
-            thread.lamp(1, "Walter, did I get that right?", now);
-            thread.person("Yes. That's my name.", true, now);
-            thread.lamp(2, "Yes, that's your name settled, then.", now);
-            thread.written(3, crate::onboarding::skill::FACE_ASK);
-            thread.lamp(3, "May I remember your face, so I know you next time?", now);
-            thread.person(answer, true, now);
-            thread.names_window(crate::known_faces::SAID_EXCHANGES)
-        };
-        let said = asked("Yes.");
-        assert_eq!(said.before.len(), 2, "{:?}", said.before);
-        assert_eq!(said.before[0].1, "Walter, did I get that right?");
-        assert_eq!(
-            crate::known_faces::face_agreed_name(&said).as_deref(),
-            Some("Walter"),
-            "{said:?}"
-        );
-        assert_eq!(crate::known_faces::face_agreed_name(&asked("No.")), None);
-        // Any other written note is still no one's words.
-        let mut thread = Thread::new();
-        thread.person("My name is Walter.", true, now);
-        thread.lamp(1, "Walter, did I get that right?", now);
-        thread.written(
-            2,
-            "(Say only this, nothing before or after it: \"Step three: pet the top of my head.\")",
-        );
-        thread.lamp(2, "Step three: pet the top of my head.", now);
-        thread.person("Yes.", true, now);
-        let said = thread.names_window(crate::known_faces::SAID_EXCHANGES);
-        assert_eq!(
-            said.before,
-            [(
-                "My name is Walter.".to_owned(),
-                "Walter, did I get that right?".to_owned()
-            )]
-        );
-    }
-
     /// The reviewer-lead's P2 on #4479, and #4508 (carried lines may be
     /// journalled): a held or carried exchange is never given to the running
     /// summary, journalled or not, at a batch or at the conversation's end;
@@ -4271,7 +4058,7 @@ mod tests {
 
     /// The calls go with the exchange where its words were kept: a turn of
     /// A's is told its calls, the room's and B's never; a request whose
-    /// words are not kept (onboarding's sentence) keeps no calls either.
+    /// words are not kept (an add-on's quoted line) keeps no calls either.
     #[test]
     fn the_functions_a_turn_ran_stay_in_its_own_scope() {
         let now = Instant::now();
@@ -4293,10 +4080,9 @@ mod tests {
                 .recent_for(Some(&b), now, REMEMBERED_FOR, EXCHANGES)
                 .is_empty()
         );
-        thread.count_only(Some(2));
+        thread.quoted(2);
         thread.called(2, "light_brighter", &serde_json::json!({}));
         thread.lamp_for(2, "Say: the quick brown fox.", now, Some(&a));
-        thread.count_only(None);
         let theirs = thread.recent_for(Some(&a), now, REMEMBERED_FOR, EXCHANGES);
         assert_eq!(theirs.len(), 1, "{theirs:?}");
     }

@@ -21,14 +21,8 @@ pub(super) fn request_of(command: &ProviderInput) -> u64 {
         | ProviderInput::Voiced { request, .. }
         | ProviderInput::Paused { request, .. }
         | ProviderInput::StopWords { request, .. }
-        | ProviderInput::CountOnly { request, .. }
-        | ProviderInput::StepCall { request, .. }
-        | ProviderInput::SetupInput { request, .. }
-        | ProviderInput::Onboarding { request, .. }
         | ProviderInput::LampSaid { request, .. }
         | ProviderInput::TurnOpened { request, .. }
-        | ProviderInput::WalkUnderWay { request, .. }
-        | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::Written { request, .. }
         | ProviderInput::Talk { request, .. } => *request,
     }

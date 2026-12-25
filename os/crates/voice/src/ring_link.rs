@@ -14,11 +14,6 @@ const _: () = assert!(
         == (crate::coordinator::MAX_DIRECTED_SECONDS + 30) * 1_000_000
 );
 
-/// Whether a ring starts held dark until the coordinator holds or releases it: the walk's switch, read at each start.
-pub fn capture_barrier() -> bool {
-    crate::onboarding::walk_v2::on()
-}
-
 /// The person's light while the voice waits muted ([`crate::ring_light::while_muted_from_environment`]), on the bus the
 /// voice's environment names.
 pub fn light_while_muted(ring: bool) -> Option<crate::ring_light::RingLight> {

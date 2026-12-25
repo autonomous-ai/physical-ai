@@ -1934,11 +1934,6 @@ fn worker_command(
             role,
             var(crate::made_skill::UNRELATED_ENVIRONMENT).as_deref(),
         ))
-        .envs(onboarding_worker_environment(
-            role,
-            var(crate::onboarding::ENVIRONMENT).as_deref(),
-            var(crate::onboarding::FILE_ENVIRONMENT).as_deref(),
-        ))
         .envs(private_room_worker_environment(
             role,
             var(crate::person::PRIVATE_ROOM_ENVIRONMENT).as_deref(),
@@ -2471,25 +2466,6 @@ fn private_room_worker_environment(
         .then_some((crate::person::PRIVATE_ROOM_ENVIRONMENT, "on"))
 }
 
-fn onboarding_worker_environment(
-    role: &str,
-    switch: Option<&std::ffi::OsStr>,
-    file: Option<&std::ffi::OsStr>,
-) -> Vec<(&'static str, std::ffi::OsString)> {
-    if role != "second" {
-        return Vec::new();
-    }
-    let mut environment = Vec::new();
-    if let Some(file) = crate::onboarding::switched_on(
-        switch.and_then(std::ffi::OsStr::to_str),
-        file.and_then(std::ffi::OsStr::to_str),
-    ) {
-        environment.push((crate::onboarding::ENVIRONMENT, "on".into()));
-        environment.push((crate::onboarding::FILE_ENVIRONMENT, file.into_os_string()));
-    }
-    environment
-}
-
 // A correction replacing a kept thing (#2510), passed the same narrow way:
 // the exact `on`, to the two routes that run `remember` (each reads it in
 // `remember::start`; the second route also for its turns' journal lines).
@@ -2910,8 +2886,6 @@ fn second_route_worker_environment(
         // A skill made by this worker's own chat (Fourteen's proposal on #4710),
         // the only maker since 3 Nov.
         crate::made_skill::ENVIRONMENT,
-        // The walk Lamp leads by voice (#8871): its order and its try and
-        // make evidence are the worker's too.
         // A recurring thing for the lamp to do told a skill, and listening
         // for a make's words (lamp-9adf, 17 Nov).
         crate::skill_recurring::ENVIRONMENT,
@@ -2983,7 +2957,6 @@ fn second_route_worker_environment(
         crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
         // Whether the eyes mark a name held, not matched (#7933's mark).
         crate::known_faces::FACE_STICKY_ENVIRONMENT,
-        // The model's decline of the walk's name ask (#7876).
         // The owner's face linked to the typed name by their own words (#7501).
         // A held rename's short yes, with it (#7419).
         crate::second_config::OWN_KEYS_ENV,
@@ -4524,64 +4497,6 @@ mod tests {
         assert!(given("provider", "on"));
         assert!(!given("ring", "on"));
         assert!(!given("second", "off"));
-    }
-
-    /// The setup walk's file reaches the second worker, and only it: a held
-    /// setup face save dropped there lets the walk go at once. Without it,
-    /// lamp-52e6 journalled the drop at 08:02:39 and the step closed only
-    /// when the 45 s hold ran out at 08:03:14 (Fifth's row 6 on 10441, #5139).
-    #[test]
-    fn the_second_worker_is_given_the_setup_walks_file() {
-        use std::os::unix::fs::PermissionsExt;
-        let home = SessionDirectory::create().unwrap();
-        let script = home.path.join("worker.sh");
-        std::fs::write(&script, "#!/bin/sh\n/usr/bin/env > \"$3/env-$2.txt\"\n").unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let boot = new_boot().unwrap();
-        let walk = "/var/lib/pai-voice/onboarding.json";
-        let given = |role: &str, switch: &'static str, file: &'static str| -> Vec<String> {
-            let status = status_of_fresh(&mut worker_command(
-                &script,
-                &home.path,
-                role,
-                (boot, boot),
-                &[],
-                |name| {
-                    if name == crate::onboarding::ENVIRONMENT {
-                        Some(switch.into())
-                    } else if name == crate::onboarding::FILE_ENVIRONMENT {
-                        Some(file.into())
-                    } else {
-                        None
-                    }
-                },
-            ));
-            assert!(status.success(), "{role}");
-            std::fs::read_to_string(home.path.join(format!("env-{role}.txt")))
-                .unwrap()
-                .lines()
-                .filter(|line| line.starts_with("PAI_ONBOARDING"))
-                .map(str::to_owned)
-                .collect()
-        };
-        let mut got = given("second", "on", walk);
-        got.sort_unstable();
-        assert_eq!(
-            got,
-            [
-                "PAI_ONBOARDING=on".to_owned(),
-                format!("PAI_ONBOARDING_FILE={walk}")
-            ]
-        );
-        for role in ["provider", "privacy", "ring", "speaker"] {
-            assert!(given(role, "on", walk).is_empty(), "{role}");
-        }
-        assert!(given("second", "off", walk).is_empty(), "off");
-        assert!(
-            given("second", "on", "onboarding.json").is_empty(),
-            "relative"
-        );
-        assert!(given("second", "on", "").is_empty(), "empty");
     }
 
     /// `PAI_PRIVACY_CONTROLS=no-slide`: the privacy worker's environment is
