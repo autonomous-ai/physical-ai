@@ -432,7 +432,7 @@ fn a_plain_let_me_look_gets_the_look_calls_head_still_note() {
                 look_of: None,
                 quoted: false,
                 news: false,
-                typed: false,
+                typed: None,
             });
             asked_of(&mut engine).await;
             spoken

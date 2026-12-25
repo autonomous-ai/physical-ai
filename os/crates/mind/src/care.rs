@@ -28,8 +28,8 @@ fn instruction(line: Option<&str>) -> String {
 }
 
 /// The instruction, and the note beside a line: `caught`, the voice's check caught its words;
-/// `in_its_turn`, the answer goes out in the voice's own turn. One the mind says by its own ask
-/// (`voice/say`) has none, and the voice says its line after none of those: the model gives it.
+/// `in_its_turn`, the answer goes out in the voice's own turn. The stream's `talk` has
+/// none, and the voice says its line after none of those: the model gives it.
 pub(crate) fn note(caught: bool, voice: Option<&VoiceCare>, in_its_turn: bool) -> String {
     let mut text = format!("\n\n{}", instruction(voice.map(|voice| voice.line.trim())));
     let follows = in_its_turn && voice.is_some_and(|voice| voice.follows);

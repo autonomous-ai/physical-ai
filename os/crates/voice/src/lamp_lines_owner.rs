@@ -128,7 +128,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
-            typed: false,
+            typed: None,
         }
     }
 
