@@ -306,7 +306,14 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("0459d8e4fdfcc65f6affddb087babf5bd914a25b2a39a7a660d549c03f6c23c3")
         }
         "product/pai-act.service" => {
-            Some("93e1a1a9f0c089ed49008fb71b062c76951230bdb81bed0be304c3259acfd526")
+            Some("39d6b1aad5eb7b64753dd7b872d7c6ffaa8e5e09bfcae0581933fd01e72741a7")
+        }
+        // One act of the library's, in a unit of its own (contract 0.197).
+        "product/pai-act-run@.service" => {
+            Some("f500bfa08bd1cceedb288bd2e0fc35213ec8b32a16c860c52e77aeb40f03f1a2")
+        }
+        "product/pai-act-run.socket" => {
+            Some("2d0a2736d7973beb9e2eaa978c3a234f689e323d6954e116bc3f2f7a8819359d")
         }
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
