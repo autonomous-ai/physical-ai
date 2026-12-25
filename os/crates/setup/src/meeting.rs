@@ -13,8 +13,6 @@ use std::{fs, io};
 
 /// The file's name, beside setup's marker.
 pub const FILE: &str = "meeting.json";
-/// The most bytes read of it.
-const MOST_BYTES: usize = 1_024;
 
 /// The file of a lamp whose setup marker is `marker`.
 pub fn beside(marker: &Path) -> PathBuf {
@@ -28,9 +26,6 @@ pub fn read(path: &Path) -> io::Result<Option<SetupMeeting>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    if bytes.len() > MOST_BYTES {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
     let met: SetupMeeting = serde_json::from_slice(&bytes)?;
     met.check()
         .map_err(|why| io::Error::new(io::ErrorKind::InvalidData, format!("{why:?}")))?;
