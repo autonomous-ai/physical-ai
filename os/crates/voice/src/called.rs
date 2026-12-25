@@ -104,16 +104,6 @@ pub fn take(flags: &[String]) -> (bool, bool, &[String]) {
     }
 }
 
-/// Whether a note due in a room this busy, with the eyes saying this of
-/// who is turned to the lamp, is sent; and, when it is not, why.
-pub fn busy_gate(needs_face: bool, busy: bool, turned: Option<bool>) -> Result<(), &'static str> {
-    match (needs_face && busy, turned) {
-        (false, _) | (true, Some(true)) => Ok(()),
-        (true, Some(false)) => Err("nobody is turned to the lamp"),
-        (true, None) => Err("the eyes have said nothing fresh"),
-    }
-}
-
 #[derive(Debug, Default)]
 pub struct Called {
     /// When the newest plain hearing of the name began.
@@ -258,25 +248,6 @@ mod tests {
         assert_eq!(arguments(Some("on"), Some("face")), [FLAG, BUSY_FLAG]);
         assert_eq!(arguments(Some("on"), Some("yes")), [FLAG]);
         assert!(arguments(None, Some("face")).is_empty());
-    }
-
-    /// In a busy room the note waits for someone turned to the lamp; in
-    /// any other room, or with the switch off, it goes as before.
-    #[test]
-    fn in_a_busy_room_the_note_waits_for_someone_turned_to_the_lamp() {
-        assert_eq!(busy_gate(true, true, Some(true)), Ok(()));
-        assert_eq!(
-            busy_gate(true, true, Some(false)),
-            Err("nobody is turned to the lamp")
-        );
-        assert_eq!(
-            busy_gate(true, true, None),
-            Err("the eyes have said nothing fresh")
-        );
-        for turned in [Some(true), Some(false), None] {
-            assert_eq!(busy_gate(true, false, turned), Ok(()));
-            assert_eq!(busy_gate(false, true, turned), Ok(()));
-        }
     }
 
     /// A note that could not be sent is not offered again and again.

@@ -616,15 +616,6 @@ pub(crate) fn test_button_press(
     press
 }
 
-/// How the room is, as the provider worker last published it
-/// (`room/state`, [`RoomOut`]): unknown when nothing was in the last
-/// [`ROOM_FRESH_MS`]. `room/state` carries no expiry, and a worker that has
-/// stopped (when the second route stands in for Gemini's) leaves its last
-/// room kept however old.
-pub fn room_now(bus: &Bus) -> crate::room_told::Room {
-    room_and_voice_now(bus).0
-}
-
 /// [`room_now`] with the tracker's word on another voice in the conversation
 /// (`RoomState::another_voice`), aged the same way: `None` when it is old,
 /// absent, or the room is unknown.
@@ -661,42 +652,6 @@ fn room_at(state: Room, at_ms: u64, now_ms: u64) -> crate::room_told::Room {
         Room::Quiet => crate::room_told::Room::Quiet,
         Room::Busy => crate::room_told::Room::Busy,
     }
-}
-
-/// Whether the eyes see someone turned to the lamp now
-/// (`humans/faces/tracked`, `docs/eyes.md`): true when a face in their
-/// newest look is, false when that look saw nobody turned to it, nothing
-/// when they have said nothing still fresh (not running, the camera closed,
-/// the look older than its two seconds).
-pub fn someone_turned_to_lamp(bus: &Bus) -> Option<bool> {
-    let message = bus.latest(pai_msgs::Faces::TOPIC).ok()??;
-    turned_in(&message)
-}
-
-fn turned_in(message: &pai_bus::Message) -> Option<bool> {
-    if message.expired {
-        return None;
-    }
-    let faces = message.parse::<pai_msgs::Faces>().ok()?;
-    Some(faces.faces.iter().any(|face| face.facing == Some(true)))
-}
-
-/// Whether the eyes' newest fresh look has someone in view and nobody turned
-/// to the lamp: a face seen turned away, none turned to it. A line said to
-/// nobody then is people talking to each other (`PAI_NAME_OR_FOLLOW_UP`,
-/// `room_told::RoomTold::seen_talking`); with nobody in view it may be one
-/// person whose face the eyes don't see.
-pub fn someone_in_view_turned_away(bus: &Bus) -> bool {
-    let Ok(Some(message)) = bus.latest(pai_msgs::Faces::TOPIC) else {
-        return false;
-    };
-    if message.expired {
-        return false;
-    }
-    message.parse::<pai_msgs::Faces>().is_ok_and(|faces| {
-        faces.faces.iter().any(|face| face.facing == Some(false))
-            && !faces.faces.iter().any(|face| face.facing == Some(true))
-    })
 }
 
 /// How many faces the eyes see now (`humans/faces/tracked`), turned to the
@@ -2684,46 +2639,6 @@ mod tests {
         // Whoever starts late reads how things stand.
         let latest = bus.latest(VoiceState::TOPIC).unwrap().unwrap();
         assert_eq!(latest.parse::<VoiceState>().unwrap().state, Voice::Speaking);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn someone_is_turned_to_the_lamp_only_when_the_eyes_newest_fresh_look_says_so() {
-        use pai_msgs::{Face, Faces};
-        let (bus, root) = bus("faces");
-        // No eyes: nothing known.
-        assert_eq!(someone_turned_to_lamp(&bus), None);
-        let mut eyes = bus
-            .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-            .unwrap();
-        eyes.expires_after(Some(Duration::from_millis(300)));
-        let face = |facing: Option<bool>| Face {
-            pitch: None,
-            looking: None,
-            speaking: None,
-            id: "f1".into(),
-            xmin: 0.4,
-            ymin: 0.3,
-            xmax: 0.6,
-            ymax: 0.6,
-            confidence: 1.0,
-            yaw: facing.map(|_| 0.1),
-            facing,
-            follows: None,
-        };
-        let say = |eyes: &mut pai_bus::Publisher, faces: Vec<Face>| {
-            eyes.publish_json(pai_ipc::monotonic_us(), &Faces { faces })
-                .unwrap();
-        };
-        say(&mut eyes, vec![]);
-        assert_eq!(someone_turned_to_lamp(&bus), Some(false));
-        say(&mut eyes, vec![face(Some(false)), face(None)]);
-        assert_eq!(someone_turned_to_lamp(&bus), Some(false));
-        say(&mut eyes, vec![face(None), face(Some(true))]);
-        assert_eq!(someone_turned_to_lamp(&bus), Some(true));
-        // A look older than its life says nothing.
-        std::thread::sleep(Duration::from_millis(400));
-        assert_eq!(someone_turned_to_lamp(&bus), None);
         std::fs::remove_dir_all(root).unwrap();
     }
 
