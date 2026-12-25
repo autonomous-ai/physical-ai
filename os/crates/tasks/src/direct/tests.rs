@@ -2707,6 +2707,21 @@ fn a_task_is_handed_over_with_its_number() {
     assert_eq!(lamp.fake.state().sent[0].work, Some(12));
 }
 
+/// The lamp's sessions lie around each other, Hermes's inside OpenClaw's: the
+/// number goes in with the task.
+#[test]
+fn a_task_keeps_its_number_through_the_sessions_around_its_own() {
+    use crate::runtime::Adapter;
+    let lamp = started(Fake::of(Engine::Hermes));
+    let around = started(Fake::of(Engine::Openclaw));
+    until("ready", || lamp.direct.is_ready());
+    let adapter = crate::runtime::around(vec![lamp.direct.clone(), around.direct.clone()]);
+    let launch = launch(EngineKind::Hermes, "Dance");
+    joined(Some(adapter.launch_work(12, &launch)));
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(lamp.fake.state().sent[0].work, Some(12));
+}
+
 /// Two tasks on Hermes at once: the second is handed over while the first
 /// works, and answered first; stopping it leaves the first alone.
 #[test]
