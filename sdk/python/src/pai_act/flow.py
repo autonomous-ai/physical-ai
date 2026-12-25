@@ -40,6 +40,14 @@ FARTHEST_ROLL = 465  # the head's roll and the base's turn together
 FASTEST = {"nod": 850, "tilt": 1000, "turn": 900, "shoulder": 740, "elbow": 740}  # counts a second
 # How many beats after the hips each joint follows: the move runs through the body, and the head comes last.
 FOLLOWS = {"turn": 0.0, "shoulder": 0.08, "elbow": 0.16, "nod": 0.26, "tilt": 0.3}
+# Where the arm really takes the head, measured on the 3D lamp: bend them as ``LEAN | {"tilt": 10}``.
+TALL = {"shoulder": 23, "elbow": 30, "nod": 0}  # at its full height, looking level
+CHIN_UP = {"shoulder": 14, "elbow": 30, "nod": 17}  # high, its face to the sky
+LEAN = {"shoulder": 22, "elbow": -4, "nod": 17}  # 9 cm toward the person, looking at them
+PECK = {"shoulder": 22, "elbow": -29, "nod": -17}  # forward and down, its nose to the table
+CURL = {"shoulder": 0, "elbow": -30, "nod": -17}  # its head down over its own foot
+COIL = {"shoulder": -28, "elbow": -30, "nod": 0}  # small and low, looking level
+REAR = {"shoulder": -26, "elbow": 4, "nod": -17}  # drawn back 9 cm, watching
 SWINGS = {"sway": 0.0, "throw": 0.6, "dip": 0.0, "side": 1.0}
 """What a shape may have beside its joints, each going smoothly to its next:
 
