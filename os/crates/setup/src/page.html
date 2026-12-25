@@ -11,6 +11,8 @@
   body { margin: 0; font: 17px/1.45 -apple-system, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
   main { max-width: 420px; margin: 0 auto; padding: 24px 16px 48px; }
   h1 { font-size: 26px; margin: 8px 0 4px; }
+  h2 { font-size: 20px; margin: 24px 0 4px; }
+  #face-request { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
   p { color: var(--soft); margin: 0 0 20px; }
   label { display: block; font-weight: 600; margin: 16px 0 6px; }
   input, select, button { width: 100%; font: inherit; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: inherit; }
@@ -49,6 +51,12 @@
   <section id="progress" hidden>
     <h1 id="progress-title">Your lamp is joining Wi-Fi…</h1>
     <p id="progress-text">This takes up to a minute. Keep this page open.</p>
+    <section id="face-guide" hidden>
+      <h2>Want the lamp to recognize you?</h2>
+      <p>You can skip this and ask later. Face the lamp in good light and try saying this.</p>
+      <p id="face-request">“Hey Lamp, my name is <bdi id="face-name">[your name]</bdi>. Please remember my face.”</p>
+      <p>If it can’t see you, move closer. If someone else is in view, ask them to step aside. Then ask again.</p>
+    </section>
     <div class="error" id="progress-error" role="alert"></div>
     <button class="quiet" id="again" type="button" hidden>Try again</button>
   </section>
@@ -128,6 +136,9 @@ function seen(status) {
   if (status.run < startedRun) return false;
   if (status.phase === "connected" || status.set_up_completed) {
     done("Your lamp is set up", "It is starting now. In a minute, say “Hey Lamp”.");
+    // A phone redirected to the home network no longer has the name field filled in.
+    $("face-name").textContent = $("name").value.trim() || "[your name]";
+    $("face-guide").hidden = false;
     return true;
   }
   if (status.phase === "failed") { failed(status.error || "Something went wrong."); return true; }
