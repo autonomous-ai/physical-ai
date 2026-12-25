@@ -6351,26 +6351,21 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
     assert_eq!(now_note(&json!({})), "");
 }
 
-/// Where the lamp is, from the time zone a person set: told in words and not bare among the view's
-/// numbers, where "Ho_Chi_Minh" read as its town. Nothing before a person has set one.
+/// Where the lamp is, from the time zone a person set: the country alone, and nowhere the zone's
+/// name, which read as its town. Nothing before a person has set one, or for one of no country.
 #[test]
-fn the_time_zone_tells_the_country_and_not_the_town() {
+fn the_time_zone_tells_the_country_and_no_town() {
     let world = json!({"at_ms": 100_000, "zone": "Asia/Ho_Chi_Minh"});
     let told = prompt(&library::todays(), Some(&world), None, &[]);
     assert!(
         told.contains(
-            "\nYour time zone is Asia/Ho_Chi_Minh, as a person set it. From it you know the \
-             country; your town may be another than the one in its name."
+            "\nThe country you are in, by the time zone a person set: Vietnam. It doesn't say which town."
         ),
         "{told}"
     );
-    assert_eq!(told.matches("Ho_Chi_Minh").count(), 1, "{told}");
-    assert_eq!(now_note(&json!({"at_ms": 100_000, "zone": null})), "");
-    for zone in ["UTC", "Etc/UTC", "Etc/GMT+7"] {
-        assert_eq!(
-            now_note(&json!({"at_ms": 100_000, "zone": zone})),
-            format!("\nYour time zone is {zone}, as a person set it.")
-        );
+    assert!(!told.contains("Ho_Chi_Minh"), "{told}");
+    for zone in [json!(null), json!("Etc/UTC"), json!("UTC")] {
+        assert_eq!(now_note(&json!({"at_ms": 100_000, "zone": zone})), "");
     }
 }
 

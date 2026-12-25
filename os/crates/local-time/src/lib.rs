@@ -426,6 +426,32 @@ impl SystemZone {
     }
 }
 
+/// The system's own tables of the zones, beside the zones themselves.
+const ZONE_TABLES: &str = "/usr/share/zoneinfo";
+
+/// The country the time zone `name` is of, in English ("Vietnam"), by the system's own tables
+/// (`zone.tab`, `iso3166.tab`). A zone bears one town's name for all that share its clock, so the
+/// name itself misleads whoever wants to know the place. None for a zone of no country (`Etc/UTC`),
+/// an older name, and a system without the tables. Blocking: it reads them.
+pub fn country_of(name: &str) -> Option<String> {
+    let table = |file: &str| fs::read_to_string(Path::new(ZONE_TABLES).join(file)).ok();
+    country_in(&table("zone.tab")?, &table("iso3166.tab")?, name)
+}
+
+fn country_in(zones: &str, countries: &str, name: &str) -> Option<String> {
+    let code = zones.lines().find_map(|line| {
+        let mut fields = line.split('\t');
+        let (code, _, zone) = (fields.next()?, fields.next()?, fields.next()?);
+        (zone == name).then_some(code)
+    })?;
+    let of = |line: &'_ str| {
+        line.split_once('\t')
+            .filter(|(is, _)| *is == code)
+            .map(|(_, it)| it.to_owned())
+    };
+    countries.lines().find_map(of)
+}
+
 /// The count of days since 1970-01-01 of a `YYYY-MM-DD`, as the memory
 /// names a day; nothing for anything else or a day no calendar has.
 pub fn day_of(name: &str) -> Option<i64> {

@@ -47,8 +47,17 @@ pub(crate) struct AskedFor {
     person: Option<String>,
     /// Asked in a care turn: its words are kept nowhere.
     pub(crate) care: bool,
-    /// Each query before, and what came of it.
-    before: Vec<(String, Value)>,
+    /// Each look before, and what the person was told of it.
+    before: Vec<Before>,
+}
+
+/// A look that didn't end it.
+#[derive(Clone)]
+struct Before {
+    query: String,
+    found: Value,
+    /// What the lamp then said to the person, none if it only looked on.
+    said: String,
 }
 
 /// One look-up, from the call until it was told.
@@ -108,11 +117,15 @@ impl Looked {
             format!(" They had asked, {ago}: {}.", json!(words))
         });
         let before: String = (self.asked.before.iter())
-            .map(|(query, found)| {
+            .map(|look| {
+                let said = match look.said.as_str() {
+                    "" => String::new(),
+                    said => format!("\nYou told them then: {}", json!(said)),
+                };
                 format!(
-                    "\nBefore that you looked up {}. {}",
-                    json!(query),
-                    came(found)
+                    "\nBefore that you looked up {}. {}{said}",
+                    json!(look.query),
+                    came(&look.found)
                 )
             })
             .collect();
@@ -224,11 +237,22 @@ impl Mind {
 
     /// The turn `ids`, which tells what was looked up for `asked`, called `calls`: another look, with
     /// other words. It takes the place of the one before, which it knows of, and has its own turn
-    /// once it is there. None after a person ended what they asked, also while the model was writing.
-    pub(crate) fn look_again(&self, ids: &[String], asked: Option<AskedFor>, calls: &[Call]) {
-        let Some(asked) = asked.filter(|asked| !self.ended_by_them(asked)) else {
+    /// once it is there. `said` is what the person was told in this one: not knowing it, the model
+    /// told them half an answer nine times over (26 Dec). None after a person ended what they asked,
+    /// also while the model was writing.
+    pub(crate) fn look_again(
+        &self,
+        ids: &[String],
+        asked: Option<AskedFor>,
+        calls: &[Call],
+        said: &str,
+    ) {
+        let Some(mut asked) = asked.filter(|asked| !self.ended_by_them(asked)) else {
             return;
         };
+        if let Some(look) = asked.before.last_mut() {
+            look.said = said.to_owned();
+        }
         for query in (calls.iter())
             .filter(|call| call.name == search::NAME)
             .filter_map(|call| search::query_of(&call.args))
@@ -275,7 +299,7 @@ impl Mind {
                 Some((_, calls)) if !calls.is_empty() => {
                     // Only a query is a look: with none in its calls, the model words it anew.
                     mind.found_next(&ids, Next::Word);
-                    mind.look_again(&ids, asked, &calls);
+                    mind.look_again(&ids, asked, &calls, "");
                 }
                 Some((words, _)) if !words.is_empty() => mind.found_words(&ids, &words),
                 _ => mind.found_next(&ids, Next::Lost),
@@ -384,7 +408,11 @@ impl Mind {
         let again = one.reached().then(|| {
             let mut again = one.asked.clone();
             let found = one.found.clone().unwrap_or_default();
-            again.before.push((one.query.clone(), found));
+            again.before.push(Before {
+                query: one.query.clone(),
+                found,
+                said: String::new(),
+            });
             again
         });
         Some((Wording::Ask(one.ask(words.as_deref())), care, again))
@@ -714,6 +742,17 @@ mod tests {
             ] {
                 assert!(told.contains(part), "{part}: {told}");
             }
+            let said = json!("You told them then: \"Not there. One more look.\"").to_string();
+            assert_eq!(
+                told.contains(said.trim_matches('"')),
+                !words.is_empty(),
+                "{told}"
+            );
+            assert_eq!(
+                told.contains("You told them then"),
+                !words.is_empty(),
+                "{told}"
+            );
         }
     }
 

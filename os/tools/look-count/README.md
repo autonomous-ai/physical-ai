@@ -17,6 +17,7 @@ It takes 10 to 20 minutes, one question after the other: the relay allows a lamp
 
 - **`PAI_LOOK_ZONE`** is the time zone a person has set on the lamp (`Asia/Ho_Chi_Minh`). Without it the lamp has none, as before setup, and prices come from any country: of the first two hundreds, that is how two were wrong (26 Dec).
 - **`places.json`** is a second list: 20 questions whose answer hangs on the country, 20 on the town, and none names it.
+- **`rounds.json`** is a third: 12 questions the web hardly answers, three times each. It shows how many looks one question takes, and how often the lamp tells the same half answer.
 
 ## What comes out
 

@@ -962,18 +962,14 @@ pub fn now_note(world: &Value) -> String {
     words + &whereabouts(world).unwrap_or_default()
 }
 
-/// Where the lamp is, as far as the time zone a person set says it. A zone bears the name of one
-/// town for all that share its clock: told bare, it reads as the town the lamp is in. Those of no
-/// place (`UTC`, and all of the area `Etc`) are told alone.
+/// Where the lamp is, as far as the time zone a person set says it: the country. The zone's own name
+/// is told to nobody: it is one town's for all that share its clock, and "will it rain tomorrow?" was
+/// answered with that town's weather, with or without a word that it may be another (26 Dec).
+/// Nothing for a zone of no country.
 fn whereabouts(world: &Value) -> Option<String> {
-    let zone = world["zone"].as_str()?;
-    let of_a_place = (zone.split_once('/')).is_some_and(|(area, _)| area != "Etc");
-    let place = match of_a_place {
-        true => " From it you know the country; your town may be another than the one in its name.",
-        false => "",
-    };
+    let country = pai_local_time::country_of(world["zone"].as_str()?)?;
     Some(format!(
-        "\nYour time zone is {zone}, as a person set it.{place}"
+        "\nThe country you are in, by the time zone a person set: {country}. It doesn't say which town."
     ))
 }
 
