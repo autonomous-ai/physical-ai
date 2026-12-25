@@ -2938,7 +2938,12 @@ fn the_talker_hears_what_the_lamp_holds_even_when_the_world_is_cut() {
     });
     let told = |world: &Value| prompt(&library::todays(), Some(world), None, &[]);
     let text = told(&world);
-    assert!(text.contains("You feel sad, since 10 s ago."), "{text}");
+    assert!(
+        text.contains(
+            "You feel sad, since 10 s ago. If that has passed, end this reply with [feel calm]."
+        ),
+        "{text}"
+    );
     assert!(!text.contains("line-1") && !text.contains("until_us"));
     assert!(!now::Now::of(&world).words(14_000_000).contains("sad"));
     world["at_ms"] = json!(94_000);

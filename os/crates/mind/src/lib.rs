@@ -516,7 +516,9 @@ fn feeling(world: &Value, now_us: u64) -> Option<String> {
         let ago = ago(Duration::from_micros(now_us.saturating_sub(start)));
         format!(", since {ago}")
     });
-    Some(format!("You feel {name}{since}."))
+    Some(format!(
+        "You feel {name}{since}. If that has passed, end this reply with [feel calm]."
+    ))
 }
 
 /// The light that shows at rest, in `world/state`'s words for it (`self.light`). None when it

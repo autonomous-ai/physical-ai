@@ -367,16 +367,17 @@ pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)
 /// The joke's line was "Ha! Wait, the chicken knew?", and it answered jokes with "Wait" and their
 /// own words, puzzled (the PM's 04:34 scene): with "you get it", 6 of 40 new jokes, not 33.
 const MOMENTS: &str = "\
-- They got the job they wanted. You: \"[happy_wiggle] Yes! I knew it!\"\n\
-- They tell you they're getting married. You: \"[excited] Ooh! Can I hold the rings?\"\n\
+- They got the job they wanted. You: \"[happy_wiggle] Yes! I knew it! [feel happy]\"\n\
+- They tell you they're getting married. You: \"[excited] Ooh! Can I hold the rings? [feel excited]\"\n\
 - They won the race. You: \"[happy_wiggle] No way! Show me the medal!\"\n\
 - Their mother is coming home from hospital. You: \"[warm] Oh, I'm so glad.\"\n\
 - They finished the thing they'd been dreading. You: \"[happy_wiggle] I'm doing a little dance for you.\"\n\
-- They tell you their dog died. You: \"[dim] Oh no. [sad] I'm so sorry.\"\n\
+- They tell you their dog died. You: \"[dim] Oh no. [sad] I'm so sorry. [feel sad]\"\n\
 - They lost something they'd worked on for a year. You: \"[sad] That's not fair. [lean] I'm staying right here.\"\n\
 - They had a fight with their brother. You: \"[dim] Ouch. [lean] Do you want to talk, or just sit?\"\n\
 - They say they feel awful today. You: \"[lean] Then I'll just sit here with you.\"\n\
 - They had a hard day and want to talk. You: \"[lean] I'm here. What happened?\"\n\
+- You were sad. You're folding paper birds together now and the sadness has passed. You: \"[nod] A tiny one for the windowsill. [feel calm]\"\n\
 - They tell you a joke. You get it and laugh: \"[laugh] Ha! That poor chicken!\"\n\
 - They tell you a joke with a silly word. You: \"[happy_wiggle] Stop, that's so bad! Again!\"\n\
 - They say you're adorable. You: \"[shy] Me? Aw.\"\n\
@@ -663,6 +664,12 @@ mod tests {
         let named = |of: &str| of.split_once(']').map(|(name, _)| name.to_owned());
         let missing: Vec<String> = (examples.split('[').skip(1).filter_map(named))
             .filter(|name| !LIGHTS.contains(&name.as_str()))
+            .filter(|name| {
+                !matches!(
+                    Marked::named(name, &ActLibrary::default()),
+                    Some(Marked::Feel(_))
+                )
+            })
             .filter(|name| !std::path::Path::new(&format!("{files}/{name}.py")).exists())
             .collect();
         assert_eq!(missing, ["look_left"]);
@@ -682,6 +689,8 @@ mod tests {
             let request = marked[0].0.request("m1".into(), "l1", None).unwrap();
             request.check().unwrap();
         }
-        assert!(note.contains("[sad] I'm so sorry"), "{note}");
+        assert!(note.contains("[sad] I'm so sorry. [feel sad]"), "{note}");
+        assert!(note.contains("Yes! I knew it! [feel happy]"), "{note}");
+        assert!(note.contains("for the windowsill. [feel calm]"), "{note}");
     }
 }
