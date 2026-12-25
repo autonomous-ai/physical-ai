@@ -9,16 +9,19 @@ build on a lamp and back (barm-steps.sh.in, README.md). Each binary's hash
 is taken from the artifact's own `SHA256SUMS` after the file is checked
 against it, and each added unit is the repo's own, with its start line
 pointed at the trial folder. So the script is never copied out of a
-comment by hand. It refuses rather than guess: a binary absent or not
+comment by hand. Beside the binaries it writes `carried.tar`: the build's
+skill folders and Python SDK, by the updater's own lists. It refuses rather than guess: a binary absent or not
 matching its sum, an added part with no unit, a unit that doesn't start
 its program from `/opt/pai/<part>/current/`.
 """
 
 import argparse
 import hashlib
+import io
 import os
 import re
 import sys
+import tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -76,6 +79,19 @@ OWN_SETTINGS = {"pai-voice": ["StateDirectory", "StateDirectoryMode", "PAI_OUTPU
 # How the voice has the mind's answers (its PAI_SECOND_AGENT_URL): as talks on
 # voice/say, the only way.
 HEAR = "bus:voice/say"
+# What a build brings beside its programs, in one file: the product's skill folders as the updater
+# places them, and the Python SDK a skill's script and the agent's tools are written with. Each list
+# is the updater's own, read from the build's source.
+CARRIED = "carried.tar"
+INSTALL = os.path.join("os", "crates", "update", "src", "install.rs")
+SDK_LIST = os.path.join("os", "crates", "update", "src", "sdk_tree_files.rs")
+BRIEFS = os.path.join("os", "crates", "skills", "src", "core_agent", "briefs")
+SKILL_FILE = re.compile(r'^\s*skill_file!\(\s*"([a-z0-9-]+)"\s*,\s*"([A-Za-z0-9_./-]+)"\s*\)', re.M)
+CORE_BRIEF = re.compile(r'^\s*core_brief!\(\s*"([a-z0-9-]+)"\s*\)', re.M)
+SDK_FILE = re.compile(r'\(\s*"([A-Za-z0-9_./-]+)"\s*,\s*include_bytes!\(\s*"([^"]+)"\s*\)\s*\)')
+# The units that read those two folders, or make the agent's view of them: each is shown the build's
+# while B is on. A name ending in @ is started by its socket, when it is asked something.
+FOLDERS = ["pai-skills", "pai-tasks", "pai-control", "pai-hermes-gateway", "pai-skills-manage@", "pai-apps-manage@"]
 NAME = re.compile(r"pai-[a-z0-9-]+")
 WORDS = {n: w for n, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
@@ -113,6 +129,43 @@ def sums(artifact, names):
             raise Refused("%s does not match its line in SHA256SUMS" % name)
         lines.append("%s  %s" % (listed[name], name))
     return lines
+
+
+def carried_files(root):
+    """Every file a build brings beside its programs, by its path in the archive."""
+    def read(*path):
+        with open(os.path.join(root, *path), "rb") as f:
+            return f.read()
+    install = read(INSTALL).decode()
+    files = {}
+    for skill, name in SKILL_FILE.findall(install):
+        files["skills/%s/%s" % (skill, name)] = read("skills", skill, name)
+    for skill in CORE_BRIEF.findall(install):
+        files["skills/%s/scripts/agent.py" % skill] = read(BRIEFS, skill + ".py")
+    sdk = SDK_FILE.findall(read(SDK_LIST).decode())
+    for name, source in sdk:
+        files["sdk-python/" + name] = read(os.path.dirname(SDK_LIST), source)
+    if not sdk or not any(name.startswith("skills/") for name in files):
+        raise Refused("the updater's lists of skills and of the SDK name no file")
+    if any(".." in name.split("/") for name in files):
+        raise Refused("a carried file's path leaves its folder")
+    return files
+
+
+def write_carried(root, path):
+    """The archive itself, the same bytes from the same commit: root's, readable by all."""
+    files = carried_files(root)
+    folders = sorted({"/".join(name.split("/")[:n]) for name in files for n in range(1, name.count("/") + 1)})
+    with tarfile.open(path, "w", format=tarfile.USTAR_FORMAT) as tar:
+        for name in folders:
+            entry = tarfile.TarInfo(name)
+            entry.type, entry.mode = tarfile.DIRTYPE, 0o755
+            tar.addfile(entry)
+        for name in sorted(files):
+            entry = tarfile.TarInfo(name)
+            entry.size, entry.mode = len(files[name]), 0o644
+            tar.addfile(entry, io.BytesIO(files[name]))
+    return files
 
 
 def unit_file(root, name):
@@ -183,6 +236,7 @@ def make(artifact, root, swap, new, tools, stop=(), own=()):
     for name in swap + new + tools + stop:
         if not NAME.fullmatch(name):
             raise Refused("not a program's name: %r" % name)
+    write_carried(root, os.path.join(artifact, CARRIED))
     names = swap + new + tools
     if len(set(names + stop)) != len(names + stop):
         raise Refused("a program is named twice")
@@ -210,7 +264,8 @@ def make(artifact, root, swap, new, tools, stop=(), own=()):
         "@HEAR@": HEAR,
         "@OWN@": "\n".join(own_line(root, name) for name in own),
         "@SETTINGS@": "\n".join(filter(None, (own_settings(root, name) for name in swap))),
-        "@SUMS@": "\n".join(sums(artifact, names)),
+        "@FOLDERS@": " ".join(FOLDERS),
+        "@SUMS@": "\n".join(sums(artifact, names) + ["%s  %s" % (sha256(os.path.join(artifact, CARRIED)), CARRIED)]),
         "@UNITS@": "\n".join(units),
     }
     for key, value in fill.items():
