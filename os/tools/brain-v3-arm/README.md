@@ -14,18 +14,20 @@ Run it from a checkout at the artifact's commit, since the added parts' units ar
 - **carried:** `pai-bus`, the bench's recorder.
 - **beside a swapped program:** B runs it from `/opt/pai-brain-trial/bin`, and it reads or starts from its own folder what lies beside its binary. So `on` first copies everything in its A folder (`/opt/pai/<part>/current/`, read from A's start line) but its own binary: models (the same-voice and turn-end ones), libraries (`libonnxruntime`) and helpers (`pai-body-measure`). Then it installs B's binaries on top, and `HELPERS` carries B's own builds of the helpers a swapped part starts (for `pai-voice`: `pai-same-voice` and `pai-turn-end`). A part with no A folder is said, and the switch goes on. `back` removes the folder with the rest.
 
+- **the build's skills and Python SDK:** `arm.py` writes `carried.tar` beside the binaries, by the updater's own two lists (`install.rs`, `sdk_tree_files.rs`), and pins its sum in the script. `on` unpacks it into `/opt/pai-brain-trial/shown`, adds the skills that are the person's own, and leaves out those the updater once placed and the build no longer has. The units in `FOLDERS`, the agent's gateway and the voice among them, are shown that folder at `/var/lib/pai/skills` and `/usr/local/lib/pai/sdk-python` by `BindPaths` in their drop-in. The lamp's own two folders are never written: its updater puts back on its next round whatever differs there from the lamp's own build. So `back` and `previous` have nothing to undo, but for what a person did with skills of their own while B was on: one made or changed is kept on the lamp, one removed goes from it. The copy it replaces, and one whose name the lamp has for another skill, go to `/opt/pai-brain-trial/kept` and are said. `check` reads what each of these programs sees.
+
 **How the mind's answers reach the voice:** as talks on `voice/say`, a piece at a time (contract 0.153), the only way; the mind hears each line on `hearing/line` and `call/verdict`. The script gives the voice `PAI_SECOND_AGENT_URL=bus:voice/say`, so `pai-mind` needs `pai-voice` swapped, and a set without it is refused. The mind's loopback chat door, and `--hear` with it, went once the bus way had met the voice team's bars (set 21 Dec 2026: door against bus in ABBA order, first sound, every line handed over once under its own id, "stop", and a call said in two parts).
 
 If one misses, post it as a CHECK with its numbers. The door then stays until the PM rules.
 
 **What it checks before it writes:** each binary is in the artifact and matches the artifact's own `SHA256SUMS`, and each added part has a unit here (`os/deploy/product`, else its crate's) that starts it from `/opt/pai/<part>/current/`. Anything else and it refuses. The script is never copied out of a comment by hand.
 
-**On the lamp** (as root, with the binaries and the script in `/opt/pai-brain-trial`):
+**On the lamp** (as root, with the binaries, `carried.tar` and the script in `/opt/pai-brain-trial`):
 - `barm-steps.sh on /opt/pai-brain-trial`:
   - refuses, changing nothing, while an earlier build's B is on for a program this script doesn't name. Run `back` first;
   - notes the person's mute as it finds it, by the voice's record and the gate's, in `/run/pai-b-arm`. A second `on` keeps the first note;
   - checks the sums, and copies the binaries to `/opt/pai-brain-trial/bin` (a lamp's `/run` is `noexec`);
-  - gives each swapped program a drop-in, `zz-b-arm.conf`, that runs the lamp's own start line from B's binary. Its name sorts after the lamp's own drop-ins, so B's is the one systemd applies;
+  - gives each swapped program a drop-in, `zz-b-arm.conf`, that runs the lamp's own start line from B's binary. Its name sorts after the lamp's own drop-ins, so B's is the one systemd applies. A setting that the build changed in that program's unit so doesn't reach the lamp. `arm.py --own-line pai-body` takes the build's own start line for the programs it names; the rest of their unit stays the lamp's. The settings in `OWN_SETTINGS` always come from the build's unit: the volume's mixer and folder go to `pai-voice` with the build that moves them there, and `pai-actions` lets go of the folder. `back` starts the lamp's own `pai-actions`, whose unit takes the folder and all in it again;
   - keeps each stopped program down with a drop-in whose condition is never met. Their units are in `/etc`, which wins over a mask in `/run`;
   - writes the added units, and the voice's lines that hand a turn to the mind;
   - restarts every swapped and added program.
