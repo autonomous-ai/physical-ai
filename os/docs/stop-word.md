@@ -1194,6 +1194,10 @@ Off unless `PAI_STOP_WORDS=heard-always` in the voice's environment, with
 `--turn-taking duplex` and the second voice's configuration; built by the
 fourth builder (`crates/voice/src/stop_words.rs`, `Listen::Always`). Off in
 the product until the stop keyword ([In the product](#in-the-product-5905-11-november)).
+On the ReSpeaker Lite it is on (#12837): `stop_words::listen()` gives
+`Listen::Always` there and `Listen::Off` everywhere else, since the Lite makes
+no yield for a stop to be heard in
+([duplex-listening.md, "On the ReSpeaker Lite"](duplex-listening.md#on-the-respeaker-lite-a-line-heard-as-the-room-is-not-admitted-12837)).
 
 **Why** (the evidence is in
 [verification/stop-yield-20261016](verification/stop-yield-20261016/README.md)):

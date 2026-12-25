@@ -1,6 +1,6 @@
-//! On the ReSpeaker Lite, a line begun with the lamp quiet is admitted
-//! only once speech to text hears a word in it (#12837,
-//! `docs/duplex-listening.md`, "On the ReSpeaker Lite").
+//! On the ReSpeaker Lite, a line is admitted only once speech to text
+//! hears a word in it, whether it began with the lamp quiet or over its
+//! voice (#12837, `docs/duplex-listening.md`, "On the ReSpeaker Lite").
 //!
 //! The Lite's chip lifts an empty room to about -30 dBFS, and the detector
 //! opens lines on it that hear no words. Admitted at once, as everywhere
@@ -22,9 +22,18 @@
 //!   while this one waited: admitted then, as today.
 //!
 //! Nothing waits on a clock of its own: a result, the line's end, the
-//! stream's own end and the next line's beginning are the only triggers. A
-//! line begun over the lamp's voice (cut-ins, stops) is never held. Off the
-//! Lite, or without the second voice's speech to text, there is no veto and
+//! stream's own end and the next line's beginning are the only triggers.
+//!
+//! A line begun over the lamp's voice is held the same way. The Lite
+//! cancels the lamp's echo on its own chip, so the duplex mask finds no
+//! echo of its own in what is left and takes it for a person over the
+//! lamp: on lamp-9e5f, 462 yields (each a gap of zeros on the speaker) and
+//! 362 commits in 354 answers, 48 of the 52 lines that cut an answer short
+//! hearing no word. With the veto the mask yields to nothing (its
+//! `room_talk`, set by the coordinator), so the answer plays on while the
+//! line is held; at its first word it is admitted and the answer cancelled,
+//! as a commit did; with none, the answer was never touched. Off the Lite,
+//! or without the second voice's speech to text, there is no veto and
 //! nothing here runs.
 use crate::activity::ObservedAudio;
 use crate::admission::{Accepted, InputAdmission, Step};
@@ -96,7 +105,7 @@ impl LiteVeto {
         match crate::stop_words::RelayEars::for_lite_lines(config) {
             Ok(ears) => {
                 eprintln!(
-                    "pai-voice: the ReSpeaker Lite is present: a line begun with the lamp quiet is admitted once speech to text hears a word in it (#12837)"
+                    "pai-voice: the ReSpeaker Lite is present: a line, the lamp quiet or speaking, is admitted once speech to text hears a word in it (#12837)"
                 );
                 Some(Self::new(Box::new(ears)))
             }
@@ -112,6 +121,22 @@ impl LiteVeto {
     /// Whether a line is held.
     pub(super) fn holding(&self) -> bool {
         self.held.is_some()
+    }
+
+    /// The line held goes with the rest of its utterance, which the
+    /// admission has let go (a Stop, spoken or by hand, the mute, a gap):
+    /// never admitted, whatever is heard in it later. Whether one was held.
+    pub(super) fn let_go(&mut self) -> bool {
+        let Some(held) = self.held.take() else {
+            return false;
+        };
+        self.ears.forget();
+        self.ears.ready();
+        eprintln!(
+            "pai-voice: Lite line {}: let go with its utterance: not admitted (#12837)",
+            held.number
+        );
+        true
     }
 
     /// Hold the line `line` the admission just accepted: None, kept or let
@@ -280,10 +305,7 @@ impl Kept {
             .and_then(|mut kept| kept.get_or_insert_with(LiteVeto::for_this_lamp).take());
         Self(veto.map(|mut veto| {
             // A line held in a cycle that ended is no line of this one.
-            if veto.held.take().is_some() {
-                veto.ears.forget();
-                veto.ears.ready();
-            }
+            veto.let_go();
             veto
         }))
     }
@@ -575,6 +597,29 @@ mod tests {
         );
         assert!(!veto.holding());
         assert!(matches!(told.end, Some(frame) if frame.sequence == 60));
+    }
+
+    /// A line over the lamp's voice is accepted on the duplex basis: held
+    /// and judged as a quiet one is, by its first word, and admitted with
+    /// its basis as it was accepted.
+    #[test]
+    fn a_line_over_the_lamps_voice_is_judged_by_its_first_word_as_a_quiet_one() {
+        let over = || Accepted {
+            basis: AcceptanceBasis::DirectedSessionDuplex,
+            ..accepted()
+        };
+        let judged = |heard: Heard| {
+            let mut veto = LiteVeto::new(Box::new(Scripted::hearing([heard])));
+            assert!(veto.hold(30, over()).is_none());
+            let told = told(&mut veto, to_its_end(60));
+            assert!(!veto.holding());
+            told.released
+        };
+        let worded = judged(Heard::WordAfter(40)).unwrap();
+        assert_eq!(worded.basis, AcceptanceBasis::DirectedSessionDuplex);
+        assert_eq!(sequences(&worded), (1..60).collect::<Vec<_>>());
+        assert!(judged(Heard::Said("")).is_none());
+        assert!(judged(Heard::Lost).is_some());
     }
 
     #[test]

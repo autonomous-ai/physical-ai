@@ -59,8 +59,32 @@ pub fn where_heard(config: &SecondConfig) -> String {
     }
 }
 
+/// Off, but on the ReSpeaker Lite (#12837), where everything heard while
+/// the lamp speaks is listened to ([`Listen::Always`]). The Lite's chip
+/// takes the lamp's own voice out of the processed capture, so speech to
+/// text over an answer hears the person; and there the duplex mask makes no
+/// yield for a stop to be heard in (`docs/duplex-listening.md`, "On the
+/// ReSpeaker Lite"). A stop phrase said over the answer stops it at once,
+/// as a hand does. A language with no stop words listens for none.
 pub fn listen() -> Listen {
-    Listen::Off
+    #[cfg(test)]
+    if let Some(listen) = TEST_LISTEN.with(std::cell::Cell::get) {
+        return listen;
+    }
+    if crate::slide_wiring::respeaker_lite_here()
+        && crate::language::from_environment().is_none_or(|language| language.has_stop_words())
+    {
+        Listen::Always
+    } else {
+        Listen::Off
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A loop test's [`listen`], in place of the board's.
+    pub(crate) static TEST_LISTEN: std::cell::Cell<Option<Listen>> =
+        const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]
