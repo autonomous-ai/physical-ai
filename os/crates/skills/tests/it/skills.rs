@@ -8365,7 +8365,7 @@ impl ToolProgram {
                     continue;
                 };
                 let args = call.body["action"]["args"].clone();
-                if let Some(colour) = args["colour"].as_str() {
+                if let Some(colour) = args["to"].as_str().filter(|to| Light::is_colour(to)) {
                     shown
                         .publish_json(1, &Light::new(true, colour, 3).unwrap())
                         .unwrap();
@@ -8517,7 +8517,9 @@ impl ToolProgram {
     fn colours_within(&self, least: usize, within: Duration) -> Vec<String> {
         let colour = |line: String| {
             let call: serde_json::Value = serde_json::from_str(&line).ok()?;
-            call["args"]["colour"].as_str().map(str::to_owned)
+            let args = &call["args"];
+            let to = args["to"].as_str().filter(|to| Light::is_colour(to));
+            to.or(args["colour"].as_str()).map(str::to_owned)
         };
         let deadline = Instant::now() + within;
         let mut colours = Vec::new();
