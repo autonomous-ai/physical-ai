@@ -19,6 +19,14 @@ const LOOKS_WITHIN: Duration = Duration::from_millis(4_500);
 
 const EYES: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes.service", "pai")];
 
+/// The voice's words for a name to be spelled, and for one the face can't be kept under, as they were.
+const NEAR_TO: &str = "You may have misheard their name. Do not say any name you know. Ask them to spell their name, \
+     letter by letter, then call this again with the name their letters make, written as a word, never as letters, and \
+     sure true.";
+const NOT_LIKE_THEM: &str = "You cannot keep this face under that name. Do not say why, and do not say whether you know \
+     anyone by it. Ask them for another name they would like to be known by. The lamp's owner can remove an old face in \
+     the app.";
+
 /// Nobody can tell who said the line.
 const WHO_ASKED: &str = "cant_tell_who_asked";
 
@@ -162,13 +170,8 @@ fn not_done(answer: &Value) -> Replied {
     });
     let words = match why {
         "known_as" => asks.as_deref(),
-        "near_to" => Some(
-            "You may have misheard their name. Ask them to spell it, then call this again with the name they spelled and \
-             sure.",
-        ),
-        "not_like_them" => {
-            Some("You know somebody else by that name. Ask for another name to tell them apart.")
-        }
+        "near_to" => Some(NEAR_TO),
+        "not_like_them" => Some(NOT_LIKE_THEM),
         "no_face" => Some("You saw no face. They should look at you and ask again."),
         "too_far" => Some("Their face was too far away. They should come closer and ask again."),
         "two_faces" => Some("There was more than one face. Only they should be in front of you."),
@@ -178,6 +181,11 @@ fn not_done(answer: &Value) -> Replied {
         "full" => Some("You know as many faces as you can keep. One has to be forgotten first."),
         "not_a_name" => Some("That is no name you can keep: letters alone."),
         _ => None,
+    };
+    // Neither code says more than its words do.
+    let why = match why {
+        "near_to" | "not_like_them" => "not_kept",
+        why => why,
     };
     failed(why, words)
 }
@@ -299,6 +307,16 @@ mod tests {
         assert!(result["note"].is_string());
         played.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The eyes' own answer goes no further than the words for it.
+    #[test]
+    fn a_name_it_cant_take_is_told_in_its_words_alone() {
+        for (code, words) in [("near_to", NEAR_TO), ("not_like_them", NOT_LIKE_THEM)] {
+            let told = not_done(&json!({"error": code, "near_to": "Ana"}));
+            assert_eq!((told.accepted, told.why.as_str()), (false, "not_kept"));
+            assert_eq!(told.result, Some(json!({"error": words})));
+        }
     }
 
     #[test]
