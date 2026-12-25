@@ -140,10 +140,16 @@ pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
 
 /// What the closing words are told of an act of the library that goes on as they are written: its
 /// name, as what the lamp is doing. Told only that it had started, the model marked the same act
-/// on its words, and the body did it twice or refused the second (the test lamp, 25 Dec).
+/// on its words, and the body did it twice or refused the second (the test lamp, 25 Dec). One that
+/// waits its turn is named too, as the act it is: it may have begun by the time they are written.
 pub fn doing(call: &Call, mut result: Value) -> Value {
-    if call.name == ACT && result["state"] == "started" {
-        result["doing"] = call.args["name"].clone();
+    if call.name == ACT {
+        let named = match result["state"].as_str() {
+            Some("started") => "doing",
+            Some("waits") => "act",
+            _ => return result,
+        };
+        result[named] = call.args["name"].clone();
     }
     result
 }

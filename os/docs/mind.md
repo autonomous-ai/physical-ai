@@ -66,7 +66,7 @@ has heard nothing yet: it goes on for seconds, and the wait is only silence), an
 has come (a nod still going, a long skill), which is worded as under way, never as done. An act of
 the library that goes on has its name beside it, `doing`: the closing words can mark acts too, and
 told only `started`, the model marked the same act again. One that waits its turn at `pai-act` is
-told `waits`, as it has not begun. An ask its
+told `waits` with its name as `act`, as it has not begun. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
 `pai-body`, `pai-actions`, `pai-skills`, `pai-tasks`, `pai-voice` and `pai-world`.
 

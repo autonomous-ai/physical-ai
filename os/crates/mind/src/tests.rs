@@ -4817,8 +4817,8 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
     );
 }
 
-/// An act that waits its turn behind another's is told as waiting, with no name as being done: it
-/// has not begun. The words already heard are still the whole answer to it.
+/// An act that waits its turn behind another's is told as waiting, by its name, not as being done:
+/// it had not begun. The words already heard are still the whole answer to it.
 #[tokio::test]
 async fn an_act_that_waits_its_turn_is_not_told_as_started() {
     let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true, "waits": true})));
@@ -4831,7 +4831,7 @@ async fn an_act_that_waits_its_turn_is_not_told_as_started() {
     );
     hear(&mind, line("l-37", "nod")).await;
     let told = told_of_acts(&model);
-    assert_eq!(told, [json!({"ok": true, "state": "waits"})]);
+    assert_eq!(told, [json!({"ok": true, "state": "waits", "act": "nod"})]);
     let nod = crate::model::Call {
         id: "c1".into(),
         name: acts::ACT.into(),
