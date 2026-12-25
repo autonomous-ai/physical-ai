@@ -403,53 +403,6 @@ impl Gate {
     }
 }
 
-/// A request's answer sound as it goes out: when its first samples went and
-/// how many, so its end is when they have all been played (the first sound
-/// plus their length at [`super::net::TTS_SAMPLE_RATE`]).
-#[derive(Debug, Default)]
-struct AnswerSound {
-    request: Option<u64>,
-    first: Option<Instant>,
-    samples: u64,
-}
-
-impl AnswerSound {
-    fn heard(&mut self, event: &ProviderOutput, at: Instant) {
-        if let ProviderOutput::Audio {
-            request, samples, ..
-        } = event
-        {
-            if self.request != Some(*request) {
-                *self = Self {
-                    request: Some(*request),
-                    first: Some(at),
-                    samples: 0,
-                };
-            }
-            self.samples += samples.len() as u64;
-        }
-    }
-
-    /// When `request`'s answer ends playing; now for one with no sound.
-    fn ends(&self, request: u64) -> Instant {
-        match (self.request == Some(request), self.first) {
-            (true, Some(first)) => {
-                first
-                    + Duration::from_micros(
-                        self.samples * 1_000_000 / u64::from(super::net::TTS_SAMPLE_RATE),
-                    )
-            }
-            _ => Instant::now(),
-        }
-    }
-}
-
-/// The session person (the memory owner's decisions of 23 Nov,
-/// `crate::session_person`): while the session person's face is in view,
-/// another face in view does not take their line to the room; only a face
-/// not theirs seen speaking it does. `on` only; off, as before.
-pub const SESSION_PERSON_ENVIRONMENT: &str = "PAI_SESSION_PERSON";
-
 /// Requests whose carried line was journalled as their person's since the
 /// worker started ([`keep_out_scoped`]), for the journal's count.
 static CARRIED_JOURNALLED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1727,86 +1680,6 @@ pub fn serve(
     // The owner's app-paired computers' daily notes counts (C157,
     // `PAI_SERVICE_RECORDS_SDK=on`): a thread of its own; off, nothing.
     crate::service_records::sdk_counts::start();
-    // Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`, the first
-    // builder on #1722, 00:08): the eyes' faces, read every 100 ms on their
-    // own thread, say whose a line is when another face spoke it. Only with
-    // the memory's known answer, the bus and the scoped context, which tells
-    // and files each turn for its lease (Second on #2008); the reader stops
-    // when this worker returns. Its faces are kept for a held forget's
-    // sight below, so one thread reads the topic.
-    let (engine_seeing, speaking_eyes, _speaking_reader) = see_who_speaks(
-        engine,
-        scope_file.as_ref(),
-        files.bus_root.as_deref(),
-        crate::speaking_faces::from_environment(),
-    );
-    engine = engine_seeing;
-    // One session person per conversation (`PAI_SESSION_PERSON`): beside
-    // the eyes seeing who speaks, which it needs.
-    engine = engine.keeping_session_person(
-        pai_env::var(SESSION_PERSON_ENVIRONMENT).is_ok_and(|value| value == "on"),
-    );
-    // A services write is the owner's only with their face seen saying its
-    // line (`crate::services`): that reading is kept for it.
-    engine = engine.keeping_sight_for_services(services_on);
-    {
-        // A known person's line no face was seen speaking, in their
-        // conversation going on with no other face in view, is told from
-        // that conversation, never memory's (#4339).
-        engine = engine.carrying_conversations(true);
-        // A carried line's keep is held for the carried person's yes, their
-        // face seen saying it (approved 30 Oct, the first builder's call on
-        // #4508): never a read, forget or yes of its own.
-        engine = engine.saving_carried(true);
-        // A line carried in full is read and kept as its person's, as a lone
-        // known face's line is, forgets refused (the memory owner's decision
-        // of 9 Nov): its keep written at once, not held for a yes.
-        engine = engine.reading_carried(true);
-    }
-    // Where the eyes read speaking (`PAI_EYES_SPEAKING=on`, #2377): a held
-    // forget's yes counts only from the held person's face seen saying it.
-    // The faces seeing who speaks reads, when it is on, or else its own
-    // reader, which reads the eyes' faces every 100 ms while this worker
-    // runs; the judging happens only at a held forget's yes. Without the
-    // memory's known answer and the bus, a held forget runs on a yes as before,
-    // and the journal says so once.
-    let _forget_sight_reader = match (&scope_file, files.bus_root.as_deref()) {
-        (Some(known), Some(root)) if crate::speaking_faces::eyes_from_environment() => {
-            let (eyes, reader) = match speaking_eyes {
-                Some(eyes) => (Some(eyes), None),
-                None => {
-                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-                    let reader = crate::speaking_faces::read_from(eyes.clone(), root);
-                    (reader.is_some().then_some(eyes), reader)
-                }
-            };
-            match eyes {
-                Some(eyes) => {
-                    eprintln!(
-                        "pai-voice second: a held keep's yes counts only from their face seen saying it; a held forget's yes is the line's person's (PAI_EYES_SPEAKING)"
-                    );
-                    engine = engine.confirming_forgets_by_sight(eyes, known.clone());
-                }
-                None => eprintln!(
-                    "pai-voice second: held forgets: the speaking check is off (the bus can't be opened); a plain yes runs as before"
-                ),
-            }
-            reader
-        }
-        (known, root) => {
-            if crate::speaking_faces::eyes_from_environment() {
-                eprintln!(
-                    "pai-voice second: held forgets: the speaking check is off ({}); a plain yes runs as before",
-                    match (known.is_some(), root.is_some()) {
-                        (false, false) => "no bus, no known faces file",
-                        (false, true) => "no known faces file",
-                        _ => "no bus",
-                    }
-                );
-            }
-            None
-        }
-    };
     // The answer's first piece goes after a few words, not the whole first
     // clause or sentence: Gemini's speech is asked a piece at a time, and the
     // configured voice waited for a 9-word clause on lamp-4ace (#1712).
@@ -2406,43 +2279,6 @@ fn checking_the_voice(
     // The owner's enrolled print, for the send gate alone (`crate::owner_voice`).
     crate::owner_voice::enable();
     true
-}
-
-/// Seeing someone speak (`PAI_SECOND_SPEAKING_FACE`, `speaking`) for
-/// `engine`, each line scoped by sight (#3437): the policy is
-/// installed whether or not the eyes' reader starts, so with no reader no
-/// face is seen and every line is the room's (reviewer-two's P2 on #3437).
-/// The eyes and their reader, when it started.
-pub(super) fn see_who_speaks(
-    mut engine: Engine,
-    known: Option<&std::path::PathBuf>,
-    root: Option<&std::path::Path>,
-    speaking: bool,
-) -> (
-    Engine,
-    Option<Arc<crate::speaking_faces::SpeakingFaces>>,
-    Option<crate::speaking_faces::Reader>,
-) {
-    // A line is a known person's only when their own face was seen
-    // speaking it, else the room's.
-    let seen = speaking;
-    engine = engine.scoping_by_sight(seen);
-    // A line narrowed for want of a face seen speaking it is still named for
-    // its reply when their own face was the one face in view, the mouth not
-    // read (the memory owner's call of 5 Nov), beside the scoping by sight.
-    engine = engine.naming_by_one_face(seen);
-    match (known, root) {
-        (Some(known), Some(root)) if speaking => {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let reader = crate::speaking_faces::read_from(eyes.clone(), root);
-            if reader.is_some() {
-                engine = engine.seeing_who_speaks(eyes.clone(), known.clone());
-                return (engine, Some(eyes), reader);
-            }
-            (engine, None, None)
-        }
-        _ => (engine, None, None),
-    }
 }
 
 /// Each spoken line's sound, to the services' prints ([`Engine::hearing`]).
@@ -3128,7 +2964,6 @@ pub(crate) async fn run(
     let mut pending: Option<ProviderOutput> = None;
     // The answer's sound as it goes out, for when the lamp has finished
     // saying it (`AnswerSound::ends`).
-    let mut answer_sound = AnswerSound::default();
     // An answer's hand-on to memory, held until it is known how much of it
     // was heard (`PAI_SAID_AS_HEARD`).
     let mut held = crate::said_as_heard::HeldHandOn::default();
@@ -3252,15 +3087,6 @@ pub(crate) async fn run(
                     lease.as_ref(),
                     holding.then_some(&mut held),
                 );
-                // Whom the lamp answered, for a known face's held gap: as
-                // its answer ends playing, not as its turn completes, which
-                // is about when its first sound goes out (lamp-c0a4 on
-                // #2449: a 3.5 s answer took that much off the window).
-                answer_sound.heard(event, Instant::now());
-                if let ProviderOutput::TurnComplete { request, .. } = event {
-                    let now = Instant::now();
-                    engine.memory_answered(*request, answer_sound.ends(*request).max(now));
-                }
             }
             if let Some(event) = &pending {
                 link.output(monotonic_us(), event);
@@ -3604,32 +3430,6 @@ mod tests {
 
     use super::*;
 
-    /// lamp-c0a4 on #2449 (17:31): the held gap's window is measured from
-    /// when the lamp's answer ends playing, not from its turn completing,
-    /// which comes about as its first sound goes out.
-    #[test]
-    fn an_answer_ends_when_its_sound_has_all_been_played() {
-        let audio = |request, samples: usize| ProviderOutput::Audio {
-            spoken: true,
-            request,
-            sequence: 0,
-            provider_event_at_us: 0,
-            source_frames: samples,
-            source_offset: 0,
-            samples: vec![0; samples],
-        };
-        let start = Instant::now();
-        let mut sound = AnswerSound::default();
-        sound.heard(&audio(4, 24_000), start);
-        sound.heard(&audio(4, 60_000), start + Duration::from_millis(300));
-        // 84,000 samples at 24 kHz: 3.5 s after its first sound.
-        assert_eq!(sound.ends(4), start + Duration::from_millis(3_500));
-        // Another request's answer starts its own count; one with no sound
-        // ends now.
-        sound.heard(&audio(5, 2_400), start);
-        assert_eq!(sound.ends(5), start + Duration::from_millis(100));
-        assert!(sound.ends(6) >= start);
-    }
     use crate::second_provider::{Listener, Services, net};
 
     use futures_util::{

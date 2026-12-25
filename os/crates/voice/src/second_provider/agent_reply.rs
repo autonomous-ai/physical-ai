@@ -644,7 +644,6 @@ mod tests {
     async fn with_an_app(
         takes: bool,
         asked: Asker,
-        alone: bool,
         line: &str,
     ) -> (Vec<String>, Vec<(u64, String, String)>, Vec<ProviderOutput>) {
         let reply = [Ok(ChatEvent::Text("Sure.".into())), Ok(ChatEvent::Done)];
@@ -654,10 +653,6 @@ mod tests {
             told: Mutex::default(),
         });
         let mut engine = engine.starting_apps_by_words(crate::app_triggers::AppStart(apps.clone()));
-        if alone {
-            engine = engine
-                .noting_the_conversation_alone(Arc::new(|_| Some(worker::CONVERSATION_ALONE)));
-        }
         let events = run(&mut engine, asked, line).await;
         let asked = adapter.inputs.lock().unwrap().clone();
         let told = apps.told.lock().unwrap().clone();
@@ -675,7 +670,7 @@ mod tests {
             "Start my English lesson.",
             "Hey Lamp, start my English lesson!",
         ] {
-            let (asked, apps, events) = with_an_app(true, Asker::Spoken, false, line).await;
+            let (asked, apps, events) = with_an_app(true, Asker::Spoken, line).await;
             assert!(asked.is_empty(), "{line}");
             assert_eq!(apps, std::slice::from_ref(&told), "{line}");
             // Nothing is said over the app, and the turn is over.
@@ -693,7 +688,7 @@ mod tests {
         }
         // An app that doesn't take it leaves the line to the mind.
         let line = "Start my English lesson.";
-        let (asked, apps, _) = with_an_app(false, Asker::Spoken, false, line).await;
+        let (asked, apps, _) = with_an_app(false, Asker::Spoken, line).await;
         assert_eq!(
             (asked.as_slice(), apps.len()),
             ([line.to_owned()].as_slice(), 1)
@@ -701,18 +696,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn other_words_other_peoples_talk_and_written_lines_start_no_app() {
+    async fn other_words_and_written_lines_start_no_app() {
         let written = Asker::Written {
             quoted: false,
             news: false,
             moment: false,
         };
-        for (asked, alone, line) in [
-            (Asker::Spoken, false, "Should I start my English lesson?"),
-            (Asker::Spoken, true, "Start my English lesson."),
-            (written, false, "Start my English lesson."),
+        for (asked, line) in [
+            (Asker::Spoken, "Should I start my English lesson?"),
+            (written, "Start my English lesson."),
         ] {
-            let (minds, apps, _) = with_an_app(true, asked, alone, line).await;
+            let (minds, apps, _) = with_an_app(true, asked, line).await;
             assert_eq!(minds, [line], "{line}");
             assert!(apps.is_empty(), "{line}");
         }

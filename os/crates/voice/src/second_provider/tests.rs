@@ -7,7 +7,6 @@ mod face_sticky;
 mod follow_up_verdicts;
 mod guest_words;
 mod name_near;
-mod person_scope_seen;
 mod settled_verdicts;
 mod wake_not_name;
 use futures_util::stream::{self, BoxStream};

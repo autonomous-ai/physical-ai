@@ -354,15 +354,6 @@ impl Told {
 /// decline.
 pub const SIMPLE_CALL_ENVIRONMENT: &str = "PAI_SIMPLE_CALL";
 
-/// Why a line is held with [`SIMPLE_CALL_ENVIRONMENT`] on: no call and no
-/// conversation going on.
-pub(crate) const SIMPLE_HELD: &str =
-    "not \"Hey Lamp\", and no conversation going on (PAI_SIMPLE_CALL)";
-
-/// Why a line is held with [`SIMPLE_CALL_ENVIRONMENT`] on: nothing was said
-/// in it (a sound, a cough, room noise), and no tap.
-pub(crate) const SIMPLE_NO_WORDS: &str = "no words heard in it (PAI_SIMPLE_CALL)";
-
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
     pai_env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
@@ -489,60 +480,10 @@ pub(crate) fn drop_refused_forget_talk(why: &str) {
     );
 }
 
-/// Whether a spoken turn's words were said to the lamp, judged before they
-/// are answered: `(request, (began_us, ended_us), heard)` to why it is not
-/// answered, or nothing. The window is the microphone's read time of the
-/// request's first and last packets, so a line replayed to this route keeps
-/// the time it was said. The worker's is the Live route's own rule
-/// (`worker::Heeding`, `crate::attention`).
-/// The rule's verdict on a spoken turn: its request, when its line was said,
-/// what was heard, the request it goes on from (`continues`): the one
-/// begun just before it, in the same session; and how long its sound began
-/// before its usual start by a soft start's lead, in microseconds, when its
-/// window begins with its own first sound, else 0 (#4226).
-pub type Heed =
-    Arc<dyn Fn(u64, (u64, u64), &str, Option<u64>, u64) -> Option<&'static str> + Send + Sync>;
 /// The rule is told a request began in a turn a computer opened
 /// (`ProviderInput::TurnOpened`, `crate::control_turn`): its line is a call,
 /// as a tap's (`crate::attention::Attention::turn_opened`).
 pub type Opened = Arc<dyn Fn(u64) + Send + Sync>;
-/// Whether the same person said a line cut short and the line that cut it
-/// ([`Engine::joining_cut_words`]).
-#[derive(Clone, Debug, PartialEq)]
-pub enum Joined {
-    /// The same person, and why: the two lines' voices, or one face seen
-    /// speaking both.
-    Same(&'static str),
-    /// No sign of a second person, and what was seen, in counts: at most
-    /// one face in view, no other voice heard in the conversation, no two
-    /// faces seen speaking. A line let out is asked with the cut words; a
-    /// held one is not, since only the voices or one face tell whose its
-    /// words are (owner's test on lamp-4ace on 22 Oct, 19:04-19:08: 5 of 28
-    /// lines were a request's second half answered alone, with neither a
-    /// voice print nor a speaking face to join them).
-    NoSecond(String),
-    /// A print still to come, and what is known without it, for once
-    /// [`JOIN_WAIT`] is over.
-    Coming(Box<Joined>),
-    /// Two people, or nothing to tell, and which: the cut line's words go,
-    /// as today, and the journal says why.
-    Not(String),
-}
-/// Why [`Joined::Not`] when two faces were seen speaking the two lines.
-pub const TWO_FACES_SPEAKING: &str = "two faces were seen speaking them";
-/// How [`Joined::Not`]'s why opens when the two lines' voice prints are
-/// two people's, the cosine after it.
-pub const TWO_VOICES: &str = "two voices (cosine";
-/// How the last sign in [`Joined::Not`]'s why opens when no room was kept
-/// for a line (the worker's `no_second_person`), its request after it.
-pub const NOTHING_KEPT_OF_THE_ROOM: &str = "nothing kept of the room at request";
-/// How the last sign in [`Joined::Not`]'s why ends when at most one face
-/// was in view at each line, and the room was neither busy nor known to be
-/// quiet (the worker's `no_second_person`).
-pub const ROOM_NOT_KNOWN_QUIET: &str = ", in a room not known to be quiet";
-
-/// Asked of the line cut short and the line that cut it, by request.
-pub type SameSpeaker = Arc<dyn Fn(u64, u64) -> Joined + Send + Sync>;
 /// Where a spoken turn's verdict is said (`voice/turn`, #1155): its
 /// request, and whether it is answered or its answer held back.
 pub type Verdicts = Arc<dyn Fn(u64, pai_msgs::TurnVerdict) + Send + Sync>;
@@ -563,14 +504,6 @@ pub enum Heard<'a> {
 }
 /// What hears each spoken line's sound, by its request.
 pub type Hearing = Arc<dyn Fn(u64, Heard<'_>) + Send + Sync>;
-/// Told each line the listener opened once it ends, by its request, and
-/// when it was said: from its first sound read to its last, by the lamp's
-/// monotonic clock ([`Engine::telling_lines_heard`]).
-pub type LineHeard = Arc<dyn Fn(u64, (u64, u64)) + Send + Sync>;
-/// Told each spoken line's speech by the coordinator's detector, by its
-/// request, before its End ([`Engine::telling_lines_voiced`],
-/// the same caller).
-pub type LineVoiced = Arc<dyn Fn(u64, same_caller::Voiced) + Send + Sync>;
 /// Told each spoken line's words as soon as its speech to text has written
 /// them, by its request, with when it was said, before anything waits or
 /// judges it ([`Engine::telling_words_back`]).
@@ -871,10 +804,6 @@ pub type Asked = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 /// The engine's clock, for the announcement's spell.
 pub type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
 
-/// The note a spoken request earns when the lamp's name was heard as it
-/// began (`worker::Heeding::telling_the_name`, `crate::called`): asked
-/// after the request is judged, with its request.
-pub type NameNote = Arc<dyn Fn(u64) -> Option<&'static str> + Send + Sync>;
 /// What the lamp did, for the rule for whom it answers
 /// (`worker::Heeding::lamp_did`), as the Live worker tells its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1012,14 +941,9 @@ struct Shared {
     /// lamp's own ([`shared_words`]), never its words.
     lamp_said: Mutex<(u64, String)>,
 
-    /// The note for a line let out only as the conversation going on.
-    conversation_alone: Option<NameNote>,
     /// The running apps, for a spoken line that says one's trigger: started
     /// in code, before any model ([`Engine::starting_apps_by_words`]).
     apps_by_words: Option<crate::app_triggers::AppStart>,
-    /// Whether a request was judged in a busy room ([`Engine::judging_busy`]):
-    /// a line that may follow on from the lamp is not told so there.
-    busy: Option<Busy>,
     /// Whether the lamp's name was heard since a time.
     name_sounded: Option<NameSounded>,
     /// What the lamp did, told to the rule ([`Engine::telling_what_it_did`]).
@@ -1077,9 +1001,6 @@ struct Shared {
     /// The request whose answer was cut last, and how many characters of it,
     /// spaces left out, were played: told to the mind with the next line.
     cut_heard: Mutex<Option<(u64, u32)>>,
-    /// The rest of the mind's own line a newer line cut
-    /// ([`crate::phrases::Phrases::rest_of`]).
-    phrases: Arc<crate::phrases::Phrases>,
     /// The last request a phrase was marked in (`ProviderOutput::Marked`).
     marked: AtomicU64,
     /// The last request whose answer was heard.
@@ -1088,109 +1009,8 @@ struct Shared {
     /// The answer's first piece goes once this many words have come
     /// ([`Engine::cutting_first_words`]).
     first_words: Option<usize>,
-    /// Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`,
-    /// [`crate::speaking_faces`]): the eyes' looks and their known answer.
-    speaking: Option<(
-        Arc<crate::speaking_faces::SpeakingFaces>,
-        std::path::PathBuf,
-    )>,
-    /// Where the eyes read speaking (`PAI_EYES_SPEAKING=on`): the eyes'
-    /// looks and their known answer, and a held keep's yes counts only from
-    /// the held person's face seen saying it (#2377). A held forget's yes
-    /// is the line's person's: no mouth is asked of it (#10529).
-    forget_sight: Option<(
-        Arc<crate::speaking_faces::SpeakingFaces>,
-        std::path::PathBuf,
-    )>,
-    /// A line is a known person's only when their own face was seen
-    /// speaking it (`PAI_PERSON_SCOPE_SEEN`, [`Engine::scoping_by_sight`]).
-    scope_seen: bool,
-    /// With [`Self::scope_seen`], a known person's line no face was seen
-    /// speaking, in their conversation going on, is carried as it, not the
-    /// room's (`PAI_CONVERSATION_CARRIES`, [`Engine::carrying_conversations`]):
-    /// the known person (a memory id) whose conversation is going on as
-    /// request `request` is heard; none, off.
-    carries: Option<GoingOnWith>,
-    /// With [`Self::carries`], a skill's awaited yes is carried from the
-    /// end of its say-back as played and read by the short-line rule
-    /// (`PAI_SKILL_YES_CARRY`, [`Engine::carrying_skill_yes_from_question`]).
-    skill_yes_carry: bool,
-    /// The session person (`PAI_SESSION_PERSON`, [`Engine::keeping_session_person`]):
-    /// while their face is in view, another face in view does not narrow
-    /// their line to the room. None, off.
-    session_person: Option<Arc<crate::session_person::SessionPerson>>,
-    /// A carried line may save into the conversation's scope
-    /// (`PAI_CONVERSATION_CARRIED_SAVES`, [`Engine::saving_carried`]).
-    carried_saves: bool,
-    /// A carried line is read and kept as its person's, forgets refused
-    /// (`PAI_CONVERSATION_CARRIED_MEMORY`, [`Engine::reading_carried`]).
-    carried_memory: bool,
-    /// Who was seen saying a known person's line is kept for its services
-    /// write (`PAI_SERVICES`, [`Engine::keeping_sight_for_services`]).
-    services_sight: bool,
-    /// With [`Self::carries`], a silent face doesn't count
-    /// (`PAI_CONVERSATION_CARRIES_PAST_SILENT`,
-    /// [`Engine::carrying_past_silent`]): whether the conversation has
-    /// shown another voice; none, any other face in view keeps a line the
-    /// room's.
-    past_silent: Option<AnotherVoice>,
 
-    /// With [`Self::scope_seen`], whether the conversation has shown another
-    /// voice (`PAI_PERSON_SCOPE_ONE_FACE`, [`Engine::scoping_by_one_face`]):
-    /// a known person's line their known face alone was in view through, no
-    /// face seen speaking it, keeps for them while this reads `false`, its
-    /// reads the room's. None, off.
-    one_face: Option<Arc<AtomicBool>>,
-    /// With [`Self::one_face`], a line the one-face rule takes is read as
-    /// its person's, its forgets theirs (`PAI_PERSON_SCOPE_ONE_FACE_READS`,
-    /// [`Engine::reading_by_one_face`]).
-    one_face_reads: bool,
-    /// With [`Self::scope_seen`], a line narrowed to the room whose known
-    /// person's own face was the one face in view through it, none seen
-    /// speaking it, is told their name for its reply
-    /// (`PAI_SECOND_NAME_ONE_FACE`, [`Engine::naming_by_one_face`]).
-    name_one_face: bool,
 }
-
-/// [`Shared::past_silent`]: whether the conversation going on has shown
-/// another person by voice (the rule's `Heeding::another_person`: another
-/// voice than the conversation's, a print under
-/// [`crate::same_voice::DIFFERENT_BELOW`] against it, or two faces seen
-/// speaking a line), read without waiting.
-pub(crate) type AnotherVoice = Arc<dyn Fn() -> bool + Send + Sync>;
-
-/// [`Shared::carries`]: the known person whose conversation is going on as a
-/// request is heard, and whether it was only opened by a room's line named
-/// for them, which carries a keep only ([`crate::thread::Thread::going_on_how`]).
-/// With the lamp's question it answers (its request, and when that answer
-/// ended as played: [`asked_for_carry`]), the 45 s count from there
-/// ([`crate::thread::Thread::going_on_asked`], #7148).
-pub(crate) type GoingOnWith =
-    Arc<dyn Fn(u64, Option<(u64, Instant)>) -> Option<(String, bool)> + Send + Sync>;
-
-/// Why [`Engine::carrying_past_silent_where_heard`] leaves the switch
-/// inactive; none, it acts.
-fn past_silent_inactive(keeps: bool, hears: bool) -> Option<&'static str> {
-    match (keeps, hears) {
-        (true, true) => None,
-        (false, _) => Some(
-            "the rule keeps no sign of another voice here (PAI_JOIN_CUT_WORDS or PAI_SECOND_NAME_CARRIES keep it)",
-        ),
-        (true, false) => Some(
-            "no voice can show another person here (no printer started, a standby beside Live, the prints for the linked services only, or neither PAI_SPOKEN_TO nor PAI_MEMORY_FOLLOWS_FACE on)",
-        ),
-    }
-}
-
-/// How long after its end a line whose words end before a name waits for
-/// the name (#2135, [`Engine::waiting_for_a_name`]), and
-/// how soon a sound must begin after it to go on from it
-/// (`coordinator::open_name`). Its own, longer than [`CARRY_AFTER_END`]: a
-/// person who says "my name is" and stops is about to say it, and may think
-/// a moment. On lamp-4ace at 05:53 the name came about 2.05 s after the
-/// line's end, past 1.5 s, and the body's move let it go (the first
-/// builder on #1722 at 06:00). The cost falls only on lines that end so.
-pub const OPEN_NAME_WITHIN: Duration = Duration::from_millis(2_500);
 
 /// At most this many lines are heard to their end for their words alone
 /// ([`Engine::hear_out`]): each holds one speech-to-text stream.
@@ -1937,9 +1757,6 @@ struct Turn {
     memory_scope: Option<crate::memory_scope::RequestScope>,
 }
 
-/// Whether a request was judged in a busy room (`worker::Heeding`).
-pub type Busy = Arc<dyn Fn(u64) -> bool + Send + Sync>;
-
 #[cfg(test)]
 const TEST_PENDING_VERDICT: &str = "test pending verdict";
 
@@ -1987,36 +1804,6 @@ impl Marks {
     }
 }
 
-/// A line's words past a "hey" or "ok" before them, any case and
-/// punctuation aside, an apostrophe kept in its word ("what's", "Lamp's")
-/// (`PAI_SECOND_NAME_CARRIES`).
-fn past_a_greeting(text: &str) -> Vec<&str> {
-    let mut words: Vec<&str> = text
-        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
-        .filter(|word| !word.is_empty())
-        .collect();
-    if words.first().is_some_and(|first| {
-        ["hey", "ok", "okay"]
-            .iter()
-            .any(|greeting| first.eq_ignore_ascii_case(greeting))
-    }) {
-        words.remove(0);
-    }
-    words
-}
-
-/// Whether a line's words are only the lamp's name
-/// ([`net::key_terms::NAME`]), in any case and with any punctuation, with
-/// "hey" or "ok" before it at most (`PAI_SECOND_NAME_CARRIES`); or the
-/// name alone as the owner's language writes it ("エイランク。", #4473).
-fn name_alone(text: &str) -> bool {
-    if let Some(robot) = crate::call_name::robot() {
-        return robot.alone(text);
-    }
-    matches!(past_a_greeting(text)[..], [word] if word.eq_ignore_ascii_case(net::key_terms::NAME))
-        || crate::attention::only_the_name_as_written(text, crate::language::now())
-}
-
 #[cfg(test)]
 thread_local! {
     /// The heard words each `PAI_SHORT_LINE_TEXT` journal line carried on
@@ -2037,16 +1824,6 @@ impl Shared {
         self.fixed_clips.kept(self.services.speaks_in(), english)
     }
 
-    /// Whether `request` was judged in a busy room: by the rule's hook, or
-    /// else by this process's room now, as the Live worker reads its own.
-    fn busy(&self, request: u64) -> bool {
-        match &self.busy {
-            Some(busy) => busy(request),
-            None => crate::room_told::room()
-                .lock()
-                .is_ok_and(|mut room| room.at(monotonic_us()) == crate::room_told::Room::Busy),
-        }
-    }
 }
 impl Drop for Turn {
     /// A turn given up stops its chat and speech at once.
@@ -2157,9 +1934,7 @@ impl Engine {
                 care_pause: Arc::default(),
                 heard_last: Mutex::new(None),
                 lamp_said: Mutex::new((0, String::new())),
-                conversation_alone: None,
                 apps_by_words: None,
-                busy: None,
                 name_sounded: None,
                 did: None,
                 unfinished_words: false,
@@ -2178,23 +1953,9 @@ impl Engine {
                 kept_said: Mutex::new(None),
                 kept_in_place: Mutex::new(None),
                 cut_heard: Mutex::new(None),
-                phrases: crate::phrases::shared(),
                 marked: AtomicU64::new(u64::MAX),
                 answered_request: Mutex::new(None),
                 first_words: None,
-                speaking: None,
-                forget_sight: None,
-                scope_seen: false,
-                carries: None,
-                skill_yes_carry: false,
-                session_person: None,
-                carried_saves: false,
-                carried_memory: false,
-                services_sight: false,
-                past_silent: None,
-                one_face: None,
-                one_face_reads: false,
-                name_one_face: false,
             }),
             output,
             urgent: VecDeque::new(),
@@ -2296,38 +2057,6 @@ impl Engine {
         }
     }
 
-    /// The current request's turn ended: if the lamp spoke its answer (its
-    /// own first audio went, not an announcement's or a cue's), its known
-    /// person is the one the lamp is talking with now, for the face cache's
-    /// held gap (the short face hold). A line left unclear, judged not for
-    /// the lamp, held or given up marks no one (the reviewers' P2 and P3 on
-    /// #2265), nor does a request of no words left unanswered (a sound):
-    /// the gap runs on from the answer before it. Called at the
-    /// turn's end, so the gap is measured from the end of the answer.
-    pub(crate) fn memory_answered(&self, request: u64, at: Instant) {
-        let spoken = self
-            .shared
-            .answered_request
-            .lock()
-            .is_ok_and(|last| *last == Some(request));
-        // A line the lamp began itself in the owner's scope (#9373) is no
-        // one talking with it: it holds no one through a gap.
-        if spoken
-            && self.lamp_line != Some(request)
-            && let (Some((_, cache)), Some(turn)) = (&self.memory, self.turn.as_ref())
-            && turn.request == request
-            && let Some(lease) = turn.memory_scope.as_ref().map(|scope| scope.lease())
-            && let Some(scope) = lease.scope()
-        {
-            cache.answered(scope, at);
-        }
-        // `PAI_SESSION_PERSON`: the session's quiet runs from the lamp's
-        // last answer in it.
-        if spoken && let Some(session) = &self.shared.session_person {
-            session.answered(at);
-        }
-    }
-
     /// Authority of the current admitted request, including its immutable scope.
     pub(crate) fn memory_lease(&self) -> Option<crate::memory_scope::ScopeLease> {
         self.turn
@@ -2349,351 +2078,30 @@ impl Engine {
         crate::lamp_lines_owner::of(input)
     }
 
-    /// The memory scope a turn is admitted with: a heard line's from the
-    /// face cache; an unheard one's the room's, or `lamp_line`'s (the
-    /// owner's memory id, [`Self::lamp_line_owner`]) as a sticky scope.
+    /// The memory scope a line of the lamp's own is admitted with: the room's, or `lamp_line`'s
+    /// (the owner's memory id, [`Self::lamp_line_owner`]) as a sticky scope. A person's line has
+    /// none here: `pai-mind` answers it and writes it down, with who said it (contract 0.255).
     fn memory_scope(
         &self,
         request: u64,
         session: u64,
-        heard: bool,
         lamp_line: Option<&str>,
     ) -> Option<crate::memory_scope::RequestScope> {
-        self.memory.as_ref().map(|(worker, cache)| {
-            // A heard line with the camera allowed, its turn told and kept
-            // by its own scope (as every turn is on a lamp): admitted as
-            // the room's, its keeper is decided at its end (#2807,
-            // `ScopeLease::face_at_end`), armed only if the face cache was
-            // cold at its start or went cold before its end plus
-            // `KEEPER_WAIT` (after a restart, a privacy change, a face
-            // remembered or a change of who the eyes know, for up to `COLD_FOR` with
-            // no face named), and if only during the line, only for a face
-            // the eyes saw in view as it began; a warm cache with no change
-            // through the line arms nothing (El's P2 on #3108).
-            let late = heard && self.memory_camera_allowed;
-            let scope = if heard && self.memory_camera_allowed {
-                let now = std::time::Instant::now();
-                let scope = cache.snapshot(now);
-                // With the short face hold, why the line is or isn't
-                // held: counts and ms only (c0a4's run on #2449).
-                if let Some(told) = cache.gap_told(now) {
-                    let whose = match (scope.held(), scope.person()) {
-                        (true, _) => "held by a gap",
-                        (false, Some(_)) => "a known face's",
-                        (false, None) => "the room's",
-                    };
-                    eprintln!("pai-voice second: request {request}: memory scope {whose}: {told}");
-                }
-                // Why a heard line is the room's when the eyes' snapshot is
-                // empty, whatever the switches (the sticky plan's T0): a
-                // reason, ms and counts, never a name.
-                if let Some(told) = cache.room_told(now) {
-                    eprintln!(
-                        "pai-voice second: request {request}: memory scope the room's: {told}"
-                    );
-                }
-                // A line held only by a gap is never journalled, whether or
-                // not its exchange is filed by its scope (as every turn is on
-                // a lamp): kept out as it is admitted,
-                // before any of its words or its end (the reviewer's P2 on
-                // #2616).
-                if scope.held() {
-                    crate::remember::held_by_gap(request);
-                }
-                scope
-            } else if let Some(owner) = lamp_line {
-                eprintln!(
-                    "pai-voice second: request {request}: the lamp's own line, kept in the owner's scope (PAI_LAMP_LINES_OWNER)"
-                );
-                crate::memory_scope::ScopeSnapshot::lamp_line_of(owner)
-            } else {
-                crate::memory_scope::ScopeSnapshot::room()
-            };
-            let key = crate::memory_scope::RequestKey {
-                worker: *worker,
-                session,
-                request,
-            };
-            // A guest line (#8639, `PAI_MEMORY_GUEST_MARKED`) is judged
-            // only at the line's end, when the eyes saw who spoke it
-            // ([`guest_seen`], the memory owner's call of 30 Nov): none at
-            // admission, and none left from an earlier line of this id.
-            crate::remember::guest::mark_line(request, false);
-            if late {
-                crate::memory_scope::RequestScope::looking_later(key, scope, cache.clone())
-            } else {
-                crate::memory_scope::RequestScope::new(key, scope)
-            }
-        })
-    }
-
-    /// A line any face other than the known person's was seen speaking
-    /// through is told and kept as the room's (`PAI_SECOND_SPEAKING_FACE=on`,
-    /// [`crate::speaking_faces`]): `known` is the eyes' known answer, with its
-    /// face beside it. Only after [`Self::with_memory_scope`] with a scoped
-    /// builder, as every lamp's is; refused otherwise (a test's).
-    pub fn seeing_who_speaks(
-        mut self,
-        eyes: Arc<crate::speaking_faces::SpeakingFaces>,
-        known: std::path::PathBuf,
-    ) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.speaking = Some((eyes, known));
-        self
-    }
-
-    /// A line is in a known person's scope only when their own face was
-    /// seen speaking it, else the room's, at its admission and for a late
-    /// look's keeper alike (`PAI_PERSON_SCOPE_SEEN=on`,
-    /// `speaking_faces::not_theirs`). Without [`Self::seeing_who_speaks`]
-    /// (its reader never started) no face is seen: every line the room's.
-    pub fn scoping_by_sight(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.scope_seen = on;
-        self
-    }
-
-    /// With [`Self::scoping_by_sight`], a known person's line narrowed to the
-    /// room is also named for its reply when no face was seen speaking it,
-    /// not carried, their own known face the one face in view through it
-    /// (`SpeakingFaces::one_face_in_view`, the mouth not read) and no other
-    /// voice heard by the one-face rule (`PAI_SECOND_NAME_ONE_FACE=on`,
-    /// the memory owner's call of 5 Nov, `speaking_faces::named_one_face`).
-    /// Only `ScopeLease::named_for_reply` reads it: scope, memory, keeps,
-    /// forgets and yes stay the room's. Off, only
-    /// `speaking_faces::named_alone` names such a line, as before.
-    pub fn naming_by_one_face(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.name_one_face = on;
-        self
-    }
-
-    /// With [`Self::scoping_by_sight`], a known person's line no face was
-    /// seen speaking is carried as their conversation's (#4339,
-    /// `PAI_CONVERSATION_CARRIES=on`, `ScopeLease::carry_conversation`)
-    /// when it goes on from their last exchange within the conversation's
-    /// 45 s, and the eyes, seeing through it, saw no other face: told from
-    /// that conversation as it stood, never from memory's reads, keeps,
-    /// forgets or a yes. Any other face, another known face seen speaking
-    /// it, a quiet past 45 s, or no look through it, and it is the room's
-    /// as before.
-    pub fn carrying_conversations(self, on: bool) -> Self {
-        // The process's own thread, read without waiting: a busy one is no
-        // conversation shown, and the line the room's.
-        self.carrying_conversations_by(on.then(|| -> GoingOnWith {
-            Arc::new(|request: u64, asked: Option<(u64, Instant)>| {
-                crate::thread::THREAD.try_lock().ok().and_then(|thread| {
-                    thread.going_on_asked(request, std::time::Instant::now(), asked)
-                })
-            })
-        }))
-    }
-
-    /// With [`Self::carrying_conversations`], while a skill's yes is awaited
-    /// after its say-back (#6749 C), the line answering it is carried for
-    /// the conversation's 45 s from the end of that say-back as played, not
-    /// from the exchange's start (`PAI_SKILL_YES_CARRY=on`, #7148): an
-    /// agent's make and its say-back outlast 45 s, and the person's unseen
-    /// "Yes." 36 to 40 s after it was dropped as the room's (lamp-9adf,
-    /// 15 Nov). With no face found saying it, it is read again by the
-    /// short-line rule (#7422's `short_line_speakers_with_boot`): a one-word
-    /// yes spans under the three looks a line needs. Everything else of the
-    /// carry stays: no other face in view, their face in view through it or
-    /// within [`CARRY_UNSEEN_WITHIN`] before, and another face seen saying
-    /// it narrows it.
-    pub fn carrying_skill_yes_from_question(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.skill_yes_carry = on;
-        self
-    }
-
-    /// `PAI_SESSION_PERSON` (the memory owner's decisions of 23 Nov,
-    /// [`crate::session_person`]): one session person per conversation, whose
-    /// line, their face in view, another face in view does not narrow to the
-    /// room unless a face not theirs is seen speaking it. Needs the memory
-    /// scope's face cache ([`Self::with_memory_scope`]) and the eyes seeing
-    /// who speaks ([`Self::seeing_who_speaks`]); without them it is said
-    /// once and not acted on. Off, as before.
-    pub fn keeping_session_person(mut self, on: bool) -> Self {
-        if !on {
-            return self;
-        }
-        let Some(cache) = self.memory.as_ref().map(|(_, cache)| cache.clone()) else {
+        let (worker, _) = self.memory.as_ref()?;
+        let scope = if let Some(owner) = lamp_line {
             eprintln!(
-                "pai-voice second: PAI_SESSION_PERSON is on, but not acted on: no memory scope"
+                "pai-voice second: request {request}: the lamp's own line, kept in the owner's scope (PAI_LAMP_LINES_OWNER)"
             );
-            return self;
+            crate::memory_scope::ScopeSnapshot::lamp_line_of(owner)
+        } else {
+            crate::memory_scope::ScopeSnapshot::room()
         };
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        if shared.speaking.is_none() {
-            eprintln!(
-                "pai-voice second: PAI_SESSION_PERSON is on, but not acted on: it needs PAI_SECOND_SPEAKING_FACE and PAI_EYES_SPEAKING"
-            );
-            return self;
-        }
-        eprintln!(
-            "pai-voice second: one session person per conversation: while their face is in view, another face in view does not take their line to the room; a face not theirs seen speaking a line does (PAI_SESSION_PERSON)"
-        );
-        shared.session_person = Some(Arc::new(crate::session_person::SessionPerson::new(cache)));
-        self
-    }
-
-    /// With [`Self::carrying_conversations`], a carried line's `remember`
-    /// and its journalled exchange go to the conversation's own scope, the
-    /// carried person's (`PAI_CONVERSATION_CARRIED_SAVES=on`,
-    /// `ScopeLease::save_carried`). Its recall, note, hits, forgets and a
-    /// yes stay refused, and a line admitted held only by a face's gap
-    /// saves nothing.
-    pub fn saving_carried(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.carried_saves = on;
-        self
-    }
-
-    /// With [`Self::carrying_conversations`], a line carried in full is read
-    /// and kept as the carried person's, as a lone known face's line is
-    /// (`PAI_CONVERSATION_CARRIED_MEMORY=on`, `ScopeLease::read_carried`):
-    /// its recall, hits and note read their memory, and its `remember` is
-    /// written in their scope at once, not held for a yes. No forget,
-    /// correction, rule or yes runs on it, and it is never journalled. A
-    /// line carried for a keep only stays as before. Only with
-    /// [`Self::scoping_by_one_face`]'s tracker showing no other voice, their
-    /// own face the one face in view through the line, and the rule having
-    /// judged its voice: otherwise a carried line stays as before. Off, as
-    /// before.
-    pub fn reading_carried(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.carried_memory = on;
-        self
-    }
-
-    /// [`Self::reading_carried`] where no voice print is taken for every
-    /// rule (`hears` false, the product's `PAI_SAME_VOICE_FOR=services`):
-    /// the switch still acts (the memory owner's call, 10 Nov, after lamp-3e83
-    /// held "It's correct." for a seen yes on a carried line). Another voice
-    /// is then told apart only by the rule's other signs and the faces, as
-    /// for a lone known face's read; said once at start. Before, it stayed
-    /// inactive (Jarvis's P2 on #5842).
-    pub(crate) fn reading_carried_where_heard(mut self, hears: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        if shared.carried_memory && !hears {
-            eprintln!(
-                "pai-voice second: PAI_CONVERSATION_CARRIED_MEMORY acts with no voice print for the rules: another voice is told apart only by the rule's other signs and the faces"
-            );
-        }
-        self
-    }
-
-    /// With `PAI_SERVICES=on`: who the eyes saw saying a known person's
-    /// line is kept as it is admitted, before the chat begins, for the
-    /// line's own services write (`services::seen_saying_owner`), whatever
-    /// the room speaker says.
-    pub fn keeping_sight_for_services(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.services_sight = on;
-        self
-    }
-
-    /// With [`Self::carrying_conversations`], a silent face doesn't count
-    /// (`PAI_CONVERSATION_CARRIES_PAST_SILENT=on`, #4339): a line is
-    /// carried with other faces in view, so long as no face was seen
-    /// speaking it, the eyes looked through it, and `another` says the
-    /// conversation has shown no other voice, both as the line is heard and
-    /// again once the rule has judged it (its own print against the
-    /// conversation's). The rest stands: nobody else named, their exchange
-    /// within 45 s, their face in view through it or within
-    /// [`CARRY_UNSEEN_WITHIN`] before it. Accepted risk (the pai-memory
-    /// owner, 30 Oct): a silent guest sitting by hears the person's thread
-    /// on a carried line; never their saved memory.
-    pub(crate) fn carrying_past_silent(mut self, another: AnotherVoice) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.past_silent = Some(another);
-        self
-    }
-
-    /// [`Self::carrying_past_silent`] only where another voice can show:
-    /// `keeps`, the rule keeps its sign of another person
-    /// (`Heeding::keeps_line_rooms_now`), and `hears`, the same-voice check
-    /// runs for this route (its printer started, the lamp's only voice, one
-    /// of its switches on). Without either, `another` would never be set by
-    /// a voice, so "no other voice" would always hold and a guest whose
-    /// mouth isn't read would be carried (the Reviewer-lead's P2 on #4610):
-    /// the carry stays as before the switch, any other face in view keeping
-    /// a line the room's, said once at start with why.
-    pub(crate) fn carrying_past_silent_where_heard(
-        self,
-        keeps: bool,
-        hears: bool,
-        another: AnotherVoice,
-    ) -> Self {
-        match past_silent_inactive(keeps, hears) {
-            None => {
-                eprintln!(
-                    "pai-voice second: a carried line counts no silent face: no other face seen speaking it and no other voice in the conversation is enough (PAI_CONVERSATION_CARRIES_PAST_SILENT)"
-                );
-                self.carrying_past_silent(another)
-            }
-            Some(why) => {
-                eprintln!(
-                    "pai-voice second: PAI_CONVERSATION_CARRIES_PAST_SILENT is inactive: {why}; any other face in view keeps a line the room's"
-                );
-                self
-            }
-        }
-    }
-
-    /// With [`Self::scoping_by_sight`], a known person's line no face was
-    /// seen speaking keeps for them, its reads the room's
-    /// (`PAI_PERSON_SCOPE_ONE_FACE=on`, the launch testers' item 1 on
-    /// #3997; option 2 of reviewer-three's P1 on #4584), when their known
-    /// face was the one face the eyes saw through it
-    /// (`SpeakingFaces::one_face_in_view`) and `another_voice` (the
-    /// rule's record that the conversation has shown another person: a
-    /// voice printed as another's, or two faces seen speaking a line, since
-    /// it began) reads `false` both as the line is admitted and once it is
-    /// judged. A second face, an unknown face, another voice or no face in
-    /// view, and it is as before. Never a held forget's yes
-    /// ([`take_held_forget`]).
-    pub fn scoping_by_one_face(mut self, another_voice: Arc<AtomicBool>) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.one_face = Some(another_voice);
-        self
-    }
-
-    /// With [`Self::scoping_by_one_face`], a line its rule takes is told and
-    /// read as its person's, its exchange journalled in their record, and its
-    /// forgets and yeses are theirs (`PAI_PERSON_SCOPE_ONE_FACE_READS=on`,
-    /// #5522, `ScopeLease::read_by_one_face`). A line whose known face the
-    /// eyes named late keeps its reads the room's, as they were told, but
-    /// its record is theirs too
-    /// (`ScopeLease::keep_for_one_face_recorded`). Off, as before.
-    pub fn reading_by_one_face(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.one_face_reads = on;
-        self
-    }
-
-    /// [`Self::carrying_conversations`] with `going_on` naming whose
-    /// conversation is going on; none, off.
-    pub(crate) fn carrying_conversations_by(mut self, going_on: Option<GoingOnWith>) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.carries = going_on;
-        self
-    }
-
-    /// A held forget's yes counts only from the held person's face seen
-    /// saying it (`PAI_EYES_SPEAKING=on`, #2377): `eyes` are the eyes'
-    /// looks and `known` their known answer, with its face beside it. Without
-    /// it, the yes runs it while their face is the one at the lamp, as
-    /// #2340 did.
-    pub fn confirming_forgets_by_sight(
-        mut self,
-        eyes: Arc<crate::speaking_faces::SpeakingFaces>,
-        known: std::path::PathBuf,
-    ) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.forget_sight = Some((eyes, known));
-        self
+        let key = crate::memory_scope::RequestKey {
+            worker: *worker,
+            session,
+            request,
+        };
+        Some(crate::memory_scope::RequestScope::new(key, scope))
     }
 
     /// Short sounds let through are checked (`--sounds-checked`, #800).
@@ -2713,17 +2121,6 @@ impl Engine {
     /// Whether answers' hand-ons to memory are held ([`Self::holding_hand_on`]).
     pub fn holds_hand_on(&self) -> bool {
         self.holds_hand_on
-    }
-
-    /// Whether a request was judged in a busy room, so a line that may
-    /// follow on from the lamp is not told so there (follows on).
-    /// Without it, this process's room says, as the Live worker reads its
-    /// own. Before any turn only.
-    pub fn judging_busy(mut self, busy: Busy) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.busy = Some(busy);
-        }
-        self
     }
 
     /// `PAI_SIMPLE_CALL` (the product owner, 27 Nov 2026): a checked short
@@ -2890,27 +2287,6 @@ impl Engine {
         self
     }
 
-    /// Each line the listener opened is told to `heard` once it ends, with
-    /// when it was said, whatever its words turn out to be: none, a hum or
-    /// a sound included (`PAI_FIRST_SECONDS_QUIET`, the ears' stream read
-    /// outside every line). Before any turn only.
-    pub fn telling_lines_heard(mut self, heard: LineHeard) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.line_heard = Some(heard);
-        }
-        self
-    }
-
-    /// Each line's speech by the coordinator's detector
-    /// (`ProviderInput::Voiced`, sent only with the one simple rule) is
-    /// told to `voiced` before its End. Before any turn only.
-    pub fn telling_lines_voiced(mut self, voiced: LineVoiced) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.line_voiced = Some(voiced);
-        }
-        self
-    }
-
     /// Each spoken line's words are told to `back` as soon as its speech to
     /// text has written them, with when it was said, before the line waits
     /// for anything or is judged (`PAI_NAME_REPEAT_NOT_A_CALL`, #3923): a
@@ -3002,18 +2378,6 @@ impl Engine {
         self
     }
 
-    /// A line the rule let out only as the conversation going on is asked
-    /// with `note`'s words beside it (`worker::CONVERSATION_ALONE`): this
-    /// route's model reads one line of words, not who said it to whom
-    /// (#1712). Asked after the request is judged, with its request. Before
-    /// any turn only.
-    pub fn noting_the_conversation_alone(mut self, note: NameNote) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.conversation_alone = Some(note);
-        }
-        self
-    }
-
     /// A spoken line that is a running app's trigger, word for word, also
     /// after the lamp's name, is told to that app in code and asked of no
     /// model, on either route ([`app_took_the_line`]). Before any turn only.
@@ -3092,13 +2456,6 @@ impl Engine {
         self
     }
 
-    /// A loop test's own phrases, in place of the process's.
-    #[cfg(test)]
-    pub(crate) fn phrasing(mut self, phrases: Arc<crate::phrases::Phrases>) -> Self {
-        Arc::get_mut(&mut self.shared).unwrap().phrases = phrases;
-        self
-    }
-
     /// Take one input. Must run inside a tokio runtime: a turn is a task.
     /// Input for a retired request, or for a request other than the
     /// current one, is dropped; the worker loop has checked authority.
@@ -3118,12 +2475,6 @@ impl Engine {
             (
                 shared.spoken_stop_ends,
                 crate::make_skill_local::WONT_MAKE_LINE,
-            ),
-            // The one-face forget's "Okay, I'll keep it." (#8185), the same
-            // way: in the owner's language only from its clip.
-            (
-                shared.one_face_reads && shared.language().is_some(),
-                crate::remember::KEPT_IT_LINE,
             ),
             (shared.says_the_limit, DOWN_LINE_LIMIT),
         ]
@@ -3175,7 +2526,6 @@ impl Engine {
                 session,
                 privacy_generation,
                 continues,
-                continues_cut_off,
                 after_stop,
                 over_the_lamps_voice,
                 soft_lead_us,
@@ -3400,7 +2750,7 @@ impl Engine {
                         ended: None,
                     },
                 });
-                let memory_scope = self.memory_scope(request, session, true, None);
+                the_minds_to_keep(request);
                 if let Some(begun) = &self.shared.each_start {
                     begun(request);
                 }
@@ -3428,7 +2778,7 @@ impl Engine {
                     said,
                     marks,
                     task,
-                    memory_scope,
+                    memory_scope: None,
                 });
             }
             ProviderInput::Audio {
@@ -3599,7 +2949,7 @@ impl Engine {
                     crate::remember::keep_out(request);
                     None
                 } else {
-                    self.memory_scope(request, session, false, lamp_line.as_deref())
+                    self.memory_scope(request, session, lamp_line.as_deref())
                 };
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
@@ -3657,9 +3007,7 @@ impl Engine {
                 if !self.begin(request, session) {
                     return;
                 }
-                // The mind keeps its own talk: none of it is a line of a
-                // person's for the memory here.
-                crate::remember::keep_out(request);
+                the_minds_to_keep(request);
                 let shared = self.shared.clone();
                 let times = Times::new(Instant::now(), shared.measure_stages);
                 let task = tokio::spawn(async move {
@@ -4875,6 +4223,14 @@ async fn spoken(
     }
 }
 
+/// `request` is a person's line or the talk that answers one: `pai-mind` writes both to memory, with
+/// who said it. Nothing of it goes to the voice's own journal or its summary, so no line is kept
+/// twice, nor under whoever's face was in view.
+fn the_minds_to_keep(request: u64) {
+    crate::remember::keep_out(request);
+    crate::care_line::hold_from_summary(request);
+}
+
 /// `request`'s words are a care turn's: they are kept from memory and from the
 /// conversation's summary. `asks`: a person asks for the care line again.
 fn care_marked(shared: &Shared, request: u64, asks: bool) {
@@ -4924,17 +4280,10 @@ fn lamp_awaits_an_answer(request: u64) -> bool {
         || crate::skill_write_yes::answer_awaited(request, now)
 }
 
-/// Whether no app may be started by `request`'s line: one let in only as the
-/// conversation going on (another person's or the TV's words must not start
-/// the owner's app), one said while the lamp waits on an answer, or a care
-/// turn (#7689 part 2).
+/// Whether no app may be started by `request`'s line: one said while the lamp waits on an answer,
+/// or a care turn (#7689 part 2). Whether it was for the lamp is `pai-call`'s to say.
 fn no_app_may_take(shared: &Shared, request: u64) -> bool {
-    shared
-        .conversation_alone
-        .as_ref()
-        .and_then(|note| note(request))
-        == Some(worker::CONVERSATION_ALONE)
-        || lamp_awaits_an_answer(request)
+    lamp_awaits_an_answer(request)
         || shared
             .care
             .as_ref()
@@ -5633,10 +4982,6 @@ impl Playback<'_> {
                     let until = shared.said_through(samples.len(), monotonic_us());
                     if let Some(did) = &shared.did {
                         did(Did::Said(request, until));
-                    }
-                    // Where a skill's yes is carried from (#7148).
-                    if shared.skill_yes_carry {
-                        crate::skill_write_yes::played_until(request, until);
                     }
                 }
             }
