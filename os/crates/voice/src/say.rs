@@ -2768,7 +2768,6 @@ impl Says {
             order: self.order,
             asked_at_us: now_us,
             held_since_us: None,
-            paused_since_us: None,
         });
     }
 

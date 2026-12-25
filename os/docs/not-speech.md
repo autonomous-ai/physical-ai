@@ -621,11 +621,8 @@ one is chosen) and kept in the thread as the lamp's:
   with no words, the mind is asked again, told of that one. The journal: "a
   line with no words cut request N's answer from the agent: the agent is
   asked what is said now". A line the mind says of its own
-  (`voice/say`, its skill `mind`) has its rest said too, but once only: from
-  the start of the sentence it was cut in, placed by the length of its words
-  (`phrases::rest_of_line`). Its ask still ends `dropped`, as it was cut. No
-  other asker's line: a skill, an app or a computer told `dropped` may ask its
-  line again. None of this is the retired
+  (`voice/say`, its skill `mind`) ends `dropped` with what was heard of it, as
+  any asker's line does, and its asker may ask it again. None of this is the retired
   `PAI_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
   and, but for the mind's own answer, no model asked to go on.
   An answer from the agent (the mind) that no sound of had reached the
