@@ -2308,6 +2308,44 @@ mod tests {
         assert!(from.elapsed() < waits / 2, "{:?}", from.elapsed());
     }
 
+    /// The names `pai-act` takes from the developer kit, pinned: one added to the table of who does
+    /// what fails here until somebody decides it is right for a laptop's program too. Every word
+    /// of the files that name the calls is tried, so no new table goes past it.
+    #[test]
+    fn the_developer_kits_calls_are_pinned() {
+        let named = [
+            include_str!("../../msgs/src/brain_v3.rs"),
+            include_str!("../../msgs/src/action_done.rs"),
+        ];
+        let part_of_a_name = |c: char| c.is_ascii_lowercase() || c == '_';
+        let taken: std::collections::BTreeSet<&str> = named
+            .iter()
+            .flat_map(|source| source.split(move |c| !part_of_a_name(c)))
+            .filter(|what| {
+                let action = json!({"kind": "call", "what": what});
+                let asked = json!({"id": "k1", "at_us": 1, "cause": "k1", "asked_by": "k1",
+                    "from": "app", "action": action});
+                serde_json::from_value(asked).is_ok_and(|request| the_kit_may(&request))
+            })
+            .collect();
+        let pinned = std::collections::BTreeSet::from([
+            "volume_down",
+            "volume_mute",
+            "volume_muted",
+            "volume_step",
+            "volume_to",
+            "volume_unmute",
+            "volume_up",
+            "cancel_reminder",
+            "move_reminder",
+            "repeat_reminder",
+            "set_reminder",
+            "set_timer",
+            "snooze_reminder",
+        ]);
+        assert_eq!(taken, pinned);
+    }
+
     /// The developer kit's bridge asks the volume's and the timers' changes as an app's own and
     /// nothing else: a
     /// talk, a skill, a move, another call, or a volume change under another `from` is refused.
