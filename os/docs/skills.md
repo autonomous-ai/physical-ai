@@ -3671,8 +3671,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   not additional reads made available to a skill. Private limit definitions
   are validated before replacing the accepted batch. Revocation stops new
   caps while allowing cleanup of the service's already-owned exact tokens. The
-  actions part is called for the light's own functions (`light_colour`,
-  `light_brighter`, `light_dimmer`, `light_off`) only with `light`, and for
+  `light` tool, and the actions part's own light functions (`light_colour`,
+  `light_brighter`, `light_dimmer`, `light_off`), are called only with
+  `light`, and the actions part for
   any other only when `actions` names it: a `remind` step's `set_reminder`
   or `set_timer` (#6066), or a `run.py`'s. A
   skill that loaded makes only what it declared; this check holds that

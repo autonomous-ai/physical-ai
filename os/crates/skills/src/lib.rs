@@ -2080,10 +2080,12 @@ impl SkillKind {
     }
 }
 
-/// The actions part's functions a skill's light steps call (a colour, a
-/// step brighter or dimmer) and its give-back (off again): what
-/// `light = true` lets it call.
-pub const LIGHT_ACTIONS: [&str; 4] = [
+/// What `light = true` lets a skill call: the `light` tool, which a light it
+/// keeps for the person asks for, and the actions part's functions its light
+/// steps call (a colour, a step brighter or dimmer) with its give-back (off
+/// again).
+pub const LIGHT_ACTIONS: [&str; 5] = [
+    "light",
     "light_colour",
     "light_brighter",
     "light_dimmer",
