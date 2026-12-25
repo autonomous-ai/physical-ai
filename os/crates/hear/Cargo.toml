@@ -1,0 +1,38 @@
+[package]
+name = "pai-hear"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pai-hear"
+path = "src/main.rs"
+
+# Sound into words (docs/pai-hear.md): who began, what so far, when it ended. It
+# decides nothing about a line: whether it was for the lamp is pai-mind's.
+[dependencies]
+pai-bus = { path = "../bus" }
+pai-care = { path = "../care" }
+pai-env = { path = "../pai-env" }
+pai-msgs = { path = "../msgs" }
+pai-turn-end-wire = { path = "../turn-end-wire" }
+# Whether someone speaks: the voice's own detector, as pai-voice pins it.
+sonora-agc2 = "=0.2.0"
+sonora-simd = "=0.2.0"
+serde.workspace = true
+serde_json.workspace = true
+# Live speech to text: the voice's own pins and TLS setup, so no new package.
+tokio = { version = "=1.53.1", features = ["rt", "rt-multi-thread", "time", "macros", "net", "sync", "io-util"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
+hound.workspace = true
+signal-hook = "0.4"
+# Tungstenite traces the opening's headers, the key among them: those lines are left out of the build.
+log = { version = "0.4", features = ["max_level_info", "release_max_level_info"] }
+
+[lints]
+workspace = true

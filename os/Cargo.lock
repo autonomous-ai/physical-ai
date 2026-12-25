@@ -3068,6 +3068,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-care"
+version = "0.1.0"
+dependencies = [
+ "pai-env",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "pai-checked-replace"
 version = "0.1.0"
 dependencies = [
@@ -3267,6 +3277,30 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pai-hear"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "hound",
+ "log",
+ "pai-bus",
+ "pai-care",
+ "pai-env",
+ "pai-msgs",
+ "pai-turn-end-wire",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "sonora-agc2",
+ "sonora-simd",
+ "tokio",
+ "tokio-tungstenite",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]

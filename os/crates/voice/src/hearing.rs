@@ -600,6 +600,7 @@ impl Hearing {
             harm: care.harm && !words.is_empty(),
             cut_answer,
             words_unknown: words.is_empty() && take_unknown(waiting.request),
+            again: None,
         });
     }
 
@@ -664,6 +665,7 @@ impl Hearing {
             harm: crate::care_line::said_harm(words),
             cut_answer: false,
             words_unknown: false,
+            again: None,
         });
         Some(line)
     }
@@ -688,6 +690,7 @@ impl Hearing {
             start_us: start_us.max(1),
             care: words.as_deref().is_some_and(crate::care_line::said_harm),
             words_unknown: false,
+            again: None,
             words,
             sound: None,
             opened: None,

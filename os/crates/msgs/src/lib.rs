@@ -162,6 +162,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ActRequest::TOPIC,
     ActLibrary::TOPIC,
     HearingLine::TOPIC,
+    HearingLine::BESIDE,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     MindTurn::TOPIC,
@@ -3878,6 +3879,7 @@ mod tests {
                 super::ActRequest::TOPIC,
                 super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
+                super::HearingLine::BESIDE,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::MindTurn::TOPIC,
@@ -3898,6 +3900,7 @@ mod tests {
         assert_eq!(super::ActRequest::TOPIC, "act/request");
         assert_eq!(super::ActLibrary::TOPIC, "act/library");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
+        assert_eq!(super::HearingLine::BESIDE, "hear2/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
