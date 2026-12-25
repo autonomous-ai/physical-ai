@@ -1,0 +1,66 @@
+//! Test companion to made-new-lamp, only on the plays branch. Feed the virtual
+//! lamp's own recognition service a synthetic vector when a face is in view.
+//! No camera, model, saved face, name or 'known' label supplied by the test.
+use pai_bus::Bus;
+use pai_msgs::Faces;
+use pai_sim::{
+    units,
+    who_here::{Recognition, Seen},
+};
+use std::{path::PathBuf, time::Duration};
+
+fn main() {
+    let dir = PathBuf::from(std::env::args_os().nth(1).unwrap());
+    let seed: f32 = std::env::args().nth(2).unwrap().parse().unwrap();
+    let root = dir.join("bus");
+    units::started_outside(&root, std::process::id(), "pai-eyes").unwrap();
+    let bus = Bus::new(&root).unwrap();
+    let mut looks = bus
+        .subscribe_typed(Faces::TOPIC, "setup_eyes", Faces::TYPE)
+        .unwrap();
+    let mut eyes = Recognition::open(&dir, &root).unwrap();
+    let mut count = 0;
+    // Independently ask who the service sees. A successful tool reply alone
+    // does not prove it can match the person after they return.
+    std::thread::spawn(move || {
+        loop {
+            let answer = pai_ipc::eyes_who::ask(
+                &root,
+                "voice",
+                &serde_json::json!({"who":true}),
+                Duration::from_secs(2),
+            );
+            eprintln!("probe {:?}", answer.map(|v| v.to_string()));
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+    loop {
+        let faces = looks
+            .recv(Duration::from_millis(30))
+            .unwrap()
+            .and_then(|m| m.parse::<Faces>().ok());
+        let heights: Vec<_> = faces
+            .iter()
+            .flat_map(|v| v.faces.iter())
+            .map(|f| f.ymax - f.ymin)
+            .collect();
+        if faces.is_some() && heights.len() != count {
+            count = heights.len();
+            eprintln!("visible {count}");
+        }
+        let mut sample = || {
+            let vector: Vec<_> = (1..=128)
+                .map(|i| (i as f32 * (0.37 + seed / 200.0)).sin())
+                .collect();
+            let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+            Some(vector.iter().map(|x| x / norm).collect())
+        };
+        eyes.turn(
+            faces.as_ref().map(|_| Seen {
+                heights: &heights,
+                print: &mut sample,
+            }),
+            true,
+        );
+    }
+}
