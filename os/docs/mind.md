@@ -85,8 +85,8 @@ no stop: the person may want the rest.
   No word list here or in the voice decides it. On Linux the verdict is taken only from `pai-mind`.
 - One that only the stop model heard, in a sound that cut an answer (`cut_answer`) and had no word in it, was none (a
   click): the pause is over, the line settles as no stop and no pause, and the answer is taken up as after any such
-  sound (below). Where the sound could not be read, or only by the reader that misses a faint "stop"
-  (`words_unknown`; second-voice.md), the pause stands.
+  sound (below), also when the pause had silenced the lamp before the line began. Where the sound could not be read, or
+  only by the reader that misses a faint "stop" (`words_unknown`; second-voice.md), the pause stands.
 - The "wait" itself never reaches the mind, nor does a "stop": the mind starts only on a line `pai-mind` settled as
   called (contract 0.114).
 - The next line is given one note, once, in place of the cut-in's: what the person heard of the last
