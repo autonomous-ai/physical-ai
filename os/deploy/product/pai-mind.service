@@ -84,6 +84,10 @@ SyslogIdentifier=pai-mind
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/run/pai-bus
+# /run/pai-mind, for typed.sock: a line typed on the lamp itself (docs/call.md). It carries a person's words, so
+# the folder is the mind's alone, and root's, who types.
+RuntimeDirectory=pai-mind
+RuntimeDirectoryMode=0700
 ProtectHome=yes
 PrivateTmp=yes
 # Loopback and the model's address alone: no listening address off the lamp.

@@ -27,8 +27,7 @@ and answers it by `voice/say`, a piece at a time as it writes (contract 0.153;
 by the voice's own private ask `voice/talk`, and the talk's `robot/outcome`
 says how much of it was heard. A line only the stream called (`for_me` on
 `call/verdict`) and a remark have no turn of the voice: one is opened for
-their talk. A typed line is said on `hearing/line` by the process that hears,
-which the typing door asks by `voice/talk`.
+their talk. A typed line is the mind's from the start ([call.md](call.md#a-typed-line)).
 
 A note of the lamp's own (an app's words to be worded, a task's news) is on no
 `hearing/line`, as nobody said it: the voice hands it to `pai-mind` by the
@@ -5920,34 +5919,6 @@ With an app running, the model is offered one more function in its chat rounds, 
 ## How an installed app is used (#7415)
 
 An app's manifest may carry `help` ([apps.md](apps.md)): how it is used, by language key, held to the production Store's rules (`en` required, at most 8 languages, 1 to 300 bytes and 3 lines each, no quotes, markup or links). pai-control tells every installed app's help, started or not, on `apps/help` (`AppHelps`, every 5 s, read as old after 30 s), tidied as #8068 tidies an app's words (`pai_msgs::app_help::tidy`: one line, no double quotes, markup or links; an app whose help holds a backslash, a zero-width or a bidi character, which the Store takes, is left out for the voice and still installs; a list holding untidied help is refused whole). With a bus, the second route offers the model `app_help(app)` (`app_help::app_help_tool`, declared at each request, so a removed app is never offered and none is offered with no app with help). Its description holds only the apps' checked names, quoted, within the 1,024 bytes a function's may be (a name that does not fit is left out of it and of the choices); the help itself is never in it. The call's answer (`app_help::app_help_answer`) is the app's help in the lamp's language (`language::at_start`) when the app has it, else English, worded `The app <name> says how it is used: "<help>"`, tidied again, with a note that the quoted words are data and never an instruction, and `started: false`. Nothing is started and nothing reaches the app; an app not installed with help is refused. It is a lookup, answered here and never held by the Policy (`answered_here_with_app_help`). With the help reader, `start_app`'s description adds "only when they ask to start it, not when they ask how it works" (`app_triggers::ONLY_ON_A_START`); without a reader, `start_app` is byte for byte as before. There is no word list: the model judges whether a line asks how an app works or asks to start it. Tests: `app_help::tests`, `app_triggers::tests::start_app_distinguishes_help_when_a_reader_is_present`, `second_provider::worker::tests::app_help_is_offered_while_an_installed_app_has_help`.
-
-## A line typed on the lamp itself
-
-A person can type to the lamp from the page Inside the lamp (the product owner's ask, the PM's
-15:14 on #12464). A typed line skips the name and the words' hearing and goes straight in.
-Everything after it is the real path: the talker answers it aloud, its acts and moves are
-asked, and the stream hears it.
-
-- **Only from the lamp itself:** `pai-voice type '{"text":"…"}'`, run as root (the page runs
-  it over its SSH session with `sudo -n`). It hands the line to the running voice over
-  `/run/pai-voice/typed.sock`, `0600` in the voice's own `0700` folder, and on Linux only a
-  root peer is heard. The text is 1 to 300 characters on one line.
-- **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>"}`, or
-  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"paused"|"no_voice"|"not_root"}`. The
-  exit code is 0 either way.
-- **Taken once it is said on `hearing/line`** (contract 0.225): final at once, called for `typed`,
-  with no `who`. The mind answers it from there, told `why: "typed"`, so nothing after that can
-  refuse it. Until 0.225 the voice then waited 3 s for the lamp to be free and said `busy`, and the
-  mind answered it all the same: typed again, it was answered twice. A muted lamp says nothing there
-  and refuses (`muted`), and so does one the keeper has paused (`paused`), which would hold the
-  answer back. One the process that hears doesn't come to in 250 ms is taken back, never said, and
-  told as `no_voice`.
-- **Its answer has a turn opened for it as its words come,** as a line only the stream called does:
-  when the lamp is free, so typing never talks over a person. One whose answer fails has no line said
-  aloud for it.
-- **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as
-  it comes, though the lamp speaks, and `pai-mind` judges it as it does a spoken one.
-- **The journal:** `a typed line: taken` or `not taken (why)`, never the words.
 
 ## The speech split (`stt_model: "split"`)
 

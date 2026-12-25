@@ -47,6 +47,7 @@ pub mod status;
 pub mod tasks;
 pub mod time;
 pub mod timers;
+pub mod typed;
 pub mod work;
 
 use acts::Actors;
