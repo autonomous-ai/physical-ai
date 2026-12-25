@@ -13,31 +13,35 @@ def ears(beat, pixel):
 
 
 async def rabbit(robot, size=1.0, speed=1.0):
-    """Bounds twice in pink, sniffs the ground, then sits up with two bright ears."""
+    """Bounds twice in white, sniffs the ground, then sits up with two bright ears."""
     side = random.choice((-1, 1))
-    crouch = {"shoulder": 6, "elbow": -15, "nod": 10, "turn": 5 * side, "tilt": -4 * side}
-    hop = {"shoulder": -8, "elbow": 10, "nod": 3, "turn": 10 * side, "tilt": 6 * side}
+    crouch = {"shoulder": -14, "elbow": -17, "nod": 1, "turn": 5 * side, "tilt": -4 * side}
+    hop = {"shoulder": 10, "elbow": 11, "nod": 4, "turn": 10 * side, "tilt": 6 * side}
     hops = Flow(
         body=[
-            (1.5, crouch), (2, crouch),
-            (3.5, hop), (5, crouch | {"turn": 11 * side}),
-            (6.7, hop | {"elbow": 16, "turn": 15 * side}), (8.4, crouch | {"turn": 14 * side}),
-            (9, {"nod": 2}), (9.6, {"nod": 10}), (10.2, {"nod": 2}),
-            (12.5, {"turn": -4 * side, "tilt": 9 * side, "shoulder": -2, "elbow": 24, "nod": 9}),
-            (13.3, {"tilt": 4 * side}), (15.5, {}),
+            (1.2, crouch), (1.8, crouch),
+            (3.3, hop), (4.8, crouch), (5.5, crouch),
+            (7.2, hop | {"elbow": 16, "turn": 15 * side}), (8.8, crouch | {"turn": 14 * side}),
+            (9.3, {"nod": -5}), (9.8, {"nod": 1}), (10.3, {"nod": -5}), (10.8, {"nod": 1}),
+            (13, {"turn": -4 * side, "tilt": 9 * side, "shoulder": -2, "elbow": 24, "nod": 9}),
+            (13.7, {"tilt": 4 * side}), (15.5, {}),
         ],
         light=[
-            (0, breathe("pink", 0.15, 0.65, 4)),
-            (2.7, burst("pink", 2, low=0.38, start=16), 0.4),
-            (5.8, over(burst("white", 1.5, start=16), breathe("pink", 0.4, 0.95)), 0.4),
-            (8, over(ears, glow("pink", 0.25)), 0.8),
-            (13.3, glow("warm", 0.35), 2),
+            (0, breathe("warm", 0.15, 0.65, 4)),
+            (2.7, burst("white", 2, low=0.38, start=16), 0.4),
+            (5.8, over(burst("white", 1.5, start=16), breathe("warm", 0.4, 0.95)), 0.4),
+            (8, over(ears, glow("white", 0.25)), 0.8),
+            (13.7, glow("warm", 0.35), 2),
         ],
         beat=random.uniform(0.46, 0.485) / speed, size=size * random.uniform(0.93, 1.04),
     )
-    move = hops.play(robot, "pink")
-    await hops.at(2)
+    move = hops.play(robot, "white")
+    await hops.at(2.6)
+    if move.done():
+        return
     robot.say(random.choice(("[playful] Hippity hop!", "[giggles] Hop, hop!")))
-    await hops.at(8.4)
+    await hops.at(9)
+    if move.done():
+        return
     robot.say("[sniffs] Sniff, sniff.")
     await move

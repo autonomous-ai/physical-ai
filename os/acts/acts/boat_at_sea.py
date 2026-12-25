@@ -1,35 +1,45 @@
+import math
 import random
 
-from pai_act.flow import Flow, breathe, burst, glow, over, run
+from pai_act.flow import Flow, burst, glow, over
 
 
 async def boat_at_sea(robot, size=1.0, speed=1.0):
-    """Rides a swell, rolls over a crest of blue and white foam, then rocks gently to rest."""
+    """Rolls from port to starboard, a line of sea foam tipping across the ring on each swell."""
     side = random.choice((-1, 1))
-    swell = {"turn": 9 * side, "tilt": -16 * side, "shoulder": -2, "elbow": 12, "nod": 6}
-    trough = {"turn": 0, "tilt": 0, "shoulder": 8, "elbow": -12, "nod": -9}
-    foam = run("cyan", beats=4, width=11, way=side)
+
+    def waterline(beat, pixel):
+        roll = side * math.sin(math.pi * beat / 4)
+        height = math.cos(math.tau * pixel / 32 + roll * 0.8)
+        water = min(1, max(0, 0.5 - 4 * height))
+        foam = max(0, 1 - abs(height) * 4)
+        return 0.75 * foam, 0.26 * water + 0.7 * foam, water + foam
+
+    port = {"turn": 13 * side, "tilt": -19 * side, "shoulder": 4, "elbow": 14, "nod": 8}
+    level = {"turn": 0, "tilt": 0, "shoulder": 0, "elbow": 4, "nod": 10}
     sea = Flow(
         body=[
-            (2, swell), (4, trough),
-            (6.5, {"turn": -14 * side, "tilt": 24 * side, "shoulder": 3, "elbow": 25, "nod": 14}),
-            (7.3, {"tilt": 21 * side, "nod": 11}),
-            (9.8, trough), (12, swell),
-            (14, {"turn": -5 * side, "tilt": 8 * side, "shoulder": 4, "elbow": -6, "nod": -4}),
+            (2, port), (4, level), (4.4, level),
+            (6.2, {"turn": -16 * side, "tilt": 24 * side, "shoulder": 9, "elbow": 26, "nod": 12}),
+            (8, level), (10, port), (12, level),
+            (14, {"turn": -8 * side, "tilt": 13 * side, "shoulder": 3, "elbow": 10, "nod": 7}),
             (16, {}),
         ],
         light=[
-            (0, breathe("blue", 0.25, 1, 4)),
-            (2, over(glow("blue", 0.7), foam), 2),
-            (6.4, over(burst("white", 2, start=8 * side), glow("blue", 0.85)), 0.4),
-            (8, over(breathe("blue", 0.35, 1, 4), run("cyan", 5, way=-side)), 1.2),
+            (0, waterline),
+            (6, over(burst("cyan", 1.8, start=8 * side), waterline), 0.3),
+            (8, waterline, 0.8),
             (13, glow("warm", 0.35), 3),
         ],
         beat=random.uniform(0.45, 0.48) / speed, size=size * random.uniform(0.92, 1.05),
     )
     move = sea.play(robot, "blue")
-    await sea.at(0.7)
+    await sea.at(1)
+    if move.done():
+        return
     robot.say(random.choice(("[playful] Ahoy!", "[cheerful] All aboard!")))
-    await sea.at(5.4)
+    await sea.at(6)
+    if move.done():
+        return
     robot.say("[laughs] Whoa!")
     await move
