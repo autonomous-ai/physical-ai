@@ -9345,6 +9345,65 @@ async fn an_answer_that_waits_behind_a_long_remark_is_not_taken_back() {
     assert!(heard.expect("answered").decision.said);
 }
 
+/// An answer to a line without the lamp's name waits out what the lamp is saying of its own, and
+/// goes to the voice as soon as that is over. A remark whose end was told holds no later answer up,
+/// though that end is no longer among those kept.
+#[tokio::test]
+async fn an_answer_waits_for_a_remark_only_while_it_is_said() {
+    let turns = vec![Turn::says(&["It's blue."]), Turn::says(&["It's three."])];
+    let (mind, _, _, stage, _) = in_a_room(Room::default(), None, turns);
+    let remark = "What a bright morning it is.".to_owned();
+    let within = Duration::from_secs(3);
+    mind.say("d-1", 1, remark, &[], acts::SaidFor::Own, within)
+        .await
+        .expect("taken");
+    let remark = moment::say_id("d-1", 1);
+    let for_me = |line: &str, words: &str| Line {
+        why: Some(pai_msgs::CalledWhy::ForMe),
+        ..said_ago(line, words, 1)
+    };
+    let ends = Stage {
+        says_end: Some(Went::Did),
+        outcomes: Arc::clone(&stage.outcomes),
+        ..Stage::default()
+    };
+    let begun = || stage.pieces.lock().unwrap().len();
+    let over = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(begun(), 0, "not over the remark");
+        ends.say_ends(&remark, "d-1");
+        let told = std::time::Instant::now();
+        while begun() == 0 {
+            assert!(told.elapsed() < acts::ASK_LIMIT, "it is over");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    };
+    tokio::select! {
+        _ = mind.hear_aloud(for_me("h-1.2-3", "which one is it?")) => {}
+        () = over => {}
+    }
+    for other in 0..outcomes::KEPT {
+        ends.say_ends(&format!("other-{other}"), "d-0");
+    }
+    let before = begun();
+    let asked = std::time::Instant::now();
+    let soon = async {
+        while begun() == before {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        asked.elapsed()
+    };
+    let took = tokio::select! {
+        _ = mind.hear_aloud(for_me("h-1.2-4", "what time is it?")) => panic!("no answer"),
+        took = soon => took,
+    };
+    assert!(
+        took < acts::ASK_LIMIT,
+        "waited {took:?} for a remark long over"
+    );
+}
+
 /// Words the voice took and never began are no answer: the decision says so, memory doesn't have
 /// them, and the next line is told that this one still waits (Reviewer 4 on #12831).
 #[tokio::test]
