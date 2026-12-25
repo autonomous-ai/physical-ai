@@ -214,7 +214,7 @@ Two loads are the body's own, and never a hand:
   within 50 counts below its goal, under its load bound, and nothing took it away from its goal, it is not in a hand
   (`held_by_weight`). A quick move up begins farther below, while the head still sticks: that is no hand either, until it
   has been stuck for the steps that would end the run (`tracking_steps`, 0.2 s). Then something blocks it, and it gives
-  way. Stopped short on its way down, where its weight helps it, it is in a hand. A hand that only blocks it within the 50
+  way. A played move, which may lag 150 counts, has no such time: beyond that the head is given way to at once. Stopped short on its way down, where its weight helps it, it is in a hand. A hand that only blocks it within the 50
   counts, moving nothing, is said once it is over the bound. On 26 Dec lamp-dbda's nod joint said nine hands in 31 minutes of
   acts with nobody near, all as it began to go up.
 

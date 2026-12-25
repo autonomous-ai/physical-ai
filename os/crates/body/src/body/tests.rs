@@ -12129,26 +12129,35 @@ fn a_head_blocked_on_its_way_up_gives_way_and_does_not_end_the_run() {
 fn a_heads_weight_holds_it_below_its_goal_and_never_above() {
     let limits = waking();
     let below = (1_900, 1_935, 0);
-    assert!(held_by_weight(&limits, below, 0, limits.tracking_steps));
+    assert!(held_by_weight(
+        &limits,
+        below,
+        0,
+        Some(limits.tracking_steps)
+    ));
     assert!(
-        !held_by_weight(&limits, (1_935, 1_900, 0), 0, 0),
+        !held_by_weight(&limits, (1_935, 1_900, 0), 0, Some(0)),
         "on its way down"
     );
     assert!(
-        !held_by_weight(&limits, below, STALL_SLACK + 1, 0),
+        !held_by_weight(&limits, below, STALL_SLACK + 1, Some(0)),
         "taken away"
     );
     assert!(
-        held_by_weight(&limits, (1_900, 1_953, 0), 0, 0),
+        held_by_weight(&limits, (1_900, 1_953, 0), 0, Some(0)),
         "a quick goal runs ahead of it"
     );
     assert!(
-        !held_by_weight(&limits, (1_900, 1_935, 1), 0, 0),
+        !held_by_weight(&limits, (1_900, 1_935, 1), 0, Some(0)),
         "over its load bound"
     );
     assert!(
-        !held_by_weight(&limits, (1_900, 1_953, 0), 0, limits.tracking_steps),
+        !held_by_weight(&limits, (1_900, 1_953, 0), 0, Some(limits.tracking_steps)),
         "farther than its weight holds it, and stuck there"
+    );
+    assert!(
+        !held_by_weight(&limits, (1_900, 1_953, 0), 0, None),
+        "in a played move, whose own bound gives it the room"
     );
 }
 
@@ -22349,6 +22358,13 @@ static HELD_LIFT_TURN: Clip = Clip {
     frames: &held(-110, 60),
 };
 
+/// A long way up: farther than a played move may lag.
+static HELD_LIFT_FAR: Clip = Clip {
+    name: "held_lift_far",
+    step_ms: 200,
+    frames: &held(-240, 0),
+};
+
 /// Eased out over 0.6 s, held 2.4 s and eased back: pitch `lift`, yaw `turn`.
 const fn held(lift: i16, turn: i16) -> [[i16; 5]; 18] {
     const SHARE: [i16; 18] = [
@@ -22375,6 +22391,15 @@ fn held_lift_run(
     clip: Option<&'static Clip>,
     prepare: impl FnOnce(&mut Lamp),
 ) -> (BodyReport, Vec<LiftStep>) {
+    held_lift_run_with(gesture_limits(), clip, prepare)
+}
+
+/// The same on a body with these `limits`.
+fn held_lift_run_with(
+    limits: Limits,
+    clip: Option<&'static Clip>,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (BodyReport, Vec<LiftStep>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(30));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -22382,7 +22407,7 @@ fn held_lift_run(
     prepare(&mut lamp);
     let limits = Limits {
         give_way: Some(GiveWay::Return),
-        ..gesture_limits()
+        ..limits
     };
     let time = clock.time.clone();
     let seen_at = clock.time.clone();
@@ -22449,6 +22474,44 @@ fn a_move_stalled_under_the_heads_weight_comes_home_on_its_return() {
         assert!(step.1[0].abs_diff(pose) <= STOOD_JITTER, "{step:?}");
         assert!(step.2[0].abs_diff(pose) <= STOOD_JITTER, "{step:?}");
     }
+}
+
+/// A hand that takes the head on its way up in a played move is given way to as soon as it lags farther than a move may:
+/// that is no head that sticks. With the allowance for one that does, the move was let go first, and the hand was said
+/// seconds later (the laptop team on #12964).
+#[test]
+fn a_hand_that_holds_the_head_in_a_long_move_up_is_given_way_to_at_once() {
+    let from = Duration::from_millis(14_850);
+    let waking = Limits {
+        wake: true,
+        ..gesture_limits()
+    };
+    for more in [60.0, 100.0, 300.0] {
+        let (report, seen) = held_lift_run_with(waking, Some(&HELD_LIFT_FAR), |lamp| {
+            lamp.heavy = None;
+            lamp.costs = Some((PITCH, 130.0, 0.29));
+            lamp.against = Some((from, Duration::from_secs(17), more, 0.0));
+        });
+        // It gives way: its goal goes to where the hand holds it.
+        let gave = seen
+            .iter()
+            .skip_while(|step| step.0 < from || step.1[0].abs_diff(step.2[0]) <= HAND_MOVED)
+            .find(|step| step.1[0].abs_diff(step.2[0]) <= STALL_SLACK)
+            .map(|step| step.0 - from);
+        assert!(
+            gave.is_some_and(|after| after <= Duration::from_millis(600)),
+            "{more}: {gave:?} {report:?}"
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    }
+    let (report, seen) = held_lift_run_with(waking, Some(&HELD_LIFT_FAR), |lamp| {
+        lamp.heavy = None;
+        lamp.costs = Some((PITCH, 130.0, 0.29));
+    });
+    assert!(
+        seen.iter().all(|step| !step.3),
+        "nobody was near: {report:?}"
+    );
 }
 
 /// A gentle hand on the base during the same move (the stall rule's hand,

@@ -4808,12 +4808,12 @@ fn held_by_weight(
     limits: &Limits,
     (goal, position, over): (u16, u16, u8),
     taken: u16,
-    stuck: u8,
+    stuck: Option<u8>,
 ) -> bool {
     let sticks = limits.wake
         && over == 0
         && goal.abs_diff(position) > limits.tracking
-        && stuck < limits.tracking_steps;
+        && stuck.is_some_and(|steps| steps < limits.tracking_steps);
     position > goal
         && taken <= STALL_SLACK
         && (sticks || may_rest_short(limits, goal, position, over))
@@ -13646,7 +13646,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     &limits,
                     (written[index], is.position, over_load[index]),
                     taken,
-                    stuck[index],
+                    // A played move may lag farther than a head that sticks does: beyond that something is on it.
+                    (gesture_cooling == 0).then_some(stuck[index]),
                 );
             let pushed = in_a_hand
                 && off_track[index] >= limits.load_steps.max(1)
