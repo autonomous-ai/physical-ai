@@ -863,6 +863,7 @@ impl ActRequest {
             drawn: None,
             when: None,
             said_us: None,
+            caller: None,
         }
     }
 
