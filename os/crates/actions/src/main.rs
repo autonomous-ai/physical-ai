@@ -9,7 +9,6 @@
 
 use pai_actions::{
     Executive,
-    light::BusLight,
     sound::{Amixer, Volume},
 };
 use std::{path::PathBuf, process::ExitCode, sync::atomic::AtomicBool};
@@ -242,21 +241,10 @@ fn main() -> ExitCode {
         },
         _ => None,
     };
-    let light = match bus {
-        Some(Ok(bus)) => match BusLight::new(bus) {
-            Ok(light) => Some(light),
-            Err(error) => {
-                eprintln!("pai-actions: no light: {error}");
-                None
-            }
-        },
-        Some(Err(error)) => {
-            eprintln!("pai-actions: no light: the bus root cannot be used: {error}");
-            None
-        }
-        None => None,
-    };
-    let mut executive = Executive { sound, light };
+    if let Some(Err(error)) = &bus {
+        eprintln!("pai-actions: the bus root cannot be used: {error}");
+    }
+    let mut executive = Executive { sound };
     match pai_actions::server::serve_with_calls(
         &arguments.dir,
         &mut executive,

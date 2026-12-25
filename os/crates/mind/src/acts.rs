@@ -997,7 +997,7 @@ pub fn settings() -> Vec<Value> {
     // offers them (its unit sets `PAI_SCHEDULE_TOOLS=on`): the same functions today's voice reads
     // from pai-actions' list, so a timer goes by `actions/call` to Schedule, as the light goes to
     // the ring, never as a skill (the main test lamp's A/B, 20 Dec).
-    let mut functions = pai_actions::catalog(true, false);
+    let mut functions = pai_actions::catalog(true);
     functions.extend(pai_light::jobs::catalog());
     functions.extend(pai_actions::schedule::catalog());
     let catalog = pai_actions::catalog_file(&functions);

@@ -1831,7 +1831,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                         .spawn_part()?,
                 ),
                 None => eprintln!(
-                    "pai-sim: no pai-actions beside pai-sim: light_colour and the other actions are off"
+                    "pai-sim: no pai-actions beside pai-sim: the volume and the other actions are off"
                 ),
             }
         }

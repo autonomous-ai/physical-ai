@@ -37,9 +37,7 @@ is refused while the first answers. It cannot catch a signal; killed, it
 leaves the call it was in unanswered, and the voice tells its model so.
 
 A light the talk or the lamp's own mind asks for (`light {to}`) goes to `pai-light`
-(`light/call`, [light.md](light.md#the-light-tool)), not here. The
-light's functions here are only for who still asks this program itself: the
-voice's own chat, and a skill's light steps.
+(`light/call`, [light.md](light.md#the-light-tool)), not here.
 
 With `--bus-root`, the same executive also answers the private bus service
 `actions/call` (`pai_msgs/ActionsCall`). Voice and the mind (root), control,
@@ -68,14 +66,10 @@ start still remove the folder, and the voice renews for the functions gone
 and back as before ([tools.md](tools.md)).
 
 Only what can be done now is offered. With no mixer given there are no
-volume actions; the light's are offered while the ring's owner is saying
-what it shows and for 15 s after (`light::LIGHT_GRACE`, below), and are
-withdrawn 15–20 s after it stops (its last state lasts up to 3 s, and the
-list is looked at every 2 s). The list is looked at again every two seconds
+volume actions. The list is looked at again every two seconds
 (`server::LOOK_AGAIN`). `server::serve_with_clock` reads that period, and
 the once-a-second health report's, on a clock its caller gives. The lamp
-runs on the host's clock; the light's test moves its own on
-(docs/realtime-tests.md).
+runs on the host's clock; a test moves its own on (docs/realtime-tests.md).
 
 A caller is taken as soon as it connects. While nobody calls, the server
 waits on its socket for one, at most `server::IDLE` (50 ms), and then looks
@@ -232,19 +226,14 @@ these seven tools never send `ack` or speak a due reminder themselves. See
 
 | Action | What it does | What it says back |
 |---|---|---|
-| `volume_up` | One step louder, to the ceiling at most. Its description has "turn yourself up", louder and too quiet as the voice, and "turn the light up" as the light's (`light_brighter`): on lamp-4ace on 19 Oct the DeepSeek route took "turn yourself back up" for the light in both batteries, where Gemini Live turned the voice (#1712) | "My volume is now 70 out of 100; it was 50." or that it is already as loud as it is allowed to go |
-| `volume_down` | One step quieter, to the floor at least. Its description has "turn yourself down", quieter and too loud as the voice, and "turn the light down" and "softer" alone as the light's (`light_dimmer`), whose description says "turn yourself down" is the voice (the same batteries) | The same form, or that it is already as quiet as it goes without being muted |
+| `volume_up` | One step louder, to the ceiling at most. Its description has "turn yourself up", louder and too quiet as the voice, and "turn the light up" as the light's: on lamp-4ace on 19 Oct the DeepSeek route took "turn yourself back up" for the light in both batteries, where Gemini Live turned the voice (#1712) | "My volume is now 70 out of 100; it was 50." or that it is already as loud as it is allowed to go |
+| `volume_down` | One step quieter, to the floor at least. Its description has "turn yourself down", quieter and too loud as the voice, and "turn the light down" and "softer" alone as the light's, whose description says "turn yourself down" is the voice (the same batteries) | The same form, or that it is already as quiet as it goes without being muted |
 | `volume_mute` | Volume to nothing, remembering where it was | "My speaker is muted." |
 | `volume_unmute` | Back to where it was, or the middle if that is not known | "My speaker is back, at 70 out of 100." |
-| `light_on`, `light_off` | On, in the colour and at the level it had; off, which leaves a faint glow | "My light is on, blue." / "My light is off. The faint glow that is left shows I am still listening." |
-| `light_colour` | One of ten named colours, and nothing else; its description names all ten and says white and warm are colours, not brightness ("make your light white" and "make it whiter" went to `light_brighter` on lamp-4ace, the first builder, 17 Oct 15:26). Switches the light on | "My light is blue now." |
-| `light_brighter`, `light_dimmer` | One level of five either way, keeping the colour. Brighter brings a light that is off back on; dimmer stops at the lowest and does not switch off. Dimmer is also "softer", "a touch softer", "gentler" or "lower": "softer" with nothing said of the voice or sound is the light, and `volume_down`'s description says so too (the first builder's light scene on lamp-4ace, 18 Oct, on #1367: "a touch softer, please" turned the volume down); brighter is not for "white" or "whiter". Neither is for "turn yourself down" or "up", which is the voice, and the volume's descriptions name it (#1712: on lamp-4ace on 19 Oct the second route took both for the light, where Live took them for the voice) | "My light is a step brighter, at level 4 of 5." / "My light is already at its dimmest. I can switch it off if you like." |
-| `light_warmer`, `light_cooler` | One step along the light's warmth, white, the amber warm, orange (`light::WARMTH`, each with less green and blue), keeping its level. A light in another colour becomes warm (warmer) or white (cooler), said as what it is now, not as a step. A step is said with its way and both ends, and `warm` is said as "warm white" in every answer (`light_on` and `light_colour` too, El on #1476): "a step cooler, warm now" came back as "Okay, warmed it up a step" (the same scene). Each stops at its end and switches a light on. For "warmer", "cosier", "more golden", "cooler", "whiter", "a cooler white", "more like daylight", and for a little, a bit, a touch or slightly warm(er) or cool(er) (lamp-52e6, build 12104, #6456: a cut-in "make the light a little warmer" heard as "a little warm" called nothing, since `light_colour` took "make it warm" and `light_warmer` sent every "warm" to it); "softer" is `light_dimmer`'s, and only a bare colour by name ("make it warm", "warm light", "make it white") is `light_colour`'s (the first builder, 17 Oct 14:16: "Can you make your light a little warmer?" was answered "my light is a fixed color", since nothing stepped the colour) | "My light is a step cooler, from orange to warm white." / "My light is white now." (from blue) / "My light is already as cool as it goes, white." |
 
 A failure is said as one: "I could not read my speaker's volume.", "I
-could not confirm my speaker's volume changed.", "I asked for it but could
-not confirm my light changed.", and for anything not offered "I can't do
-that."
+could not confirm my speaker's volume changed.", and for anything not
+offered "I can't do that."
 
 **Short after a change** (#1520; no switch).
 A light or
@@ -278,33 +267,9 @@ lamp-4ace is the model's first audio after our answer plus the reply's
 length, before and after, in the same hour, with a two-part line and
 several light changes in a row listened to for repeats.
 
-While the ring draws something over the person's light (a skill's glow on
-`light/request`, #940, or a self-test's colour), what it last drew
-(`light/drawn`) differs from the person's light (`light/state`). Then
-nothing is "already" so: the person's light is asked for even when it is
-theirs, since the person's request is what ends the glow, and the answer
-is said as a change ("My light is blue now."). The newest light drawn
-counts whatever its age, since during a turn the ring draws the turn's
-faces; at worst it asks once more for the light that is already theirs
-(the reviewer on #993).
-
 The speaker's volume is one ALSA control (on lamp-4ace, `Speaker` on the
 card `allwinnerhdmi`: a hundred points over 30 dB). This program is its
-only writer. The light is not written here: the wanted light is published
-on the bus (`light/command`, `pai_msgs/Light`: on or off, a colour by
-name, a level from 1 to 5) and what the ring's owner reports
-(`light/state`) is read back for up to 0.6 s. The ring's owner is the
-voice's ring worker ([ring-choreography.md](ring-choreography.md), "The
-lamp's own light"), which is also where each colour's and each level's
-look is decided. The light's functions are offered while its state is fresh
-(each lasts 3 s) and for 15 s after it last was (`LIGHT_GRACE`): the ring is
-the voice's, so a voice restart stops `light/state` for a second or two, and
-before the grace the functions dropped out of `tools.json` for that gap, so
-a session set up in it had no light (the first builder's lamp run on #1495,
-18 Oct 13:57:19–21; Ten's (a)). A call in the gap still answers truthfully:
-what can't be read is said so, and what can't be confirmed within 0.6 s is
-said so. A ring really gone drops out after the grace. A light never seen
-is never offered.
+only writer.
 
 **The person's volume, kept across a power cut** (#5551). A V2 lamp has no power button and is unplugged, so
 it almost never gets the clean shutdown at which `alsa-restore` stores the
@@ -322,13 +287,6 @@ person's choice, so it is not kept either; nor is a change the limit holds
 at its ceiling, where what the person asked is kept instead (#9048). With no file nothing is set, and a
 new or reset lamp keeps its setup's level (#5576). The write is on its own
 thread: a change is answered before it.
-
-A light call is answered once the ring says it shows the light. The ring
-looks at what is asked on every pass of its 2 ms loop and says it at once,
-and the executive reads that every 2 ms. So a call takes a few milliseconds:
-about 3 ms at the median on the Intel Mac, against about 55 ms before 19 Oct,
-when the ring looked every 50 ms and the executive every 15 ms (#1806;
-`pai-voice`'s `light_call` test).
 
 ## The app's calls (#1396), and pai-control's
 
@@ -365,7 +323,7 @@ Nothing is read for it; it says what the last call read. pai-control makes
 
 `pai-actions` obeys `gate/hold` ([the contract](brain-v3-contract.md)): an act the gate holds is not started. Its caller is answered `{"ok": false, "code": "held"}`, its receipt says refused (`not_allowed`), and its `robot/outcome` is `dropped`, with `why: "held"` and `by: "pai-gate"`. What a person asked for is never held (`src/gate.rs`).
 
-What a hold holds is `GateHold::holds`' to say, by [the contract's table](brain-v3-contract.md); this part never weighs the scopes. It says only whose the ask is, and its output: `light_*` is the light, and everything else here is the lamp's sound (its volume, and the timers and reminders that ring).
+What a hold holds is `GateHold::holds`' to say, by [the contract's table](brain-v3-contract.md); this part never weighs the scopes. It says only whose the ask is, and its output: the lamp's sound (its volume, and the timers and reminders that ring).
 
 | Whose ask | Who | Held? |
 |---|---|---|
@@ -392,7 +350,7 @@ is judged before anything is carried over. For V1's intent component
 | Louder by a tenth of the range, quieter by half | Rebuilt | One "a bit quieter" took three or more "louder" to undo. Here both are one step of 20 points (about 6 dB), and quieter stops at a floor of 10; silence is mute's. The step is reasoned, not yet heard by a person |
 | The light as arithmetic on red, green and blue (halve; a quarter more; rounding that ends in black) | Rebuilt | A colour by name and one of five levels. The pixels are the ring's owner's, and "dimmer" can no longer round a light into darkness: off is asked for by name |
 | On is always warm white | Rebuilt | On is the light as it was left. A person who set it blue and switched it off expects blue back |
-| Six scenes (the seventh of the count may be the command that turns one off) | Rebuilt as a skill | Light scenes (`skills/light-scenes`, #1679): V1's six names and their order of brightness on the five levels, set as the person's own light through `light_colour` and the level steps, kept; reading and focus bring the head over the desk. Never the microphone, the camera or the speaker. In the product since #5744 |
+| Six scenes (the seventh of the count may be the command that turns one off) | Rebuilt as a skill | Light scenes (`skills/light-scenes`, #1679): V1's six names and their order of brightness on the five levels, set as the person's own light through `pai-act`'s `light`, kept; reading and focus bring the head over the desk. Never the microphone, the camera or the speaker. In the product since #5744 |
 | Following, music, "stop talking" | Not yet judged | Each when it is built |
 
 ## Optional output ceilings (#1672)

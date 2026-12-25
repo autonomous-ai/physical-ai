@@ -2964,6 +2964,29 @@ async fn the_chat_door_takes_a_caller_in_no_service_only_when_opened_to_it() {
     }
 }
 
+/// #5215: the said lines are exactly what a setting done, or already so, says, each once: the
+/// volume's and the light's together, whichever part serves each.
+#[test]
+fn the_said_lines_are_every_short_and_already_line_once() {
+    use pai_ipc::settled::{SAID_LINES, already_say, is_short, short_say};
+    // The light is one tool: its few words go by what was asked of it (`pai-light`'s `calls`).
+    let light = [
+        "on", "off", "blue", "brighter", "dimmer", "warmer", "cooler",
+    ];
+    let mut said: Vec<&str> = acts::settings()
+        .iter()
+        .filter_map(|setting| setting["name"].as_str().map(str::to_owned))
+        .chain(light.map(|to| format!("light_{to}")))
+        .filter(|name| is_short(name))
+        .flat_map(|name| [short_say(&name), already_say(&name)])
+        .collect();
+    said.sort_unstable();
+    said.dedup();
+    let mut listed = SAID_LINES.to_vec();
+    listed.sort_unstable();
+    assert_eq!(listed, said);
+}
+
 #[test]
 fn the_settings_are_what_each_part_offers() {
     let names: Vec<String> = acts::settings()

@@ -1,17 +1,15 @@
-# `pai-actions`: settings: volume, light, timers
+# `pai-actions`: settings: volume, timers
 
 ## What it owns
 
-It changes the lamp's settings when asked: volume, light and timers. It takes one named call with its arguments, does it once, reads the result back, and answers with what really happened. It never tries again by itself.
+It changes the lamp's settings when asked: volume and timers. It takes one named call with its arguments, does it once, reads the result back, and answers with what really happened. It never tries again by itself.
 
 - **The speaker's volume:** it is the only program that sets it, and it keeps the person's volume when the power goes.
-- **The person's own light:** it asks for it on `light/command`.
-- **The list of what can be done now:** a light function is offered only while the ring answers.
 - **The limits on light and volume** that are put on for a while.
 
 ## What it never does
 
-- It doesn't draw the ring: `pai-light` does.
+- It doesn't change the light: `pai-act` asks `pai-light` for that.
 - It doesn't keep a timer or say when it is due: `pai-schedule` does. This program checks the ask and passes it on.
 - It doesn't understand speech or choose the words: `pai-mind` picks the call, and `pai-voice` says the answer.
 - It doesn't move the body: `pai-body` does.
@@ -23,8 +21,6 @@ It changes the lamp's settings when asked: volume, light and timers. It takes on
 | Topic | Kind | Written by |
 |---|---|---|
 | `gate/hold` | kept | `pai-gate` |
-| `light/drawn` | – | – |
-| `light/state` | – | – |
 | `output/caps` | – | – |
 | `speaker/state` | – | – |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
@@ -33,7 +29,7 @@ It changes the lamp's settings when asked: volume, light and timers. It takes on
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `light/command` | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-world` |
+| `light/command` (the design's; not seen in the code) | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-world` |
 | `output/caps` | – | no program |
 | `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `speaker/state` | – | no program |
@@ -74,15 +70,15 @@ None marked yet: the audit of 24 Dec 2026 didn't read this program.
 
     os/tools/program-pages/alone.sh pai-actions
 
-It builds the program and runs it beside `pai-sim`, the virtual lamp, with the developer kit, until Ctrl-C. It needs Rust. In another terminal, listen for the light it asks for:
+It builds the program and runs it beside `pai-sim`, the virtual lamp, with the developer kit, until Ctrl-C. It needs Rust. In another terminal, listen for how each ask ended:
 
-    ~/.lampsim/actions/alone/pai-bus --root ~/.lampsim/actions/bus tap light/command
+    ~/.lampsim/actions/alone/pai-bus --root ~/.lampsim/actions/bus tap robot/outcome
 
 `actions/call` doesn't answer `pai-bus`, so ask by the program's socket, in a third terminal:
 
-    printf '{"op":"call","name":"light_colour","args":{"colour":"blue"}}\n' | nc -U ~/.lampsim/actions/actions/call.sock
+    printf '{"op":"call","name":"set_timer","args":{"text":"tea","seconds":60}}\n' | nc -U ~/.lampsim/actions/actions/call.sock
 
-The virtual lamp has no speaker control, so try the light, not the volume.
+The virtual lamp has no speaker control, so try a timer, not the volume.
 
 No acceptance scene asks this program for anything yet. This one only starts it beside the others:
 
@@ -94,6 +90,6 @@ Until there is one, its own tests are the real check.
 
 - `os/crates/actions/src/lib.rs`: the list of functions, with the words the model reads, and the `Executive` that does one.
 - `os/crates/actions/src/server.rs`: one call from start to end (`answer`), and who may ask (`CALLERS`).
-- `os/crates/actions/src/sound.rs` and `os/crates/actions/src/light.rs`: the volume's rules and the light's.
+- `os/crates/actions/src/sound.rs`: the volume's rules.
 - `os/crates/actions/src/schedule.rs`: the timer and reminder tools, and what the model is told after each.
 - The long pages: [actions.md](../actions.md) and [tools.md](../tools.md).

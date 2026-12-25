@@ -2,7 +2,6 @@
 use pai_actions::{
     Executive, caps,
     caps_service::{Config, Moment, Service as CapsService},
-    light::Light,
     server::{CALL_SOCKET, READY_FILE, serve_with_clock_and_outputs, serve_with_clock_and_speaker},
     sound::{Mixer, Volume},
     speaker_state::Service,
@@ -33,33 +32,6 @@ fn restriction(token: &str, issued: u64, volume: Option<u8>, light: Option<u16>)
         valid_until_unix_ms: issued + 60_000,
         light_channel_max: light,
         volume_raw_max: volume,
-    }
-}
-
-struct NoLight;
-impl Light for NoLight {
-    fn there(&mut self) -> bool {
-        false
-    }
-    fn shown(&mut self) -> Option<pai_msgs::Light> {
-        None
-    }
-    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
-        false
-    }
-}
-
-struct WorkingLight(Arc<Mutex<pai_msgs::Light>>);
-impl Light for WorkingLight {
-    fn there(&mut self) -> bool {
-        true
-    }
-    fn shown(&mut self) -> Option<pai_msgs::Light> {
-        Some(self.0.lock().unwrap().clone())
-    }
-    fn ask(&mut self, light: &pai_msgs::Light) -> bool {
-        *self.0.lock().unwrap() = light.clone();
-        true
     }
 }
 
@@ -205,15 +177,7 @@ impl Running {
         level: u8,
         block_initial: bool,
     ) -> (Self, Option<Block>) {
-        Self::prepared_outputs(
-            enabled,
-            caps_enabled,
-            restored,
-            level,
-            block_initial,
-            false,
-            None,
-        )
+        Self::prepared_outputs(enabled, caps_enabled, restored, level, block_initial, false)
     }
 
     fn prepared_outputs(
@@ -223,7 +187,6 @@ impl Running {
         level: u8,
         block_initial: bool,
         publication_failure: bool,
-        light: Option<WorkingLight>,
     ) -> (Self, Option<Block>) {
         let home = tempfile::tempdir().unwrap();
         let dir = home.path().join("actions");
@@ -284,7 +247,6 @@ impl Running {
                 };
                 let mut executive = Executive {
                     sound: Some(Volume::new(Fake(control), 100)),
-                    light,
                 };
                 serve_with_clock_and_outputs(
                     &dir,
@@ -621,7 +583,6 @@ fn startup_is_unknown_before_the_first_mixer_read_and_restart_has_a_new_session(
     let second_dir = running._home.path().join("restarted");
     let mut executive = Executive {
         sound: None::<Volume<Fake>>,
-        light: None::<NoLight>,
     };
     serve_with_clock_and_speaker(
         &second_dir,
@@ -908,20 +869,7 @@ fn heartbeat_is_bounded_and_missing_readback_is_unknown() {
 
 #[test]
 fn heartbeat_publication_failure_keeps_mute_and_ordinary_actions_serving() {
-    let light = Arc::new(Mutex::new(pai_msgs::Light {
-        on: false,
-        colour: "white".into(),
-        level: 2,
-    }));
-    let (mut running, _) = Running::prepared_outputs(
-        true,
-        false,
-        false,
-        50,
-        false,
-        false,
-        Some(WorkingLight(light.clone())),
-    );
+    let (mut running, _) = Running::prepared_outputs(true, false, false, 50, false, false);
     let (entered, release) = running.control.block(Edge::Read);
     running.clock.store(1_000_000, Ordering::Release);
     let previous = entered
@@ -959,8 +907,6 @@ fn heartbeat_publication_failure_keeps_mute_and_ordinary_actions_serving() {
     assert!(running.dir.join(CALL_SOCKET).exists());
     assert_eq!(running.ask("volume_unmute", json!({}))["ok"], true);
     assert_eq!(running.control.level.load(Ordering::Acquire), 50);
-    assert_eq!(running.ask("light_on", json!({}))["ok"], true);
-    assert!(light.lock().unwrap().on);
 
     std::fs::remove_dir(&writing).unwrap();
     assert_eq!(running.ask("volume_to", json!({"volume":30}))["ok"], true);
@@ -981,7 +927,7 @@ fn heartbeat_publication_failure_keeps_mute_and_ordinary_actions_serving() {
 
 #[test]
 fn startup_publication_failure_keeps_serving_without_optional_mixer_work() {
-    let (mut running, _) = Running::prepared_outputs(true, false, false, 50, false, true, None);
+    let (mut running, _) = Running::prepared_outputs(true, false, false, 50, false, true);
     assert_eq!(running.control.reads.load(Ordering::Acquire), 0);
     let latest = running.bus.root().join(SpeakerState::TOPIC).join("latest");
     std::fs::remove_dir(&latest).unwrap();
@@ -1001,7 +947,7 @@ fn startup_publication_failure_keeps_serving_without_optional_mixer_work() {
 
 #[test]
 fn failed_speaker_publication_keeps_cap_confirmation_and_storage_failure_authoritative() {
-    let (mut running, _) = Running::prepared_outputs(true, true, true, 80, false, true, None);
+    let (mut running, _) = Running::prepared_outputs(true, true, true, 80, false, true);
     assert_eq!(running.control.level.load(Ordering::Acquire), 40);
     assert_eq!(running.control.reads.load(Ordering::Acquire), 2);
     assert_eq!(running.control.writes.load(Ordering::Acquire), 1);

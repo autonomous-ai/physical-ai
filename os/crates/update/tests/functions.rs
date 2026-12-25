@@ -59,7 +59,7 @@ const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`PAI_VOICE_ROUTE=second`, bound
-/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 36 (the
+/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 37 (the
 /// voice asked out loud's `change_voice` beside it, #10737, with
 /// `PAI_CHOSEN_VOICE` on in the product; before it 35: the language asked out loud's `change_language`
 /// since #10737, declared wherever root's change helper's socket is, a
@@ -88,17 +88,17 @@ const SERVICES: &str = "services";
 /// `PAI_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
 /// sleep's `go_to_sleep` since `PAI_SLEEP_ASKED` is on in the product,
 /// #6853), the
-/// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
+/// actions part's 11 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
 /// skill's function (`PAI_USE_SKILL=on` since #2826; Dance's `dance`,
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
 /// `light_show` since #5745, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 55, within the bound of 64.
+/// light's `point_light` since #5744): 48, within the bound of 64.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 55;
+const PRODUCT_FUNCTIONS: usize = 48;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
@@ -256,9 +256,9 @@ struct Product {
 
 fn product_with(extra: &[(&str, &str)]) -> Product {
     let folder = tempfile::tempdir().unwrap();
-    // The actions part's catalog with all it offers: sound and light, both
-    // there, and Schedule's (the product's PAI_SCHEDULE_TOOLS=on).
-    let mut executive = pai_actions::catalog(true, true);
+    // The actions part's catalog with all it offers: the sound, and
+    // Schedule's (the product's PAI_SCHEDULE_TOOLS=on).
+    let mut executive = pai_actions::catalog(true);
     executive.extend(pai_actions::schedule::catalog());
     std::fs::write(
         folder.path().join(pai_voice::tools::CATALOG_FILE),

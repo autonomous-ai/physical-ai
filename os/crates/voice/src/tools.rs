@@ -4474,7 +4474,7 @@ mod tests {
         for name in APP_CALLS {
             assert!(pai_actions::is_app_call(name), "{name}");
         }
-        for offered in pai_actions::catalog(true, true) {
+        for offered in pai_actions::catalog(true) {
             assert!(!pai_actions::is_app_call(offered.name), "{}", offered.name);
         }
         for name in APP_CALLS {

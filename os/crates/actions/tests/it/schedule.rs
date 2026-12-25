@@ -2,7 +2,6 @@
 //! Time, storage and endpoint fixtures belong to this host test, never a lamp.
 use pai_actions::{
     Executive,
-    light::Light,
     schedule::{Adapter, DEADLINE, HIDDEN, MAX_RESULT_BYTES, NAMES, catalog},
     server::{self, CALL_SOCKET, CATALOG_FILE, READY_FILE},
     sound::Mixer,
@@ -41,18 +40,6 @@ impl Mixer for NoMixer {
     }
     fn set(&mut self, _: u8) -> io::Result<()> {
         panic!("no mixer is configured")
-    }
-}
-struct NoLight;
-impl Light for NoLight {
-    fn there(&mut self) -> bool {
-        false
-    }
-    fn shown(&mut self) -> Option<pai_msgs::Light> {
-        None
-    }
-    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
-        panic!("no ring is configured")
     }
 }
 fn root() -> tempfile::TempDir {
@@ -97,7 +84,6 @@ impl Actions {
         let worker = thread::spawn(move || {
             let mut executive = Executive {
                 sound: None::<pai_actions::sound::Volume<NoMixer>>,
-                light: None::<NoLight>,
             };
             server::serve_reporting_with_schedule(
                 &path,
@@ -360,7 +346,7 @@ fn disabled_switch_preserves_the_old_catalog_and_refuses_all_six_names() {
     let actions = Actions::new(None);
     assert_eq!(
         fs::read_to_string(actions.root.path().join(CATALOG_FILE)).unwrap(),
-        pai_actions::catalog_file(&pai_actions::catalog(false, false))
+        pai_actions::catalog_file(&pai_actions::catalog(false))
     );
     for name in NAMES {
         assert_eq!(

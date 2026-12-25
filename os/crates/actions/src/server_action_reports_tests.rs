@@ -12,19 +12,6 @@ impl Mixer for Sound {
         Ok(())
     }
 }
-struct NoLight;
-impl Light for NoLight {
-    fn there(&mut self) -> bool {
-        false
-    }
-    fn shown(&mut self) -> Option<pai_msgs::Light> {
-        None
-    }
-    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
-        false
-    }
-}
-
 #[test]
 fn socket_call_answers_once_then_reports_without_private_input() {
     let root = std::path::PathBuf::from(format!(
@@ -44,7 +31,7 @@ fn socket_call_answers_once_then_reports_without_private_input() {
     ] {
         let (mut client, server) = UnixStream::pair().unwrap();
         client.write_all(request).unwrap();
-        let mut executive = Executive { sound: Some(crate::sound::Volume::new(Sound(50, None), 100)), light: None::<NoLight> };
+        let mut executive = Executive { sound: Some(crate::sound::Volume::new(Sound(50, None), 100)) };
         answer(Incoming::Socket(server), &mut executive, None, None, None, &Instant::now, &reports);
         let mut line = String::new();
         BufReader::new(client).read_line(&mut line).unwrap();
@@ -66,7 +53,6 @@ fn socket_call_answers_once_then_reports_without_private_input() {
         .unwrap();
     let mut executive = Executive {
         sound: Some(crate::sound::Volume::new(Sound(50, Some(client)), 100)),
-        light: None::<NoLight>,
     };
     answer(
         Incoming::Socket(server),
@@ -114,7 +100,6 @@ fn owner_effect_survives_reply_failure_beside_unchanged_legacy_receipt() {
         .unwrap();
     let mut executive = Executive {
         sound: Some(crate::sound::Volume::new(Sound(50, Some(client)), 100).reporting(evidence)),
-        light: None::<NoLight>,
     };
     answer(
         Incoming::Socket(server),
@@ -199,7 +184,6 @@ fn owner_effect_survives_apps_additional_level_read_failure() {
             crate::sound::Volume::new(ThirdReadFails { raw: 50, reads: 0 }, 100)
                 .reporting(reporter),
         ),
-        light: None::<NoLight>,
     };
     let response = executive
         .app_call("volume_step", &serde_json::json!({"step":"up"}))
@@ -238,7 +222,6 @@ fn private_calls_and_socket_share_one_mixer_and_the_same_refusals() {
     let handle = std::thread::spawn(move || {
         let mut executive = Executive {
             sound: Some(crate::sound::Volume::new(Sound(50, None), 100)),
-            light: None::<NoLight>,
         };
         serve_with_calls(
             &home,

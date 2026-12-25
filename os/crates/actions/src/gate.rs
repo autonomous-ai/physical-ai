@@ -84,16 +84,6 @@ pub fn for_a_person(unit: Option<&str>, root: bool, priority: Option<&str>) -> b
     }
 }
 
-/// The output an act is on: the light's, else the lamp's sound (its volume,
-/// and the timers and reminders that ring).
-fn output_of(operation: &str) -> Output {
-    if operation.starts_with("light_") {
-        Output::Light
-    } else {
-        Output::Speak
-    }
-}
-
 /// Whether an ask was weighed already, by the part that started its act: a
 /// skill's run by `pai-skills`, and the choice's go that the mind's ask at
 /// `skill` carries.
@@ -101,15 +91,10 @@ fn weighed(unit: Option<&str>, priority: Option<&str>) -> bool {
     unit == Some(SKILLS) || (unit == Some("pai-mind.service") && priority == Some("skill"))
 }
 
-/// Whether `hold` keeps the act `operation`, asked by `unit` with `priority`,
-/// from starting.
-pub fn holds(
-    hold: &GateHold,
-    operation: &str,
-    unit: Option<&str>,
-    root: bool,
-    priority: Option<&str>,
-) -> bool {
+/// Whether `hold` keeps an act asked by `unit` with `priority` from starting:
+/// each is on the lamp's sound (its volume, and the timers and reminders that
+/// ring).
+pub fn holds(hold: &GateHold, unit: Option<&str>, root: bool, priority: Option<&str>) -> bool {
     if weighed(unit, priority) {
         return false;
     }
@@ -118,7 +103,7 @@ pub fn holds(
     } else {
         ActFor::Own
     };
-    hold.holds(act, output_of(operation))
+    hold.holds(act, Output::Speak)
 }
 
 /// The answer a held call gets: its own fixed words, never a caller's.
@@ -153,20 +138,15 @@ mod tests {
     fn a_persons_ask_is_never_held() {
         for scope in SCOPES {
             let hold = hold(scope);
-            for operation in ["light_on", "volume_up", "set_timer"] {
-                for unit in PERSONS {
-                    assert!(
-                        !holds(&hold, operation, Some(unit), false, None),
-                        "{scope} {unit} {operation}"
-                    );
-                }
-                // The mind's setting for a line said to the lamp, itself or by `pai-act`.
-                for unit in ["pai-mind.service", "pai-act.service"] {
-                    assert!(!holds(&hold, operation, Some(unit), false, Some("person")));
-                }
-                // A root shell at the lamp is a person.
-                assert!(!holds(&hold, operation, None, true, None));
+            for unit in PERSONS {
+                assert!(!holds(&hold, Some(unit), false, None), "{scope} {unit}");
             }
+            // The mind's setting for a line said to the lamp, itself or by `pai-act`.
+            for unit in ["pai-mind.service", "pai-act.service"] {
+                assert!(!holds(&hold, Some(unit), false, Some("person")));
+            }
+            // A root shell at the lamp is a person.
+            assert!(!holds(&hold, None, true, None));
         }
         // Only the parts that speak for a person may say `person`.
         for (unit, priority) in [
@@ -177,7 +157,7 @@ mod tests {
             (None, Some("person")),
         ] {
             assert!(!for_a_person(unit, false, priority), "{unit:?}");
-            assert!(holds(&hold("own"), "volume_up", unit, false, priority));
+            assert!(holds(&hold("own"), unit, false, priority));
         }
     }
 
@@ -187,34 +167,31 @@ mod tests {
     #[test]
     fn a_runs_asks_are_not_weighed_again() {
         for scope in SCOPES {
-            for operation in ["light_on", "light_off", "volume_up", "set_timer"] {
-                assert!(!holds(&hold(scope), operation, Some(SKILLS), false, None));
-                // The choice's go, carried by the mind, and by it alone.
-                let go = Some("skill");
-                let mind = Some("pai-mind.service");
-                assert!(!holds(&hold(scope), operation, mind, false, go));
-            }
+            assert!(!holds(&hold(scope), Some(SKILLS), false, None));
+            // The choice's go, carried by the mind, and by it alone.
+            let go = Some("skill");
+            let mind = Some("pai-mind.service");
+            assert!(!holds(&hold(scope), mind, false, go));
         }
     }
 
     #[test]
-    fn any_other_ask_is_the_lamps_own_held_by_its_output() {
+    fn any_other_ask_is_the_lamps_own_held_with_its_sound() {
         let other = Some("pai-learn.service");
-        for (scope, light, sound) in [
-            ("own", true, true),
-            ("all", true, true),
-            ("light", true, false),
-            ("speak", false, true),
-            ("move", false, false),
+        for (scope, held) in [
+            ("own", true),
+            ("all", true),
+            ("light", false),
+            ("speak", true),
+            ("move", false),
             // A newer gate's scope holds nothing here.
-            ("dream", false, false),
+            ("dream", false),
         ] {
             let hold = hold(scope);
-            assert_eq!(holds(&hold, "light_on", other, false, None), light);
-            assert_eq!(holds(&hold, "volume_up", other, false, None), sound);
+            assert_eq!(holds(&hold, other, false, None), held, "{scope}");
             // A claim alone spares nothing.
             for claim in ["safety", "skill"] {
-                assert_eq!(holds(&hold, "light_on", other, false, Some(claim)), light);
+                assert_eq!(holds(&hold, other, false, Some(claim)), held, "{scope}");
             }
         }
     }
