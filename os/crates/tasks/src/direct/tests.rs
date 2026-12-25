@@ -2321,6 +2321,7 @@ fn hermes_direct(
         url: server.url(),
         key_path: server.key_path(),
         state_path: Some(server.state_path()),
+        home: server.home(),
         call_timeout,
         stream_idle: Duration::from_secs(2),
         settle,
