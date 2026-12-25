@@ -81,9 +81,22 @@ jobs:
           path: bin
           retention-days: 3
 
+  # macOS's own voices: two of espeak-ng's are so alike that no voice print tells them apart.
+  clips:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 os/tools/pauses-aloud/clips.py clips && ls clips | wc -l && shasum clips/*-news.wav | cut -c1-12 | sort | uniq -c | sort -rn | head -3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clips
+          path: clips
+          retention-days: 3
+
   count:
     name: count ${{ matrix.tree }} ${{ matrix.part }}
-    needs: build
+    needs: [build, clips]
     # A tree that doesn't build keeps only its own count back.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04-arm
@@ -99,10 +112,13 @@ jobs:
         with:
           name: bin-${{ matrix.tree }}
           path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: clips
+          path: clips
       - run: |
           sudo timeout -k 10 180 apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 espeak-ng sox
-          python3 os/tools/pauses-aloud/clips.py clips
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           chmod +x bin/*
           ulimit -n 65536
           # As on a lamp: the bus in memory, and nothing else before the voice's sound.
