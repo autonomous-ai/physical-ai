@@ -26,6 +26,7 @@ async def tango(robot, size=1.0, speed=1.0):
     side = random.choice((-1, 1))
     together = partners(side, close=True)
     apart = partners(side)
+    crimson = glow((0.68, 0.012, 0.045))
     # Shorten the strides at faster tempos so that the arm can keep the beat.
     beat = max(0.21, min(0.385, 0.375 / speed))
     # The head swings back on every other step. Allow for the motor reversing
@@ -59,8 +60,9 @@ async def tango(robot, size=1.0, speed=1.0):
             (15.5, together, 1.5),
             (21.5, over(burst("warm", 2), apart), 0.6),
             (24, apart, 1),
-            (32, glow((1, 0.055, 0.02)), 1.5),
-            (34, over(burst("yellow", 2, start=16), together), 0.8),
+            (29.5, crimson, 1.5),
+            (32.6, glow((1, 0.085, 0.065)), 0.8),
+            (34.4, crimson, 1.6),
             (36, glow("warm", 0.35), 2),
         ],
         beat=beat, size=min(size, beat / 0.37),
