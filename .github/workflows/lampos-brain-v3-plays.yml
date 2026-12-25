@@ -119,5 +119,5 @@ jobs:
           row = ["--row", plan["row"]] if plan.get("row") else []
           sys.stdout.flush()
           subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
-                          "--build", plan.get("build") or "?"] + row)
+                          "--planned", str(int(plan["machines"]) * int(plan["plays_each"])), "--build", plan.get("build") or "?"] + row)
           PY
