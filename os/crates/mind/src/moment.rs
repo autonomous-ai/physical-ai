@@ -180,6 +180,8 @@ pub struct Talk {
     pub with: String,
     /// Work for the lamp's agent it offers (contract 0.109): asked about, never started here.
     pub task: Option<String>,
+    /// How long ago the stream asked it, as its turn came.
+    pub waited: Duration,
 }
 
 impl Talk {
@@ -226,8 +228,9 @@ none.",
 /// `offered`: the work it offers, if any, is prepared and can start on a yes. `saying`: the lamp is
 /// still saying an answer, which the model is told. Told that this would come right after it, the
 /// model began the same story again in 1 of 48; with the answer told alone, in 24 (core-loop-m2 on
-/// #12464, 24 Dec).
-pub fn talk_ask(talk: &Talk, offered: bool, saying: bool) -> String {
+/// #12464, 24 Dec). `since`: what the lamp said after the stream asked this ([`said_since`]). The
+/// stream asked one question three times before it heard itself ask it (the test lamp, 25 Dec).
+pub fn talk_ask(talk: &Talk, offered: bool, saying: bool, since: &str) -> String {
     let what = match talk.what.trim() {
         pai_msgs::MindTalk::OFFER_TASK if !offered => "that you can't get to this right now",
         what => what,
@@ -256,10 +259,23 @@ a few words and ask if you should."
             "\nYou are still in the middle of saying something, and this would come right after it. \
 If it is already in what you are saying, or is better left unsaid now, write only [quiet].",
         ),
+        None if !since.is_empty() => text.push_str(&format!(
+            "\nYour stream chose this before it heard you say: \"{since}\". If it is already in what \
+you said, or is better left unsaid now, write only [quiet].",
+        )),
         // Its own remark, thought better of: a person keeps many of theirs.
         None => text.push_str("\nIf it is better left unsaid now, write only [quiet]."),
     }
     text
+}
+
+/// What the lamp said in the time a `talk` waited for its turn, of the lines said lately, `own`:
+/// its stream didn't know of it as it asked. Empty when nothing was.
+fn said_since(own: &[crate::Own], waited: Duration) -> String {
+    let since = own.iter().filter(|line| line.lamps() && line.ago < waited);
+    let words = since.map(|line| line.text.chars().take(crate::OWN_CHARS).collect::<String>());
+    let words = words.collect::<Vec<_>>().join(" ");
+    words.replace('"', "'").replace(['\n', '\r'], " ")
 }
 
 impl Mind {
@@ -271,6 +287,7 @@ impl Mind {
             what: talk.what.clone(),
             with: with_it(&talk.args, &self.senses.acts()),
             task: talk.task.clone(),
+            waited: Duration::from_millis(talk.waited_ms.unwrap_or_default()),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -718,7 +735,12 @@ impl Mind {
             system,
             ask: match &owed {
                 Some(Owed::Ask(ask)) => ask.clone(),
-                _ => talk_ask(&talk, offer.is_some(), !saying.is_empty()),
+                _ => talk_ask(
+                    &talk,
+                    offer.is_some(),
+                    !saying.is_empty(),
+                    &said_since(&own, talk.waited),
+                ),
             },
             plain: match owed {
                 Some(Owed::Plain(words) | Owed::Again(words)) => Some(words),

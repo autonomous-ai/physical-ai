@@ -1623,6 +1623,7 @@ fn ids_and_lists_are_bounded() {
             what: "greet him".into(),
             answers: None,
             args: Default::default(),
+            waited_ms: Some(4_300),
             // Work it offers (contract 0.109).
             task: Some("compare small sofas".into()),
         }),

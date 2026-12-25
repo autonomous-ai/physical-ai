@@ -199,6 +199,8 @@ pub enum Ask {
         what: String,
         answers: Option<String>,
         args: Map<String, Value>,
+        /// Since it was asked, as it goes.
+        waited_ms: u64,
     },
     /// A talk's first piece, its words written by its asker: the whole talk's
     /// ask. `begins_by_us` is its asker's own, if it has one.
@@ -1769,6 +1771,7 @@ impl Turns {
                 what: what.to_owned(),
                 answers: action.answers.clone(),
                 args: action.args.clone().into_iter().collect(),
+                waited_ms: now_us.saturating_sub(request.at_us) / 1_000,
             }),
             ActionKind::Skill if !what.is_empty() => Some(Ask::Skill {
                 id,
@@ -3214,9 +3217,11 @@ mod tests {
         assert!(matches!(&over[..], [(older, "withdrawn")] if older.id == "s1-0"));
         assert!(turns.poll(&open(), &judged, 5).is_empty());
         turns.answering(None);
-        let done = turns.poll(&open(), &judged, 6);
+        // It goes with how long it waited: asked at 1 µs.
+        let done = turns.poll(&open(), &judged, 4_300_001);
         assert!(
-            matches!(&done[..], [(Some(next), Taken::Given(Ask::Talk { .. }))] if next.id == "s2-0"),
+            matches!(&done[..], [(Some(next), Taken::Given(Ask::Talk { waited_ms: 4_300, .. }))]
+                if next.id == "s2-0"),
             "{done:?}"
         );
         assert!(turns.now().voice.waiting.is_empty());

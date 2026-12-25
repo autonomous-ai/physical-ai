@@ -319,7 +319,8 @@ before that.
 - **A talk's `args`** go to the talker as they came, in `mind/moment`'s
   `talk.args`: the package the stream hands over with what to say. Its step's
   work for the agent (`args.task`) goes as `talk.task` (0.109): the talker asks
-  first, and nothing starts without a person's yes.
+  first, and nothing starts without a person's yes. `talk.waited_ms` is how long
+  the talk waited for its turn since it was asked.
   When the talk is passed over, the talker never sees them, so `pai-act` asks
   its `moves` and its `light` (at `level`) itself, as the step's own acts:
   `<talk>-m1`, `-m2`, … and `<talk>-light`. Each has its own turn and its own
