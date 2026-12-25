@@ -182,6 +182,8 @@ pub struct Talk {
     pub task: Option<String>,
     /// The newest forget that step knew of (contract 0.238).
     pub forgot_us: Option<u64>,
+    /// When the step that chose it began, if it says so ([`pai_msgs::MindTalk::CHOSEN_US`]).
+    pub chosen_us: Option<u64>,
 }
 
 impl Talk {
@@ -224,17 +226,42 @@ none.",
     text
 }
 
+/// How the lamp says what its stream chose, once [`since_ask`] has asked whether to.
+const SAY_IT: &str = "in one short spoken turn, in your own voice: one or two short sentences in \
+plain everyday words. Leave advice, and the person's health, body and looks, out of it.";
+
+/// The lamp's newest line said since the step that chose a `talk` began, and how long ago.
+pub type Since = Option<(Duration, String)>;
+
+/// The end of the ask when the lamp has spoken since: the stream asked one question three times
+/// before it heard the lamp ask it (the test lamp, 25 Dec). The choice comes before the order to
+/// speak. So asked, the same question was said again in 0 of 12, else in 12, and a remark that no
+/// longer fitted ("do you want to play?" after "Bye, sleep well!") in 2 of 12, else in 10; hellos,
+/// a timer nearly over and remarks that still fitted in all 24 (core-loop-m2, 25 Dec).
+fn since_ask(ago: Duration, words: &str) -> String {
+    let ago = crate::ago(ago);
+    format!(
+        "\nThe last thing you said, {ago}: \"{words}\"\nIs it the same, or better left unsaid now? \
+Then write only [quiet]. If it is something else, say it now, {SAY_IT}"
+    )
+}
+
 /// The model's ask for a `talk`: what to say, and the person's words when it answers them.
 /// `offered`: the work it offers, if any, is prepared and can start on a yes. `saying`: the lamp is
 /// still saying an answer, which the model is told. Told that this would come right after it, the
 /// model began the same story again in 1 of 48; with the answer told alone, in 24 (core-loop-m2 on
-/// #12464, 24 Dec).
-pub fn talk_ask(talk: &Talk, offered: bool, saying: bool) -> String {
+/// #12464, 24 Dec). `since`: what the lamp said that its stream didn't know as it chose this, for
+/// its own remark ([`since_ask`]).
+pub fn talk_ask(talk: &Talk, offered: bool, saying: bool, since: &Since) -> String {
     let what = match talk.what.trim() {
         pai_msgs::MindTalk::OFFER_TASK if !offered => "that you can't get to this right now",
         what => what,
     };
-    let mut text = format!("{TALK_ASK} {what}");
+    let since = (since.as_ref()).filter(|_| talk.answers.is_none() && !saying);
+    let mut text = match since {
+        Some(_) => format!("Your own stream of thought chose something to say: {what}"),
+        None => format!("{TALK_ASK} {what}"),
+    };
     text.push_str(&talk.with);
     if let Some(task) = &talk.task {
         let task = task.trim().trim_end_matches('.');
@@ -246,6 +273,10 @@ a few words and ask if you should."
         } else {
             format!("\nYour agent can't take this work right now: {task}.")
         });
+    }
+    if let Some((ago, words)) = since {
+        text.push_str(&since_ask(*ago, words));
+        return text;
     }
     match &talk.answers {
         Some(answers) if !answers.words.trim().is_empty() => {
@@ -264,6 +295,18 @@ If it is already in what you are saying, or is better left unsaid now, write onl
     text
 }
 
+/// [`Since`] `chosen_us`, of the lines said lately, `own`.
+fn said_since(own: &[crate::Own], chosen_us: Option<u64>) -> Since {
+    let chosen = crate::clock::now_us().saturating_sub(chosen_us?);
+    let since = own
+        .iter()
+        .filter(|line| line.lamps() && line.ago.as_micros() < chosen.into());
+    let last = since.min_by_key(|line| line.ago)?;
+    let words: String = last.text.chars().take(crate::OWN_CHARS).collect();
+    let words = words.replace('"', "'").replace(['\n', '\r'], " ");
+    Some((last.ago, words))
+}
+
 impl Mind {
     /// A `mind/moment` ask's `talk` as the mind takes it: the line it answers read by its id from
     /// the lines heard lately.
@@ -274,6 +317,7 @@ impl Mind {
             with: with_it(&talk.args, &self.senses.acts()),
             task: talk.task.clone(),
             forgot_us: talk.forgot_us,
+            chosen_us: (talk.args.get(pai_msgs::MindTalk::CHOSEN_US)).and_then(Value::as_u64),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -727,7 +771,12 @@ impl Mind {
             system,
             ask: match &owed {
                 Some(Owed::Ask(ask)) => ask.clone(),
-                _ => talk_ask(&talk, offer.is_some(), !saying.is_empty()),
+                _ => talk_ask(
+                    &talk,
+                    offer.is_some(),
+                    !saying.is_empty(),
+                    &said_since(&own, talk.chosen_us),
+                ),
             },
             plain: match owed {
                 Some(Owed::Plain(words) | Owed::Again(words)) => Some(words),

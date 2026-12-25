@@ -445,7 +445,7 @@ Environment=PAI_PHOTO_FACES=on
 # The name typed at setup (pai-setup writes it; a reset and the owner's own "forget everything" wipe it,
 # #4461), told to the model (docs/setup.md, #806). No file, no name.
 Environment=PAI_PERSON_NAME=/etc/pai/person/name
-# The owner's language (#4473), read at each start: en, vi, ja, zh or ko. No file, empty, en or unknown is English,
+# The owner's language (#4473), read as each line begins: en, vi, ja, zh or ko. No file, empty, en or unknown is English,
 # as before (docs/second-voice.md, "The owner's language").
 Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language
 # Never in the character: told only to the owner's own known face alone in view, and by default below

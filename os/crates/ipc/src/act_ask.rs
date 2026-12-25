@@ -104,9 +104,35 @@ fn asked(
         caller: None,
         task: None,
     };
-    let bad = || NotDone::NotAsked("bad_request".into());
-    if !(args.is_object() || args.is_null()) || request.check().is_err() {
-        return Err(bad());
+    if !(args.is_object() || args.is_null()) {
+        return Err(NotDone::NotAsked("bad_request".into()));
+    }
+    send(root, source, &request, within)
+}
+
+/// One whole request of `act/ask`, for an act no name says (a program's light): what became of it.
+/// Given, or waiting its turn, is `Ok`.
+pub fn request(
+    root: &Path,
+    source: &'static str,
+    request: &ActRequest,
+    within: Duration,
+) -> Result<(), NotDone> {
+    let reply = send(root, source, request, within)?;
+    match reply.turn.as_str() {
+        "given" | "waits" => Ok(()),
+        _ => Err(no_result(reply.why)),
+    }
+}
+
+fn send(
+    root: &Path,
+    source: &'static str,
+    request: &ActRequest,
+    within: Duration,
+) -> Result<ActAskReply, NotDone> {
+    if request.check().is_err() {
+        return Err(NotDone::NotAsked("bad_request".into()));
     }
     let reply = crate::private_call::ask(
         root,

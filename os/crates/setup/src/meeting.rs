@@ -23,6 +23,27 @@ pub fn beside(marker: &Path) -> PathBuf {
 /// The voice's old setup walk, on a lamp set up before there was a file.
 pub const WALK: &str = "/var/lib/pai/voice/onboarding/progress.json";
 
+/// Whether the walk kept as `kept` is over: its end is dated, or every step has an outcome. None when
+/// it isn't a walk.
+fn is_over(kept: &serde_json::Value) -> Option<bool> {
+    let steps = kept["steps"].as_object()?;
+    Some(
+        !kept["done_at_unix_ms"].is_null()
+            || pai_msgs::ONBOARDING_STEPS
+                .iter()
+                .all(|step| steps.contains_key(*step)),
+    )
+}
+
+/// Whether the walk at `walk` is over, on a lamp that has a file: it went back to the old system and
+/// was finished there. A walk nobody can read says nothing, as the lamp has its file.
+fn finished(walk: &Path) -> bool {
+    fs::read(walk)
+        .ok()
+        .and_then(|bytes| is_over(&serde_json::from_slice(&bytes).ok()?))
+        .unwrap_or(false)
+}
+
 /// What a lamp with no file has met, by the walk kept at `walk`: what its done steps say while it was
 /// not over, and nothing yet when it never began. None once it was over, or when it isn't a walk.
 fn from_walk(walk: &Path) -> io::Result<Option<SetupMeeting>> {
@@ -34,18 +55,11 @@ fn from_walk(walk: &Path) -> io::Result<Option<SetupMeeting>> {
         Err(error) => return Err(error),
     };
     let kept: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
-    let Some(steps) = kept["steps"].as_object() else {
-        return Ok(None);
-    };
-    let over = !kept["done_at_unix_ms"].is_null()
-        || pai_msgs::ONBOARDING_STEPS
-            .iter()
-            .all(|step| steps.contains_key(*step));
-    if over {
+    if is_over(&kept) != Some(false) {
         return Ok(None);
     }
     let done = |step: &str| {
-        let kept = steps.get(step).filter(|kept| kept["outcome"] == "done")?;
+        let kept = (kept["steps"].get(step)).filter(|kept| kept["outcome"] == "done")?;
         kept["at_unix_s"].as_u64()?.checked_mul(1_000)
     };
     let mut met = SetupMeeting {
@@ -162,7 +176,8 @@ fn first(fact: &mut Option<u64>, at: Option<u64>) {
 /// How a run ended.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Ended {
-    /// The lamp was set up before there was a file, its walk over: nothing was said.
+    /// The lamp's old walk is over, before there was a file or back on the old system since: nothing
+    /// was said, and it has no file.
     MetItsPerson,
     /// All of it has come true.
     AllMet,
@@ -171,14 +186,19 @@ pub enum Ended {
 }
 
 /// Says `setup/meeting` on `bus` for the lamp whose setup marker is `marker`, at the start and as each
-/// fact comes true, until nothing is left or `until`. `walk` is the voice's old one ([`WALK`]), read
-/// only while the lamp has no file. Its time is the bus's, which on the virtual lamp is a scene's.
+/// fact comes true, until nothing is left or `until`. `walk` is the voice's old one ([`WALK`]):
+/// what it did is taken while the lamp has no file, and one that is over ends this. Its time is the
+/// bus's, which on the virtual lamp is a scene's.
 pub fn run(bus: &Bus, marker: &Path, walk: &Path, until: Option<Instant>) -> io::Result<Ended> {
     let path = beside(marker);
     let first_update = crate::first_update::beside(marker);
     let now_ms = || bus.now().unix_ms;
     let updating = || FirstUpdate::read(&first_update).is_some_and(|file| file.owed(now_ms()));
     let kept = match read(&path)? {
+        Some(_) if finished(walk) => {
+            fs::remove_file(&path)?;
+            return Ok(Ended::MetItsPerson);
+        }
         Some(kept) => kept,
         None => match from_walk(walk)? {
             Some(met) => {
@@ -393,6 +413,14 @@ mod tests {
             read(&beside(&marker)).unwrap(),
             Some(SetupMeeting::default())
         );
+        // Back on the old system its walk was begun, then finished: it has met its person since.
+        fs::write(&walk, r#"{"steps":{}}"#).unwrap();
+        assert_eq!(run(now()).unwrap(), Ended::Stopped);
+        assert!(read(&beside(&marker)).unwrap().is_some(), "only begun");
+        fs::write(&walk, r#"{"steps":{},"done_at_unix_ms":5}"#).unwrap();
+        assert_eq!(run(now()).unwrap(), Ended::MetItsPerson);
+        assert_eq!(read(&beside(&marker)).unwrap(), None);
+        fs::remove_file(&walk).unwrap();
         crate::first_update::write(&crate::first_update::beside(&marker), SystemTime::now())
             .unwrap();
         assert_eq!(run(now()).unwrap(), Ended::Stopped);

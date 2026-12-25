@@ -354,6 +354,9 @@ pub struct Attention {
     asked: Option<(String, Why)>,
     /// When the call was heard that the last turn was for ([`Self::called`]), if it was for one.
     call_turned_to: Option<u64>,
+    /// The last turn was the name's first sign's, and the line that calls hasn't come yet: that
+    /// call's turn is made then.
+    sign_turned: bool,
     /// Whether someone is at the lamp, as `world/state`'s `here` says it.
     here: Option<bool>,
     /// Someone came to an empty desk, and no turn has been asked since.
@@ -982,8 +985,7 @@ impl Attention {
 
     /// Turning to someone, if it is to be asked at `now_us` (`act/request`): when
     /// the focus moves to another person who called, came or speaks, or the
-    /// person it holds calls the lamp, also when their last call is over (past
-    /// [`CALLED_US`], no conversation open), and once for each line they are
+    /// person it holds calls the lamp, also while they still talk, and once for each line they are
     /// heard to begin: that is how the lamp shows it heard them, before it knows
     /// a word. Someone who has come to an empty desk ([`Self::here`]) is turned
     /// to once, also when they look at the lamp as they do. Somebody who was here
@@ -1022,6 +1024,9 @@ impl Attention {
         if self.asked.is_some() {
             self.came = false;
         }
+        if held.why != Why::Called {
+            self.sign_turned = false;
+        }
         // A call that is over is forgotten, whoever is held now, so that
         // person's next call asks again. Forgetting it asks nothing itself.
         if held.why != Why::Called
@@ -1042,11 +1047,13 @@ impl Attention {
             .asked
             .as_ref()
             .is_none_or(|(track, _)| *track != held.track);
-        let called_now = held.why == Why::Called
-            && self
-                .asked
-                .as_ref()
-                .is_some_and(|(_, why)| *why != Why::Called);
+        // Another call than the one last turned to, also while they talk, unless the name's first
+        // sign asked its turn.
+        let another =
+            call.is_some() && call != self.call_turned_to && !std::mem::take(&mut self.sign_turned);
+        let called_now = another
+            || held.why == Why::Called
+                && (self.asked.as_ref()).is_some_and(|(_, why)| *why != Why::Called);
         let line = self.line_of(&held.track);
         let line_new = line.is_some() && line != self.line_asked;
         if line_new {
@@ -1077,6 +1084,7 @@ impl Attention {
             .map(|(called, _)| called.clone());
         let line = called.or(line);
         self.asked = Some((held.track.clone(), held.why));
+        self.sign_turned = self.rising.is_some();
         self.arrivals.remove(&held.track);
         self.came = false;
         self.asks += 1;

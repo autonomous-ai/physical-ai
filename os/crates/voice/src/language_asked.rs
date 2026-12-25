@@ -8,13 +8,11 @@
 //!
 //! The change goes to the same root helper the app's does, `pai-setup
 //! change` on [`SOCKET`], as the app's own line, `{"language": code}`, and
-//! the helper checks it again, writes it with setup's own writers and
-//! restarts the voice once it rests. The voice reads the language at start
-//! and says its changed line in the new language, as after the app's change.
+//! the helper checks it again, writes it with setup's own writers and says
+//! it on the bus. The voice takes it at its next line, with no restart, and
+//! says its changed line in the new language, as after the app's change.
 //!
-//! Each change restarts the voice. The helper doesn't let such a restart
-//! count towards `pai-voice.service`'s start limit, which is for a voice
-//! that fails, so a person may change it as often as they like.
+//! A person may change it as often as they like.
 //!
 //! Anyone heard at the lamp may ask, as for the volume (the Lead's call on
 //! #10737). Only for a line heard at the lamp (`heard`), never a typed one
@@ -34,10 +32,8 @@ pub const VOICE_NAME: &str = "change_voice";
 /// Root's change helper (`deploy/product/pai-setup-change.socket`).
 pub const SOCKET: &str = "/run/pai-setup-change/change.sock";
 /// How long the helper is waited on: it answers once the file is written,
-/// before the voice restarts, after waiting up to its own 8 s for
-/// lamp-update's lock (`pai_setup::change::CLOSE_LOCK_MOST`). Well past
-/// that, so a lock freed at the helper's last look is still answered here;
-/// a reply lost even so is told as unconfirmed, never as nothing changed.
+/// and waits for nothing else. Well past that; a reply lost even so is told
+/// as unconfirmed, never as nothing changed.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(15);
 
 /// The provider worker's flag: the functions are declared with it.
@@ -196,7 +192,7 @@ pub fn answer(name: &str, args: &Value, heard: bool, socket: &Path) -> Value {
     };
     let (told, line) = if name == VOICE_NAME {
         let now = crate::chosen_voice::voice(|key| pai_env::var_os(key)).unwrap_or_else(|| {
-            crate::language::at_start()
+            crate::language::now()
                 .map_or(pai_msgs::chosen_voice::ELEVENLABS_VOICES[0].0, |language| {
                     language.voice()
                 })
@@ -205,7 +201,7 @@ pub fn answer(name: &str, args: &Value, heard: bool, socket: &Path) -> Value {
         let told = voice_answer_with(args, heard, &now, ask);
         (told, voice_journal_line(args, heard, helper))
     } else {
-        let told = answer_with(args, heard, crate::language::at_start(), ask);
+        let told = answer_with(args, heard, crate::language::now(), ask);
         (told, journal_line(args, heard, helper))
     };
     eprintln!("{line}");
@@ -448,7 +444,7 @@ pub fn answer_with(
         )),
         Helper::Refused => say(NOT_SAVED),
         // Connected and asked, with no answer read: the helper may have
-        // written it and will restart the voice, so never "nothing changed".
+        // written it, so never "nothing changed".
         Helper::NoAnswer | Helper::AnsweredOddly => say(NOT_CONFIRMED),
         Helper::NotReached | Helper::NotAsked => say(NOT_REACHED),
     }

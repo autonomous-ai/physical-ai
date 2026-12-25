@@ -298,6 +298,8 @@ fn main() -> ExitCode {
     if given.first().map(String::as_str) == Some("replay") {
         return replay(&given[1..]);
     }
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));

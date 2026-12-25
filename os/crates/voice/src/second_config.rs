@@ -814,12 +814,7 @@ impl SecondConfig {
         credentials: Option<&std::ffi::OsStr>,
     ) -> (Self, Vec<String>) {
         let switched = pai_msgs::own_voice::switched_from_environment();
-        self.with_own_keys_in(
-            on,
-            credentials,
-            switched.as_deref(),
-            crate::language::at_start(),
-        )
+        self.with_own_keys_in(on, credentials, switched.as_deref(), crate::language::now())
     }
 
     /// [`Self::with_own_keys`] with a test lamp's `PAI_OWN_ELEVENLABS_URL`

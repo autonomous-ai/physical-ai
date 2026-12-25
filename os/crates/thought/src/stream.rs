@@ -349,6 +349,8 @@ enum What {
     Act(Act),
     /// What came of what a step asked to know.
     Found(crate::lookup::Found),
+    /// What a step wished to say and was left out, as the talk answers that line.
+    Left(String),
 }
 
 /// What one line of a moment or of the history tells, and when it was.
@@ -402,6 +404,7 @@ impl Happening {
     fn is_news(&self) -> bool {
         match &self.what {
             What::Said(said) => !said.own,
+            What::Left(_) => false,
             What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
             What::World(_) | What::Heard(_) | What::Found(_) => true,
         }
@@ -411,7 +414,7 @@ impl Happening {
     fn size(&self) -> usize {
         let size = |text: &str| text.chars().count().min(SAID_CHARS);
         match &self.what {
-            What::World(what) => size(what),
+            What::World(what) | What::Left(what) => size(what),
             What::Heard(heard) => size(&heard.text),
             What::Said(said) => size(&said.text),
             What::Act(act) => act.words().chars().count(),
@@ -1193,7 +1196,7 @@ impl Stream {
         // What its steps wrote goes with them; that an act was done is still told.
         // One left out has no name but those words, so it goes too (Reviewer 1).
         self.past.retain(|past| match &past.what {
-            What::World(_) | What::Found(_) => false,
+            What::World(_) | What::Found(_) | What::Left(_) => false,
             What::Act(act) => !act.did.ask.is_empty(),
             _ => true,
         });
@@ -1407,7 +1410,9 @@ impl Stream {
     /// acts, and what the world said. What this moment tells as new, with all its fields, isn't told
     /// twice. An act of its own, or words of its own, again with nothing else between is told once, with
     /// all it came to.
-    fn happened(&self, after_us: Option<u64>, by_us: u64) -> Vec<(u64, String)> {
+    /// `voice` is what the voice does with a line left to it: in the newest step it is answering them
+    /// now, in the history it answered them (0 of 30 wished again so; "answered" in both, 3).
+    fn happened(&self, after_us: Option<u64>, by_us: u64, voice: &str) -> Vec<(u64, String)> {
         let within = |past: &&Happening| {
             past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
         };
@@ -1436,6 +1441,10 @@ impl Stream {
                     }
                 }
                 What::Act(act) => act.line(past.at_us),
+                What::Left(what) => Line {
+                    came_to: vec![(format!("not said, your voice {voice}"), 1)],
+                    ..line(format!("your talk: {}", quoted(what)))
+                },
             };
             all.push((news, told));
         }
@@ -1480,7 +1489,7 @@ impl Stream {
         let mut told = Vec::new();
         for entry in &self.conversation.history {
             let mut text = entry.words();
-            let happened = self.happened(after_us, entry.until_us);
+            let happened = self.happened(after_us, entry.until_us, "answered them");
             if happened.is_empty() {
                 text.push_str(" nothing new.");
             }
@@ -1623,7 +1632,7 @@ impl Stream {
             }
         }
         let since = self.conversation.until_us();
-        let mut happened = self.happened(since, now_us);
+        let mut happened = self.happened(since, now_us, "is answering them now");
         happened.extend(self.not_said_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {
@@ -2001,7 +2010,13 @@ impl Stream {
                             let mut lines = self.called.iter();
                             lines.any(|(id, called)| id == line && called.open)
                         };
-                        let (record, left_out) = its_own(record, said.as_ref(), called);
+                        let (record, left_out, talks) = its_own(record, said.as_ref(), called);
+                        // Taken out with nothing said of it, it was wished again in 27 of 30 steps;
+                        // told why, in none, nor a step later once its history has it too
+                        // (core-loop-m2, 25 Dec, on #12964).
+                        for what in talks {
+                            self.happens(now_us, now_us, What::Left(what));
+                        }
                         if !left_out.is_empty() {
                             out.push(Out::TheTalkers(running.id, left_out.len()));
                         }
@@ -2345,6 +2360,14 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             let asked_by = action.answers.clone();
             if action.kind != ActionKind::Talk {
                 action.answers = None;
+            } else {
+                // What the lamp says from here on, this step didn't know. Left out where the talk
+                // already carries all an action may.
+                let chosen = pai_msgs::MindTalk::CHOSEN_US;
+                action.args.insert(chosen.to_owned(), json!(step.at_us));
+                if action.check().is_err() {
+                    action.args.remove(chosen);
+                }
             }
             // A light with its time is the `light` tool's call, by its name (contract 0.195).
             if action.kind == ActionKind::Light && action.args.contains_key(record::SECONDS) {
@@ -2433,9 +2456,9 @@ fn its_own(
     mut record: record::Record,
     said: Option<&Listened>,
     called: impl Fn(&str) -> bool,
-) -> (record::Record, Vec<usize>) {
+) -> (record::Record, Vec<usize>, Vec<String>) {
     let for_me = matches!(said, Some(Listened::ForMe(_)));
-    let mut theirs = Vec::new();
+    let (mut theirs, mut talks) = (Vec::new(), Vec::new());
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
         let written = lines.next();
@@ -2443,12 +2466,13 @@ fn its_own(
         let own = line.is_none_or(|line| !for_me && !called(&line));
         if !own {
             theirs.extend(written);
+            talks.extend((action.kind == record::Kind::Talk).then(|| action.what.clone()));
         }
         own
     });
     // Its places are the old ones, and what they marked has been settled here.
     record.asked.clear();
-    (record, theirs)
+    (record, theirs, talks)
 }
 
 /// What a line's field says of whoever said it, turned to the lamp as they did.
