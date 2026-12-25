@@ -3518,6 +3518,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         also: Vec::new(),
         told_acts: None,
         first: None,
+        aloud: false,
         rounds: Vec::new(),
         reads: None,
         started: std::time::Instant::now(),
