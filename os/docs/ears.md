@@ -64,7 +64,14 @@ numbers here were measured at (#694). A lamp left at another level hears
 another room: lamp-75c9 at capture 20 (+8 dB) read its quiet at -37.6 dBFS
 against -53.6 at 4, with the card's Auto Gain Control on in both, so a 30 dB
 rise was out of reach there. A lamp without that card starts ears all the
-same (the line may fail). `pai-ears check FILE...` runs the same listening over
+same (the line may fail).
+
+**HAT v2's room microphone** is on the board's own codec, card `sndi2s4`. The unit sets its gain, `ADCL PGA Volume` and
+`ADCR PGA Volume`, to 10 at each start, by the card's name. The board maker's start script does it by the card's number:
+where the camera's sound part comes up first that is another card, the gain stays 0 and the room is heard 30 dB too low
+(2 of 5 lamps read, #12192). HAT v1 has the codec and doesn't use it. A lamp without it starts ears all the same.
+
+`pai-ears check FILE...` runs the same listening over
 recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 
 ### On a developer's computer: `--device bus:mic1`

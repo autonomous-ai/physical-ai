@@ -415,6 +415,19 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // #12192: HAT v2's room microphone has its gain set at each start, by its
+    // card's name.
+    (
+        "product/pai-ears.service",
+        "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4\n",
+        "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4\n\
+         # HAT v2's room microphone is on the board's own codec (sndi2s4), its gain 10 (3 dB a step). The board maker's\n\
+         # start script sets it by card number, so where the camera's sound part came up first it stayed 0 and the room was heard\n\
+         # 30 dB too low: on 2 of 5 lamps read (#12192). By the card's name here, both sides, at each start; HAT v1 has the codec\n\
+         # and doesn't use it.\n\
+         ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset \"name='ADCL PGA Volume'\" 10\n\
+         ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset \"name='ADCR PGA Volume'\" 10\n",
+    ),
     // #10152, the eyes' known files retired (#10686): who is known is asked on
     // the who socket. pai-eyes takes an old line's --known-file once and
     // ignores it; pai-cloud asks the eyes, not `tellable`; pai-skills is
