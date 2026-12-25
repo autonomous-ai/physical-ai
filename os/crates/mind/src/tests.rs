@@ -10101,6 +10101,41 @@ async fn after_a_cut_and_silence_the_lamp_says_once_that_it_is_still_here() {
     }
 }
 
+/// They go on speaking after they cut it: the lamp doesn't say into their words that it is still
+/// here. It does once the line is over and was nobody's words for it.
+#[tokio::test]
+async fn the_lamp_never_says_it_is_still_here_into_their_words() {
+    use pai_msgs::HearingTurn;
+    let stage = Stage {
+        says_end: Some(Went::Cut),
+        heard: Some(4),
+        ..Stage::default()
+    };
+    let turns = (0..3).map(|_| Turn::says(&["I'm here."])).collect();
+    let mut lamp = OnABus::new(stage, turns).await;
+    let mut out = (lamp.bus)
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
+        .unwrap();
+    lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
+    lamp.asked(1).await;
+    lamp.asks_after_a_while().await;
+    let since_us = pai_bus::monotonic_us();
+    let wait = Duration::from_micros(pai_care::STILL_HERE_AFTER_US);
+    let began = std::time::Instant::now();
+    while began.elapsed() < wait + Duration::from_secs(2) {
+        let open = json!({"line": "h-1.2-4", "state": "speaking", "since_us": since_us});
+        out.publish_json(pai_bus::monotonic_us(), &open).unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(lamp.model.asked().len(), 1, "said into their words");
+    }
+    let at_us = pai_bus::monotonic_us();
+    let over = json!({"line": "h-1.2-4", "state": "ended", "since_us": at_us, "words": false});
+    out.publish_json(at_us, &over).unwrap();
+    lamp.asked(2).await;
+    let words = lamp.model.asked()[1].words.clone();
+    assert!(words.contains("say you're still here with them"), "{words}");
+}
+
 /// The line is in the language the lamp speaks, and changes with it.
 #[tokio::test]
 async fn the_line_with_a_place_to_turn_is_in_the_lamps_language() {
@@ -11384,12 +11419,13 @@ impl Senses for ToldOf {
 /// at all of one whose telling is gone, or that nobody said aloud.
 #[tokio::test]
 async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
-    use pai_msgs::CalledWhy::{Computer, Name, Typed};
+    use pai_msgs::CalledWhy::{Computer, Name, Typed, Window};
     let known = "You saw who said this line: somebody whose face you know.";
     let stranger = "You saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
     let seen = "You saw who said this line.";
-    let unseen = "You didn't see who this line is from, so you don't know who is speaking. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
-    let notes = [known, stranger, seen, unseen];
+    let unseen = "You didn't see who this line is from, so you don't know who is speaking.";
+    let nobody = "You didn't see who this line is from, so you don't know who is speaking. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
+    let notes = [known, stranger, seen, unseen, nobody];
     let heard = |id: &str, person: Option<&str>| {
         json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": id,
             "heard": {"face": "f9", "person": person}})
@@ -11407,7 +11443,9 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
         (Some("f9"), Name, Some(heard("l-1", None)), Some(seen)),
         (Some("f9"), Name, Some(heard("l-0", person)), Some(seen)),
         (Some("f9"), Name, None, Some(seen)),
+        // One it knows is in view, and the line may be theirs.
         (None, Name, None, Some(unseen)),
+        (None, Window, None, Some(nobody)),
         // Nobody said these aloud.
         (None, Computer, None, None),
         (None, Typed, None, None),
@@ -11418,6 +11456,9 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
             {"track": "f2", "ids": ["f2"], "known": false},
             {"track": "f3", "ids": ["f3"], "known": false, "person": "p-0123456789abcdef"},
         ]);
+        if why == Window {
+            world["people"] = json!([{"track": "f2", "ids": ["f2"], "known": false}]);
+        }
         world["happened"] = json!({"n": 1, "entries": Vec::from_iter(entry)});
         let voices = pai_msgs::HearingLine {
             line: "l-1".into(),
@@ -11442,7 +11483,9 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
         let check = |model: &Scripted, told: Option<&str>, by: &str| {
             let system = &model.asked()[0].system;
             for note in notes {
-                let there = system.contains(&format!("\n\n{note}"));
+                // Told whole: one of them begins with another.
+                let at = system.split_once(&format!("\n\n{note}"));
+                let there = at.is_some_and(|(_, after)| !after.starts_with(" Who is with you now"));
                 assert_eq!(there, told == Some(note), "{by} {face:?} {why:?}: {system}");
             }
         };

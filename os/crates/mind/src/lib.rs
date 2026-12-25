@@ -275,18 +275,23 @@ fn who_note(
     if matches!(why, Some(Computer | Typed)) {
         return "";
     }
+    let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
+    let knows = |person: &Value| person["known"] == true || person["person"].is_string();
     let Some(face) = face else {
+        // One it knows is there, and the line may well be theirs.
+        if list("/people").into_iter().flatten().any(knows) {
+            return "\n\nYou didn't see who this line is from, so you don't know who is speaking.";
+        }
         return "\n\nYou didn't see who this line is from, so you don't know who is speaking. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
     };
-    let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
     let then = (list("/happened/entries").into_iter().flatten())
         .find(|entry| entry["ref"] == id && entry["heard"].is_object());
     let now = list("/people").into_iter().flatten().find(|person| {
         let ids = person["ids"].as_array();
         person["track"] == face || ids.is_some_and(|ids| ids.iter().any(|id| id == face))
     });
-    let known = then.is_some_and(|then| then["heard"]["person"].is_string())
-        || now.is_some_and(|now| now["known"] == true || now["person"].is_string());
+    let known =
+        then.is_some_and(|then| then["heard"]["person"].is_string()) || now.is_some_and(knows);
     match (known, now) {
         (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
         (false, Some(_)) => {

@@ -427,26 +427,31 @@ impl Mind {
     /// Whether a line is open, or isn't judged yet, or its answer, made knowing what is to be told
     /// (`told_in`), isn't over; `waits_since` is since when it was so.
     fn line_under_way(&self, told_in: Option<&String>, waits_since: &mut Option<Instant>) -> bool {
-        let line = self.senses.voice_line();
-        let verdict = (line.as_ref().and_then(|(turn, _)| turn.request))
-            .and_then(|request| self.senses.voice_verdict(request));
-        let to_come = line.is_some_and(|(turn, lapsed)| {
-            let ended = turn.state == pai_msgs::TurnState::Ended;
-            let ago = clock::now_us().saturating_sub(turn.since_us);
-            let soon = ago < crate::NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
-            match verdict {
-                Some(pai_msgs::TurnVerdict::HeldBack) => false,
-                Some(pai_msgs::TurnVerdict::Answered) => soon && told_in == Some(&turn.line),
-                None if ended => soon && turn.words != Some(false),
-                None => !lapsed,
-            }
-        });
-        if !to_come {
+        if !self.line_to_come(|line| told_in.is_some_and(|told_in| told_in == line)) {
             *waits_since = None;
             return false;
         }
         let since = *waits_since.get_or_insert_with(Instant::now);
         since.elapsed() < crate::NEWER_LINE_WAIT_MOST
+    }
+
+    /// Whether a line is open, or isn't judged yet, or was just taken for the lamp's and its answer
+    /// is one to wait for (`answer_counts`, by the line's id).
+    pub(crate) fn line_to_come(&self, answer_counts: impl Fn(&str) -> bool) -> bool {
+        let line = self.senses.voice_line();
+        let verdict = (line.as_ref().and_then(|(turn, _)| turn.request))
+            .and_then(|request| self.senses.voice_verdict(request));
+        line.is_some_and(|(turn, lapsed)| {
+            let ended = turn.state == pai_msgs::TurnState::Ended;
+            let ago = clock::now_us().saturating_sub(turn.since_us);
+            let soon = ago < crate::NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
+            match verdict {
+                Some(pai_msgs::TurnVerdict::HeldBack) => false,
+                Some(pai_msgs::TurnVerdict::Answered) => soon && answer_counts(&turn.line),
+                None if ended => soon && turn.words != Some(false),
+                None => !lapsed,
+            }
+        })
     }
 
     /// Whether the one that is due, if one of the talks `ids` tells it, waits for a line under way.

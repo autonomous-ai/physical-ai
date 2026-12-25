@@ -758,8 +758,9 @@ impl Mind {
 
     /// The answer to words of self-harm, or its line with a place to turn, wasn't heard to its end:
     /// when nothing is said after it, the lamp says once that it is still here, and the line follows
-    /// ([`pai_care::STILL_HERE`]). The voice does that for itself, while it runs. A mute since lets
-    /// it go.
+    /// ([`pai_care::STILL_HERE`]). The voice does that for itself, while it runs. Never into words
+    /// they are saying: a line under way is heard out first, and one for the lamp has its own
+    /// answer. A mute since lets it go.
     fn still_here(&self) {
         let Some(mind) = self.me.upgrade().filter(|_| self.place_owed().is_some()) else {
             return;
@@ -768,11 +769,18 @@ impl Mind {
         let turn = self.newest.load(Ordering::SeqCst);
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_micros(pai_care::STILL_HERE_AFTER_US)).await;
-            let nothing_since = mind.newest.load(Ordering::SeqCst) == turn
-                && mind.senses.shut_us() < cut_us
-                && mind.place_owed().is_some();
-            if !nothing_since {
-                return;
+            loop {
+                let under_way = mind.line_to_come(|_| true);
+                let nothing_since = mind.newest.load(Ordering::SeqCst) == turn
+                    && mind.senses.shut_us() < cut_us
+                    && mind.place_owed().is_some();
+                if !nothing_since {
+                    return;
+                }
+                if !under_way {
+                    break;
+                }
+                tokio::time::sleep(crate::NEWER_LINE_LOOK_EVERY).await;
             }
             eprintln!(
                 "pai-mind: an answer to a care line was cut and nothing followed: still here"
