@@ -848,15 +848,7 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"robot/outcome\"]",
             "[permissions] topics: robot/outcome is never a skill's to read",
         ),
-        // A task handed to a brain and the engines' readiness are the
-        // owner's brain state, and a skill whose run hands work over would
-        // be woken by its own hand-over (#10724).
-        (
-            "welcome-back",
-            "\"voice/state\"]",
-            "\"voice/state\", \"brain/events\"]",
-            "[permissions] topics: brain/events is never a skill's to read",
-        ),
+        // The engines' readiness is the owner's brain state (#10724).
         (
             "welcome-back",
             "\"voice/state\"]",

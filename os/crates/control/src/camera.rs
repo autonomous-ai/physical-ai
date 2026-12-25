@@ -181,7 +181,7 @@ pub fn binary_frame(header: &Value, jpeg: &[u8]) -> Vec<u8> {
 /// a virtual lamp's on-demand camera ([`wanted_on`]). The name stays until
 /// the mark's types go (`pai_msgs::RingMark`).
 pub type Mark = Arc<dyn Fn(&str, bool) + Send + Sync>;
-/// Whether the lamp is muted now (`voice/mute`).
+/// Whether the lamp is muted now (`gate/muted`).
 pub type Muted = crate::speaker::Muted;
 
 /// What stops the camera now: the lamp private, or muted.

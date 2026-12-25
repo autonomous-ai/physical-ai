@@ -24,7 +24,7 @@ the robot's directly connected physical LAN. No pairing or grant is required.
                 name them; camera/jpeg sends the frame a camera/image message of the eyes'
                 names there, at most 5 a second while a client subscribes, as the camera made
                 it (1280 by 960 on the product), and only while the kit is on, the privacy
-                slide is open (voice/privacy) and the lamp is not muted (voice/mute)
+                slide is open (voice/privacy) and the lamp is not muted (gate/muted)
   --kit-flag    the kit's switch as the app's Connect SDK writes it, in a file of this user's
                 (a simulator's, whose voice no service runs: its word on the slide and the mute
                 is then taken by name), read at every look of the camera; else the lamp's own, root's
@@ -207,7 +207,7 @@ async fn run(options: Options) -> io::Result<()> {
         config.voice = lamp_bridge::VoiceFrom::Simulator;
     }
     eprintln!(
-        "pai-bridge: camera/jpeg reads the camera only while the kit is on ({}, now {}), the privacy slide is open (voice/privacy) and the lamp is not muted (voice/mute)",
+        "pai-bridge: camera/jpeg reads the camera only while the kit is on ({}, now {}), the privacy slide is open (voice/privacy) and the lamp is not muted (gate/muted)",
         kit_flag.display(),
         if config.kit.on() { "on" } else { "off" },
     );

@@ -124,7 +124,8 @@ pub use people_topics::*;
 /// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
 pub mod memory_told;
 pub use memory_told::{
-    Chapter, MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek, WeekDay, memory_told_topics,
+    Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek, WeekDay,
+    memory_told_topics,
 };
 
 /// The topics whose messages never leave the lamp: a person's body sounds
@@ -165,6 +166,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HearingLine::BESIDE,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
+    CallPause::TOPIC,
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
@@ -189,6 +191,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
+    (WorldView::TOPIC, WorldView::FACE),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -3375,6 +3378,13 @@ impl VoiceMute {
     pub const TYPE: &str = "pai_msgs/VoiceMute";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/mute";
+    /// The mute as `pai-gate` has it: a person's, however it was asked, and
+    /// whether or not the slide shuts the senses too. What every reader but the
+    /// gate goes by: `voice/mute` ends with the old voice.
+    pub const GATE_TOPIC: &str = "gate/muted";
+    /// The one unit that may say [`Self::GATE_TOPIC`], where a mute shuts a
+    /// computer's camera, microphone and speaker: the gate's, as for its senses.
+    pub const GATE_WRITERS: &[pai_bus::Writer] = crate::GateSenses::WRITERS;
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -3515,7 +3525,10 @@ pub fn body_topics() -> Vec<(&'static str, Declaration)> {
 
 /// The voice's mute and its reason (#711), beside the first topics.
 pub fn mute_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(VoiceMute::TOPIC, VoiceMute::declaration())]
+    vec![
+        (VoiceMute::TOPIC, VoiceMute::declaration()),
+        (VoiceMute::GATE_TOPIC, VoiceMute::declaration()),
+    ]
 }
 
 /// One thing the policy decided (`policy/decisions`): what the question
@@ -3881,6 +3894,7 @@ mod tests {
                 super::HearingLine::BESIDE,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
+                super::CallPause::TOPIC,
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
@@ -3902,6 +3916,7 @@ mod tests {
         assert_eq!(super::HearingLine::BESIDE, "hear2/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
+        assert_eq!(super::CallPause::TOPIC, "call/pause");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
@@ -3921,6 +3936,7 @@ mod tests {
                 ("world/state", "memory"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
+                ("world/state", "people.face"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),

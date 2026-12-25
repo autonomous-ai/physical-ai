@@ -1977,9 +1977,11 @@ it holds:
   begin waits longer, and no shift at rest begins.
 - **What a person or a program asked plays on,** and may begin: a developer's program (`pai-bridge`)
   and a paired computer (`pai-control`), told by the unit that sent it. A hold only ever holds the lamp's
-  own acts ([the contract](brain-v3-contract.md), "What a hold holds"). So an app's move does not
-  freeze when someone nearby says something that sounds like "stop"; a real stop cuts it (above).
-  Safety's plays on too.
+  own acts ([the contract](brain-v3-contract.md), "What a hold holds"). Safety's plays on too.
+- **But while it may have been told to stop, all of that waits** (`why: "maybe_stop"`,
+  `Asked::maybe_stop`; 26 Dec): what somebody asked for is just what they may want stopped. A
+  person's and a program's move pauses as the lamp's own does and goes on from there when the words
+  say it was none, and one asked meanwhile isn't refused: it begins then. Only safety's plays on.
 - **The head stops following a face,** a turn under way too, as soon as it can slow down: a lamp that
   heard "stop" and keeps turning looks like it didn't hear. It finishes the turn when the hold lifts.
 - **It stays alive:** the breath goes on.
@@ -2151,9 +2153,10 @@ between them:
 - **A sight whose picture's age is known counts at once,** however the lamp
   moves (`body/gaze_command`'s `age_ms`, `src/placed.rs`). The body keeps its
   joints for 8 s, looks up the pose the picture was taken in, and works out
-  where the face stands for a head that is where it has been asked to be. All
-  five joints are in it, since the arm tilts the camera too. A sway or a
-  thinking's wander passes, so neither is measured from.
+  where the face stands for a head that is where the gaze's own look has it, as
+  the turn is counted from there: a glance at rest leaves the base turned while
+  that look goes home. All five joints are in it, since the arm tilts the camera
+  too. A sway or a thinking's wander passes, so neither is measured from.
 - A sight with no age counts only if no joint has been asked to move for
   0.4 s: a picture taken while the head moved shows where the face was. The
   gaze socket's sights have none. Neither kind counts folded or folding.
@@ -4295,7 +4298,7 @@ before, it folded only when its awake time ran out); its report says `state`
 topic, or a bus it cannot reach, is not paused.
 
 **Asleep** (#1362). With `PAI_HEAD_TOUCH=on`, a body that can reach the
-bus also reads `voice/mute` every quarter of a second, and at once when the
+bus also reads `gate/muted` every quarter of a second, and at once when the
 voice speaks to it while it is taken to be asleep. While the voice says a
 hand held on the head put the lamp to sleep (its mute with the reason
 `sleep`, [alive.md](alive.md)), every mood is rest, it sees nobody, it is

@@ -583,7 +583,7 @@ pub struct Camera {
     /// Whether the kit is on, asked first at each look: off, nothing is read
     /// or sent.
     pub kit: KitGate,
-    /// Who the voice's words are taken from.
+    /// Who the slide's word and the mute's are taken from.
     pub voice: VoiceFrom,
     /// The frames' files opened so far by this camera's looks, as
     /// pai-control counts its own (`camera_topic::Topic::reads`).
@@ -645,40 +645,51 @@ impl fmt::Debug for KitGate {
 /// renewing it.
 pub const PRIVACY_LAPSE_US: u64 = 1_000_000;
 /// A mute said this long ago or more is a muted lamp: pai-control's
-/// `watch::MUTE_LAPSE_US`, the voice says it every second.
+/// `watch::MUTE_LAPSE_US`, the gate says it every second.
 pub const MUTE_LAPSE_US: u64 = 3_000_000;
 
-/// The voice's service, the one writer of `voice/privacy` and `voice/mute`
-/// on a lamp, as the kernel names each message's sender.
+/// The voice's service, the one writer of `voice/privacy` on a lamp, as the
+/// kernel names each message's sender. `gate/muted` has the gate's
+/// ([`VoiceMute::GATE_WRITERS`]).
 const VOICE_SERVICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
-/// The voice's name in its messages' headers.
+/// The voice's name in its messages' headers, and the gate's in its own.
 const VOICE: &str = "voice";
+const GATE: &str = "gate";
 
-/// Who the voice's words are taken from.
+/// Who the slide's word and the mute's are taken from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VoiceFrom {
-    /// The voice's service alone ([`VOICE_SERVICE`]): a lamp's.
+    /// The voice's service alone ([`VOICE_SERVICE`]) for the slide, the gate's
+    /// alone for the mute: a lamp's.
     Service,
-    /// A simulator's voice, which no service runs and, off Linux, no kernel
-    /// names: a message whose header names the voice.
+    /// A simulator's parts, which no service runs and, off Linux, no kernel
+    /// names: a message whose header names the part.
     Simulator,
 }
 
 impl VoiceFrom {
     /// The slide's and the mute's subscribers on `bus`.
     fn subscribe(self, bus: &Bus) -> io::Result<[Subscriber; 2]> {
-        let on = |topic, type_name| match self {
-            Self::Service => bus.subscribe_from(topic, NAME, type_name, VOICE_SERVICE),
+        let on = |topic, type_name, writers| match self {
+            Self::Service => bus.subscribe_from(topic, NAME, type_name, writers),
             Self::Simulator => bus.subscribe_typed(topic, NAME, type_name),
         };
         Ok([
-            on(MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE)?,
-            on(VoiceMute::TOPIC, VoiceMute::TYPE)?,
+            on(
+                MicrophonePrivacy::TOPIC,
+                MicrophonePrivacy::TYPE,
+                VOICE_SERVICE,
+            )?,
+            on(
+                VoiceMute::GATE_TOPIC,
+                VoiceMute::TYPE,
+                VoiceMute::GATE_WRITERS,
+            )?,
         ])
     }
 }
 
-/// What the voice last said of the slide and of its mute, as pai-control's
+/// What the voice last said of the slide and the gate of the mute, as pai-control's
 /// watch judges them: each closed until it was heard, when it says so, when
 /// it can't be read, and once it is old.
 struct Voice {
@@ -689,11 +700,11 @@ struct Voice {
 impl Default for Voice {
     fn default() -> Self {
         Self {
-            slide: Word::new(PRIVACY_LAPSE_US, |lease| {
+            slide: Word::new(VOICE, PRIVACY_LAPSE_US, |lease| {
                 lease["permitted"] == true && lease["physical_muted"] != true
             }),
             // Whatever muted it: asleep, a button, the restart guard, an app.
-            mute: Word::new(MUTE_LAPSE_US, |mute| mute["muted"] == false),
+            mute: Word::new(GATE, MUTE_LAPSE_US, |mute| mute["muted"] == false),
         }
     }
 }
@@ -705,8 +716,10 @@ impl Voice {
     }
 }
 
-/// One of the voice's words.
+/// One of the two.
 struct Word {
+    /// Who says it, by name.
+    by: &'static str,
     /// When the newest was said, on this boot's monotonic clock, if it
     /// opens; 0 if it closes, or none was heard.
     said_us: AtomicU64,
@@ -715,8 +728,9 @@ struct Word {
 }
 
 impl Word {
-    fn new(good_us: u64, opens: fn(&Value) -> bool) -> Self {
+    fn new(by: &'static str, good_us: u64, opens: fn(&Value) -> bool) -> Self {
         Self {
+            by,
             said_us: AtomicU64::new(0),
             good_us,
             opens,
@@ -729,7 +743,7 @@ impl Word {
     }
 
     fn take(&self, message: &Message, from: VoiceFrom) {
-        if from == VoiceFrom::Simulator && message.header.source != VOICE {
+        if from == VoiceFrom::Simulator && message.header.source != self.by {
             return;
         }
         let opens = message.json().is_ok_and(|said| (self.opens)(&said));
@@ -1295,7 +1309,7 @@ mod tests {
 
         fn start(bus: &Bus, slide: Option<bool>, mute: Option<Value>) -> Self {
             let slide = Arc::new(Mutex::new((slide, lease_publisher(bus, VOICE))));
-            let mute = Arc::new(Mutex::new((mute, mute_publisher(bus, VOICE))));
+            let mute = Arc::new(Mutex::new((mute, mute_publisher(bus, GATE))));
             let stop = Arc::new(AtomicBool::new(false));
             let thread = thread::spawn({
                 let (slide, mute, stop) = (slide.clone(), mute.clone(), stop.clone());
@@ -1353,11 +1367,11 @@ mod tests {
     }
 
     fn mute_publisher(bus: &Bus, source: &str) -> pai_bus::Publisher {
-        bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), source)
+        bus.publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), source)
             .unwrap()
     }
 
-    /// `voice/mute` said now.
+    /// `gate/muted` said now.
     fn say_mute(publisher: &mut pai_bus::Publisher, mute: &Value) {
         publisher
             .publish_json(pai_bus::monotonic_us(), mute)
@@ -1554,21 +1568,23 @@ mod tests {
         assert!(!voice.mute.open(at + MUTE_LAPSE_US));
     }
 
-    /// On a lamp the kernel names the sender: only the voice's service
+    /// On a lamp the kernel names the sender: only the gate's service
     /// opens the camera, whatever a message's header says, and another's
     /// word leaves the gate as it was. A simulator's goes by the header.
     #[test]
-    fn only_the_voice_s_own_word_opens_the_camera() {
+    fn only_the_gate_s_own_word_of_the_mute_opens_the_camera() {
+        const AS_THE_GATE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-gate.service", "root")];
         let root = Root::new("words");
         let bus = root.bus();
         let sender = Arc::new(Mutex::new(("pai-skills.service", 0)));
         let named = sender.clone();
         let mut heard = bus
             .subscribe_from_naming(
-                VoiceMute::TOPIC,
+                VoiceMute::GATE_TOPIC,
                 NAME,
                 VoiceMute::TYPE,
-                VOICE_SERVICE,
+                // As the gate's, with a user every machine has.
+                AS_THE_GATE,
                 Box::new(move |_| {
                     let (unit, uid) = *named.lock().unwrap();
                     Some(pai_bus::caller::Caller {
@@ -1580,7 +1596,7 @@ mod tests {
             )
             .unwrap();
         let [_, mut real] = VoiceFrom::Service.subscribe(&bus).unwrap();
-        let mut says = mute_publisher(&bus, VOICE);
+        let mut says = mute_publisher(&bus, GATE);
         let mute = Voice::default().mute;
         let mut say = |muted: bool| {
             say_mute(&mut says, &json!({"muted": muted}));
@@ -1590,19 +1606,19 @@ mod tests {
             mute.open(pai_bus::monotonic_us())
         };
         assert!(!say(false), "another service's");
-        *sender.lock().unwrap() = ("pai-voice.service", 1_000);
+        *sender.lock().unwrap() = ("pai-gate.service", 1_000);
         assert!(!say(false), "another user's service of that name");
-        *sender.lock().unwrap() = ("pai-voice.service", 0);
-        assert!(say(false), "the voice's");
+        *sender.lock().unwrap() = ("pai-gate.service", 0);
+        assert!(say(false), "the gate's");
         *sender.lock().unwrap() = ("pai-skills.service", 0);
         assert!(say(true), "another's word closed it");
-        *sender.lock().unwrap() = ("pai-voice.service", 0);
+        *sender.lock().unwrap() = ("pai-gate.service", 0);
         assert!(!say(true));
-        // This process is not the voice's service.
+        // This process is not the gate's service.
         assert!(real.recv(Duration::from_millis(200)).unwrap().is_none());
 
         let mut heard = bus
-            .subscribe_typed(VoiceMute::TOPIC, "simulated", VoiceMute::TYPE)
+            .subscribe_typed(VoiceMute::GATE_TOPIC, "simulated", VoiceMute::TYPE)
             .unwrap();
         let mut simulated = |source: &str| {
             say_mute(&mut mute_publisher(&bus, source), &json!({"muted": false}));
@@ -1614,7 +1630,8 @@ mod tests {
             mute.open(pai_bus::monotonic_us())
         };
         assert!(!simulated(NAME));
-        assert!(simulated(VOICE));
+        assert!(!simulated(VOICE));
+        assert!(simulated(GATE));
     }
 }
 

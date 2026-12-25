@@ -2,8 +2,8 @@
 """Scenes made from a number, for a count: made-scene.py KIND SEED FOLDER
 
 One scene played a hundred times is one test a hundred times. Here each number gives another scene of its KIND, the same one each time for
-the same number: what is asked, when, and in which order. It writes in FOLDER `made.scene`, the talk's script `made.model.json`, and
-`cases.json`, what check.py counts, one line for each (`CASE ok` or `CASE bad`)."""
+the same number: what is asked, when, and in which order. It writes in FOLDER `made.scene`, the talk's script `made.model.json`, for some
+the thinking's `made.thought.json`, and `cases.json`, what check.py counts, one line for each (`CASE ok` or `CASE bad`)."""
 
 import json
 import os
@@ -276,6 +276,51 @@ def forgets(draw):
     return events, turns, [{"thing": thing, "forgotten": thing in going} for thing in things]
 
 
+# What somebody told it, and what it answered: invented, like Ana.
+NEWS = (("my driving test is tomorrow", "Good luck tomorrow!"), ("my sister has her baby this week", "How lovely, a baby!"),
+        ("I am baking bread for the first time", "I would love to smell that."), ("my knee hurts from running", "Be kind to that knee."),
+        ("I have a hard talk with my boss later", "You will find the words."), ("we move to the new flat soon", "A new home, wonderful."),
+        ("the cat has been hiding all day", "I hope she comes out soon."), ("I start piano lessons tonight", "I can not wait to hear you."),
+        ("my friend from Porto is visiting", "What fun, enjoy it."), ("I am reading a book about whales", "Tell me the best part."))
+ANA = "p-24d4b96f58da6d4a"
+
+
+def returns(draw):
+    """Ana tells the lamp something and goes; then she is back after an hour, the next morning or a week, or back with somebody beside her,
+    or somebody it doesn't know comes in her place. Five times, in any order, each after other news of hers."""
+    rounds, news = ["hour", "morning", "week", "two", "stranger"], draw.sample(NEWS, 5)
+    draw.shuffle(rounds)
+    events, turns, thoughts, cases, now, arrival = [(3, "arrive"), (3, f"known {ANA}")], [], [], [], 3.0, 1
+    for what, (heard, said) in zip(rounds, news):
+        now += draw.choice((7, 8, 9))
+        # Their mouth moves while they say it, or the lamp can't tell whose line it is.
+        events.append((now - 2.5, f"speak {at(now)} Hey Lamp, {heard}."))
+        turns.append({"when": heard, "first_ms": 400, "every_ms": 20, "say": said})
+        now += draw.choice((15, 17, 19))
+        gone = {"hour": draw.randrange(3700, 7000), "morning": draw.randrange(14 * 3600, 18 * 3600),
+                "week": draw.randrange(6 * 86400, 9 * 86400)}.get(what) or draw.randrange(3700, 18 * 3600)
+        events += [(now, "leave"), (now + 4, f"pass {now + gone - 3:.1f}")]
+        now += gone
+        events += [(now, "face new"), (now, "known nobody" if what == "stranger" else f"known {ANA}"), (now, "arrive")]
+        if what == "two":
+            events.append((now, "another arrives"))
+        elif what != "stranger":
+            thoughts.append({"when": f"they said: \"hey lamp, {heard}", "first_ms": 700, "every_ms": 5,
+                             "say": f"thought: she is back\nactions:\n- talk: greet her and ask about this: {heard}"})
+        arrival += 1
+        cases.append({"arrival": arrival, "what": what, "gone_s": gone, "heard": heard})
+        now += draw.choice((14, 16, 18))
+        if what == "two":
+            events.append((now, "another leaves"))
+        elif what == "stranger":
+            events += [(now, "leave"), (now + 6, "face new"), (now + 6, f"known {ANA}"), (now + 6, "arrive")]
+            now, arrival = now + 6, arrival + 1
+    events.append((now + 6, "end"))
+    turns.append({"again": True, "first_ms": 400, "every_ms": 20, "say": "Welcome back, Ana!"})
+    thoughts.append({"again": True, "first_ms": 700, "every_ms": 5, "say": "thought: a quiet desk\nactions: nothing"})
+    return events, turns, cases, None, thoughts
+
+
 # Names that nothing else in the lamp's words has, and things of two words that share one.
 NAMES = ("Ottilie", "Bertrand", "Leopold", "Winifred", "Rosalind", "Cornelius")
 PARTIES = ("harvest", "rooftop", "costume", "birthday", "farewell", "midsummer")
@@ -533,21 +578,25 @@ def arrivals(draw):
 
 
 KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "stops": stops}
+         "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    # Some have a page of yesterday's too, some the thinking's own script.
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
     with open(os.path.join(folder, "made.model.json"), "w") as out:
         json.dump({"model": "lamp-mind", "turns": turns}, out, indent=1)
+    if thoughts:
+        with open(os.path.join(folder, "made.thought.json"), "w") as out:
+            json.dump({"model": "lamp-stream", "turns": thoughts}, out, indent=1)
     with open(os.path.join(folder, "cases.json"), "w") as out:
         json.dump({"kind": kind, "seed": seed, "cases": cases}, out, indent=1)
     if yesterday:
         with open(os.path.join(folder, "yesterday.txt"), "w") as out:
-            out.write(yesterday[0])
+            out.write(yesterday)
 
 
 if __name__ == "__main__":

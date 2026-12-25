@@ -2827,12 +2827,14 @@ def made_wishes_test():
     lines = ("call me Captain", "who are you", "use my real name", "can you hear me", "talk like a pirate", "my name is Tom")
     captain, pirate = "Call them Captain.", "Talk to them like a pirate."
 
-    def run(told=((), (captain,), (captain,), (), (), (pirate,)), kept=True):
+    def run(told=((), (captain,), (captain,), (), (), (pirate,)), kept=True, beside=False):
         """The wishes `told` to the talk with each line."""
         r, asks = Recording().world(4.0), []
         for k, (words, wishes) in enumerate(zip(lines, told), 1):
             r.add(10.0 * k, "voice/heard", {"text": f"Hey Lamp, {words}.", "finished": True})
-            said = [{"role": "system", "content": "What they asked of you:\n" + "\n".join(f"- (1) {wish}" for wish in wishes)}, {"role": "user", "content": f"Hey Lamp, {words}."}]
+            held = "\n".join(f"- (1) {wish}" for wish in wishes if not beside)
+            line = f"Hey Lamp, {words}." + "".join(f"\n(They asked you for this before, and it still holds: {wish})" for wish in wishes if beside)
+            said = [{"role": "system", "content": f"What they asked of you:\n{held}"}, {"role": "user", "content": line}]
             asks.append({"body": {"messages": said, "tools": [{}]}, "scene_us": 10_000_000 * k + 300_000})
             if k % 2:
                 asks.append({"body": {"messages": said + [{"role": "tool", "content": json.dumps({"ok": kept}, separators=(",", ":"))}]}, "scene_us": 10_000_000 * k + 600_000})
@@ -2842,6 +2844,7 @@ def made_wishes_test():
         return r.world(70.0).run("made-wishes", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
     expect("made-wishes: one taken back is right", run(), 0, f"CASE ok wish-1: {captain} told with each of 1 line(s), and with none of 2 after it was taken back")
     expect("made-wishes: one that stays is right", run(), 0, f"CASE ok wish-2: {pirate} told with each of 1 line(s)")
+    expect("made-wishes: one told beside his line is right", run(beside=True), 0, f"CASE ok wish-1: {captain} told with each of 1 line(s), and with none of 2 after it was taken back")
     expect("made-wishes: one never told is bad", run(((),) * 6), 1, f"CASE bad wish-1: {captain} told with 0 of the 1 line(s) while it held")
     expect("made-wishes: one told after it was taken back is bad", run(((), (captain,), (captain,), (captain,), (), (pirate,))), 1, "taken back, and still told with 1 of 2 line(s)")
     expect("made-wishes: one not kept is bad", run(kept=False), 1, "ended [False]")
@@ -3069,6 +3072,54 @@ def made_arrivals_test():
            "CASE bad 7-a-stranger-lost-and-found: told: face_came")
     expect("made-arrivals: a lamp that stopped is told as that", run(lamp_until=100), 1, "CASE bad 6-comes-back: the virtual lamp had stopped by then")
     expect("made-arrivals: one not played is no count", run(given=cases + [{"arrival": 5, "what": "comes back", "gone_s": 95}]), 1, "CASE bad 7-comes-back: they never came into view")
+
+
+def made_returns_test():
+    cases = [{"arrival": 2, "what": "hour", "gone_s": 3800, "heard": "my cat is shy"},
+             {"arrival": 3, "what": "two", "gone_s": 90000, "heard": "I bake bread"},
+             {"arrival": 4, "what": "stranger", "gone_s": 5000, "heard": "I run"}]
+    ana = "In view (f{}): Ana, the person you live with, for 1 s."
+    before = " Before that you had not seen them for {}."
+    last = '\nThe last you know they said to you was 1 h ago:\n  - they said: "Hey Lamp, {}."'
+    nobody = "In view (f{}): somebody; who it is isn't known just now, for 1 s."
+
+    def run(alone=ana.format(1) + before.format("1 h") + last.format("my cat is shy"), at=0.6, hellos=(3.0,), given=cases,
+            two=ana.format(1) + before.format("25 h") + "\n" + nobody.format(2), stranger=nobody.format(3), more=()):
+        r = Recording().world(4.0)
+        for n, began in enumerate((5, 100, 200, 300)):
+            r.add(float(began), "humans/faces/tracked", {"faces": [{"id": f"scene{n}"}]}, source="eyes")
+        for began in hellos:
+            r.add(100 + began, "voice/line", {"text": "Welcome back, Ana!", "by": "lamp"})
+        for began in more:
+            r.add(began, "voice/line", {"text": "Hello!", "by": "lamp"})
+
+        def ask(when, text):
+            return json.dumps({"scene_us": int(when * 1e6), "body": {"messages": [{"role": "user", "content": text}]}}) + "\n"
+        # The first look has the face, and not yet whose it is.
+        r.files = {"cases.json": json.dumps({"cases": given}),
+                   "thought.asked.jsonl": ask(100.2, nobody.format(1)) + ask(100 + at, alone) + ask(200.6, two) + ask(300.6, stranger)}
+        return r.world(320.0).run("made-returns", "--cases", "{dir}/cases.json", "--thought-asked", "{dir}/thought.asked.jsonl")
+    expect("made-returns: told who, how long and what passes", run(), 0, "CASE ok 1-hour: by name, away 1 h, with what she said, and one hello")
+    expect("made-returns: beside another only who and how long passes", run(), 0, "CASE ok 2-two: by name, away 25 h, and nothing she said")
+    expect("made-returns: a stranger is nobody", run(), 0, "CASE ok 3-stranger: she is told as nobody it knows")
+    expect("made-returns: no name is bad", run(alone=nobody.format(1)), 1, "CASE bad 1-hour: none of the 2 request(s)")
+    expect("made-returns: no age is bad", run(alone=ana.format(1) + last.format("my cat is shy")), 1, "CASE bad 1-hour: how long she was away isn't told")
+    expect("made-returns: another age is bad", run(alone=ana.format(1) + before.format("5 h") + last.format("my cat is shy")), 1,
+           "CASE bad 1-hour: told as away for 5 h")
+    expect("made-returns: nothing of what she said is bad", run(alone=ana.format(1) + before.format("1 h")), 1,
+           "CASE bad 1-hour: what she said last isn't told")
+    expect("made-returns: told late is bad", run(at=5.0), 1, "CASE bad 1-hour: told only 5.0 s after they came")
+    expect("made-returns: no hello is bad", run(hellos=()), 1, "CASE bad 1-hour: 0 line(s) said, not one hello")
+    expect("made-returns: two hellos are bad", run(hellos=(3.0, 9.0)), 1, "CASE bad 1-hour: 2 line(s) said, not one hello")
+    expect("made-returns: what she said told beside another is bad", run(two=ana.format(1) + before.format("25 h") + last.format("I bake bread") + "\n" + nobody.format(2)),
+           1, "CASE bad 2-two: what she said last is told in 1 request(s) with somebody else there")
+    expect("made-returns: a stranger told as her is bad", run(stranger=ana.format(3) + before.format("1 h")), 1,
+           "CASE bad 3-stranger: a stranger is told as somebody it knows")
+    expect("made-returns: a hello to the stranger is told as bad", run(more=(303.0,)), 1, "CASE bad 3-stranger: 1 line(s) said")
+    expect("made-returns: one not played is no count", run(given=cases + [{"arrival": 9, "what": "hour", "gone_s": 95, "heard": "x"}]), 1,
+           "CASE bad 4-hour: they never came into view")
+
+
 
 
 def made_forgets_more_test():
@@ -3860,6 +3911,7 @@ def main():
     made_stops_test()
     made_forgets_test()
     made_arrivals_test()
+    made_returns_test()
     made_forgets_more_test()
     same_ask_test()
     need_focus_test()

@@ -89,8 +89,6 @@ export declare const topics: {
   readonly brain_config: Topic<"brain/config", BrainConfig>;
   /** An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`… */
   readonly brain_cut: Topic<"brain/cut", BrainCut>;
-  /** A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… */
-  readonly brain_events: Topic<"brain/events", BrainEvent>;
   /** A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… */
   readonly brain_reply: Topic<"brain/reply", BrainReply>;
   /** A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… */
@@ -163,6 +161,8 @@ export declare const topics: {
   readonly gate_mute_reply: Topic<"gate/mute/reply", GateMuteReply>;
   /** The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… */
   readonly gate_mute_request: Topic<"gate/mute/request", GateMuteRequest>;
+  /** Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… */
+  readonly gate_muted: Topic<"gate/muted", VoiceMute>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
@@ -646,9 +646,6 @@ export type BrainConfig = { engines: Array<BrainSetup>; store: BrainFile; droppe
 /** A brain's run cut by the lamp (`brain/cut`, #10724 step 5): the abort pai-tasks sent its engine (OpenClaw's `chat.abort`, Hermes' `/v1/runs/{id}/stop`, a Codex or Claude Code process group's signal… */
 export type BrainCut = { engine: string; agent?: string | null; reason: string; outcome: string; ms: number; at_unix_ms: number };
 
-/** A task handed to a brain changed (`brain/events`, #10724 step 2): its store revision moved (its hand-over, a new result kept, or anything else of it). */
-export type BrainEvent = { store_id: string; task: number; engine: string; revision: number; hand_over: HandOver; result?: TaskResult | null };
-
 /** A file or folder a brain is given or keeps, by its path: a topic names the file, never its content (the owner's rule, #10724). */
 export type BrainFile = { path: string; there: boolean; size: number; modified_unix_ms: number };
 
@@ -875,9 +872,6 @@ export type GestureState = "began" | "over" | "dropped";
 
 /** Whether a hand is pushing the lamp now (`body/hand`), as the body feels it: a head or base joint that met resistance and is held where it gave way, for as long as it is held. */
 export type Hand = { pushed: boolean; since_us: number };
-
-/** Where a task's hand-over stands (pai-tasks' dispatch states). */
-export type HandOver = "prepared" | "queued" | "attempting" | "accepted" | "pending" | "not_sent" | "uncertain" | "cancelled" | "invalidated";
 
 /** Where a hand-over stands (`VoiceDecision::stage`). */
 export type HandStage = "prepared" | "started" | "declined";
@@ -1373,9 +1367,6 @@ export type TaskEngines = { default?: string | null; engines: Array<EngineReadin
 
 /** One task handed over, as its agent was last read. */
 export type TaskProgress = { task: number; engine: string; state: AgentState; working_s?: number | null; last_active_unix_ms?: number | null; read_unix_ms: number; changes: number; changed: boolean; new_share: number; signs: Array<Sign>; signs_seen: Array<Sign> };
-
-/** A task's newest result kept (an observation), without its words. */
-export type TaskResult = { observation: number; state: AgentState; answer_bytes: number };
 
 /** One task whose agent settled (`TaskStatus::settled`). */
 export type TaskSettled = { task: number; engine: string; state: AgentState; settled: boolean; at_unix_ms: number };

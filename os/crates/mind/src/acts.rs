@@ -99,6 +99,8 @@ pub const CLAIM_US: u64 = 10_000_000;
 /// Forgets one thing the lamp was told: `memory/forget`'s `forget_about` to `pai-memory`
 /// (contract 0.105).
 pub const FORGET: &str = "forget";
+/// Why a [`FORGET`] did nothing: memory had nothing of it.
+pub const NOTHING_FOUND: &str = "nothing_found";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
@@ -288,10 +290,11 @@ pub trait Actors: Send + Sync + 'static {
     fn request(&self, _request: &pai_msgs::ActRequest) {}
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
-    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`): on
-    /// the bus by [`BusActors`], nowhere by default. A refusal is the short code why.
-    fn journal(&self, _call_id: &str, _body: &Value) -> Result<(), String> {
-        Ok(())
+    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
+    /// whose earlier ones were (`whose`): on the bus by [`BusActors`], nowhere by default. Memory's
+    /// answer, or the short code why it refused.
+    fn journal(&self, _call_id: &str, _body: &Value) -> Result<Value, String> {
+        Ok(Value::Null)
     }
     /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
@@ -748,7 +751,7 @@ pub fn act(
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {
-                result = not_taken("nothing_found");
+                result = not_taken(NOTHING_FOUND);
             }
             (None, result)
         }
@@ -1033,7 +1036,7 @@ impl Actors for BusActors {
         serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
     }
 
-    fn journal(&self, call_id: &str, body: &Value) -> Result<(), String> {
+    fn journal(&self, call_id: &str, body: &Value) -> Result<Value, String> {
         let mut journal = self.journal.lock().map_err(|_| "busy".to_owned())?;
         if journal.is_none() {
             *journal = Some(self.client(MEMORY_REMEMBER).map_err(|error| code(&error))?);
@@ -1042,7 +1045,6 @@ impl Actors for BusActors {
             .as_mut()
             .ok_or("busy")?
             .call(call_id, body, ASK_LIMIT)
-            .map(drop)
             .map_err(|error| code(&error))
     }
 

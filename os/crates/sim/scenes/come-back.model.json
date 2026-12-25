@@ -1,0 +1,7 @@
+{
+  "model": "lamp-talk",
+  "turns": [
+    {"when": "driving test is tomorrow", "first_ms": 400, "every_ms": 20, "say": "Good luck tomorrow!"},
+    {"again": true, "first_ms": 400, "every_ms": 20, "say": "Welcome back, Ana. How did the driving test go?"}
+  ]
+}

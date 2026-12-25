@@ -80,11 +80,11 @@ pub struct Around {
     pub conversation: bool,
     /// A hand holds a joint (`body/hand`).
     pub hand: bool,
-    /// The person's privacy mute (`voice/mute`).
+    /// The person's privacy mute (`gate/muted`).
     pub private: bool,
     /// Paused by the keeper (`robot/pause`).
     pub paused: bool,
-    /// A hand's sleep (`voice/mute`, #1362).
+    /// A hand's sleep (`gate/muted`, #1362).
     pub asleep: bool,
     /// Let go under load or by a hand (`--limp`): its
     /// torque off, the body can't be moved (the reviewer-lead on #3791).

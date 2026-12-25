@@ -1364,7 +1364,7 @@ fn mic_get_says_who_muted_the_lamp_only_while_muted() {
     std::fs::write(places.proc.join("sys/kernel/random/boot_id"), "boot\n").unwrap();
     let voice = Bus::new(&bus_root).unwrap();
     let mut says = voice
-        .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+        .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
         .unwrap();
     let mut real = Real {
         places,

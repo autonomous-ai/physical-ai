@@ -250,6 +250,7 @@ impl Gate {
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
+                ..
             }
             | ProviderInput::StopWords {
                 request,
@@ -1761,7 +1762,9 @@ pub fn serve(
         if crate::second_provider::simple_call_on() {
             engine = engine.taking_simple_calls();
             if let Some(root) = files.bus_root.as_deref() {
-                engine = engine.settling(crate::settled::start(root)?);
+                engine = engine
+                    .settling(crate::settled::start(root)?)
+                    .judging_pauses(crate::pause_judged::start(root)?);
             }
         }
         engine = engine.hearing(hearing_hook(&lines));

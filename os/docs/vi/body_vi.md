@@ -475,6 +475,11 @@ toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lầ
 - **Động tác do người hay chương trình (SDK qua `pai-bridge`, máy tính đã ghép qua `pai-control`) yêu
   cầu vẫn chạy,** và vẫn được bắt đầu: lệnh giữ chỉ áp dụng cho
   hành động của chính đèn. Lệnh dừng thật thì ngắt tất cả (ở trên). Động tác an toàn cũng chạy tiếp.
+- **Nhưng khi đèn có thể vừa được bảo dừng thì tất cả đều chờ** (`why: "maybe_stop"`,
+  `Asked::maybe_stop`; 26/12): thứ người ta vừa yêu cầu chính là thứ họ có thể muốn dừng. Động tác do
+  người hay chương trình yêu cầu tạm ngừng như của chính đèn, rồi chạy tiếp từ chỗ đó khi lời nói cho
+  biết không phải lệnh dừng. Động tác được yêu cầu trong lúc ấy không bị từ chối mà bắt đầu sau đó.
+  Chỉ động tác an toàn chạy tiếp.
 - **Đầu ngừng nhìn theo khuôn mặt,** kể cả khi đang quay dở: đèn nghe "dừng" mà vẫn quay thì trông như
   không nghe thấy. Khi lệnh giữ hết, đèn quay nốt.
 - **Đèn vẫn sống:** hơi thở vẫn tiếp tục.

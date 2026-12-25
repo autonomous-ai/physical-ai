@@ -814,7 +814,7 @@ fn live_bus_request_uses_the_existing_writer_and_publishes_only_a_planning_recei
     assert_eq!(receipt.phase, Phase::Resting);
     assert_eq!(receipt.request, Some(rest));
     assert_eq!(bus.publishers(ExpressionBody::TOPIC).unwrap().len(), 1);
-    assert!(bus.latest(VoiceMute::TOPIC).unwrap().is_none());
+    assert!(bus.latest(VoiceMute::GATE_TOPIC).unwrap().is_none());
 }
 
 #[test]

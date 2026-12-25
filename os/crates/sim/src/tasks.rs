@@ -187,6 +187,7 @@ impl Work {
             person: self.person.clone(),
             goal: Some(self.text.chars().take(80).collect()),
             note: None,
+            why: None,
             untold: self.owed().then_some(LAST_WORD),
         }
     }
