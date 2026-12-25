@@ -1,27 +1,33 @@
 """Streams for the count: mix.py CLIPS_DIR OUT. Fetches the clips of clips.json (once), puts each in a room's echo and made-up room noise at -53 dBFS, its loudest 20 ms at -20, -30 or -36 dBFS: 8 streams for each loudness.
 Also quiet-0/1 (the noise alone) and own-0/1 (streams a20-00 and a30-00 again, fed as the lamp's own voice)."""
-import csv, json, sys, time, urllib.request, wave
+import csv, io, json, sys, time, urllib.request, wave
 import numpy as np, soundfile
 from pathlib import Path
 from scipy.signal import fftconvolve, resample_poly
 clips, out = map(Path, sys.argv[1:3]); clips.mkdir(parents=True, exist_ok=True); out.mkdir(parents=True, exist_ok=True); SR = 16000; LANES = 8
 C = json.loads((Path(__file__).parent / 'clips.json').read_text())
-def fetch(c):
-    f = clips / f"{c['n']}.wav"
-    for wait in (0, 5, 20, 60, 120):
-        if f.exists(): return f
-        time.sleep(wait)
-        try: f.write_bytes(urllib.request.urlopen(urllib.request.Request(c['url'], headers={'User-Agent': 'count'}), timeout=60).read())
-        except OSError as why: print(c['n'], why)
-    return f if f.exists() else None
+def fetch():
+    """In passes, as a runner's shared address is refused now and then; what never comes is left out, and said."""
+    for wait in (0, 15, 30, 60, 90, 120):
+        left = [c for c in C if not (clips / f"{c['n']}.wav").exists()]
+        if not left: break
+        time.sleep(wait); why = None
+        for c in left:
+            try:
+                b = urllib.request.urlopen(urllib.request.Request(c['url'], headers={'User-Agent': 'count'}), timeout=30).read(); soundfile.info(io.BytesIO(b)); (clips / f"{c['n']}.wav").write_bytes(b); time.sleep(.2)
+            except Exception as e: why = f"{c['n']}: {e}"
+        print(len(left), 'to fetch; the last refusal:', why, flush=True)
+    return [c for c in C if (clips / f"{c['n']}.wav").exists()]
 rng = np.random.default_rng(5); n = int(.45 * SR); rir = rng.normal(size=n) * np.exp(-6.9 * np.arange(n) / (.4 * SR)); rir[:40] = 0; rir *= .35 / np.sqrt((rir ** 2).sum()); rir[0] = 1
 def rms20(x): m = len(x) // 320 * 320; return np.sqrt((x[:m].reshape(-1, 320) ** 2).mean(1) + 1e-12)
 def part(c):
-    x, rate = soundfile.read(fetch(c)); x = x if x.ndim == 1 else x.mean(1); g = np.gcd(rate, SR); x = resample_poly(x, SR // g, rate // g)
+    x, rate = soundfile.read(clips / f"{c['n']}.wav"); x = x if x.ndim == 1 else x.mean(1); g = np.gcd(rate, SR); x = resample_poly(x, SR // g, rate // g)
     want = int((4 if c['kind'] in ('music', 'speech', 'laughter', 'alarm') else 2) * SR); e = rms20(np.pad(x, (0, 640))) ** 2; k = want // 320
     if len(e) > k: s = np.concatenate([[0], np.cumsum(e)]); a = max(0, int(np.argmax(s[k:] - s[:-k])) - 3) * 320; x = x[a:a + want]
     f = min(160, len(x) // 4); x = x.copy(); x[:f] *= np.linspace(0, 1, f); x[-f:] *= np.linspace(1, 0, f)
     y = fftconvolve(x, rir); return y / rms20(np.pad(y, (0, 640))).max()
+C = fetch(); print(len(C), 'of 160 recordings fetched', flush=True)
+if len(C) < 120: sys.exit('too few recordings')
 P = {c['n']: part(c) for c in C}
 def noise(seconds, seed):
     m = int(seconds * SR); f = np.fft.rfftfreq(m, 1 / SR); x = np.fft.irfft(np.fft.rfft(np.random.default_rng(seed).normal(size=m)) / np.maximum(f, 60) ** .8, m)
