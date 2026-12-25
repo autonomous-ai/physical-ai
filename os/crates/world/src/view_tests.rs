@@ -1263,6 +1263,12 @@ fn desk_second(run: &mut Replay, at: u64, nobody_s: u32, faces: &[Value]) -> Vec
     news.into_iter().map(|(kind, _)| kind).collect()
 }
 
+/// The eyes' faces at `at`, somebody being there all along.
+fn seen_here(run: &mut Replay, at: u64, faces: &[Value]) -> Vec<(WorldEventKind, Option<String>)> {
+    run.presence(at, true, 0);
+    seen(run, at, faces)
+}
+
 /// The product owner's desk, 23 Dec: his face lost for a while as the head
 /// turned, found again under a new id, and he was told "you're back".
 #[test]
@@ -1528,6 +1534,90 @@ fn the_eyes_word_undoes_a_wrong_guess() {
         assert_eq!((one.track.as_str(), one.here_s), (track, here_s));
         assert_eq!(one.person.as_deref(), Some(whose));
     }
+}
+
+/// One person the eyes know, for an hour and under 484 passing ids, each time lost and found in the
+/// same looks as another face, so that where they were tells nothing. They are one `track` from the
+/// first to the last, and are never told as somebody who came or went. The other, whom the eyes don't
+/// know, is never told as them.
+#[test]
+fn whom_the_eyes_know_again_is_the_same_one_whatever_their_number() {
+    let mut run = Replay::new();
+    let person = "p-0123456789abcdef";
+    let mine = |id: &str| face_json(id, 0.3, true, None);
+    let other = |n: u64| face_json(&format!("f{}", 1_000 + n), 0.2, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    let mut news = Vec::new();
+    for n in 0..484u64 {
+        let (at, id) = (T0 + (1 + 7 * n) * S, format!("f{}", n + 1));
+        news.extend(seen_here(&mut run, at, &[mine(&id), other(n)]));
+        run.world.known_faces(vec![crate::known::KnownFace {
+            face: id.clone(),
+            person: person.into(),
+        }]);
+        for s in 1..5 {
+            news.extend(seen_here(&mut run, at + s * S, &[mine(&id), other(n)]));
+        }
+        let view = run.world.view(at + 4 * S, false);
+        assert_eq!(view.people[0].track, "f1", "{id}");
+        assert_eq!(view.people[0].person.as_deref(), Some(person));
+        assert_eq!(view.people[0].ids.last(), Some(&id));
+        assert_ne!(view.people[1].track, "f1", "{id}");
+        assert_eq!(view.people[1].person, None);
+        for s in 5..7 {
+            news.extend(seen_here(&mut run, at + s * S, &[]));
+        }
+    }
+    let theirs = |told: &&(WorldEventKind, Option<String>)| {
+        let track = told.1.as_deref().and_then(|track| track.strip_prefix('f'));
+        matches!(told.0, WorldEventKind::FaceCame | WorldEventKind::FaceGone)
+            && track.is_some_and(|n| n.parse::<u32>().is_ok_and(|n| n < 1_000))
+    };
+    assert_eq!(news.iter().filter(theirs).count(), 1, "came, once");
+}
+
+/// Known again only after they were told as somebody new: they are the one from before, their stay
+/// counts from when they came back, and the number they had in between is not told as gone.
+#[test]
+fn known_again_later_they_are_the_one_from_before() {
+    let mut run = Replay::new();
+    let known = |face: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: "p-0123456789abcdef".into(),
+        }]
+    };
+    let mine = |id: &str| face_json(id, 0.3, true, None);
+    let other = || face_json("f2", 0.2, true, None);
+    // While they are away the other one has a new number each second.
+    let another = |s: u64| face_json(&format!("f{}", 1_000 + s), 0.2, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..5 {
+        seen_here(&mut run, T0 + s * S, &[mine("f1"), other()]);
+    }
+    run.world.known_faces(known("f1"));
+    let mut news = Vec::new();
+    for s in 5..100 {
+        news.extend(seen_here(&mut run, T0 + s * S, &[another(s)]));
+    }
+    for s in 100..110 {
+        news.extend(seen_here(&mut run, T0 + s * S, &[mine("f9"), other()]));
+    }
+    assert_eq!(run.world.view(T0 + 109 * S, false).people[0].track, "f9");
+    run.world.known_faces(known("f9"));
+    for s in 110..200 {
+        news.extend(seen_here(&mut run, T0 + s * S, &[mine("f9"), other()]));
+    }
+    let one = run.world.view(T0 + 199 * S, false).people.remove(0);
+    assert_eq!((one.track.as_str(), one.here_s), ("f1", 99));
+    let faces: Vec<_> = news
+        .iter()
+        .filter(|told| matches!(told.0, WorldEventKind::FaceCame | WorldEventKind::FaceGone))
+        .map(|told| (told.0, told.1.as_deref()))
+        .filter(|told| matches!(told.1, Some("f1" | "f9")))
+        .collect();
+    let (gone, came) = (WorldEventKind::FaceGone, WorldEventKind::FaceCame);
+    assert_eq!(faces, [(gone, Some("f1")), (came, Some("f9"))]);
 }
 
 /// One of two left more than a minute ago: a new face is new.
