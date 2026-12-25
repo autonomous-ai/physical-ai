@@ -173,12 +173,6 @@ fn play_all(renews: bool, decline_silent: bool, no_face: bool, steps: &[Step]) -
         );
         let held = heeding.heed(request, window, heard, None);
         let note = heeding.conversation_note_for(request);
-        // Let out, the model declines it: nothing is said. With
-        // `PAI_DECLINE_SILENT` the call itself is taken as answered (its
-        // words aside), since its decline would roll the call back.
-        if held.is_none() && !(decline_silent && request == 1) {
-            heeding.lamp_did(crate::second_provider::Did::Declined(request));
-        }
         out.push((held, note));
     }
     *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();

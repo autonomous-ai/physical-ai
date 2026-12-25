@@ -36,6 +36,9 @@
 //!   was done are unchanged.
 //!
 //! No role name is ever logged.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::Tool;
 use serde_json::{Value, json};
 #[cfg(not(test))]
@@ -772,17 +775,12 @@ mod tests {
     /// neither her role nor her name reaches a guest's turn beside
     /// HELD_BACK_NOTE; her own placed turn still gets her line.
     #[test]
-    fn a_held_back_name_leaks_through_no_room_note() {
+    fn a_held_back_name_is_never_told_to_the_room() {
         let owner = "Olivia Held Test";
         let person = crate::known_faces::memory_person(owner);
         hold(&person, Some("Harry Potter".into()));
         let guest = told(true, None, &[owner.into()], true);
         assert_eq!(guest, "");
-        let prompt = format!("{guest}\n\n{}", crate::person::HELD_BACK_NOTE);
-        assert!(
-            !prompt.contains("Olivia") && !prompt.contains("Harry"),
-            "{prompt}"
-        );
         assert!(!told(true, None, &[owner.into()], false).is_empty());
         assert_eq!(
             told(true, Some(&person), &[owner.into()], true),

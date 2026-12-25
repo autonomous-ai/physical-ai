@@ -695,7 +695,16 @@ fn whose_a_face_is_comes_from_the_eyes_by_memorys_id_and_never_a_name() {
     until([None, None]);
     *knows.lock().unwrap() = (Some(known("f1".into())), 3);
     until([Some(person), None]);
+    // Two known at once: each has their own id, and one that is no id is nobody's.
+    let other = "p-00000000000000aa";
+    let mut both = known("f1".into());
+    both["faces"] = serde_json::json!([{"id": other, "face": "f2", "age_ms": 0}]);
+    *knows.lock().unwrap() = (Some(both.clone()), 4);
+    until([Some(person), Some(other)]);
+    both["faces"][0]["id"] = "Generated Other".into();
+    *knows.lock().unwrap() = (Some(both), 5);
+    until([Some(person), None]);
     // The eyes stop answering: nobody is known.
-    *knows.lock().unwrap() = (None, 4);
+    *knows.lock().unwrap() = (None, 6);
     until([None, None]);
 }

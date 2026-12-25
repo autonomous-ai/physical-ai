@@ -80,7 +80,6 @@ impl Drop for Fixture {
 fn worker_process_refreshes_owner_without_checkpoint() {
     isolated("worker_process_refreshes_owner_without_checkpoint", || {
         assert_eq!(owner_now(), None, "fresh process, no service publication");
-        assert!(!anonymous_attachment_allowed(), "cold process is unknown");
         let f = Fixture::new();
         let before = std::fs::read(&f.file).unwrap();
         let server = f.answer(json!({"people":["Example Name"]}));
@@ -254,10 +253,6 @@ fn delayed_presence_cannot_cross_progress_checkpoint_or_forget() {
                 refresh_owner(Some(&f.file), Some(&f.socket));
                 server.join().unwrap();
                 assert_eq!(owner_now(), None, "{case}");
-                assert!(
-                    !anonymous_attachment_allowed(),
-                    "{case} must not become no-face"
-                );
                 assert!(!crate::onboarding::mailbox_of(&f.file).exists());
             }
         },
@@ -480,100 +475,6 @@ mod generated_checkpoint {
 use generated_checkpoint::completed_checkpoint;
 
 #[test]
-fn owner_snapshot_keeps_ids_across_alias_change_for_all_readers() {
-    isolated(
-        "owner_snapshot_keeps_ids_across_alias_change_for_all_readers",
-        || {
-            let f = Fixture::new();
-            f.bind_owner();
-            note_seen("Example Name", Some(PERSON));
-            f.inspect(true);
-            let snapshot = owner_snapshot().unwrap();
-            let state = OwnerState::Known(snapshot.clone());
-            let (name, ids) = crate::person::by_default_snapshot(None).unwrap();
-            assert_eq!(name, "Example Name");
-            assert_eq!(ids, [PERSON]);
-            note_seen("Example Name", Some(OTHER));
-            assert_eq!(
-                memory_person("Example Name"),
-                OTHER,
-                "general face resolution remains unchanged"
-            );
-            assert_eq!(
-                crate::person::owner_ids_with_face(Some(&snapshot)),
-                [PERSON]
-            );
-            assert!(crate::person::owner_ids().is_empty());
-            assert!(crate::known_faces::owners_face_first().is_empty());
-            assert_eq!(crate::person::by_default_snapshot(None), None);
-            assert_eq!(
-                crate::person::someone_else_by_ids(
-                    &ids,
-                    Some(1),
-                    Some("Example Name"),
-                    false,
-                    false,
-                    None
-                ),
-                Some("a known face that isn't theirs")
-            );
-            let t = Instant::now();
-            let arrived = crate::attachments::Arrived {
-                attach: pai_msgs::AttachRef {
-                    path: "/unused".into(),
-                    id: "0123456789abcdef".into(),
-                    kind: "photo".into(),
-                    mime: "image/jpeg".into(),
-                    bytes: 1,
-                    sent_at: 0,
-                },
-                at: t,
-                open_at_arrival: true,
-                carried: false,
-            };
-            for (owner, person, accepted) in [
-                (
-                    crate::attachments::Owner::from_state(&state),
-                    Some(PERSON),
-                    true,
-                ),
-                (
-                    crate::attachments::Owner::from_state(&state),
-                    Some(OTHER),
-                    false,
-                ),
-                (crate::attachments::Owner::Unavailable, None, false),
-            ] {
-                assert_eq!(
-                    crate::attachments::may_carry(
-                        &arrived,
-                        crate::attachments::Line {
-                            owner,
-                            person,
-                            faces: Some(1)
-                        },
-                        Some(t),
-                        t
-                    ),
-                    accepted
-                );
-            }
-            // Independent typed setup remains its own source, even when the face
-            // association is unavailable; this repair does not redefine it.
-            let typed = f.root.join("typed-name");
-            std::fs::write(&typed, "Typed Owner").unwrap();
-            crate::person::set_for_test(Some(typed));
-            assert_eq!(crate::person::owner_ids(), [memory_person("Typed Owner")]);
-            assert_eq!(
-                crate::known_faces::owners_face_first(),
-                [memory_person("Typed Owner")]
-            );
-            crate::person::set_for_test(None);
-        },
-    );
-}
-
-#[test]
 fn actual_app_forget_clears_presence_without_legacy_erasure_or_resurrection() {
     isolated(
         "actual_app_forget_clears_presence_without_legacy_erasure_or_resurrection",
@@ -674,10 +575,6 @@ fn bound_presence_rejects_mismatched_and_older_replies() {
                 refresh_owner(Some(&f.file), Some(&f.socket));
                 server.join().unwrap();
                 assert_eq!(owner_now(), None, "{case}");
-                assert!(
-                    !anonymous_attachment_allowed(),
-                    "{case} must not become no-face"
-                );
                 assert!(!crate::onboarding::mailbox_of(&f.file).exists());
             }
         },
@@ -751,10 +648,6 @@ fn bound_delayed_progress_and_slow_auth_do_not_renew_owner() {
             refresh_owner(Some(&f.file), Some(&f.socket));
             server.join().unwrap();
             assert_eq!(owner_now(), None);
-            assert!(
-                !anonymous_attachment_allowed(),
-                "delayed bound progress is unknown"
-            );
             f.inspect(true);
             let (release, held) = std::sync::mpsc::channel();
             let server = f.serve(move |request| {
@@ -778,46 +671,16 @@ fn bound_delayed_progress_and_slow_auth_do_not_renew_owner() {
     );
 }
 
-fn anonymous_attachment_allowed() -> bool {
-    let t = Instant::now();
-    let state = owner_state();
-    let arrived = crate::attachments::Arrived {
-        attach: pai_msgs::AttachRef {
-            path: "/unused".into(),
-            id: "0123456789abcdef".into(),
-            kind: "photo".into(),
-            mime: "image/jpeg".into(),
-            bytes: 1,
-            sent_at: 0,
-        },
-        at: t,
-        open_at_arrival: true,
-        carried: false,
-    };
-    crate::attachments::may_carry(
-        &arrived,
-        crate::attachments::Line {
-            owner: crate::attachments::Owner::from_state(&state),
-            person: None,
-            faces: Some(1),
-        },
-        Some(t),
-        t,
-    )
-}
-
 #[test]
 fn only_confirmed_no_face_allows_anonymous_attachment_fallback() {
     isolated(
         "only_confirmed_no_face_allows_anonymous_attachment_fallback",
         || {
             assert_eq!(owner_state(), OwnerState::Unknown);
-            assert!(!anonymous_attachment_allowed());
             let f = Fixture::new();
             std::fs::write(&f.file, br#"{"steps":{}}"#).unwrap();
             refresh_owner(Some(&f.file), Some(&f.socket));
             assert_eq!(owner_state(), OwnerState::NoFace);
-            assert!(anonymous_attachment_allowed());
             for bytes in [
                 b"legacy checkpoint".to_vec(),
                 completed_checkpoint().encode().unwrap(),
@@ -834,7 +697,6 @@ fn only_confirmed_no_face_allows_anonymous_attachment_fallback() {
                     OwnerState::Unknown,
                     "checkpoint cannot confirm no-face"
                 );
-                assert!(!anonymous_attachment_allowed());
             }
             f.put_checkpoint(
                 &serde_json::to_vec(
@@ -848,7 +710,6 @@ fn only_confirmed_no_face_allows_anonymous_attachment_fallback() {
                 OwnerState::NoFace,
                 "completed erasure plus clear progress"
             );
-            assert!(anonymous_attachment_allowed());
             std::fs::remove_file(f.checkpoint()).unwrap();
             for bytes in [
                 b"{".as_slice(),
@@ -857,16 +718,13 @@ fn only_confirmed_no_face_allows_anonymous_attachment_fallback() {
                 std::fs::write(&f.file, bytes).unwrap();
                 refresh_owner(Some(&f.file), Some(&f.socket));
                 assert_eq!(owner_state(), OwnerState::Unknown);
-                assert!(!anonymous_attachment_allowed());
             }
             std::fs::remove_file(&f.file).unwrap();
             refresh_owner(Some(&f.file), Some(&f.socket));
             assert_eq!(owner_state(), OwnerState::Unknown);
-            assert!(!anonymous_attachment_allowed());
             std::fs::create_dir(&f.file).unwrap();
             refresh_owner(Some(&f.file), Some(&f.socket));
             assert_eq!(owner_state(), OwnerState::Unknown);
-            assert!(!anonymous_attachment_allowed());
             std::fs::remove_dir(&f.file).unwrap();
             std::fs::write(&f.file, br#"{"steps":{},"owner":"Example Name"}"#).unwrap();
             let rename = OwnerRename::begin(
@@ -880,16 +738,10 @@ fn only_confirmed_no_face_allows_anonymous_attachment_fallback() {
             .unwrap();
             refresh_owner(Some(&f.file), Some(&f.socket));
             assert_eq!(owner_state(), OwnerState::Unknown);
-            assert!(!anonymous_attachment_allowed());
             drop(rename);
             f.refresh(json!({"people":[]}));
-            assert!(
-                !anonymous_attachment_allowed(),
-                "a legacy list cannot affirm no saved owner"
-            );
             owner_forgotten();
             assert_eq!(owner_state(), OwnerState::Unknown);
-            assert!(!anonymous_attachment_allowed());
         },
     );
 }

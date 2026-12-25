@@ -194,8 +194,6 @@ pub struct Now {
     /// No turn, input, reply, playback or pause: nothing is going on.
     pub quiet: bool,
     pub listening_ready: bool,
-    /// The lamp owes someone something: a look it was asked for.
-    pub reply_owed: bool,
     /// The last time the lamp was heard speaking.
     pub last_said_us: Option<u64>,
     /// The last hum.
@@ -229,9 +227,6 @@ pub fn may_hum(now: &Now) -> Result<(), &'static str> {
     }
     if !now.listening_ready {
         return Err("listening_not_ready");
-    }
-    if now.reply_owed {
-        return Err("reply_owed");
     }
     if now
         .last_hum_us
@@ -306,7 +301,6 @@ mod tests {
             allowed: true,
             quiet: true,
             listening_ready: true,
-            reply_owed: false,
             last_said_us: Some(90_000_000),
             last_hum_us: Some(60_000_000),
         }
@@ -396,13 +390,6 @@ mod tests {
             ),
             (
                 Now {
-                    reply_owed: true,
-                    ..ready()
-                },
-                "reply_owed",
-            ),
-            (
-                Now {
                     last_hum_us: Some(70_000_001),
                     ..ready()
                 },
@@ -487,7 +474,6 @@ mod tests {
         assert!(!sighs_at(2_970_000), "too late: it would be cut to a tick");
         let now = Now {
             last_hum_us: Some(99_999_000),
-            reply_owed: true,
             ..ready()
         };
         assert_eq!(may_sigh(&now), Ok(()));

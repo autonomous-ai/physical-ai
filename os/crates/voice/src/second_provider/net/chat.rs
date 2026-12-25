@@ -35,17 +35,6 @@ impl Message {
         }
     }
 
-    /// [`Message::assistant_calls`], with the reasoning the model gave for
-    /// them, if any ([`ChatEvent::Reasoning`]).
-    pub fn assistant_calls_with(
-        text: Option<String>,
-        calls: &[ToolCall],
-        reasoning: Option<Value>,
-    ) -> Self {
-        let mut message = Self::assistant_calls(text, calls);
-        message.reasoning_details = reasoning;
-        message
-    }
     pub fn system(text: impl Into<String>) -> Self {
         Self::new("system", Some(text.into()))
     }
@@ -62,17 +51,6 @@ impl Message {
 
     pub fn user(text: impl Into<String>) -> Self {
         Self::new("user", Some(text.into()))
-    }
-    /// What the person asked, with the picture the lamp's eye took for it,
-    /// as an OpenAI image part (a JPEG `data:` URL).
-    pub fn user_seeing(text: impl Into<String>, jpeg: &[u8]) -> Self {
-        use base64::{Engine, engine::general_purpose::STANDARD};
-        let mut message = Self::new("user", None);
-        message.content = Some(json!([
-            {"type": "text", "text": text.into()},
-            {"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{}", STANDARD.encode(jpeg))}},
-        ]));
-        message
     }
     pub fn assistant(text: impl Into<String>) -> Self {
         Self::new("assistant", Some(text.into()))
@@ -197,96 +175,21 @@ fn functions(tools: &[pai_gemini::Tool]) -> Vec<Value> {
 /// so the executive's come and go with the executive.
 pub type Declare = Arc<dyn Fn() -> Vec<pai_gemini::Tool> + Send + Sync>;
 
-/// Of the tools declared now, those a request with these messages is given
-/// ([`Chat::narrowing`]) for the `few` probe arm.
-pub type Narrow =
-    Arc<dyn Fn(Vec<pai_gemini::Tool>, &[Message]) -> Vec<pai_gemini::Tool> + Send + Sync>;
-
-/// The function a request with these messages must call, if any
-/// ([`Chat::forcing`]): sent as the request's `tool_choice`.
-pub type Force = Arc<dyn Fn(&[Message]) -> Option<Forced> + Send + Sync>;
-
-/// A function a request must call ([`Force`]), and the one value one of
-/// its string parameters may take, if any: that parameter is then told
-/// only that value and is required. A function without that parameter is
-/// told as declared. With `fields`, the function is told only those
-/// parameters, all required (the approve round of
-/// `PAI_SKILL_WRITE_YES`: `approve_id` and `answer`, #6921).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Forced {
-    pub name: &'static str,
-    pub only: Option<(&'static str, &'static str)>,
-    pub fields: Option<&'static [&'static str]>,
-}
-
-/// `tool`'s parameters cut to `fields`, each required; a field it does
-/// not declare is left out.
-fn kept_fields(tool: &mut pai_gemini::Tool, fields: &[&str]) {
-    let Some(parameters) = tool.parameters.as_mut() else {
-        return;
-    };
-    let Some(properties) = parameters
-        .get_mut("properties")
-        .and_then(Value::as_object_mut)
-    else {
-        return;
-    };
-    properties.retain(|name, _| fields.contains(&name.as_str()));
-    let kept: Vec<Value> = fields
-        .iter()
-        .filter(|field| properties.contains_key(**field))
-        .map(|field| json!(field))
-        .collect();
-    parameters["required"] = Value::Array(kept);
-}
-
-/// `tool`'s parameters with `parameter` told only `value`, and required,
-/// when it has that parameter.
-fn pinned(tool: &mut pai_gemini::Tool, (parameter, value): (&str, &str)) {
-    let Some(parameters) = tool.parameters.as_mut() else {
-        return;
-    };
-    let Some(property) = parameters
-        .get_mut("properties")
-        .and_then(|properties| properties.get_mut(parameter))
-    else {
-        return;
-    };
-    property["enum"] = json!([value]);
-    match parameters.get_mut("required").and_then(Value::as_array_mut) {
-        Some(required) => {
-            if !required.iter().any(|name| name == parameter) {
-                required.push(json!(parameter));
-            }
-        }
-        None => parameters["required"] = json!([parameter]),
-    }
-}
-
 /// How much Gemini thinks before it answers through its OpenAI-compatible
 /// endpoint: the floor, as thinking cannot be turned off on Gemini 3 (the
 /// research of 19 Oct; 0.80 to 0.83 s to the first token, published).
 pub const GEMINI_REASONING: &str = "minimal";
 
-/// Open a connection ahead after this much idle time, a little under
-/// `CHAT_POOL_IDLE`, so a line can reuse it even if the service closed it.
-pub const WARM_AFTER_KEPT: std::time::Duration = std::time::Duration::from_secs(20);
-/// At most this much of the warming answer is read: enough to finish a
-/// models list, so its connection goes back to the pool.
-const WARM_BYTES: usize = 256 << 10;
 /// The most an answer of the person's own Anthropic model takes (#8420):
 /// set, as Anthropic asks, and taken by every Claude model, the oldest
 /// (Claude 3 Haiku) included.
 // ponytail: one bound for every model; per-model if a longer answer is wanted.
 const ANTHROPIC_MAX_TOKENS: u32 = 4096;
-/// The `anthropic-version` Anthropic's model list is asked with.
-const ANTHROPIC_VERSION: &str = "2023-06-01";
-
-/// When an answer or a warm on a chat's client last ended ([`Chat::send_without`]).
+/// When an answer on a chat's client last ended ([`Chat::send`]).
 type LastEnded = Arc<std::sync::Mutex<Option<std::time::Instant>>>;
 
 /// Whether a connection the chat's client keeps is known to be in its pool
-/// (#9658): set when an answer's or a warm's body was read to its end, cleared
+/// (#9658): set when an answer's body was read to its end, cleared
 /// when an answer is dropped before its body's end or that end is not read.
 type Kept = Arc<std::sync::atomic::AtomicBool>;
 
@@ -303,18 +206,8 @@ const AFTER_DONE_BYTES: usize = 64 << 10;
 /// Never longer, and only while that read runs.
 const AFTER_DONE_HANDOFF: std::time::Duration = std::time::Duration::from_millis(40);
 
-/// The chat's client, shared with its [`Rewarm`]: a raced warm keeps the
-/// winner's ([`super::warm_get_raced`], #9658).
-type Shared = Arc<std::sync::RwLock<reqwest::Client>>;
-
-/// Makes another client alike to the chat's, for a raced warm.
-type Make = Arc<dyn Fn() -> Result<reqwest::Client> + Send + Sync>;
-
 pub struct Chat {
-    client: Shared,
-    /// Another client like `client`, its connector watched by the same
-    /// [`Opens`], for each of a raced warm's other `GET`s.
-    make: Make,
+    client: reqwest::Client,
     url: String,
     auth: String,
     model: String,
@@ -323,26 +216,17 @@ pub struct Chat {
     /// The model takes a look's picture.
     sees: bool,
     declare: Declare,
-    /// Which of the declared tools a request is given, if not all.
-    narrow: std::sync::OnceLock<Narrow>,
-    /// Which function a request must call, if any.
-    force: std::sync::OnceLock<Force>,
     /// When the last request went, for the journal: a connection idle past
     /// the client's pool keep (`chat_client`: 25 s) is made anew.
     last_sent: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
-    /// When an answer or a warm on this client last ended, for the journal:
+    /// When an answer on this client last ended, for the journal:
     /// how long a connection kept since then has been idle.
     last_ended: LastEnded,
-    /// Whether a connection is kept for the next request ([`Kept`]): with
-    /// none, a line's warm is due whatever the clock says ([`Chat::warm`]).
+    /// Whether a connection is kept for the next request ([`Kept`]).
     kept: Kept,
     /// Held while an answer's body's end is read ([`read_to_its_end`]), for
     /// [`AFTER_DONE_HANDOFF`].
     reading: Arc<tokio::sync::Semaphore>,
-    /// The chat's warm is in use: [`Chat::warm`] has run on it.
-    /// Then an answer dropped before its `Done`
-    /// warms the connection at once ([`Rewarm`], #9658).
-    warm_on: Arc<std::sync::atomic::AtomicBool>,
     /// The client's connector, watched: whether a request opened a new
     /// connection or took one kept.
     opens: Opens,
@@ -350,9 +234,6 @@ pub struct Chat {
     /// journal: a service's prompt cache holds only a prefix that is the
     /// same as before ([`Prefix`]).
     last_prefix: std::sync::Mutex<Option<Prefix>>,
-    /// Idle this long, a line's warm opens the connection ahead:
-    /// [`WARM_AFTER_KEPT`], its client keeping an idle connection briefly.
-    warm_after: std::time::Duration,
     /// Gemini's 400 for a bad key is [`Error::KeyInvalid`]: the person's
     /// own Gemini alone (#8420).
     key_400: bool,
@@ -360,9 +241,6 @@ pub struct Chat {
     /// (#9658): the latch set once the service has
     /// refused a compressed body. `None`: always plain.
     gzip: Option<Arc<std::sync::atomic::AtomicBool>>,
-    /// Anthropic's: its warm asks `models` with `x-api-key`, never a
-    /// bearer, which its model list refuses (#8420).
-    anthropic: bool,
 }
 
 /// A request's tools and first message, hashed: what has to stay the same
@@ -419,14 +297,6 @@ impl Chat {
         Ok(chat)
     }
 
-    /// [`Self::gemini`] for the person's own key (#8420): a 400 for the key
-    /// itself is [`Error::KeyInvalid`], which falls back to the lamp's own.
-    pub fn gemini_own(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
-        let mut chat = Self::gemini(base_url, model, key, declare)?;
-        chat.key_400 = true;
-        Ok(chat)
-    }
-
     /// Anthropic's OpenAI-compatible chat for the person's own key (#8420):
     /// `<base>/chat/completions` with the key as a bearer, plain OpenAI chat
     /// with [`ANTHROPIC_MAX_TOKENS`], which every Claude model takes.
@@ -434,27 +304,6 @@ impl Chat {
         let mut chat = Self::with(base_url, model, key, declare)?;
         chat.extra
             .insert("max_tokens".into(), json!(ANTHROPIC_MAX_TOKENS));
-        chat.anthropic = true;
-        Ok(chat)
-    }
-
-    /// OpenRouter's OpenAI-compatible chat, for the person's own key (#8420):
-    /// `model` a slug of its public list, its providers tried fastest first
-    /// (`provider.sort: "latency"`), thinking at `effort`
-    /// (`reasoning.effort`). Read from OpenRouter's docs on 19 Oct. The
-    /// lamp's tools and a look's picture go as for the relay.
-    pub(crate) fn openrouter_at(
-        base_url: &str,
-        model: &str,
-        effort: &str,
-        key: &str,
-        declare: Declare,
-    ) -> Result<Self> {
-        let mut chat = Self::with(base_url, model, key, declare)?;
-        chat.extra
-            .insert("provider".into(), json!({"sort": "latency"}));
-        chat.extra
-            .insert("reasoning".into(), json!({"effort": effort}));
         Ok(chat)
     }
 
@@ -470,25 +319,6 @@ impl Chat {
             declare,
             thinking,
         )
-    }
-
-    /// The temperature a reply to a person is asked at ([`Self::replying`]).
-    pub(crate) const REPLY_TEMPERATURE: f64 = 0.3;
-
-    /// A chat that answers a person: asked at [`Self::REPLY_TEMPERATURE`]
-    /// rather than DeepSeek's default 1.0 (#9695 temp03, 12 Dec: on 68 v9
-    /// questions whose replies had flipped between good and not, three
-    /// samples each, 37 were good in all three at 0.3 against 30 at the
-    /// default, paired 12 to 5; no kind did worse by more than one sample).
-    /// Only the reply chats call it (`services.rs`), including replies with
-    /// a person's own DeepSeek key. Memory's observer, summary and nightly
-    /// passes, a person's own model (#8362) and the probes send no temperature.
-    /// The three reply callers use thinking=false; temp03 measured that path.
-    /// Results: https://github.com/autonomous-ai/lampOS/issues/9695#issuecomment-7641622170
-    pub(crate) fn replying(mut self) -> Self {
-        self.extra
-            .insert("temperature".into(), json!(Self::REPLY_TEMPERATURE));
-        self
     }
 
     pub(crate) fn deepseek_at(
@@ -511,157 +341,39 @@ impl Chat {
         Ok(chat)
     }
 
-    /// The person's own OpenAI-compatible model (#8362): asked plainly, as
-    /// another service may refuse a field it does not know, unless it is
-    /// DeepSeek's (the model named `deepseek...`, at `api.deepseek.com`, or
-    /// at the `relay`'s DeepSeek address): then as [`Self::deepseek_at`],
-    /// thinking off, as DeepSeek thinks by default and refuses a forced
-    /// `tool_choice` while thinking (400, kit-8420 on 24 Nov).
-    pub(crate) fn own_compatible(
-        base_url: &str,
-        model: &str,
-        key: &str,
-        declare: Declare,
-        relay: Option<&str>,
-    ) -> Result<Self> {
-        let deepseek = model.to_ascii_lowercase().starts_with("deepseek")
-            || crate::second_config::host(base_url) == "api.deepseek.com"
-            || relay == Some(base_url);
-        if deepseek {
-            Self::deepseek_at(base_url, model, key, declare, false)
-        } else {
-            Self::with(base_url, model, key, declare)
-        }
-    }
-
     /// Whether the model is sent a look's picture.
     pub fn sees(&self) -> bool {
         self.sees
     }
 
-    /// The connection opened ahead, as a line begins, when no request went
-    /// in the last [`WARM_AFTER_KEPT`] (#1712), or whenever no connection is
-    /// known to be kept, whatever the clock says (#9658: a follow-up 10 s
-    /// after an answer whose body's end went unread paid a new handshake): a GET
-    /// of the service's `models`, read whole, so the line's chat goes on a
-    /// connection already made. Its status and how long it took; `None`
-    /// when not due, or when it failed (the chat then connects as before).
-    pub async fn warm(&self) -> Option<(u16, std::time::Duration)> {
-        self.warm_on
-            .store(true, std::sync::atomic::Ordering::Release);
-        self.rewarm().warm(self.warm_after).await
-    }
-
-    /// What a warm needs, to be done without the chat ([`Rewarm`]).
-    fn rewarm(&self) -> Rewarm {
-        let key = self.auth.strip_prefix("Bearer ").unwrap_or_default();
-        Rewarm {
-            client: self.client.clone(),
-            make: self.make.clone(),
-            models: self.url.replacen("/chat/completions", "/models", 1),
-            headers: if self.anthropic {
-                vec![
-                    ("x-api-key", key.to_owned()),
-                    ("anthropic-version", ANTHROPIC_VERSION.to_owned()),
-                ]
-            } else {
-                vec![("authorization", self.auth.clone())]
-            },
-            last_sent: self.last_sent.clone(),
-            kept: self.kept.clone(),
-            last_ended: self.last_ended.clone(),
-        }
-    }
-
-    /// Its requests are given only the tools `narrow` keeps of those
-    /// declared, for their messages. Set once: a second call changes
-    /// nothing.
-    pub fn narrowing(&self, narrow: Narrow) {
-        let _ = self.narrow.set(narrow);
-    }
-
-    /// A request whose messages `force` names a function for, when that
-    /// function is among those it is given, must call it (`tool_choice`,
-    /// the OpenAI form, which DeepSeek takes), with the one value it names for a parameter, if it names
-    /// one ([`Forced::only`]). Never with `only`. Set once: a second call
-    /// changes nothing.
-    pub fn forcing(&self, force: Force) {
-        let _ = self.force.set(force);
-    }
-
-    /// Only company relay requests use gzip. A successful plain retry
-    /// after a refusal disables compression for the rest of this client’s life.
-    pub fn on_the_relay(mut self, on: bool) -> Self {
-        self.gzip = on.then(|| Arc::new(std::sync::atomic::AtomicBool::new(false)));
-        self
-    }
-
     pub(crate) fn with(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
         let opens = Opens::default();
         let client = chat_client(&opens)?;
-        let watched = opens.clone();
         Ok(Self {
-            client: Arc::new(std::sync::RwLock::new(client)),
-            make: Arc::new(move || chat_client(&watched)),
+            client,
             opens,
             last_ended: LastEnded::default(),
             kept: Kept::default(),
             reading: Arc::new(tokio::sync::Semaphore::new(1)),
-            warm_on: Arc::default(),
-            warm_after: WARM_AFTER_KEPT,
             key_400: false,
             gzip: None,
-            anthropic: false,
             url: format!("{}/chat/completions", openai_base(base_url)),
             auth: format!("Bearer {key}"),
             model: model.to_owned(),
             extra: serde_json::Map::new(),
             sees: true,
             declare,
-            narrow: std::sync::OnceLock::new(),
-            force: std::sync::OnceLock::new(),
             last_sent: Arc::default(),
             last_prefix: std::sync::Mutex::new(None),
         })
     }
 
-    /// The request's body, with the tools declared now, as narrowed for
-    /// its messages.
-    #[cfg(test)]
+    /// The request's body, with the tools declared now.
     pub(crate) fn body(&self, messages: &[Message]) -> Value {
-        self.body_only(messages, None)
-    }
-
-    /// [`Self::body`], with only the tools named in `only` when given, and
-    /// then never narrowed: a held line's round is told those alone.
-    fn body_only(&self, messages: &[Message], only: Option<&[&str]>) -> Value {
-        self.body_without(messages, only, &[])
-    }
-
-    /// [`Self::body_only`], never declaring the tools named in `without`.
-    fn body_without(&self, messages: &[Message], only: Option<&[&str]>, without: &[&str]) -> Value {
         let mut body = json!({"model": self.model, "stream": true, "messages": messages});
-        let mut declared = self.declared(messages, only, without);
-        let forced = only
-            .is_none()
-            .then(|| self.forced_among(messages, &declared))
-            .flatten();
-        if let Some(Forced { name, only, fields }) = forced
-            && let Some(tool) = declared.iter_mut().find(|tool| tool.name == name)
-        {
-            if let Some(fields) = fields {
-                kept_fields(tool, fields);
-            }
-            if let Some(only) = only {
-                pinned(tool, only);
-            }
-        }
-        let tools = functions(&declared);
+        let tools = functions(&(self.declare)());
         if !tools.is_empty() {
             body["tools"] = Value::Array(tools);
-        }
-        if let Some(Forced { name, .. }) = forced {
-            body["tool_choice"] = json!({"type": "function", "function": {"name": name}});
         }
         // The configuration refuses any of the request's own fields here.
         for (field, value) in &self.extra {
@@ -672,93 +384,9 @@ impl Chat {
         body
     }
 
-    /// The tools a request on `messages` is given: those declared now but
-    /// `without`, then only those in `only`, or else as narrowed.
-    fn declared(
-        &self,
-        messages: &[Message],
-        only: Option<&[&str]>,
-        without: &[&str],
-    ) -> Vec<pai_gemini::Tool> {
-        let mut declared = (self.declare)();
-        declared.retain(|tool| !without.contains(&tool.name.as_str()));
-        if let Some(only) = only {
-            declared.retain(|tool| only.contains(&tool.name.as_str()));
-        } else if let Some(narrow) = self.narrow.get() {
-            declared = narrow(declared, messages);
-        }
-        declared
-    }
-
-    /// Whether a request on `messages`, never declaring `without`, is given
-    /// the function `name` (`PAI_MEMORY_REPLACES`'s turn line, #2510).
-    pub fn declares(&self, messages: &[Message], without: &[&str], name: &str) -> bool {
-        self.declared(messages, None, without)
-            .iter()
-            .any(|tool| tool.name == name)
-    }
-
-    /// The function a request on `messages`, never declaring `without`,
-    /// must call, by name ([`Self::forcing`]): none when nothing is forced
-    /// or the one forced isn't given. Round 1's journal line (#8022).
-    pub fn forced(&self, messages: &[Message], without: &[&str]) -> Option<&'static str> {
-        self.forced_among(messages, &self.declared(messages, None, without))
-            .map(|forced| forced.name)
-    }
-
-    /// The function a request on `messages`, given `declared`, must call
-    /// ([`Self::forcing`]), when it is among them.
-    fn forced_among(&self, messages: &[Message], declared: &[pai_gemini::Tool]) -> Option<Forced> {
-        self.force
-            .get()
-            .and_then(|force| force(messages))
-            .filter(|forced| declared.iter().any(|tool| tool.name == forced.name))
-    }
-
-    /// A request's bytes and tool count on `messages`, as
-    /// [`Self::send_without`] would make it now and its journal line counts
-    /// them (`PAI_CUT_IN_PROMPT_LOG`, #6218).
-    pub fn measured(
-        &self,
-        messages: &[Message],
-        only: Option<&[&str]>,
-        without: &[&str],
-    ) -> (usize, usize) {
-        let body = self.body_without(messages, only, without);
-        let tools = body["tools"].as_array().map_or(0, Vec::len);
-        (body.to_string().len(), tools)
-    }
-
-    /// The request as [`Self::send`] makes it, for a probe that makes it
-    /// by hand (`probe-cascade --wire`): its URL, its authorization and
-    /// its body.
-    pub(crate) fn wire(&self, messages: &[Message]) -> (&str, &str, Value) {
-        (&self.url, &self.auth, self.body_only(messages, None))
-    }
-
     pub async fn send(&self, messages: &[Message]) -> Result<ChatStream> {
-        self.send_only(messages, None).await
-    }
-
-    /// [`Self::send`], told only the tools named in `only`, when given.
-    pub async fn send_only(
-        &self,
-        messages: &[Message],
-        only: Option<&[&str]>,
-    ) -> Result<ChatStream> {
-        self.send_without(messages, only, &[]).await
-    }
-
-    /// [`Self::send_only`], never declaring the tools named in `without`.
-    pub async fn send_without(
-        &self,
-        messages: &[Message],
-        only: Option<&[&str]>,
-        without: &[&str],
-    ) -> Result<ChatStream> {
-        let body = self.body_without(messages, only, without);
-        let kept_client = current(&self.client);
-        let (client, opens) = (&kept_client, &self.opens);
+        let body = self.body(messages);
+        let (client, opens) = (&self.client, &self.opens);
         // A first try right after an answer's `Done` waits briefly for its
         // body's end, so it takes that connection (#9658). Said with its
         // outcome, and before `asked`, so the service's own time to begin is
@@ -840,8 +468,6 @@ impl Chat {
             body_ended: false,
             kept: Some(self.kept.clone()),
             reading: Some(self.reading.clone()),
-            rewarm: (self.warm_on.load(std::sync::atomic::Ordering::Acquire))
-                .then(|| self.rewarm()),
             lines: Lines::default(),
             deltas: Deltas::default(),
             ready: Vec::new(),
@@ -986,9 +612,6 @@ pub struct ChatStream {
     kept: Option<Kept>,
     /// The chat's read in flight, held by [`read_to_its_end`].
     reading: Option<Arc<tokio::sync::Semaphore>>,
-    /// With the chat's warm in use: the warm an answer dropped before its
-    /// `Done` starts (#9658).
-    rewarm: Option<Rewarm>,
     lines: Lines,
     deltas: Deltas,
     /// Decoded events not yet handed out, newest last.
@@ -1096,83 +719,8 @@ impl Drop for ChatStream {
             && let Some(kept) = &self.kept
         {
             kept.store(false, std::sync::atomic::Ordering::Release);
-            // The next chat (a retired early chat's final one, the PM's
-            // c7644067392) finds a connection opened ahead (#9658).
-            if let Some(rewarm) = self.rewarm.take()
-                && let Ok(runtime) = tokio::runtime::Handle::try_current()
-            {
-                runtime.spawn(async move {
-                    if let Some((status, took)) = rewarm.warm(std::time::Duration::ZERO).await {
-                        eprintln!(
-                            "pai-voice second: the chat's connection opened ahead in {} ms (HTTP {status}), after an answer dropped before its end",
-                            took.as_millis()
-                        );
-                    }
-                });
-            }
         }
     }
-}
-
-/// What a chat's warm needs, cheap to copy, so an answer dropped before its
-/// `Done` can warm the connection without its chat ([`ChatStream`]'s `Drop`).
-struct Rewarm {
-    client: Shared,
-    make: Make,
-    models: String,
-    headers: Vec<(&'static str, String)>,
-    last_sent: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
-    kept: Kept,
-    last_ended: LastEnded,
-}
-
-impl Rewarm {
-    /// The warm ([`Chat::warm`]): due after `after` with a connection kept,
-    /// at once with none. Read whole, it keeps one.
-    async fn warm(&self, after: std::time::Duration) -> Option<(u16, std::time::Duration)> {
-        let after = if self.kept.load(std::sync::atomic::Ordering::Acquire) {
-            after
-        } else {
-            std::time::Duration::ZERO
-        };
-        let headers: Vec<(&'static str, &str)> = self
-            .headers
-            .iter()
-            .map(|(name, value)| (*name, value.as_str()))
-            .collect();
-        // Raced over the chat's client and `WARM_RACE` - 1 more, each with a
-        // pool of its own: the chat keeps the winner's, with its connection
-        // (#9658; the Reviewer-lead's HOLD on #10371).
-        let mut clients = vec![current(&self.client)];
-        clients.extend((1..super::WARM_RACE).filter_map(|_| (self.make)().ok()));
-        let (winner, (status, took, _, ended, keeps)) = super::warm_get_raced(
-            &clients,
-            &self.last_sent,
-            after,
-            &self.models,
-            &headers,
-            WARM_BYTES,
-        )
-        .await?;
-        if winner != 0
-            && let Ok(mut client) = self.client.write()
-        {
-            *client = clients.swap_remove(winner);
-        }
-        drop(clients);
-        told_ended(&self.last_ended);
-        self.kept
-            .store(ended && keeps, std::sync::atomic::Ordering::Release);
-        Some((status, took))
-    }
-}
-
-/// The chat's client as it is now (a raced warm may have changed it).
-fn current(client: &Shared) -> reqwest::Client {
-    client.read().map_or_else(
-        |poisoned| poisoned.into_inner().clone(),
-        |client| client.clone(),
-    )
 }
 
 /// After `Done`: the answer's body read to its end in a task of its own,
@@ -1622,57 +1170,6 @@ mod tests {
         assert_eq!(compressed, [true, true, false, true, false]);
         let off = Chat::with("https://relay.example", "m", "k", Arc::new(Vec::new)).unwrap();
         assert!(off.gzip.is_none());
-        assert!(off.on_the_relay(false).gzip.is_none());
-        let on = Chat::with("https://relay.example", "m", "k", Arc::new(Vec::new))
-            .unwrap()
-            .on_the_relay(true);
-        assert!(on.gzip.is_some());
-    }
-
-    /// #1712: as a line begins, a chat idle past `WARM_AFTER_KEPT` opens its
-    /// connection with a GET of `models`; one used lately, or warmed just
-    /// now, is not asked again.
-    #[tokio::test]
-    async fn an_idle_chat_opens_its_connection_ahead_and_a_busy_one_does_not() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let seen = asked.clone();
-        let server = tokio::spawn(async move {
-            use tokio::io::{AsyncReadExt, AsyncWriteExt};
-            let (mut socket, _) = listener.accept().await.unwrap();
-            let mut read = vec![0; 4096];
-            let n = socket.read(&mut read).await.unwrap();
-            let head = String::from_utf8_lossy(&read[..n]).to_string();
-            seen.lock()
-                .unwrap()
-                .push(head.lines().next().unwrap_or_default().to_owned());
-            assert!(head.contains("authorization: Bearer k"), "{head}");
-            let body = r#"{"data":[]}"#;
-            socket
-                .write_all(
-                    format!(
-                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
-                        body.len()
-                    )
-                    .as_bytes(),
-                )
-                .await
-                .unwrap();
-        });
-        let chat = Chat::with(
-            &format!("http://{address}/v1"),
-            "m",
-            "k",
-            Arc::new(Vec::new),
-        )
-        .unwrap();
-        let (status, _) = chat.warm().await.expect("warmed");
-        assert_eq!(status, 200);
-        assert_eq!(*asked.lock().unwrap(), ["GET /v1/models HTTP/1.1"]);
-        // Just warmed: not asked again.
-        assert!(chat.warm().await.is_none());
-        server.await.unwrap();
     }
 
     /// #1712, the first builder at 18:26: a chat request is journaled by its
@@ -1867,10 +1364,7 @@ data: [DONE]
                 ChatEvent::Done
             ]
         );
-        assert_eq!(
-            crate::make_skill_local::new_make_argument("change"),
-            Some(false)
-        );
+
         let history = Message::assistant_calls(None, &[made]);
         let asked = &history.tool_calls[0]["function"];
         assert_eq!(asked["name"], crate::made_change::FUNCTION);
@@ -1949,125 +1443,6 @@ data: [DONE]
         assert!(chat.body(&asked).get("tools").is_none());
     }
 
-    /// A held line's round is told only the functions done though its
-    /// answer is held, never narrowed: none, when the
-    /// lamp has none of them.
-    #[test]
-    fn a_round_told_only_some_functions_declares_those_alone() {
-        let offered: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
-            {"name": "dance", "description": "Dance."},
-            {"name": "reports_stop", "description": "Stop the reports."}
-        ]))
-        .unwrap();
-        let chat = Chat::with(
-            "http://127.0.0.1:9/v1/",
-            "m",
-            "k",
-            Arc::new(move || offered.clone()),
-        )
-        .unwrap();
-        // A narrow that keeps nothing: the held round is not narrowed.
-        chat.narrowing(Arc::new(|_, _| Vec::new()));
-        let asked = [Message::user("Stop sending reports.")];
-        let names = |body: Value| -> Vec<String> {
-            body["tools"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned())
-                .collect()
-        };
-        assert!(names(chat.body(&asked)).is_empty());
-        assert_eq!(
-            names(chat.body_only(&asked, Some(&["reports_stop"]))),
-            ["reports_stop"]
-        );
-        assert!(
-            chat.body_only(&asked, Some(&["remember"]))
-                .get("tools")
-                .is_none()
-        );
-    }
-
-    /// #2265's follow-up: a line held only by a known face's gap is never
-    /// told memory's read, whatever else it is told.
-    #[test]
-    fn a_body_without_leaves_out_only_the_named_functions() {
-        let offered: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
-            {"name": "light_on", "description": "Light."},
-            {"name": "recall", "description": "Recall."},
-            {"name": "remember", "description": "Remember."}
-        ]))
-        .unwrap();
-        let chat = Chat::with(
-            "http://127.0.0.1:9/v1/",
-            "m",
-            "k",
-            Arc::new(move || offered.clone()),
-        )
-        .unwrap();
-        let names = |body: Value| -> Vec<String> {
-            body["tools"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned())
-                .collect()
-        };
-        let asked = [Message::user("And what else?")];
-        assert_eq!(
-            names(chat.body_only(&asked, None)),
-            ["light_on", "recall", "remember"]
-        );
-        assert_eq!(
-            names(chat.body_without(&asked, None, &["recall"])),
-            ["light_on", "remember"]
-        );
-    }
-
-    /// #1712, the first builder at 18:56: a narrowed chat's request is
-    /// given the tools its narrow keeps for that request's messages.
-    #[test]
-    fn a_narrowed_chat_is_given_what_its_narrow_keeps_for_the_messages() {
-        let tool = |name: &str| pai_gemini::Tool {
-            name: name.into(),
-            description: "A tool.".into(),
-            parameters: None,
-            silent: false,
-        };
-        let chat = Chat::with(
-            "http://127.0.0.1:9/v1/",
-            "m",
-            "k",
-            Arc::new(move || vec![tool("light_on"), tool("remember")]),
-        )
-        .unwrap();
-        let names = |body: Value| -> Vec<String> {
-            body["tools"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned())
-                .collect()
-        };
-        let one = [Message::user("Lights on.")];
-        let two = [Message::user("Lights on."), Message::assistant("On.")];
-        assert_eq!(names(chat.body(&one)), ["light_on", "remember"]);
-        chat.narrowing(Arc::new(|declared, messages| {
-            declared.into_iter().take(messages.len()).collect()
-        }));
-        assert_eq!(names(chat.body(&one)), ["light_on"]);
-        assert_eq!(names(chat.body(&two)), ["light_on", "remember"]);
-        // What a turn's journal line says was given (#2510): as narrowed,
-        // and never what is left out.
-        assert!(!chat.declares(&one, &[], "remember"));
-        assert!(chat.declares(&two, &[], "remember"));
-        assert!(!chat.declares(&two, &["remember"], "remember"));
-        // Set once.
-        chat.narrowing(Arc::new(|_, _| Vec::new()));
-        assert_eq!(names(chat.body(&one)), ["light_on"]);
-    }
-
     /// An end without `[DONE]` is whole after a `finish_reason`, and cut
     /// before one.
     #[test]
@@ -2120,16 +1495,11 @@ data: [DONE]
             "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
         );
         assert_eq!(chat.auth, "Bearer g-key");
-        let body = chat.body(&[Message::user_seeing("What is this?", &[0xff, 0xd8])]);
+        let body = chat.body(&[Message::user("Hi.")]);
         assert_eq!(body["model"], "gemini-3.6-flash");
         assert_eq!(body["reasoning_effort"], "minimal");
         assert_eq!(body["stream"], true);
         assert_eq!(body["tools"][0]["function"]["name"], "light_on");
-        assert_eq!(body["messages"][0]["content"][1]["type"], "image_url");
-        assert_eq!(
-            body["messages"][0]["content"][1]["image_url"]["url"],
-            "data:image/jpeg;base64,/9g="
-        );
     }
 
     /// `llm_extra` rides on the configured chat's request (an endpoint's own
@@ -2206,36 +1576,6 @@ data: [DONE]
         assert!(back["tool_calls"][1].get("extra_content").is_none());
     }
 
-    /// The person's own OpenRouter model: its providers tried fastest first,
-    /// thinking at the effort given, no web plugin; the lamp's tools and a
-    /// look's picture as an image part.
-    #[test]
-    fn openrouter_is_asked_for_the_fastest_provider_and_never_searches() {
-        let tools: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
-            {"name": "light_on", "description": "Light on."}
-        ]))
-        .unwrap();
-        let declare: Declare = Arc::new(move || tools.clone());
-        let plain = Chat::openrouter_at(
-            crate::second_config::OPENROUTER_BASE_URL,
-            "deepseek/deepseek-v4.1-flash-1017",
-            "none",
-            "or-key",
-            declare,
-        )
-        .unwrap();
-        assert_eq!(plain.url, "https://openrouter.ai/api/v1/chat/completions");
-        assert_eq!(plain.auth, "Bearer or-key");
-        let body = plain.body(&[Message::user_seeing("What is this?", &[0xff, 0xd8])]);
-        assert_eq!(body["model"], "deepseek/deepseek-v4.1-flash-1017");
-        assert_eq!(body["provider"], json!({"sort": "latency"}));
-        assert_eq!(body["reasoning"], json!({"effort": "none"}));
-        assert_eq!(body["tools"][0]["function"]["name"], "light_on");
-        assert_eq!(body["messages"][0]["content"][1]["type"], "image_url");
-        assert!(body.get("plugins").is_none());
-        assert!(plain.sees());
-    }
-
     /// `PAI_SECOND_CHAT=deepseek`: DeepSeek's own chat, thinking always set,
     /// off unless the probe asks; its text-only model is never sent a picture.
     #[test]
@@ -2252,105 +1592,12 @@ data: [DONE]
             None,
             "only a reply chat is asked at 0.3"
         );
-        assert_eq!(
-            off.replying().body(&[Message::user("Hi.")])["temperature"],
-            json!(0.3)
-        );
         let off = Chat::deepseek("deepseek-flash", "ds-key", Arc::new(Vec::new), false).unwrap();
         assert!(off.sees());
         let on = Chat::deepseek("deepseek-v4-pro", "ds-key", Arc::new(Vec::new), true).unwrap();
         assert_eq!(on.body(&[])["thinking"], json!({"type": "enabled"}));
         assert_eq!(on.body(&[]).get("temperature"), None);
         assert!(!on.sees());
-    }
-
-    /// #8362, kit-8420 on 24 Nov: the person's own OpenAI-compatible model
-    /// is asked with DeepSeek's thinking off when it is DeepSeek's (by its
-    /// name, its host or the relay's DeepSeek address), as DeepSeek refuses
-    /// a forced `tool_choice` while thinking; any other is sent no
-    /// `thinking`, a field OpenAI refuses.
-    #[test]
-    fn an_own_compatible_deepseek_model_is_asked_with_thinking_off_and_no_other() {
-        let tool = pai_gemini::Tool {
-            name: "light_on".into(),
-            description: "A tool.".into(),
-            parameters: None,
-            silent: false,
-        };
-        let declare: Declare = Arc::new(move || vec![tool.clone()]);
-        let own = |base: &str, model: &str| {
-            Chat::own_compatible(
-                base,
-                model,
-                "k",
-                declare.clone(),
-                Some("https://relay.invalid/ds"),
-            )
-            .unwrap()
-        };
-        for chat in [
-            own("https://llm.example.invalid/v1", "deepseek-flash"),
-            own("https://api.deepseek.com", "some-model"),
-            own("https://relay.invalid/ds", "some-model"),
-        ] {
-            assert_eq!(chat.body(&[])["thinking"], json!({"type": "disabled"}));
-        }
-        let openai = own("https://api.openai.com/v1", "gpt-4o-mini");
-        let body = openai.body(&[Message::user("Hi.")]);
-        assert_eq!(body["model"], "gpt-4o-mini");
-        assert_eq!(body.get("thinking"), None);
-        assert_eq!(body.get("stream_options"), None);
-
-        let forced = own("https://llm.example.invalid/v1", "deepseek-flash");
-        forced.forcing(Arc::new(|_: &[Message]| {
-            Some(Forced {
-                name: "light_on",
-                only: None,
-                fields: None,
-            })
-        }));
-        let body = forced.body(&[Message::user("Light on.")]);
-        assert_eq!(
-            body["tool_choice"],
-            json!({"type": "function", "function": {"name": "light_on"}})
-        );
-        assert_eq!(body["thinking"], json!({"type": "disabled"}));
-    }
-
-    /// OpenRouter's reasoning for a round's calls comes back with them, as
-    /// it came; its web search's results are seen once, when they come.
-    #[test]
-    fn reasoning_goes_back_with_the_calls_and_a_search_is_seen_once() {
-        let recorded = r#"data: {"choices":[{"delta":{"annotations":[{"type":"url_citation","url_citation":{"url":"https://a.invalid","title":"A"}}]}}]}
-
-data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.encrypted","data":"c2ln","format":"google-gemini-v1","index":0}]}}]}
-
-data: {"choices":[{"delta":{"annotations":[{"type":"url_citation","url_citation":{"url":"https://b.invalid","title":"B"}}],"tool_calls":[{"index":0,"id":"tool_1","type":"function","function":{"name":"the_time","arguments":"{}"}}]}}]}
-
-data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}
-
-data: [DONE]
-"#;
-        let got = events(recorded);
-        assert_eq!(got[0], ChatEvent::Searched);
-        assert_eq!(got[1], ChatEvent::Calling("the_time".into()));
-        let details = json!([{"type": "reasoning.encrypted", "data": "c2ln", "format": "google-gemini-v1", "index": 0}]);
-        assert_eq!(got[2], ChatEvent::Reasoning(details.clone()));
-        let ChatEvent::ToolCalls(calls) = &got[3] else {
-            panic!("{got:?}")
-        };
-        assert_eq!(calls[0].name, "the_time");
-        assert_eq!(got[4], ChatEvent::Done);
-        assert_eq!(got.len(), 5);
-        let back = serde_json::to_value(Message::assistant_calls_with(
-            None,
-            calls,
-            Some(details.clone()),
-        ))
-        .unwrap();
-        assert_eq!(back["reasoning_details"], details);
-        let plain = serde_json::to_value(Message::assistant_calls(None, calls)).unwrap();
-        assert!(plain.get("reasoning_details").is_none());
     }
 
     /// A call that came without an id is given one, so its result can be
@@ -2571,7 +1818,7 @@ data: [DONE]
         let declare = || -> Declare { Arc::new(Vec::new) };
         let plain = sent_by(async |url| {
             let chat = Chat::with(&url, "m", "k", declare()).unwrap();
-            let body = chat.body_only(&asked(), None);
+            let body = chat.body(&asked());
             let client = super::super::client_kept(None).unwrap();
             let _ = post(&client, &chat.url, ("authorization", &chat.auth), &body).await;
         })
@@ -2649,9 +1896,6 @@ data: [DONE]
             2
         );
         assert_eq!(connections(None).await, 1);
-        // The warm comes before the pool lets go (reviewer-two's P3 on
-        // #3115).
-        assert!(WARM_AFTER_KEPT < crate::second_provider::net::CHAT_POOL_IDLE);
     }
 
     /// El's P3 on #3115: a kept client keeps at most one idle connection
@@ -2841,13 +2085,12 @@ data: [DONE]
         )
         .unwrap();
         if kept {
-            chat.client = Arc::new(std::sync::RwLock::new(
+            chat.client =
                 super::super::kept_builder(Some(crate::second_provider::net::CHAT_POOL_IDLE))
                     .unwrap()
                     .connector_layer(chat.opens.clone())
                     .build()
-                    .unwrap(),
-            ));
+                    .unwrap();
         }
         for _ in 0..2 {
             let mut stream = chat.send(&[Message::user("hello")]).await.unwrap();
@@ -2863,54 +2106,6 @@ data: [DONE]
         let accepted = accepted.load(std::sync::atomic::Ordering::SeqCst);
         server.abort();
         (chat.opens.began(), accepted)
-    }
-
-    /// #9658 (the PM's c7644067392): with the chat's warm in use, an early
-    /// answer dropped before its `Done` warms the connection at once, so the
-    /// final chat that follows opens none of its own on its path.
-    #[tokio::test]
-    async fn an_answer_dropped_before_its_end_warms_the_connection_for_the_next_chat() {
-        let (address, accepted, server) = chunked_service(
-            std::time::Duration::from_millis(50),
-            std::time::Duration::from_millis(300),
-        )
-        .await;
-        let chat = Chat::with(
-            &format!("http://{address}/v1/"),
-            "m",
-            "k",
-            Arc::new(Vec::new),
-        )
-        .unwrap();
-        chat.warm().await.expect("the line's warm");
-        // The early chat, dropped at its first words.
-        let mut early = chat.send(&[Message::user("hello")]).await.unwrap();
-        assert_eq!(
-            early.next().await.unwrap(),
-            Some(ChatEvent::Text("Hi.".into()))
-        );
-        drop(early);
-        // The rewarm's GET takes this test service's whole slow answer (about
-        // 350 ms); a real `models` answers at once.
-        tokio::time::sleep(std::time::Duration::from_millis(1_000)).await;
-        // The final chat.
-        let before = chat.opens.began();
-        let mut last = chat.send(&[Message::user("hello there")]).await.unwrap();
-        while last.next().await.unwrap().is_some() {}
-        assert_eq!(
-            chat.opens.began(),
-            before,
-            "the final chat opened no connection on its path"
-        );
-        // The line's warm, then the rewarm: each races up to `WARM_RACE`
-        // connections (#10371), and how many the service accepts before the
-        // first is read whole depends on timing.
-        let accepted = accepted.load(std::sync::atomic::Ordering::SeqCst);
-        assert!(
-            (2..=2 * super::super::WARM_RACE).contains(&accepted),
-            "the line's warm, then the rewarm: {accepted}"
-        );
-        server.abort();
     }
 
     /// #9658 (Builder 2's P3 on #10327): a tool round posted the instant
@@ -2978,7 +2173,7 @@ data: [DONE]
 
     /// Reviewer 3's P3 on #10327: an answer whose response says
     /// `connection: close` keeps no connection though its body was read to
-    /// its end, so the line's warm is due at once.
+    /// its end.
     #[tokio::test]
     async fn an_answer_that_closes_its_connection_keeps_none() {
         let (address, _, server) =
@@ -2999,11 +2194,10 @@ data: [DONE]
         server.abort();
     }
 
-    /// #9658: with no connection known to be kept, a line's warm is due at
-    /// once, whatever the clock; with one kept, it waits as before. An answer
-    /// read to its end keeps one; an answer dropped before its `Done` doesn't.
+    /// #9658: an answer read to its end keeps a connection; one dropped
+    /// before its `Done` doesn't.
     #[tokio::test]
-    async fn the_warm_is_due_when_no_connection_is_kept_whatever_the_clock() {
+    async fn an_answer_dropped_before_its_done_keeps_no_connection() {
         // [DONE] 300 ms after the words, so an answer can be dropped before it.
         let (address, _, server) = chunked_service(
             std::time::Duration::from_millis(50),
@@ -3025,10 +2219,6 @@ data: [DONE]
             chat.kept.load(std::sync::atomic::Ordering::Acquire),
             "read to its end: kept"
         );
-        assert!(
-            chat.warm().await.is_none(),
-            "kept, and asked just now: not due"
-        );
         // An answer dropped at its first words, before its Done.
         let mut stream = chat.send(&[Message::user("hello")]).await.unwrap();
         assert_eq!(
@@ -3039,12 +2229,6 @@ data: [DONE]
         assert!(
             !chat.kept.load(std::sync::atomic::Ordering::Acquire),
             "dropped before Done: none kept"
-        );
-        let (status, _) = chat.warm().await.expect("none kept: due at once");
-        assert_eq!(status, 200);
-        assert!(
-            chat.kept.load(std::sync::atomic::Ordering::Acquire),
-            "the warm read whole: kept"
         );
         server.abort();
     }

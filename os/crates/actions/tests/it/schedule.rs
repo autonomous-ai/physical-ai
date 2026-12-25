@@ -1484,6 +1484,33 @@ fn a_private_room_line_hears_and_changes_every_reminder_through_the_real_server(
     assert_eq!(texts(&list(&everyone)), ["Bo's call", "Water the plant"]);
 }
 
+/// In a private room a reminder is still kept as its setter's (contract 0.189), and every line
+/// hears it. Another with the same words is set and says the first is there, for the model to judge.
+#[test]
+fn a_private_room_line_that_names_its_setter_keeps_whose_it_is() {
+    let schedule = Schedule::new();
+    let actions = Actions::new(Some(schedule.adapter()));
+    let ann = json!({"asker":{"person":ANN,"owner":false},"setter":ANN,"everyone":true});
+    let nobody = json!({"asker":{"person":null,"owner":false},"setter":null,"everyone":true});
+    let set = |who: &Value| {
+        let args = json!({"text":"Pasta","seconds":600});
+        actions.call_as("set_timer", args, who.clone())
+    };
+    let first = set(&ann);
+    assert_eq!(first["result"]["status"], "committed", "{first}");
+    let list = |who: &Value| actions.call_as("list_reminders", json!({}), who.clone());
+    assert_eq!(texts(&list(&nobody)), ["Pasta"]);
+    assert_eq!(texts(&list(&caller(Some(ANN), false))), ["Pasta"]);
+    // Outside the private room it is hers alone.
+    assert!(texts(&list(&caller(Some(BO), false))).is_empty());
+    let another = set(&nobody);
+    assert_eq!(another["result"]["status"], "committed", "{another}");
+    assert_eq!(
+        another["result"]["same_words_set"][0]["id"],
+        first["result"]["id"]
+    );
+}
+
 /// Reviewer-three's after-merge P2 on #4527, the first builder's (a): two
 /// people each asking "my reminders" hear their own; a guest's cancel or
 /// snooze by the owner's id is refused as not found; a call without its

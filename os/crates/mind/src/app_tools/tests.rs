@@ -70,6 +70,16 @@ fn a_running_apps_tools_are_offered_but_for_those_it_may_not_give() {
     let taken = [json!({"function": {"name": "gym_coach_set_plan"}})];
     let given = offered(&apps, &Named::new(), "hello", &taken);
     assert_eq!(names(&given), ["gym_coach_get_progress"]);
+    let mut start = coach();
+    start.app = "start".to_owned();
+    start.tools[0].name = "skill".to_owned();
+    let given = offered(
+        &[start],
+        &Named::new(),
+        "hello",
+        &crate::tasks::every_tool(),
+    );
+    assert_eq!(names(&given), ["start_get_progress"]);
 }
 
 /// An app that doesn't fit beside those running longer is left out whole.

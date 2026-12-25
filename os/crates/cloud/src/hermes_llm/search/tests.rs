@@ -420,6 +420,67 @@ fn each_engine_keeps_to_one_a_second_and_its_minutes_budget() {
     );
 }
 
+/// The thinking's own as `pai-search` asks it: the header, the token as the bearer.
+fn searched_for_itself(query: &str) -> String {
+    format!(
+        "GET /v1/search/search?q={query}&format=json HTTP/1.1\r\nHost: 127.0.0.1\r\n\
+         Authorization: Bearer {SEARCH}\r\nX-Lamp-Own: 1\r\n\r\n"
+    )
+}
+
+/// The thinking's own keeps its distance from everybody's; an asked one never waits for it.
+#[test]
+fn an_asked_searchs_turn_is_never_behind_the_thinkings_own() {
+    let now = Instant::now();
+    let mut rate = Rate::new();
+    assert_eq!(rate.take(true, now), Some(Duration::ZERO));
+    assert_eq!(rate.take(false, now), Some(Duration::ZERO));
+    assert_eq!(rate.take(true, now), Some(SPACED));
+    // All of a minute's budget used by its own: the asked ones still have theirs.
+    let mut rate = Rate::new();
+    for second in 0..PER_MINUTE as u64 {
+        let at = now + Duration::from_secs(second);
+        assert_eq!(rate.take(true, at), Some(Duration::ZERO));
+    }
+    let then = now + Duration::from_secs(PER_MINUTE as u64);
+    assert_eq!(rate.take(true, then), None);
+    assert_eq!(rate.take(false, then), Some(Duration::ZERO));
+}
+
+/// Through the forwarder with its real spacing and places: the thinking's search has just started,
+/// and both of the asked ones' places are free. A person's goes to DeepSeek at once.
+#[tokio::test]
+async fn a_persons_search_right_after_the_thinkings_own_starts_at_once() {
+    let slow = Duration::from_secs(5);
+    let (relay, seen) = server(vec![
+        (200, "application/json", DEEPSEEK.to_owned(), slow),
+        json_answer(DEEPSEEK),
+    ])
+    .await;
+    let (address, lines) = searching(&relay, DEAD, |_| {}).await;
+    let mut own = TcpStream::connect(address).await.unwrap();
+    own.write_all(searched_for_itself("own").as_bytes())
+        .await
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    while seen.lock().unwrap().is_empty() {
+        assert!(Instant::now() < until, "its own never started");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let began = Instant::now();
+    let (status, _) = ask(address, &searched(SEARCH, "asked")).await;
+    assert_eq!(status, 200);
+    assert!(began.elapsed() < SPACED / 2, "{:?}", began.elapsed());
+    // The asker of its own goes: the search ends then, not at its answer, and its place is free.
+    assert_eq!(ask(address, &searched_for_itself("two")).await.0, 429);
+    drop(own);
+    while !(lines.lock().unwrap().iter()).any(|line| line.contains("its asker is gone")) {
+        assert!(Instant::now() < until, "it ran on");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(ask(address, &searched_for_itself("three")).await.0, 200);
+}
+
 #[tokio::test]
 async fn past_the_lamps_deepseek_budget_the_search_goes_to_duckduckgo() {
     let (relay, seen) = server(vec![json_answer(DEEPSEEK)]).await;
@@ -433,7 +494,7 @@ async fn past_the_lamps_deepseek_budget_the_search_goes_to_duckduckgo() {
     let (address, _) = searching(&relay, &duck, |search| {
         let mut rate = search.deepseek_rate.lock().unwrap();
         let now = Instant::now();
-        rate.at = vec![now; PER_MINUTE];
+        rate.asked.at = vec![now; PER_MINUTE];
     })
     .await;
     let (status, body) = ask(address, &searched(SEARCH, "x")).await;

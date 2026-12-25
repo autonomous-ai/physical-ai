@@ -227,6 +227,7 @@ mod tests {
 
     fn state(asleep: Option<bool>, enabled: bool) -> ExpressionState {
         ExpressionState {
+            mood: None,
             stamp: ClockStamp {
                 clock_id: "boot".into(),
                 at_us: 1,

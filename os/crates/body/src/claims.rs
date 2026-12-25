@@ -38,6 +38,26 @@ fn tag(source: Option<Source>) -> Option<MoveTag> {
     source?.claim
 }
 
+/// What `pai-act` says of who asked a move (contract 0.194), as the mood socket and `body/request` tell
+/// it by who sends there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asker {
+    /// A program's outside the lamp, or an agent's ([`crate::body::Asked::program`]).
+    pub program: bool,
+    /// The lamp's height waits for its end ([`crate::body::Asked::app`]): any computer's, as
+    /// `pai-act` tells a paired one's and a developer's program by one word.
+    pub app: bool,
+}
+
+/// Who asked the move of `source`.
+pub fn asker(source: Option<Source>) -> Asker {
+    use pai_msgs::ActFrom::{Agent, Computer};
+    tag(source).map_or_else(Asker::default, |tag| Asker {
+        program: matches!(tag.from, Some(Computer | Agent)),
+        app: tag.from == Some(Computer),
+    })
+}
+
 /// Whether an ask says what it takes the place of ([`Instead`]).
 pub(crate) fn in_turn(source: Option<Source>) -> bool {
     tag(source).is_some_and(|tag| tag.instead != Instead::Unsaid)
@@ -318,6 +338,8 @@ fn admitted(
         _ => false,
     };
     if !permitted
+        // Who asked comes from the one part that knows its own caller by the kernel's word.
+        || (ask.from.is_some() && unit != Some("pai-act.service"))
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
         || !pai_bus::kernel_boot_id().is_some_and(|boot| c.holds_at(boot, now))
@@ -327,6 +349,10 @@ fn admitted(
     }
     let mut source = Source::new(&c.source).ok_or(REFUSED)?;
     let clip = match &ask.drawn {
+        // Of the body's own dances alone: a drawn move is sent as long as it is.
+        drawn if ask.twice => crate::v1_moves::twice(&ask.r#move, ask.level)
+            .filter(|_| drawn.is_none())
+            .ok_or(REFUSED)?,
         // A skill's own move, from the skill or passed on by `pai-act`.
         Some(drawn) => played(&ask.r#move, drawn, sent).map_err(|why| {
             eprintln!("pai-body: {}: {why}", moves::REFUSED);
@@ -338,6 +364,7 @@ fn admitted(
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| (ask.r#move == clips::SHIFT.name).then_some(&clips::SHIFT))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
+            .or_else(|| crate::felt_moves::played(&ask.r#move))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
             .or_else(|| crate::aim_run::marker(&ask.r#move))
             .or_else(|| clips::named(&ask.r#move))
@@ -354,22 +381,24 @@ fn admitted(
         asked_at_us: ask.asked_at_us,
         // The door knows which asks are open, and says which one this names.
         instead: Instead::Unsaid,
+        from: ask.from,
     });
     Ok((clip, c.priority, source))
 }
 
-/// The clip of a move sent whole, held to what the mood socket holds one to
-/// ([`Sent`]), and never under a name `body/move` already plays.
+/// The clip of positions sent whole, held to what the body holds its own to
+/// ([`moves::check_positions`]), whoever sent them, and never under a name `body/move` already plays.
 fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Clip, String> {
     if BodyMoveRequest::NAMED.contains(&name) {
         return Err(format!("{name:?} is one of the body's own moves"));
     }
-    sent.keep(moves::Move {
+    let file = moves::Move {
         name: name.to_owned(),
         step_ms: drawn.step_ms,
         frames: drawn.frames.clone(),
         hand_over_at_ms: drawn.hand_over_at_ms,
-    })
+    };
+    sent.keep_positions(file, drawn.path)
 }
 
 /// The open ask `by`'s move was asked with: what an outcome's `by_ask` says.
@@ -393,6 +422,8 @@ struct End {
     why: Option<&'static str>,
     by: Option<Source>,
     at: u64,
+    /// It is there and said done, and still plays (a look's hold, a lean's way back).
+    plays_on: bool,
 }
 
 fn reason(why: &str) -> &'static str {
@@ -410,7 +441,7 @@ fn reason(why: &str) -> &'static str {
         "collides"
     } else if [moves::REPLACED, moves::HANDED_ON, moves::TURN_OVER].contains(&why) {
         "replaced"
-    } else if [moves::CANT_STAND, moves::FOLDED].contains(&why) {
+    } else if [moves::CANT_STAND, moves::FOLDED, moves::MOVED_UNDER].contains(&why) {
         "not_standing"
     } else if why == moves::RAISED {
         "interrupted"
@@ -467,7 +498,7 @@ struct Ledger {
     playing: Option<Motion>,
     hand: bool,
     /// The body step the playing motion began at, and whether it was
-    /// already said done (`clips::LEAN_IN_STEPS`).
+    /// already said done (`clips::LEAN_IN_STEPS`, `Glimpse::gesture_there`).
     began: u64,
     said: bool,
 }
@@ -527,6 +558,7 @@ impl Ledger {
                     .filter(|s| s.claim.is_some())
                     .or_else(|| holder(why, told.by).and_then(Source::new)),
                 at,
+                plays_on: false,
             });
         }
         let same = old
@@ -565,6 +597,7 @@ impl Ledger {
                         .or_else(|| current.and_then(|_| Source::new("body")))
                 },
                 at,
+                plays_on: false,
             });
         }
         self.playing = if same { old } else { current };
@@ -574,13 +607,15 @@ impl Ledger {
         }
         // A lean asked through `body/move` is done once it is in: said then,
         // so the step's next move (`pai-act`) follows over its way back
-        // rather than after it. Its own end is not said again: the ask's slot
-        // takes one end (`Slot::finish`).
+        // rather than after it. A whole-arm look likewise, once it is there:
+        // the first picture after that is the one it was asked for. Its own
+        // end is not said again: the ask's slot takes one end (`Slot::finish`).
         if let Some(motion) = self.playing
-            && motion.name == clips::LEAN.name
             && motion.ticket.is_some()
             && !self.said
-            && glimpse.step.saturating_sub(self.began) >= clips::LEAN_IN_STEPS
+            && (glimpse.gesture_there
+                || (motion.name == clips::LEAN.name
+                    && glimpse.step.saturating_sub(self.began) >= clips::LEAN_IN_STEPS))
         {
             self.said = true;
             emit(End {
@@ -589,6 +624,7 @@ impl Ledger {
                 why: None,
                 by: None,
                 at,
+                plays_on: true,
             });
         }
         if glimpse.answered_name {
@@ -603,6 +639,7 @@ impl Ledger {
                 why: None,
                 by: None,
                 at,
+                plays_on: false,
             });
         }
         if glimpse.hand && !self.hand {
@@ -617,6 +654,7 @@ impl Ledger {
                 why: Some("hand"),
                 by: None,
                 at,
+                plays_on: false,
             });
         }
         self.hand = glimpse.hand;
@@ -883,6 +921,7 @@ impl Door {
         )
     }
 
+    /// With the product's reach of the base (`--reach 150,15,1,250`).
     #[cfg(test)]
     pub(crate) fn start(
         bus: &Bus,
@@ -890,7 +929,7 @@ impl Door {
         moves: Loaded,
         simulated: bool,
     ) -> io::Result<Self> {
-        let sent = Sent::besides(&moves);
+        let sent = Sent::within_besides(250, &moves);
         Self::start_with(server, moves, sent, simulated, Outcomes::on(bus)?)
     }
 
@@ -986,6 +1025,8 @@ impl Door {
                     }
                 };
                 let mut ticket = 0;
+                // The ask last said done while its move plays on, by its ticket.
+                let mut plays_on: Option<(u64, String)> = None;
                 loop {
                     let stopping = done.try_recv().is_ok();
                     // Before the ends: the motor loop sends a move's end and only then lets go of it
@@ -998,7 +1039,11 @@ impl Door {
                         publish(end, None, ask_of(&accepted, end.by));
                     }
                     for mut end in ended {
-                        if let Some(active) = accepted.remove(&end.motion.ticket.unwrap()) {
+                        let ticket = end.motion.ticket.unwrap();
+                        if let Some(active) = accepted.remove(&ticket) {
+                            if end.plays_on {
+                                plays_on = Some((ticket, active.ask.id.clone()));
+                            }
                             end.why = active.why(end.why);
                             let by_ask = ask_of(&accepted, end.by);
                             publish(end, Some((active.ask, active.start)), by_ask);
@@ -1028,6 +1073,7 @@ impl Door {
                                 why: active.why(Some(EXPIRED)),
                                 by: None,
                                 at: now,
+                                plays_on: false,
                             },
                             Some((active.ask.clone(), active.start)),
                             None,
@@ -1039,7 +1085,12 @@ impl Door {
                     }
                     // After the ends, so a move's outcome is out before the body is said to
                     // play nothing or the next.
-                    let ask = accepted.get(&key).map(|active| active.ask.id.as_str());
+                    // One said done as it was there is still what plays, until it doesn't.
+                    let on = plays_on.as_ref().filter(|(ticket, _)| *ticket == key);
+                    let ask = accepted
+                        .get(&key)
+                        .map(|active| active.ask.id.as_str())
+                        .or(on.map(|(_, id)| id.as_str()));
                     let now = monotonic_us();
                     // Its end came in before the motor loop's next look: it's over as of now.
                     let over = key != 0 && ask.is_none() && key < Playing::OTHER;
@@ -1220,6 +1271,7 @@ impl Door {
                             why: Some("stopped"),
                             by: None,
                             at: monotonic_us(),
+                            plays_on: false,
                         },
                         Some((ask, start)),
                         None,
@@ -1280,6 +1332,7 @@ impl Drop for Door {
                 why: Some("stopped"),
                 by: None,
                 at: monotonic_us(),
+                plays_on: false,
             };
             let _ = if motion.ticket.is_some() {
                 &self.results
@@ -1415,6 +1468,7 @@ mod person_tests {
             until_us: 1,
             asked_at_us: None,
             instead: crate::moves::Instead::Unsaid,
+            from: None,
         });
         Some(source)
     }
@@ -1469,7 +1523,9 @@ mod person_tests {
             asked_at_us: None,
             said_us: None,
             instead: None,
+            twice: false,
             level: None,
+            from: None,
         };
         let taken = |unit: &str, ask: &BodyMoveRequest| {
             let (moves, mut sent) = (Loaded::default(), Sent::default());

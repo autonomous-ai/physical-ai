@@ -15,12 +15,17 @@
 //!   the permission's is never given, whether or not the loop has turned. Nothing is decoded or encoded
 //!   unless the stream asks, and a frame older than
 //!   [`camera_glimpse::FRESH`] is no picture.
-//! - **Only `pai-thought` may ask** ([`camera_glimpse::CALLERS`], the kernel
-//!   naming each caller), and the picture goes to it alone, attached to the
-//!   reply: never on a topic, never in the journal, which says counts only.
+//! - **Asked not to look, it gives none** (contract 0.168): each answer needs the yes to seen
+//!   activity as `consent/state` holds it now, so taking that yes back ends the
+//!   thinking's pictures too. No yes heard is no, as for every reader of it.
+//! - **Only `pai-thought`, and `pai-control` for an agent that asks to see, may
+//!   ask** ([`camera_glimpse::CALLERS`], the kernel naming each caller), and
+//!   the picture goes to who asked alone, attached to the reply: never on a
+//!   topic, never in the journal, which says counts only. All of the above
+//!   holds for both alike.
 use crate::{camera_image, look_decode, permit::Permit};
 use pai_bus::{Bus, service::Server};
-use pai_msgs::camera_glimpse::{self, Glimpse};
+use pai_msgs::camera_glimpse::{self, Glimpse, STREAM};
 use std::{
     io,
     sync::{Arc, Mutex, PoisonError},
@@ -30,6 +35,9 @@ use std::{
 /// The JPEG quality of a glimpse: small, and enough for a model to read a
 /// scene.
 pub const QUALITY: u8 = 75;
+
+/// This thread's own name on `consent/state`.
+const CONSENT_SUBSCRIBER: &str = "eyes_glimpse_consent";
 
 /// A picture in coarse cells, the mean brightness of each: enough to say how much of it changed,
 /// and no picture.
@@ -127,8 +135,9 @@ impl Shelf {
 /// Bind `camera/glimpse` on `bus` and answer it on a thread of its own from
 /// `shelf`, until the bus goes.
 /// Each answer is given under the camera's permission as `permit` holds it
-/// then.
+/// then, and only while the person's yes to being looked at holds.
 pub fn start(bus: &Bus, shelf: Shelf, permit: Permit) -> io::Result<()> {
+    let consent = pai_msgs::ConsentFollow::start(bus, CONSENT_SUBSCRIBER)?;
     let mut server = Server::bind_private(
         bus,
         camera_glimpse::SERVICE,
@@ -138,8 +147,17 @@ pub fn start(bus: &Bus, shelf: Shelf, permit: Permit) -> io::Result<()> {
     )?;
     std::thread::Builder::new()
         .name("bus-glimpse".into())
-        .spawn(move || serve(&mut server, &shelf, &|| permit.held()))?;
+        .spawn(move || {
+            serve(&mut server, &shelf, &|| {
+                may_look(&consent).then(|| permit.held()).flatten()
+            })
+        })?;
     Ok(())
+}
+
+/// Whether the person lets the lamp look at them now.
+fn may_look(consent: &pai_msgs::ConsentFollow) -> bool {
+    consent.allowed(pai_msgs::consent::SEEN_ACTIVITY)
 }
 
 /// The calls' counts and the time their pictures took, said once a minute.
@@ -156,7 +174,8 @@ struct Told {
 pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>) {
     let mut told = Told::default();
     let mut told_at = Instant::now();
-    // The picture given last, in cells, and when it was captured: never the picture itself.
+    // The picture the stream was given last, in cells, and when it was captured: never the
+    // picture itself.
     let mut before: Option<(u64, Cells)> = None;
     loop {
         let call = match server.recv(Duration::from_secs(1)) {
@@ -183,6 +202,8 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
         }
         let Some(call) = call else { continue };
         let began = Instant::now();
+        // No unit is named off a lamp, where one user runs every part.
+        let stream = (call.caller.unit.as_deref()).is_none_or(|unit| unit == STREAM.unit);
         let answer = camera_glimpse::longest_asked(&call.body)
             .ok_or_else(|| "a size from 160 to 1280, or none".to_owned())
             .and_then(|longest| {
@@ -195,12 +216,14 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
                     .map_or(0, |since| since.as_micros() as u64);
                 let at_unix_ms = (camera_image::stamp(at_us, now_us, now_unix_us) * 1_000.0) as u64;
                 let (mut said, picture, now) = glimpse(&jpeg, longest, at_us, at_unix_ms)?;
-                let fresh = camera_glimpse::FRESH.as_micros() as u64;
-                said.changed_pct = before
-                    .as_ref()
-                    .filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= fresh)
-                    .map(|(_, was)| changed_pct(was, &now));
-                before = Some((at_us, now));
+                if stream {
+                    let fresh = camera_glimpse::FRESH.as_micros() as u64;
+                    said.changed_pct = before
+                        .as_ref()
+                        .filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= fresh)
+                        .map(|(_, was)| changed_pct(was, &now));
+                    before = Some((at_us, now));
+                }
                 Ok((said, picture))
             });
         match answer {
@@ -293,6 +316,42 @@ pub fn shrink(rgb: &[u8], width: usize, height: usize, longest: usize) -> (Vec<u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Asked not to look, the lamp's thinking gets no picture (contract 0.168): only a yes to
+    /// seen activity heard from the voice lets one go, and a no takes it away again.
+    #[test]
+    fn no_picture_is_given_without_the_yes_to_be_looked_at() {
+        use pai_msgs::{Consent, ConsentFollow, ConsentState};
+        let root = std::env::temp_dir().join(format!("glimpse-consent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap().boot_id(Some("glimpse-consent"));
+        let heard = bus
+            .subscribe_typed(ConsentState::TOPIC, CONSENT_SUBSCRIBER, ConsentState::TYPE)
+            .unwrap();
+        let follow = ConsentFollow::hear(heard).unwrap();
+        assert!(!may_look(&follow), "nothing heard yet");
+        let mut out = bus
+            .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+            .unwrap();
+        out.stamp_monotonic_clock();
+        for looking in [true, false, true] {
+            let state = ConsentState {
+                seen_activity: Consent {
+                    allowed: looking,
+                    no: !looking,
+                    ..Consent::default()
+                },
+                ..ConsentState::default()
+            };
+            let began = Instant::now();
+            while may_look(&follow) != looking {
+                out.publish_json(pai_bus::monotonic_us(), &state).unwrap();
+                assert!(began.elapsed() < Duration::from_secs(5), "{looking}");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     /// A JPEG of `width` by `height`, its left half red and its right half
     /// blue, as an encoder makes it.
@@ -419,10 +478,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_stream_may_ask_and_only_the_eyes_answer() {
+    fn only_the_stream_and_the_agents_door_may_ask_and_only_the_eyes_answer() {
         assert_eq!(
             camera_glimpse::CALLERS,
-            &[pai_bus::Writer::new("pai-thought.service", "root")]
+            &[
+                pai_bus::Writer::new("pai-thought.service", "root"),
+                pai_bus::Writer::new("pai-control.service", "pai"),
+            ]
         );
         assert_eq!(
             camera_glimpse::SERVER,

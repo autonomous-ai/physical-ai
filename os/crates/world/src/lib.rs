@@ -90,7 +90,7 @@ pub struct World {
     familiar: Option<(u64, bool)>,
     /// The recognised person's level, while recognised.
     familiar_level: Option<pai_msgs::FamiliarLevel>,
-    known_face: Option<known::KnownFace>,
+    known_faces: Vec<known::KnownFace>,
     /// When presence was said, and since when nobody has been at the lamp.
     presence: Option<(u64, Option<u64>)>,
     /// `room/presence` held 20 s, as it read before the eyes could see the
@@ -156,9 +156,12 @@ impl World {
         self.familiar_level = familiar.level;
     }
 
-    /// Whose face the eyes know in view, by memory's id; none, nobody's ([`known`]).
-    pub fn known_face(&mut self, known: Option<known::KnownFace>) {
-        self.known_face = known;
+    /// Whose faces the eyes know in view, by memory's id ([`known`]).
+    pub fn known_faces(&mut self, known: Vec<known::KnownFace>) {
+        for one in &known {
+            self.grown.knows(&one.face, &one.person);
+        }
+        self.known_faces = known;
     }
 
     /// Nobody at the lamp for a while clears who was talking to whom.

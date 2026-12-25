@@ -32,27 +32,6 @@ enum Closed {
     /// The server said so: `run.cancelled`, status `cancelled`, or no
     /// such run any more.
     Aborted,
-    /// Ended here with no end from the server (a reset that stopped
-    /// following it): it may still run there.
-    Abandoned,
-}
-
-/// A run's terminal `usage` (`_USAGE_FIELDS`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Usage {
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-}
-
-impl Usage {
-    fn of(v: Option<&Value>) -> Option<Usage> {
-        let v = v?.as_object()?;
-        let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
-        Some(Usage {
-            input_tokens: n("input_tokens"),
-            output_tokens: n("output_tokens"),
-        })
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -71,7 +50,6 @@ pub(crate) struct Run {
     ended_at: Option<Instant>,
     /// The last event's `seq` (`Last-Event-ID` on a reopen).
     pub last_seq: Option<u64>,
-    pub usage: Option<Usage>,
     /// Tools started and not completed (Hermes may run several at once).
     open_tools: u32,
 }
@@ -107,9 +85,6 @@ pub(crate) enum Applied {
 #[derive(Debug, Default)]
 pub(crate) struct Runs {
     list: Vec<Run>,
-    /// A run ended by a drop since the session last looked
-    /// ([`Runs::take_dropped`]).
-    dropped: bool,
 }
 
 impl Runs {
@@ -134,7 +109,6 @@ impl Runs {
             closed: None,
             ended_at: None,
             last_seq: None,
-            usage: None,
             open_tools: 0,
         });
     }
@@ -237,7 +211,6 @@ impl Runs {
                 }
             }
             "run.completed" => {
-                run.usage = Usage::of(evt.get("usage"));
                 let output = s("output");
                 close(run, Closed::Answered(output.trim().to_owned()));
                 return Applied::Ended;
@@ -260,7 +233,6 @@ impl Runs {
             // ended it: the same words as any drop, never run again.
             "run.interrupted" => {
                 close(run, Closed::Failed(DROPPED.to_owned()));
-                self.dropped = true;
                 return Applied::Ended;
             }
             // approval.request|responded, run.steered, replay.truncated: a
@@ -288,7 +260,6 @@ impl Runs {
         };
         match s("status").as_str() {
             "completed" => {
-                run.usage = Usage::of(status.get("usage"));
                 close(run, Closed::Answered(s("output").trim().to_owned()));
             }
             "failed" => {
@@ -305,7 +276,6 @@ impl Runs {
             "cancelled" => close(run, Closed::Aborted),
             "interrupted" => {
                 close(run, Closed::Failed(DROPPED.to_owned()));
-                self.dropped = true;
             }
             "running" | "waiting_for_approval" | "stopping" => {
                 run.started();
@@ -333,10 +303,6 @@ impl Runs {
                 progress,
                 confirmed: true,
             },
-            Closed::Abandoned => Outcome::Aborted {
-                progress,
-                confirmed: false,
-            },
         })
     }
 
@@ -361,28 +327,12 @@ impl Runs {
             .collect()
     }
 
-    pub(crate) fn open(&self) -> Vec<RunId> {
-        self.list
-            .iter()
-            .filter(|r| r.closed.is_none())
-            .map(|r| r.id.clone())
-            .collect()
-    }
-
-    /// Ends `id` here, aborted: `confirmed` when the server said it has
-    /// no such run any more, else abandoned ([`Closed::Abandoned`]).
-    pub(crate) fn abort(&mut self, id: &RunId, confirmed: bool) {
+    /// Ends `id` here, aborted: the server said it has no such run any more.
+    pub(crate) fn abort(&mut self, id: &RunId) {
         if let Some(run) = self.get_mut(id)
             && run.closed.is_none()
         {
-            close(
-                run,
-                if confirmed {
-                    Closed::Aborted
-                } else {
-                    Closed::Abandoned
-                },
-            );
+            close(run, Closed::Aborted);
         }
         self.prune();
     }
@@ -393,15 +343,8 @@ impl Runs {
             && run.closed.is_none()
         {
             close(run, Closed::Failed(why.to_owned()));
-            self.dropped |= why == DROPPED;
         }
         self.prune();
-    }
-
-    /// Whether a run ended by a drop since the last call: the dead gateway
-    /// may still hold the kept session's turn lease.
-    pub(crate) fn take_dropped(&mut self) -> bool {
-        std::mem::take(&mut self.dropped)
     }
 
     /// A run of this exact turn (task and words) that a drop ended no more
@@ -442,7 +385,7 @@ fn close(run: &mut Run, how: Closed) {
     run.p.phase = match &how {
         Closed::Answered(_) => Phase::Done,
         Closed::Failed(why) => Phase::Failed { why: why.clone() },
-        Closed::Aborted | Closed::Abandoned => Phase::Aborted,
+        Closed::Aborted => Phase::Aborted,
     };
     if let Some(step) = run.p.last_tool.as_mut() {
         step.running = false;
@@ -536,7 +479,6 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        assert_eq!(runs.get(&id).unwrap().usage.unwrap().input_tokens, 900);
         assert!(runs.running().is_empty());
     }
 

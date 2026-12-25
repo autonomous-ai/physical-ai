@@ -57,8 +57,10 @@ macro_rules! embedded {
 /// logged) goes with its program. `pai-choice`, which took its choice, is
 /// gone too (the owner's ruling, 23 Dec 2026: the brain decides, and each
 /// part takes its own action from the stream's step). `pai-mood` is gone
-/// too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep rule, the feeling
-/// and `mood/state` are `pai-thought`'s. It kept nothing on disk.
+/// too (the PM's 09:08 and 09:40, 23 Dec 2026): the feeling is
+/// `pai-expression`'s. It kept nothing on disk.
+/// `pai-call`, the judge of whether a line was for the lamp, runs inside
+/// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -67,6 +69,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ),
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
+    ("pai-call.service", &["/opt/pai/call"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -114,13 +117,15 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-learn.service"),
     // Brain v3's shared action layer: one turn for each device, by rank (docs/act.md), in pai-choice's place.
     embedded!("pai-act.service"),
-    // Brain v3's mind: the talker, which answers every line the voice hands it on `mind/hear`
+    // One act of the library's, started by its socket for each (contract 0.197): the socket is enabled, the
+    // template never.
+    embedded!("pai-act-run.socket"),
+    embedded!("pai-act-run@.service"),
+    // Brain v3's mind: the talker, which answers every line said to the lamp
     // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
     embedded!("pai-mind.service"),
     // The Dec 22 design's stream, which thinks all the time (docs/thought.md).
     embedded!("pai-thought.service"),
-    // The one writer of `call/verdict`: whether a heard line is for the lamp (docs/call.md).
-    embedded!("pai-call.service"),
     // Quick web look-ups for the mind and the voice (docs/mind.md, "Quick web searches").
     embedded!("pai-search.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
@@ -216,6 +221,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
 /// holds this list equal to `pai_cloud::reports::UNITS`, including the
 /// helpers installed by setup. No prefix drop-in reaches unlisted units.
 pub const EXIT_NOTE_UNITS: &[&str] = &[
+    "pai-act-run@.service",
     "pai-act.service",
     "pai-actions.service",
     "pai-air-clock.service",
@@ -227,7 +233,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
-    "pai-call.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",
@@ -282,16 +287,16 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 /// Each ships enabled, with its own defaults. Trial skills and optional
 /// nudges stay outside both install and the signed bundle.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
-/// the voice's own hello is off in `lamp-voice.service`, and its reminders
-/// and task news wait for the skill's ask (`LAMP_SCHEDULE_SPEAK=skill`,
-/// `LAMP_TASK_NEWS=skill`). Prepare-to-unplug is installed but hidden and
+/// the voice's own hello is off in `lamp-voice.service`, and its task
+/// news waits for the skill's ask (`LAMP_TASK_NEWS=skill`). Prepare-to-unplug is installed but hidden and
 /// inactive unless `LAMP_UNPLUG=on`, which the product's units set (#5747).
 pub const PRODUCT_SKILLS: &[&str] = &[
     "welcome-back",
-    "reminders",
     "task-news",
     "onboarding",
     "dance",
+    // Done by the agent, by its page alone, with the robot's own tools (#12831).
+    "act-it-out",
     "bedtime-morning",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
@@ -326,9 +331,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // Move by voice (#10552): Move's `move_lamp`, a small turn, look, nod
     // or shake when asked, made of the body's moves, clips and look at a face.
     "move",
-    // A light show a person asks for (#1679): on in the product since
-    // #5745, its played row on lamp-52e6 with it (trials.sh's light-show).
-    "light-show",
     // Light scenes and Point the light (#1679, #5744): asked for by a
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
@@ -539,13 +541,13 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("welcome-back", "skill.toml"),
     skill_file!("welcome-back", "SKILL.md"),
     skill_file!("welcome-back", "lights/warm_glow.toml"),
-    skill_file!("reminders", "skill.toml"),
-    skill_file!("reminders", "SKILL.md"),
     skill_file!("task-news", "skill.toml"),
     skill_file!("task-news", "SKILL.md"),
     skill_file!("onboarding", "skill.toml"),
     skill_file!("onboarding", "SKILL.md"),
     skill_file!("dance", "skill.toml"),
+    skill_file!("act-it-out", "SKILL.md"),
+    skill_file!("act-it-out", "skill.toml"),
     skill_file!("dance", "SKILL.md"),
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),
@@ -581,11 +583,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("faq", "skill.toml"),
     skill_file!("faq", "SKILL.md"),
     skill_file!("faq", "knowledge.md"),
-    skill_file!("light-show", "skill.toml"),
-    skill_file!("light-show", "SKILL.md"),
-    skill_file!("light-show", "shows/calm.toml"),
-    skill_file!("light-show", "shows/music.toml"),
-    skill_file!("light-show", "shows/party.toml"),
     skill_file!("pose", "skill.toml"),
     skill_file!("pose", "SKILL.md"),
     skill_file!("move", "skill.toml"),
@@ -623,6 +620,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "cb95e6617bc64500dba654315f43bb94f657a216b36e2cf7c48dfae1dda03cac", // the acts somebody added on the lamp
     "7fae6c3c99fd97f3fd365b7a42cd0c16aab1066a03c14f1f16289f4452dcca5b", // the stream's descriptions of what it saw today, /var/lib/pai-thought
     "7791b1ec131bbfc1a34dec3b047fb3d004a5fb6c4d5e5ed72063cbefadabd643", // contract 0.19: a person's mute kept by the gate, /var/lib/pai-gate, wiped as the voice's
     "e58b9d1e819132883b31b43cd2c7a2ed4c28ae0882972de1122b577bdf3f8b78", // #10758: the reasoning agents' own model key, /etc/pai/voice/agents
@@ -1434,6 +1432,7 @@ pub(crate) fn enabled() -> Vec<String> {
             "lamp-update-back.timer",
             "pai-setup-done.path",
             "pai-region.path",
+            "pai-act-run.socket",
             "pai-skills-manage.socket",
             "pai-apps-manage.socket",
             "pai-setup-change.socket",
@@ -4280,13 +4279,13 @@ mod tests {
         // restore, the own keys', #8367, and the owner's language at boot,
         // #10709's A41) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
-        // helper (#2892), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
+        // helper (#2892), pai-act and the unit of one act under way (contract 0.197), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
         // every other service is a part.
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 17,
+            services - 18,
             "every product service is a part"
         );
         for part in &parts {

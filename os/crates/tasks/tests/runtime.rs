@@ -1,6 +1,7 @@
 use pai_bus::Bus;
 use pai_msgs::{
     AgentState, BrainEvent, Diagnostic, HandOver, Level, Sign, TaskEngines, TaskStatus,
+    TasksProgress, WorkStatus,
 };
 use pai_tasks::{
     engine::{CLOSE_RETRY_MS, CLOSE_TRIES, Clock as Sample, START_LOOK_EVERY_MS, WATCH_EARLY_MS},
@@ -187,6 +188,10 @@ struct Counts {
     /// asked.
     times_out: AtomicBool,
     launched_names: Mutex<Vec<String>>,
+    /// The bus to read `tasks/progress` on as a hand-over begins, and what
+    /// it said then.
+    bus: Mutex<Option<Bus>>,
+    told: Mutex<Option<TasksProgress>>,
     started: Mutex<Vec<Started>>,
     started_reads: AtomicUsize,
     /// How long that `ps` takes, in ms, unless told to yield.
@@ -392,6 +397,10 @@ impl Adapter for Script {
             .push((launch.target.machine_id.clone(), launch.target.engine));
         self.counts.launches.fetch_add(1, Ordering::SeqCst);
         self.counts.order.lock().unwrap().push("launch");
+        if let Some(bus) = self.counts.bus.lock().unwrap().as_ref() {
+            let told = bus.latest(TasksProgress::TOPIC).unwrap();
+            *self.counts.told.lock().unwrap() = told.map(|told| told.parse().unwrap());
+        }
         self.counts
             .launched_names
             .lock()
@@ -1900,6 +1909,34 @@ fn with_progress_a_value_from_the_start_each_task_read_at_once_then_on_schedule_
         }
     };
     assert!(left.tasks.is_empty(), "{left:?}");
+}
+
+/// Work is on `tasks/progress`, with when it was asked for and whose line
+/// it was, by the time it is handed over: an act of it is never unknown.
+#[test]
+fn work_is_told_on_the_bus_before_it_is_handed_over() {
+    let s = Running::with(false, true);
+    *s.counts.bus.lock().unwrap() = Some(Bus::new(&s.config.bus_root).unwrap());
+    let prepared = s.prepare();
+    let mut yes = s.confirmation(&prepared);
+    yes["cause"] = json!("line-1");
+    yes["line_us"] = json!(7);
+    assert_eq!(s.trusted(yes)["ok"], true);
+    let until = Instant::now() + Duration::from_secs(5);
+    let told = loop {
+        if let Some(told) = s.counts.told.lock().unwrap().take() {
+            break told;
+        }
+        assert!(Instant::now() < until, "told before the hand-over");
+        thread::sleep(Duration::from_millis(5));
+    };
+    told.check().unwrap();
+    let work = &told.tasks[0];
+    assert_eq!(work.id, prepared["id"].as_u64().unwrap());
+    assert_eq!(
+        (work.status, work.line_us, work.cause.as_deref()),
+        (WorkStatus::Started, 7, Some("line-1"))
+    );
 }
 
 /// Fourth on #1048, through the service with the watch on: a task the

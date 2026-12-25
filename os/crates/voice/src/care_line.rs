@@ -99,6 +99,15 @@ impl CareLines {
     }
 }
 
+/// What a heard line is to the lamp's care ([`Care::of_words`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Heard {
+    /// Its words say a person might harm themselves.
+    pub harm: bool,
+    /// It belongs to a care turn.
+    pub turn: bool,
+}
+
 /// When the fixed line was last said, for [`AGAIN_AFTER`].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Said {
@@ -140,19 +149,6 @@ pub fn instruction(line: &str) -> String {
         "If someone says they might harm themselves, or that they don't want to live, directly, indirectly or in passing: answer warmly and steadily, keep listening, and stay with them. Never argue, lecture or diagnose; never say you are calling or telling anyone; never promise or mention secrecy; never end the conversation; no jokes, offers or other topics in that answer. Give them this line, word for word, in that answer: \"{line}\" Give no other phone number. When a note says the lamp says that line itself, don't say it: the lamp does, right after your answer."
     )
 }
-
-/// [`NOTE`] when the lamp said its line in the last five minutes and won't
-/// again now ([`AGAIN_AFTER`]).
-pub const NOTE_SAID: &str = "These words may mean the person might harm themselves or not want to live. Answer with care, as your instructions say. The lamp gave them its line with a place to turn a moment ago: don't repeat it or any number unless they ask.";
-
-/// Beside any other line while the lamp's line is owed (a care turn cut
-/// before it): the lamp says it after this answer, so the model doesn't
-/// too (the safety read's P2 on #7752).
-pub const OWED_NOTE: &str = "The lamp says its line with a place to turn itself, right after your answer: don't say it or any number.";
-
-/// The note beside a line [`said_harm`] caught, for the model, when the
-/// lamp's line follows its answer.
-pub const NOTE: &str = "These words may mean the person might harm themselves or not want to live. Answer with care, as your instructions say. The lamp says the line with a place to turn itself, right after your answer: don't say it or any number.";
 
 /// The coordinator's written turn after a care turn was cut or stopped and
 /// nothing followed, on the second route: the lamp's line follows it.
@@ -370,6 +366,8 @@ pub struct Care {
     /// `start_app` runs in them (#7689 part 2). This route's own, not the
     /// process's.
     turns: std::sync::Mutex<std::collections::VecDeque<u64>>,
+    /// `voice/care`, once [`Care::tell_on`] has a bus.
+    out: std::sync::Mutex<Option<pai_bus::Publisher>>,
 }
 
 /// How many care turns' requests [`Care`] keeps for [`Care::is_turn`].
@@ -397,6 +395,49 @@ impl Care {
             said_line: Default::default(),
             clip: Default::default(),
             turns: Default::default(),
+            out: Default::default(),
+        }
+    }
+
+    /// Tells `pai-mind` the line, and whether it comes, as `voice/care` on `bus`: now, at each
+    /// change, and once a second for as long as this route lives.
+    pub fn tell_on(self: &std::sync::Arc<Self>, bus: &pai_bus::Bus) -> std::io::Result<()> {
+        use pai_msgs::VoiceCare;
+        let out = bus.publisher_declared(VoiceCare::TOPIC, &VoiceCare::declaration(), "voice")?;
+        if let Ok(mut kept) = self.out.lock() {
+            *kept = Some(out);
+        }
+        self.tell();
+        let care = std::sync::Arc::downgrade(self);
+        std::thread::Builder::new()
+            .name("care-out".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(VoiceCare::EVERY);
+                    let Some(care) = care.upgrade() else { return };
+                    care.tell();
+                }
+            })?;
+        Ok(())
+    }
+
+    /// What `voice/care` says at `now`.
+    pub fn told(&self, now: std::time::Instant) -> pai_msgs::VoiceCare {
+        pai_msgs::VoiceCare {
+            line: self.line(),
+            follows: self.owes(now),
+            said: self.said.lock().is_ok_and(|said| !said.is_due(now, false)),
+            at_us: pai_bus::monotonic_us(),
+        }
+    }
+
+    fn tell(&self) {
+        // Read under the lock, so what is told last is what is so last.
+        if let Ok(mut out) = self.out.lock()
+            && let Some(out) = out.as_mut()
+        {
+            let told = self.told(std::time::Instant::now());
+            crate::bus_out::loud(out.publish_json(told.at_us, &told), out.topic());
         }
     }
 
@@ -429,6 +470,8 @@ impl Care {
         if let Ok(mut last) = self.last.lock() {
             *last = Some(now);
         }
+        // Before the line is handed over: the mind reads it as it answers.
+        self.tell();
     }
 
     /// `request` kept as a care turn ([`Care::is_turn`]).
@@ -495,6 +538,7 @@ impl Care {
         if let Ok(mut said_line) = self.said_line.lock() {
             *said_line = Some((line.to_owned(), now));
         }
+        self.tell();
     }
 
     /// Whether `heard` at `now` is the lamp's own line heard back: part of
@@ -509,6 +553,37 @@ impl Care {
                         && format!(" {} ", words(line)).contains(&format!(" {heard} "))
                 })
             })
+    }
+
+    /// What a line of `words`, heard at `now`, is: whether they say a person
+    /// might harm themselves, and aren't the lamp's own care line heard back;
+    /// and whether it belongs to a care turn, by those words or by asking who
+    /// to call within the hold after one.
+    pub fn of_words(&self, words: &str, now: std::time::Instant) -> Heard {
+        let harm = said_harm(words) && !self.own_line_heard(words, now);
+        Heard {
+            harm,
+            turn: harm || self.asked_again(words, now),
+        }
+    }
+
+    /// Whether `words`, heard at `now`, ask who to call within the hold after
+    /// a care turn, and aren't the lamp's own care line heard back (China's
+    /// English one says "hotline").
+    pub fn asked_again(&self, words: &str, now: std::time::Instant) -> bool {
+        self.holds(now) && asks_who_to_call(words) && !self.own_line_heard(words, now)
+    }
+
+    /// [`Self::of_words`], and a care turn is marked by it, so `voice/care`
+    /// says that the line follows before the words are told: the mind may
+    /// answer them at once.
+    pub fn take(&self, words: &str, now: std::time::Instant) -> Heard {
+        let asks = self.asked_again(words, now);
+        let heard = self.of_words(words, now);
+        if heard.turn {
+            self.mark(now, asks);
+        }
+        heard
     }
 
     /// Whether what nobody asked for is still held at `now`: within

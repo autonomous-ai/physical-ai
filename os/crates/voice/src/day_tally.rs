@@ -225,20 +225,6 @@ impl Pending {
             self.recent.push_back((request, ms));
         }
     }
-
-    /// `request`'s turn was declined: counted, with the sound of its own
-    /// lines if they are still remembered.
-    fn declined(&mut self, request: u64) {
-        self.counts.declined = self.counts.declined.saturating_add(1);
-        let mut ms = 0u64;
-        self.recent.retain(|(of, line_ms)| {
-            if *of == request {
-                ms = ms.saturating_add(*line_ms);
-            }
-            *of != request
-        });
-        self.counts.heard_declined_ms = self.counts.heard_declined_ms.saturating_add(ms);
-    }
 }
 
 static PENDING: OnceLock<Mutex<Pending>> = OnceLock::new();
@@ -346,15 +332,6 @@ fn one_answer(model: &str, usage: Option<&Value>) -> Day {
     let mut day = Day::default();
     day.models.insert(name_of(model), one);
     day
-}
-
-/// `request`'s turn was declined by the model as not said to the lamp:
-/// counted, with the sound of its lines. Nothing unless counting has begun.
-pub fn declined(request: u64) {
-    let mut pending = pending();
-    if pending.directory.is_some() {
-        pending.declined(request);
-    }
 }
 
 /// A line has ended with its words asked for: `samples` of 16 kHz sound
@@ -615,24 +592,6 @@ mod tests {
         assert_eq!(model(Some(&json!({}))), none);
     }
 
-    /// Until counting begins nothing is counted. No test begins it, so in
-    /// a test process an answer and a declined turn leave nothing behind.
-    #[test]
-    fn until_counting_begins_nothing_is_counted() {
-        answered(
-            "m",
-            Some(&json!({"prompt_tokens": 5, "completion_tokens": 1})),
-        );
-        declined(1);
-        heard(1_600);
-        line_ended(Some(1), 1_600, true);
-        spoken("Hello there.");
-        assert_eq!(HEARD_SAMPLES.load(Ordering::Relaxed), 0);
-        let pending = pending();
-        assert!(pending.directory.is_none());
-        assert!(pending.counts.is_empty());
-    }
-
     /// A line's sound is told by what it came to: no words, or words in a
     /// turn the model then declined. A stop word's line is no request's,
     /// and only the newest requests are remembered.
@@ -642,36 +601,24 @@ mod tests {
         // 3 s with no words: a request's line and a stop word's.
         pending.line_ended(Some(1), 32_000, true);
         pending.line_ended(None, 16_000, true);
-        // 3 s with words, in two lines of one request, then declined.
+        // 3 s with words, in two lines of one request.
         pending.line_ended(Some(2), 16_000, false);
         pending.line_ended(Some(2), 32_000, false);
-        // 1 s with words, never declined: it is in neither count.
         pending.line_ended(Some(3), 16_000, false);
         // A stop word's words are no request's.
         pending.line_ended(None, 16_000, false);
         // A line nothing was queued on was never heard.
         pending.line_ended(Some(4), 0, true);
         pending.line_ended(None, 0, false);
-        pending.declined(2);
-        // Declined again, or a request never heard: a turn, with no sound.
-        pending.declined(2);
-        pending.declined(9);
         assert_eq!(pending.counts.heard_lines, 6);
         assert_eq!(pending.counts.heard_no_words_lines, 2);
         assert_eq!(pending.counts.heard_no_words_ms, 3_000);
-        assert_eq!(pending.counts.heard_declined_ms, 3_000);
-        assert_eq!(pending.counts.declined, 3);
-        assert_eq!(pending.recent.len(), 1);
         // Only the newest requests are remembered.
         let many = 2 * MOST_RECENT as u64;
         for request in 10..10 + many {
             pending.line_ended(Some(request), 16_000, false);
         }
         assert_eq!(pending.recent.len(), MOST_RECENT);
-        pending.declined(10);
-        assert_eq!(pending.counts.heard_declined_ms, 3_000);
-        pending.declined(10 + many - 1);
-        assert_eq!(pending.counts.heard_declined_ms, 4_000);
     }
 
     /// Sound is kept as whole milliseconds, with what is left of one waiting

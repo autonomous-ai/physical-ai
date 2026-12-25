@@ -2,9 +2,8 @@
 //! HTTP as a browser asks it: the test plays the eyes and the voice.
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    BodyOffsets, Diagnostic, ExpressionBody, ExpressionGaze, ExpressionLease, Face, Faces, Health,
-    HealthItem, JointState, Level, Light, RoomPresence, SkillEvent, SkillStage, Speech, TaskStatus,
-    TurnVerdict, VoiceState, VoiceTurn,
+    Diagnostic, Face, Faces, Health, HealthItem, JointState, Level, Light, RoomPresence,
+    SkillEvent, SkillStage, Speech, TaskStatus, TurnVerdict, VoiceState, VoiceTurn,
 };
 use pai_peek::{
     history::{self, History},
@@ -381,72 +380,13 @@ fn with_the_camera_closed_no_box_is_drawn() {
     // the bus, but the page draws none of them, nor who is there.
     eyes_say(&mut diagnostics, "closed");
     let svg = rig.until("/cam.svg", "camera closed");
-    for drawn in ["class=\"face\"", "class=\"gaze\"", "f1", "f2", "someone"] {
+    for drawn in ["class=\"face\"", "f1", "f2", "someone"] {
         assert!(
             !svg.contains(drawn),
             "{drawn} with the camera closed: {svg}"
         );
     }
     assert!(rig.bus.latest(Faces::TOPIC).unwrap().is_some());
-}
-
-#[test]
-fn the_face_the_lamp_follows_is_marked_with_its_point() {
-    let rig = Rig::new("gaze", None);
-    let mut faces = rig.publisher(Faces::TOPIC, &Faces::declaration(), "eyes");
-    let mut diagnostics = rig.publisher(Diagnostic::TOPIC, &Diagnostic::declaration(), "eyes");
-    let mut body = rig.publisher(
-        ExpressionBody::TOPIC,
-        &ExpressionBody::declaration(),
-        "expression",
-    );
-    faces
-        .publish_json(
-            1,
-            &Faces {
-                faces: vec![face("f1", 0.1, true), face("f2", 0.6, true)],
-            },
-        )
-        .unwrap();
-    eyes_say(&mut diagnostics, "open");
-    let following = ExpressionBody {
-        lease: ExpressionLease {
-            clock_id: "c1".into(),
-            session_id: "s1".into(),
-            voice_session_id: "v1".into(),
-            sequence: 1,
-            turn: 1,
-            request: 1,
-            issued_us: 1,
-            apply_us: 1,
-            valid_until_us: 100_000,
-        },
-        offsets: BodyOffsets::ZERO,
-        hold: false,
-        gaze: Some(ExpressionGaze {
-            face_id: "f2".into(),
-            x: 0.4,
-            y: -0.3,
-            observed_us: 1,
-            valid_until_us: 100_000,
-        }),
-    };
-    // It lasts 200 ms on the bus and the expression sends it every 20 ms:
-    // sent again before each look.
-    let started = Instant::now();
-    let svg = loop {
-        body.publish_json(1, &following).unwrap();
-        let (_, svg) = rig.get("/cam.svg");
-        if svg.contains("(followed)") {
-            break svg;
-        }
-        assert!(started.elapsed() < WAIT, "never followed: {svg}");
-        thread::sleep(Duration::from_millis(20));
-    };
-    assert!(svg.contains("f2 facing (followed)"), "{svg}");
-    assert!(!svg.contains("f1 facing (followed)"), "{svg}");
-    // The point: x 0.4 is 70% across 320, y -0.3 is 35% down 256.
-    assert!(svg.contains("cx=\"224.0\" cy=\"89.6\""), "{svg}");
 }
 
 #[test]

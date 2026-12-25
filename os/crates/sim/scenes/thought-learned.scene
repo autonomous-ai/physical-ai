@@ -1,6 +1,6 @@
-# What the lamp learns from what he does next (`docs/learn.md`). (1) A laugh; the stream leans, and half a second into the lean
-# he calls the lamp, which cuts it: `pai-learn` notes `cut_in`. (2) He looks away; the stream nods, and he stays, saying
-# nothing: `went_on`, ten seconds later. The stream is told both in the moments after. (1) is `act-turns`' own second part.
+# What the stream is told of its own acts and what he does next (`docs/thought.md`). (1) A laugh; the stream leans, and half a
+# second into the lean he calls the lamp, which cuts it. (2) He looks away; the stream nods, and he stays, saying nothing. The
+# stream is told how each ended, and what he said over the first. (1) is `act-turns`' own second part.
 # Run it with `pai-sim run DIR --brain --thought-script thought-learned.thought.json`.
 0:05 arrive
 0:08 sit

@@ -100,6 +100,9 @@
 //! finished or asks something, and [`CHECK`] answers "how's it going?" from
 //! what was last seen, at once. What the person heard through [`CHECK`] is
 //! kept as told, so it is not told again unasked.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
@@ -190,10 +193,6 @@ pub const SIGN_IN_APP_ENVIRONMENT: &str = "PAI_TASKS_SIGN_IN_APP";
 pub const SIGN_IN_APP_FLAG: &str = "--tasks-sign-in-app";
 pub const QUESTIONS_FLAG: &str = "--tasks-questions";
 pub const NOW_FLAG: &str = "--tasks-now";
-/// The model may stop a piece of work by voice ([`crate::task_stop::STOP`],
-/// #8995) without task status queries: "stop that task" alone, never
-/// `tasks_now`'s telling of every recent ask. Always with the tasks part.
-pub const STOP_FLAG: &str = "--tasks-stop";
 /// Where it reads whether the model may ask how the lamp's Harness is
 /// ([`STATUS`], #6061 part B): signed in or not, which computers and agents
 /// it has, and how much work is under way. `on` only, and only with the
@@ -242,16 +241,7 @@ pub const DEFAULT_AGENT: &str = "default_agent";
 /// named is about the work, never asked again to hand it over (the
 /// Reviewer-lead's P1 on #6786: "Hermes, go ahead and run it" confirms).
 pub fn is_task_tool(name: &str) -> bool {
-    [
-        START,
-        CONFIRM,
-        CHECK,
-        NOW,
-        STATUS,
-        DEFAULT_AGENT,
-        crate::task_stop::STOP,
-    ]
-    .contains(&name)
+    [START, CONFIRM, CHECK, NOW, STATUS, DEFAULT_AGENT].contains(&name)
 }
 /// [`START`]'s parameter that names who does the work.
 pub const WHO: &str = "who";
@@ -2297,10 +2287,6 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
             silent: false,
         });
     }
-    // "Stop that task" finds the work going in the same record.
-    if place.stops() {
-        tools.push(crate::task_stop::tool());
-    }
     if place.harness_status {
         tools.push(Tool {
             name: STATUS.into(),
@@ -3897,7 +3883,6 @@ pub fn is_tool(name: &str) -> bool {
         || name == NOW
         || name == STATUS
         || name == DEFAULT_AGENT
-        || name == crate::task_stop::STOP
         || crate::sign_in::is_tool(name)
 }
 
@@ -3948,25 +3933,14 @@ pub struct Place {
     /// The model may ask how the lamp's Harness is ([`STATUS_FLAG`],
     /// [`STATUS`], #6061 part B).
     pub harness_status: bool,
-    /// The model may stop a piece of work by voice without [`NOW`]
-    /// ([`STOP_FLAG`], #8995); see [`Place::stops`].
-    pub stop: bool,
-}
-
-impl Place {
-    /// Whether `stop_agent_task` is offered and run: with [`STOP_FLAG`],
-    /// or with [`NOW_FLAG`] as before it.
-    pub fn stops(&self) -> bool {
-        self.stop || self.now
-    }
 }
 
 /// The provider worker's arguments for what the environment says. With the
 /// tasks part, the person may name who gets the work, the model says the
 /// start of its answer before a call, work asked of the staff is handed
 /// over every time, work goes only to the agent named, a corrected ask is
-/// prepared in place of the one waiting, a session may be named and work
-/// may be stopped, and a hand-over needs one yes: each always (their
+/// prepared in place of the one waiting, a session may be named, and a
+/// hand-over needs one yes: each always (their
 /// switches were removed, 11 Dec), passed to the worker as its flags.
 pub fn arguments_from_environment() -> Vec<String> {
     let var = |name: &str| pai_env::var(name).ok();
@@ -3987,7 +3961,6 @@ pub fn arguments_from_environment() -> Vec<String> {
     if harness_status(&arguments, var(STATUS_ENVIRONMENT).as_deref()) {
         arguments.push(STATUS_FLAG.to_owned());
     }
-    arguments.push(STOP_FLAG.to_owned());
     arguments
 }
 
@@ -4141,10 +4114,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Option<Place>, &[String])> {
         [flag, rest @ ..] if flag == STATUS_FLAG => (true, rest),
         _ => (false, rest),
     };
-    let (stop, rest) = match rest {
-        [flag, rest @ ..] if flag == STOP_FLAG => (true, rest),
-        _ => (false, rest),
-    };
     Ok((
         Some(Place {
             directory: PathBuf::from(directory),
@@ -4163,7 +4132,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Option<Place>, &[String])> {
             one_yes,
             reply_named,
             harness_status,
-            stop,
         }),
         rest,
     ))
@@ -6359,10 +6327,9 @@ fn run_for_asked(
                         pending.engine.as_deref(),
                         pai_msgs::HandStage::Started,
                     );
-                    // Whose yes started it, so a stop by voice is only
-                    // theirs (#8995, `task_stop::handed_by`).
+                    // Whose yes started it, for its news (`task_asked`).
                     if let Some(store) = status.get("store_id").and_then(Value::as_str) {
-                        crate::task_stop::keep_handed_by(
+                        crate::task_asked::keep_handed_by(
                             store,
                             pending.id,
                             asker.person.as_deref(),
@@ -6464,14 +6431,6 @@ fn run_for_asked(
                 return (crate::tools::unavailable(), false);
             }
             tasks_now(place, left())
-        }
-        // "Stop that task": with its own switch or tasks_now's only,
-        // whatever the model calls (#8995).
-        crate::task_stop::STOP => {
-            if !place.stops() {
-                return (crate::tools::unavailable(), false);
-            }
-            crate::task_stop::run(place, &call.args, request, asker.person.as_deref(), left())
         }
         // Never without its switch, whatever the model calls (#6061 B).
         STATUS => {
@@ -8575,7 +8534,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -10372,7 +10330,6 @@ pub(crate) mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
-                stop: false,
                 sign_in: false,
                 sign_in_app: false,
             })
@@ -10627,7 +10584,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -10883,7 +10839,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -10970,7 +10925,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -11065,7 +11019,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -11125,7 +11078,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -11241,7 +11193,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -11348,7 +11299,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         }
@@ -12450,7 +12400,6 @@ pub(crate) mod tests {
         product.sign_in_app = true;
         product.reply_named = true;
         product.harness_status = true;
-        product.stop = true;
         *STAFF.lock().unwrap() = vec![member("office", "claude")];
         PAI_THERE_HERE.with(|here| here.set(Some(true)));
         let settings = crate::tools::Settings {
@@ -12692,7 +12641,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         }
@@ -13226,10 +13174,7 @@ pub(crate) mod tests {
                 .collect()
         };
         assert_eq!(names(&off), [START, CONFIRM, CHECK]);
-        assert_eq!(
-            names(&on),
-            [START, CONFIRM, CHECK, NOW, crate::task_stop::STOP]
-        );
+        assert_eq!(names(&on), [START, CONFIRM, CHECK, NOW]);
         assert!(is_tool(NOW));
         let described = |place: &Place, name: &str| {
             super::declared(place, &[])
@@ -13307,72 +13252,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// #8995: `stop_agent_task` on its own flag. [`STOP_FLAG`]
-    /// alone offers and runs it, never `tasks_now`; `PAI_TASKS_NOW=on`
-    /// alone offers both, as before; neither offers neither. The second
-    /// route's spoken-stop hand-off reads the same [`Place::stops`].
-    #[test]
-    fn stop_agent_task_is_offered_on_its_own_switch() {
-        let neither = place(Path::new("/nonexistent/pai-tasks"), false);
-        let stop = Place {
-            stop: true,
-            ..neither.clone()
-        };
-        let now = Place {
-            now: true,
-            ..neither.clone()
-        };
-        let names = |place: &Place| -> Vec<String> {
-            super::declared(place, &[])
-                .into_iter()
-                .map(|tool| tool.name)
-                .collect()
-        };
-        let stopping = crate::task_stop::STOP;
-        assert_eq!(names(&stop), [START, CONFIRM, CHECK, stopping]);
-        assert_eq!(names(&now), [START, CONFIRM, CHECK, NOW, stopping]);
-        assert_eq!(names(&neither), [START, CONFIRM, CHECK]);
-        // The spoken-stop hand-off (#8996) follows the same answer.
-        assert!(stop.stops() && now.stops() && !neither.stops());
-        // CHECK's words are as without the stop: only tasks_now changes them.
-        let check = |place: &Place| {
-            super::declared(place, &[])
-                .into_iter()
-                .find(|tool| tool.name == CHECK)
-                .unwrap()
-                .description
-        };
-        assert_eq!(check(&stop), check(&neither));
-        // Run: the stop with its switch, tasks_now never with it alone.
-        let call = |name: &str| ToolCall {
-            id: "c".into(),
-            name: name.into(),
-            args: json!({}),
-        };
-        let ran = |place: &Place, name: &str| {
-            run_for(place, &[], &call(name), 3, true, Duration::from_millis(50))
-        };
-        let unavailable = (crate::tools::unavailable(), false);
-        assert_eq!(ran(&neither, stopping), unavailable);
-        // Past the switch, a speaker not known stops nothing (#8995).
-        assert_eq!(ran(&stop, stopping).0["stop"], "not_known");
-        assert_eq!(ran(&now, stopping).0["stop"], "not_known");
-        assert_eq!(ran(&stop, NOW), unavailable);
-        // The flag, last after every other, and nothing without it.
-        let flags: Vec<String> = [FLAG, "/run/t", STATUS_FLAG, STOP_FLAG, "--session", "7"]
-            .map(str::to_owned)
-            .to_vec();
-        let (taken, rest) = take(&flags).unwrap();
-        let taken = taken.unwrap();
-        assert!(
-            taken.stop && taken.harness_status && !taken.now,
-            "{taken:?}"
-        );
-        assert_eq!(rest, ["--session", "7"]);
-        let (taken, _) = take(&flags[..3]).unwrap();
-        assert!(!taken.unwrap().stop);
-    }
-
     /// #6061 part B: `harness_status` is declared, taken from the flags and
     /// run only with `PAI_TASKS_HARNESS_STATUS=on` and the tasks part;
     /// without it every declared tool is as before.
@@ -13381,7 +13260,6 @@ pub(crate) mod tests {
         let off = place(Path::new("/run/t"), false);
         let on = Place {
             harness_status: true,
-            stop: false,
             ..off.clone()
         };
         let declared = |place: &Place| super::declared(place, &[]);
@@ -13445,7 +13323,6 @@ pub(crate) mod tests {
         // With it, and no tasks part: the words every task call says.
         let nowhere = Place {
             harness_status: true,
-            stop: false,
             ..nowhere
         };
         assert_eq!(
@@ -13496,7 +13373,6 @@ pub(crate) mod tests {
         );
         let on = Place {
             harness_status: true,
-            stop: false,
             ..serving_place(&directory)
         };
         let call = ToolCall {
@@ -13567,7 +13443,6 @@ pub(crate) mod tests {
         );
         let named = Place {
             harness_status: true,
-            stop: false,
             ..serving_place(&directory)
         };
         let (answered, ok) = run_for(&named, &[], &call, 3, true, PEER_WAIT);
@@ -13619,7 +13494,6 @@ pub(crate) mod tests {
             );
             let place = Place {
                 harness_status: true,
-                stop: false,
                 sign_in,
                 ..serving_place(&directory)
             };
@@ -13670,7 +13544,6 @@ pub(crate) mod tests {
             );
             let place = Place {
                 harness_status: true,
-                stop: false,
                 sign_in,
                 ..serving_place(&directory)
             };
@@ -13702,7 +13575,6 @@ pub(crate) mod tests {
         );
         let on = Place {
             harness_status: true,
-            stop: false,
             ..serving_place(&directory)
         };
         let call = ToolCall {
@@ -14682,7 +14554,6 @@ pub(crate) mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
-                stop: false,
                 sign_in: false,
                 sign_in_app: false,
             })
@@ -15224,7 +15095,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         }
@@ -20212,41 +20082,6 @@ pub(crate) mod tests {
         let (told, _) = run(&place, &call, 9, true, PEER_WAIT);
         assert_eq!(told["error"], NO_TAKEN_CONFIRM, "{told}");
         assert!(PENDING.lock().unwrap().is_none());
-    }
-
-    /// "Stop that task": `stop_agent_task` is declared with `tasks_now`
-    /// (it finds the work going from the same record), is one of the task
-    /// tools, and is never run without that switch.
-    #[test]
-    fn stop_tool_is_declared_with_tasks_now() {
-        let off = place(Path::new("/run/t"), false);
-        let on = Place {
-            now: true,
-            ..off.clone()
-        };
-        let names = |place: &Place| -> Vec<String> {
-            super::declared(place, &[])
-                .into_iter()
-                .map(|tool| tool.name)
-                .collect()
-        };
-        assert!(!names(&off).contains(&crate::task_stop::STOP.to_owned()));
-        assert!(names(&on).contains(&crate::task_stop::STOP.to_owned()));
-        assert!(is_tool(crate::task_stop::STOP));
-        assert!(is_task_tool(crate::task_stop::STOP));
-        let call = ToolCall {
-            id: "c".into(),
-            name: crate::task_stop::STOP.into(),
-            args: json!({}),
-        };
-        let nowhere = Place {
-            directory: "/nonexistent/pai-tasks".into(),
-            ..off
-        };
-        assert_eq!(
-            run_for(&nowhere, &[], &call, 3, true, Duration::from_millis(50)),
-            (crate::tools::unavailable(), false)
-        );
     }
 
     /// #10152: `forget_sessions` on the tasks part's `tasks/forget_sessions`,

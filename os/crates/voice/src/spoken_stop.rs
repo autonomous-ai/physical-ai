@@ -19,8 +19,8 @@
 //!
 //! A stop that names the agent's work ([`names_agent_work`]: "Stop that
 //! task.", "Stop the research.") is not answered here only while the model
-//! can stop that work: the tasks part's stop is offered (`--tasks-stop`, so
-//! `stop_agent_task` is offered, `crate::task_stop`) and work this voice handed over may still
+//! can stop that work: there is a tasks part (`stop_agent_task`, `pai-mind`)
+//! and work this voice handed over may still
 //! be going (`agent_tasks::work_handed`). Then it asks to stop work handed
 //! over, not the lamp's words, and goes to the model. On a lamp on 29 Nov,
 //! "Hey, Lamp. Stop that task." said within 3 s of "I'm still getting

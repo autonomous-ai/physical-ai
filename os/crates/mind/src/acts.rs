@@ -24,7 +24,8 @@ use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
 use pai_msgs::{
-    ActAskReply, ActFrom, ActRequest, ActionKind, Claim, Priority, RobotOutcome, StepAction,
+    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Claim, Priority, RobotOutcome,
+    StepAction,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -47,9 +48,35 @@ pub const ANSWER_START_WITHIN_US: u64 = 8_000_000;
 /// The rest of what the lamp says of its own, asked while its first words still play: with 3 s it ran out whenever they
 /// lasted longer (24 Dec, #12464).
 pub const REST_START_WITHIN_US: u64 = ANSWER_START_WITHIN_US;
-/// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2` (`Mind::say`).
-pub(crate) fn start_within_us(call_id: &str, answers: bool) -> u64 {
-    if answers {
+/// Whom the mind's words are for (`voice/say`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaidFor<'a> {
+    /// The person's line they answer, by its id.
+    Line(&'a str),
+    /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177).
+    Due,
+    /// Nobody asked: the lamp's own words.
+    Own,
+}
+
+impl<'a> SaidFor<'a> {
+    /// The answer to `line`, or the lamp's own words.
+    pub fn answering(line: Option<&'a str>) -> Self {
+        line.map_or(Self::Own, Self::Line)
+    }
+    /// The person's line they answer, if any.
+    pub fn line(self) -> Option<&'a str> {
+        match self {
+            Self::Line(line) => Some(line),
+            Self::Due | Self::Own => None,
+        }
+    }
+}
+
+/// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2`
+/// (`Mind::say`). What a person waits for has an answer's time to find a pause.
+pub(crate) fn start_within_us(call_id: &str, to: SaidFor) -> u64 {
+    if to != SaidFor::Own {
         ANSWER_START_WITHIN_US
     } else if call_id.ends_with("-s1") {
         SAY_START_WITHIN_US
@@ -86,7 +113,7 @@ pub fn all_did(results: &[Value]) -> bool {
 
 /// Whether a function's act is the body's own motion, or a skill's run, which goes on for seconds.
 pub fn goes_on(name: &str) -> bool {
-    matches!(name, "move" | "run_skill" | SET_POSE)
+    matches!(name, ACT | LOOK | "run_skill" | SET_POSE)
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
@@ -115,17 +142,20 @@ pub const POSES: &[&str] = &["normal", "lower", "sit"];
 /// which says it to every program.
 pub const STOP: &str = "stop";
 
-/// The moves the model may name: the contract's, which every body plays by name (`pai-body`).
-pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
+/// The function an act of the library is asked by.
+pub const ACT: &str = "act";
 
-/// The moves the model is told of: all but `perk_up`. From where a standing lamp's head rests its bounds leave it no
-/// room, so it was made in 3 of 11 asks (the PM's 05:42 on #12464, 24 Dec). Named all the same, it is asked. Back on
-/// the list once the body can make it. Nor of `shift`: another way of sitting at rest, which a lamp that is talking takes only
-/// once it is done.
-pub fn offered() -> Vec<&'static str> {
-    let mut moves = MOVES.to_vec();
-    moves.retain(|name| !["perk_up", pai_msgs::BodyMoveRequest::SHIFT].contains(name));
-    moves
+/// The function that turns its head to a place, by the one list's name and places
+/// (`pai_msgs::RobotTool`).
+pub const LOOK: &str = "look";
+
+/// The body's own move that looks at `at`, one of the `look` tool's places.
+pub fn looks(at: &str) -> Option<&'static str> {
+    let place = if at == "person" { "user" } else { at };
+    let plays = format!("aim_{place}");
+    (pai_msgs::BodyMoveRequest::NAMED.iter())
+        .find(|name| **name == plays)
+        .copied()
 }
 
 /// One bus service: its name and type stem, and whether it is private.
@@ -152,6 +182,18 @@ pub const GATE_ASK_STOP: Service = Service {
     stem: pai_msgs::GateAskStopRequest::STEM,
     private: true,
 };
+/// One of the lamp's settings changed (contract 0.167).
+pub use pai_msgs::SET_SETTING;
+/// The words of a reminder that is due, and that it was said (`crate::owed`).
+pub const SCHEDULE_CALL: Service = Service {
+    name: "schedule/call",
+    stem: "pai_msgs/ScheduleCall",
+    private: true,
+};
+/// `pai-schedule`, as the kernel names it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) const SCHEDULE: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-schedule.service", "pai")];
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",
@@ -178,7 +220,7 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
     /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
-    /// the voice never starts them). `answers`: the person's line they answer, if any: the
+    /// the voice never starts them). `to`: whom they are for. A line they answer: the
     /// conversation that line is in doesn't hold them, and `voice/line` names it.
     fn say(
         &self,
@@ -186,11 +228,25 @@ pub trait Actors: Send + Sync + 'static {
         _cause: &str,
         _text: &str,
         _marks: &[pai_msgs::WordMark],
-        _answers: Option<&str>,
+        _to: SaidFor,
         _within: Duration,
     ) -> Result<String, String> {
         Err("not_there".to_owned())
     }
+    /// One piece of a talk, asked of the action layer as it is written (`act/ask`, contract 0.160).
+    /// The first piece's ask is the whole talk's, caused by `cause`: `answers` is the line it
+    /// answers. Refused, by a short code: nobody hears it, nor any more of the talk.
+    fn say_piece(
+        &self,
+        _call_id: &str,
+        _cause: &str,
+        _piece: &pai_msgs::TalkPiece,
+        _answers: &str,
+    ) -> Result<(), String> {
+        Err("not_there".to_owned())
+    }
+    /// The talk whose first piece was asked as `call_id` is taken back: what isn't said yet isn't.
+    fn take_back(&self, _call_id: &str) {}
     /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
     /// says how it went on `robot/outcome`.
     fn request(&self, _request: &pai_msgs::ActRequest) {}
@@ -243,7 +299,7 @@ pub struct SkillFunction {
 /// which names the skill each one runs), so the model starts one by what it is for, a developer's
 /// too, and never guesses a name. One whose name is a function here already is left out.
 pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction> {
-    let taken: Vec<Value> = tools(settings, &[]);
+    let taken: Vec<Value> = tools(&ActLibrary::default(), settings, &[]);
     catalog["tools"]
         .as_array()
         .into_iter()
@@ -252,8 +308,15 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
             let name = tool["name"].as_str().filter(|name| named(name))?;
             let skill = catalog["skills"][name].as_str().filter(|s| named(s))?;
             let covered = COVERED_SKILLS.contains(&skill)
-                || name == crate::search::NAME
-                || matches!(name, crate::tasks::START_TASK | crate::tasks::CONFIRM_TASK)
+                || matches!(name, crate::search::NAME | crate::status::NAME)
+                || matches!(
+                    name,
+                    crate::tasks::START_TASK
+                        | crate::tasks::START_SKILL
+                        | crate::tasks::CONFIRM_TASK
+                        | crate::tasks::STOP_TASK
+                )
+                || name == ACT
                 || taken.iter().any(|other| other["function"]["name"] == name);
             let parameters = match &tool["parameters"] {
                 Value::Object(given) => Value::Object(given.clone()),
@@ -285,21 +348,21 @@ pub fn as_run(call: Call, skills: &[SkillFunction]) -> Call {
 
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
 /// none known, `run_skill`), then the settings on offer.
-pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
+pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
+    let names: Vec<&str> = acts.acts.iter().map(|act| act.name.as_str()).collect();
     let mut tools = vec![
         function(
-            "move",
-            "Make one move with your head and body, by its name. When someone asks you for a move, \
-             make the one they name or the nearest to it: \"do a happy wiggle\" is happy_wiggle, \
-             \"do a curious move\" is curious, \"look at me\" is look_at_face. On your own, make \
-             one when it fits what was said: a nod for yes, a headshake for no.",
-            json!({"type": "object", "properties": {"move": {"type": "string", "enum": offered()}},
-                   "required": ["move"]}),
+            ACT,
+            "Do one of your acts, by its name in the list of them. When someone asks you for one, \
+             do the one they name or the nearest to it. On your own, do one when it fits what was \
+             said: a nod for yes, a headshake for no.",
+            json!({"type": "object", "properties": {"name": {"type": "string", "enum": names}},
+                   "required": ["name"]}),
         ),
         function(
             "run_skill",
             "Start one of your skills by its name, when the person asks for it. Not for timers, \
-             reminders, the volume, the light, your height or a move by its name: those have \
+             reminders, the volume, the light, your height or an act by its name: those have \
              their own functions.",
             json!({"type": "object", "properties": {
                 "skill": {"type": "string"},
@@ -311,9 +374,9 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
             "Set how tall you stand, when someone asks. \"normal\" is your full height: \"stand up\", \
              \"stand up straight\", \"stand tall\", \"get up\" and \"back to your normal height\" \
              all ask for it. \"lower\" is for \
-             \"get lower\", \"sit\" for \"sit down\". The world view's self.posture share says how \
-             tall you stand now: 100 is your full height, and as tall as you go. \"Back to normal\" \
-             asks for it while your share is under 100; at 100 it means what was changed last, such \
+             \"get lower\", \"sit\" for \"sit down\". The moment's line on your body says how far \
+             up you stand now: 100% is your full height, and as tall as you go. \"Back to normal\" \
+             asks for it while you are under 100%; at 100% it means what was changed last, such \
              as the light.",
             json!({"type": "object", "properties": {"pose": {"type": "string", "enum": POSES}},
                    "required": ["pose"]}),
@@ -346,6 +409,16 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
                 "required": ["words"]}),
         ),
     ];
+    if acts.acts.is_empty() {
+        tools.retain(|tool| tool["function"]["name"] != ACT);
+    }
+    let places =
+        pai_msgs::RobotTool::named(LOOK).and_then(|look| look.inputs(pai_msgs::ToolCaller::Talk));
+    if let Some(places) = places {
+        let told = "Turn your head to one of these places, when someone asks you to look there. \
+                    \"Look at me\" is person. It only turns your head.";
+        tools.push(function(LOOK, told, places));
+    }
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
         tools.extend(skills.iter().map(|skill| skill.declared.clone()));
@@ -384,14 +457,14 @@ fn forget_words(given: &Value) -> Vec<String> {
 fn fixed(name: &str) -> bool {
     matches!(
         name,
-        "move" | "run_skill" | "remember" | FORGET | SET_POSE | STOP
+        ACT | LOOK | "run_skill" | "remember" | FORGET | SET_POSE | STOP
     )
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height
 /// or a stop.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(name, "move" | SET_POSE | STOP)
+    matches!(name, ACT | LOOK | SET_POSE | STOP)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -522,16 +595,25 @@ pub fn act(
             work: None,
             piece: None,
             said_us: None,
+            task: None,
         }))
     };
     let refused = |why: &str| (None, json!({"ok": false, "why": why}));
     match call.name.as_str() {
-        "move" => {
-            let Some(name) = call.args["move"].as_str().filter(|m| MOVES.contains(m)) else {
-                return refused("unknown_move");
+        // Whether the lamp has it is `pai-act`'s to say, and it tells the model so.
+        ACT => {
+            let Some(name) = call.args["name"].as_str().map(str::trim) else {
+                return refused("no_name");
             };
             let act = Act::new("body", "move", Some(name.to_owned()));
-            (Some(act), by_act(ActionKind::Body, name, Map::new()))
+            (Some(act), by_act(ActionKind::Act, name, Map::new()))
+        }
+        LOOK => {
+            let Some(plays) = call.args["at"].as_str().and_then(looks) else {
+                return refused("unknown_place");
+            };
+            let act = Act::new("body", "move", Some(plays.to_owned()));
+            (Some(act), by_act(ActionKind::Body, plays, Map::new()))
         }
         "run_skill" => {
             let Some(skill) = call.args["skill"].as_str().filter(|s| named(s)) else {
@@ -580,7 +662,19 @@ pub fn act(
         }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();
-            let act = Act::new("actions", name, closed(&call.args));
+            let part = match pai_msgs::ActionServer::of_setting(name) {
+                Some(pai_msgs::ActionServer::Light) => "light",
+                _ => "actions",
+            };
+            let set = if name == SET_SETTING {
+                let Some((setting, value)) = pai_msgs::Setting::asked(&call.args) else {
+                    return refused("unknown_setting");
+                };
+                Some(format!("{}.{value}", setting.name))
+            } else {
+                closed(&call.args)
+            };
+            let act = Act::new(part, name, set);
             (Some(act), by_act(ActionKind::Call, name, args))
         }
         _ => refused("unknown_function"),
@@ -596,6 +690,8 @@ pub struct BusActors {
     /// The journal's own `memory/remember` client: a slow save never holds up the next line's
     /// asks, which share `clients` (hear-m2 on #12756).
     journal: Mutex<Option<Client>>,
+    /// The talk's own `act/ask` client: a skill that takes long to answer never holds up the words.
+    talk: Mutex<Option<Client>>,
     /// `act/request`, kept from the first marked move on.
     requests: Mutex<Option<pai_bus::Publisher>>,
     /// The actors' outcomes, as `robot/outcome` brings them.
@@ -604,6 +700,29 @@ pub struct BusActors {
     skills: PathBuf,
     /// The running apps, through pai-control.
     apps: crate::app_tools::BusApps,
+}
+
+/// An ask about a talk, as the talker's.
+fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
+    ActRequest {
+        id: id.to_owned(),
+        at_us: crate::clock::now_us().max(1),
+        cause: None,
+        asked_by: None,
+        from: ActFrom::Talk,
+        action: StepAction {
+            kind,
+            what: what.to_owned(),
+            answers: None,
+            args: Default::default(),
+        },
+        when: None,
+        drawn: None,
+        work: None,
+        piece: None,
+        said_us: None,
+        task: None,
+    }
 }
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
@@ -616,20 +735,54 @@ fn servers(service: Service) -> &'static [Writer] {
         ACT
     } else if service == GATE_ASK_STOP {
         GATE
+    } else if service == SCHEDULE_CALL {
+        SCHEDULE
     } else {
         MEMORY
     }
 }
 
 impl BusActors {
-    /// The actors on `bus`, and their outcomes read from it: without them every act the model
-    /// asks is told as started, never as done.
-    pub fn new(bus: Bus) -> Self {
-        let outcomes = Arc::new(crate::outcomes::Kept::default());
-        if let Err(error) = crate::outcomes::read(&bus, Arc::clone(&outcomes)) {
-            eprintln!("pai-mind: robot/outcome not read: {error}");
+    /// One `voice/say` ask: its goal's id once the voice took it, else the refusal's code.
+    fn ask_voice(&self, call_id: &str, asked: &Value, within: Duration) -> Result<String, String> {
+        let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
+        if voice.is_none() {
+            let client = pai_bus::action::Client::new_private(
+                &self.bus,
+                "voice/say",
+                "pai_msgs/Say",
+                crate::bus_door::SOURCE,
+            )
+            .map_err(|error| code(&error))?;
+            *voice = Some(client);
         }
-        Self::with_outcomes(bus, outcomes)
+        let client = voice.as_mut().ok_or("busy")?;
+        match client.goal(call_id, asked, within) {
+            Ok(Ok(goal)) => Ok(goal),
+            Ok(Err(why)) => Err(if named(&why) {
+                why
+            } else {
+                "refused".to_owned()
+            }),
+            Err(error) => {
+                // A failed call leaves the client in doubt: a new one next time.
+                *voice = None;
+                Err(code(&error))
+            }
+        }
+    }
+
+    /// What the action layer says of a piece of a talk, or of one taken back.
+    fn ask_talk(&self, asked: &ActRequest) -> Result<ActAskReply, String> {
+        asked.check().map_err(|_| "bad_request".to_owned())?;
+        let mut talk = self.talk.lock().map_err(|_| "busy".to_owned())?;
+        if talk.is_none() {
+            *talk = Some(self.client(ACT_ASK).map_err(|error| code(&error))?);
+        }
+        let client = talk.as_mut().ok_or("busy")?;
+        let reply = client.call(&asked.id, &json!(asked), ASK_LIMIT * 2);
+        let reply = reply.map_err(|error| code(&error))?;
+        serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
     }
 
     fn send_request(&self, request: &pai_msgs::ActRequest) -> std::io::Result<()> {
@@ -651,7 +804,8 @@ impl BusActors {
             .map(drop)
     }
 
-    /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them.
+    /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them. Without them every
+    /// act the model asks is told as started, never as done.
     pub fn with_outcomes(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
         Self {
             apps: crate::app_tools::BusApps::new(bus.clone()),
@@ -659,6 +813,7 @@ impl BusActors {
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
             journal: Mutex::new(None),
+            talk: Mutex::new(None),
             requests: Mutex::new(None),
             outcomes,
             skills: SKILLS_FOLDER.into(),
@@ -680,6 +835,7 @@ impl BusActors {
             ActAskReply::SERVICE => private(bus, ActAskReply::SERVICE, ACT_ASK.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
+            "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
@@ -771,68 +927,84 @@ impl Actors for BusActors {
         cause: &str,
         text: &str,
         marks: &[pai_msgs::WordMark],
-        answers: Option<&str>,
+        to: SaidFor,
         within: Duration,
     ) -> Result<String, String> {
-        let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
-        if voice.is_none() {
-            let client = pai_bus::action::Client::new_private(
-                &self.bus,
-                "voice/say",
-                "pai_msgs/Say",
-                crate::bus_door::SOURCE,
-            )
-            .map_err(|error| code(&error))?;
-            *voice = Some(client);
-        }
-        let client = voice.as_mut().ok_or("busy")?;
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
-        let start_within_us = start_within_us(call_id, answers.is_some());
+        let start_within_us = start_within_us(call_id, to);
         let start_before_us = pai_bus::monotonic_us().saturating_add(start_within_us);
         // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
         // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
-        // the lamp's own line at an opening, on the host's clock as every claim.
+        // the lamp's own line at an opening, or at `person` for what a person asked to be told of,
+        // on the host's clock as every claim.
         let (now, clock_id) = self.clock();
         let claim = Claim {
             source: "pai-mind".to_owned(),
-            priority: Priority::Skill,
+            priority: if to == SaidFor::Due {
+                Priority::Person
+            } else {
+                Priority::Skill
+            },
             clock_id,
             until_us: now.saturating_add(CLAIM_US),
         };
-        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers.is_some(),
+        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": to.line().is_some(),
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
         if !marks.is_empty() {
             asked["marks"] = json!(marks);
         }
-        if let Some(line) = answers {
+        if let Some(line) = to.line() {
             asked["answers_line"] = json!(line);
         }
-        match client.goal(call_id, &asked, within) {
-            Ok(Ok(goal)) => Ok(goal),
-            Ok(Err(why)) => Err(if named(&why) {
-                why
-            } else {
-                "refused".to_owned()
-            }),
-            Err(error) => {
-                // A failed call leaves the client in doubt: a new one next time.
-                *voice = None;
-                Err(code(&error))
-            }
+        self.ask_voice(call_id, &asked, within)
+    }
+
+    fn say_piece(
+        &self,
+        call_id: &str,
+        cause: &str,
+        piece: &pai_msgs::TalkPiece,
+        answers: &str,
+    ) -> Result<(), String> {
+        let mut asked = talk_request(call_id, ActionKind::Talk, "answer");
+        asked.cause = Some(cause.to_owned());
+        if piece.n == 1 {
+            // On the voice's own host clock, which the voice judges it by, whatever clock the mind
+            // runs on.
+            let by = pai_bus::monotonic_us().saturating_add(ANSWER_START_WITHIN_US);
+            asked.action.answers = Some(answers.to_owned());
+            (asked.action.args).insert(ActRequest::BEGINS_BY.to_owned(), json!(by));
+        }
+        asked.piece = Some(piece.clone());
+        let reply = self.ask_talk(&asked)?;
+        if reply.turn == "refused" {
+            return Err(reply.why.unwrap_or_else(|| "refused".to_owned()));
+        }
+        Ok(())
+    }
+
+    fn take_back(&self, call_id: &str) {
+        let asked = talk_request(&format!("{call_id}-stop"), ActionKind::Withdraw, call_id);
+        match self.ask_talk(&asked) {
+            // `over`: it ended meanwhile, and its outcome says how.
+            Ok(reply) if reply.turn != "refused" || reply.why.as_deref() == Some("over") => {}
+            Ok(reply) => eprintln!(
+                "pai-mind: {call_id}: not taken back: {}",
+                reply.why.as_deref().unwrap_or("refused")
+            ),
+            Err(why) => eprintln!("pai-mind: {call_id}: not taken back: {why}"),
         }
     }
 
     fn unsay(&self, call_id: &str, goal: &str) {
         if let Ok(mut voice) = self.voice.lock()
             && let Some(client) = voice.as_mut()
-            && client
-                .cancel(&format!("{call_id}-stop"), goal, ASK_LIMIT)
-                .is_err()
+            && let Err(error) = client.cancel(&format!("{call_id}-stop"), goal, ASK_LIMIT)
         {
-            eprintln!("pai-mind: words taken too late not stopped: the voice may say them");
+            eprintln!("pai-mind: the voice may still say words taken back: {error}");
         }
     }
 
@@ -875,17 +1047,25 @@ fn skills_file(folder: &Path) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// `pai-actions`' whole catalog in its `tools.json` shape: the volume's and the light's functions.
+/// Every setting the model may ask for, in the `tools.json` shape: the one tool for the lamp's own
+/// settings (`pai_msgs::SETTINGS`), the light's (`pai-light`), then the timers' and reminders'.
 pub fn settings() -> Vec<Value> {
-    // The volume's and the light's, then the timers' and reminders', as a lamp's pai-actions
+    // The settings' and the light's, then the timers' and reminders', as a lamp's pai-actions
     // offers them (its unit sets `PAI_SCHEDULE_TOOLS=on`): the same functions today's voice reads
     // from pai-actions' list, so a timer goes by `actions/call` to Schedule, as the light goes to
     // the ring, never as a skill (the main test lamp's A/B, 20 Dec).
-    let mut functions = pai_actions::catalog(true, true);
+    let mut functions = pai_light::jobs::catalog();
     functions.extend(pai_actions::schedule::catalog());
     let catalog = pai_actions::catalog_file(&functions);
-    serde_json::from_str::<Value>(&catalog)
+    let offered = serde_json::from_str::<Value>(&catalog)
         .ok()
         .and_then(|catalog| catalog["tools"].as_array().cloned())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let mut settings = vec![json!({
+        "name": SET_SETTING,
+        "description": pai_msgs::Setting::description(),
+        "parameters": pai_msgs::Setting::parameters(),
+    })];
+    settings.extend(offered);
+    settings
 }

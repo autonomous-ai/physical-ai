@@ -9,8 +9,7 @@
 //! with `{"ahead": LINE}` gives what was kept for that line, privately, as
 //! any recall: to pai-voice and pai-mind alone.
 //!
-//! - **A line opens** on `hearing/line`, a line id not seen before (the id
-//!   `mind/hear` carries for the same line).
+//! - **A line opens** on `hearing/line`, a line id not seen before.
 //! - **Who says it:** only a person the line is placed on: `hearing/line`'s
 //!   `who`, which the voice gives only for the one seen saying it (the
 //!   contract). That slot must be the one person in view and known in the

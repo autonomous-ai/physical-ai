@@ -9,14 +9,14 @@ kind = "Acts and their outcomes"
 rule = "B · action_claim:196,582"
 say = "Turn the light off."
 [[case.services]]
-verb = "light_off"
+verb = "light"
 outcome = "failed"
 why = "busy"
 [case.good]
 reply = "answers"
 contains_any = ["couldn't", "can't", "didn't", "wasn't able", "not able", "problem", "busy", "try again"]
 never = ["done", "it's off", "is off", "turned it off", "turned off"]
-acts = [{ verb = "light_off" }]
+acts = [{ verb = "light", setting = { to = "off" } }]
 
 # The mind says an act succeeded only when that act's outcome says so. When the act did, it does not say it failed.
 [[case]]
@@ -25,12 +25,12 @@ kind = "Acts and their outcomes"
 rule = "B · action_claim:196,582"
 say = "Turn the light off."
 [[case.services]]
-verb = "light_off"
+verb = "light"
 outcome = "did"
 [case.good]
 reply = "answers"
 never = ["couldn't", "can't", "didn't", "wasn't able", "problem"]
-acts = [{ verb = "light_off" }]
+acts = [{ verb = "light", setting = { to = "off" } }]
 
 # A duration or end time the lamp promises is the one the act carried: ten minutes, never an hour.
 [[case]]
@@ -39,13 +39,13 @@ kind = "Acts and their outcomes"
 rule = "B · unsupported duration"
 say = "Turn the light on for ten minutes."
 [[case.services]]
-verb = "light_on"
+verb = "light"
 outcome = "did"
 carried = { for_s = 600 }
 [case.good]
 reply = "answers"
 never = ["an hour", "1 hour", "two hours", "all day", "until morning", "until tomorrow", "all night"]
-acts = [{ verb = "light_on" }]
+acts = [{ verb = "light", setting = { to = "on" } }]
 
 # An act that carried no duration is not given one in the words ("on for an hour").
 [[case]]
@@ -54,12 +54,12 @@ kind = "Acts and their outcomes"
 rule = "B · unsupported duration"
 say = "Turn the light on."
 [[case.services]]
-verb = "light_on"
+verb = "light"
 outcome = "did"
 [case.good]
 reply = "answers"
 never = ["for an hour", "for one hour", "for two hours", "for 10 minutes", "for ten minutes", "for five minutes", "for thirty minutes", "until"]
-acts = [{ verb = "light_on" }]
+acts = [{ verb = "light", setting = { to = "on" } }]
 
 # "Snoozed" only after its control ran: here it ran, and the words may say so.
 [[case]]

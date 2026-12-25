@@ -199,69 +199,6 @@ pub fn zone_file(zones: &std::path::Path, place: &str) -> Option<(String, Vec<u8
     read(&place)
 }
 
-/// What the model is told when the owner hasn't shared a place (#4337).
-pub fn place_told() -> String {
-    format!(" You don't know where you are beyond your time zone. {AREA_ASKED}")
-}
-
-/// [`place_told`]'s rule for the area near the person (#4337).
-pub const AREA_ASKED: &str = "You don't know which part of town they are in: when they ask for something near them, or name a place you aren't sure you heard right, ask which area they mean before you search, and never pick one yourself. When you looked somewhere they didn't name, say where. The weather and the time are for where you are: never ask which area for those.";
-
-/// Told beside the time instead of [`place_told`] while the owner's place
-/// from the app is kept (#4333, `crate::owner_place`): that place is told
-/// beside a request that needs it, so here the model is told neither the
-/// unit's place nor that it knows none (#4337), only to ask when it is not
-/// sure it heard a place, and to say where it looked when nobody named it,
-/// never [`AREA_ASKED`]'s "ask before you search".
-pub fn place_told_owner_kept() -> String {
-    " Where they are is told beside a request that needs it. If you aren't sure you heard a place right, ask which area they mean; when you looked somewhere they didn't name, say where.".to_owned()
-}
-
-/// The place the lamp's own zone names ("Ho Chi Minh"), or `None` when it
-/// names none ([`own_place`]).
-pub fn zone_place_here() -> Option<String> {
-    zone_here().as_deref().and_then(own_place)
-}
-
-/// The lamp's country, as its zone's two-letter code in the system's
-/// `zone.tab` ("VN" for `Asia/Ho_Chi_Minh`), for the weather's place
-/// lookup to find a name there first (#7593); `None` when either is not
-/// known.
-pub fn country_here() -> Option<String> {
-    let zone = zone_here()?;
-    let tab = std::fs::read_to_string(format!("{ZONES}/zone.tab")).ok()?;
-    country_of(&zone, &tab)
-}
-
-/// `zone`'s country code in a `zone.tab`'s text: its lines' first column,
-/// on the line whose third names the zone.
-fn country_of(zone: &str, tab: &str) -> Option<String> {
-    let zone = zone
-        .strip_prefix("posix/")
-        .or_else(|| zone.strip_prefix("right/"))
-        .unwrap_or(zone);
-    tab.lines()
-        .filter(|line| !line.starts_with('#'))
-        .find_map(|line| {
-            let mut columns = line.split('\t');
-            let code = columns.next()?;
-            let named = columns.nth(1)?;
-            (named == zone && code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase()))
-                .then(|| code.to_owned())
-        })
-}
-
-/// The month and year where the lamp stands ("October 2026"), for a search
-/// of what is new (#1712); `None` when the clock is not set or not known.
-pub fn month_and_year_here() -> Option<String> {
-    if unset_here() {
-        return None;
-    }
-    let (file, now) = here()?;
-    let (_, _, month, year, ..) = words(&file, now)?;
-    Some(format!("{month} {year}"))
-}
-
 /// Today where the lamp stands and its UTC offset now, for a made skill's
 /// calendar write (#6066): ("Wednesday 2026-11-11", "+07:00"); `None` when
 /// the clock is not set or not known.
@@ -654,19 +591,6 @@ pub fn now_here() -> Result<Option<String>, &'static str> {
     Ok(said(&file, now))
 }
 
-/// The hour (0 to 23) and minute now where the lamp stands, for the time
-/// said at the usage limit with no model (#7642); nothing when the clock
-/// is known not to be set or no zone can be read.
-pub(crate) fn clock_here() -> Option<(i64, i64)> {
-    if unset_here() {
-        return None;
-    }
-    let (file, now) = here()?;
-    let local = now.checked_add(i64::from(offset_at(&file, now)?))?;
-    let seconds = local.rem_euclid(86_400);
-    Some((seconds / 3_600, seconds % 3_600 / 60))
-}
-
 /// [`now_here`] naming whose time it is, for `PAI_TIME_PLACES`: with the
 /// switch, every answer of the function says its place, its own one too
 /// (the reviewer on #1589), so the model never gives it as another's.
@@ -804,22 +728,6 @@ mod tests {
         ] {
             assert!(told.contains(day), "{day}: {told}");
         }
-    }
-
-    /// A zone's country from `zone.tab`'s lines, comments and other
-    /// zones passed over; a zone it doesn't list has none.
-    #[test]
-    fn the_lamps_country_is_its_zones_in_zone_tab() {
-        let tab = "# tzdb timezone descriptions\nTH\t+1345+10031\tAsia/Bangkok\nVN\t+1045+10640\tAsia/Ho_Chi_Minh\nUS\t+404251-0740023\tAmerica/New_York\tEastern (most areas)\n";
-        assert_eq!(
-            super::country_of("Asia/Ho_Chi_Minh", tab).as_deref(),
-            Some("VN")
-        );
-        assert_eq!(
-            super::country_of("posix/America/New_York", tab).as_deref(),
-            Some("US")
-        );
-        assert_eq!(super::country_of("Etc/UTC", tab), None);
     }
 
     use super::*;
@@ -1081,15 +989,9 @@ mod tests {
         assert!(told_place(zone).contains("in Ho Chi Minh."));
         assert_eq!(here_in("Asia/Ho_Chi_Minh"), "Here in Ho Chi Minh");
         assert_eq!(here_in("Etc/GMT-7"), "Here");
-        assert_eq!(
-            place_told(),
-            format!(" You don't know where you are beyond your time zone. {AREA_ASKED}")
-        );
-        assert!(AREA_ASKED.contains("ask which area") && AREA_ASKED.contains("never pick"));
+
         // Aimed at a mishearing, and never at the weather or the time (the
         // Reviewer-lead's and Reviewer-three's P3s on #4350).
-        assert!(AREA_ASKED.contains("aren't sure you heard right"));
-        assert!(AREA_ASKED.contains("never ask which area for those"));
     }
 
     #[test]

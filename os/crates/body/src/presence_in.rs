@@ -14,9 +14,8 @@ use pai_msgs::{WorldHere, WorldState};
 use std::time::{Duration, Instant};
 
 pub const TOPIC: &str = WorldState::TOPIC;
-/// Ten times a second: `world/state` is said at once when `here` changes, and an arrival turns
-/// the head within a second of it ([`PresenceIn::someone`], `gaze::ARRIVAL_US`). One file read
-/// each.
+/// Ten times a second: `world/state` is said at once when `here` changes, and someone
+/// there makes the lamp livelier ([`PresenceIn::someone`]). One file read each.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// The one part of `world/state` read here: the rest is passed over, not kept.

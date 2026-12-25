@@ -33,10 +33,9 @@ pub const ADDON_WHYS: [&str; 9] = [
 /// The topics an add-on may read: summaries only, never what a person
 /// said or typed, a face, a picture, a sound or the lamp's memory
 /// (`docs/addons.md`, "What an add-on may read").
-pub const ADDON_TOPICS: [&str; 6] = [
+pub const ADDON_TOPICS: [&str; 5] = [
     "voice/state",
     "room/presence",
-    "mood/state",
     "light/state",
     "ears/classes",
     "clock/local",
@@ -62,7 +61,7 @@ pub struct AddonLight {
     pub pattern: Option<LightPattern>,
 }
 
-/// A small nudge of the lamp's inner state (`mood/state`), for a while.
+/// A small nudge of the lamp's inner state, for a while.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AddonMood {
     #[serde(default, skip_serializing_if = "Option::is_none")]

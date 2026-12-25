@@ -185,15 +185,13 @@ impl BodyLink {
 /// Where the eyes hear the camera's grant, when the service is to let a
 /// camera look: the product sets `voice/camera_permit`
 /// ([`pai_msgs::CameraPermit::TOPIC`]). Unset or empty: nothing is said,
-/// the eyes stay shut and the lamp takes no look ([`eyes_named`]). Until
+/// the eyes stay shut ([`eyes_named`]). Until
 /// #10152 it was the eyes' permit socket's path; a unit from before that
 /// still names it, and the grant goes on the topic all the same (said once).
 pub const EYES_ENVIRONMENT: &str = "PAI_EYES_PERMIT_SOCKET";
 
 /// Whether this voice is given eyes ([`EYES_ENVIRONMENT`] set): the camera
-/// is let open while the microphone is, and a look's picture is taken from
-/// the eyes' `camera/image` (`look_topic`, #10152). Without them the lamp
-/// takes no look.
+/// is let open while the microphone is.
 pub fn eyes_named() -> bool {
     pai_env::var_os(EYES_ENVIRONMENT).is_some_and(|path| !path.is_empty())
 }
@@ -228,9 +226,6 @@ const NO_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_millis(10)
 /// What a test's eyes link said, and when (`EyesLink::logging`).
 #[cfg(test)]
 pub(crate) type SaidLog = std::sync::Arc<std::sync::Mutex<Vec<(bool, u64)>>>;
-/// Each look a test's eyes link was asked for, by its id (`EyesLink::asking`).
-#[cfg(test)]
-pub(crate) type AskedLog = std::sync::Arc<std::sync::Mutex<Vec<u64>>>;
 
 /// Tells the lamp's eyes (`pai-eyes`, a separate process that owns the
 /// camera) whether they may be open: they may exactly while the microphone
@@ -253,16 +248,9 @@ pub struct EyesLink {
     /// thread that says a no again.
     out: std::sync::Arc<std::sync::Mutex<Grants>>,
     last: Option<(bool, u64)>,
-    /// A look's keeper (#10152): its still is taken by the voice from
-    /// `camera/image`, never asked of the eyes. When the bus could be read
-    /// it is told every ask and every yes or no.
-    topic: Option<crate::look_topic::TopicLook>,
     /// What a test hears it said, and when (`EyesLink::logging`).
     #[cfg(test)]
     said: Option<SaidLog>,
-    /// Each look a test's link was asked for (`EyesLink::asking`).
-    #[cfg(test)]
-    asked: Option<AskedLog>,
 }
 
 /// The grant's publisher and its count of what was said.
@@ -321,15 +309,13 @@ impl Grants {
 
 impl EyesLink {
     /// The eyes, when [`EYES_ENVIRONMENT`] names them, on the lamp's bus
-    /// (`PAI_BUS_ROOT`, else `/run/pai-bus`), with a look's keeper there.
+    /// (`PAI_BUS_ROOT`, else `/run/pai-bus`).
     pub fn from_environment() -> Option<Self> {
         if !eyes_named() {
             return None;
         }
         say_old_eyes_setting();
-        let mut link = Self::on(pai_bus::Bus::from_environment().ok()?);
-        link.topic = crate::look_topic::TopicLook::from_environment();
-        Some(link)
+        Some(Self::on(pai_bus::Bus::from_environment().ok()?))
     }
 
     /// The eyes' grant said on `bus`'s `voice/camera_permit`.
@@ -338,11 +324,8 @@ impl EyesLink {
             bus,
             out: std::sync::Arc::default(),
             last: None,
-            topic: None,
             #[cfg(test)]
             said: None,
-            #[cfg(test)]
-            asked: None,
         };
         link.grants().publisher(&link.bus);
         link
@@ -394,13 +377,6 @@ impl EyesLink {
         self
     }
 
-    /// A test's link that also notes the id of each look it is asked for.
-    #[cfg(test)]
-    pub(crate) fn asking(mut self, asked: AskedLog) -> Self {
-        self.asked = Some(asked);
-        self
-    }
-
     pub fn permit(&mut self, allowed: bool, now_us: u64) {
         if self.last.is_some_and(|(told, at)| {
             told == allowed && (!allowed || now_us.saturating_sub(at) < PERMIT_REPEAT_US)
@@ -408,11 +384,6 @@ impl EyesLink {
             return;
         }
         self.last = Some((allowed, now_us));
-        // The look's keeper is told first: a no drops its look and its
-        // still before the eyes hear it.
-        if let Some(topic) = self.topic.as_ref() {
-            topic.permit(allowed);
-        }
         self.say(pai_msgs::CameraPermit {
             allowed,
             close_receipt: None,
@@ -445,26 +416,6 @@ impl EyesLink {
             allowed: false,
             close_receipt: Some(close),
         });
-    }
-
-    /// One full look (#836), whose still comes marked with `id`: the
-    /// voice's own keeper takes the first `camera/image` frame after the
-    /// head settles (`look_topic`, #10152). The eyes are never asked for a
-    /// still. A side asked (#941) is not made: the frame is the camera's
-    /// own size, and the journal says so.
-    pub fn look_full(&mut self, id: u64, side: Option<u32>) {
-        if let Some(side) = side {
-            eprintln!(
-                "pai-voice: a look at {side} across is asked; a look's picture from camera/image is the camera's own size"
-            );
-        }
-        if let Some(topic) = self.topic.as_ref() {
-            topic.ask(id);
-        }
-        #[cfg(test)]
-        if let Some(asked) = &self.asked {
-            asked.lock().unwrap().push(id);
-        }
     }
 }
 
@@ -685,82 +636,6 @@ mod tests {
         assert!(!message.expired);
         drop(link);
         drop(eyes);
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    /// A full look is never asked of the eyes (#10152), with the bus or
-    /// without, a side asked or not; the keeper takes the ask and every yes
-    /// or no, and the eyes still hear the yes and no.
-    fn a_look_from_the_topic_never_asks_the_eyes_and_the_keeper_hears_the_camera() {
-        use pai_msgs::ImageRef;
-        let root = std::path::PathBuf::from(format!("/tmp/lt-link-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let (still, image) = (root.join("look.jpg"), root.join("camera.jpg"));
-        let bus = pai_bus::Bus::new(root.join("bus"))
-            .unwrap()
-            .rescan_every(std::time::Duration::ZERO);
-        let mut eyes = bus
-            .subscribe_typed(
-                pai_msgs::CameraPermit::TOPIC,
-                "eyes",
-                pai_msgs::CameraPermit::TYPE,
-            )
-            .unwrap();
-        let mut out = bus
-            .publisher_declared(ImageRef::TOPIC, &ImageRef::declaration(), "eyes")
-            .unwrap();
-        let mut link = EyesLink::on(bus.clone());
-        link.topic = Some(
-            crate::look_topic::TopicLook::start(
-                pai_bus::Bus::new(root.join("bus")).unwrap(),
-                still.clone(),
-                image.clone(),
-            )
-            .unwrap(),
-        );
-        link.permit(true, 1);
-        assert_eq!(granted(&mut eyes), [YES]);
-        link.look_full(21, Some(2_048));
-        // A frame as the eyes say it: 1280 by 960, its header only.
-        let mut frame = vec![0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0x03, 0xc0, 0x05, 0x00];
-        frame.extend_from_slice(&[1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 0xff, 0xd9]);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-        let id = || {
-            std::fs::read(&still)
-                .ok()
-                .and_then(|jpeg| crate::sight::still_id(&jpeg))
-        };
-        while id() != Some(21) && std::time::Instant::now() < deadline {
-            std::fs::write(&image, &frame).unwrap();
-            let stamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_secs_f64();
-            let said = ImageRef {
-                path: image.to_string_lossy().into_owned(),
-                width: 1280,
-                height: 960,
-                encoding: "jpeg".into(),
-                stamp,
-            };
-            out.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        assert_eq!(id(), Some(21));
-        // Nothing was asked of the eyes.
-        assert!(granted(&mut eyes).is_empty());
-        // A no: the still is gone before the eyes hear it.
-        assert!(link.close());
-        assert!(!still.exists());
-        assert_eq!(settled(&mut eyes), [NO, NO, NO]);
-        // With no keeper, still nothing asked of the eyes, a side asked or not.
-        let mut alone = EyesLink::on(bus);
-        alone.look_full(22, None);
-        alone.look_full(u64::MAX, Some(4_096));
-        assert!(granted(&mut eyes).is_empty());
-        drop((link, alone, eyes));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

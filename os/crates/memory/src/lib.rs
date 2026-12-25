@@ -7,6 +7,7 @@
 //! travel on.
 pub mod ahead;
 pub mod app_facts;
+pub mod asked;
 pub mod chapters;
 pub mod day_record;
 pub mod days;
@@ -31,6 +32,7 @@ pub mod summaries;
 pub mod tidy;
 pub mod tiers;
 pub mod tiers_log;
+pub mod told;
 
 pub use protocol::{Request, Response, handle};
 pub use server::Server;

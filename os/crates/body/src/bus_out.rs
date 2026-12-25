@@ -1306,6 +1306,7 @@ mod tests {
             gesture_source: None,
             gesture_asked: false,
             gesture_finished: false,
+            gesture_there: false,
             gesture_short: false,
             gesture_held: false,
             answered_name: false,

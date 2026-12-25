@@ -30,6 +30,9 @@
 //!   (`services::forget_waiting`) drops everything.
 //! - **What a write may name.** An id no read kept (a made event's, from
 //!   its record) goes on as before: Google's own read decides.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 

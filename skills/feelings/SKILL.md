@@ -1,12 +1,12 @@
 ---
 name: feelings
-description: When the lamp feels glad at a smile or a kind touch, lively at a lively voice, or low beside someone who seems low, it shows it in a small head move, once; never while it is speaking or listening, over someone at work, asleep or at night, and at most twice an hour.
+description: When the lamp feels glad at a smile or a kind touch, lively at a lively voice, or low beside someone who seems low, it shows it in a small head move, once; never while it is speaking or listening, over someone at work or at night, and at most twice an hour.
 ---
 
 # Feelings
 
-The lamp has one inner state, Mood, and Mood names what it felt
-(`mood/state`'s `felt`, [mood.md](../../docs/mood.md)). This skill shows that
+The lamp's mind names what it feels, and `world/state` says it
+(`self.mood.felt`, [mood.md](../../docs/mood.md)). This skill shows that
 feeling once, small, as a creature would, not as a performance:
 
 | Feeling | What makes it | Move |
@@ -27,8 +27,8 @@ morning.
 
 It never shows a feeling while it is speaking or listening: it waits until
 the voice has rested 5 s and not spoken for 30 s, up to a minute, and only
-while Mood still feels it. It waits while the person at the desk is reading
-or writing, head down; while Mood is asleep, or says nothing (Mood off); with
+while it still feels it. It waits while the person at the desk is reading
+or writing, head down; while the world says nothing; with
 a hand on the head; and at night (21:00 to 08:00, the lamp's local time).
 
 It never stands a folded lamp up for a feeling. No skill can read whether the
@@ -36,7 +36,7 @@ lamp is standing (the body says it only among its diagnostics), so it waits
 for a face 10 s in view: the body rises for a face it has seen about 1.5 s,
 in its 6 s, so the lamp is up by then.
 
-A bang or stuffy air moves Mood's energy but is no feeling, so it shows
+A bang or stuffy air is no feeling, so it shows
 nothing here: a startle is Startle's, a droop for the air is Stuffy air's.
 
 If asked about it: "When you smile I get a little glad, and when you seem

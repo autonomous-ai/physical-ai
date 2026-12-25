@@ -24,7 +24,7 @@ To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh p
 | [`pai-voice`](pai-voice.md) | hears and speaks: the microphone, the turn, the words, speech, the speaker |
 | [`pai-name`](pai-name.md) | hears its name |
 | [`pai-stop`](pai-stop.md) | hears "stop", "wait" and "hold on" in the sound ([stop-word.md](../stop-word.md)) |
-| [`pai-call`](pai-call.md) | was the lamp called? One verdict for each line, before its words are known ([call.md](../call.md)) |
+| [`pai-mind`](pai-mind.md) | words, and acts on purpose |
 | [`pai-posture`](pai-posture.md) | where its own body is |
 | [`pai-eyes`](pai-eyes.md) | reads the camera: faces, who, doing |
 | [`pai-ears`](pai-ears.md) | reads microphone 1: the room's sounds |
@@ -34,13 +34,12 @@ To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh p
 | [`pai-world`](pai-world.md) | the world view |
 | [`pai-memory`](pai-memory.md) | what is known |
 | [`pai-schedule`](pai-schedule.md) | what is due |
-| [`pai-learn`](pai-learn.md) | what happened next ([learn.md](../learn.md)) |
+| [`pai-learn`](pai-learn.md) | what it has learned about the people ([learn.md](../learn.md)) |
 | [`pai-attention`](pai-attention.md) | one focus: where it looks |
 | [`pai-expression`](pai-expression.md) | idle life, listening signs, reactions |
 | [`pai-skills`](pai-skills.md) | habits: an impulse, then a run |
 | [`pai-act`](pai-act.md) | the shared action layer: one turn per device by rank ([act.md](../act.md)) |
 | [`pai-thought`](pai-thought.md) | the stream: one continuing conversation with the model, a step at a time ([thought.md](../thought.md); [brain-v3-contract.md](../brain-v3-contract.md), 0.33) |
-| [`pai-mind`](pai-mind.md) | words, and acts on purpose |
 | [`pai-search`](pai-search.md) | quick web lookups |
 | [`pai-tasks`](pai-tasks.md) | the agents: long work |
 | [`pai-light`](pai-light.md) | drives the ring of light |

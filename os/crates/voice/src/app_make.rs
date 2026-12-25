@@ -1980,15 +1980,10 @@ mod tests {
         assert_eq!(head, note);
         let id = wait.split('"').nth(1).unwrap().to_owned();
         assert_eq!(wait.trim(), yes::then_wait(&id));
-        assert!(yes::waiting_note(5, now).is_none());
+
         // The lamp's words of request 5 kept (none kept reads as a
         // say-back cut before its first word, #7072).
         yes::lamp_said(5, "The lamp's model wrote its code.");
-        let told_next = yes::waiting_note(6, now).unwrap();
-        assert!(
-            told_next.contains(&format!("approve_id \"{id}\"")),
-            "{told_next}"
-        );
         let never = |_: &yes::Asks| -> Result<Value, String> { panic!("on unsaid") };
         // Its own request, or before the say-back was heard whole: no.
         assert_eq!(
@@ -2221,7 +2216,7 @@ mod tests {
         );
         assert_eq!(turn, note);
         assert!(!crate::skill_write_yes::awaited(now));
-        assert!(crate::skill_write_yes::waiting_note(6, now).is_none());
+
         // #8180: no yes is recorded at the keep: pai-control mints its
         // run's token from its folder's grants (`grants_need_no_yes`).
         assert!(crate::make_skill_local::tasks_recorded_here().is_empty());

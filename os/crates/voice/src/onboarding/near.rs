@@ -116,9 +116,6 @@ const MOST_REOFFERS: u8 = 2;
 /// most; one more ends the name part (#5563, lamp-3e83: "Hey Lamp" heard
 /// and asked for again, more than five tries in all).
 const MOST_HEARD_ASKS: u8 = 2;
-/// Why a call try is given back when the second route said its down line
-/// for a line begun in its window (#5563).
-const SLOW: &str = "the provider was slow";
 
 /// PARKED (#4080): the step teaches the call (the lead, 9 Nov): one
 /// accepted call ends it, a miss gets one reminder, and no bar or sentence
@@ -321,9 +318,6 @@ pub(crate) struct NearFlow {
     awaited: Option<u64>,
     /// A call try was just judged: its answer waits [`ANSWER_QUIET_US`].
     answers: bool,
-    /// A line begun in the open call try's window was answered by the
-    /// second route's down line (#5563): refused, the try is given back.
-    slow: bool,
     /// Call tries heard surely and still refused ([`MOST_HEARD_ASKS`]).
     /// Kept across an absence, as `reoffered` is.
     heard_refused: u8,
@@ -495,17 +489,6 @@ impl NearFlow {
             && (ended_ms..=ended_ms + WINDOW_MS).contains(&began_ms)
         {
             self.awaited = Some(began_ms);
-        }
-    }
-
-    /// A line begun at `began_us` was answered by the second route's down
-    /// line (#5563): begun from the history kept before the prompt's end to
-    /// the window's end, its try, refused, is given back at its judgement.
-    pub(crate) fn provider_slow(&mut self, began_us: u64) {
-        if let Some((began_ms, ended_ms)) = self.call_unix_ms(began_us)
-            && (ended_ms.saturating_sub(HISTORY_MS)..=ended_ms + WINDOW_MS).contains(&began_ms)
-        {
-            self.slow = true;
         }
     }
 
@@ -845,7 +828,6 @@ impl Onboarding {
         self.near.last = None;
         self.near.awaited = None;
         self.near.answers = false;
-        self.near.slow = false;
         self.near.heard_refused = 0;
     }
 
@@ -1049,7 +1031,6 @@ impl Onboarding {
         self.near.spoiled = None;
         self.near.line = None;
         self.near.awaited = None;
-        self.near.slow = false;
         // Whole, or said through with a gap (#4035): either way the person
         // heard it, so the try's window opens.
         self.near.listening = Some(Listening {
@@ -1132,14 +1113,6 @@ impl Onboarding {
             return Ok(began_ms);
         }
         self.near.text_call(began_us, ended_us)
-    }
-
-    /// A call's line begun at `began_us` was answered by the second route's
-    /// down line (#5563): its try is the provider's, not the person's.
-    pub(crate) fn near_provider_slow(&mut self, began_us: u64) {
-        if self.collecting() {
-            self.near.provider_slow(began_us);
-        }
     }
 
     /// [`NearFlow::call_words_back`].
@@ -1438,7 +1411,6 @@ impl Onboarding {
             ended_ms: Some(listening.ended_ms),
         });
         let expected_ms = listening.ended_ms + now_us.saturating_sub(listening.ended_us) / 1_000;
-        let slow = std::mem::take(&mut self.near.slow);
         // Whether the call was heard surely and refused only for what the
         // person can't help (#5563, `MOST_HEARD_ASKS`).
         let mut heard_refused = false;
@@ -1447,7 +1419,7 @@ impl Onboarding {
             Err("the clock jumped".to_owned())
         } else if let Some(why) = spoiled {
             Err(why.to_owned())
-        } else if early && !slow {
+        } else if early {
             self.near.heard_refused = self.near.heard_refused.saturating_add(1);
             self.near.last = Some(false);
             self.near.miss = Some(super::walk_v2::Miss::Over);
@@ -1469,13 +1441,6 @@ impl Onboarding {
                 },
             )
         };
-        // The chat's down line answered a line in this window (#5563): a
-        // refusal is the provider's, never a miss of the person's. Its
-        // prompt is given back, as one never said, under `MOST_UNSAID`.
-        if slow && judged.is_err() {
-            self.give_prompt_back(false, listening.prompt, SLOW, now_us);
-            return;
-        }
         if heard_refused {
             self.near.heard_refused = self.near.heard_refused.saturating_add(1);
         }

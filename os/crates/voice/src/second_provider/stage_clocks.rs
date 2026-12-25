@@ -2,7 +2,6 @@
 //! A rejected private chat keeps its own observations. A fallback or race that polls
 //! two POSTs reports the attempt count alone, so two connections cannot be spliced.
 use crate::provider_worker::ProviderStageClocks;
-use futures_util::{StreamExt, stream::BoxStream};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Default)]
@@ -15,18 +14,6 @@ impl Wire {
         self.0.lock().ok().map(|marks| *marks)
     }
 
-    pub(super) fn observing<T: Send + 'static>(
-        wire: Option<&Self>,
-        mut stream: BoxStream<'static, T>,
-    ) -> BoxStream<'static, T> {
-        let Some(wire) = wire.cloned() else {
-            return stream;
-        };
-        futures_util::stream::poll_fn(move |cx| {
-            CURRENT.sync_scope(wire.clone(), || stream.as_mut().poll_next(cx))
-        })
-        .boxed()
-    }
     pub(super) fn post_polled() -> Option<Self> {
         let wire = CURRENT.try_with(Clone::clone).ok()?;
         {

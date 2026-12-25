@@ -260,6 +260,20 @@ impl Settings {
         self.key_unless(0o077)
     }
 
+    /// The key from `key_file`, or from the file the settings name when there is none.
+    pub fn key_in(&mut self, key_file: Option<&Path>) -> io::Result<String> {
+        match key_file {
+            // systemd's copy for a unit's own user can be root's file with the user named beside
+            // it (an ACL), which shows as read by its group (0440): the folder is that user's
+            // alone. Never one others may read or its group may write.
+            Some(key_file) => {
+                self.llm_credential_file = key_file.to_path_buf();
+                self.key_unless(0o037)
+            }
+            None => self.key(),
+        }
+    }
+
     /// The key, unless its file has any of `refused_mode`'s bits.
     fn key_unless(&self, refused_mode: u32) -> io::Result<String> {
         let bytes = read_private(&self.llm_credential_file, MOST_KEY_BYTES, refused_mode).map_err(
@@ -321,16 +335,7 @@ impl ChatModel {
     /// the mind's own user), while the settings name the voice's root-only key.
     pub fn from_config_keyed(path: &Path, key_file: Option<&Path>) -> io::Result<Self> {
         let mut settings = Settings::read(path)?;
-        let key = match key_file {
-            // systemd's copy for a unit's own user can be root's file with the user named beside
-            // it (an ACL), which shows as read by its group (0440): the folder is that user's
-            // alone. Never one others may read or its group may write.
-            Some(key_file) => {
-                settings.llm_credential_file = key_file.to_path_buf();
-                settings.key_unless(0o037)?
-            }
-            None => settings.key()?,
-        };
+        let key = settings.key_in(key_file)?;
         Self::new(settings.route()?, &key)
     }
 

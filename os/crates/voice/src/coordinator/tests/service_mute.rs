@@ -662,14 +662,12 @@ fn the_persons_light_is_said_and_taken_while_the_switch_is_closed() {
         level: 2,
     };
     let controls = RefCell::new(None);
-    let reminders = RefCell::new(None);
     let mut trace = SessionState::default();
     let mut said = Vec::new();
     let outcome = muted_wait_pulsing(
         &mut trace,
         &mut None,
         &controls,
-        &reminders,
         None::<crate::ring_asleep::TapFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
         None::<crate::ring_asleep::SleepFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
         None,

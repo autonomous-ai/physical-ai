@@ -1215,6 +1215,30 @@ fn print_on_uses_the_npus_print_clear_of_the_bars_and_the_cpus_at_a_bar() {
     assert_eq!(print::PRINT_BORDER, 0.005);
 }
 
+/// A face that isn't worth the CPU's time: the NPU's print, and nothing when
+/// the NPU fails or doesn't decide.
+#[test]
+fn a_print_by_the_npu_alone_never_asks_the_cpu() {
+    let answers = |mode, ok: bool| {
+        let asker: print::PrintAsker = Box::new(move |_| match ok {
+            true => Ok(print::PrintAnswer {
+                print: unit_print(2, 0.0),
+                took: Duration::from_millis(6),
+            }),
+            false => Err(Failure::Failed("no".into())),
+        });
+        let mut prints = print::Prints::new(mode, asker, Instant::now());
+        (prints.print_npu_alone(&aligned_face()), prints.agreement)
+    };
+    let (found, counted) = answers(Mode::On, true);
+    assert_eq!(found, Some(unit_print(2, 0.0)));
+    assert_eq!((counted.npu_prints, counted.fallbacks), (1, 0));
+    let (found, counted) = answers(Mode::On, false);
+    assert_eq!((found, counted.fallbacks), (None, 0));
+    assert_eq!(counted.failures.len(), 1);
+    assert_eq!(answers(Mode::Shadow, true).0, None);
+}
+
 #[test]
 fn print_on_falls_back_to_the_cpu_for_a_check_on_any_failure() {
     let start = Instant::now();

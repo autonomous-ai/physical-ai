@@ -30,23 +30,6 @@
 /// The provider worker's flag for it, after `--policy-holds-actions`.
 pub const FLAG: &str = "--staff-note";
 
-/// What the model is given beside what it hears, for the staff named
-/// (`who`, as the person calls them, in the order named; never empty).
-pub fn note(who: &[&str]) -> String {
-    match who {
-        [one] => format!(
-            "(For you to know, not to answer: the person named {one}, one of the staff. If this \
-             is work for {one}, hand it over with start_agent_task; never do it yourself.)"
-        ),
-        [all @ .., last] => format!(
-            "(For you to know, not to answer: the person named {} and {last}, of the staff. If \
-             this is work for them, hand it over with start_agent_task; never do it yourself.)",
-            all.join(", ")
-        ),
-        [] => String::new(),
-    }
-}
-
 /// The provider worker's arguments for the note: always its [`FLAG`]. The
 /// name stays for the coordinator's and the probe's callers.
 pub fn arguments_from_environment() -> Vec<String> {
@@ -71,24 +54,5 @@ mod tests {
         let flags = [FLAG.to_owned(), "--camera".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));
-    }
-
-    /// The note opens as the lamp's other notes do, which the character
-    /// file tells the model nobody said, and names the function.
-    #[test]
-    fn the_note_names_who_and_the_function() {
-        let told = note(&["Codex"]);
-        assert!(told.starts_with("(For you to know, not to answer"));
-        assert!(told.contains("named Codex,") && told.contains("start_agent_task"));
-        assert!(told.ends_with(".)"));
-        let both = note(&["Claude Code", "Codex"]);
-        assert!(
-            both.contains("named Claude Code and Codex, of the staff"),
-            "{both}"
-        );
-        assert!(
-            note(&["Claude Code", "Codex", "OpenCode"])
-                .contains("named Claude Code, Codex and OpenCode,")
-        );
     }
 }

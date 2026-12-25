@@ -12,8 +12,7 @@
 //! link, at most [`crate::camera::CAMERA_FRAME_MAX`] bytes, a whole JPEG (a
 //! start and an end of image) whose header says the width and height its
 //! message says, and still the frame its message named (written no later
-//! than the message was said, [`WRITTEN_BY_US`]). These are the voice's
-//! checks for a look's picture (`pai_voice::look_topic`, #10242).
+//! than the message was said, [`WRITTEN_BY_US`]).
 //!
 //! The camera runs at one size whoever reads it (1280 by 960 on the
 //! product, `pai-eyes --full-look`), and a stream sends each frame as the

@@ -1,11 +1,13 @@
 //! The list kept on the lamp (contract 0.100): when nobody is talking and there's something new,
 //! the talk `pai-memory` journalled since the last list and today's notes go to the engine
-//! ([`crate::list`]) with the list as it is, and the new list replaces the `learned` page. This
+//! ([`crate::list`]) with the list as it is, and the new list replaces the `learned` page. Each
+//! person memory knows has a list of their own, made from their own lines alone; what nobody known
+//! said, and the notes, go on the room's. This
 //! module is the part with no bus and no model: when to learn ([`due`]), what's new, and the
 //! pages read back ([`listed`], [`noted`]).
 use pai_msgs::memory_page;
 use serde_json::{Value, json};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 /// Nobody has spoken for this long, by any line heard: the list is made only then, so it never
 /// holds up a reply.
@@ -71,7 +73,7 @@ pub fn noted(day: &str, page: &str) -> Vec<Value> {
         .collect()
 }
 
-/// Where the last list left off: the last exchange read, and how many of which day's notes.
+/// Where one list left off: the last exchange read, and how many of which day's notes.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Seen {
     /// The id of the newest exchange the last list read; 0 before the first.
@@ -196,37 +198,93 @@ pub trait World {
 }
 
 /// What one round did.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Made {
     pub entries: usize,
     pub lines: usize,
     pub notes: usize,
 }
 
-/// The learner between rounds: where it left off, and memory's mark of the list then.
+/// The learner between rounds: memory's mark of the lists, and where each was left, by the scope its
+/// talk is journalled under.
 #[derive(Debug, Default)]
 pub struct Learner {
-    seen: Seen,
     mark: Option<u64>,
+    each: BTreeMap<String, Place>,
+}
+
+/// One list between rounds: the room's, or one person's.
+#[derive(Debug, Default)]
+struct Place {
+    seen: Seen,
     /// Rounds in a row that failed before any new conversation was learned.
     stuck: u32,
 }
 
 impl Learner {
-    /// One round: what's new since the last, a conversation at a time, each list written before
-    /// the next conversation is read, so one that fails loses none before it. None when nothing
-    /// is new.
+    /// One round for each list: the room's, and that of each person memory has a scope for. One
+    /// that fails holds up no other. None when nothing is new on any.
     ///
-    /// Memory's mark of the list is taken first. Another than the last means something was
-    /// forgotten, and the list with it (or that memory started again): the talk that's left is
-    /// read as at a start. Memory refuses a list whose mark no longer stands.
+    /// Memory's mark of the lists is taken first. Another than the last means something was
+    /// forgotten, and the list it was on with it (or that memory started again): the talk that's
+    /// left is read as at a start. Memory refuses a list whose mark no longer stands.
+    pub fn round(&mut self, world: &mut impl World) -> Result<Option<Made>, String> {
+        let begun = world.remember(json!({"op": "learned", "begin": true}))?;
+        let mark = begun["from"].as_u64().ok_or("memory gave no mark")?;
+        if self.mark != Some(mark) {
+            self.mark = Some(mark);
+            for place in self.each.values_mut() {
+                place.seen = Seen::default();
+            }
+        }
+        let issued = world.recall(json!({"op": "history_issued"}))?;
+        let mut last: BTreeMap<&str, u64> = issued["issued"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(scope, _)| memory_page::person_id(scope))
+            .filter_map(|(scope, last)| Some((scope.as_str(), last.as_u64()?)))
+            .collect();
+        // The room's has the notes too, so it is read when nobody spoke.
+        last.entry(ROOM).or_default();
+        let (mut all, mut why) = (None::<Made>, None);
+        for (scope, last) in last {
+            let place = self.each.entry(scope.to_owned()).or_default();
+            match place.round(world, mark, scope, last) {
+                Ok(None) => {}
+                Ok(Some(made)) => {
+                    let all = all.get_or_insert_default();
+                    all.entries += made.entries;
+                    all.lines += made.lines;
+                    all.notes += made.notes;
+                }
+                Err(no) => why = why.or(Some(no)),
+            }
+        }
+        match why {
+            Some(why) => Err(why),
+            None => Ok(all),
+        }
+    }
+}
+
+impl Place {
+    /// What's new since the last, a conversation at a time, each list written before the next
+    /// conversation is read, so one that fails loses none before it. None when nothing is new.
+    /// `last` is the newest id of `scope`.
     ///
     /// A conversation with no list is asked again the next round. After [`STUCK_ROUNDS`] it's
     /// passed over, but only once a later one is answered: while the model is out of reach
     /// nothing is lost.
-    pub fn round(&mut self, world: &mut impl World) -> Result<Option<Made>, String> {
+    fn round(
+        &mut self,
+        world: &mut impl World,
+        mark: u64,
+        scope: &str,
+        last: u64,
+    ) -> Result<Option<Made>, String> {
         let before = self.seen.after;
-        let made = self.learn(world);
+        let made = self.learn(world, mark, scope, last);
         self.stuck = if made.is_err() && self.seen.after == before {
             self.stuck.saturating_add(1)
         } else {
@@ -235,39 +293,50 @@ impl Learner {
         made
     }
 
-    fn learn(&mut self, world: &mut impl World) -> Result<Option<Made>, String> {
-        let begun = world.remember(json!({"op": "learned", "begin": true}))?;
-        let mark = begun["from"].as_u64().ok_or("memory gave no mark")?;
-        if self.mark != Some(mark) {
-            self.mark = Some(mark);
-            self.seen = Seen::default();
-        }
-        let first = self.seen.after == 0;
-        let mut talk = if first {
+    fn learn(
+        &mut self,
+        world: &mut impl World,
+        mark: u64,
+        scope: &str,
+        last: u64,
+    ) -> Result<Option<Made>, String> {
+        let person = (scope != ROOM).then_some(scope);
+        let mut talk = if self.seen.after == 0 {
             // Near the newest, never through the whole store. An id may be a kept thing's and no
             // line's, so more are asked than are kept.
-            let issued = world.recall(json!({"op": "history_issued"}))?;
-            let last = issued["issued"][ROOM].as_u64().unwrap_or(0);
             Talk::after(last.saturating_sub(4 * FIRST_LINES as u64), FIRST_LINES)
         } else {
             Talk::after(self.seen.after, MOST_LINES)
         };
         for _ in 0..MOST_PAGES {
-            let answer = world.recall(json!({"op": "exchanges_after", "after": talk.newest,
-                                             "limit": PAGE_LIMIT}))?;
+            let mut ask = json!({"op": "exchanges_after", "after": talk.newest,
+                                 "limit": PAGE_LIMIT});
+            if let Some(person) = person {
+                ask["person"] = json!(person);
+            }
+            let answer = world.recall(ask)?;
             if !talk.take(&answer)? {
                 break;
             }
         }
-        let today = world.page(memory_page::Page::Today.ask())?;
-        let day = today["day"].as_str().unwrap_or_default().to_owned();
-        let notes = noted(&day, today["text"].as_str().unwrap_or_default());
+        // The day's notes are nobody's own, so only the room's list is made from them.
+        let (day, notes) = if person.is_none() {
+            let today = world.page(memory_page::Page::Today.ask())?;
+            let day = today["day"].as_str().unwrap_or_default().to_owned();
+            let notes = noted(&day, today["text"].as_str().unwrap_or_default());
+            (day, notes)
+        } else {
+            (String::new(), Vec::new())
+        };
         let count = notes.len();
         let new_notes = self.seen.new_notes(&day, notes);
         if talk.lines.is_empty() && new_notes.is_empty() {
             return Ok(None);
         }
-        let learned = world.page(memory_page::Page::Learned.ask())?;
+        let page = person.map_or(memory_page::Page::Learned, |id| {
+            memory_page::Page::LearnedOf(id.to_owned())
+        });
+        let learned = world.page(page.ask())?;
         let mut list = listed(learned["text"].as_str().unwrap_or_default());
         let mut made = Made {
             entries: list.len(),
@@ -308,7 +377,11 @@ impl Learner {
                 }
             };
             why = None;
-            world.remember(json!({"op": "learned", "from": mark, "list": new}))?;
+            let mut kept = json!({"op": "learned", "from": mark, "list": new});
+            if let Some(person) = person {
+                kept["person"] = json!(person);
+            }
+            world.remember(kept)?;
             list = new;
             made.entries = list.len();
             if let Some(id) = batch.last().and_then(|line| line["id"].as_u64()) {
@@ -334,13 +407,19 @@ mod tests {
     struct Desk {
         talk: Vec<(u64, &'static str)>,
         list: Vec<String>,
+        /// What Ana said, and their list.
+        ana: Vec<(u64, &'static str)>,
+        anas: Vec<String>,
         mark: u64,
         asked: usize,
         read: Vec<u64>,
         fails_on: Option<&'static str>,
         out: bool,
         forgets_on: Option<&'static str>,
+        notes: &'static str,
     }
+
+    const ANA: &str = "p-0123456789abcdef";
 
     impl Desk {
         fn forget(&mut self, words: &str) {
@@ -354,12 +433,18 @@ mod tests {
         fn recall(&mut self, body: Value) -> Result<Value, String> {
             if body["op"] == "history_issued" {
                 let last = self.talk.last().map_or(0, |(id, _)| *id);
-                return Ok(json!({"ok": true, "issued": {"everyone": last}}));
+                let mut issued = json!({"everyone": last});
+                if let Some((id, _)) = self.ana.last() {
+                    issued[ANA] = json!(id);
+                }
+                return Ok(json!({"ok": true, "issued": issued}));
             }
+            let theirs = body["person"] == ANA;
+            assert!(theirs || body.get("person").is_none());
             let after = body["after"].as_u64().unwrap();
             self.read.push(after);
-            let exchanges: Vec<Value> = self
-                .talk
+            let talk = if theirs { &self.ana } else { &self.talk };
+            let exchanges: Vec<Value> = talk
                 .iter()
                 .filter(|(id, _)| *id > after)
                 .map(|(id, heard)| {
@@ -376,14 +461,24 @@ mod tests {
             if body["from"] != self.mark {
                 return Err("forgotten".into());
             }
-            self.list = serde_json::from_value(body["list"].clone()).unwrap();
+            let list = serde_json::from_value(body["list"].clone()).unwrap();
+            if body["person"] == ANA {
+                self.anas = list;
+            } else {
+                self.list = list;
+            }
             Ok(json!({"ok": true}))
         }
         fn page(&mut self, body: Value) -> Result<Value, String> {
+            let list = if body["who"] == ANA {
+                &self.anas
+            } else {
+                &self.list
+            };
             Ok(match body["page"].as_str() {
-                Some("learned") => json!({"text": self.list.iter()
+                Some("learned") => json!({"text": list.iter()
                     .map(|entry| format!("- {entry}\n")).collect::<String>()}),
-                _ => json!({"day": "2026-12-24", "text": ""}),
+                _ => json!({"day": "2026-12-24", "text": self.notes}),
             })
         }
         fn engine(&mut self, input: &Value) -> Result<Vec<String>, String> {
@@ -392,6 +487,9 @@ mod tests {
                 return Err("out of reach".into());
             }
             let mut list: Vec<String> = serde_json::from_value(input["list"].clone()).unwrap();
+            for note in input["notes"].as_array().unwrap() {
+                list.push(note["text"].as_str().unwrap().to_owned());
+            }
             for line in input["talk"].as_array().unwrap() {
                 let heard = line["heard"].as_str().unwrap();
                 if self.fails_on == Some(heard) {
@@ -427,6 +525,47 @@ mod tests {
         learner.round(&mut desk).unwrap().unwrap();
         assert_eq!(desk.list, ["dog", "job"], "all but what was forgotten");
         assert_eq!(learner.round(&mut desk), Ok(None));
+    }
+
+    /// Two people and the room: nothing one said is on another's list, nor a note on a person's.
+    #[test]
+    fn each_person_has_a_list_of_their_own_words() {
+        let (mut desk, mut learner) = (desk(), Learner::default());
+        desk.ana = vec![(1, "sister"), (2, "tea")];
+        desk.notes = "- 10:00 the window is open\n";
+        let made = learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!((made.entries, made.lines, made.notes), (6, 5, 1));
+        assert_eq!(desk.anas, ["sister", "tea"]);
+        assert_eq!(desk.list, ["dog", "job", "the window is open", "party"]);
+        assert_eq!(learner.round(&mut desk), Ok(None));
+        desk.ana.push((3, "exam"));
+        desk.asked = 0;
+        learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!(desk.anas, ["sister", "tea", "exam"]);
+        assert_eq!(desk.asked, 1, "nothing is asked for the room");
+    }
+
+    /// The room's never gets an answer: Ana's is made all the same, and the other way round.
+    #[test]
+    fn a_list_that_fails_holds_up_no_other() {
+        for (fails, room, anas) in [("dog", vec![], vec!["tea"]), ("tea", vec!["dog"], vec![])] {
+            let (mut desk, mut learner) = (desk(), Learner::default());
+            desk.talk.truncate(1);
+            desk.ana = vec![(1, "tea")];
+            desk.fails_on = Some(fails);
+            assert!(learner.round(&mut desk).is_err());
+            assert_eq!((&desk.list, &desk.anas), (&strings(&room), &strings(&anas)));
+            desk.fails_on = None;
+            learner.round(&mut desk).unwrap().unwrap();
+            assert_eq!(
+                (desk.list, desk.anas),
+                (strings(&["dog"]), strings(&["tea"]))
+            );
+        }
+    }
+
+    fn strings(list: &[&str]) -> Vec<String> {
+        list.iter().map(|entry| (*entry).to_owned()).collect()
     }
 
     #[test]

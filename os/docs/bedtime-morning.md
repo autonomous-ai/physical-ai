@@ -339,9 +339,7 @@ text model and the answer to speech synthesis, without speech to text.
 The model is asked to say the exact words; this does not establish that a
 live model or a physical speaker produced them exactly.
 
-`PAI_SCHEDULE_SPEAK` controls due reminders from Schedule, including
-`say = { from = "schedule" }`. It does not gate this skill's local hum or
-its own `note`/`text` presentation. Neither feature relaxes Say's existing
+Nothing here relaxes Say's existing
 quiet, privacy, readiness, expiry or complete-playback checks. A `spoken`
 receipt still requires the entire admitted sound or answer to finish.
 

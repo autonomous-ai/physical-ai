@@ -58,6 +58,7 @@ pub mod command;
 pub mod control;
 pub mod curious;
 pub mod energy;
+pub mod felt_moves;
 pub mod first_stand;
 pub mod gate_hold_in;
 pub mod gaze;

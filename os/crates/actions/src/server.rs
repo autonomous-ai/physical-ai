@@ -199,6 +199,14 @@ fn answer<S: Mixer, L: Light>(
                 request.get("args").unwrap_or(&Value::Null),
             ))
         });
+        // The volume as a setting (contract 0.167) is the app's own call, answered as a setting.
+        let as_setting = call
+            .filter(|(name, _)| *name == pai_msgs::SET_SETTING)
+            .and_then(|(_, args)| Executive::<S, L>::volume_asked(args));
+        let call = match &as_setting {
+            Some((name, args)) => Some((*name, args)),
+            None => call,
+        };
         let intent = call.and_then(|(name, args)| crate::speaker_state::intent(name, args));
         let observed_before = executive
             .sound
@@ -278,9 +286,12 @@ fn answer<S: Mixer, L: Light>(
                     (name.to_owned(), response, None)
                 }
                 (Some((name, args)), _) if crate::is_app_call(name) => {
-                    let response = executive
-                        .app_call(name, args)
-                        .expect("an app call is answered");
+                    let response = if as_setting.is_some() {
+                        executive.set_volume(name, args)
+                    } else {
+                        executive.app_call(name, args)
+                    }
+                    .expect("an app call is answered");
                     (name.to_owned(), response, None)
                 }
                 (Some((name, args)), _) => {

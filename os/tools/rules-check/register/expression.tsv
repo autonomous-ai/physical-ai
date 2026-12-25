@@ -1,0 +1,10 @@
+expression/feeling.rs IN_S	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): how fast the head comes into it
+expression/feeling.rs PITCH	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): how the head is held, inside its limit
+expression/gesture.rs DRAWN	signal	how warm each v1 recording looks and which way it goes, as the living lamp's design has it (#12872): the model gives the feeling's dials, and this only says which recording looks like them
+expression/gesture.rs OF_THE_HEAD	signal	what each of the body's own head moves looks like, as the living lamp's design has it (#12872, section 3): the model gives the feeling's dials, and this only says which move looks like them
+expression/gesture.rs OURS	signal	Where the gestures drawn for a feeling sit on its dials, as DRAWN says it of v1's: how a sadness looks once the model has felt it. It picks no feeling and no moment.
+expression/gesture.rs all::ALL	plumbing	the recordings' own speeds, worked out once and kept
+expression/glow.rs BREATH_MS	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): one breath of the ring
+expression/glow.rs LEVELS	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): how much brighter or dimmer the ring is
+expression/glow.rs LOW	judgment	#12872's section 7 lets a feeling breathe in a light that is low and never in a work light; 1 and 2 of 5 are low, for a person who set 3 or more is using the light: ruled c8031042512
+expression/notice.rs Hears::LASTS_US	plumbing	attention/focus is said each second; three periods old it is not known, as pai-world reads it

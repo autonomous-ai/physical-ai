@@ -125,6 +125,15 @@ const CHANGED: &[(&str, &str, &str)] = &[
         "# `pose` (#7415, docs/npu.md): asked of pai-npu on the bus's private call npu/app (#10152), the app's JPEG\n\
          # attached as a sealed memory file; the bus root is already writable here (--bus-root).\n",
     ),
+    (
+        "product/pai-control.service",
+        "--bus-root /run/pai-bus\n",
+        "--bus-root /run/pai-bus\n\
+         # The app's Connect SDK switch: the owner's setting is read again, and the network's door shut or opened, with no other\n\
+         # socket touched and no restart, so the robot's own agent keeps its body (docs/control.md, \"The owner's developer\n\
+         # setting\"). It ends well only once the door is as the setting says.\n\
+         ExecReload=/opt/pai/control/current/pai-control reread --admin-socket /run/pai-control/admin.sock\n",
+    ),
     // #11536 (#10751): with no setup account (a robot set up on the network it
     // is already on), pai-cloud runs the agents' forwarder alone with the
     // voice's key: no account condition, an empty account credential, and
@@ -294,7 +303,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // It no longer waits for `pai-mood.service`, retired (#12577).
         "product/pai-gate.service" => {
-            Some("3ed73b6daaeacda84d5b624c01ee50bf2fb48025f08f2c8ab933e026ac045754")
+            Some("5ef2513a3d834a4e7845d20692e0b7720c2bec672bc8146d1321e26acfed58b0")
         }
         "product/pai-attention.service" => {
             Some("0576666f262f5808fa5eed382fcc9a5eaaf906b66e82fb3159af084d9679ec13")
@@ -303,25 +312,29 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
         }
         "product/pai-learn.service" => {
-            Some("fa3ba5950b043c5abb9ba933dd9f29374fad9677192ddc487282d076ae5fdb09")
+            Some("0459d8e4fdfcc65f6affddb087babf5bd914a25b2a39a7a660d549c03f6c23c3")
         }
         "product/pai-act.service" => {
-            Some("497d623168fb585d41492733ac76df07377d2c272b734a3997d1186db6159e82")
+            Some("39d6b1aad5eb7b64753dd7b872d7c6ffaa8e5e09bfcae0581933fd01e72741a7")
         }
-        // Ruling 1 of 23 Dec 2026: the mind, the stream and the call verdict
-        // move from their crates' folders into the product, as the B arm ran them.
+        // One act of the library's, in a unit of its own (contract 0.197).
+        "product/pai-act-run@.service" => {
+            Some("7ebd0282bde2b821acee3e0b3783fd1f30864ee07fff4bd2e9c9b4cb804c31df")
+        }
+        "product/pai-act-run.socket" => {
+            Some("2d0a2736d7973beb9e2eaa978c3a234f689e323d6954e116bc3f2f7a8819359d")
+        }
+        // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
+        // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("93ca473ad0e8cc53bdb9657297ddd483d5fe78adb5b90bbb72546f715a474d91")
+            Some("d0c24a053f43090c72e5c20e60354db22967a21bb4436d1513d6657710cd8844")
         }
         "product/pai-thought.service" => {
             Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
         }
-        "product/pai-call.service" => {
-            Some("f007fe31ab82c7ce2d3304fb823bf57499db7d68eb0d5ace4b6a6b0362b79ec3")
-        }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
-            Some("f120965f8429c451a5118c9806d99ae351accc7d89b700f5cca1405b1a5b10e7")
+            Some("8ba59b1b8a14816ef2d2734f9817e1c4028bd08187c8e6c61ac4369e885ea519")
         }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain
@@ -357,13 +370,18 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #10529 (#11323's redo) drops PAI_MEMORY_HITS_WITHIN_MS and its
         // comment, product only.
         // Ruling 1 of 23 Dec 2026 sets `PAI_SECOND_CHAT=agent` and
-        // `PAI_SECOND_AGENT_URL=bus:mind/hear` with their comment, product only:
+        // `PAI_SECOND_AGENT_URL=bus:voice/say` with their comment, product only:
         // the mind answers every line.
         // The Gemini Live route's removal (23 Dec) drops PAI_PROVIDER_PATIENCE,
         // which only its worker read, and the comments naming Live.
+        // #12831: the mind has a due reminder said, so `PAI_SCHEDULE_SPEAK`,
+        // `PAI_SCHEDULE_DELIVERY_DIR` and `PAI_OFFLINE_RINGS` go. So does
+        // `PAI_DESK_TIME`: the mind knows the sitting from `world/state`.
+        // The settings that nothing reads since the voice's own chat went are
+        // out too.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "184657f35073469842463ba1f8f3460ba19efc96a5b891132cac66f89afe12f3",
+            "05d3d7244c866631959d65e645a0bd588030002d78cbe36358e9b0f7c6499767",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -398,10 +416,15 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `speak = true` are gone, so the stand is asked at once.
         // #12831: night-sleep is no product skill now, and faq's knowledge
         // doesn't name it. The mind says when the lamp sleeps, and its rest was
-        // refused already, so no lamp does anything else.
+        // refused already, so no lamp does anything else. Nor is reminders one:
+        // the mind has a due reminder said. faq's knowledge no longer names
+        // a search setting the voice had; a comment only.
+        // Nor is light-show: the shows are acts of pai-act's library, and faq's
+        // knowledge says "stop" ends one.
+        // #12831: act-it-out, a skill the agent does by its page, is new.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "405325aaceeefc902f9e61491ba3b116758903ff15cb5267041a7f07db3b1a21",
+            "17782ba05cbd1acb785be58582050650383f1b1f6856bc6d2039ca08af608126",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -431,10 +454,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // gone summary and sooner switches no longer named. Text only. Brain v3
         // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
         // #12018 adds `own_move` to the core permissions' names. #12831 takes out
-        // the `sleep` grant, `through` and `broken_by`: only night-sleep used them.
+        // the `sleep` grant, `through` and `broken_by`: only night-sleep used them,
+        // and `[reminder]` and `from = "schedule"`: only reminders did.
+        // #12831: `page`, a skill an agent does by its page alone.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "e6ffa5fecc28dfdc28a20539673480a9ecdb14a870a154c0e1a6cd7098baf83c",
+            "46b3d41849b142bde3798b1a1bbdd4a368e1db5a444863ca62e16184747a1075",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -477,9 +502,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // model name the new settings, paths and `pai_msgs` (#9961); the
         // gone app tools switch is no longer named. Text only.
         // #11312: the control schema names the grokbot service.
+        // #12831: the door of an agent at its work.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "af2bd0a8d26a031772f8ee1affe7fffaeb4e56907134d550ee585b983e980a13",
+            "173ae84612bb886caeb8ce0a3caee42768f21c877fa6ae0e5b87781c2560ce57",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
@@ -508,6 +534,29 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // Brain v3 (contract 0.191): which accounts are linked, by name alone,
+    // answered to pai-mind on the bus, for whoever speaks in the private room.
+    (
+        "product/pai-services.service",
+        "Environment=PAI_SKILL_SECRETS=on\n",
+        "Environment=PAI_SKILL_SECRETS=on\n\
+         # Which accounts are linked, by name alone, answered to pai-mind on the bus (services/linked, docs/contract/0.191.md).\n\
+         # In the private room whoever asks is the owner, as in pai-voice.service.\n\
+         Environment=PAI_PRIVATE_ROOM=on\n",
+    ),
+    (
+        "product/pai-services.service",
+        "ProtectSystem=strict\n",
+        "ProtectSystem=strict\n\
+         # The bus, for services/linked alone.\n\
+         ReadWritePaths=-/run/pai-bus\n",
+    ),
+    // The voice has no `PAI_DESK_TIME` any more (contract 0.170); a comment only.
+    (
+        "product/pai-skills.service",
+        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\n",
+        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694).\n",
+    ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.
     (
@@ -519,6 +568,14 @@ const EDITED: &[(&str, &str, &str)] = &[
          # The day's descriptions of what the lamp saw (thought.md).\n\
          InaccessiblePaths=-/var/lib/pai-thought\n",
     ),
+    // ACTS (contract 0.197): the socket that starts one act of the library is pai-act's alone.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/run/pai-apps-manage\n",
+        "InaccessiblePaths=-/run/pai-apps-manage\n\
+         # One act of the library under way: pai-act alone starts one (contract 0.197). The acts added on the lamp.\n\
+         InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
+    ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
     (
@@ -527,6 +584,14 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/pai/consent\n\
          # pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).\n\
          InaccessiblePaths=-/var/lib/pai-cloud\n",
+    ),
+    // A skill's light is asked of pai-act alone (contract 0.194), so the switch that sent it to the
+    // ring is gone.
+    (
+        "product/pai-skills.service",
+        "# A skill's light is asked of the ring (#1132): the ring's half is the voice's PAI_LIGHT_REQUESTS (17 Oct).\n\
+         Environment=PAI_LIGHT_REQUESTS=on\n",
+        "",
     ),
     // #10709, B1, B3, B4 and B7: pai-cloud asks pai-skills on `skills/state`
     // for its off file, the camera's and seen_more's yeses and the runs
@@ -1315,8 +1380,9 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
     // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    // `pai-search` (#12578).
-    assert_eq!(install::PRODUCT.len(), 74);
+    // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`. The unit of one act and
+    // its socket (contract 0.197).
+    assert_eq!(install::PRODUCT.len(), 75);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1355,7 +1421,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    assert_eq!(build.units.len(), 62);
+    // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
+    assert_eq!(build.units.len(), 63);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),
@@ -1369,8 +1436,16 @@ fn the_staged_python_tree_keeps_its_paths_and_bytes() {
     fs::create_dir_all(dir.parent().unwrap()).unwrap();
     sdk_tree::write(root.path()).unwrap();
     assert!(sdk_tree::present(root.path()));
-    assert_eq!(sdk_tree::FILES.len(), 69);
-    for (name, _) in sdk_tree::FILES {
+    // `pai/`, the package the agents' tools run from (#12831), is written from the repository's own
+    // `sdk/python/src/pai`, and no release had it here: there is nothing of it to keep.
+    let (pai, kept): (Vec<_>, Vec<_>) =
+        (sdk_tree::FILES.iter()).partition(|(name, _)| name.starts_with("pai/"));
+    assert!(pai.iter().any(|(name, _)| *name == "pai/agent_tools.py"));
+    for (name, bytes) in pai {
+        assert_eq!(fs::read(dir.join(name)).unwrap(), *bytes, "{name}");
+    }
+    assert_eq!(kept.len(), 69);
+    for (name, _) in kept {
         compare(
             &format!("sdk-python/{name}"),
             &fs::read(dir.join(name)).unwrap(),
