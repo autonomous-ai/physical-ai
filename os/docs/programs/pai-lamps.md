@@ -22,6 +22,7 @@ The lamp's word to other lamps on the same network, and theirs to it. The whole 
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
+| `gate/hold` | kept | `pai-gate` |
 | `hearing/turn` | kept | `pai-voice` |
 | `lamps/plan` | kept | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |

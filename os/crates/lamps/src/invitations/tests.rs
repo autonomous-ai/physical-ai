@@ -537,3 +537,49 @@ fn a_plan_left_by_the_run_before_is_off_and_the_other_is_told() {
     // Said once: what is off already stays as it is.
     assert!(again.inv.left_behind(off, at(4.0)).is_empty());
 }
+
+fn holds(scope: &str) -> pai_msgs::GateHold {
+    pai_msgs::GateHold {
+        scopes: vec![scope.into()],
+        why: Some("stop".into()),
+    }
+}
+
+/// A lamp the gate holds is not told it can, its join is refused, and its no says why. Once the
+/// hold is over, as when a person speaks to it, the same invitation is joined.
+#[test]
+fn a_held_lamp_is_told_it_cant_until_the_hold_is_over() {
+    let mut l = pair();
+    l[1].inv.gate(holds("all"));
+    invite(&mut l, 0, "i", "c1", "b");
+    assert_eq!(l[1].why_not(), Some(Some("held".into())));
+    assert_eq!(l[1].inv.join("j", "c1", at(1.0)), Err("held"));
+    l[1].inv.gate(pai_msgs::GateHold {
+        scopes: Vec::new(),
+        why: None,
+    });
+    join(&mut l, 1, "j", "c1");
+    assert_eq!(l[0].ended("i"), Some((true, None, None)));
+
+    let mut l = pair();
+    l[1].inv.gate(holds("own"));
+    invite(&mut l, 0, "i", "c1", "b");
+    let out = l[1].inv.decline("d", "c1", "").unwrap();
+    deliver(&mut l, 1, out, at(2.0));
+    assert!(matches!(
+        &l[0].out[..],
+        [.., Out::Ended { declined, .. }] if declined.len() == 1 && declined[0].why == "held"
+    ));
+}
+
+/// Only what the invitation would do is weighed: a hold on the light leaves a move alone, and a
+/// hold that comes after the invitation is heard refuses its join.
+#[test]
+fn a_hold_is_weighed_by_what_the_invitation_would_do() {
+    let mut l = pair();
+    l[1].inv.gate(holds("light"));
+    invite(&mut l, 0, "i", "c1", "b");
+    assert_eq!(l[1].why_not(), Some(None));
+    l[1].inv.gate(holds("move"));
+    assert_eq!(l[1].inv.join("j", "c1", at(1.0)), Err("held"));
+}

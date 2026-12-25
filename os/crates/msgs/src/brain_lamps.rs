@@ -447,7 +447,7 @@ impl LampsInvited {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "lamps/invited";
     pub const WRITERS: &[Writer] = LampsHeard::WRITERS;
-    pub const WHY_NOTS: [&str; 7] = [
+    pub const WHY_NOTS: [&str; 8] = [
         // Not one move and one light at most: `actions` is then empty.
         "bad_actions",
         // This lamp has no act of that name.
@@ -459,6 +459,8 @@ impl LampsInvited {
         "clocks_apart",
         "too_late",
         "already_planned",
+        // `gate/hold` holds this lamp's own move or light, after a person's stop or while asleep.
+        "held",
     ];
 
     pub fn declaration() -> Declaration {

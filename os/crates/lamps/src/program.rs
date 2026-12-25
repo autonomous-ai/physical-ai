@@ -7,9 +7,10 @@ use pai_lamps::{
     net::{Settings, Socket},
 };
 use pai_msgs::{
-    ActRequest, Actor, GateStop, HearingTurn, LAMPS_NAME_MOST, LAMPS_TEXT_MOST, LAMPS_WHY_MOST,
-    LampsActKind, LampsAsk, LampsAskReply, LampsHeard, LampsInvited, LampsPlan, LampsPlanState,
-    LampsSent, RobotOutcome, TurnState, Went, is_lamp_name, lamps_line, lan::OnLink,
+    ActRequest, Actor, GateHold, GateScope, GateSenses, GateStop, HearingTurn, LAMPS_NAME_MOST,
+    LAMPS_TEXT_MOST, LAMPS_WHY_MOST, LampsActKind, LampsAsk, LampsAskReply, LampsHeard,
+    LampsInvited, LampsPlan, LampsPlanState, LampsSent, RobotOutcome, TurnState, Went,
+    is_lamp_name, lamps_line, lan::OnLink,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
@@ -30,6 +31,18 @@ const PLAYERS: &[Writer] = &[
     Writer::new("pai-light.service", "pai"),
     Writer::new("pai-act.service", "pai"),
 ];
+/// `gate/hold` as it stands: the newest one said, while it lasts. With none the gate is unheard,
+/// and `pai-act` then holds everything the lamp starts by itself.
+fn holding(said: Option<&(Instant, GateHold)>) -> GateHold {
+    match said {
+        Some((at, hold)) if at.elapsed() < GateSenses::LASTS => hold.clone(),
+        _ => GateHold {
+            scopes: vec![GateScope::All.as_str().to_owned()],
+            why: None,
+        },
+    }
+}
+
 /// Asks and plans kept at once: the oldest goes.
 const MOST_KEPT: usize = 32;
 
@@ -475,6 +488,13 @@ pub fn run(root: PathBuf) -> io::Result<()> {
     )?;
     let mut outcomes =
         bus.subscribe_from(RobotOutcome::TOPIC, "lamps", RobotOutcome::TYPE, PLAYERS)?;
+    let mut holds = bus.subscribe_from(
+        GateHold::TOPIC,
+        "lamps",
+        GateHold::TYPE,
+        GateSenses::WRITERS,
+    )?;
+    let mut hold = None;
     let name = name();
     let socket = Socket::open(settings)?;
     let mut on_link = OnLink::read();
@@ -517,6 +537,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
                 PollFd::from_borrowed_fd(turns.as_fd(), PollFlags::IN),
                 PollFd::from_borrowed_fd(stops.as_fd(), PollFlags::IN),
                 PollFd::from_borrowed_fd(outcomes.as_fd(), PollFlags::IN),
+                PollFd::from_borrowed_fd(holds.as_fd(), PollFlags::IN),
             ];
             let wait = Timespec {
                 tv_sec: 0,
@@ -562,6 +583,11 @@ pub fn run(root: PathBuf) -> io::Result<()> {
                 program.played(&outcome);
             }
         }
+        // Read before what is heard and asked, which it weighs.
+        while let Some(said) = next::<GateHold>(&mut holds)? {
+            hold = said.map(|said| (Instant::now(), said));
+        }
+        program.invitations.gate(holding(hold.as_ref()));
         program.radio(&on_link)?;
         program.serve(&mut server)?;
         let out = program.invitations.tick(now());

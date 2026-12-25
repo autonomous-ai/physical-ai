@@ -3,7 +3,7 @@
 
     python3 os/tools/brain-v3-acceptance/run-lamps.py SCENE [--root DIR] [--bin DIR] [--no-build] [--keep]
 
-SCENE is `alive` (both lamps come up and each moves; needs no pai-lamps), `tell`, `join`, `decline`, `stop`
+SCENE is `alive` (both lamps come up and each moves; needs no pai-lamps), `tell`, `join`, `decline`, `held`, `stop`
 (and `stop-inviter`, `stop-during`, `stop-during-inviter`, `stop-ask`), `both` (both invite at once), `light`, `light-blue`, `act-gone` or `all`.
 
 Each lamp is a `pai-sim run --kit --full --brain` of its own folder, on ports found free. One computer has one of
@@ -319,6 +319,31 @@ def stop_ask(a, b, report):
         report.check(not began(lamp, "nod", since), f"{lamp.name} doesn't move after the stop")
 
 
+def held(a, b, report):
+    """A lamp a person stopped, and nobody has spoken to since, is told it can't, and the inviter why. Spoken to, it
+    can."""
+    since = now_us()
+    body = json.dumps({"line": f"stop-{now_us()}", "said_us": now_us()})
+    b.call_as_mind("gate/ask_stop", "pai_msgs/GateAskStop", body)
+    report.check(b.wait("gate/hold", lambda p: "all" in p.get("scopes", []), since), f"{b.name} is held")
+    # Past the hold's least time: it stands because nobody spoke to the lamp.
+    time.sleep(4)
+    ask, _ = a.ask("nod", do="invite", in_ms=IN_MS)
+    invited = invitation(b, a, since)
+    if not report.check(invited, "the held lamp is invited"):
+        return
+    report.check(invited.payload.get("can") is False and invited.payload.get("why_not") == "held",
+                 "it is told it can't", json.dumps(invited.payload))
+    b.ask(invited.payload.get("code"), do="decline")
+    sent = a.wait("lamps/sent", lambda p: any(no.get("why") == "held" for no in p.get("declined", [])), since,
+                  IN_MS / 1000 + WITHIN_S)
+    report.check(sent, "the inviter learns why", json.dumps(sent.payload) if sent else "no lamps/sent said held")
+    time.sleep(IN_MS / 1000)
+    b.hear("Hey Lamp, hello.")
+    report.check(b.wait("gate/hold", lambda p: not p.get("scopes"), now_us()), f"{b.name} is held no more")
+    agreed(a, b, report)
+
+
 def both(a, b, report):
     since = now_us()
     a.ask("nod", do="invite", in_ms=IN_MS)
@@ -519,7 +544,7 @@ CUTS = {
 }
 
 
-SCENES = {"alive": alive, "tell": tell, "join": join, "decline": decline, "stop": stop, "stop-inviter": stop_inviter, "stop-during": stop_during,
+SCENES = {"alive": alive, "tell": tell, "join": join, "decline": decline, "held": held, "stop": stop, "stop-inviter": stop_inviter, "stop-during": stop_during,
           "stop-during-inviter": stop_during_inviter, "stop-ask": stop_ask, "both": both, "light": light,
           "light-blue": light_blue, "act-gone": act_gone}
 

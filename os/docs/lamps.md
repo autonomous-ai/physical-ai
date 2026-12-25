@@ -34,7 +34,7 @@ A step's or an ask's `what` holds at most 480 bytes, so a text with many accente
 ## Doing something together
 
 1. A lamp invites: a move, a light, or one of each. The message has a code, the start time, and what it is.
-2. Each other lamp checks what it can know: it has those acts, its move is the same recording, the network has set both clocks and they agree within 0.2 s, and there is time left. Its mind is told the invitation, and whether it could join.
+2. Each other lamp checks what it can know: it has those acts, its move is the same recording, the network has set both clocks and they agree within 0.2 s, and there is time left. Its gate holds neither its move nor its light (`gate/hold`, after a person's stop or while asleep): what a mind joins by itself would be passed over at the start. Its mind is told the invitation, and whether it could join. A join while the gate holds is refused `held`, and a `decline` with no words of its own tells the inviter `held` or whatever else keeps it (adds no rule: the gate's own `holds`).
 3. Its mind joins or declines. A lamp whose mind says nothing stays out, and the one who invited isn't told so.
 4. A second before the start the one who invited closes it and tells each lamp who is in. From then on each has the plan on `lamps/plan`.
 5. At the start time each lamp's `pai-act` begins its own acts, by its own clock.
@@ -82,7 +82,7 @@ JSON over UDP broadcast, port 7756, in the frames `lamp-brain-lite` uses, so the
 python3 os/tools/brain-v3-acceptance/run-lamps.py all
 ```
 
-One scene by name instead of `all`: `tell`, `join`, `decline`, `both`, `light`, `light-blue`; `stop`, `stop-during`, `stop-ask` (and `-inviter` of the first two); `cut-stop`, `cut-name`, `cut-ask`, `off-light` (each with `-inviter`); `act-gone` (Linux only); `alive`.
+One scene by name instead of `all`: `tell`, `join`, `decline`, `held` (a lamp a person stopped is told it can't), `both`, `light`, `light-blue`; `stop`, `stop-during`, `stop-ask` (and `-inviter` of the first two); `cut-stop`, `cut-name`, `cut-ask`, `off-light` (each with `-inviter`); `act-gone` (Linux only); `alive`.
 
 - **Expected to fail: `cut-name-inviter`** ("Not done" below), so `all` ends with exit 1. 2 means a run itself did not work, and ends `all` there.
 - **Each run's folder goes under `~/.lampsim`.** The lamp's mind makes a socket under it, so if your home folder's path is long, give a short `--root`.

@@ -12,8 +12,8 @@
 use std::collections::BTreeMap;
 
 use pai_msgs::{
-    BodyMoveRequest, Claim, LampsAct, LampsActKind, LampsAsk, LampsInvited, LampsNo, LampsPlan,
-    LampsPlanState, is_lamp_name,
+    ActFor, BodyMoveRequest, Claim, GateHold, LampsAct, LampsActKind, LampsAsk, LampsInvited,
+    LampsNo, LampsPlan, LampsPlanState, Output, is_lamp_name,
 };
 use serde_json::{Value, json};
 
@@ -149,6 +149,8 @@ pub struct Invitations {
     heard_count: u64,
     /// The latest time passed in, for what is said on the bus.
     at_us: u64,
+    /// The gate's hold, as last passed in.
+    hold: GateHold,
 }
 
 impl Invitations {
@@ -160,7 +162,29 @@ impl Invitations {
             invited: Vec::new(),
             heard_count: 0,
             at_us: 1,
+            hold: GateHold {
+                scopes: Vec::new(),
+                why: None,
+            },
         }
+    }
+
+    /// `gate/hold` as it stands now.
+    pub fn gate(&mut self, hold: GateHold) {
+        self.hold = hold;
+    }
+
+    /// Whether the gate holds one of `actions` as this lamp's own, as a joined plan's acts are
+    /// weighed: that "held" is true now and may not be later, so it is never kept.
+    fn held(&self, actions: &[LampsAct]) -> Option<&'static str> {
+        let holds = |a: &LampsAct| {
+            let output = match a.kind {
+                LampsActKind::Body => Output::Move,
+                LampsActKind::Light => Output::Light,
+            };
+            self.hold.holds(ActFor::Own, output)
+        };
+        actions.iter().any(holds).then_some("held")
     }
 
     /// `op: invite`. `code` is the caller's fresh random one. An error is the
@@ -226,7 +250,7 @@ impl Invitations {
             return Err("already_planned");
         }
         let h = self.heard.get(code).ok_or("no_invitation")?;
-        if let Some(why) = h.why_not {
+        if let Some(why) = h.why_not.or_else(|| self.held(&h.actions)) {
             return Err(why);
         }
         if h.start_us <= now.mono_us + CLOSE_BEFORE_US {
@@ -254,7 +278,16 @@ impl Invitations {
     /// `op: decline`; the ask is done at once.
     pub fn decline(&mut self, ask: &str, code: &str, why: &str) -> Result<Vec<Out>, &'static str> {
         let h = self.heard.remove(code).ok_or("no_invitation")?;
-        let data = json!({"act": "no", "code": code, "why": clean(why, 100)});
+        // With no words of its own, a lamp that can't says what keeps it from it.
+        let mut why = clean(why, 100);
+        if why.is_empty() {
+            why = h
+                .why_not
+                .or_else(|| self.held(&h.actions))
+                .unwrap_or("")
+                .into();
+        }
+        let data = json!({"act": "no", "code": code, "why": why});
         let done = ended(ask, format!("decline.{code}"), true, None, None);
         Ok(vec![send(&h.from, "Not me.", data), done])
     }
@@ -425,6 +458,7 @@ impl Invitations {
             }
         };
         let actions = actions.unwrap_or_default();
+        let cannot = why_not.or_else(|| self.held(&actions));
         out.push(Out::Invited(LampsInvited {
             code: code.into(),
             from: from.into(),
@@ -432,8 +466,8 @@ impl Invitations {
             mine: true,
             actions: actions.clone(),
             start_us: start_us.max(1),
-            can: why_not.is_none(),
-            why_not: why_not.map(String::from),
+            can: cannot.is_none(),
+            why_not: cannot.map(String::from),
             at_us: self.at_us,
         }));
         self.make_room(from);
