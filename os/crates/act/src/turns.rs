@@ -1727,20 +1727,20 @@ impl Turns {
                     task.map_or(Which::Only, Which::Task)
                 });
                 let work = request.work.as_deref().unwrap_or(what).trim();
+                let skill = action.args.get(ActRequest::SKILL).and_then(Value::as_str);
+                // The line itself, as `pai-tasks` weighs a yes by it: a step's own act has the step
+                // for its cause. A skill the thinking starts by itself names no line: its acts are
+                // the lamp's own too, not a person's.
+                let own = skill.is_some() && request.from == ActFrom::Thought;
+                let line = heard_line(request).or(cause.filter(|_| !own));
                 (start.is_some() || !work.is_empty()).then(|| Ask::Task {
                     id,
-                    // The line itself, as `pai-tasks` weighs a yes by it: a step's own act has the
-                    // step for its cause.
-                    line: heard_line(request).or(cause),
+                    line,
                     // Nobody said when the line ended: when it was asked for here, so a stop since ends it.
                     line_us: line_us.or(Some(request.at_us)),
                     work: work.to_owned(),
                     start: start.map(str::to_owned),
-                    skill: action
-                        .args
-                        .get(ActRequest::SKILL)
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
+                    skill: skill.map(str::to_owned),
                     stop,
                     person: action
                         .args
@@ -2407,6 +2407,60 @@ mod tests {
     /// A dance an agent runs: the move under way ends with a person's stop, and the next one, asked
     /// after it, gets no turn, however many lines were said since the dance was asked for. Work
     /// asked for since moves the lamp.
+    #[test]
+    fn a_skill_the_thinking_starts_by_itself_is_the_lamps_own_and_a_stop_ends_it() {
+        let mut turns = Turns::new();
+        let start = |id: &str, asked_by: Option<&str>| {
+            let mut skill = req(id, "step-1", "thought", "task", "Show them you are glad.");
+            let named = json!("act-it-out");
+            skill.action.args.insert("skill".into(), named);
+            (skill.asked_by, skill.at_us) = (asked_by.map(str::to_owned), 100);
+            skill
+        };
+        let said_by = |turns: &mut Turns, id: &str, asked_by: Option<&str>| match turns.request(
+            &start(id, asked_by),
+            &open(),
+            &judged,
+            100,
+        ) {
+            Taken::Given(Ask::Task {
+                skill: Some(_),
+                line,
+                line_us,
+                priority,
+                ..
+            }) => (line, line_us, priority),
+            other => panic!("{other:?}"),
+        };
+        let own = said_by(&mut turns, "s1", None);
+        assert_eq!(own, (None, Some(100), Priority::Skill));
+        // Asked for in a line, it is that person's.
+        let theirs = said_by(&mut turns, "s2", Some("line-7"));
+        assert_eq!(theirs.0.as_deref(), Some("line-7"));
+        // In a line that wasn't for the lamp, nobody asked.
+        assert_eq!(said_by(&mut turns, "s3", Some("line-8")), own);
+
+        let going = json!([{"id": 7, "status": "started", "line_us": 100, "skill": "act-it-out"}]);
+        assert!(turns.works_are(works('a', going)).is_empty());
+        let step = |id: &str| {
+            let mut act = req(id, "run-1", "thought", "body", "bob");
+            (act.from, act.task) = (ActFrom::Agent, Some(7));
+            act
+        };
+        let taken = turns.request(&step("m1"), &open(), &judged, 200);
+        assert!(matches!(taken, Taken::Given(Ask::Move { .. })), "{taken:?}");
+        assert!(turns.now().head.now.unwrap().asked_by.is_none());
+        // What a person asks for takes the head from it.
+        let mut theirs = req("p1", "line-2", "talk", "body", "nod");
+        theirs.asked_by = Some("line-2".into());
+        let taken = turns.request(&theirs, &open(), &judged, 300);
+        assert!(!matches!(taken, Taken::Passed(_)), "{taken:?}");
+        turns.stop(400, 400);
+        assert_eq!(turns.stopped_works(), [7]);
+        let next = turns.request(&step("m2"), &open(), &judged, 500);
+        assert_eq!(next, Taken::Passed("stopped"));
+    }
+
     #[test]
     fn an_agents_next_move_after_a_stop_gets_no_turn_by_when_its_work_was_asked_for() {
         let mut turns = Turns::new();

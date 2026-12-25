@@ -2322,7 +2322,7 @@ fn answered(
 ) -> Result<record::Record, Refused> {
     let started_by_a_line = about(told, cause, cause_id, &record.answers.listening);
     for (n, action) in record.actions.iter_mut().enumerate() {
-        if action.kind == record::Kind::Task {
+        if record::offered_work(action) {
             action.answers = started_by_a_line.clone();
             continue;
         }
