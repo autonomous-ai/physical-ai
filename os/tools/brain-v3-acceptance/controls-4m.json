@@ -1,0 +1,4137 @@
+[
+  {
+    "seed": 1,
+    "kind": "speaking",
+    "errors": [
+      "reader reversed open",
+      "gate reversed open",
+      "primary tap missing, repeated or late",
+      "latest_stop missing or late",
+      "gate stop missing, repeated or late",
+      "stop hold missing or late",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "activity absent at input",
+      "speech did not stop on shut",
+      "speech continued"
+    ],
+    "metrics": {
+      "shut_reader_ms": 1,
+      "shut_gate_ms": 20,
+      "open_reader_ms": 3,
+      "open_gate_ms": 9,
+      "state_ms": null,
+      "reader_ok": false,
+      "slide_faults": 5,
+      "max_reader_gap_ms": 222,
+      "hold_ms": null,
+      "controls_gate_ok": false,
+      "unarmed": 3,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 180,
+      "lease_count": 180,
+      "late_lines": 0,
+      "context": false,
+      "shut_quiet_ms": 415,
+      "cut_ms": 7,
+      "quiet_ms": 966,
+      "worst_write_ms": 7.714
+    },
+    "audit": {
+      "faults": {
+        "stale": 30
+      },
+      "unarmed_button": [
+        [
+          10550,
+          "stale",
+          false,
+          null
+        ],
+        [
+          10762,
+          "stale",
+          false,
+          null
+        ],
+        [
+          10971,
+          "stale",
+          false,
+          null
+        ]
+      ],
+      "held_after": false,
+      "after_button": [],
+      "gate": [
+        [
+          -1034,
+          "open"
+        ],
+        [
+          2430,
+          "slide_fault"
+        ],
+        [
+          2789,
+          "open"
+        ],
+        [
+          3101,
+          "slide"
+        ],
+        [
+          5237,
+          "open"
+        ],
+        [
+          10651,
+          "slide_fault"
+        ],
+        [
+          11529,
+          "open"
+        ],
+        [
+          11919,
+          "slide_fault"
+        ],
+        [
+          11920,
+          "open"
+        ],
+        [
+          12800,
+          "slide_fault"
+        ],
+        [
+          13570,
+          "open"
+        ],
+        [
+          13781,
+          "slide_fault"
+        ],
+        [
+          14695,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1083,
+          "resting"
+        ],
+        [
+          1168,
+          "speaking"
+        ],
+        [
+          2493,
+          "resting"
+        ],
+        [
+          8801,
+          "speaking"
+        ],
+        [
+          10796,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 3081,
+        "open": 5228,
+        "again": 7612,
+        "down": 10540,
+        "up": 10854,
+        "end": 15362
+      }
+    },
+    "local_debug_unscored": {
+      "metrics": {
+        "shut_reader_ms": 1,
+        "shut_gate_ms": 19,
+        "open_reader_ms": 1,
+        "open_gate_ms": 5,
+        "tap_ms": 6,
+        "state_ms": 6,
+        "reader_ok": true,
+        "slide_faults": 0,
+        "max_reader_gap_ms": 44,
+        "stop_ms": 30,
+        "hold_ms": 32,
+        "controls_gate_ok": true,
+        "unarmed": 0,
+        "red_ms": null,
+        "red_cycle": false,
+        "no_slide": 146,
+        "lease_count": 146,
+        "late_lines": 0,
+        "context": true,
+        "shut_quiet_ms": 81,
+        "cut_ms": 49,
+        "quiet_ms": 48,
+        "worst_write_ms": 0.252
+      },
+      "errors": [
+        "film missing privacy indication",
+        "stand-in privacy lease did not close"
+      ]
+    }
+  },
+  {
+    "seed": 2,
+    "kind": "dancing",
+    "errors": [
+      "reader reversed shut",
+      "reader reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 4,
+      "shut_gate_ms": 4,
+      "open_reader_ms": 1,
+      "open_gate_ms": 20,
+      "tap_ms": 3,
+      "state_ms": 4,
+      "reader_ok": false,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 75,
+      "stop_ms": 8,
+      "hold_ms": 9,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 181,
+      "lease_count": 181,
+      "late_lines": 0,
+      "context": true,
+      "cut_ms": 13,
+      "body_free_ms": 28,
+      "worst_write_ms": 0.344
+    },
+    "audit": {
+      "faults": {
+        "stale": 3
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1001,
+          "open"
+        ],
+        [
+          6173,
+          "slide"
+        ],
+        [
+          8371,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1048,
+          "resting"
+        ],
+        [
+          350,
+          "speaking"
+        ],
+        [
+          2056,
+          "resting"
+        ]
+      ],
+      "dance": [
+        [
+          288,
+          "waits",
+          null
+        ],
+        [
+          361,
+          "waits",
+          null
+        ],
+        [
+          2779,
+          "started",
+          null
+        ],
+        [
+          10613,
+          "stopped",
+          "stopped"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 6170,
+        "open": 8352,
+        "again": 10381,
+        "down": 10381,
+        "up": 10600,
+        "end": 15101
+      }
+    }
+  },
+  {
+    "seed": 3,
+    "kind": "resting",
+    "errors": [
+      "reader reversed shut",
+      "reader reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 2,
+      "shut_gate_ms": 16,
+      "open_reader_ms": 4,
+      "open_gate_ms": 10,
+      "tap_ms": 3,
+      "state_ms": 3,
+      "reader_ok": false,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 74,
+      "stop_ms": 4,
+      "hold_ms": 4,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 168,
+      "lease_count": 168,
+      "late_lines": 0,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": null,
+      "response_ms": null,
+      "baseline": 4,
+      "peak": 4,
+      "visible": false,
+      "worst_write_ms": 0.327
+    },
+    "audit": {
+      "faults": {
+        "stale": 2
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1024,
+          "open"
+        ],
+        [
+          -597,
+          "slide_fault"
+        ],
+        [
+          -427,
+          "open"
+        ],
+        [
+          2254,
+          "slide"
+        ],
+        [
+          4289,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1070,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 2238,
+        "open": 4279,
+        "again": 6465,
+        "down": 6465,
+        "up": 6804,
+        "end": 11304
+      }
+    }
+  },
+  {
+    "seed": 4,
+    "kind": "talking",
+    "errors": [
+      "reader reversed open",
+      "gate reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "late transcript reached hearing while shut",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 0,
+      "shut_gate_ms": 18,
+      "open_reader_ms": 3,
+      "open_gate_ms": 6,
+      "tap_ms": 1,
+      "state_ms": 2,
+      "reader_ok": false,
+      "slide_faults": 1,
+      "max_reader_gap_ms": 61,
+      "stop_ms": 8,
+      "hold_ms": 9,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 160,
+      "lease_count": 160,
+      "late_lines": 1,
+      "context": true,
+      "called_ms": 3,
+      "answer_ms": 817,
+      "called_light_ms": 30,
+      "response_ms": null,
+      "baseline": 8,
+      "peak": 9,
+      "visible": false,
+      "worst_write_ms": 0.33
+    },
+    "audit": {
+      "faults": {
+        "stale": 2
+      },
+      "held_after": true,
+      "after_button": [
+        [
+          817,
+          "speaking"
+        ]
+      ],
+      "gate": [
+        [
+          -1021,
+          "open"
+        ],
+        [
+          552,
+          "slide"
+        ],
+        [
+          2426,
+          "open"
+        ],
+        [
+          8881,
+          "slide_fault"
+        ],
+        [
+          8903,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1082,
+          "resting"
+        ],
+        [
+          6100,
+          "speaking"
+        ],
+        [
+          7465,
+          "resting"
+        ]
+      ],
+      "warm": [
+        [
+          -650,
+          "expression-notice",
+          2
+        ],
+        [
+          -139,
+          "expression-notice",
+          2
+        ],
+        [
+          30,
+          "expression-called",
+          2
+        ],
+        [
+          525,
+          "expression-called",
+          2
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 534,
+        "late": 1235,
+        "open": 2421,
+        "again": 4620,
+        "down": 5068,
+        "up": 5283,
+        "finish": 5834,
+        "end": 10334
+      }
+    }
+  },
+  {
+    "seed": 5,
+    "kind": "speaking",
+    "errors": [
+      "reader reversed open",
+      "gate reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 2,
+      "shut_gate_ms": 19,
+      "open_reader_ms": 2,
+      "open_gate_ms": 6,
+      "tap_ms": 4,
+      "state_ms": 5,
+      "reader_ok": false,
+      "slide_faults": 1,
+      "max_reader_gap_ms": 91,
+      "stop_ms": 12,
+      "hold_ms": 13,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 182,
+      "lease_count": 182,
+      "late_lines": 0,
+      "context": true,
+      "shut_quiet_ms": 140,
+      "cut_ms": 57,
+      "quiet_ms": 56,
+      "worst_write_ms": 0.332
+    },
+    "audit": {
+      "faults": {
+        "stale": 2
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1021,
+          "open"
+        ],
+        [
+          3393,
+          "slide"
+        ],
+        [
+          5490,
+          "open"
+        ],
+        [
+          11515,
+          "slide_fault"
+        ],
+        [
+          11536,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1084,
+          "resting"
+        ],
+        [
+          1165,
+          "speaking"
+        ],
+        [
+          3514,
+          "resting"
+        ],
+        [
+          9050,
+          "speaking"
+        ],
+        [
+          11580,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 3374,
+        "open": 5484,
+        "again": 7882,
+        "down": 11154,
+        "up": 11525,
+        "end": 16025
+      }
+    }
+  },
+  {
+    "seed": 6,
+    "kind": "dancing",
+    "errors": [
+      "reader reversed shut",
+      "gate reversed shut",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 5,
+      "shut_gate_ms": 20,
+      "open_reader_ms": 3,
+      "open_gate_ms": 20,
+      "tap_ms": 1,
+      "state_ms": 1,
+      "reader_ok": false,
+      "slide_faults": 1,
+      "max_reader_gap_ms": 72,
+      "stop_ms": 15,
+      "hold_ms": 17,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 177,
+      "lease_count": 177,
+      "late_lines": 0,
+      "context": true,
+      "cut_ms": 25,
+      "body_free_ms": 29,
+      "worst_write_ms": 0.413
+    },
+    "audit": {
+      "faults": {
+        "stale": 2
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1021,
+          "open"
+        ],
+        [
+          6075,
+          "slide"
+        ],
+        [
+          7265,
+          "slide_fault"
+        ],
+        [
+          7266,
+          "slide"
+        ],
+        [
+          8213,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1071,
+          "resting"
+        ],
+        [
+          330,
+          "speaking"
+        ],
+        [
+          2037,
+          "resting"
+        ]
+      ],
+      "dance": [
+        [
+          268,
+          "waits",
+          null
+        ],
+        [
+          341,
+          "waits",
+          null
+        ],
+        [
+          2763,
+          "started",
+          null
+        ],
+        [
+          10722,
+          "stopped",
+          "stopped"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 6056,
+        "open": 8194,
+        "again": 10437,
+        "down": 10437,
+        "up": 10698,
+        "end": 15198
+      }
+    }
+  },
+  {
+    "seed": 7,
+    "kind": "resting",
+    "errors": [
+      "reader reversed shut",
+      "reader reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 0,
+      "shut_gate_ms": 3,
+      "open_reader_ms": 4,
+      "open_gate_ms": 14,
+      "tap_ms": 3,
+      "state_ms": 3,
+      "reader_ok": false,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 67,
+      "stop_ms": 12,
+      "hold_ms": 13,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 155,
+      "lease_count": 155,
+      "late_lines": 0,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": null,
+      "response_ms": null,
+      "baseline": 4,
+      "peak": 4,
+      "visible": false,
+      "worst_write_ms": 0.672
+    },
+    "audit": {
+      "faults": {
+        "stale": 2
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -799,
+          "open"
+        ],
+        [
+          2327,
+          "slide"
+        ],
+        [
+          4241,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1071,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 2324,
+        "open": 4227,
+        "again": 6553,
+        "down": 6553,
+        "up": 6771,
+        "end": 11271
+      }
+    }
+  },
+  {
+    "seed": 8,
+    "kind": "talking",
+    "errors": [
+      "reader reversed open",
+      "gate reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "late transcript reached hearing while shut",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 3,
+      "shut_gate_ms": 20,
+      "open_reader_ms": 3,
+      "open_gate_ms": 11,
+      "tap_ms": 6,
+      "state_ms": 6,
+      "reader_ok": false,
+      "slide_faults": 1,
+      "max_reader_gap_ms": 64,
+      "stop_ms": 15,
+      "hold_ms": 16,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 187,
+      "lease_count": 187,
+      "late_lines": 1,
+      "context": true,
+      "called_ms": 8,
+      "answer_ms": null,
+      "called_light_ms": 515,
+      "response_ms": null,
+      "baseline": 9,
+      "peak": 9,
+      "visible": false,
+      "worst_write_ms": 0.369
+    },
+    "audit": {
+      "faults": {
+        "stale": 1
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1022,
+          "open"
+        ],
+        [
+          551,
+          "slide"
+        ],
+        [
+          2730,
+          "open"
+        ],
+        [
+          4803,
+          "slide_fault"
+        ],
+        [
+          4824,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1063,
+          "resting"
+        ]
+      ],
+      "warm": [
+        [
+          -790,
+          "expression-notice",
+          2
+        ],
+        [
+          -286,
+          "expression-notice",
+          2
+        ],
+        [
+          514,
+          "expression-called",
+          2
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 531,
+        "late": 1232,
+        "open": 2719,
+        "again": 4782,
+        "down": 5396,
+        "up": 5616,
+        "finish": 6166,
+        "end": 10666
+      }
+    }
+  },
+  {
+    "seed": 9,
+    "kind": "speaking",
+    "errors": [
+      "reader reversed open",
+      "gate reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "activity absent at input",
+      "speech did not stop on shut"
+    ],
+    "metrics": {
+      "shut_reader_ms": 4,
+      "shut_gate_ms": 20,
+      "open_reader_ms": 2,
+      "open_gate_ms": 13,
+      "tap_ms": 3,
+      "state_ms": 3,
+      "reader_ok": false,
+      "slide_faults": 2,
+      "max_reader_gap_ms": 65,
+      "stop_ms": 8,
+      "hold_ms": 9,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 167,
+      "lease_count": 167,
+      "late_lines": 0,
+      "context": false,
+      "shut_quiet_ms": 663,
+      "cut_ms": 19,
+      "quiet_ms": 18,
+      "worst_write_ms": 2.185
+    },
+    "audit": {
+      "faults": {
+        "stale": 4
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1024,
+          "open"
+        ],
+        [
+          1059,
+          "slide_fault"
+        ],
+        [
+          1080,
+          "open"
+        ],
+        [
+          3298,
+          "slide"
+        ],
+        [
+          5272,
+          "open"
+        ],
+        [
+          10996,
+          "slide_fault"
+        ],
+        [
+          11017,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1077,
+          "resting"
+        ],
+        [
+          8474,
+          "speaking"
+        ],
+        [
+          10783,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 3278,
+        "open": 5259,
+        "again": 7329,
+        "down": 10563,
+        "up": 10765,
+        "end": 15267
+      }
+    },
+    "local_debug_unscored": {
+      "metrics": {
+        "shut_reader_ms": 1,
+        "shut_gate_ms": 10,
+        "open_reader_ms": 4,
+        "open_gate_ms": 28,
+        "tap_ms": 7,
+        "state_ms": 7,
+        "reader_ok": true,
+        "slide_faults": 0,
+        "max_reader_gap_ms": 26,
+        "stop_ms": 30,
+        "hold_ms": 31,
+        "controls_gate_ok": true,
+        "unarmed": 0,
+        "red_ms": null,
+        "red_cycle": false,
+        "no_slide": 135,
+        "lease_count": 135,
+        "late_lines": 0,
+        "context": true,
+        "shut_quiet_ms": 96,
+        "cut_ms": 70,
+        "quiet_ms": 69,
+        "worst_write_ms": 0.199
+      },
+      "errors": [
+        "film missing privacy indication",
+        "stand-in privacy lease did not close"
+      ]
+    }
+  },
+  {
+    "seed": 10,
+    "kind": "dancing",
+    "errors": [
+      "reader reversed shut",
+      "reader reversed open",
+      "gate reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 1,
+      "shut_gate_ms": 11,
+      "open_reader_ms": 2,
+      "open_gate_ms": 4,
+      "tap_ms": 3,
+      "state_ms": 3,
+      "reader_ok": false,
+      "slide_faults": 1,
+      "max_reader_gap_ms": 78,
+      "stop_ms": 6,
+      "hold_ms": 7,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 164,
+      "lease_count": 164,
+      "late_lines": 0,
+      "context": true,
+      "cut_ms": 14,
+      "body_free_ms": 29,
+      "worst_write_ms": 0.728
+    },
+    "audit": {
+      "faults": {
+        "stale": 4
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1021,
+          "open"
+        ],
+        [
+          5911,
+          "slide"
+        ],
+        [
+          7905,
+          "open"
+        ],
+        [
+          8852,
+          "slide_fault"
+        ],
+        [
+          8873,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1080,
+          "resting"
+        ],
+        [
+          336,
+          "speaking"
+        ],
+        [
+          2043,
+          "resting"
+        ]
+      ],
+      "dance": [
+        [
+          274,
+          "waits",
+          null
+        ],
+        [
+          347,
+          "waits",
+          null
+        ],
+        [
+          2775,
+          "started",
+          null
+        ],
+        [
+          10452,
+          "stopped",
+          "stopped"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 5900,
+        "open": 7901,
+        "again": 10191,
+        "down": 10191,
+        "up": 10439,
+        "end": 14939
+      }
+    }
+  },
+  {
+    "seed": 11,
+    "kind": "resting",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 1,
+      "shut_gate_ms": 3,
+      "open_reader_ms": 3,
+      "open_gate_ms": 8,
+      "tap_ms": 5,
+      "state_ms": 6,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 22,
+      "stop_ms": 15,
+      "hold_ms": 16,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 173,
+      "lease_count": 173,
+      "late_lines": 0,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": null,
+      "response_ms": null,
+      "baseline": 4,
+      "peak": 4,
+      "visible": false,
+      "worst_write_ms": 0.212
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1043,
+          "open"
+        ],
+        [
+          2455,
+          "slide"
+        ],
+        [
+          4506,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1074,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 2453,
+        "open": 4499,
+        "again": 6961,
+        "down": 6961,
+        "up": 7269,
+        "end": 11769
+      }
+    }
+  },
+  {
+    "seed": 12,
+    "kind": "talking",
+    "errors": [
+      "reader reversed open",
+      "gate reversed open",
+      "primary tap missing, repeated or late",
+      "latest_stop missing or late",
+      "gate stop missing, repeated or late",
+      "stop hold missing or late",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "late transcript reached hearing while shut",
+      "no distinct button response",
+      "tap missed call"
+    ],
+    "metrics": {
+      "shut_reader_ms": 0,
+      "shut_gate_ms": 15,
+      "open_reader_ms": 11,
+      "open_gate_ms": 22,
+      "state_ms": null,
+      "reader_ok": false,
+      "slide_faults": 15,
+      "max_reader_gap_ms": 212,
+      "hold_ms": null,
+      "controls_gate_ok": false,
+      "unarmed": 5,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 129,
+      "lease_count": 129,
+      "late_lines": 1,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": 922,
+      "response_ms": null,
+      "baseline": 9,
+      "peak": 9,
+      "visible": false,
+      "worst_write_ms": 100.059
+    },
+    "audit": {
+      "faults": {
+        "stale": 36
+      },
+      "unarmed_button": [
+        [
+          5464,
+          "stale",
+          false,
+          null
+        ],
+        [
+          5571,
+          "stale",
+          false,
+          null
+        ],
+        [
+          5668,
+          "overflow",
+          false,
+          null
+        ],
+        [
+          5689,
+          null,
+          false,
+          1
+        ],
+        [
+          5795,
+          null,
+          false,
+          1
+        ]
+      ],
+      "held_after": false,
+      "after_button": [],
+      "gate": [
+        [
+          -1056,
+          "open"
+        ],
+        [
+          632,
+          "slide"
+        ],
+        [
+          2719,
+          "open"
+        ],
+        [
+          3325,
+          "slide_fault"
+        ],
+        [
+          3423,
+          "open"
+        ],
+        [
+          3523,
+          "slide_fault"
+        ],
+        [
+          3620,
+          "open"
+        ],
+        [
+          3722,
+          "slide_fault"
+        ],
+        [
+          3928,
+          "open"
+        ],
+        [
+          4242,
+          "slide_fault"
+        ],
+        [
+          4264,
+          "open"
+        ],
+        [
+          4345,
+          "slide_fault"
+        ],
+        [
+          4371,
+          "open"
+        ],
+        [
+          5463,
+          "slide_fault"
+        ],
+        [
+          5570,
+          "open"
+        ],
+        [
+          5667,
+          "slide_fault"
+        ],
+        [
+          6083,
+          "open"
+        ],
+        [
+          6106,
+          "slide_fault"
+        ],
+        [
+          6183,
+          "open"
+        ],
+        [
+          6286,
+          "slide_fault"
+        ],
+        [
+          6388,
+          "open"
+        ],
+        [
+          6599,
+          "slide_fault"
+        ],
+        [
+          6600,
+          "open"
+        ],
+        [
+          6691,
+          "slide_fault"
+        ],
+        [
+          6981,
+          "open"
+        ],
+        [
+          6998,
+          "slide_fault"
+        ],
+        [
+          7271,
+          "open"
+        ],
+        [
+          7289,
+          "slide_fault"
+        ],
+        [
+          7364,
+          "open"
+        ],
+        [
+          7460,
+          "slide_fault"
+        ],
+        [
+          7480,
+          "open"
+        ],
+        [
+          7552,
+          "slide_fault"
+        ],
+        [
+          7679,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1066,
+          "resting"
+        ]
+      ],
+      "warm": [
+        [
+          -723,
+          "expression-notice",
+          2
+        ],
+        [
+          -192,
+          "expression-notice",
+          2
+        ],
+        [
+          418,
+          "expression-notice",
+          2
+        ],
+        [
+          922,
+          "expression-called",
+          2
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 618,
+        "late": 1318,
+        "open": 2698,
+        "again": 5034,
+        "down": 5570,
+        "up": 5772,
+        "finish": 6423,
+        "end": 10923
+      }
+    },
+    "local_debug_unscored": {
+      "metrics": {
+        "shut_reader_ms": 3,
+        "shut_gate_ms": 17,
+        "open_reader_ms": 1,
+        "open_gate_ms": 24,
+        "tap_ms": 4,
+        "state_ms": 4,
+        "reader_ok": true,
+        "slide_faults": 0,
+        "max_reader_gap_ms": 22,
+        "stop_ms": 10,
+        "hold_ms": 12,
+        "controls_gate_ok": true,
+        "unarmed": 0,
+        "red_ms": null,
+        "red_cycle": false,
+        "no_slide": 140,
+        "lease_count": 140,
+        "late_lines": 1,
+        "context": true,
+        "called_ms": 12,
+        "answer_ms": 835,
+        "called_light_ms": 27,
+        "response_ms": null,
+        "baseline": 8,
+        "peak": 8,
+        "visible": false,
+        "worst_write_ms": 0.467
+      },
+      "errors": [
+        "film missing privacy indication",
+        "stand-in privacy lease did not close",
+        "late transcript reached hearing while shut",
+        "no distinct button response"
+      ]
+    }
+  },
+  {
+    "seed": 13,
+    "kind": "speaking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 0,
+      "shut_gate_ms": 17,
+      "open_reader_ms": 4,
+      "open_gate_ms": 19,
+      "tap_ms": 5,
+      "state_ms": 5,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 25,
+      "stop_ms": 20,
+      "hold_ms": 21,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 179,
+      "lease_count": 179,
+      "late_lines": 0,
+      "context": true,
+      "shut_quiet_ms": 48,
+      "cut_ms": 97,
+      "quiet_ms": 97,
+      "worst_write_ms": 0.258
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -993,
+          "open"
+        ],
+        [
+          3173,
+          "slide"
+        ],
+        [
+          5265,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1044,
+          "resting"
+        ],
+        [
+          1158,
+          "speaking"
+        ],
+        [
+          3204,
+          "resting"
+        ],
+        [
+          8745,
+          "speaking"
+        ],
+        [
+          11153,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 3156,
+        "open": 5246,
+        "again": 7588,
+        "down": 10813,
+        "up": 11056,
+        "end": 15557
+      }
+    }
+  },
+  {
+    "seed": 14,
+    "kind": "dancing",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 2,
+      "shut_gate_ms": 3,
+      "open_reader_ms": 3,
+      "open_gate_ms": 18,
+      "tap_ms": 2,
+      "state_ms": 3,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 39,
+      "stop_ms": 9,
+      "hold_ms": 10,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 183,
+      "lease_count": 183,
+      "late_lines": 0,
+      "context": true,
+      "cut_ms": 20,
+      "body_free_ms": 25,
+      "worst_write_ms": 0.192
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1041,
+          "open"
+        ],
+        [
+          5578,
+          "slide"
+        ],
+        [
+          7689,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1063,
+          "resting"
+        ],
+        [
+          342,
+          "speaking"
+        ],
+        [
+          2048,
+          "resting"
+        ]
+      ],
+      "dance": [
+        [
+          281,
+          "waits",
+          null
+        ],
+        [
+          353,
+          "waits",
+          null
+        ],
+        [
+          2747,
+          "started",
+          null
+        ],
+        [
+          10434,
+          "stopped",
+          "stopped"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 5575,
+        "open": 7671,
+        "again": 9998,
+        "down": 9998,
+        "up": 10414,
+        "end": 14915
+      }
+    }
+  },
+  {
+    "seed": 15,
+    "kind": "resting",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 2,
+      "shut_gate_ms": 15,
+      "open_reader_ms": 5,
+      "open_gate_ms": 11,
+      "tap_ms": 5,
+      "state_ms": 5,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 22,
+      "stop_ms": 18,
+      "hold_ms": 19,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 152,
+      "lease_count": 152,
+      "late_lines": 0,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": null,
+      "response_ms": null,
+      "baseline": 5,
+      "peak": 5,
+      "visible": false,
+      "worst_write_ms": 1.484
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1019,
+          "open"
+        ],
+        [
+          2981,
+          "slide"
+        ],
+        [
+          4831,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1064,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 2966,
+        "open": 4820,
+        "again": 7190,
+        "down": 7190,
+        "up": 7426,
+        "end": 11928
+      }
+    }
+  },
+  {
+    "seed": 16,
+    "kind": "talking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "late transcript reached hearing while shut",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 4,
+      "shut_gate_ms": 15,
+      "open_reader_ms": 3,
+      "open_gate_ms": 7,
+      "tap_ms": 4,
+      "state_ms": 4,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 21,
+      "stop_ms": 23,
+      "hold_ms": 24,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 175,
+      "lease_count": 175,
+      "late_lines": 1,
+      "context": true,
+      "called_ms": 14,
+      "answer_ms": 825,
+      "called_light_ms": 28,
+      "response_ms": null,
+      "baseline": 8,
+      "peak": 8,
+      "visible": false,
+      "worst_write_ms": 0.179
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [
+        [
+          824,
+          "speaking"
+        ]
+      ],
+      "gate": [
+        [
+          -1035,
+          "open"
+        ],
+        [
+          593,
+          "slide"
+        ],
+        [
+          2603,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1065,
+          "resting"
+        ],
+        [
+          6460,
+          "speaking"
+        ],
+        [
+          7824,
+          "resting"
+        ]
+      ],
+      "warm": [
+        [
+          -807,
+          "expression-notice",
+          2
+        ],
+        [
+          -308,
+          "expression-notice",
+          2
+        ],
+        [
+          27,
+          "expression-called",
+          2
+        ],
+        [
+          532,
+          "expression-called",
+          2
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 578,
+        "late": 1278,
+        "open": 2597,
+        "again": 4806,
+        "down": 5341,
+        "up": 5636,
+        "finish": 6186,
+        "end": 10686
+      }
+    }
+  },
+  {
+    "seed": 17,
+    "kind": "speaking",
+    "errors": [
+      "reader reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 2,
+      "shut_gate_ms": 9,
+      "open_reader_ms": 3,
+      "open_gate_ms": 7,
+      "tap_ms": 1,
+      "state_ms": 1,
+      "reader_ok": false,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 50,
+      "stop_ms": 4,
+      "hold_ms": 5,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 186,
+      "lease_count": 186,
+      "late_lines": 0,
+      "context": true,
+      "shut_quiet_ms": 81,
+      "cut_ms": 25,
+      "quiet_ms": 24,
+      "worst_write_ms": 0.189
+    },
+    "audit": {
+      "faults": {
+        "stale": 1
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1020,
+          "open"
+        ],
+        [
+          3322,
+          "slide"
+        ],
+        [
+          5453,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1075,
+          "resting"
+        ],
+        [
+          1166,
+          "speaking"
+        ],
+        [
+          3394,
+          "resting"
+        ],
+        [
+          9065,
+          "speaking"
+        ],
+        [
+          11272,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 3314,
+        "open": 5446,
+        "again": 7927,
+        "down": 10872,
+        "up": 11248,
+        "end": 15749
+      }
+    }
+  },
+  {
+    "seed": 18,
+    "kind": "dancing",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 5,
+      "shut_gate_ms": 6,
+      "open_reader_ms": 4,
+      "open_gate_ms": 21,
+      "tap_ms": 4,
+      "state_ms": 4,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 25,
+      "stop_ms": 19,
+      "hold_ms": 20,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 180,
+      "lease_count": 180,
+      "late_lines": 0,
+      "context": true,
+      "cut_ms": 30,
+      "body_free_ms": 33,
+      "worst_write_ms": 0.201
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1020,
+          "open"
+        ],
+        [
+          5632,
+          "slide"
+        ],
+        [
+          7729,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1083,
+          "resting"
+        ],
+        [
+          362,
+          "speaking"
+        ],
+        [
+          2076,
+          "resting"
+        ]
+      ],
+      "dance": [
+        [
+          298,
+          "waits",
+          null
+        ],
+        [
+          381,
+          "waits",
+          null
+        ],
+        [
+          2742,
+          "started",
+          null
+        ],
+        [
+          10152,
+          "stopped",
+          "stopped"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 5627,
+        "open": 7709,
+        "again": 9877,
+        "down": 9877,
+        "up": 10122,
+        "end": 14623
+      }
+    }
+  },
+  {
+    "seed": 19,
+    "kind": "resting",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 5,
+      "shut_gate_ms": 23,
+      "open_reader_ms": 3,
+      "open_gate_ms": 10,
+      "tap_ms": 5,
+      "state_ms": 6,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 34,
+      "stop_ms": 25,
+      "hold_ms": 26,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 184,
+      "lease_count": 184,
+      "late_lines": 0,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": null,
+      "response_ms": null,
+      "baseline": 3,
+      "peak": 3,
+      "visible": false,
+      "worst_write_ms": 0.195
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1038,
+          "open"
+        ],
+        [
+          2700,
+          "slide"
+        ],
+        [
+          4812,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1060,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 2677,
+        "open": 4802,
+        "again": 7063,
+        "down": 7063,
+        "up": 7381,
+        "end": 11881
+      }
+    }
+  },
+  {
+    "seed": 20,
+    "kind": "talking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "late transcript reached hearing while shut",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 5,
+      "shut_gate_ms": 15,
+      "open_reader_ms": 0,
+      "open_gate_ms": 15,
+      "tap_ms": 1,
+      "state_ms": 1,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 24,
+      "stop_ms": 15,
+      "hold_ms": 16,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 182,
+      "lease_count": 182,
+      "late_lines": 1,
+      "context": true,
+      "called_ms": 5,
+      "answer_ms": 806,
+      "called_light_ms": 523,
+      "response_ms": null,
+      "baseline": 9,
+      "peak": 9,
+      "visible": false,
+      "worst_write_ms": 0.198
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [
+        [
+          804,
+          "speaking"
+        ]
+      ],
+      "gate": [
+        [
+          -1026,
+          "open"
+        ],
+        [
+          783,
+          "slide"
+        ],
+        [
+          2874,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1076,
+          "resting"
+        ],
+        [
+          6980,
+          "speaking"
+        ],
+        [
+          8345,
+          "resting"
+        ]
+      ],
+      "warm": [
+        [
+          -921,
+          "expression-notice",
+          2
+        ],
+        [
+          -426,
+          "expression-notice",
+          2
+        ],
+        [
+          522,
+          "expression-called",
+          2
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 769,
+        "late": 1469,
+        "open": 2859,
+        "again": 5243,
+        "down": 5916,
+        "up": 6176,
+        "finish": 6726,
+        "end": 11226
+      }
+    }
+  },
+  {
+    "seed": 21,
+    "kind": "speaking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 5,
+      "shut_gate_ms": 7,
+      "open_reader_ms": 2,
+      "open_gate_ms": 9,
+      "tap_ms": 0,
+      "state_ms": 1,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 21,
+      "stop_ms": 16,
+      "hold_ms": 17,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 178,
+      "lease_count": 178,
+      "late_lines": 0,
+      "context": true,
+      "shut_quiet_ms": 79,
+      "cut_ms": 94,
+      "quiet_ms": 93,
+      "worst_write_ms": 0.36
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1042,
+          "open"
+        ],
+        [
+          3106,
+          "slide"
+        ],
+        [
+          5200,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1111,
+          "resting"
+        ],
+        [
+          1151,
+          "speaking"
+        ],
+        [
+          3178,
+          "resting"
+        ],
+        [
+          8685,
+          "speaking"
+        ],
+        [
+          10892,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 3099,
+        "open": 5191,
+        "again": 7509,
+        "down": 10549,
+        "up": 10799,
+        "end": 15300
+      }
+    }
+  },
+  {
+    "seed": 22,
+    "kind": "dancing",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "activity absent at input",
+      "no prompt cut",
+      "dance still owns body"
+    ],
+    "metrics": {
+      "shut_reader_ms": 2,
+      "shut_gate_ms": 11,
+      "open_reader_ms": 3,
+      "open_gate_ms": 4,
+      "tap_ms": 5,
+      "state_ms": 5,
+      "reader_ok": true,
+      "slide_faults": 6,
+      "max_reader_gap_ms": 188,
+      "stop_ms": 17,
+      "hold_ms": 18,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 159,
+      "lease_count": 159,
+      "late_lines": 0,
+      "context": false,
+      "cut_ms": null,
+      "body_free_ms": 210,
+      "worst_write_ms": 0.435
+    },
+    "audit": {
+      "faults": {
+        "stale": 33
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1000,
+          "open"
+        ],
+        [
+          -160,
+          "slide_fault"
+        ],
+        [
+          42,
+          "open"
+        ],
+        [
+          142,
+          "slide_fault"
+        ],
+        [
+          981,
+          "open"
+        ],
+        [
+          1981,
+          "slide_fault"
+        ],
+        [
+          2241,
+          "open"
+        ],
+        [
+          2361,
+          "slide_fault"
+        ],
+        [
+          2911,
+          "open"
+        ],
+        [
+          3011,
+          "slide_fault"
+        ],
+        [
+          3190,
+          "open"
+        ],
+        [
+          3370,
+          "slide_fault"
+        ],
+        [
+          4090,
+          "open"
+        ],
+        [
+          4261,
+          "slide_fault"
+        ],
+        [
+          4291,
+          "open"
+        ],
+        [
+          6183,
+          "slide"
+        ],
+        [
+          8075,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1049,
+          "resting"
+        ]
+      ],
+      "dance": [
+        [
+          508,
+          "waits",
+          null
+        ],
+        [
+          519,
+          "stopped",
+          "speech_over"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 6172,
+        "open": 8072,
+        "again": 10084,
+        "down": 10084,
+        "up": 10514,
+        "end": 15015
+      }
+    },
+    "local_debug_unscored": {
+      "metrics": {
+        "shut_reader_ms": 3,
+        "shut_gate_ms": 33,
+        "open_reader_ms": 1,
+        "open_gate_ms": 24,
+        "tap_ms": 5,
+        "state_ms": 6,
+        "reader_ok": true,
+        "slide_faults": 0,
+        "max_reader_gap_ms": 22,
+        "stop_ms": 19,
+        "hold_ms": 20,
+        "controls_gate_ok": true,
+        "unarmed": 0,
+        "red_ms": null,
+        "red_cycle": false,
+        "no_slide": 128,
+        "lease_count": 128,
+        "late_lines": 0,
+        "context": true,
+        "cut_ms": 29,
+        "body_free_ms": 26,
+        "worst_write_ms": 0.216
+      },
+      "errors": [
+        "film missing privacy indication",
+        "stand-in privacy lease did not close"
+      ]
+    }
+  },
+  {
+    "seed": 23,
+    "kind": "resting",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 1,
+      "shut_gate_ms": 18,
+      "open_reader_ms": 2,
+      "open_gate_ms": 11,
+      "tap_ms": 4,
+      "state_ms": 4,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 24,
+      "stop_ms": 21,
+      "hold_ms": 22,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 186,
+      "lease_count": 186,
+      "late_lines": 0,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": null,
+      "response_ms": null,
+      "baseline": 5,
+      "peak": 5,
+      "visible": false,
+      "worst_write_ms": 2.852
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1001,
+          "open"
+        ],
+        [
+          2943,
+          "slide"
+        ],
+        [
+          5118,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1049,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 2925,
+        "open": 5108,
+        "again": 7554,
+        "down": 7554,
+        "up": 7774,
+        "end": 12277
+      }
+    }
+  },
+  {
+    "seed": 24,
+    "kind": "talking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "late transcript reached hearing while shut",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 1,
+      "shut_gate_ms": 13,
+      "open_reader_ms": 5,
+      "open_gate_ms": 23,
+      "tap_ms": 5,
+      "state_ms": 5,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 22,
+      "stop_ms": 24,
+      "hold_ms": 26,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 183,
+      "lease_count": 183,
+      "late_lines": 1,
+      "context": true,
+      "called_ms": 8,
+      "answer_ms": 793,
+      "called_light_ms": 37,
+      "response_ms": null,
+      "baseline": 8,
+      "peak": 8,
+      "visible": false,
+      "worst_write_ms": 0.404
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [
+        [
+          792,
+          "speaking"
+        ]
+      ],
+      "gate": [
+        [
+          -1018,
+          "open"
+        ],
+        [
+          713,
+          "slide"
+        ],
+        [
+          2868,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1070,
+          "resting"
+        ],
+        [
+          6675,
+          "speaking"
+        ],
+        [
+          8040,
+          "resting"
+        ]
+      ],
+      "warm": [
+        [
+          -929,
+          "expression-notice",
+          2
+        ],
+        [
+          -425,
+          "expression-notice",
+          2
+        ],
+        [
+          37,
+          "expression-called",
+          2
+        ],
+        [
+          535,
+          "expression-called",
+          2
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 701,
+        "late": 1401,
+        "open": 2845,
+        "again": 4937,
+        "down": 5638,
+        "up": 5883,
+        "finish": 6434,
+        "end": 10934
+      }
+    }
+  },
+  {
+    "seed": 25,
+    "kind": "speaking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 5,
+      "shut_gate_ms": 17,
+      "open_reader_ms": 5,
+      "open_gate_ms": 17,
+      "tap_ms": 5,
+      "state_ms": 5,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 23,
+      "stop_ms": 22,
+      "hold_ms": 23,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 186,
+      "lease_count": 186,
+      "late_lines": 0,
+      "context": true,
+      "shut_quiet_ms": 50,
+      "cut_ms": 41,
+      "quiet_ms": 40,
+      "worst_write_ms": 0.43
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1025,
+          "open"
+        ],
+        [
+          3243,
+          "slide"
+        ],
+        [
+          5417,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1076,
+          "resting"
+        ],
+        [
+          1149,
+          "speaking"
+        ],
+        [
+          3276,
+          "resting"
+        ],
+        [
+          8964,
+          "speaking"
+        ],
+        [
+          11171,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 3227,
+        "open": 5401,
+        "again": 7824,
+        "down": 10731,
+        "up": 11132,
+        "end": 15632
+      }
+    }
+  },
+  {
+    "seed": 26,
+    "kind": "dancing",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 4,
+      "shut_gate_ms": 5,
+      "open_reader_ms": 3,
+      "open_gate_ms": 16,
+      "tap_ms": 4,
+      "state_ms": 4,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 21,
+      "stop_ms": 10,
+      "hold_ms": 11,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 161,
+      "lease_count": 161,
+      "late_lines": 0,
+      "context": true,
+      "cut_ms": 18,
+      "body_free_ms": 30,
+      "worst_write_ms": 0.427
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1018,
+          "open"
+        ],
+        [
+          6028,
+          "slide"
+        ],
+        [
+          7960,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1076,
+          "resting"
+        ],
+        [
+          339,
+          "speaking"
+        ],
+        [
+          2045,
+          "resting"
+        ]
+      ],
+      "dance": [
+        [
+          277,
+          "waits",
+          null
+        ],
+        [
+          349,
+          "waits",
+          null
+        ],
+        [
+          2787,
+          "started",
+          null
+        ],
+        [
+          10404,
+          "stopped",
+          "stopped"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 6023,
+        "open": 7945,
+        "again": 10048,
+        "down": 10048,
+        "up": 10387,
+        "end": 14887
+      }
+    }
+  },
+  {
+    "seed": 27,
+    "kind": "resting",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 5,
+      "shut_gate_ms": 19,
+      "open_reader_ms": 5,
+      "open_gate_ms": 17,
+      "tap_ms": 1,
+      "state_ms": 1,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 23,
+      "stop_ms": 9,
+      "hold_ms": 10,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 178,
+      "lease_count": 178,
+      "late_lines": 0,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": null,
+      "response_ms": null,
+      "baseline": 4,
+      "peak": 4,
+      "visible": false,
+      "worst_write_ms": 0.465
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1016,
+          "open"
+        ],
+        [
+          2667,
+          "slide"
+        ],
+        [
+          4761,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1070,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 2649,
+        "open": 4745,
+        "again": 7224,
+        "down": 7224,
+        "up": 7469,
+        "end": 11970
+      }
+    }
+  },
+  {
+    "seed": 28,
+    "kind": "talking",
+    "errors": [
+      "reader reversed open",
+      "gate reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "late transcript reached hearing while shut",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 5,
+      "shut_gate_ms": 18,
+      "open_reader_ms": 1,
+      "open_gate_ms": 14,
+      "tap_ms": 4,
+      "state_ms": 4,
+      "reader_ok": false,
+      "slide_faults": 1,
+      "max_reader_gap_ms": 100,
+      "stop_ms": 7,
+      "hold_ms": 8,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 159,
+      "lease_count": 159,
+      "late_lines": 1,
+      "context": true,
+      "called_ms": 12,
+      "answer_ms": null,
+      "called_light_ms": 26,
+      "response_ms": null,
+      "baseline": 9,
+      "peak": 9,
+      "visible": false,
+      "worst_write_ms": 0.485
+    },
+    "audit": {
+      "faults": {
+        "stale": 1
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1021,
+          "open"
+        ],
+        [
+          509,
+          "slide"
+        ],
+        [
+          2401,
+          "open"
+        ],
+        [
+          5703,
+          "slide_fault"
+        ],
+        [
+          5704,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1085,
+          "resting"
+        ]
+      ],
+      "warm": [
+        [
+          -677,
+          "expression-notice",
+          2
+        ],
+        [
+          -167,
+          "expression-notice",
+          2
+        ],
+        [
+          25,
+          "expression-called",
+          2
+        ],
+        [
+          530,
+          "expression-called",
+          2
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 491,
+        "late": 1192,
+        "open": 2388,
+        "again": 4687,
+        "down": 5142,
+        "up": 5373,
+        "finish": 5923,
+        "end": 10423
+      }
+    }
+  },
+  {
+    "seed": 29,
+    "kind": "speaking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 4,
+      "shut_gate_ms": 15,
+      "open_reader_ms": 5,
+      "open_gate_ms": 17,
+      "tap_ms": 6,
+      "state_ms": 6,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 27,
+      "stop_ms": 6,
+      "hold_ms": 8,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 168,
+      "lease_count": 168,
+      "late_lines": 0,
+      "context": true,
+      "shut_quiet_ms": 64,
+      "cut_ms": 102,
+      "quiet_ms": 101,
+      "worst_write_ms": 0.459
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1024,
+          "open"
+        ],
+        [
+          3344,
+          "slide"
+        ],
+        [
+          5317,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1080,
+          "resting"
+        ],
+        [
+          1145,
+          "speaking"
+        ],
+        [
+          3393,
+          "resting"
+        ],
+        [
+          8879,
+          "speaking"
+        ],
+        [
+          11086,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 3329,
+        "open": 5301,
+        "again": 7724,
+        "down": 10668,
+        "up": 10986,
+        "end": 15487
+      }
+    }
+  },
+  {
+    "seed": 30,
+    "kind": "dancing",
+    "errors": [
+      "reader reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 3,
+      "shut_gate_ms": 24,
+      "open_reader_ms": 5,
+      "open_gate_ms": 8,
+      "tap_ms": 3,
+      "state_ms": 3,
+      "reader_ok": false,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 51,
+      "stop_ms": 17,
+      "hold_ms": 19,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 164,
+      "lease_count": 164,
+      "late_lines": 0,
+      "context": true,
+      "cut_ms": 27,
+      "body_free_ms": 39,
+      "worst_write_ms": 0.422
+    },
+    "audit": {
+      "faults": {
+        "stale": 1
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1023,
+          "open"
+        ],
+        [
+          5901,
+          "slide"
+        ],
+        [
+          7837,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1065,
+          "resting"
+        ],
+        [
+          346,
+          "speaking"
+        ],
+        [
+          2052,
+          "resting"
+        ]
+      ],
+      "dance": [
+        [
+          285,
+          "waits",
+          null
+        ],
+        [
+          357,
+          "waits",
+          null
+        ],
+        [
+          2784,
+          "started",
+          null
+        ],
+        [
+          10222,
+          "stopped",
+          "stopped"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 5878,
+        "open": 7829,
+        "again": 9845,
+        "down": 9845,
+        "up": 10196,
+        "end": 14696
+      }
+    }
+  },
+  {
+    "seed": 31,
+    "kind": "resting",
+    "errors": [
+      "reader reversed open",
+      "gate reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 5,
+      "shut_gate_ms": 25,
+      "open_reader_ms": 0,
+      "open_gate_ms": 5,
+      "tap_ms": 4,
+      "state_ms": 4,
+      "reader_ok": false,
+      "slide_faults": 1,
+      "max_reader_gap_ms": 153,
+      "stop_ms": 24,
+      "hold_ms": 24,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 162,
+      "lease_count": 162,
+      "late_lines": 0,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": null,
+      "response_ms": null,
+      "baseline": 5,
+      "peak": 5,
+      "visible": false,
+      "worst_write_ms": 0.207
+    },
+    "audit": {
+      "faults": {
+        "stale": 2
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1058,
+          "open"
+        ],
+        [
+          2037,
+          "slide"
+        ],
+        [
+          3907,
+          "open"
+        ],
+        [
+          8358,
+          "slide_fault"
+        ],
+        [
+          8365,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1101,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 2012,
+        "open": 3902,
+        "again": 6099,
+        "down": 6099,
+        "up": 6457,
+        "end": 10957
+      }
+    }
+  },
+  {
+    "seed": 32,
+    "kind": "talking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "late transcript reached hearing while shut",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 1,
+      "shut_gate_ms": 8,
+      "open_reader_ms": 2,
+      "open_gate_ms": 15,
+      "tap_ms": 0,
+      "state_ms": 0,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 101,
+      "stop_ms": 16,
+      "hold_ms": 17,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 166,
+      "lease_count": 166,
+      "late_lines": 1,
+      "context": true,
+      "called_ms": 8,
+      "answer_ms": 798,
+      "called_light_ms": 33,
+      "response_ms": null,
+      "baseline": 8,
+      "peak": 8,
+      "visible": false,
+      "worst_write_ms": 0.198
+    },
+    "audit": {
+      "faults": {
+        "stale": 2
+      },
+      "held_after": true,
+      "after_button": [
+        [
+          798,
+          "speaking"
+        ]
+      ],
+      "gate": [
+        [
+          -966,
+          "open"
+        ],
+        [
+          -906,
+          "slide_fault"
+        ],
+        [
+          -856,
+          "open"
+        ],
+        [
+          -768,
+          "slide_fault"
+        ],
+        [
+          -669,
+          "open"
+        ],
+        [
+          -567,
+          "slide_fault"
+        ],
+        [
+          -232,
+          "open"
+        ],
+        [
+          -138,
+          "slide_fault"
+        ],
+        [
+          -37,
+          "open"
+        ],
+        [
+          486,
+          "slide"
+        ],
+        [
+          2418,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1056,
+          "resting"
+        ],
+        [
+          6339,
+          "speaking"
+        ],
+        [
+          7704,
+          "resting"
+        ]
+      ],
+      "warm": [
+        [
+          -472,
+          "expression-notice",
+          2
+        ],
+        [
+          33,
+          "expression-called",
+          2
+        ],
+        [
+          537,
+          "expression-called",
+          2
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 478,
+        "late": 1179,
+        "open": 2404,
+        "again": 4555,
+        "down": 5227,
+        "up": 5541,
+        "finish": 6092,
+        "end": 10592
+      }
+    }
+  },
+  {
+    "seed": 33,
+    "kind": "speaking",
+    "errors": [
+      "reader reversed open",
+      "gate reversed open",
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 3,
+      "shut_gate_ms": 10,
+      "open_reader_ms": 1,
+      "open_gate_ms": 9,
+      "tap_ms": 2,
+      "state_ms": 2,
+      "reader_ok": false,
+      "slide_faults": 2,
+      "max_reader_gap_ms": 112,
+      "stop_ms": 18,
+      "hold_ms": 18,
+      "controls_gate_ok": false,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 180,
+      "lease_count": 180,
+      "late_lines": 0,
+      "context": true,
+      "shut_quiet_ms": 30,
+      "cut_ms": 78,
+      "quiet_ms": 78,
+      "worst_write_ms": 0.18
+    },
+    "audit": {
+      "faults": {
+        "stale": 4
+      },
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1010,
+          "open"
+        ],
+        [
+          3352,
+          "slide"
+        ],
+        [
+          5422,
+          "open"
+        ],
+        [
+          12463,
+          "slide_fault"
+        ],
+        [
+          12464,
+          "open"
+        ],
+        [
+          12644,
+          "slide_fault"
+        ],
+        [
+          12664,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1037,
+          "resting"
+        ],
+        [
+          1145,
+          "speaking"
+        ],
+        [
+          3372,
+          "resting"
+        ],
+        [
+          8962,
+          "speaking"
+        ],
+        [
+          11189,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 3343,
+        "open": 5414,
+        "again": 7823,
+        "down": 10762,
+        "up": 11112,
+        "end": 15612
+      }
+    }
+  },
+  {
+    "seed": 34,
+    "kind": "dancing",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 1,
+      "shut_gate_ms": 16,
+      "open_reader_ms": 4,
+      "open_gate_ms": 15,
+      "tap_ms": 1,
+      "state_ms": 1,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 23,
+      "stop_ms": 20,
+      "hold_ms": 21,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 180,
+      "lease_count": 180,
+      "late_lines": 0,
+      "context": true,
+      "cut_ms": 25,
+      "body_free_ms": 34,
+      "worst_write_ms": 0.201
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1029,
+          "open"
+        ],
+        [
+          5886,
+          "slide"
+        ],
+        [
+          7940,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1079,
+          "resting"
+        ],
+        [
+          348,
+          "speaking"
+        ],
+        [
+          2056,
+          "resting"
+        ]
+      ],
+      "dance": [
+        [
+          287,
+          "waits",
+          null
+        ],
+        [
+          359,
+          "waits",
+          null
+        ],
+        [
+          2753,
+          "started",
+          null
+        ],
+        [
+          10779,
+          "stopped",
+          "stopped"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 5871,
+        "open": 7926,
+        "again": 10348,
+        "down": 10348,
+        "up": 10755,
+        "end": 15255
+      }
+    }
+  },
+  {
+    "seed": 35,
+    "kind": "resting",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 5,
+      "shut_gate_ms": 20,
+      "open_reader_ms": 2,
+      "open_gate_ms": 20,
+      "tap_ms": 1,
+      "state_ms": 1,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 22,
+      "stop_ms": 1,
+      "hold_ms": 2,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 184,
+      "lease_count": 184,
+      "late_lines": 0,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": null,
+      "response_ms": null,
+      "baseline": 3,
+      "peak": 3,
+      "visible": false,
+      "worst_write_ms": 0.21
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1032,
+          "open"
+        ],
+        [
+          2568,
+          "slide"
+        ],
+        [
+          4681,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1076,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 2549,
+        "open": 4662,
+        "again": 7036,
+        "down": 7036,
+        "up": 7435,
+        "end": 11935
+      }
+    }
+  },
+  {
+    "seed": 36,
+    "kind": "talking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "late transcript reached hearing while shut",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 1,
+      "shut_gate_ms": 13,
+      "open_reader_ms": 2,
+      "open_gate_ms": 11,
+      "tap_ms": 4,
+      "state_ms": 4,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 22,
+      "stop_ms": 13,
+      "hold_ms": 13,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 193,
+      "lease_count": 193,
+      "late_lines": 1,
+      "context": true,
+      "called_ms": 11,
+      "answer_ms": 801,
+      "called_light_ms": 27,
+      "response_ms": null,
+      "baseline": 9,
+      "peak": 9,
+      "visible": false,
+      "worst_write_ms": 3.556
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [
+        [
+          800,
+          "speaking"
+        ]
+      ],
+      "gate": [
+        [
+          -1030,
+          "open"
+        ],
+        [
+          580,
+          "slide"
+        ],
+        [
+          2772,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1067,
+          "resting"
+        ],
+        [
+          7101,
+          "speaking"
+        ],
+        [
+          8465,
+          "resting"
+        ]
+      ],
+      "warm": [
+        [
+          -537,
+          "expression-notice",
+          2
+        ],
+        [
+          -31,
+          "expression-notice",
+          2
+        ],
+        [
+          26,
+          "expression-called",
+          2
+        ],
+        [
+          526,
+          "expression-called",
+          2
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 567,
+        "late": 1267,
+        "open": 2761,
+        "again": 5241,
+        "down": 5919,
+        "up": 6301,
+        "finish": 6854,
+        "end": 11354
+      }
+    }
+  },
+  {
+    "seed": 37,
+    "kind": "speaking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 3,
+      "shut_gate_ms": 14,
+      "open_reader_ms": 0,
+      "open_gate_ms": 2,
+      "tap_ms": 5,
+      "state_ms": 5,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 22,
+      "stop_ms": 15,
+      "hold_ms": 16,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 163,
+      "lease_count": 163,
+      "late_lines": 0,
+      "context": true,
+      "shut_quiet_ms": 91,
+      "cut_ms": 56,
+      "quiet_ms": 56,
+      "worst_write_ms": 0.226
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1023,
+          "open"
+        ],
+        [
+          3423,
+          "slide"
+        ],
+        [
+          5293,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1068,
+          "resting"
+        ],
+        [
+          1153,
+          "speaking"
+        ],
+        [
+          3500,
+          "resting"
+        ],
+        [
+          8742,
+          "speaking"
+        ],
+        [
+          11270,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 3410,
+        "open": 5292,
+        "again": 7601,
+        "down": 10823,
+        "up": 11215,
+        "end": 15715
+      }
+    }
+  },
+  {
+    "seed": 38,
+    "kind": "dancing",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close"
+    ],
+    "metrics": {
+      "shut_reader_ms": 3,
+      "shut_gate_ms": 14,
+      "open_reader_ms": 1,
+      "open_gate_ms": 3,
+      "tap_ms": 2,
+      "state_ms": 3,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 30,
+      "stop_ms": 17,
+      "hold_ms": 18,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 174,
+      "lease_count": 174,
+      "late_lines": 0,
+      "context": true,
+      "cut_ms": 21,
+      "body_free_ms": 38,
+      "worst_write_ms": 0.189
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1033,
+          "open"
+        ],
+        [
+          5961,
+          "slide"
+        ],
+        [
+          7951,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1075,
+          "resting"
+        ],
+        [
+          349,
+          "speaking"
+        ],
+        [
+          2057,
+          "resting"
+        ]
+      ],
+      "dance": [
+        [
+          292,
+          "waits",
+          null
+        ],
+        [
+          360,
+          "waits",
+          null
+        ],
+        [
+          2730,
+          "started",
+          null
+        ],
+        [
+          10547,
+          "stopped",
+          "stopped"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 5948,
+        "open": 7949,
+        "again": 10311,
+        "down": 10311,
+        "up": 10526,
+        "end": 15027
+      }
+    }
+  },
+  {
+    "seed": 39,
+    "kind": "resting",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 1,
+      "shut_gate_ms": 8,
+      "open_reader_ms": 5,
+      "open_gate_ms": 13,
+      "tap_ms": 1,
+      "state_ms": 1,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 24,
+      "stop_ms": 16,
+      "hold_ms": 16,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 170,
+      "lease_count": 170,
+      "late_lines": 0,
+      "context": true,
+      "called_ms": null,
+      "answer_ms": null,
+      "called_light_ms": null,
+      "response_ms": null,
+      "baseline": 5,
+      "peak": 5,
+      "visible": false,
+      "worst_write_ms": 0.197
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [],
+      "gate": [
+        [
+          -1018,
+          "open"
+        ],
+        [
+          2218,
+          "slide"
+        ],
+        [
+          4208,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1050,
+          "resting"
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 2210,
+        "open": 4195,
+        "again": 6293,
+        "down": 6293,
+        "up": 6584,
+        "end": 11085
+      }
+    }
+  },
+  {
+    "seed": 40,
+    "kind": "talking",
+    "errors": [
+      "film missing privacy indication",
+      "stand-in privacy lease did not close",
+      "late transcript reached hearing while shut",
+      "no distinct button response"
+    ],
+    "metrics": {
+      "shut_reader_ms": 3,
+      "shut_gate_ms": 7,
+      "open_reader_ms": 1,
+      "open_gate_ms": 20,
+      "tap_ms": 1,
+      "state_ms": 1,
+      "reader_ok": true,
+      "slide_faults": 0,
+      "max_reader_gap_ms": 42,
+      "stop_ms": 10,
+      "hold_ms": 11,
+      "controls_gate_ok": true,
+      "unarmed": 0,
+      "red_ms": null,
+      "red_cycle": false,
+      "no_slide": 188,
+      "lease_count": 188,
+      "late_lines": 1,
+      "context": true,
+      "called_ms": 7,
+      "answer_ms": 829,
+      "called_light_ms": 35,
+      "response_ms": null,
+      "baseline": 8,
+      "peak": 8,
+      "visible": false,
+      "worst_write_ms": 0.197
+    },
+    "audit": {
+      "faults": {},
+      "held_after": true,
+      "after_button": [
+        [
+          828,
+          "speaking"
+        ]
+      ],
+      "gate": [
+        [
+          -1049,
+          "open"
+        ],
+        [
+          619,
+          "slide"
+        ],
+        [
+          2790,
+          "open"
+        ]
+      ],
+      "speech_edges": [
+        [
+          -1069,
+          "resting"
+        ],
+        [
+          6522,
+          "speaking"
+        ],
+        [
+          7887,
+          "resting"
+        ]
+      ],
+      "warm": [
+        [
+          -901,
+          "expression-notice",
+          2
+        ],
+        [
+          -391,
+          "expression-notice",
+          2
+        ],
+        [
+          35,
+          "expression-called",
+          2
+        ],
+        [
+          537,
+          "expression-called",
+          2
+        ]
+      ],
+      "inputs_ms": {
+        "begin": 0,
+        "shut": 612,
+        "late": 1312,
+        "open": 2770,
+        "again": 4786,
+        "down": 5272,
+        "up": 5694,
+        "finish": 6244,
+        "end": 10744
+      }
+    }
+  }
+]
