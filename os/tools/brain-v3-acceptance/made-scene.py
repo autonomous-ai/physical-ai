@@ -8,6 +8,7 @@ the same number: what is asked, when, and in which order. It writes in FOLDER `m
 import json
 import os
 import random
+from pathlib import Path
 import sys
 import time
 
@@ -478,12 +479,41 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def spoken_stop(seed, folder):
+    """One real stop word per fresh lamp. Only the opening ask also has a scripted transcript."""
+    row, kind = divmod((int(seed) - 1) % 100, 5)
+    mode = ("short", "dance", "light", "soft", "other")[kind]
+    clips = Path(__file__).with_name("stop-audio")
+    info = {c["file"]: c for c in json.loads((clips / "clips.json").read_text())}
+    ask = f"{row:02}-" + {"dance": "dance", "light": "show"}.get(mode, "answer") + ".pcm"
+    speaker = (row + 7) % 20 if mode == "other" else row
+    word = f"{speaker:02}-stop" + ("-12" if mode == "soft" else "") + ".pcm"
+    for which, filename in (("ask", ask), ("stop", word)):
+        data = (clips / filename).read_bytes()
+        assert len(data) == 2 * info[filename]["samples"]
+        (Path(folder) / f"{which}.pcm").write_bytes(data)
+    act = {"dance": "dance_body_wave", "light": "light_show"}.get(mode)
+    # Stop in the opening two seconds of a short reply, or a few seconds into the act.
+    delay = (2200 + 100 * row if act else 1020 + 12 * row) * 1000
+    line = info[ask]["text"]
+    answer = f"[{act}] Here I go." if act else "As days get shorter, the green fades and the yellow underneath shows through."
+    events = [(4, "arrive"), (7, "sit"), (14, f"say {line}"), (39, "end")]
+    turns = [{"when": line[10:-1], "first_ms": 300, "say": answer}, {"again": True, "say": "Okay."}]
+    case = dict(seed=int(seed), mode=mode, ask_us=14_000_000, delay_us=delay, act="act." + act if act else "",
+                request=info[ask], word=info[word])
+    return events, turns, [case]
+
+
+KINDS = {"spoken-stop": spoken_stop, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    if kind == "spoken-stop":
+        events, turns, cases = spoken_stop(seed, folder)
+        yesterday = []
+    else:
+        events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

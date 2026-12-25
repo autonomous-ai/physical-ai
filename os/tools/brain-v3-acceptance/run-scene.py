@@ -267,6 +267,7 @@ SCENES = {
     "made-settings": dict(made="settings", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-settings-more": dict(made="settings-more", at="10:00", speed=1, record=True, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
+    "made-spoken-stop": dict(made="spoken-stop", at="10:00", speed=1, run=("--brain",)),
     "made-stops": dict(made="stops", at="10:00", speed=1, run=LOOP),
     "made-forgets": dict(made="forgets", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "made-forgets-more": dict(made="forgets-more", at="10:00", speed=1, record=True, pages=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
@@ -633,6 +634,15 @@ def run(arguments):
         if SIM_PATHS_LINE not in read(folder, "sim.log") + read(folder, "rec.log"):
             raise Failed("these programs are not a sim-paths build (pai-bus says nothing of it): "
                          f"build with --features {FEATURES}, as this script does without --no-build")
+        if spec.get("made") == "spoken-stop":
+            # The same clock as pai-mind and pai-voice. Only pai-stop writes stop/heard.
+            detector = start(pids, "detector", [os.path.join(release_dir, "pai-stop"), "--bus-root",
+                             os.path.join(folder, "bus"), "--models", os.path.join(release_dir, "stop-models")],
+                             "detector.log", dict(environment, PAI_SIM_BUS_CLOCK=os.path.join(folder, "scene-clock")), folder)
+            audio = start(pids, "audio", [os.path.join(release_dir, "pai-scene-audio"), folder, str(detector.pid)],
+                          "audio.log", environment, folder)
+            wait_alive(audio, 0.5, "the microphone", folder, "audio.log")
+            wait_alive(detector, 0.5, "pai-stop", folder, "detector.log")
         if spec.get("beside"):
             script, *its = spec["beside"]
             beside = start(pids, "beside", [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), script), folder,
@@ -647,6 +657,8 @@ def run(arguments):
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
         time.sleep(arguments.settle_after)
+        pids.stop("audio")
+        pids.stop("detector")
         pids.stop("beside")
         pids.stop("recorder")
         pids.stop("lamp")
