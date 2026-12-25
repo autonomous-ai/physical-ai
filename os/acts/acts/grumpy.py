@@ -38,9 +38,15 @@ async def grumpy(robot, size=1.0, speed=1.0):
     )
     going = sulk.play(robot, "red")
     await sulk.at(1.1)
+    if going.done():
+        return
     robot.say("[grumbling, low] Grrrr.")
     await sulk.at(3.7)
+    if going.done():
+        return
     robot.say("[indignant] Hmph!")
     await sulk.at(8.9)
+    if going.done():
+        return
     robot.say("[stubborn, quieter] Hmpf.")
     await going

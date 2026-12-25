@@ -32,9 +32,15 @@ async def caterpillar(robot, size=1.0, speed=1.0):
     )
     going = inch.play(robot, "green")
     await inch.at(2.5)
+    if going.done():
+        return
     robot.say("[tiny, squeaky] Eep!")
     await inch.at(6.1)
+    if going.done():
+        return
     robot.say("[tiny, squeaky] Eep!")
     await inch.at(13.3)
+    if going.done():
+        return
     robot.say("[surprised, rising] Oop?")
     await going

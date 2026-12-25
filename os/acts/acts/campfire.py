@@ -37,9 +37,15 @@ async def campfire(robot, size=1.0, speed=1.0):
     )
     going = fire.play(robot, "orange")
     await fire.at(1.6)
+    if going.done():
+        return
     robot.say("[quiet crackling] Krrr, tik tik.")
     await fire.at(5.8)
+    if going.done():
+        return
     robot.say("[breathy, swelling] Fwoooosh!")
     await fire.at(10.4)
+    if going.done():
+        return
     robot.say("[soft pop] Plip!")
     await going

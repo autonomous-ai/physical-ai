@@ -48,7 +48,11 @@ async def giraffe(robot, size=1.0, speed=1.0):
     )
     going = neck.play(robot, "yellow")
     await neck.at(5)
+    if going.done():
+        return
     robot.say("[curious, rising] Ooooh?")
     await neck.at(7.4)
+    if going.done():
+        return
     robot.say("[playful, chewing] Nom, nom.")
     await going

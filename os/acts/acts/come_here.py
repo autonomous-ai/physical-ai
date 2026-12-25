@@ -44,9 +44,15 @@ async def come_here(robot, size=1.0, speed=1.0):
     )
     going = beckon.play(robot, "pink")
     await beckon.at(1)
+    if going.done():
+        return
     robot.say("[whispers, playful] Psst!")
     await beckon.at(3.2)
+    if going.done():
+        return
     robot.say("[beckoning, softly] C'mere!")
     await beckon.at(10.6)
+    if going.done():
+        return
     robot.say("[hopeful] Hmm?")
     await going

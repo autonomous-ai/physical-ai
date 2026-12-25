@@ -41,8 +41,12 @@ async def rock_paper_scissors(robot, size=1.0, speed=1.0):
     )
     going = game.play(robot, "warm")
     await game.at(1.6)
+    if going.done():
+        return
     robot.say("[playful, counting steadily] Rock... paper... scissors...")
     await game.at(reveal)
+    if going.done():
+        return
     if hand == "rock":
         robot.say("[triumphant, deep] Rock!")
     elif hand == "paper":
