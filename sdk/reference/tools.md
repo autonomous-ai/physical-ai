@@ -1,0 +1,204 @@
+# The robot's tools
+
+One list, for the robot's talk, for its thinking and for an agent at work for it. It is written once, in `os/crates/msgs/src/robot_tools.rs`, and this page and `catalog.json`'s `tools` are made from it by `gen.py`. A robot's skills and a running app's own tools come after it and aren't here.
+
+| Tool | Who may call it | The talk is answered |
+|---|---|---|
+| [`move`](#move) | talk, thinking, agent | as it begins |
+| [`look`](#look) | talk, thinking, agent | with what came of it |
+| [`light`](#light) | talk, thinking, agent | as it begins |
+| [`stop`](#stop) | talk, thinking, agent | with what came of it |
+| [`see`](#see) | talk, thinking, agent | with what came of it |
+| [`remember_face`](#remember_face) | talk | with what came of it |
+| [`forget_face`](#forget_face) | talk | with what came of it |
+| [`recall`](#recall) | talk, thinking | with what came of it |
+| [`remember`](#remember) | talk | with what came of it |
+| [`correct`](#correct) | talk | with what came of it |
+| [`forget`](#forget) | talk | with what came of it |
+| [`web_search`](#web_search) | talk, thinking, agent | with what came of it |
+| [`timer`](#timer) | talk, thinking, agent | with what came of it |
+| [`start_task`](#start_task) | talk, thinking | as it begins |
+| [`status`](#status) | talk, thinking, agent | with what came of it |
+| [`set_setting`](#set_setting) | talk | with what came of it |
+
+An agent is always answered at the end.
+
+## `move`
+
+Done by `pai-body`.
+
+Make one or more of your own moves, in order. stand, lower and sit set your height.
+
+- `moves`: a list of `stand`, `lower`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
+
+## `look`
+
+Done by `pai-body`, `pai-eyes`.
+
+Turn your head there and see.
+
+- `at`: `left`, `right`, `desk`, `person`, `wall`.
+
+## `light`
+
+Done by `pai-light`.
+
+For talk:
+
+Change your own light, when somebody asks for it. Without seconds it stays as you set it; seconds only when they say for how long, and then it goes back to what it was: "your light on for ten minutes" is on with seconds 600, and no timer. For "a moment", 5. pattern, with seconds, is how it moves, beside to: "be a candle" is to warm, pattern candle. A colour by its name: warm is a warm white, and white and warm are colours, not brightness ("make it warm" is warm, "make it white" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 goes straight to that level: "as bright as you can" is 5, "as low as you can" is 1. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for "a little warm" or "a bit cooler". on and off keep its colour. "Turn yourself up" or "down" is your voice, not your light.
+
+- `pattern` (may be left out): `breathe`, `candle`, `pulse`.
+- `seconds` (may be left out): integer.
+- `to`: `on`, `off`, `brighter`, `dimmer`, `warmer`, `cooler`, `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`, `1`, `2`, `3`, `4`, `5`.
+
+For thinking and agent:
+
+Your own light, for so many seconds; then it is as it was. pattern is how it moves.
+
+- `pattern` (may be left out): `breathe`, `candle`, `pulse`.
+- `seconds`: integer.
+- `to`: `on`, `off`, `brighter`, `dimmer`, `warmer`, `cooler`, `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`, `1`, `2`, `3`, `4`, `5`.
+
+## `stop`
+
+Done by `pai-gate`, `pai-act`, `pai-tasks`.
+
+For talk:
+
+End what you say and do, or a piece of work.
+
+- `task` (may be left out): integer. The work's number, for "stop that task".
+
+For thinking and agent:
+
+End what you asked for yourself.
+
+It takes nothing.
+
+## `see`
+
+Done by `pai-eyes`.
+
+What is in front of you now, with no move.
+
+It takes nothing.
+
+## `remember_face`
+
+Done by `pai-eyes`.
+
+Know this person again. Only when they ask.
+
+It takes nothing.
+
+## `forget_face`
+
+Done by `pai-eyes`.
+
+Forget this person's face. Only when they ask.
+
+It takes nothing.
+
+## `recall`
+
+Done by `pai-memory`.
+
+Look up what you remember, by subject or day.
+
+- `about` (may be left out): string. In a few words.
+- `day` (may be left out): string. today, yesterday, or YYYY-MM-DD.
+
+## `remember`
+
+Done by `pai-memory`.
+
+Keep something a person wants kept: they ask you to remember it or to note it, or tell you something and that it mustn't be forgotten. It is kept once this says so.
+
+- `text`: string.
+
+## `correct`
+
+Done by `pai-memory`.
+
+Put right something you remember.
+
+- `instead`: string. What is right, in their words.
+- `text`: string. What you remember now.
+
+## `forget`
+
+Done by `pai-memory`.
+
+Forget something for good. Only when clearly asked: "never mind", "forget it" and "I forgot" ask for nothing of the kind. If you can't tell what to forget, ask first.
+
+- `words`: a list of string. The one to three words that name it, one word each, as it was said and with no filler: "the recheck party" is recheck, party.
+
+## `web_search`
+
+Done by `pai-search`.
+
+What you can't know yourself: weather, news, a price.
+
+- `query`: string. What to search for, in a few words.
+
+## `timer`
+
+Done by `pai-schedule`.
+
+Timers and reminders. `seconds` is how long from now, ten minutes is 600; `time` is a time of day; `every`, `every_hours` and `every_minutes` are for one that comes again and again.
+
+- `day` (may be left out): string. today, tomorrow or YYYY-MM-DD. Left out: the next time it is that time.
+- `every` (may be left out): `daily`, `weekly`, `interval`.
+- `every_hours` (may be left out): integer. For interval: every so many hours.
+- `every_minutes` (may be left out): integer. For interval: every so many minutes.
+- `fold` (may be left out): `earlier`, `later`, `reject`. Which, when the clocks go back and the time comes twice.
+- `from` (may be left out): string. For interval, when it begins each day. Local time, HH:MM.
+- `id` (may be left out): integer. As list gave it. Never guess one.
+- `op`: `set`, `change`, `cancel`, `snooze`, `list`.
+- `seconds` (may be left out): integer. From now.
+- `text` (may be left out): string. What it is for, in a few of their words.
+- `time` (may be left out): string. Local time, HH:MM.
+- `to` (may be left out): string. For interval, when it ends each day. Local time, HH:MM.
+- `weekday` (may be left out): `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`. For weekly.
+- `zone` (may be left out): string. An IANA time zone, only if they named a place.
+
+## `start_task`
+
+Done by `pai-tasks`.
+
+For talk:
+
+Hand over a skill, or longer work: research, writing, code.
+
+- `about` (may be left out): integer. The number of work under way that their words are about: "make it shorter".
+- `offer` (may be left out): string. The offer they said yes to, alone.
+- `on` (may be left out): string. Only when they said where: robot, or a computer as status names it.
+- `skill` (may be left out): string. A skill's name, from the list.
+- `task` (may be left out): string. Longer work, when no skill is meant for it. It is answered with an offer: read it back and ask.
+- `words` (may be left out): string. What they said, and what the work needs to know.
+
+For thinking:
+
+Hand over a skill, or longer work: research, writing, code.
+
+- `on` (may be left out): string. Only when they said where: robot, or a computer as status names it.
+- `skill` (may be left out): string. A skill's name, from the list.
+- `task` (may be left out): string. Longer work, when no skill is meant for it. It is offered to the person first.
+- `words` (may be left out): string. What they said, and what the work needs to know.
+
+## `status`
+
+Done by `pai-services`, `pai-tasks`, `pai-control`, `pai-voice`.
+
+Look up what is set up and allowed on you: whether your camera is on and whose face you may read, your volume, voice and language, whether reports go out about you and who turned them off, their linked accounts, and which computers are on, signed in, and have agents that can work.
+
+- `of`: `accounts`, `computer`, `usage_reports`, `settings`. accounts: their linked accounts; computer: their computers and the agents on them; usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, volume, voice, language.
+
+## `set_setting`
+
+Done by `pai-actions`, `pai-voice`, `pai-control`, `pai-tasks`, `pai-eyes`.
+
+Change one of your settings. Only when asked.
+
+- `name`: `volume`, `language`, `voice`, `usage_reports`, `watching_desk`, `work_goes_to`, `tell_others_i_was_here`, `ask_my_name`.
+- `value`: string or integer. volume: 0 to 100, louder, quieter, mute or unmute. language and voice: its name. usage_reports: off. watching_desk: on or off. work_goes_to: robot, or a computer as status names it. Of the person who said it: tell_others_i_was_here, yes or no; ask_my_name, no.

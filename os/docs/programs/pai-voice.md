@@ -102,7 +102,7 @@ From the hardware: microphone 2.
 | `apps/said` | – | no program |
 | `apps/trigger` | – | `pai-control` |
 | `chat/out` | – | `pai-cloud` |
-| `consent/state` | – | `pai-skills`, `pai-world` |
+| `consent/state` | – | `pai-mind`, `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
 | `hearing/line` | event | `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-body`, `pai-mind`, `pai-world` |
@@ -118,6 +118,7 @@ From the hardware: microphone 2.
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | `pai-eyes` |
 | `voice/camera_permit` | – | `pai-eyes`, `pai-thought`, `pai-world` |
+| `voice/care` | – | `pai-mind` |
 | `voice/decision` | – | `pai-peek` |
 | `voice/exchange` | – | `pai-peek` |
 | `voice/heard` | – | `pai-body`, `pai-control`, `pai-eyes`, `pai-peek`, `pai-setup`, `pai-skills`, `pai-world` |
@@ -125,7 +126,7 @@ From the hardware: microphone 2.
 | `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-peek`, `pai-stop`, `pai-thought`, `pai-world` |
 | `voice/link` | – | no program |
 | `voice/mute` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `voice/now` | – | `pai-act` |
+| `voice/now` | – | `pai-act`, `pai-mind` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/playout` | – | `pai-expression`, `pai-stop`, `pai-world` |
 | `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |
@@ -154,7 +155,6 @@ To the hardware: the speaker.
 | `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-gate` |
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
-| `mind/words` | `pai-mind` |
 | `search/ask` | `pai-search` |
 | `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
@@ -166,7 +166,7 @@ To the hardware: the speaker.
 - **On a lamp:** `os/deploy/product/pai-voice.service`
 - **Tests:** beside the code and in `os/crates/voice/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-voice`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-pause`, `first-rest`, `first-stop`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `mind-both-know`, `reminder`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-need-focus`, `seam-offer-yes`, `seam-record`, `seam-same-ask`, `seam-sight-age`, `seam-stand-fold`, `seam-stop-waits`, `split-stop`, `task`, `thought-busy`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-reply`, `thought-said`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-pause`, `first-rest`, `first-stop`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `mind-both-know`, `reminder`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-need-focus`, `seam-offer-yes`, `seam-record`, `seam-same-ask`, `seam-sight-age`, `seam-stand-fold`, `seam-stop-waits`, `split-stop`, `task`, `task-stop`, `thought-busy`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-reply`, `thought-said`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 
@@ -215,8 +215,8 @@ The crate is about 800,000 lines with its tests. These hold its structure:
 - `os/crates/voice/src/coordinator.rs`: the centre. Start at `run_serve`: one
   loop holds the turn, the permits and the playing.
 - `os/crates/voice/src/second_provider.rs` and its folder: one line's way from
-  sound to words to answer to speech. `second_provider/mind_ask.rs` is the
-  hand-over to `pai-mind`.
+  sound to words to answer to speech. `second_provider/agent_line.rs` takes
+  `pai-mind`'s talk for the line.
 - `os/crates/voice/src/hearing.rs`, `say.rs` and `bus_out.rs`: what it says on the
   bus, and how others ask it to speak.
 - Leave for later: `remember.rs`, `made_skill.rs`, `agent_tasks.rs`,

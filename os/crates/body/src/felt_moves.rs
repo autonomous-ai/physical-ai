@@ -9,10 +9,15 @@
 //!   side, a sigh, and it stays down. v1's `sad` and `sleepy` both only sink, and are read as sleepy.
 //! - `startle` (surprised, and big): `recoil` twice as far, still for two seconds, and then the head
 //!   comes down to look at what it was.
+//! - `delight` (happy, and big): all of it goes up and stays up, dipping and rising to one side, then the other,
+//!   then the middle. No two of the three are alike in size or time: v1's `playful` sways twice the same way, and was
+//!   read as happy and as a machine.
+//! - `cower` (scared, and big): `shrink` with the whole lamp: small at once, shivering, a quick look half back, and
+//!   smaller again for longer. v1's `fear` goes up first and looks about, and was read as worried.
 //!
 //! Each is held long enough to be seen, over a second at its farthest. `recoil` goes up by the arm,
 //! as [`crate::clips`]' look up does: a standing head has no room above it. `shrink` and `hide` are
-//! the head's and the base's, to each side in turn; `droop` is the whole lamp's. They have one size and take no level.
+//! the head's and the base's, to each side in turn; `droop`, `delight` and `cower` are the whole lamp's. They have one size and take no level.
 use crate::clips::Clip;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -65,23 +70,57 @@ const STARTLE: &Way = &[
     (22, [0; 5]),
 ];
 
+const DELIGHT: &Way = &[
+    (10, [-40, 50, 70, 70, 200]),
+    (6, [20, 20, 85, 30, 110]),
+    (7, [-50, 90, 100, 90, 240]),
+    (5, [-50, 90, 100, 90, 240]),
+    (17, [-10, -60, -120, 60, 160]),
+    (5, [30, -40, -110, 30, 100]),
+    (6, [-40, -80, -90, 80, 220]),
+    (8, [0, 20, -10, 40, 130]),
+    (9, [-60, 0, 0, 110, 270]),
+    (18, [-60, 0, 0, 110, 270]),
+    (24, [0; 5]),
+];
+const COWER: &Way = &[
+    (11, [160, 0, 130, 150, -240]),
+    (6, [160, 0, 130, 150, -240]),
+    (2, [160, 14, 122, 150, -240]),
+    (2, [160, -14, 134, 150, -240]),
+    (2, [160, 14, 124, 150, -240]),
+    (2, [160, 0, 130, 150, -240]),
+    (10, [160, 0, 130, 150, -240]),
+    (6, [100, 0, 50, 140, -220]),
+    (5, [100, 0, 50, 140, -220]),
+    (6, [180, 0, 145, 165, -270]),
+    (8, [180, 0, 145, 165, -270]),
+    (2, [180, 14, 137, 165, -270]),
+    (2, [180, -14, 147, 165, -270]),
+    (2, [180, 0, 145, 165, -270]),
+    (22, [180, 0, 145, 165, -270]),
+    (40, [0; 5]),
+];
+
 /// Each move's last side: the left when true.
-type Sides = [AtomicBool; 5];
+type Sides = [AtomicBool; 7];
 
 /// The move `name`, to the other side than its own last time. None for any other name.
 pub fn played(name: &str) -> Option<&'static Clip> {
-    static SIDES: Sides = [const { AtomicBool::new(false) }; 5];
+    static SIDES: Sides = [const { AtomicBool::new(false) }; 7];
     played_on(name, &SIDES)
 }
 
 fn played_on(name: &str, sides: &Sides) -> Option<&'static Clip> {
-    static MADE: LazyLock<[[Clip; 2]; 5]> = LazyLock::new(|| {
+    static MADE: LazyLock<[[Clip; 2]; 7]> = LazyLock::new(|| {
         [
             ("recoil", RECOIL),
             ("shrink", SHRINK),
             ("hide", HIDE),
             ("droop", DROOP),
             ("startle", STARTLE),
+            ("delight", DELIGHT),
+            ("cower", COWER),
         ]
         .map(|(name, way)| [1, -1].map(|side| drawn(name, way, side)))
     });
@@ -95,6 +134,8 @@ fn drawn(name: &'static str, way: &Way, side: i16) -> Clip {
     let mut frames = vec![[0; 5]];
     let mut from = [0; 5];
     for (steps, mut to) in way.iter().copied() {
+        // A turn and the lean that goes with it.
+        to[1] *= side;
         to[2] *= side;
         for step in 1..=steps {
             let t = step as f32 / steps as f32;
@@ -158,6 +199,46 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The times the base turns back, and where: a sway that goes the same way twice is read as a machine.
+    #[test]
+    fn a_great_joy_is_up_all_the_while_and_never_the_same_twice() {
+        let clip = played("delight").unwrap();
+        let there = &clip.frames[8..clip.frames.len() - 16];
+        assert!(there.iter().all(|frame| frame[4] >= 90), "it stays up");
+        let mut turns: Vec<(usize, i16)> = Vec::new();
+        for (at, step) in clip.frames.windows(3).enumerate() {
+            let (before, after) = (step[1][4] - step[0][4], step[2][4] - step[1][4]);
+            if before > 0 && after <= 0 {
+                turns.push((at, step[1][4]));
+            }
+        }
+        assert!(turns.len() >= 3, "it goes up three times: {turns:?}");
+        for pair in turns.windows(3) {
+            assert_ne!(pair[1].0 - pair[0].0, pair[2].0 - pair[1].0, "in time");
+        }
+        let mut heights: Vec<i16> = turns.iter().map(|turn| turn.1).collect();
+        heights.sort_unstable();
+        heights.dedup();
+        assert_eq!(heights.len(), turns.len(), "in size: {turns:?}");
+    }
+
+    /// Down at once and small until it goes back: never above where it stood.
+    #[test]
+    fn a_terror_is_small_from_its_first_moment() {
+        let clip = played("cower").unwrap();
+        assert!(
+            clip.frames
+                .iter()
+                .all(|frame| frame[0] >= 0 && frame[4] <= 0)
+        );
+        let small = |frame: &[i16; 5]| frame[0] >= 100 && frame[4] <= -200;
+        let first = clip.frames.iter().position(small).unwrap();
+        assert!(first * usize::from(clip.step_ms) <= 600);
+        let last = clip.frames.iter().rposition(small).unwrap();
+        assert!(clip.frames[first..=last].iter().all(small));
+        assert!((last - first) * usize::from(clip.step_ms) >= 4_000);
     }
 
     #[test]

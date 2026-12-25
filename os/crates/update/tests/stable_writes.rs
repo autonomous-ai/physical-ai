@@ -311,14 +311,14 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("6d284a73bec58b7a728b3862f99c7f2c72c9263d87f967c58ae74e1274eaa69c")
+            Some("0180fa080431adfcb03ae763954054982dc2405297aba495730259676a7f543c")
         }
         "product/pai-thought.service" => {
             Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
-            Some("f120965f8429c451a5118c9806d99ae351accc7d89b700f5cca1405b1a5b10e7")
+            Some("8ba59b1b8a14816ef2d2734f9817e1c4028bd08187c8e6c61ac4369e885ea519")
         }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain
@@ -354,7 +354,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #10529 (#11323's redo) drops PAI_MEMORY_HITS_WITHIN_MS and its
         // comment, product only.
         // Ruling 1 of 23 Dec 2026 sets `PAI_SECOND_CHAT=agent` and
-        // `PAI_SECOND_AGENT_URL=bus:mind/hear` with their comment, product only:
+        // `PAI_SECOND_AGENT_URL=bus:voice/say` with their comment, product only:
         // the mind answers every line.
         // The Gemini Live route's removal (23 Dec) drops PAI_PROVIDER_PATIENCE,
         // which only its worker read, and the comments naming Live.
@@ -362,7 +362,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `PAI_SCHEDULE_DELIVERY_DIR` and `PAI_OFFLINE_RINGS` go.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "ed7bf75650bf9fe3b8a0ceec2309c40f0924da0f77e5196b95c8ce0bca75433f",
+            "75f6932c03ede76c7e172a309ccf980620746f5053ee086f130ddcb1a2ba1010",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -401,7 +401,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // the mind has a due reminder said.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "8dad4b4a766bd23f0e808e9593b5a09eded44085b61a0d6e8e7a7472a2eaa2a7",
+            "b3b55a398dcf2f586b6e73fba323b4bf02ba8a3f9d450a46b0d5b993a53e0c60",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

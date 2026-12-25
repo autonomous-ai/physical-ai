@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
-A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn`, `tasks/progress`, `memory/today`, `memory/week` or `robot/outcome` (`NEVER_READ`), nor anything below `memory/people`, each person's own topic (`never_read`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
+A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn`, `tasks/progress`, `memory/today`, `memory/week`, `voice/care` or `robot/outcome` (`NEVER_READ`), nor anything below `memory/people`, each person's own topic (`never_read`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -249,8 +249,9 @@ chance, as a snooze does). Tests
 `a_just_drank_rest_keeps_its_chance_across_a_restart`
 (`crates/skills/tests/it/holds.rs`).
 
-Services: the actions part (light and volume, and the schedule tools; on
-its private bus service `actions/call` where pai-actions can name
+Services: the action layer (`act/ask`, for a light the person keeps: the step
+names its run, so it ranks as whoever asked for it), the actions part (volume,
+and the schedule tools; on its private bus service `actions/call` where pai-actions can name
 pai-skills as its caller, `pai-skills.service` as `pai` on a lamp, else on
 `/run/pai-actions/call.sock`; #10709), Schedule, Tasks (work handed to Claude
 Code or Codex), Memory, the eyes (the bus's `voice/camera_permit` for the
@@ -3670,8 +3671,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   not additional reads made available to a skill. Private limit definitions
   are validated before replacing the accepted batch. Revocation stops new
   caps while allowing cleanup of the service's already-owned exact tokens. The
-  actions part is called for the light's own functions (`light_colour`,
-  `light_brighter`, `light_dimmer`, `light_off`) only with `light`, and for
+  `light` tool, and the actions part's own light functions (`light_colour`,
+  `light_brighter`, `light_dimmer`, `light_off`), are called only with
+  `light`, and the actions part for
   any other only when `actions` names it: a `remind` step's `set_reminder`
   or `set_timer` (#6066), or a `run.py`'s. A
   skill that loaded makes only what it declared; this check holds that

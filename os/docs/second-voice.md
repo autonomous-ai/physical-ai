@@ -25,16 +25,14 @@ as it writes (contract 0.153). The door hands each piece to this route by the
 voice's own private ask `voice/talk`, and the talk's `robot/outcome` says how
 much of it was heard. A line only the stream called (`for_me` on
 `call/verdict`) and a remark have no turn of the voice: one is opened for
-their talk. A typed line has no answer this way yet. The product does not use it yet.
+their talk. A typed line is said on `hearing/line` by the process that hears,
+which the typing door asks by `voice/talk`. The product uses this route.
 
-`PAI_SECOND_AGENT_URL=bus:mind/hear` hands the line to `pai-mind` on the bus
-instead: by the private ask `mind/hear`, under the line's own id from
-`hearing/turn` (matched by the voice's request number; a typed line, or one
-the person has already followed with another, goes under an id of the voice's
-own), with the answer's words taken by `mind/words` as they are
-written ([mind.md](mind.md), "What it answers"). It needs the bus, and the
-voice does not start without one. A line is at most 4,000 bytes there. What
-follows holds for both, but for the form of the request.
+A note of the lamp's own (an app's words to be worded, a task's news) is on no
+`hearing/line`, as nobody said it: the voice hands it to `pai-mind` by the
+private ask `mind/hear`, under an id of the voice's own, and its answer comes
+back as any talk ([mind.md](mind.md), "What it answers"). The route needs the
+bus, and the voice does not start without one.
 
 After the wake, echo, privacy and stop checks, the voice sends the final
 spoken line as one user message to `POST /v1/chat/completions` with model
@@ -656,12 +654,13 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   body's `reset_at` (RFC 3339), else `now + retry-after` seconds (at most
   30 days). The journal: `the service's usage limit (HTTP 429, usage_limit)
   resets at <unix s> (in N s)`, with no key and no account. With the mind on
-  the bus (`PAI_SECOND_AGENT_URL=bus:mind/hear`), `pai-mind` reads that word
-  and gives it on `mind/words` (`why: "usage_limit"` and `back_at`, contract
-  0.93), and the voice says the same line (`agent_reply::say_the_limit`): to
-  every spoken line let in, each time. In every language each line still goes
-  to the mind, never held for 429s alone, and no light, volume or timer is
-  done without it. A written line has no such line, as before. Without that
+  the bus (`PAI_SECOND_AGENT_URL=bus:voice/say`), `pai-mind` reads that word
+  and gives it on the last piece of its talk (`why: "usage_limit"` and
+  `back_at`, contract 0.153), and the voice says the same line
+  (`agent_reply::say_the_limit`): to every spoken line let in, each time. In
+  every language each line still goes to the mind, never held for 429s alone,
+  and no light, volume or timer is done without it. A written line has no such
+  line, as before. Without that
   word (an older relay, another service, a body that isn't JSON), the
   fallback is persistence: the route keeps when the first 429 before any
   word came, and a 429 that comes `LIMIT_AFTER` (2 min) or more after it,
@@ -2167,7 +2166,9 @@ order is kept. A written turn is the same from the chat on.
   finalize at <P> ms, answered|unanswered at End[, sound after it],
   loudest after it <L> dBFS][, a pause finalize never answered][; closed by
   the service <C> ms after finalize, before its answer: settled=…, finals
-  cover … of … ms sent, …, <W> words][, finalize answered in <A> ms to <E>
+  cover … of … ms sent, …, <W> words][, <W> words before the wait, sound to
+  <S> ms][, close asked: last words <in Q ms|none>, last final <in Q ms to E
+  ms|none>, the close <came|not waited for> at <Q> ms][, finalize answered in <A> ms to <E>
   ms|, finalize unanswered], results <N> with words, <M> without, words
   from=<settled|flush|finalize|close_stream|closed_early>[+interim][, the
   rest quiet: sound to <S> ms], peak <X.X> dBFS, rms <Y.Y> dBFS, clipped
@@ -2203,6 +2204,11 @@ order is kept. A written turn is the same from the chat on.
   they cover all the audio sent, without waiting for the socket's close
   (#1712: on lamp-4ace on 19 Oct most lines took `close_stream`, 0.8 to
   1.0 s after the line, against 275 ms for the one that took `finalize`).
+  A request's words are taken too when they cover its sound and only its
+  quiet end is left, as `Finalize`'s are (#12831, 25 Dec). `close asked`
+  tells, from when `CloseStream` went, when the last final with words and the
+  last final at all came, where in the audio that one ends, and when the wait
+  was over: so a wait for the words is told from a wait for the close.
 
 - **The first words go early.** Until some of the answer is on its way, a
   clause of at least four words ending in a comma, semicolon or colon is
@@ -2828,6 +2834,8 @@ that follows their cut care turn, below), never on its own.
   line word for word, no other number, unless a note says the lamp says it
   itself. So a line the check misses, and the Live route, still get it from
   the model. Built when the worker starts.
+  `pai-mind` tells its model the same, with the line and whether the lamp says
+  it after this answer from `voice/care` (`Care::tell_on`, `crates/mind/src/care.rs`).
 - **The check in code** (`care_line::said_harm`). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese
@@ -3489,9 +3497,8 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=deepseek`, `PAI_SECOND_SEARCH=deepseek`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
 **Since ruling 1 of 23 Dec 2026 the product unit's lines are answered by the mind:**
-`PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
-drop-in set them before. The voice hands every line it would answer to `pai-mind`
-over the bus's private ask and speaks the mind's words; `pai-mind` is a product unit
+`PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:voice/say`. The mind hears every line on `hearing/line`
+and the voice speaks its words as they come on `voice/say`; `pai-mind` is a product unit
 beside it ([mind.md](mind.md)). The per-lamp units
 above keep `deepseek` until the voice's own chat is removed.
 
@@ -9675,7 +9682,7 @@ asked, and the stream hears it.
   accepted with no `request`, since a stop is not answered.
 - **What it says:** its words go on `voice/heard` as one finished piece with its request, so
   `voice/said` ties to it. Its line goes on `hearing/line`, final at once, called for `typed`,
-  with no `who`. The mind is asked with `why: "typed"`.
+  with no `who`. The mind answers it from there, told `why: "typed"`.
 - **The journal:** `a typed line: taken, request N` or `not taken (why)`, never the words.
 
 ## The speech split (`stt_model: "split"`)

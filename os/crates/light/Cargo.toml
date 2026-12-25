@@ -9,10 +9,15 @@ publish.workspace = true
 nix = { version = "=0.29.0", default-features = false, features = ["poll"] }
 pai-bus = { path = "../bus" }
 pai-env = { path = "../pai-env" }
+# The words every setting is answered in (`pai_ipc::settled`).
+pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+serde_json.workspace = true
 signal-hook = "0.4"
 
 [dev-dependencies]
+# A test names the caller of `light/call` itself.
+pai-bus = { path = "../bus", features = ["test-seam"] }
 nix = { version = "=0.29.0", default-features = false, features = ["signal"] }
 tempfile = "3"
 

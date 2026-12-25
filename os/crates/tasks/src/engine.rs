@@ -477,6 +477,9 @@ struct Task {
     /// Immutable presentation choice from prepare; absent in legacy stores.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     no_news: bool,
+    /// Memory's id of the known person who asked for it; absent when nobody could tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    person: Option<String>,
     launch: Launch,
     prepared_digest: String,
     prepare_request_id: String,
@@ -2352,10 +2355,14 @@ impl<P: Persistence> Engine<P> {
                 let next_after_id = (all.len() > items.len()).then(|| all[items.len() - 1].id);
                 Some(json!({"items":items,"next_after_id":next_after_id}))
             }
-            Request::GetTask { id } => {
+            Request::GetTask { id, person } => {
                 let task = &self.state.tasks[find(&self.state, *id)?];
+                let mut metadata = task_metadata(task);
+                if person.is_some() {
+                    metadata["theirs"] = (task.person == *person).into();
+                }
                 Some(
-                    json!({"task":task_metadata(task),"text":task.launch.prompt,"target":task.launch.target,
+                    json!({"task":metadata,"text":task.launch.prompt,"target":task.launch.target,
                     "label":task.launch.name,"prepared_digest":task.prepared_digest,"expires_monotonic_ms":task.expires_monotonic_ms,
                     "observations":task.observations.iter().map(observation_metadata).collect::<Vec<_>>()}),
                 )
@@ -2479,6 +2486,7 @@ impl<P: Persistence> Engine<P> {
                 session,
                 engine: named,
                 no_news,
+                person,
                 ..
             } => {
                 // Targets written for a newer build: nothing is handed over
@@ -2592,6 +2600,12 @@ impl<P: Persistence> Engine<P> {
                         "Task text or provisioned target is not valid.",
                     ));
                 }
+                if person
+                    .as_deref()
+                    .is_some_and(|id| !pai_msgs::known::is_person_id(id))
+                {
+                    return Err(err("bad_person", "The person named is no id of memory's."));
+                }
                 let prepared_digest = digest(&(&next.store_id, id, target, &launch));
                 let expires_monotonic_ms = now
                     .monotonic_ms
@@ -2601,6 +2615,7 @@ impl<P: Persistence> Engine<P> {
                     id,
                     target_alias: target.clone(),
                     no_news: *no_news,
+                    person: person.clone(),
                     launch,
                     prepared_digest,
                     prepare_request_id: guard.request_id.clone(),
@@ -4283,6 +4298,7 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
             text,
             target,
             no_news,
+            person,
             ..
         } => {
             let task = state
@@ -4293,6 +4309,7 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
             if task.launch.prompt != *text
                 || task.target_alias != *target
                 || task.no_news != *no_news
+                || task.person != *person
             {
                 return Err(storage());
             }
@@ -4490,6 +4507,7 @@ mod tests {
             engine: None,
             cause: None,
             claim: None,
+            person: None,
         }
     }
     fn prepare(engine: &mut Engine<Memory>, at: u64) -> u64 {
@@ -4698,6 +4716,42 @@ mod tests {
         assert!(!format!("{:?}", engine.action_states()).contains("private"));
     }
 
+    /// Whose the work is stays with it over a restart, and only whether it is the asker's is ever
+    /// answered: their id is in no answer.
+    #[test]
+    fn a_work_says_whether_it_is_the_askers_and_never_whose() {
+        let [ana, ben] = ["p-00000000000000aa", "p-00000000000000bb"].map(str::to_owned);
+        let (mut engine, memory) = opened();
+        let mut asked = preparation(&engine, "Plan my evening.");
+        if let Request::Prepare { person, .. } = &mut asked {
+            *person = Some("Ana".into());
+        }
+        let refused = engine.handle(&asked, &clock(1), true);
+        assert_eq!(refused.unwrap_err().code, "bad_person");
+        if let Request::Prepare { person, .. } = &mut asked {
+            *person = Some(ana.clone());
+        }
+        let reply = engine.handle(&asked, &clock(1), true).unwrap();
+        assert_eq!(engine.handle(&asked, &clock(2), true).unwrap(), reply);
+        let theirs = reply["id"].as_u64().unwrap();
+        let nobodys = engine.handle(&preparation(&engine, "Tidy."), &clock(3), true);
+        let nobodys = nobodys.unwrap()["id"].as_u64().unwrap();
+        let mut again = Engine::open(memory, targets(), STORE, RESTART, &clock(10)).unwrap();
+        for (id, person, says) in [
+            (theirs, Some(&ana), Some(true)),
+            (theirs, Some(&ben), Some(false)),
+            (theirs, None, None),
+            (nobodys, Some(&ana), Some(false)),
+            (nobodys, None, None),
+        ] {
+            let person = person.cloned();
+            let get = Request::GetTask { id, person };
+            let told = again.handle(&get, &clock(11), false).unwrap();
+            assert_eq!(told["task"].get("theirs"), says.map(Value::Bool).as_ref());
+            assert!(!told.to_string().contains(&ana), "{told}");
+        }
+    }
+
     #[test]
     fn no_news_is_immutable_survives_restart_and_keeps_the_answer_readable() {
         for choice in [None, Some(false), Some(true)] {
@@ -4748,7 +4802,7 @@ mod tests {
             let mut recovered =
                 Engine::open(memory, targets(), STORE, RESTART, &clock(10)).unwrap();
             let task = recovered
-                .handle(&Request::GetTask { id }, &clock(11), false)
+                .handle(&Request::GetTask { id, person: None }, &clock(11), false)
                 .unwrap();
             assert_eq!(
                 task["task"].get("no_news"),
@@ -5881,6 +5935,7 @@ mod tests {
             engine: None,
             cause: None,
             claim: None,
+            person: None,
         };
         let id = engine.handle(&request, &clock(at), false).unwrap()["id"]
             .as_u64()
@@ -6708,7 +6763,14 @@ mod tests {
             )
             .unwrap();
         let listed = engine
-            .handle(&Request::GetTask { id: first }, &clock(late + 1), false)
+            .handle(
+                &Request::GetTask {
+                    id: first,
+                    person: None,
+                },
+                &clock(late + 1),
+                false,
+            )
             .expect("A is still listed");
         assert_eq!(listed["observations"][0]["id"], observation);
         let got = engine
@@ -7878,6 +7940,7 @@ mod tests {
             engine: named.map(str::to_owned),
             cause: None,
             claim: None,
+            person: None,
         }
     }
 

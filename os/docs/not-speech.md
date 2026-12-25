@@ -553,7 +553,7 @@ one is chosen) and kept in the thread as the lamp's:
   last words played out went to the model, or was held as a word of the
   room's (`Heeding::began_just_after`). A stop that names the agent's work
   goes to the model instead, but only while the model can stop it:
-  with the tasks part set up, `stop_agent_task` is always offered (tasks.md, "Stop that
+  with the tasks part set up, the talk has `stop_agent_task` (tasks.md, "Stop that
   task"), and work this voice handed over may still be going
   (`agent_tasks::work_handed`, kept in memory, so the check reads nothing).
   Such a stop names the work (`spoken_stop::names_agent_work`): "the",
@@ -655,9 +655,9 @@ one is chosen) and kept in the thread as the lamp's:
   is the mind's to go on with, whether or not it is still being written or
   sent (the main test lamp, 22 Dec 00:09, 23 Dec 23:31 and 24 Dec 00:03: two
   of the three were stories, cut in their middle, whose rest was never
-  said). The voice asks the mind with no words and how much of the answer
-  was heard (`mind/hear`'s `cut`, contract 0.110; `kept_round::cut_in_part`),
-  and its model chooses: the rest of it, a short question, or nothing
+  said). The sound's line goes out final with no words, and the talk's
+  `robot/outcome` has how much of the answer was heard (contract 0.153);
+  the mind starts on its verdict, and its model chooses: the rest of it, a short question, or nothing
   (mind.md). What it writes is an answer as any: cut in its turn by a line
   with no words, the mind is asked again, told of that one. The journal: "a
   line with no words cut request N's answer from the agent: the agent is

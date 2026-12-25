@@ -43,7 +43,7 @@ The voice's own hearing. All kept.
 
 ### Is it for the lamp
 
-The voice keeps working out the signs and sends them as `called{open, why}` on `hearing/line` and `mind/hear` (contract, lines 18 and 41). Whether the line is answered becomes the mind's.
+The voice keeps working out the signs and sends them as `called{open, why}` on `hearing/line` (contract). Whether the line is answered becomes the mind's.
 
 | Hook | File:line | What it decides | Fate | # | Switch |
 |---|---|---|---|---|---|
@@ -185,8 +185,8 @@ What the lamp says unasked, and when. `pai-choice` decides this now.
 
 ### What this part found
 
-- **The mind hears only the words today.** `AgentChat::send` (`second_provider/net/chat.rs:900`) sends the mind this turn's words alone. The contract's `mind/hear` row also carries `who` and `called{open, why}`, which every "is it for the lamp" row above needs. #12011 brings `mind/hear` itself.
-- **A stop or a cut has no field on `mind/hear`.** The mind reads the cut from the voice's `robot/outcome` (#12075). A hand's stop reaches it the same way only if the voice ends that ask with an outcome.
+- **The mind hears only the words today.** `AgentChat::send` (`second_provider/net/chat.rs:900`) sends the mind this turn's words alone. `hearing/line` also carries `who` and `called{open, why}`, which every "is it for the lamp" row above needs; the mind reads it there since 0.153.
+- **A stop or a cut.** The mind reads the cut from the voice's `robot/outcome` (#12075). A hand's stop reaches it the same way only if the voice ends that ask with an outcome.
 - **`keeping_answer` overrides R1** for 4 s in a busy room. It's in the product, and the twelve rules don't name it.
 - **The checklist is out of date** on rows 120 and 161: both are off in the product under the simple call.
 - **Not row by row:** `conversation_with_gate_inner` (`coordinator.rs:6040` to `:14342`) was read by its switches, its provider messages and every place it writes a turn. A rule with none of those marks could be missing.
@@ -280,7 +280,7 @@ Design section 5 names skills made by voice as a family that goes, and the mind 
 | `skill_write_yes::wait_for_yes` | `skill_write_yes.rs:184` | A skill that sends, or has code, waits for the person's yes to an uncut read-back, by its SHA-256 | Kept: R12 (`pai-skills`) | 127, 154 | `PAI_SKILL_WRITES=on`, `PAI_MADE_SCRIPTS=on` |
 | `skill_task_yes::asked_aloud_here` | `skill_task_yes.rs:767` | A pushed skill's task and grants are read back; the yes is kept for that SHA only, with the owner seen alone | Kept: R12 (`pai-control`) | 127 | `PAI_AGENT_SERVICES=on` |
 | `tools.rs` one-face forget | `tools.rs:2725` | A bare "forget that" on a one-face line forgets only that person's just-kept fact | Kept: R12 (`pai-memory`) | 131, 133 | `PAI_ONE_FACE_REMINDERS=on` |
-| `schedule_whose::caller_among` | `tools/schedule_whose.rs:145` | Schedule calls carry the asker, so "my reminders" lists only theirs and the room's | Kept: R12 (`pai-schedule`; the asker is `mind/hear`'s `who`). Not in R12's list: for the PM | 132 | `PAI_ONE_FACE_REMINDERS=on` |
+| `schedule_whose::caller_among` | `tools/schedule_whose.rs:145` | Schedule calls carry the asker, so "my reminders" lists only theirs and the room's | Kept: R12 (`pai-schedule`; the asker is `hearing/line`'s `who`). Not in R12's list: for the PM | 132 | `PAI_ONE_FACE_REMINDERS=on` |
 | `run_write_yes::Waits::next` | `run_write_yes.rs:393` | A skill run's held send is read back as the lamp's own turn, at a pause, to the owner only | Choice for when; the yes kept: R12 | 126 | `PAI_PRIVATE_ROOM=on` |
 | `sleep_asked::told` | `sleep_asked.rs:89` | "Go to sleep" says one fixed line, then asks for the same sleep a hand gives | Kept: R9 | 123 | `PAI_SLEEP_ASKED=on` |
 | `requested_audio::asks_to_play` | `requested_audio.rs:257` | A recording plays only when the line asks to play one | Kept: the voice's speaking | 156 | `PAI_REQUESTED_AUDIO=on` |
@@ -306,7 +306,7 @@ Design section 5 names the agents' work and news as a family that goes from the 
 | `declared_on` | `agent_tasks.rs:2112` | Which task functions are offered, and what their descriptions say | Mind (it offers start and confirm only, #11875) | 99 | `PAI_TASKS_SIGN_IN=on`, `PAI_TASKS_HARNESS_STATUS=on` |
 | `open_work_note` | `agent_tasks.rs:7630` | A note while the last work handed over is still open, or lost after a restart | Mind (the world view and outcomes) | — | `PAI_TASKS_DIR` |
 | `whole_ask`, `refused_early` | `agent_tasks.rs:4984`, `:5631` | `start_agent_task` is refused once when it drops most of the ask; one fixed line per refusal code | Mind (the outcome's code) | 35 | `PAI_TASKS_DIR` |
-| `task_stop::choose` | `task_stop.rs:441` | Which work the words single out, or ask which; one fixed line per outcome | Mind | 35 | always |
+| `task_stop::choose` | `task_stop.rs:441` | **Gone (24 Dec):** the talk asks `pai-act` for the stop ([0.185](contract/0.185.md)). Which work the words single out, or ask which; one fixed line per outcome | Mind | 35 | always |
 | `task_news::note` | `task_news.rs:2818` | What the model is told of an agent's news, up to 3 tasks in one turn | Mind | — | `PAI_TASK_NEWS_AT_PAUSE=on` |
 | `service_records::told::note_now`, `service_read_ids::note_for` | `service_records/told.rs:566`, `service_read_ids.rs:293` | The owner's recent service records and kept ids are told on each owner turn | Mind | — | `PAI_SERVICE_RECORDS_TOLD=on`, `PAI_SERVICE_READ_IDS_KEPT=on` |
 | `services::tools_told`, `services::waiting_note` | `services.rs:226`, `:947` | The services' functions, with their rules in the descriptions, and a note that a write waits | Mind (it offers no send or read today); the hold stays R12 | 57, 126 | `PAI_SERVICES=on` |
@@ -317,7 +317,7 @@ Design section 5 names the agents' work and news as a family that goes from the 
 | `stop_scope::scoped` | `stop_scope.rs:256` | A wellbeing stop's kind is taken from the person's own words | Mind | — | `PAI_USE_SKILL=on` |
 | `read_back`, `pending_note` | `agent_tasks.rs:2072`, `:5181` | Read the task back from the call's answer and ask; each turn, a task waits for a yes for 120 s | Kept: R12 (`pai-tasks`, `pai-mind`'s `tasks.rs`) | 135, 155 | `PAI_TASKS_DIR` |
 | `yes_taken`, `declined`, `yes_may_start_now` | `agent_tasks.rs:4533`, `:5426`, `:6353` | A plain yes after a whole read-back, within 120 s, starts the task; a plain no drops it | Kept: R12 (`pai-tasks`, contract line 156) | 135, 165 | `PAI_TASKS_DIR` |
-| `default_agent`, `task_stop::run` | `agent_tasks.rs:2559`, `task_stop.rs:584` | The default agent changes only on the owner's own words; a stop sees only the speaker's own work | Kept: R12 (`pai-tasks`). Not in R12's list: for the PM | — | `PAI_TASKS_DIR` |
+| `default_agent`, `task_stop::run` | `agent_tasks.rs:2559`, `task_stop.rs:584` | The default agent changes only on the owner's own words; a stop saw only the speaker's own work (gone, 24 Dec: anyone who talks to the lamp may stop work, [0.185](contract/0.185.md)) | Kept: R12 (`pai-tasks`). Not in R12's list: for the PM | — | `PAI_TASKS_DIR` |
 | `services::gate` | `services.rs:1433` | A services call needs a line heard live from the owner, and a new write their face seen saying it | Kept: R12 | 126 | `PAI_SERVICES=on` |
 | `answers_the_read_back` | `services.rs:928` | A send counts only on the next line after an uncut read-back, within 120 s | Kept: R12 | 126 | `PAI_SERVICES=on` |
 | `gate`, its echo tail | `services.rs:1540` | A send begun in the lamp's echo tail needs the asker's voice | Kept: R12 and R2 | 10, 109 | `PAI_SAME_VOICE_FOR=services` |
@@ -391,6 +391,6 @@ Kept rules with no row, as they decide nothing around the call: `hand_controls` 
 ### What this part found
 
 - **Making skills by voice.** Design section 5 says the family goes, and the mind offers no make, so its rows are dropped here. The checklist marks rows 86, 87, 91, 95 and 98 as tests for the mind. The PM rules which.
-- **Five rules kept for a person's data aren't in R12's list:** `schedule_whose` (whose reminders a line can see), `alone_guard` (an agent's answer said only to the owner alone), `default_agent` and `task_stop::run` (only the owner changes the agent; a stop sees only the speaker's work), and `said_scope::owner_alone`. Either R12 names them, or they go.
+- **Five rules kept for a person's data aren't in R12's list:** `schedule_whose` (whose reminders a line can see), `alone_guard` (an agent's answer said only to the owner alone), `default_agent` and `task_stop::run` (only the owner changes the agent; a stop saw only the speaker's work, gone with [0.185](contract/0.185.md)), and `said_scope::owner_alone`. Either R12 names them, or they go.
 - **`who` is stricter than today.** The contract's `who` is never "just the one face in view", so the session person's hold, the face gap and the sticky face go, not move.
 - **Not row by row:** `remember.rs` (about 57,000 lines), `agent_tasks.rs` (20,000), `made_skill.rs` and `make_skill_local.rs`, and `onboarding.rs` were read by their definitions, switches and notes, with the checks inside a family folded into its row.

@@ -1,0 +1,167 @@
+"""The robot's own tools as an MCP server, for an agent at its work on the robot.
+
+The tools are ``catalog.json``'s ``tools`` that name an agent (contract 0.188, written once in
+``os/crates/msgs/src/robot_tools.rs``), always the whole list. A call goes through the robot's
+door and is answered when the act is over. The door decides whether the call may be made and
+whose work it is for: nothing here is a lock.
+
+``pai mcp`` is another thing: a computer's way to the SDK's topics and services.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import sys
+import threading
+from concurrent.futures import Future
+from typing import Any, Callable
+
+from websockets.exceptions import WebSocketException
+from websockets.sync.client import unix_connect
+
+from ._catalog import catalog
+from .errors import NotConnected
+from .mcp_server import NoSuchTool, Refused, Server, WithPictures, serve
+
+SOCKET = "/run/pai-control/control.sock"
+
+# One call through the robot's door: a tool's name and its inputs, and what came of it,
+# ``{"ok": true, "result": ..., "pictures": [base64 JPEG, ...]}`` or ``{"ok": false, "why": ...}``.
+Door = Callable[[str, dict[str, Any]], dict[str, Any]]
+
+# The work's number, which Hermes puts beside a call's inputs (its plugin of ours, never the model).
+TASK = "_task"
+
+
+class ControlDoor:
+    """``pai-control``'s door on the robot, for one piece of work: its number goes in the hello, so a
+    call can't name another's. Calls may overlap, so that a stop gets through while a move plays."""
+
+    def __init__(self, task: int, *, socket: str = SOCKET, token: str | None = None) -> None:
+        self._lock = threading.Lock()
+        self._waiting: dict[int, Future[dict[str, Any]]] = {}
+        self._last = 1
+        self.lost: str | None = None
+        hello = {"id": 1, "op": "hello", "client": "c_0", "sig": base64.b64encode(bytes(64)).decode(), "task": task}
+        if token:
+            hello["token"] = token
+        try:
+            self._door = unix_connect(socket, "ws://localhost/v1")
+        except (OSError, WebSocketException) as error:
+            raise NotConnected(f"the robot's door: {error}") from error
+        try:
+            self._door.send(json.dumps(hello))
+            while (said := json.loads(self._door.recv())).get("re") != 1:
+                pass
+        except (OSError, WebSocketException) as error:
+            raise NotConnected(f"the robot's door closed: {error}") from error
+        if said.get("ok") is not True:
+            self._door.close()
+            raise NotConnected(f"the robot's door refused: {_why(said)}")
+        threading.Thread(target=self._read, name="pai-door", daemon=True).start()
+
+    def __call__(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        answer: Future[dict[str, Any]] = Future()
+        with self._lock:
+            if self.lost is not None:
+                raise NotConnected(self.lost)
+            self._last += 1
+            ident = self._last
+            self._waiting[ident] = answer
+        try:
+            self._door.send(json.dumps({"id": ident, "op": "tool.call", "name": name, "args": args}))
+        except (OSError, WebSocketException) as error:
+            raise NotConnected(f"the robot's door closed: {error}") from error
+        said = answer.result()
+        # The outer ok says that the door took the call; how the act went is inside.
+        return said.get("answer") or {} if said.get("ok") is True else {"ok": False, "why": _why(said)}
+
+    def _read(self) -> None:
+        why = "the robot's door closed"
+        try:
+            for line in self._door:
+                said = json.loads(line)
+                with self._lock:
+                    answer = self._waiting.pop(said.get("re"), None)
+                if answer is not None:
+                    answer.set_result(said)
+        except (OSError, ValueError, WebSocketException) as error:
+            why = f"{why}: {error}"
+        # Nobody is left waiting for an answer that can't come.
+        with self._lock:
+            self.lost = why
+            left, self._waiting = self._waiting, {}
+        for answer in left.values():
+            answer.set_exception(NotConnected(why))
+
+    def close(self) -> None:
+        self._door.close()
+
+
+def _why(said: dict[str, Any]) -> str:
+    error = said.get("error") or {}
+    return error.get("why") or error.get("code") or "no reason given"
+
+
+class AgentTools(Server):
+    """One server for all of an agent's work: each call says which piece it is for (:data:`TASK`), and
+    ``open_door`` makes a door for that number at its first call."""
+
+    def __init__(self, open_door: Callable[[int], Door]) -> None:
+        super().__init__("this robot")
+        self._open = open_door
+        self._doors: dict[int, Door] = {}
+        self._tools = {tool["name"]: tool for tool in catalog()["tools"] if "agent" in tool["inputs"]}
+
+    def tools(self) -> list[dict[str, Any]]:
+        return [
+            {"name": name, "description": tool["lines"]["agent"], "inputSchema": tool["inputs"]["agent"]}
+            for name, tool in self._tools.items()
+        ]
+
+    def call(self, name: str, args: dict[str, Any]) -> Any:
+        if name not in self._tools:
+            raise NoSuchTool(name)
+        args = dict(args)
+        task = args.pop(TASK, None)
+        if type(task) is not int:
+            raise Refused(f"{name} wasn't done: it is for no piece of work the robot knows")
+        came = self._door(task)(name, args)
+        if came.get("ok") is not True:
+            # What was done before it ended is part of the answer: two moves of three, say.
+            done = f" (so far: {json.dumps(came['result'], ensure_ascii=False)})" if came.get("result") else ""
+            raise Refused(f"{name} wasn't done: {came.get('why') or 'the robot gave no reason'}{done}")
+        return WithPictures(came.get("result"), came["pictures"]) if came.get("pictures") else came.get("result")
+
+    def _door(self, task: int) -> Door:
+        with self._lock:
+            door = self._doors.get(task)
+            # A door that closed, as pai-control started anew say, is made again.
+            if door is None or getattr(door, "lost", None):
+                door = self._doors[task] = self._open(task)
+            return door
+
+    def close(self) -> None:
+        with self._lock:
+            doors, self._doors = list(self._doors.values()), {}
+        for door in doors:
+            getattr(door, "close", lambda: None)()
+
+    def instructions(self) -> str:
+        return "The tools of the robot you work for. Each call is answered when the act is over, with what came of it."
+
+
+def main() -> None:
+    socket = os.environ.get("PAI_CONTROL_SOCKET", SOCKET)
+    token = os.environ.get("PAI_CONTROL_TOKEN")
+    reading, writing = sys.stdin.buffer, sys.stdout.buffer
+    # Only the protocol goes to stdout; anything else printed would break it.
+    sys.stdout = sys.stderr
+    # It closes its doors when its reading ends.
+    serve(AgentTools(lambda task: ControlDoor(task, socket=socket, token=token)), reading, writing)
+
+
+if __name__ == "__main__":
+    main()

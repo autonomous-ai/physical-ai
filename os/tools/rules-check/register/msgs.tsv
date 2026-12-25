@@ -28,4 +28,6 @@ msgs/memory_told.rs WEEK_DAYS	plumbing	what the topic is: the days before today 
 msgs/own_voice.rs GRADIUM_LANGUAGES	plumbing	the languages the service itself lists
 msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the languages the service itself lists
 msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound's format asked of the service
+msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
+msgs/phrase.rs VoiceNow::GOOD_FOR	plumbing	how old a kept message may be before its writer is taken as gone (contract 0.120): three of its own periods

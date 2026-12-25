@@ -5,6 +5,7 @@ voice/respeaker_stream.rs SPEECH	plumbing	which blocks such a log line counts
 voice/ring_clips.rs ANSWERS_WITHIN	plumbing	how long pai-schedule has to answer the clips' thread; a late answer is asked again at the next change
 voice/ring_clips.rs LOOK_EVERY	plumbing	the clips' thread's longest wait for one message
 voice/say/action/talk.rs STOP_WITHIN	plumbing	How long a stop's call inside the voice waits for its reply; decides nothing the lamp does
+voice/second_provider/agent_line.rs ask::WITHIN	plumbing	How long an ask of another program on the lamp waits for its reply before it counts as failed
 voice/second_provider/net/pcm_tts.rs HEYGEN_MINUTE	plumbing	the span of the service's own limit
 voice/second_provider/net/pcm_tts.rs HEYGEN_PER_MINUTE	plumbing	the service's own limit of requests
 voice/second_provider/net/pcm_tts.rs IN_FLIGHT	plumbing	the service's own limit of requests at once
@@ -16,5 +17,7 @@ voice/second_provider/net/tts.rs REFUSED_BY_GRADIUM	plumbing	a code for which se
 voice/second_provider/net/tts.rs REFUSED_BY_HEYGEN	plumbing	a code for which service refused
 voice/second_provider/net/tts.rs REFUSED_BY_NONE	plumbing	a code for which service refused
 voice/second_provider/services.rs HEYGEN_START_WITHIN	plumbing	the longest wait for that service's first sound
+voice/second_provider/talks.rs LOOK_EVERY	plumbing	How often a waiting answer looks at which minds the bus lists; it ends by that fact, not by the time
 voice/second_provider/talks.rs serve_on::READ_EVERY	plumbing	How long the thread waits for a piece before it waits again; a piece is taken as it comes
+voice/second_provider/talks.rs typed::WITHIN	plumbing	How long an ask of the voice's own other process waits for its reply before it counts as failed
 voice/settled.rs LOOK_EVERY	plumbing	the reader thread's longest wait for one message

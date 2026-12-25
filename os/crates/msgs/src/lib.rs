@@ -109,6 +109,8 @@ mod brain_turn;
 pub use brain_turn::*;
 mod brain_act;
 pub use brain_act::*;
+mod robot_tools;
+pub use robot_tools::*;
 mod changed;
 pub use changed::*;
 mod people_topics;
@@ -132,8 +134,9 @@ pub use memory_told::{
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), and what the
-/// lamp remembers of the days (`memory/today`, `memory/week`).
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
+/// remembers of the days (`memory/today`, `memory/week`), and the voice's care line (`voice/care`,
+/// contract 0.186).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
@@ -157,6 +160,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
     TasksProgress::TOPIC,
+    VoiceCare::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -299,6 +303,8 @@ mod account;
 pub use account::*;
 mod setup_language;
 pub use setup_language::*;
+mod setup_zone;
+pub use setup_zone::*;
 mod peek_monitor;
 pub use peek_monitor::*;
 mod eyes_near;
@@ -3737,6 +3743,7 @@ mod tests {
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
                 super::TasksProgress::TOPIC,
+                super::VoiceCare::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3749,6 +3756,7 @@ mod tests {
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
+        assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state

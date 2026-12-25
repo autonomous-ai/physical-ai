@@ -4,7 +4,7 @@
 
 The lamp's words, what it does because a person asked, and whether each line was for the lamp at all.
 
-- **Every line the lamp says in its own words:** the answer to a person (`mind/hear`, `mind/words`), and a talk the stream asks for (`mind/moment`). It speaks as the same character as the stream: both read one file, `character.md`.
+- **Every line the lamp says in its own words:** the answer to a person, as a talk in pieces on `voice/say`, begun as `call/verdict` settles the line, and a talk the stream asks for (`mind/moment`). It speaks as the same character as the stream: both read one file, `character.md`.
 - **Which act a person's line asks for.** The model may call a short list of functions: a move, a skill, the volume, the light, a timer, a task, a search, remember, forget. The code decides what is on that list.
 - **The moves and lights inside its words.** The model marks them; `pai-mind` takes the marks out and sends them on `act/request`.
 - **An answer that was cut:** its words are kept after a "wait", so the next line can go on with them. A yes to a task counts only on a later line.
@@ -38,6 +38,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | – |
+| `consent/state` | – | `pai-voice` |
 | `controls/touch` | – | `pai-controls` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
@@ -55,7 +56,9 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
 | `thought/step` | event | `pai-thought` |
+| `voice/care` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
+| `voice/now` | – | `pai-voice` |
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
@@ -79,7 +82,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|
 | `mind/hear` | `pai-voice` |
 | `mind/moment` | `pai-act` |
-| `mind/words` | `pai-voice` |
 
 | It asks | Answered by |
 |---|---|
@@ -96,6 +98,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `tasks/prepare` (not yet) | `pai-tasks` |
 | `tasks/run` (not yet) | `pai-tasks` |
 | `tasks/status` (not yet) | `pai-tasks` |
+| `tasks/targets` | `pai-tasks` |
 | `voice/say` | `pai-voice` |
 
 ## Its code and tests
@@ -104,7 +107,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 - **On a lamp:** `os/deploy/product/pai-mind.service`
 - **Tests:** beside the code and in `os/crates/mind/tests/call.rs`, `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `task-stop`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
 
 <!-- /facts -->
 

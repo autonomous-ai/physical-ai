@@ -513,6 +513,9 @@ pub struct Fresh {
     /// The lamp's acts and what came of each (`robot/outcome`): told in every moment while there is
     /// room, never a change.
     pub did: Vec<Did>,
+    /// What came of what a step asked to know, from the web ([`crate::lookup`]): told
+    /// while there is room, never a change.
+    pub found: Vec<crate::lookup::Found>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -598,6 +601,8 @@ enum What {
     Heard(Heard),
     Said(Said),
     Act(Act),
+    /// What came of what a step asked to know.
+    Found(crate::lookup::Found),
 }
 
 /// What one line of a moment or of the history tells, and when it was.
@@ -652,7 +657,7 @@ impl Happening {
         match &self.what {
             What::Said(said) => !said.own,
             What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
-            What::World(_) | What::Heard(_) => true,
+            What::World(_) | What::Heard(_) | What::Found(_) => true,
         }
     }
 
@@ -664,6 +669,7 @@ impl Happening {
             What::Heard(heard) => size(&heard.text),
             What::Said(said) => size(&said.text),
             What::Act(act) => act.words().chars().count(),
+            What::Found(found) => found.told().chars().count(),
         }
     }
 }
@@ -1388,7 +1394,7 @@ impl Stream {
     /// Lets go of everything waiting for the next moment.
     fn forget(&mut self) {
         self.past
-            .retain(|past| !matches!(past.what, What::Heard(_) | What::World(_)));
+            .retain(|past| !matches!(past.what, What::Heard(_) | What::World(_) | What::Found(_)));
         self.events.clear();
         self.lines.clear();
         self.line_ids.clear();
@@ -1428,7 +1434,7 @@ impl Stream {
         // What its steps wrote goes with them; that an act was done is still told.
         // One left out has no name but those words, so it goes too (Reviewer 1).
         self.past.retain(|past| match &past.what {
-            What::World(_) => false,
+            What::World(_) | What::Found(_) => false,
             What::Act(act) => !act.did.ask.is_empty(),
             _ => true,
         });
@@ -1640,6 +1646,7 @@ impl Stream {
             let line = |what: String| Line::of(past.at_us, what);
             let told = match &past.what {
                 What::World(what) => line(what.clone()),
+                What::Found(found) => line(found.told()),
                 What::Heard(heard) if self.line_ids.contains(&heard.line) => continue,
                 What::Heard(heard) => {
                     // `pai-call`'s word on it stands, whenever it came.
@@ -2033,6 +2040,9 @@ impl Stream {
         keep_newest(&mut self.called, MOST_KEPT);
         for did in std::mem::take(&mut fresh.did) {
             self.keep_act(now_us, did);
+        }
+        for found in std::mem::take(&mut fresh.found) {
+            self.happens(now_us, found.at_us, What::Found(found));
         }
         self.keep_to_room();
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
@@ -2486,13 +2496,17 @@ pub fn kept_nowhere(step: &ThoughtStep, action: &record::Action) -> bool {
 
 /// The acts a published step asks of `pai-act` (`act/request`): one per action, in the
 /// record's order, each `<step>-<n>` (`n` its place) with the step as its cause. A rest asks
-/// nothing, and an `intention` stays in the stream: the stream holds, rests and follows
-/// nothing itself, which is `pai-act`'s (the design's row 19).
+/// nothing, an `intention` stays in the stream, and what it asks to know is no act
+/// ([`crate::lookup`]): the stream holds, rests and follows nothing itself, which is `pai-act`'s
+/// (the design's row 19).
 pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest> {
     step.actions
         .iter()
         .enumerate()
-        .filter(|(_, action)| action.kind != ActionKind::Intention && !kept_nowhere(step, action))
+        .filter(|(_, action)| {
+            !matches!(action.kind, ActionKind::Intention | ActionKind::Search)
+                && !kept_nowhere(step, action)
+        })
         .map(|(n, action)| {
             let mut action = action.clone();
             // The line in which a person asked for it: a talk's is the line it answers, which
@@ -2513,6 +2527,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
                 work: None,
                 piece: None,
                 said_us: None,
+                task: None,
             }
         })
         .collect()
@@ -2751,6 +2766,8 @@ pub fn picture(world: &Value) -> String {
         "news",
         // For how long it has watched: an age that isn't there hasn't happened in that time.
         "watching_s",
+        // The time zone a person gave it: where it is.
+        "zone",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()

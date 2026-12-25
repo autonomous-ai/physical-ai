@@ -32,6 +32,7 @@ macro_rules! eprintln {
 }
 
 pub mod actions;
+pub mod acts;
 pub mod app_package;
 pub mod app_views;
 pub mod catalog;
@@ -198,7 +199,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
 /// `tasks/progress` (contract 0.184) says who asked for each piece of work.
-pub const NEVER_READ: [&str; 28] = [
+/// `voice/care` (contract 0.186) is for the mind alone.
+pub const NEVER_READ: [&str; 29] = [
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
     "voice/decision",
@@ -227,6 +229,7 @@ pub const NEVER_READ: [&str; 28] = [
     pai_msgs::MindTurn::TOPIC,
     pai_msgs::MemoryToday::TOPIC,
     pai_msgs::MemoryWeek::TOPIC,
+    pai_msgs::VoiceCare::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
@@ -2081,10 +2084,12 @@ impl SkillKind {
     }
 }
 
-/// The actions part's functions a skill's light steps call (a colour, a
-/// step brighter or dimmer) and its give-back (off again): what
-/// `light = true` lets it call.
-pub const LIGHT_ACTIONS: [&str; 4] = [
+/// What `light = true` lets a skill call: the `light` tool, which a light it
+/// keeps for the person asks for, and the actions part's functions its light
+/// steps call (a colour, a step brighter or dimmer) with its give-back (off
+/// again).
+pub const LIGHT_ACTIONS: [&str; 5] = [
+    "light",
     "light_colour",
     "light_brighter",
     "light_dimmer",
