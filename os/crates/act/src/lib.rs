@@ -1591,19 +1591,21 @@ fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
 const KIT: &str = "pai-bridge.service";
 
 /// Whether the developer kit may ask `request`. A laptop's program could change the lamp's volume,
-/// light, timers and reminders before their changes came here, and it gains nothing by their coming: those
-/// named functions, as an app's own ask for nobody by name, and nothing else.
+/// light, timers and reminders before their changes came here, and it gains nothing by their coming:
+/// the volume's and the schedule's named functions and `light {to}`, as an app's own ask for nobody
+/// by name, and nothing else. The light's is what the bridge makes of the seven light functions of
+/// `actions/call`, which programs already out call by name.
 fn the_kit_may(request: &ActRequest) -> bool {
-    let what = request.action.what.as_str();
+    let args = &request.action.args;
+    // The one table of who does what.
+    let named = match pai_msgs::Actor::of_call(&request.action.what) {
+        pai_msgs::Actor::Voice | pai_msgs::Actor::Schedule => true,
+        pai_msgs::Actor::Light => args.len() == 1 && args.contains_key("to"),
+        _ => false,
+    };
     request.from == pai_msgs::ActFrom::App
         && request.action.kind == ActionKind::Call
-        // The one table of who does what; of the light, only the person's own setting, which the
-        // kit's seven older light functions ask for.
-        && (what == "light"
-            || matches!(
-                pai_msgs::Actor::of_call(what),
-                pai_msgs::Actor::Voice | pai_msgs::Actor::Schedule
-            ))
+        && named
         // Its own ask, never a line a person said to the lamp.
         && request.asked_by.as_ref() == Some(&request.id)
         && request.caller.is_none()
@@ -2607,7 +2609,7 @@ mod tests {
             .iter()
             .flat_map(|source| source.split(move |c| !part_of_a_name(c)))
             .filter(|what| {
-                let action = json!({"kind": "call", "what": what});
+                let action = json!({"kind": "call", "what": what, "args": {"to": "on"}});
                 let asked = json!({"id": "k1", "at_us": 1, "cause": "k1", "asked_by": "k1",
                     "from": "app", "action": action});
                 serde_json::from_value(asked).is_ok_and(|request| the_kit_may(&request))
@@ -2629,7 +2631,7 @@ mod tests {
             "snooze_reminder",
             // A program's own guarded request of `schedule/call`, whole.
             "schedule_change",
-            // The person's light, for the seven light functions released programs call.
+            // The bridge's own `light {to}`, for the seven light functions a program calls.
             "light",
         ]);
         assert_eq!(taken, pinned);
@@ -2656,11 +2658,11 @@ mod tests {
         }
     }
 
-    /// The developer kit's bridge asks the volume's and the timers' changes as an app's own and
-    /// nothing else: a
-    /// talk, a skill, a move, another call, or a volume change under another `from` is refused.
+    /// The developer kit's bridge asks the volume's and the timers' changes and `light {to}` as an app's
+    /// own and nothing else: a talk, a skill, a move, another call, a light with more than `to`, or either
+    /// under another `from` is refused.
     #[test]
-    fn the_developer_kit_asks_the_volume_and_timers_and_nothing_else() {
+    fn the_developer_kit_asks_the_volume_the_timers_and_the_light_and_nothing_else() {
         let root = std::path::PathBuf::from(format!("/tmp/act-kit-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
@@ -2686,12 +2688,25 @@ mod tests {
             ("app", json!({"kind": "call", "what": "light_on"})),
             ("app", json!({"kind": "call", "what": "list_reminders"})),
             ("app", json!({"kind": "call", "what": "volume_level"})),
+            ("app", json!({"kind": "call", "what": "light"})),
+            (
+                "app",
+                json!({"kind": "call", "what": "light", "args": {"to": "blue", "for_s": 60}}),
+            ),
+            (
+                "talk",
+                json!({"kind": "call", "what": "light", "args": {"to": "blue"}}),
+            ),
             // As if a person had asked in a line the lamp heard.
             ("app:line", json!({"kind": "call", "what": "volume_up"})),
             ("talk", json!({"kind": "call", "what": "volume_up"})),
             ("talk", json!({"kind": "call", "what": "set_timer"})),
             ("app", json!({"kind": "call", "what": "set_timer"})),
             ("app", json!({"kind": "call", "what": "volume_up"})),
+            (
+                "app",
+                json!({"kind": "call", "what": "light", "args": {"to": "blue"}}),
+            ),
         ];
         let asker = thread::spawn(move || {
             let mut client =
@@ -2718,7 +2733,7 @@ mod tests {
         }
         let replies = asker.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
-        let (others, parts) = replies.split_at(replies.len() - 2);
+        let (others, parts) = replies.split_at(replies.len() - 3);
         for reply in others {
             assert_eq!(reply["why"], "not_allowed", "{reply}");
         }
