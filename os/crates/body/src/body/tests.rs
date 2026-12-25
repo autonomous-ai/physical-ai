@@ -31623,3 +31623,166 @@ fn a_stand_far_over_the_support_moves_as_before() {
         assert_eq!(with, without, "{}", clip.name);
     }
 }
+
+/// lamp-75c9, 24 Dec 19:17: a move's head roll, laid over the pose, asked a goal past the servo's
+/// window and the whole body ended on `Stop::Window`, the arm sinking. A move of 190 counts of roll is
+/// inside every reach a move is checked against; here the roll's stored range leaves 130 above home.
+#[test]
+fn a_moves_roll_past_the_servos_window_does_not_end_the_body() {
+    static ROLL: Clip = Clip {
+        name: "roll",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 95, 0, 0, 0],
+            [0, 190, 0, 0, 0],
+            [0, 190, 0, 0, 0],
+            [0, 95, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let roll = Joint::WristRoll.index();
+    for (most, past) in [(3_153, false), (HOME[1] + 150, true)] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[roll] = (897, most);
+        let (report, _, seen) = gesture_run_app(
+            &ROLL,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let asked = seen.iter().map(|step| step.2[1]).max().unwrap_or(0);
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "stored max {most}, past {past}: the most roll asked {asked}"
+        );
+        assert!(
+            asked <= most - 20,
+            "past the window: {asked} over {}",
+            most - 20
+        );
+    }
+}
+
+/// The most each shipped clip rolls the head at each energy level, with the level's standing tilt,
+/// on lamp-75c9's roll (home 2059, stored 897..3153, so a window of 917..3133).
+#[test]
+fn no_shipped_clip_reaches_75c9s_roll_window_from_its_home() {
+    let (home, window) = (2_059i32, own_window((897, 3_153)));
+    let room = i32::from(window.1) - home;
+    let mut worst = (0i32, "", 0u8);
+    for level in 1..=5u8 {
+        let mut clips: Vec<&'static Clip> = crate::clips::ALL
+            .into_iter()
+            .chain(crate::clips::V1_ONLY)
+            .chain(crate::idle::MOVES.iter().copied())
+            .chain(std::iter::once(&crate::clips::CALLED))
+            .map(|clip| crate::energy::livelier(clip, level))
+            .collect();
+        clips.extend(
+            crate::curious::NAMES
+                .iter()
+                .filter_map(|name| crate::curious::played(name, level)),
+        );
+        clips.extend(
+            crate::v1_moves::NAMES
+                .iter()
+                .filter_map(|(name, _)| crate::v1_moves::played(name, Some(level))),
+        );
+        let tilt = i32::from(crate::energy::of(level).stand_roll);
+        for clip in clips {
+            let roll = clip
+                .frames
+                .iter()
+                .map(|frame| i32::from(frame[1]).abs())
+                .max()
+                .unwrap_or(0);
+            if clip.name.starts_with("dance") {
+                println!(
+                    "level {level} {}: clip roll {roll}, with tilt {tilt}: {} of {room}",
+                    clip.name,
+                    roll + tilt
+                );
+            }
+            if roll + tilt > worst.0 {
+                worst = (roll + tilt, clip.name, level);
+            }
+        }
+    }
+    println!("worst: {worst:?} of {room} counts");
+    assert!(worst.0 < room, "{worst:?} reaches {room}");
+}
+
+/// lite's `brain-2` rolled the head about 1,000 counts. Here a sent move's roll is held to today's reach
+/// as it begins, so one that big is dropped whole and the body goes on.
+#[test]
+fn a_move_that_rolls_as_far_as_brain_2_is_dropped_whole_on_75c9s_ranges() {
+    static BIG: Clip = Clip {
+        name: "big_roll",
+        step_ms: 1_000,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 450, 0, 0, 0],
+            [0, 900, 0, 0, 0],
+            [0, 1_100, 0, 0, 0],
+            [0, 550, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let (report, _, seen) = gesture_run_app(
+        &BIG,
+        Duration::from_secs(9),
+        20,
+        |_| {},
+        None,
+        Some(PAI_75C9_RANGES),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.gestures_dropped, 1, "{report:?}");
+    assert!(seen.iter().all(|step| step.2[1].abs_diff(HOME[1]) < 100));
+}
+
+/// The pitch is the same on its downward side: a move's pitch is laid over the pose and cut only from
+/// below (the floor), so past the window's upper edge it ends the body too.
+#[test]
+fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
+    static DOWN: Clip = Clip {
+        name: "down",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [95, 0, 0, 0, 0],
+            [190, 0, 0, 0, 0],
+            [190, 0, 0, 0, 0],
+            [95, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let pitch = Joint::WristPitch.index();
+    for (most, past) in [(3_029, false), (2_060, true)] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[pitch] = (1_457, most);
+        let (report, _, seen) = gesture_run_app(
+            &DOWN,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let asked = seen.iter().map(|step| step.2[0]).max().unwrap_or(0);
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "stored max {most}, past {past}: the most pitch asked {asked}"
+        );
+        assert!(
+            asked <= most - 20,
+            "past the window: {asked} over {}",
+            most - 20
+        );
+    }
+}
