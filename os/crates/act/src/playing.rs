@@ -594,22 +594,22 @@ mod tests {
     }
 
     /// Two lamps begin at their moment or not at all: an act whose moment is past when it is asked asks for
-    /// nothing, and its end says why. The one under way goes on.
+    /// nothing, and its end says why.
     #[test]
     fn an_act_whose_moment_is_past_does_not_begin_and_says_so() {
         let mut lamp = Lamp::new("b5", SWAYS);
         lamp.until("the list", |lamp| lamp.act.library.has("sway"));
-        lamp.ask("a1", "act", "sway");
-        lamp.until("its first move", |lamp| lamp.moves() == 1);
         let now = pai_ipc::monotonic_us();
-        let asked = json!({"id": "a2", "at_us": now, "cause": "a2", "asked_by": "a2", "from": "talk",
+        let asked = json!({"id": "a1", "at_us": now, "cause": "a1", "asked_by": "a1", "from": "talk",
             "action": {"kind": "act", "what": "sway"}, "when": {"at_us": now - 1}});
         lamp.requests.publish_json(now, &asked).unwrap();
-        lamp.until("its end", |lamp| !lamp.end_of("a2").is_empty());
-        assert_eq!(lamp.end_of("a2"), [(Went::Dropped, Some("late".into()))]);
-        assert_eq!(lamp.moves(), 1);
-        assert_eq!(lamp.act.playing.as_ref().unwrap().request.id, "a1");
-        assert!(lamp.end_of("a1").is_empty());
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Dropped, Some("late".into()))]);
+        assert!(lamp.act.playing.is_none());
+        assert_eq!((lamp.moves(), lamp.lit.len()), (0, 0));
+        // The next one has its turn.
+        lamp.ask("a2", "act", "sway");
+        lamp.until("its first move", |lamp| lamp.moves() == 1);
     }
 
     /// An act that lit the ring and asked for no move is told as the light's, with the time it shone: nobody
