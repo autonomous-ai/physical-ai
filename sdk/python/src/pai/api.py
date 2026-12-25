@@ -139,7 +139,7 @@ class topics:
     diagnostics = Topic("diagnostics")
     """One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level."""
     ears_classes = Topic("ears/classes")
-    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, and in music the likeliest of four st…"""
+    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles…"""
     ears_level = Topic("ears/level")
     """The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it"""
     ears_sudden = Topic("ears/sudden")
