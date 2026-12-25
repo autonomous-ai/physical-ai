@@ -16,11 +16,14 @@ BIN=/opt/pai-brain-trial/bin
 RUNS=/opt/pai-brain-trial/runs
 A=/opt/pai   # A's parts, each in A/<part>/current/
 U=/run/systemd/system
+# A unit here ranks above the lamp's own in /etc, which is never written; a reboot empties it.
+C=/run/systemd/system.control
 SWAP="@SWAP@"   # A's, run from B's binaries while B is on
 among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
 swapped() { among "$1" "$SWAP"; }
 NEW="@NEW@"   # B's own, added
 STOP="@STOP@"   # A's, not run while B is on: B has no such program, or another does its job
+KEEP="@KEEP@"   # of SWAP, those that keep the lamp's own unit and take only B's binary
 TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench; a swapped program's helpers)
 HEAR="@HEAR@"   # how the voice hands a line to the mind: bus:mind/hear
 # A person's mute, by the voice's record (A's) and the gate's (B's). B going on or off changes
@@ -94,10 +97,12 @@ on_lamp_held() {
     if [ -f "$f" ]; then basename "$(dirname "$f")" .service.d; fi
   done | sort -u
 }
+on_lamp_whole() { for f in "$C"/*.service; do if grep -qs "^ExecStart=$BIN/" "$f"; then basename "$f" .service; fi; done; }
 strangers() {   # those of them this script's lists don't name
   for b in $(on_lamp_added); do among "$b" "$NEW" || echo "$b"; done
   # An earlier script kept the voice's own lines in a file of this name.
   for b in $(on_lamp_held); do among "$b" "$SWAP $STOP pai-voice" || echo "$b"; done
+  for b in $(on_lamp_whole); do among "$b" "$SWAP $STOP" || echo "$b"; done
 }
 # This script and the DIR it was given, kept as the B that is on; the one kept before moves to previous.
 # The script is copied first: the previous B's own `on` runs from the record it then moves.
@@ -119,6 +124,9 @@ on)
   [ -z "$left" ] || { echo "an earlier B is still on for: $left- run back first; nothing changed" >&2; exit 1; }
   # The mute as A had it: a second `on` keeps the first one's note.
   install -d "$MARK"; [ -s "$MARK/mute-found" ] || mute_now > "$MARK/mute-found"
+  # A second `on` starts from the lamp's own units, as the first did.
+  for b in $(on_lamp_whole); do rm -f "$C/$b.service"; done
+  systemctl daemon-reload
   # 1. Each binary is the one the run built: the SHA-256 list is filled in from the run's artifact.
   ( cd "$SRC" && sha256sum -c - ) <<'SUMS'
 @SUMS@
@@ -147,10 +155,10 @@ SUMS
     done
   done
   for b in $SWAP $NEW $TOOLS; do install -m 0755 "$SRC/$b" "$BIN/.$b.b-arm-new"; mv -f "$BIN/.$b.b-arm-new" "$BIN/$b"; done
-  # 2. A's programs in SWAP take B's binary, with the same arguments as today's unit. The drop-in's
+  # 2. A's programs in KEEP take B's binary, with the same arguments as today's unit. The drop-in's
   # name sorts after the lamp's own (systemd applies them by name across /etc and /run), so a lamp
   # drop-in that sets ExecStart can't win over B's; its own start line is the one read here.
-  for b in $SWAP; do
+  for b in $KEEP; do
     d=$U/$b.service.d; install -d "$d"
     # From the unit's own text, so its specifiers (%d) stay as written.
     exec_line=$(systemctl cat "$b" | grep '^ExecStart=/' | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
@@ -158,6 +166,13 @@ SUMS
     rm -f "$d/b-arm.conf"   # an earlier script's name
     printf '[Service]\nExecStart=\n%s\n' "$exec_line" > "$d/zz-b-arm.conf"
   done
+  # The rest of SWAP run by B's own unit, as built, pointed at $BIN. The lamp's drop-ins still apply.
+  install -d "$C"
+  for b in $SWAP; do
+    among "$b" "$KEEP" && continue
+    rm -f "$U/$b.service.d/zz-b-arm.conf" "$U/$b.service.d/b-arm.conf" "$U/$b.service.d/zz-b-arm-off.conf"
+  done
+@WHOLE@
   # A's programs in STOP stay down. Their units are in /etc, which wins over a mask in /run, so a
   # condition that is never met holds them: a start by anything does nothing. Same file name as a
   # swap's, so a program swapped by an earlier build and stopped by this one keeps only this.
@@ -173,12 +188,30 @@ SUMS
   printf '[Service]\nEnvironment=PAI_SECOND_CHAT=agent\nEnvironment=PAI_SECOND_AGENT_URL=%s\n' "$HEAR" > $U/pai-voice.service.d/zz-b-arm-mind.conf
   rm -f $U/pai-voice.service.d/b-arm-mind.conf
   systemctl daemon-reload
+  # A lamp's drop-in with its own start line would win over B's unit: said, and nothing starts.
+  for b in $SWAP; do
+    case "$(systemctl cat "$b" | grep '^ExecStart=/' | tail -1)" in
+    "ExecStart=$BIN/$b"|"ExecStart=$BIN/$b "*) ;;
+    *) echo "$b: a drop-in of the lamp's keeps its own start line: stop (run back)" >&2; exit 1;;
+    esac
+  done
   for b in $STOP; do systemctl stop "$b" 2>/dev/null || true; done   # before B's own start; check confirms it
   systemctl restart $SWAP
   # restart, not start: on a second `on` the running units take the new binaries too.
   systemctl restart $NEW
   swapped pai-voice || systemctl restart pai-voice
   record_current "$SRC"
+  # What runs, read from the running program: whose unit, and the body's settings.
+  for b in $SWAP; do
+    whose="B's unit"; among "$b" "$KEEP" && whose="the lamp's own unit"
+    extra=$(systemctl show -p DropInPaths --value "$b" 2>/dev/null || true)
+    echo "$b: $whose${extra:+, with $extra}"
+  done
+  if swapped pai-body; then
+    pid=$(systemctl show -p MainPID --value pai-body)
+    line=$(tr '\0' '\n' 2>/dev/null < "/proc/${pid:-0}/cmdline" | awk '/^--(speed|servo-acceleration|reach|idle)$/ { k=$0; getline v; printf "%s %s ", k, v }') || line=
+    echo "pai-body runs with: ${line:-not read}"
+  fi
   echo "B is on: post PLAYING on the lamp's issue"
   ;;
 back)
@@ -187,6 +220,10 @@ back)
   held="$SWAP $(on_lamp_held | tr '\n' ' ')"
   for b in $STOP; do among "$b" "$held" || held="$held $b"; done
   among pai-voice "$held" || held="$held pai-voice"
+  for b in $(on_lamp_whole); do
+    among "$b" "$held" || held="$held $b"
+    rm -f "$C/$b.service"
+  done
   systemctl stop $added || true
   for b in $added; do rm -f $U/$b.service; done
   rm -f $U/pai-voice.service.d/zz-b-arm-mind.conf $U/pai-voice.service.d/b-arm-mind.conf $U/pai-voice.service.d/b-arm.conf
