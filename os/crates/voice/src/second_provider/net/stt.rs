@@ -23,7 +23,7 @@ mod sent_level;
 use sent_level::SentLevel;
 pub use sent_level::{arguments as sent_floor_arguments, take as take_sent_floor};
 
-const MODEL: &str = "nova-3-general";
+pub(super) const MODEL: &str = "nova-3-general";
 const DEEPGRAM: &str = "wss://api.deepgram.com/v1/listen";
 /// Deepgram closes a socket that hears nothing for 10 s.
 const KEEP_ALIVE: Duration = Duration::from_secs(5);

@@ -37,7 +37,6 @@
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `hearing/turn` | kept | `pai-voice` |
-| `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |

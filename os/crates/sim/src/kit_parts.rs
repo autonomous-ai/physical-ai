@@ -132,7 +132,7 @@ pub const GATE_PROGRAM: &str = "pai-gate";
 
 /// The real pai-gate on the lamp's bus, as the product unit starts it (`--bus-root`, and `--state-dir`: `state`, the
 /// lamp's own folder for a person's mute, as `/var/lib/pai-gate` is on a lamp), when its binary is in `bin`;
-/// otherwise the line that says the lamp runs without it. It reads `controls/state` and `mood/state` and says
+/// otherwise the line that says the lamp runs without it. It reads `controls/state` and says
 /// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller. A real voice takes
 /// `gate/senses` only from it, by the parts' table's row pai-sim writes as it starts it (`units.rs`).
 pub fn gate(bin: &Path, bus_root: &Path, state: &Path) -> Result<Part, String> {
@@ -233,7 +233,7 @@ pub fn judge(bin: &Path, bus_root: &Path, listen: SocketAddr) -> Result<Part, St
             "--listen",
             &listen.to_string(),
         ]),
-        env: &[],
+        env: crate::brain::MIND_ENVIRONMENT,
     })
 }
 
@@ -655,6 +655,12 @@ mod tests {
         assert_eq!(
             part.args,
             ["--bus-root", bus.as_str(), "--listen", "127.0.0.1:18455"]
+        );
+        let unit = include_str!("../../../deploy/product/pai-mind.service");
+        assert_eq!(
+            switches(unit),
+            part.env,
+            "pai-mind's unit has another switch now: give it to the part"
         );
         let source = include_str!("../../mind/src/main.rs");
         assert!(source.contains("\"--listen\""));

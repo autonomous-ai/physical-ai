@@ -17,7 +17,7 @@ from .gaps import unavailable
 STATES = {
     "presence": ("room/presence", "world/state"),
     "light": ("light/state", "light/drawn"),
-    "mood": ("mood/state",),
+    "mood": ("world/state",),
     "robot": ("voice/state", "robot/pause", "privacy/state", "voice/mute"),
     "air": ("air/state",),
     "device": ("board/state", "board/heat"),
@@ -107,7 +107,9 @@ class Stream:
                     value = self.lamp.latest(topic, timeout=0.35) if topic in available else None
                 except UnknownTopic:
                     value = None
-                if topic == "world/state" and isinstance(value, dict):
+                if name == "mood" and isinstance(value, dict):
+                    value = (value.get("self") or {}).get("mood")
+                elif topic == "world/state" and isinstance(value, dict):
                     value = {k: value[k] for k in ("people_in_view", "facing_lamp") if k in value}
                 parts[topic] = _without_media(value)
             if name == "light":

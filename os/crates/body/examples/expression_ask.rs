@@ -97,7 +97,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ..BodyOffsets::ZERO
                 },
                 hold: false,
-                gaze: None,
             };
             request.check().map_err(|why| format!("{why:?}"))?;
             says.publish_json(now, &request)?;

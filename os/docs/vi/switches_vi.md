@@ -1512,8 +1512,8 @@ Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị
 
 ## Nhịp thở chung (#10529)
 
-`pai-thought` luôn gửi `mood/state` cho vòng sáng và phần đầu, nên cả hai
-thở cùng một nhịp. Khi dữ liệu hết hạn, cả hai trở về nhịp thở 5,2 s bình
+`pai-expression` giữ nhịp thở và cảm xúc của đèn, và vòng sáng đọc chúng ở `self.mood` trên
+`world/state`, nên cả hai thở cùng một nhịp. Khi dữ liệu hết hạn, cả hai trở về nhịp thở 5,2 s bình
 thường. `pai-mood` đã bị gỡ ngày 23/12/2026.
 
 ## Mức năng lượng (#10529)

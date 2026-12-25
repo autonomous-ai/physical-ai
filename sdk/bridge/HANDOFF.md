@@ -76,7 +76,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   `humans/seems`, #1671, and what the person at the desk is doing,
   `humans/doing_now`, #10529), never channels, so no client reads one, switched on
   or not; the fields that stay on the lamp (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`:
-  `mood/state`'s `felt`) taken out of each message sent (`channels::payload`,
+  `expression/state`'s `mood.felt`) taken out of each message sent (`channels::payload`,
   `pai_msgs::leaving_the_lamp`); schema
   name the declared type or `json`; schema `{"type":"object"}` (any object:
   Foxglove requires a JSON schema's root to be an object; a payload that is not

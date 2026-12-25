@@ -44,6 +44,14 @@ pub trait Services: Send + Sync + 'static {
     ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.listen()
     }
+    /// `request`'s line, already said, read again whole by Nova.
+    fn read_whole(&self, request: u64, sound: Vec<i16>) -> BoxFuture<'static, net::Result<String>> {
+        read_whole_live(
+            self.listen_as(crate::second_config::SttModel::Nova),
+            request,
+            sound,
+        )
+    }
     /// Whether speech to text is the product owner's split
     /// (`SttModel::Split`): Parakeet for the room, Nova for a conversation's
     /// lines and to re-read a line called after it began. False for services
@@ -130,6 +138,22 @@ pub trait Listener: Send {
     }
 }
 
+/// `sound` sent at once to the live socket `listener` opens.
+fn read_whole_live(
+    listener: BoxFuture<'static, net::Result<Box<dyn Listener>>>,
+    request: u64,
+    sound: Vec<i16>,
+) -> BoxFuture<'static, net::Result<String>> {
+    Box::pin(async move {
+        let listener = listener.await?;
+        // 20 ms frames, at once: the sound is already heard.
+        for frame in sound.chunks(320) {
+            listener.send(frame)?;
+        }
+        listener.finish(request).await
+    })
+}
+
 impl Listener for SttStream {
     fn open(&self) -> bool {
         SttStream::still_open(self)
@@ -173,6 +197,8 @@ pub struct Net {
     /// How the mind is reached, by the configured address.
     agent: Agent,
     tts: Arc<Tts>,
+    /// The relay's route for sound already said ([`Services::read_whole`]).
+    upload: Option<net::Upload>,
     /// `PAI_SECOND_SPEECH=gemini`: Gemini's voice first, the configured
     /// one when it fails.
     gemini_tts: Option<Arc<GeminiTts>>,
@@ -355,6 +381,7 @@ impl Net {
         Ok(Self {
             agent: Agent(Talks::default(), None, Notes::default()),
             tts: Arc::new(Tts::new(&config)?),
+            upload: net::Upload::new(&config)?,
             gemini_tts: None,
             own_gemini: None,
             own_pcm: None,
@@ -1261,6 +1288,17 @@ impl Services for Net {
             (Arc::new(hearing), url, near)
         });
         listen_on(config, near)
+    }
+
+    fn read_whole(&self, request: u64, sound: Vec<i16>) -> BoxFuture<'static, net::Result<String>> {
+        if let Some(upload) = self.upload.clone() {
+            return Box::pin(async move { upload.read(&sound).await });
+        }
+        read_whole_live(
+            self.listen_as(crate::second_config::SttModel::Nova),
+            request,
+            sound,
+        )
     }
 
     fn splits(&self) -> bool {
