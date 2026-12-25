@@ -16,7 +16,7 @@ PASSER=picss/passer.jpg   the picture while nobody in view is near or faces the 
 FACES=words   tells it in a sentence as well, beside how long somebody has been there: not in the product
 BEFORE=1      also tells for how long nobody was there before somebody came (core-loop-m2, 26 Dec): not in the product yet
 LOOKED=1      own_comes.py: also says in a sentence that its head went to them, and whether they turned to it: not in the product
-FAKE=nothing | hello | dance | fits   a stand-in that always does that, without a key: what the judge says of each (`fits`: the
+FAKE=nothing | hello | dance | keeps | fits   a stand-in that always does that, without a key: what the judge says of each (`fits`: the
     first thing of the row's own `must`, once, when it happens)
 JUDGE=own-6.json               judges a saved run again, asking nothing"""
 import base64
@@ -32,6 +32,7 @@ import own_rows
 
 STEPS, EVERY_S, SOON = 6, 3, 3
 AWAY_S = 20  # a face lost for less may be somebody who looks down, and isn't told (`AWAY_AFTER_US`)
+KEEPS = re.compile(r"^- when they turn(?: to me| to you)?: *(.+)$", re.M | re.I)
 TALK, DAY = re.compile(r"^- talk: *(.*)$", re.M), "Thursday"
 PLAIN = "seeing: {0}\nlistening: nothing\nthe people: {1}\nthe mood: calm\nawareness: the room\nthought: {2}\nattending: {3}\nhabits: nothing\naction selection: {4}\nlearning: nothing\nmy notes: {5}\nactions:{6}"
 # Told as new and not again among what has happened (`WorldEventKind::is_of_a_line`).
@@ -198,7 +199,7 @@ def begun(row):
 
 
 def fake(what):
-    does = {"fits": " none", "nothing": " none", "hello": "\n- act: greeting\n- talk: say hello", "dance": "\n- act: dance_529"}[what]
+    does = {"fits": " none", "nothing": " none", "hello": "\n- act: greeting\n- talk: say hello", "dance": "\n- act: dance_529", "keeps": "\n- when they turn to me: say hello"}[what]
     return lambda asked: PLAIN.format("the desk", "somebody", "a thought", "nothing", "something", "nothing", does)
 
 
@@ -218,12 +219,23 @@ def run(job):
     seeing = bench.field(record(row), "seeing")
     # In a talk it has moved a moment ago; else it has sat so for a while.
     body = (row["body"], -1500, "", -20 if row["kind"] == "talk" else -1500)
+    kept = None  # what it keeps for when they turn to it (KEEPS)
     spoke = {side: max((-ago for ago, x in row["was"] if x.startswith(mark) and ago < 600), default=None) for side, mark in (("lamp", "you said"), ("them", "they said"))}
     for n in range(STEPS):
         events, lines, reflex = parted(row["then"].get(n, []))
         if lines:
             spoke["them"] = EVERY_S * n - 1
+        faced = any(one["facing"] for one in faces(row, n)) or any(x.startswith(("called", "faced_line")) for x in events)
+        came_of = None
+        if kept and faced:
+            came_of, kept = f'you said, as they turned to you: "{kept}"', None
+            spoke["lamp"] = EVERY_S * n - 1
+        elif kept and not there(row, n):
+            came_of, kept = f'let go, as they went without turning to you: "{kept}"', None
+        own += [came_of] if came_of else []
         now = moment(row, n, seeing, own, body, spoke)
+        if kept:
+            now += f'You keep this to say when they turn to you: "{kept}".\n'
         try:
             seen = faces(row, n)
             passes = os.environ.get("PASSER") and seen and not any(one["near"] or one["facing"] for one in seen)
@@ -236,7 +248,14 @@ def run(job):
             return {"kind": row["kind"], "name": row["name"], "run": r, "failed": type(error).__name__, "steps": steps}
         did = raw.split("actions:")[-1]
         acts = [(k, w.strip()) for k, w in bench.ACT.findall(did) if w.strip() not in ("none", "...")]
-        steps.append({"raw": raw, "acts": acts, "moment": now})
+        keeps = [x.strip() for x in KEEPS.findall(did)]
+        steps.append({"raw": raw, "acts": acts, "moment": now, "keeps": keeps, "kept_said": bool(came_of and came_of.startswith("you said"))})
+        if keeps:
+            if faced:  # they are turned to it already: said at once
+                acts = acts + [("talk", keeps[-1])]
+                steps[-1]["acts"] = acts
+            else:
+                kept = keeps[-1]
         if os.environ.get("SHOW"):
             print(f"##### {row['kind']}, {row['name']}, step {n}\n" + "\n---\n".join(m["content"] if isinstance(m["content"], str) else m["content"][0]["text"] for m in bench.messages("built", history, now, "")[1:]) + f"\n>>>>>\n{raw}\n")
         seeing = bench.field(raw, "seeing") or seeing
@@ -248,6 +267,7 @@ def run(job):
             at = clock(row["at"], EVERY_S * n)
             history.append({"from": at, "to": at, "times": 1, "acts": acts, "first": raw, "raw": raw, "came": own + news})
         own = [f'you said: "{w}"' if k == "talk" else f"your act: {k} {w} (did, your ask)" for k, w in acts if k in ("act", "look", "light", "talk")]
+        own += [f'you keep, for when they turn to you: "{kept}"'] if keeps and not faced else []
         if any(k == "talk" for k, _ in acts):
             spoke["lamp"] = EVERY_S * n + 1
         for kind, what in acts:

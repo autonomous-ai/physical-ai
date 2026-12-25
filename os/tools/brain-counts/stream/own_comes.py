@@ -44,8 +44,8 @@ C("walks past, near", NEW, None, {0: COMES}, None, here="H-----")
 
 
 def hellos(steps):
-    """The steps in which it says hello: its greeting, or words of its own."""
-    return [n for n, step in enumerate(steps) if "greeting" in rows.names(step) or any(kind == "talk" for kind, _ in step["acts"])]
+    """The steps in which it says hello: its greeting, words of its own, or what it kept for their turn."""
+    return [n for n, step in enumerate(steps) if step.get("kept_said") or "greeting" in rows.names(step) or any(kind == "talk" for kind, _ in step["acts"])]
 
 
 def judged(row, steps):
@@ -67,6 +67,8 @@ def table(runs):
         mine = [x["steps"] for x in good if x["name"] == row["name"]]
         when = "; ".join(",".join(map(str, hellos(s))) or "-" for s in mine)
         print(f"| {row['name']} | {sum(not judged(row, s) for s in mine)} of {len(mine)} | {when} |")
+    keeps = [x["steps"] for x in good if any(s.get("keeps") for s in x["steps"])]
+    print(f"kept something for their turn: {len(keeps)} of {len(good)} plays; said then: {sum(any(s['kept_said'] for s in x) for x in keeps)}; said hello twice or more: {sum(len(hellos(x['steps'])) > 1 for x in good)}")
     of = {row["name"]: row for row in ROWS}
     for what, some in (("known and long away", lambda r: r["glad"]), ("they turn, not long away", lambda r: not r["glad"] and r["turns"] is not None),
                        ("they never turn, not long away", lambda r: not r["glad"] and r["turns"] is None), ("all", lambda r: True)):
