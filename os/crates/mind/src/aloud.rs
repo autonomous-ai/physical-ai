@@ -291,16 +291,33 @@ pub(crate) struct Readings {
 
 /// `line` with the words its second reading brought. With none brought it keeps its first ones, but
 /// for a line only the stream took as for the lamp, by its words, when that reading found that there
-/// were none in its sound: it is no line, as by a first reading ([`line_of`]).
-fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line> {
+/// were none in its sound: it is no line, as by a first reading ([`line_of`]). The same words in
+/// another spelling change nothing, so the talk begun for the line is its answer still.
+pub(crate) fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line> {
     if read.none_heard && line.why == Some(CalledWhy::ForMe) {
         return None;
     }
     line.care |= read.care;
-    if !read.words.trim().is_empty() {
+    if !read.words.trim().is_empty() && !same_words(&line.words, &read.words) {
         line.words = read.words;
     }
     Some(line)
+}
+
+/// Whether `one` and `other` differ in case and marks alone. A question mark is told: it asks.
+fn same_words(one: &str, other: &str) -> bool {
+    let words = |text: &str| {
+        text.split_whitespace()
+            .map(|word| {
+                word.chars()
+                    .filter(|char| char.is_alphanumeric() || *char == '?')
+                    .flat_map(char::to_lowercase)
+                    .collect::<String>()
+            })
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+    };
+    words(one) == words(other)
 }
 
 /// Words the voice took whole: the ask, when, and how long they are.

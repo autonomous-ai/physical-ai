@@ -10816,6 +10816,33 @@ async fn a_talk_begun_beside_the_question_waits_for_the_yes_and_is_the_answer() 
     assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf.");
 }
 
+/// The second reading writes the same words another way: the talk begun by the first is the answer.
+/// Other words, or the same as a question, are asked anew.
+#[tokio::test]
+async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
+    for (read, asks) in [
+        ("Wheres my keys", 1),
+        ("Where's my keys?", 2),
+        ("Where's my tea", 2),
+    ] {
+        let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
+        let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let keys = said_ago("h-1.2-3", "where's my keys.", 1);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        let read = pai_msgs::MindHearRequest {
+            line: keys.line.clone(),
+            words: read.to_owned(),
+            care: false,
+            again: true,
+            none_heard: false,
+        };
+        let line = aloud::read_better(keys, read).expect("a line");
+        mind.hear_aloud(line).await.expect("answered");
+        assert_eq!(model.asked().len(), asks);
+    }
+}
+
 /// A line said to somebody else: its begun talk leaves nothing behind, in what is said, in what is
 /// told, or in what the next line is told.
 #[tokio::test]
