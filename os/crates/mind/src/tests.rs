@@ -9798,35 +9798,43 @@ async fn a_mute_ends_the_answers_to_all_that_was_heard_before_it() {
     );
 }
 
-/// "Go to sleep": the gate is asked once, when the answer has been said, or a mute would end it. A cut
-/// or a newer line leaves the lamp awake, and the next line is told so.
+/// "Go to sleep": the gate is asked when the answer has been said, or a mute would end it. A cut leaves
+/// the lamp awake, and so does a gate that refuses: the next line is told so in words.
 #[tokio::test]
 async fn a_lamp_told_to_sleep_says_good_night_first() {
-    for (went, sleeps) in [(Went::Did, true), (Went::Cut, false)] {
+    for (went, shuts, told) in [
+        (Went::Did, true, None),
+        (
+            Went::Did,
+            false,
+            Some("you said you would sleep and did not"),
+        ),
+        (Went::Cut, true, Some("your answer was cut before its end")),
+    ] {
         let turns = vec![
             Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
             Turn::says(&["Good night. Tap my head to wake me."]),
             Turn::says(&["Yes?"]),
         ];
         let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(went), turns);
+        let reply = shuts.then(|| json!({})).ok_or("not_there".to_owned());
+        (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, reply);
         mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1)).await;
-        let slept = || -> Vec<Value> {
-            let asked = stage.asked.lock().unwrap();
-            let mutes = asked.iter().filter(|(service, ..)| *service == "gate/mute");
-            mutes.map(|(_, _, ask)| ask.clone()).collect()
-        };
         assert_eq!(stage.said.lock().unwrap().len(), 1, "{went:?}");
-        if sleeps {
-            let ask = json!({"muted": true, "reason": "sleep", "muted_by": "sleep", "by": "said"});
-            assert_eq!(slept().first(), Some(&ask));
-            continue;
-        }
-        assert!(slept().is_empty(), "{went:?}: {:?}", slept());
+        let asked = stage.asked();
+        let mutes: Vec<_> =
+            (asked.iter().filter(|(service, ..)| *service == "gate/mute")).collect();
+        assert_eq!(mutes.is_empty(), went == Went::Cut, "{went:?}: {mutes:?}");
+        let ask = json!({"muted": true, "reason": "sleep", "muted_by": "sleep", "by": "said"});
+        assert!(mutes.iter().all(|(_, _, body)| *body == ask), "{mutes:?}");
         mind.hear_aloud(said_ago("h-1.2-4", "are you there?", 0))
             .await;
+        // What it was told, not the names of the tools it was offered.
         let asked = model.asked();
-        let told = format!("{:?}", asked.last().unwrap());
-        assert!(told.contains("go_to_sleep"), "{told}");
+        let last = asked.last().unwrap();
+        let heard = format!("{} {}", last.system, last.words);
+        assert!(told.is_none_or(|told| heard.contains(told)), "{heard}");
+        assert_eq!(heard.contains("still awake"), told.is_some(), "{heard}");
     }
 }
 

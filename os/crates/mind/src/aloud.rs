@@ -749,7 +749,12 @@ impl Mind {
         };
         if let Err(why) = slept {
             eprintln!("pai-mind: line {line}: asked to sleep, and still awake: {why}");
-            self.held.not_done(line, &sleep.call, &why, None);
+            let awake = if over {
+                "you said you would sleep and did not: you are still awake, and hear and see as before."
+            } else {
+                "your answer was cut before its end, so you are still awake."
+            };
+            self.held.not_done(line, &sleep.call, &why, Some(awake));
         }
     }
 
