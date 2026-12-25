@@ -1887,7 +1887,7 @@ this room" until someone asks to be recognised.
   | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
   | `photo_here` | the voice; pai-act | whether to ask, and whose answer it is |
   | `photo_asked` | the voice | it asks the person at the lamp |
-  | `photo_yes`, `photo_no` | pai-act | their answer, `keep_photo_face` (contract 0.256) |
+  | `photo_yes`, `photo_no` | pai-act | their answer, `keep_photo_face` (contract 0.265) |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
   | `forget` | pai-cloud; the kit's bridge | the app's `face.remove`; the kit's forget |
   | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
@@ -3528,7 +3528,7 @@ the bus, `PAI_EYES_WHO_SOCKET` set; `crates/voice/src/photo_faces.rs`):
   that was never taken. In another language, or for a name with a `"`, the
   model still says the question in its own words.
 - **Their spoken answer** is a line like any other. `pai-mind` answers it and
-  asks `pai-act` for `keep_photo_face {keep}` ([contract 0.256](contract/0.256.md),
+  asks `pai-act` for `keep_photo_face {keep}` ([contract 0.265](contract/0.265.md),
   `crates/act/src/own_face.rs`). `pai-act` asks the eyes `photo_here`, and sends
   `photo_yes` or `photo_no` for the name they give, if they say it was asked
   about. The eyes take a yes only for that face, here and asked

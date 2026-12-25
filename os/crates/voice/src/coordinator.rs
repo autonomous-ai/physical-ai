@@ -2300,6 +2300,11 @@ fn run_source(
         if let Err(why) = pai_bus::Bus::from_environment().and_then(crate::ring_clips::spawn) {
             eprintln!("pai-voice: reminders' words are not rendered ahead: {why}");
         }
+        if let Err(why) =
+            pai_bus::Bus::from_environment().and_then(|bus| crate::act_sounds::spawn(&bus))
+        {
+            eprintln!("pai-voice: what the acts say is not rendered ahead: {why}");
+        }
     }
     if let Some(ceiling) = options.ring_channel_ceiling {
         pai_ring::ChannelCeiling::new(ceiling).map_err(io::Error::other)?;
@@ -12093,6 +12098,8 @@ fn play_skill_sound(
     };
     let decided = if ticket.last_words() {
         crate::say::may_play_last_words(now_is)
+    } else if ticket.of_an_act() {
+        crate::say::may_play_act_sound(now_is)
     } else {
         crate::say::may_play_sound(now_is)
     };
@@ -12128,7 +12135,9 @@ fn play_skill_sound(
         trace,
         publish,
     )?;
-    says.sound_played(at_us);
+    if !ticket.of_an_act() {
+        says.sound_played(at_us);
+    }
     ticket.begun(monotonic_us());
     tell_line(bus, &ticket);
     if let Some(current) = reply.as_mut() {

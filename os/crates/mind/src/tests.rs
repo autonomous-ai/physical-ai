@@ -11692,8 +11692,46 @@ async fn a_stop_the_talker_finds_in_the_words_is_asked_of_the_gate() {
     assert!(words.is_empty(), "{words:?}");
     assert!(!decision.said);
     let system = &model.asked()[0].system;
-    assert!(system.contains("You were speaking when they said this. It sounded as if"));
+    assert!(system.contains("You were speaking when they said this. The sound itself was like"));
+    assert!(
+        system.contains("Your own voice lay over theirs, so their words may be written wrong.")
+    );
     assert_eq!(told_of_acts(&model), [json!({"ok": true, "state": "done"})]);
+}
+
+/// The words don't settle whether it was a stop: under the lamp's own sound they come out wrong, and
+/// the model is told so. Of a line with no stop in its sound nothing of the kind is said.
+#[tokio::test]
+async fn a_stop_in_the_sound_is_told_with_what_lay_over_the_words() {
+    use pai_msgs::OverWhat::{Move, Words};
+    for (over, stop_sound, told) in [
+        (vec![Words], true, Some("Your own voice lay over theirs")),
+        (
+            vec![Words, Move],
+            true,
+            Some("Your own voice lay over theirs"),
+        ),
+        (
+            vec![Move],
+            true,
+            Some("The noise of your moving lay over it"),
+        ),
+        (vec![Words], false, None),
+    ] {
+        let (mind, model, _, _) = acting(vec![Turn::says(&["Okay."])], Stage::default());
+        let said = Line {
+            was: Some(LineWas {
+                over,
+                stop_sound,
+                ended_us: Some(77),
+            }),
+            ..line("l-181", "Top of the hill.")
+        };
+        hear(&mind, said).await;
+        let system = &model.asked()[0].system;
+        assert_eq!(system.contains("may be written wrong"), stop_sound);
+        assert!(told.is_none_or(|told| system.contains(told)), "{system}");
+    }
 }
 
 /// "Stop, and nod": the stop goes first wherever the model put it, so it doesn't end what was asked
