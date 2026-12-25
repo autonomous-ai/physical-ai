@@ -2494,7 +2494,11 @@ fn owner<C: Clock>(
     incoming: Receiver<Work>,
     (jobs, outcomes): (SyncSender<Job>, Receiver<Outcome>),
     // The report, and `tasks/progress`, with `--progress`.
-    (current, mut work_out): (Arc<Mutex<Report>>, Option<Publisher>),
+    (current, mut work_out, mut forgets): (
+        Arc<Mutex<Report>>,
+        Option<Publisher>,
+        Option<crate::forgets::Forgets>,
+    ),
     // When to stop, and the file keeping the newest sign-in id (#5198).
     // And the index of the sessions the lamp started (#6274), and the
     // app's choice of the lamp's default engine (#6492).
@@ -3581,6 +3585,17 @@ fn owner<C: Clock>(
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+        // Memory forgot something: the work lets go of its words, before any of them is told below.
+        for what in forgets.iter_mut().flat_map(crate::forgets::Forgets::take) {
+            let mark = engine.forgets(&what, forgotten.as_ref());
+            if let Err(error) = mark.save(&forgotten_file) {
+                eprintln!("tasks: a forget could not be kept: {}", error.kind());
+            }
+            forgotten = Some(mark);
+            // What is under way is opened again from the store, below.
+            crate::works::forget_all();
+            works_due = Instant::now();
         }
         // "Tasks now" takes each task's line before the watch can let the
         // task go, below.
@@ -6837,6 +6852,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
     } else {
         None
     };
+    let forgets = crate::forgets::Forgets::on(&bus)
+        .inspect_err(|error| eprintln!("tasks: no forget of memory's reaches the work: {error}"))
+        .ok();
     let owner = thread::Builder::new()
         .name("tasks-store".into())
         .spawn(move || {
@@ -6845,7 +6863,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 clock,
                 owner_rx,
                 (jobs_tx, outcomes_rx),
-                (report, work_out),
+                (report, work_out, forgets),
                 (owner_stop, sign_in_ids, session_index, engine_default),
                 (
                     switches.0,

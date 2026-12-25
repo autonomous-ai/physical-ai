@@ -1058,6 +1058,15 @@ fn spent(task: &Task) -> bool {
         _ => false,
     }
 }
+/// Whether `task` is over and what came of it was told: in the voice's own words, or as the exact
+/// text it claimed.
+fn said(task: &Task) -> bool {
+    spent(task)
+        && task.observations.last().is_none_or(|newest| {
+            let spoken = |speech: &Speech| speech.state == SpeechState::Spoken;
+            newest.told.is_some() || newest.speech.as_ref().is_some_and(spoken)
+        })
+}
 /// Whether an earlier task may give its session to a follow-up the router
 /// typed into it ([`LaunchOutcome::Joined`]): spent, and no close of it under
 /// way, which could end the session the follow-up is in.
@@ -2136,7 +2145,40 @@ impl<P: Persistence> Engine<P> {
                 .filter(|task| task.dispatch.state == DispatchState::Prepared)
                 .map(|task| task.id)
                 .collect(),
+            under_way: Vec::new(),
         }
+    }
+    /// What memory's own word of a forget (`memory/forgot`, `memory/forgot_one`) lets go of here,
+    /// after the forget `before`. Of everybody: all, as [`Engine::forget_mark`]. Of a person: all
+    /// they asked for. Of one thing memory never says which, and this part can't tell which work
+    /// was about it. So either way every finished work loses its words, and work under way, but the
+    /// forgotten person's, keeps them until what comes of it is told.
+    pub fn forgets(
+        &self,
+        what: &crate::works::Forgot,
+        before: Option<&crate::works::Forgotten>,
+    ) -> crate::works::Forgotten {
+        use crate::works::Forgot;
+        let mut mark = self.forget_mark();
+        if *what == Forgot::Everybody {
+            return mark;
+        }
+        let theirs = |task: &Task| {
+            let asker = task
+                .asked
+                .as_ref()
+                .and_then(|asked| asked.person.as_deref());
+            matches!(what, Forgot::Person(person) if asker == Some(person.as_str()))
+        };
+        mark.under_way = (self.state.tasks.iter())
+            .filter(|task| !spent(task) && !theirs(task) && !self.forgotten(before, task))
+            .map(|task| task.id)
+            .collect();
+        mark
+    }
+    /// Whether `task`'s words went with the forget `mark`.
+    fn forgotten(&self, mark: Option<&crate::works::Forgotten>, task: &Task) -> bool {
+        mark.is_some_and(|mark| mark.hides(&self.state.store_id, task.id, said(task)))
     }
     pub fn session_id(&self) -> &str {
         &self.state.session_id
@@ -3731,7 +3773,7 @@ impl<P: Persistence> Engine<P> {
             if status == WorkStatus::Started && stop_asked.contains(&task.id) {
                 (status, waits_for) = (WorkStatus::Stopped, None);
             }
-            let kept = !forgotten.is_some_and(|mark| mark.hides(&self.state.store_id, task.id));
+            let kept = !self.forgotten(forgotten, task);
             let note = end.filter(|_| status != WorkStatus::Stopped).map(|seen| {
                 let asks = seen.ask.as_deref().filter(|_| waits_for.is_some());
                 asks.unwrap_or(&seen.answer)
@@ -3797,7 +3839,7 @@ impl<P: Persistence> Engine<P> {
         self.state
             .tasks
             .iter()
-            .filter(|task| !forgotten.is_some_and(|mark| mark.hides(&self.state.store_id, task.id)))
+            .filter(|task| !self.forgotten(forgotten, task))
             .filter_map(|task| {
                 let newest = task.observations.last();
                 let settled_seen = newest.filter(|seen| settled(&seen.data));
@@ -4800,6 +4842,56 @@ mod tests {
             (&None, &None, &None)
         );
         assert_eq!((work.id, work.status), (id, WorkStatus::Done));
+    }
+
+    /// Memory forgot one thing: finished work loses its words, told or not, and work under way keeps
+    /// them until what came of it is told. A person's forget takes all they asked for; everybody's
+    /// takes all. What one forget took no later one brings back.
+    #[test]
+    fn a_forget_of_memorys_takes_the_words_of_finished_work_and_leaves_what_is_under_way() {
+        use crate::works::Forgot;
+        let (mut engine, _) = opened();
+        let id = accepted(&mut engine, 10);
+        let none = BTreeSet::new();
+        let words = |engine: &Engine<Memory>, mark: Option<&crate::works::Forgotten>| {
+            let said = engine.progress(&clock(50), &none, mark);
+            said.check().unwrap();
+            let on_records = !engine.works(&clock(50), mark).is_empty();
+            assert_eq!(on_records, said.tasks[0].goal.is_some());
+            on_records
+        };
+        let under_way = engine.forgets(&Forgot::OneThing, None);
+        assert!(words(&engine, Some(&under_way)));
+        let other = Forgot::Person("p-fedcba9876543210".into());
+        assert!(words(&engine, Some(&engine.forgets(&other, None))));
+        let all = engine.forgets(&Forgot::Everybody, None);
+        assert_eq!(all, engine.forget_mark());
+        assert!(!words(&engine, Some(&all)));
+        let after = engine.forgets(&Forgot::OneThing, Some(&all));
+        assert!(!words(&engine, Some(&after)), "gone stays gone");
+        // It ends: its words are there to be told, and go once they were.
+        observe(&mut engine, id, "The party is at eight.", 30);
+        assert!(words(&engine, Some(&under_way)));
+        let mut told = engine.state.clone();
+        let task = &mut told.tasks[0];
+        let newest = task.observations.last_mut().unwrap();
+        newest.told = Some(newest.observed.clone());
+        let untold = std::mem::replace(&mut engine.state, told);
+        assert!(!words(&engine, Some(&under_way)));
+        engine.state = untold;
+        // Forgotten once it is over, they go at once.
+        let over = engine.forgets(&Forgot::OneThing, Some(&under_way));
+        assert!(!words(&engine, Some(&over)));
+        // What the forgotten person asked for goes, under way too.
+        let mut theirs = engine.state.clone();
+        theirs.tasks[0].observations.clear();
+        theirs.tasks[0].asked.as_mut().unwrap().person = Some("p-fedcba9876543210".into());
+        engine.state = theirs;
+        assert!(!words(&engine, Some(&engine.forgets(&other, None))));
+        assert!(words(
+            &engine,
+            Some(&engine.forgets(&Forgot::OneThing, None))
+        ));
     }
 
     /// A skill begins at once, whatever the store's revision was when it was
