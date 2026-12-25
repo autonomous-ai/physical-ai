@@ -8147,6 +8147,11 @@ async fn spoken(
             .then(|| name_alone_held(&shared))
             .flatten();
         let night = held.is_some();
+        // The lamp only looks: a sound that begins in the wait doesn't ask the
+        // name as a line called and never asked ([`overtaken`]).
+        if night {
+            shared.overtaken.not_asked(request);
+        }
         let carries_for = if night {
             NIGHT_NAME_CARRIES_FOR
         } else {

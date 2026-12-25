@@ -1255,10 +1255,55 @@ async fn under_the_split_the_lamps_own_words_over_a_call_are_no_words_of_the_cal
     }
 }
 
+/// "Hey Lamp", then a noise with no words, nobody's call: the lamp only looks, and says nothing.
+#[tokio::test(start_paused = true)]
+async fn a_name_then_a_noise_is_answered_by_nobody() {
+    for splits in [true, false] {
+        let _thread = thread_held();
+        let script = Arc::new(Script {
+            splits,
+            heard: Mutex::new(
+                ["Hey Lamp.", "", ""]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            chats: Mutex::new([vec![text("Yes?"), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, now) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let told = settled.clone();
+        let mut engine = engine
+            .carrying_the_name(true)
+            .looking_at_its_name(true)
+            .telling_every_line(Arc::new(move |request, _| {
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                let why = (request == 9_997).then_some(CalledWhy::Name);
+                told.take(verdict(&line, why, None));
+            }))
+            .settling(settled);
+        let after = Duration::from_millis(3_500);
+        engine.submit(start(9_997));
+        engine.submit(audio_at(9_997, 1, 1_000_000));
+        engine.submit(end(9_997));
+        tokio::time::sleep(after).await;
+        *now.lock().unwrap() += after;
+        engine.submit(start(9_998));
+        engine.submit(audio_at(9_998, 1, 1_000_000 + after.as_micros() as u64));
+        engine.submit(end(9_998));
+        let events = turn_within(&mut engine, Duration::from_secs(20)).await;
+        assert!(script.asked.lock().unwrap().is_empty(), "{events:?}");
+        assert!(
+            !events.iter().any(|event| event.starts_with("said:")),
+            "{events:?}"
+        );
+    }
+}
+
 /// "Hey Lamp", a pause, the question: with the name heard by the second reading alone it goes as with
-/// the name heard at once. The name is held, nothing said, and the question begun in its wait is what
-/// is asked last and answered. The name may be asked ahead as the question begins
-/// ([`agent_reply::asked_ahead`]); that answer is not said.
+/// the name heard at once. The name is held, nothing said, and the question begun in its wait is all
+/// that is asked and answered.
 #[tokio::test(start_paused = true)]
 async fn under_the_split_a_name_only_the_second_reading_hears_waits_for_the_question() {
     for first in [&["Hey Lamp."][..], &["", "Hey Lamp."]] {
@@ -1284,9 +1329,7 @@ async fn under_the_split_a_name_only_the_second_reading_hears_waits_for_the_ques
                 told.take(verdict(&line, Some(CalledWhy::Name), None));
             }))
             .settling(settled);
-        *script.chats.lock().unwrap() = ["Yes?", "Ten."]
-            .map(|says| vec![text(says), Ok(ChatEvent::Done)])
-            .into();
+        *script.chats.lock().unwrap() = [vec![text("Ten."), Ok(ChatEvent::Done)]].into();
         let after = Duration::from_millis(3_500);
         engine.submit(start(9_995));
         engine.submit(audio_at(9_995, 1, 1_000_000));
@@ -1300,11 +1343,9 @@ async fn under_the_split_a_name_only_the_second_reading_hears_waits_for_the_ques
         let events = turn_within(&mut engine, Duration::from_secs(20)).await;
         let asked = script.asked.lock().unwrap().clone();
         let question = vec![Message::user("What time is it?".to_owned())];
-        assert_eq!(asked.last(), Some(&question), "{first:?}: {events:?}");
-        // The last ask's answer is the one said, and nothing else is.
+        assert_eq!(asked, [question], "{first:?}: {events:?}");
         let said: Vec<_> = events.iter().filter(|e| e.starts_with("said:")).collect();
-        let answer = ["said:Yes?", "said:Ten."][asked.len() - 1];
-        assert_eq!(said, [answer], "{first:?}: {asked:?}");
+        assert_eq!(said, ["said:Ten."], "{first:?}");
     }
 }
 
