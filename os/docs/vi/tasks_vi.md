@@ -3959,7 +3959,7 @@ trả lời), và
 không bao giờ khi wrapper là bản khác, kể cả wrapper thường đầu tiên của
 #9671 (#9646, #9647). Lần xem của Harness trên đèn đọc agent như vậy là chưa
 đăng nhập (đăng nhập của nó chỉ nằm trong namespace), nên `prepare` của một
-việc nói cho đèn không bao giờ từ chối nó `engine_not_signed_in` khi phiên
+việc nói cho đèn không bao giờ từ chối nó `agent_not_signed_in` khi phiên
 trực tiếp của nó nhận run (`pai_tasks::direct::takes_runs`); cổng fence của
 phiên quyết định nơi nó chạy, còn việc thật sự chưa đăng nhập chỉ lộ ra lúc
 chạy. Test:
@@ -5966,7 +5966,7 @@ không có công tắc; `readiness::Known::chosen`): trước hết engine đư�
 đăng nhập, rồi engine chưa biết đăng nhập hay chưa, rồi engine được biết chưa
 đăng nhập; trong mỗi nhóm, `ENGINE` trước, rồi claude, codex và opencode. Vì
 vậy một engine được biết chưa đăng nhập, mà lần giao việc sẽ bị từ chối
-(`engine_not_signed_in`), không bao giờ thắng một engine chạy được: trên một
+(`agent_not_signed_in`), không bao giờ thắng một engine chạy được: trên một
 laptop có claude đã cài nhưng chưa đăng nhập và codex đã đăng nhập, target là
 codex, và quay về claude ở lần xem đầu tiên sau khi claude đăng nhập. Không
 engine nào được biết đã cài thì vẫn là `ENGINE` như trước. File do người khác
