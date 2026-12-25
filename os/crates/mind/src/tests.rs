@@ -7681,6 +7681,7 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
     let asked = model.asked();
     assert!(asked[0].tools.iter().any(|tool| tool == see::NAME));
+    assert!(asked[0].system.contains(see::TOLD));
     let told = &asked[1].messages.last().unwrap()["content"];
     assert_eq!(
         serde_json::from_str::<Value>(told[0]["text"].as_str().unwrap()).unwrap(),
@@ -7781,6 +7782,7 @@ async fn no_picture_is_told_with_why_and_a_note_never_asks_one() {
     hear(&mind, note("l-note", "Tell them: the timer is done.")).await;
     let asked = model.asked();
     assert!(!asked[2].tools.iter().any(|tool| tool == see::NAME));
+    assert!(!asked[2].system.contains(see::TOLD), "nothing to look with");
 }
 
 /// "What time is it in Tokyo?": asked of the zones the lamp has, in the same answer, with no search
@@ -9981,6 +9983,7 @@ async fn a_call_whose_words_did_not_come_is_the_models_to_answer() {
         assert!(asked.contains(how), "{asked}");
         assert!(asked.contains("lasted 2.1 s"), "{asked}");
         assert!(lamp.model.asked()[0].tools.is_empty());
+        assert!(!lamp.model.asked()[0].system.contains(see::TOLD));
         lamp.asks_after_a_while().await;
         let answers = lamp.stage.said_answers.lock().unwrap().clone();
         assert_eq!(answers, [Some("h-1.2-3".to_owned())]);
