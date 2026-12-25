@@ -45,7 +45,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-asks-doing-tool", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3588,6 +3588,11 @@ def scene_act_asks_doing(messages, report, args, requests):
     if report.check(bool(at) and at > end.at_us, "case-over", "the talk was asked again once the dance was over" if at and at > end.at_us
                     else "the talk wasn't asked again after the dance: the scene's case never came"):
         report.check("dance_529" not in doing, "over-is-over", f"it was told: {doing}")
+
+
+def scene_act_asks_doing_tool(messages, report, args, requests):
+    """The same where the talk asks for the dance with its tool, which says who asked for it."""
+    scene_act_asks_doing(messages, report, args, requests)
 
 
 def scene_act_added(messages, report, args, requests):

@@ -391,6 +391,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-feeling-acts --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the same dance, asked for with the talk's tool"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-asks-doing-tool --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "asked in the middle of a dance what it does: the talk is told the act by its name, and no longer once it is over"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-asks-doing --root "$HOME/.lampsim" --no-build
