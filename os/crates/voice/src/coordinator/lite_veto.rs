@@ -54,13 +54,19 @@ struct Line {
 /// The veto, on the Lite with the second voice's speech to text only.
 pub(super) struct LiteVeto {
     ears: Box<dyn Ears>,
+    /// The language the stream kept ready hears.
+    language: Option<crate::language::Language>,
     held: Option<Line>,
 }
 
 impl LiteVeto {
     pub(super) fn new(mut ears: Box<dyn Ears>) -> Self {
         ears.ready();
-        Self { ears, held: None }
+        Self {
+            ears,
+            language: crate::language::now(),
+            held: None,
+        }
     }
 
     /// The veto for this lamp: only with the ReSpeaker Lite on its USB and
@@ -117,6 +123,13 @@ impl LiteVeto {
     /// Hold the line `line` the admission just accepted: None, kept or let
     /// go as the room's, or the line back to be admitted now.
     pub(super) fn hold(&mut self, line: u64, accepted: Accepted) -> Option<Accepted> {
+        // Another language chosen since: a stream that hears it.
+        let language = crate::language::now();
+        if language != self.language {
+            self.language = language;
+            self.ears.rest();
+            self.ears.ready();
+        }
         for frame in &accepted.audio {
             self.ears.hear(frame.captured_at_us, &frame.samples);
         }

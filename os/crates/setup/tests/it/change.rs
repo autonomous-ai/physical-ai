@@ -303,8 +303,8 @@ fn the_movement_level_alone_keeps_the_words() {
 }
 
 /// #5394: the chosen voice and the character words are kept beside the
-/// language, 0644, one line each, and restart the voice only when they
-/// changed; `""` removes each; an unknown voice or unfit words are refused
+/// language, 0644, one line each. The voice takes a voice while it runs, and
+/// is restarted for the words only, when they changed; `""` removes each; an unknown voice or unfit words are refused
 /// with nothing written and no value in the reason or the journal's line.
 #[test]
 fn the_chosen_voice_and_character_are_kept_beside_the_language() {
@@ -319,12 +319,10 @@ fn the_chosen_voice_and_character_are_kept_beside_the_language() {
         reply,
         json!({"done": {"provider": "elevenlabs", "voice": "Kanna", "speed": 1.0}})
     );
-    assert!(done.unwrap().restart_voice);
+    let done = done.unwrap();
+    assert!(!done.restart_voice && done.publish);
     assert_eq!(fs::read_to_string(&voice).unwrap(), "Kanna\n");
     assert_eq!(mode(&voice), 0o644);
-    // The same voice again restarts nothing.
-    let (_, done) = answer(r#"{"voice": "Kanna"}"#, &config, true);
-    assert!(!done.unwrap().restart_voice);
     for refused in [r#"{"voice": "NotAVoice"}"#, r#"{"voice": 7}"#] {
         let (reply, done) = answer(refused, &config, true);
         assert!(reply["refused"].is_string() && done.is_none(), "{refused}");
@@ -333,7 +331,8 @@ fn the_chosen_voice_and_character_are_kept_beside_the_language() {
     assert_eq!(fs::read_to_string(&voice).unwrap(), "Kanna\n");
     let (reply, done) = answer(r#"{"voice": ""}"#, &config, true);
     assert_eq!(reply["done"]["voice"], "");
-    assert!(done.unwrap().restart_voice);
+    let done = done.unwrap();
+    assert!(!done.restart_voice && done.publish);
     assert!(!voice.exists());
 
     let (reply, done) = answer(r#"{"character": " calm and quiet "}"#, &config, true);
@@ -997,17 +996,18 @@ fn a_zone_is_written_as_setup_writes_it_and_only_a_new_one_restarts_schedule() {
 }
 
 /// #4473: each language the lamp speaks is written as setup writes it,
-/// one line, 0644, and only a new one restarts the voice. Anything else is
+/// one line, 0644, and restarts nothing: the voice takes it while it runs
+/// (#12831). Anything else is
 /// refused with the app's words and the file is left as it was.
 #[test]
-fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
+fn a_language_is_written_and_restarts_nothing() {
     let root = Root::new();
     let config = root.config();
     for code in ["vi", "ja", "zh", "ko", "fr", "da", "es", "en"] {
         let (reply, done) = answer(&json!({"language": code}).to_string(), &config, true);
         assert_eq!(reply, json!({"done": {"language": code}}));
         let done = done.unwrap();
-        assert!(done.restart_voice && !done.restart_schedule, "{code}");
+        assert!(!done.restart_voice && !done.restart_schedule, "{code}");
         // #10709's A41: each language set is published on the bus.
         assert!(done.publish, "{code}");
         assert_eq!(done.said, format!("the language is now {code}"));
@@ -1024,9 +1024,6 @@ fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
         );
         assert_eq!(mode(&config.language), 0o644);
     }
-    // The same language again: nothing for the voice to take up.
-    let (_, done) = answer(r#"{"language": "en"}"#, &config, true);
-    assert!(!done.unwrap().restart_voice);
     for bad in [
         json!("de"),
         json!("EN"),

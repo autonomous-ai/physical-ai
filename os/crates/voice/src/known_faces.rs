@@ -2842,7 +2842,7 @@ fn run_speaker(
     let apart = call.args.get("apart").and_then(Value::as_bool) == Some(true)
         && spelled_by_them(name, &said.this);
     // Kept without a Korean vocative ("민수야" is 민수), checked as said.
-    let name = crate::language::without_vocative(name, crate::language::at_start());
+    let name = crate::language::without_vocative(name, crate::language::now());
     let line = json!({"remember_speaker": {
         "name": name,
         "face": proof.face,
@@ -3284,7 +3284,7 @@ fn run_switched(
     // A face is kept without a Korean vocative ("민수야" is 민수), checked
     // above as said.
     let name = if call.name == REMEMBER {
-        crate::language::without_vocative(name, crate::language::at_start())
+        crate::language::without_vocative(name, crate::language::now())
     } else {
         name
     };

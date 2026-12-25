@@ -1565,7 +1565,11 @@ pub struct Onboarding {
     face_saved_name: Option<String>,
     /// The owner's language (#4473 (b)): the walk hears and says its lines
     /// in it ([`in_language`]); none is English, as the walk always was.
+    /// The language given, in place of the owner's now ([`Self::speaks`]): a
+    /// test's.
     language: Option<crate::language::Language>,
+    /// On a lamp: the owner's language as it is at each line.
+    follows_language: bool,
     /// The last note [`Self::tick`] handed out has no line in the owner's
     /// language: [`Self::tick_line`] leaves it the model's to say in it.
     untranslated: bool,
@@ -1862,7 +1866,7 @@ impl Onboarding {
                 pai_msgs::FIRST_UPDATE_FILE,
             )));
         }
-        walk.language = crate::language::at_start();
+        walk.follows_language = true;
         Some(walk)
     }
 
@@ -1950,6 +1954,7 @@ impl Onboarding {
             face_saved_unasked: false,
             face_saved_name: None,
             language: None,
+            follows_language: false,
             untranslated: false,
             faces_in_view: None,
             looked: None,
@@ -3042,6 +3047,15 @@ impl Onboarding {
         ended
     }
 
+    /// The language the walk's lines are said in now.
+    fn speaks(&self) -> Option<crate::language::Language> {
+        if self.follows_language {
+            crate::language::now()
+        } else {
+            self.language
+        }
+    }
+
     pub(crate) fn take_invitation(&mut self, token: u64, now_us: u64) -> Option<String> {
         let words = if self.near_pending().is_some() {
             self.take_near_invitation(token, now_us)
@@ -3050,7 +3064,7 @@ impl Onboarding {
         } else {
             self.take_privacy_invitation(token, now_us)
         };
-        words.map(|words| in_language::said(words, self.language))
+        words.map(|words| in_language::said(words, self.speaks()))
     }
 
     pub(crate) fn bind_invitation(&mut self, token: u64, voice_boot: BootId, turn: u64) -> bool {
@@ -3568,7 +3582,7 @@ impl Onboarding {
         }
         let nudge = self.nudge;
         let face_kept = self.face_kept || self.walk_v2;
-        let language = self.language;
+        let language = self.speaks();
         let Some(led) = self.led.as_mut().filter(|led| led.asked_us.is_some()) else {
             return;
         };
@@ -3928,7 +3942,7 @@ impl Onboarding {
             led.words = true;
             self.ask_cut_intro_again("cut_words");
         }
-        let language = self.language;
+        let language = self.speaks();
         let Some(led) = self.led.as_mut().filter(|led| {
             self.nudge && led.asked_us.is_some() && self.definition.nudge(led.step).is_some()
         }) else {
@@ -4122,8 +4136,8 @@ impl Onboarding {
             self.owed_note.turn = None;
         }
         // Kept in English above; said in the owner's language (#4473 (b)).
-        let said = in_language::said(note.clone(), self.language);
-        self.untranslated = self.language.is_some() && said == note;
+        let said = in_language::said(note.clone(), self.speaks());
+        self.untranslated = self.speaks().is_some() && said == note;
         Some(said)
     }
 
@@ -4145,7 +4159,7 @@ impl Onboarding {
                 explicit_start_required: true,
                 walk_id: self.committed.walk_id,
                 evidence_generation: self.committed.walk_v2_evidence_generation,
-                ..walk_v2::state_lines(Step::WhereYouSit, 2, 7, self.language)
+                ..walk_v2::state_lines(Step::WhereYouSit, 2, 7, self.speaks())
             }));
             return;
         }
@@ -4189,7 +4203,7 @@ impl Onboarding {
                     .filter(|step| self.desired.steps.contains_key(step.name()))
                     .map(|step| step.name().to_owned())
                     .collect(),
-                ..walk_v2::state_lines(step, at, of, self.language)
+                ..walk_v2::state_lines(step, at, of, self.speaks())
             };
             if let Some(opened) = self.answer_opened_unix_ms {
                 lines.open_answer_at(opened);
@@ -4229,7 +4243,7 @@ impl Onboarding {
         self.paused_offered = true;
         self.records
             .push(json!({"kind":"onboarding_carry_on_offered","step":step.name(),"at_us":now_us}));
-        Some(walk_v2::carry_on_offer(step, self.language))
+        Some(walk_v2::carry_on_offer(step, self.speaks()))
     }
 
     fn tick_led(
@@ -5194,7 +5208,7 @@ impl Onboarding {
                 .as_ref()
                 .is_some_and(|hold| hold.owed.is_some());
         set_updating(updating.then(|| {
-            in_language::said(own_line(FIRST_UPDATE_WAIT_LINE.to_owned()), self.language)
+            in_language::said(own_line(FIRST_UPDATE_WAIT_LINE.to_owned()), self.speaks())
         }));
         held
     }
@@ -5737,7 +5751,7 @@ impl Onboarding {
         let due = self.learn_later
             && can_speak
             && self.led.is_none()
-            && self.language.is_none()
+            && self.speaks().is_none()
             && face.is_some()
             && self.faces_in_view == Some(1)
             && self.moment.is_now(now_us)
@@ -6400,7 +6414,7 @@ impl Onboarding {
                     Step::MakeSkill if by == Some(crate::made_skill::MAKE) => walk_v2::read_back(
                         told.get("made").and_then(Value::as_str).unwrap_or_default(),
                         told.get("does").and_then(Value::as_str).unwrap_or_default(),
-                        self.language,
+                        self.speaks(),
                     ),
                     _ => None,
                 };
@@ -6431,7 +6445,7 @@ impl Onboarding {
                 .flatten()
                 .map(str::trim)
                 .filter(|name| !name.is_empty() && name.len() <= 64)
-                .map(|name| crate::language::without_vocative(name, self.language).to_owned());
+                .map(|name| crate::language::without_vocative(name, self.speaks()).to_owned());
             // The face asked for once more (#5139): only a save ends it as
             // the step's own end. The model's own report (a no, a skip)
             // ends the ask and leaves the step as it was kept, done.

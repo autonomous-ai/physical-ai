@@ -2367,7 +2367,7 @@ fn name_kept_with_face<'a>(
     })
     .flatten()
     // As the eyes keep it: no Korean vocative ("민수야" is 민수).
-    .map(|name| crate::language::without_vocative(name, crate::language::at_start()))
+    .map(|name| crate::language::without_vocative(name, crate::language::now()))
 }
 
 /// The setup name can be the only owner record. Keep the IDs for this

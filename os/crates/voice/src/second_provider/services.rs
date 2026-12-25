@@ -91,6 +91,17 @@ pub trait Services: Send + Sync + 'static {
     /// to its end (the relay's near addresses, #2882); nothing for services that
     /// route nothing.
     fn turn_begins(&self) {}
+    /// Which language and voice these services speak and hear in: another
+    /// number after each change, so a listener opened before one is not used
+    /// after it. Always 0 for services that have one.
+    fn setting(&self) -> u64 {
+        0
+    }
+    /// The [`Self::setting`] the turn in hand speaks in: sound kept from
+    /// another is in another language or voice.
+    fn speaks_in(&self) -> u64 {
+        0
+    }
     /// A service host answers again after the link was down: nothing,
     /// unless the relay's routes are asked again then ([`routes::Kept::ask_again`]).
     fn link_back(&self) {}
@@ -375,6 +386,17 @@ impl Net {
         self.agent.0.serve(&bus)?;
         self.agent.1 = Some(bus);
         Ok(self)
+    }
+
+    /// These services in place of `old`, made for another language or voice:
+    /// the mind's talks go on, and the relay's near addresses stay those
+    /// `old`'s task reads.
+    pub(crate) fn in_place_of(mut self, old: &Self) -> Self {
+        self.agent = old.agent.clone();
+        if let (Some(near), Some(before)) = (self.near.as_mut().and_then(Arc::get_mut), &old.near) {
+            near.kept = before.kept.clone();
+        }
+        self
     }
 
     pub fn new(config: SecondConfig) -> net::Result<Self> {
@@ -1811,7 +1833,7 @@ pub(crate) mod tests {
     /// each on its own connection, `after` it came, with `head` and `body`;
     /// each such request's body as it came. Any other is answered 404 and
     /// not kept, as [`next_ours`] does.
-    async fn recording(
+    pub(crate) async fn recording(
         head: String,
         body: Vec<u8>,
         key: &'static str,
@@ -1865,7 +1887,7 @@ pub(crate) mod tests {
     }
 
     /// An answer's head with `status` and a body of `length` bytes.
-    fn answer_head(status: u16, length: usize) -> String {
+    pub(crate) fn answer_head(status: u16, length: usize) -> String {
         format!("HTTP/1.1 {status} X\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n")
     }
 
@@ -3253,17 +3275,17 @@ pub(crate) mod tests {
         ..EVERY
     };
 
-    fn routed(config: SecondConfig, routable: Routable) -> Net {
+    pub(crate) fn routed(config: SecondConfig, routable: Routable) -> Net {
         Net::new(config)
             .unwrap()
             .routing_through_the_relay(routable)
     }
 
-    fn kept(net: &Net) -> Arc<routes::Kept> {
+    pub(crate) fn kept(net: &Net) -> Arc<routes::Kept> {
         net.near.as_ref().unwrap().kept.clone()
     }
 
-    fn near_speech(near: &Stub) -> Routes {
+    pub(crate) fn near_speech(near: &Stub) -> Routes {
         Routes {
             speech: Some(format!("{}{BASE}", near.url)),
             ..Routes::default()

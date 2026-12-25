@@ -1137,7 +1137,7 @@ pub(crate) fn services_on_the_lamp(
     }
     // Phonon on the lamp (#8754): the person's choice, over the lamp's one
     // voice, which stays for what Phonon can't say.
-    match phonon_chosen(own_keys, credentials, crate::language::at_start()) {
+    match phonon_chosen(own_keys, credentials, crate::language::now()) {
         PhononChoice::Chosen(voice) => {
             net = net.speaking_on_the_lamp(phonon_at, voice);
             eprintln!(
@@ -1504,6 +1504,22 @@ pub struct WorkerBoots {
     pub own: BootId,
 }
 
+/// The services' configuration as the files say it now: the installed one,
+/// the unit's settings, language and chosen voice over it (#1712), then the
+/// person's own keys, with `PAI_OWN_KEYS=on` (#2094); and the journal's lines
+/// on those.
+fn configured(
+    file: &Path,
+    own_keys_on: bool,
+) -> io::Result<(crate::second_config::SecondConfig, Vec<String>)> {
+    Ok(crate::second_config::load_from_path(file)?
+        .with_environment(|name| pai_env::var_os(name))?
+        .with_own_keys(
+            own_keys_on,
+            pai_env::var_os(crate::second_config::CREDENTIALS_ENV).as_deref(),
+        ))
+}
+
 pub fn serve(
     channels: WorkerChannels,
     boots: WorkerBoots,
@@ -1512,18 +1528,12 @@ pub fn serve(
     files: crate::provider_worker::Files,
     route: RouteFlags,
 ) -> io::Result<()> {
-    let provider = crate::config::ProviderConfig::load(provider_config)?;
+    let provider = Arc::new(crate::config::ProviderConfig::load(provider_config)?);
     let character = provider.instruction(false)?;
-    // The unit's Gemini endpoint and voice over the file's (#1712).
-    let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| pai_env::var_os(name))?;
-    // The person's own keys over the relay, with PAI_OWN_KEYS=on (#2094).
     let own_keys_on =
         pai_env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
-    let (config, lines) = config.with_own_keys(
-        own_keys_on,
-        pai_env::var_os(crate::second_config::CREDENTIALS_ENV).as_deref(),
-    );
+    let chosen = crate::language::Chosen::now();
+    let (config, lines) = configured(second_config, own_keys_on)?;
     for line in lines {
         eprintln!("pai-voice second: {line}");
     }
@@ -1691,7 +1701,16 @@ pub fn serve(
     face_cache.went_cold(Instant::now());
     let days = crate::remember::days_from_environment();
     // What the texts' task is built from (`texts_task`).
-    let texts_from = (character, tools.clone());
+    let texts_from = {
+        let provider = provider.clone();
+        // As kept now, in the language now; one unreadable leaves the first.
+        let character = move || {
+            provider
+                .instruction(false)
+                .unwrap_or_else(|_| character.clone())
+        };
+        (character, tools.clone())
+    };
     let owner_faces = tools.who.clone();
     let owner_file = tools.onboarding.clone();
     // The connected services are the owner's only, and read in full only
@@ -1753,6 +1772,20 @@ pub fn serve(
     let routes_task = net.routes_task();
     // Forgets reach the account's history (`PAI_HISTORY_FORGET`, #7771).
     let history_forget_task = net.history_forget_task();
+    // Another language or voice chosen while this worker runs: the services
+    // are made again as at its start, for the next line.
+    let again = {
+        let file = second_config.to_owned();
+        let provider = provider.clone();
+        move || {
+            let (config, lines) = configured(&file, own_keys_on)?;
+            for line in lines {
+                eprintln!("pai-voice second: {line}");
+            }
+            services(config, &provider, route, credentials.as_deref())
+        }
+    };
+    let net = crate::second_provider::in_language::InLanguage::new(net, chosen, again);
     let mut engine = Engine::new(Arc::new(net))
         .with_memory_scope(boots.own, face_cache.clone())
         .checking_sounds(checked)
@@ -1977,12 +2010,10 @@ pub fn serve(
     // `PAI_CARE_LINE` (#7689): words of self-harm answered with care, and
     // the fixed care line for the lamp's region and language after it.
     if crate::care_line::on_from_environment() {
-        let language =
-            crate::language::from_environment().map_or("en", crate::language::Language::code);
-        // Where the lamp is is read again at each line: setup's time zone
-        // may be set after the worker starts.
-        let care =
-            crate::care_line::Care::reading(crate::care_line::CareLines::installed(), language);
+        let language = crate::language::now().map_or("en", crate::language::Language::code);
+        // Where the lamp is and what it speaks are read again at each line:
+        // both may be set after the worker starts.
+        let care = crate::care_line::Care::reading(crate::care_line::CareLines::installed());
         eprintln!(
             "pai-voice second: words of self-harm are answered with care and the care line for region {} in {language} (PAI_CARE_LINE)",
             care.region().as_deref().unwrap_or("not known")
@@ -7845,7 +7876,7 @@ async fn body_task(bus: pai_bus::Bus) {
 /// them (the reviewer on #1713). Its functions run as nobody's at the lamp
 /// (`crate::tools::answer_typed`).
 pub(crate) fn texts_ends(
-    character: String,
+    character: impl Fn() -> String + Send + Sync + 'static,
     tools: crate::tools::Settings,
 ) -> (crate::second_provider::System, ToolRunner) {
     let told = tools.clone();
@@ -7867,7 +7898,7 @@ pub(crate) fn texts_ends(
         };
         skills.push_str(&crate::without_a_tool::for_turn(&told, &offered));
         texts_system_message(
-            &character,
+            &character(),
             crate::agent_tasks::noted(
                 crate::local_time::told_asked_here(told.clock, told.places),
                 told.tasks.as_ref(),
@@ -7902,7 +7933,7 @@ pub(crate) fn texts_ends(
 /// (`task_news::ForTexts`).
 pub(crate) fn texts_task(
     model: impl crate::messages::Model + Send + Sync + 'static,
-    character: String,
+    character: impl Fn() -> String + Send + Sync + 'static,
     tools: crate::tools::Settings,
     bus_root: PathBuf,
 ) -> impl std::future::Future<Output = ()> {
@@ -16309,8 +16340,13 @@ mod tests {
     }
 
     /// The functions the walk in [`judge_reads_only_the_unit`] does not go
-    /// into, each with why: what they read decides no line's verdict.
+    /// into, each with why: what they read decides no line's verdict, or is no
+    /// switch of the unit's.
     const NOT_JUDGING: &[(&str, &str)] = &[
+        (
+            "language::now",
+            "the owner's language, no switch: a fact they may change while the voice runs, so it is asked as each line is judged; a test gives its own to the functions that take one",
+        ),
         (
             "owner_voice::offer",
             "the owner's voice print for the services; no conversation decision reads it",
@@ -19398,7 +19434,7 @@ mod tests {
         let model = Recording::default();
         let worker = tokio::spawn(texts_task(
             model.clone(),
-            "You are a lamp.".into(),
+            || "You are a lamp.".into(),
             crate::tools::Settings::default(),
             root.clone(),
         ));

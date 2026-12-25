@@ -1672,7 +1672,8 @@ impl RelayEars {
     /// will come; one stream kept ready.
     pub fn for_lite_lines(config: SecondConfig) -> io::Result<Self> {
         Self::named("Lite lines", true, 1, None, true, move || {
-            let config = config.clone();
+            // Each stream in the owner's language as it opens.
+            let config = crate::language::heard_in(config.clone(), crate::language::now());
             async move {
                 SttStream::connect_for_stops(&config)
                     .await

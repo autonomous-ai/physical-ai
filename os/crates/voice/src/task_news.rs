@@ -2640,7 +2640,7 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
     // Said as the lamp's exact line in its language, never a prompt the chat
     // model words (`agent_switch_told::ended_note`).
     if switched {
-        return crate::agent_switch_told::ended_note(crate::language::at_start());
+        return crate::agent_switch_told::ended_note(crate::language::now());
     }
     // Its stop was never resolved, so its end is unknown (pai-tasks'
     // `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996): Task news'
@@ -4329,7 +4329,7 @@ mod tests {
             );
             assert_eq!(
                 Some(told),
-                crate::agent_switch_told::ended_note(crate::language::at_start())
+                crate::agent_switch_told::ended_note(crate::language::now())
             );
         }
         let other = json!({"state":"stopped","answer":"I could not reach the repository.","truncated":false});

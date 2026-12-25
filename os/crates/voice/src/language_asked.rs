@@ -8,9 +8,9 @@
 //!
 //! The change goes to the same root helper the app's does, `pai-setup
 //! change` on [`SOCKET`], as the app's own line, `{"language": code}`, and
-//! the helper checks it again, writes it with setup's own writers and
-//! restarts the voice once it rests. The voice reads the language at start
-//! and says its changed line in the new language, as after the app's change.
+//! the helper checks it again, writes it with setup's own writers and says
+//! it on the bus. The voice takes it at its next line, with no restart, and
+//! says its changed line in the new language, as after the app's change.
 //!
 //! Each change restarts the voice, and `pai-voice.service` allows 10 starts
 //! in 10 minutes. So at most [`MOST_SENT`] changes are sent in
@@ -209,7 +209,7 @@ pub fn answer(name: &str, args: &Value, heard: bool, onboarding: bool, socket: &
     };
     let (told, line) = if name == VOICE_NAME {
         let now = crate::chosen_voice::voice(|key| pai_env::var_os(key)).unwrap_or_else(|| {
-            crate::language::at_start()
+            crate::language::now()
                 .map_or(pai_msgs::chosen_voice::ELEVENLABS_VOICES[0].0, |language| {
                     language.voice()
                 })
@@ -218,14 +218,7 @@ pub fn answer(name: &str, args: &Value, heard: bool, onboarding: bool, socket: &
         let told = voice_answer_with(args, heard, onboarding, &now, left, ask);
         (told, voice_journal_line(args, heard, onboarding, helper))
     } else {
-        let told = answer_with(
-            args,
-            heard,
-            onboarding,
-            crate::language::at_start(),
-            left,
-            ask,
-        );
+        let told = answer_with(args, heard, onboarding, crate::language::now(), left, ask);
         (told, journal_line(args, heard, onboarding, helper))
     };
     eprintln!("{line}");

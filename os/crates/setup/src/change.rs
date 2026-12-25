@@ -25,9 +25,8 @@
 //!   restarts and a clear holds from the next question. `pai-cloud` sends
 //!   it only with `PAI_OWNER_PLACE=on`;
 //! - the owner's language (`/etc/pai/setup/language`, #4473): one code,
-//!   root's, 0644, as setup writes it. The voice reads it at start, so once
-//!   it changed the voice is restarted when it rests between turns (5 s, at
-//!   most [`REST_MOST`]), as the app's restart waits ([`when_rested`]);
+//!   root's, 0644, as setup writes it. The voice takes it at its next line:
+//!   nothing restarts;
 //! - the owner's developer setting (`control.set`, `docs/control.md`):
 //!   with the kit installed, apply its shared switch and reader restarts
 //!   under the updater lock before replying. Older installations keep their
@@ -43,8 +42,10 @@
 //! - the owner's chosen voice and character words (`voice` and `character`
 //!   beside the language, #5394, `docs/chosen-voice.md`): one line each,
 //!   root's, 0644, checked by [`pai_msgs::chosen_voice`]'s rules; an empty
-//!   one removes the file. The voice reads them at start, so it restarts as
-//!   for a new language. The reset's plan wipes both. `pai-cloud` sends
+//!   one removes the file. The voice takes a voice at its next line, as a
+//!   language; it reads the words at start, so for them it is restarted when it rests
+//!   between turns (5 s, at most [`REST_MOST`]), as the app's restart waits
+//!   ([`when_rested`]). The reset's plan wipes both. `pai-cloud` sends
 //!   them only with `PAI_CHOSEN_VOICE=on`;
 //! - the owner's two yeses from the app (`consent`, #5500,
 //!   `docs/onboarding.md`): face expressions for pai-skills and room sounds
@@ -500,7 +501,8 @@ pub struct Done {
     pub data: Value,
     /// `pai-schedule` must take the new zone: `zone.env` changed.
     pub restart_schedule: bool,
-    /// The voice must take the new language: the language file changed.
+    /// The voice must take the new character's words, which its conversations
+    /// are begun with. A language or a voice it takes while it runs.
     pub restart_voice: bool,
     /// pai-control must follow its drop-in: it was written or removed.
     pub restart_control: bool,
@@ -622,13 +624,11 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             })
         }
         Change::Language(code) => {
-            let before = fs::read(&config.language).ok();
             files.language(code)?;
-            let after = fs::read(&config.language).ok();
             Ok(Done {
                 data: json!({"language": code}),
                 restart_schedule: false,
-                restart_voice: before != after,
+                restart_voice: false,
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
@@ -775,11 +775,11 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         }
         Change::Voice(voice) => {
             let path = beside_language(config, "voice");
-            let changed = keep_line(&path, voice.as_deref())?;
+            keep_line(&path, voice.as_deref())?;
             Ok(Done {
                 data: json!({"provider": "elevenlabs", "voice": voice.as_deref().unwrap_or(""), "speed": 1.0}),
                 restart_schedule: false,
-                restart_voice: changed,
+                restart_voice: false,
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
@@ -1153,8 +1153,8 @@ pub fn answer(line: &str, config: &Config, enabled: bool) -> (Value, Option<Done
     }
 }
 
-/// [`answer`], with lamp-update's lock in `records` for a new language
-/// (#4473, Fourth's P2 on #4485): the voice restarts after it, and a round
+/// [`answer`], with lamp-update's lock in `records` for new character words
+/// (#5394, Fourth's P2 on #4485): the voice restarts after them, and a round
 /// puts its build back when a unit it watches restarts within its watch.
 /// So the lock is taken before anything is written, waited for as turning
 /// developer access off waits for it ([`CLOSE_LOCK_MOST`], under
@@ -1163,7 +1163,8 @@ pub fn answer(line: &str, config: &Config, enabled: bool) -> (Value, Option<Done
 /// applies. Still held then, the change is refused with [`STILL_APPLYING`]
 /// and nothing is written. Otherwise the lock is given back with the
 /// reply, to hold through the voice's restart, or let go at once when
-/// there is none (the same language).
+/// there is none (the same words). A language or a voice restarts nothing
+/// and holds nothing.
 pub fn answer_holding(
     line: &str,
     config: &Config,
@@ -1177,13 +1178,12 @@ pub fn answer_holding(
     {
         return (reply, done, None);
     }
-    // The chosen voice and character restart the voice too (#5394).
-    let language = enabled
+    let restarts = enabled
         && matches!(
             parse(line.trim_end_matches(['\n', '\r']), config),
-            Ok(Change::Language(_) | Change::Voice(_) | Change::Character(..))
+            Ok(Change::Character(..))
         );
-    if !language {
+    if !restarts {
         let (reply, done) = answer(line, config, enabled);
         return (reply, done, None);
     }
@@ -1271,7 +1271,7 @@ pub fn restart_when_rested(
 }
 
 /// [`restart_when_rested`] for any `unit`, named in what it says: the
-/// voice after a new language too (#4473).
+/// voice after new character words too (#5394).
 pub fn when_rested(
     ears: &mut impl Ears,
     unit: &str,

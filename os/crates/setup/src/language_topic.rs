@@ -5,8 +5,9 @@
 //! empty at boot) and by the change helper after each new language from the
 //! app. Setup has no resident program, so the value is kept, never renewed:
 //! it stays until the next is published. `pai-skills` reads it in place of
-//! the file; the voice, control, the first stand and cloud still read the
-//! file, each to move in a PR of its own.
+//! the file, and the voice says a change once this tells of it; the voice,
+//! control, the first stand and cloud still read the value from the file,
+//! each to move in a PR of its own.
 use pai_bus::Bus;
 use pai_msgs::SetupLanguage;
 use std::io::{self, Read};

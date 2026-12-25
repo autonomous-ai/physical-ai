@@ -2955,21 +2955,19 @@ the Wi-Fi needs `PAI_SETTINGS_WIFI=on` too (below).
   `success`, or is refused while an update installs).
   - **The lamp's name in the app never changes what the lamp answers to.**
     The wake word stays "Lamp"; only `host.device_name` reads it.
-  - **A new language restarts the voice, after `success`.** The helper
+  - **A new language takes with no restart.** The helper
     writes `/etc/pai/setup/language`, publishes it as the kept
     `setup/language` and only then answers, so `host.language` reads the
-    new value at once; then it waits for the voice to rest
-    between turns (5 s, at most 45 s, as the app's restart waits) and runs
-    `systemctl try-restart pai-voice.service`, which reads the file at
-    start. The same language again restarts nothing. `system.info`,
-    `mic.get` and the link stay answered through the restart: `pai-cloud`
-    keeps running and none of them asks the voice. An old lamp lists no
+    new value at once. The voice hears and speaks the new language from the
+    next line on, and says so in it (`language::announce_changes`); an answer
+    already begun is finished in the old one. A chosen voice is the same.
+    Neither waits for an update at work. An old lamp lists no
     `language.set` in `can` and answers "not on this lamp: language.set".
-    The helper holds lamp-update's lock through the write and the restart,
-    and a language, voice or character set while it is held (by the change
-    before it, until the voice has restarted, or by an update) waits for it
+    New words for the character still restart the voice once it rests
+    (5 s, at most 45 s): the helper holds lamp-update's lock through that
+    write and the restart, and words set while it is held wait for it
     up to 8 s (`change::CLOSE_LOCK_MOST`, under the 10 s here) and then
-    applies (#5394); still held then, it is refused ("the lamp is still
+    apply (#5394); still held then, they are refused ("the lamp is still
     applying a change; try again in a moment") and nothing is written.
 - **The ack at once, the result after:** the reply is `starting` as soon as
   the request is read, before anything is written. The result goes out as a

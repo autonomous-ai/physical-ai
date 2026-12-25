@@ -17,11 +17,12 @@
 //!   fragment, a turn heard in another script is asked again (#926) only in
 //!   a Latin-script language (Vietnamese, French, Danish, Spanish), and the stop stream listens only
 //!   in a language it has words for (Vietnamese, #2939), in that language;
-//! - at start, a language other than the last one announced is said once in
+//! - at start or at a change, a language other than the last one announced is said once in
 //!   its own words ([`announce`]), and recorded in [`SAID_PATH`].
 //!
-//! Read at every voice start: the processes read it as they start, so a
-//! change applies at the voice's next start.
+//! Read where it is used ([`now`]), never kept: a change applies from the next
+//! line on, with no new start (#12831, the PM's 18:44 of 25 Dec), and is said
+//! as setup tells of it on the bus ([`announce_changes`]).
 use std::{ffi::OsString, fs, io::Read, path::Path};
 
 /// The absolute path of the language file, and nothing else.
@@ -864,7 +865,14 @@ pub fn fixed_in(language: Option<Language>, english: &'static str) -> &'static s
 /// The language in `text`; an unknown value is said and taken as English.
 fn from_text(text: &str) -> Option<Language> {
     Language::parse(text).unwrap_or_else(|why| {
-        eprintln!("pai-voice: {why}");
+        // Read at every use, so said once for each value.
+        static SAID: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+        if let Ok(mut said) = SAID.lock()
+            && said.as_deref() != Some(text)
+        {
+            eprintln!("pai-voice: {why}");
+            *said = Some(text.to_owned());
+        }
         None
     })
 }
@@ -894,11 +902,29 @@ pub fn from_environment() -> Option<Language> {
     from_var(|name| pai_env::var_os(name))
 }
 
-/// [`from_environment`], read once for this process: for checks made on
-/// every turn.
-pub fn at_start() -> Option<Language> {
-    static CHOSEN: std::sync::OnceLock<Option<Language>> = std::sync::OnceLock::new();
-    *CHOSEN.get_or_init(from_environment)
+/// The language the lamp speaks as this is asked: [`from_environment`], read
+/// anew each time, so one chosen while the voice runs is the next use's.
+/// Ask it where it is used; never keep the answer.
+pub fn now() -> Option<Language> {
+    from_environment()
+}
+
+/// What the owner chose for the lamp's speech, as kept now: its language and
+/// its voice. What is made for one (a speech route, the kept lines) is made
+/// again once it differs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Chosen {
+    pub language: Option<Language>,
+    pub voice: Option<String>,
+}
+
+impl Chosen {
+    pub fn now() -> Self {
+        Self {
+            language: now(),
+            voice: crate::chosen_voice::voice(|name| pai_env::var_os(name)),
+        }
+    }
 }
 
 /// `config` heard in `language`: its speech to text told the language,
@@ -982,6 +1008,80 @@ const SKILL: &str = "language";
 /// reminder is.
 const PRIORITY: u8 = crate::say::URGENT_FROM;
 const EXPIRES_MS: u64 = 600_000;
+
+/// Who [`announce_changes`] asks to say it: the latest conversation's.
+static ASKS: std::sync::Mutex<Option<crate::say::OwnAsks>> = std::sync::Mutex::new(None);
+
+/// Says each language chosen while the voice runs, as [`announce`] does at a
+/// start, and has the fixed lines made in it, when setup says on the bus that
+/// one was kept (`setup/language`, `setup/voice`). Followed once a process.
+pub fn announce_changes(asks: crate::say::OwnAsks) {
+    static FOLLOWED: std::sync::Once = std::sync::Once::new();
+    if let Ok(mut kept) = ASKS.lock() {
+        *kept = Some(asks);
+    }
+    FOLLOWED.call_once(|| {
+        let followed = pai_bus::Bus::from_environment().and_then(|bus| {
+            follow(&bus, Chosen::now, |before, chosen| {
+                // Made now, not at the first line that needs one.
+                drop(crate::say::tts_cache::from_environment());
+                if before.language != chosen.language
+                    && let Some(asks) = ASKS.lock().ok().and_then(|asks| asks.clone())
+                {
+                    announce(asks);
+                }
+            })
+        });
+        if let Err(error) = followed {
+            eprintln!(
+                "pai-voice: setup's language and voice are not followed on the bus, so a new language is not announced until the next start: {error}"
+            );
+        }
+    });
+}
+
+/// Calls `changed` with what was `chosen` before and now, after each word of
+/// setup's that another language or voice is kept.
+fn follow(
+    bus: &pai_bus::Bus,
+    chosen: impl Fn() -> Chosen + Send + Sync + 'static,
+    changed: impl Fn(&Chosen, &Chosen) + Send + Sync + 'static,
+) -> std::io::Result<()> {
+    use pai_msgs::{SetupLanguage, SetupVoice};
+    let known = std::sync::Arc::new(std::sync::Mutex::new(chosen()));
+    let (chosen, changed) = (std::sync::Arc::new(chosen), std::sync::Arc::new(changed));
+    for (topic, kind, thread) in [
+        (SetupLanguage::TOPIC, SetupLanguage::TYPE, "chosen-language"),
+        (SetupVoice::TOPIC, SetupVoice::TYPE, "chosen-voice"),
+    ] {
+        // Setup's writers are one-shots, so no writer is named; the word only
+        // says when to read, and what is read is the file root keeps.
+        let mut said = bus.subscribe_typed(topic, "voice_chosen", kind)?;
+        let (known, chosen, changed) = (known.clone(), chosen.clone(), changed.clone());
+        std::thread::Builder::new()
+            .name(thread.into())
+            .spawn(move || {
+                loop {
+                    match said.recv(FOLLOW_EVERY) {
+                        Ok(Some(_)) => {
+                            let Ok(mut known) = known.lock() else { return };
+                            let chosen = chosen();
+                            if *known != chosen {
+                                changed(&known, &chosen);
+                                *known = chosen;
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(_) => std::thread::sleep(FOLLOW_EVERY),
+                    }
+                }
+            })?;
+    }
+    Ok(())
+}
+
+/// How long one wait on setup's word is; it changes nothing said.
+const FOLLOW_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Says the change once, through the say service, when the file
 /// [`FILE_ENVIRONMENT`] names holds a language other than the one last
@@ -1391,5 +1491,50 @@ mod tests {
         record(&said, "en").unwrap();
         assert_eq!(owed_at(None, &said), None);
         assert_eq!(fs::read_to_string(&said).unwrap(), "en\n");
+    }
+}
+
+#[cfg(test)]
+mod following_tests {
+    use super::*;
+    use pai_msgs::SetupLanguage;
+
+    /// Setup's word on the bus is when to read; the same language said again
+    /// (setup says it at each start of the lamp) changes nothing.
+    #[test]
+    fn setups_word_that_nothing_changed_calls_nothing() {
+        let root = std::env::temp_dir().join(format!("lvfl-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let (told, calls) = std::sync::mpsc::channel();
+        let known = std::sync::Mutex::new(vec![
+            Chosen::default(),
+            Chosen::default(),
+            Chosen {
+                language: Some(Language::Danish),
+                voice: None,
+            },
+        ]);
+        let next = move || known.lock().unwrap().remove(0);
+        follow(&bus, next, move |before, now| {
+            told.send((before.clone(), now.clone())).unwrap();
+        })
+        .unwrap();
+        let mut setup = bus
+            .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+            .unwrap();
+        for code in ["en", "da"] {
+            setup
+                .publish_json(pai_ipc::monotonic_us(), &SetupLanguage::of_text(Some(code)))
+                .unwrap();
+        }
+        let (before, now) = calls
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
+        assert_eq!(before, Chosen::default());
+        assert_eq!(now.language, Some(Language::Danish));
+        assert!(calls.try_recv().is_err(), "once");
+        let _ = fs::remove_dir_all(&root);
     }
 }

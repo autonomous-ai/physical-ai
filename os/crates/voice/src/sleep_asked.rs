@@ -90,7 +90,7 @@ pub fn tool() -> Tool {
 /// What the model is told of its call: the line to say, or, while onboarding
 /// is under way, that it is not now.
 pub fn told(onboarding: bool) -> Value {
-    told_in(onboarding, crate::language::at_start())
+    told_in(onboarding, crate::language::now())
 }
 
 /// [`told`] with the line in `language`'s words (#4473 (c)); English as

@@ -150,14 +150,19 @@ fn idle() -> Script {
 /// otherwise the lock is held for the voice's restart and let go after it,
 /// and the same language again holds none.
 #[test]
-fn a_language_takes_the_update_lock_before_it_is_written() {
+fn character_words_take_the_update_lock_before_they_are_written() {
     let root = Root::new();
     let config = root.config();
     let records = pai_update::records::Records::new(root.0.join("update"));
     let held = records.lock().unwrap();
     let mut ears = idle();
-    let (reply, done, lock) =
-        change::answer_holding(r#"{"language": "ja"}"#, &config, true, &records, &mut ears);
+    let (reply, done, lock) = change::answer_holding(
+        r#"{"character": "calm"}"#,
+        &config,
+        true,
+        &records,
+        &mut ears,
+    );
     assert_eq!(reply, json!({ "refused": change::STILL_APPLYING }));
     assert_eq!(
         ears.now,
@@ -165,7 +170,8 @@ fn a_language_takes_the_update_lock_before_it_is_written() {
         "waited first"
     );
     assert!(done.is_none() && lock.is_none());
-    assert!(!config.language.exists(), "nothing written");
+    let character = change::beside_language(&config, "character");
+    assert!(!character.exists(), "nothing written");
     // Other changes don't wait on it.
     let mut ears = idle();
     let (reply, _, lock) = change::answer_holding(
@@ -180,20 +186,20 @@ fn a_language_takes_the_update_lock_before_it_is_written() {
     assert_eq!(ears.now, 0);
     drop(held);
     let (reply, done, lock) = change::answer_holding(
-        r#"{"language": "ja"}"#,
+        r#"{"character": "calm"}"#,
         &config,
         true,
         &records,
         &mut idle(),
     );
-    assert_eq!(reply, json!({"done": {"language": "ja"}}));
+    assert!(reply.get("done").is_some(), "{reply}");
     assert!(done.unwrap().restart_voice);
     assert!(lock.is_some(), "held through the restart");
     assert!(records.lock().is_err(), "no update starts meanwhile");
     drop(lock);
     assert!(records.lock().is_ok(), "let go after the restart");
     let (_, done, lock) = change::answer_holding(
-        r#"{"language": "ja"}"#,
+        r#"{"character": "calm"}"#,
         &config,
         true,
         &records,
@@ -201,7 +207,7 @@ fn a_language_takes_the_update_lock_before_it_is_written() {
     );
     assert!(!done.unwrap().restart_voice);
     assert!(lock.is_none());
-    assert!(records.lock().is_ok(), "the same language holds nothing");
+    assert!(records.lock().is_ok(), "the same words hold nothing");
     // A bad language under no update: refused, nothing held.
     let (reply, _, lock) = change::answer_holding(
         r#"{"language": "de"}"#,
@@ -215,10 +221,39 @@ fn a_language_takes_the_update_lock_before_it_is_written() {
         json!({"refused": "language must be one of en, vi, ja, zh, ko, fr, da, es"})
     );
     assert!(lock.is_none());
-    assert_eq!(fs::read_to_string(&config.language).unwrap(), "ja\n");
+    assert!(!config.language.exists());
 }
 
-/// #5394, seen on a lamp: a voice change held the lock 38 s while the voice
+/// The voice takes a language and a voice while it runs (#12831, the PM's
+/// 18:44 of 25 Dec): neither restarts it, so neither waits for an update at
+/// work, and both are said on the bus.
+#[test]
+fn a_language_or_a_voice_restarts_nothing_and_waits_for_nothing() {
+    let root = Root::new();
+    let config = root.config();
+    let records = pai_update::records::Records::new(root.0.join("update"));
+    let _update = records.lock().unwrap();
+    for (line, file, kept) in [
+        (r#"{"language": "ja"}"#, config.language.clone(), "ja\n"),
+        (
+            r#"{"voice": "Kanna"}"#,
+            change::beside_language(&config, "voice"),
+            "Kanna\n",
+        ),
+    ] {
+        let mut ears = idle();
+        let (reply, done, lock) = change::answer_holding(line, &config, true, &records, &mut ears);
+        assert!(reply.get("done").is_some(), "{reply}");
+        let done = done.unwrap();
+        assert!(!done.restart_voice, "{line}");
+        assert!(done.publish, "{line}");
+        assert!(lock.is_none());
+        assert_eq!(ears.now, 0, "{line}: no wait");
+        assert_eq!(fs::read_to_string(file).unwrap(), kept);
+    }
+}
+
+/// #5394, seen on a lamp: a change held the lock 38 s while the voice
 /// came to rest, and the changes made meanwhile were refused as if an update
 /// were installing. One made while the last one holds it waits for it and
 /// then applies, so the app hears `success`.
@@ -229,7 +264,7 @@ fn a_change_made_while_the_last_one_holds_the_lock_waits_and_applies() {
     let config = root.config();
     let records = pai_update::records::Records::new(root.0.join("update"));
     let (_, done, first) = change::answer_holding(
-        r#"{"voice": "Kanna"}"#,
+        r#"{"character": "bright"}"#,
         &config,
         true,
         &records,
