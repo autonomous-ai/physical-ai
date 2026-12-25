@@ -13,7 +13,7 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
  room/presence, room/state
  name/heard ───────────┤
  voice/state, voice/line, voice/heard, voice/said, voice/playout, voice/turn
- voice/mute, voice/privacy ─► pai-world ──► world/state  (on change, and once a second)
+ gate/muted, voice/privacy ─► pai-world ──► world/state  (on change, and once a second)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
  humans/gestures ──────┤                         │
@@ -41,7 +41,7 @@ second, each value good for 3 s.
 | `window_left_ms` | What is left of the voice's 20 s window after the lamp's newest words, as pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after its own reminders alike (the product owner, #9133). 20,000 while the lamp speaks, 0 when shut. A voice gone or begun again takes its window with it | as `lamp_last_spoke_ms_ago` |
 | `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
 | `privacy` | The microphone slide: `open`, `closed`, or `unknown` when not read within the last second or read with a fault. Only a reading the voice's own reader would take counts (`MicrophonePrivacy::from_message` on this boot's clock): an unsound lease, another boot's, or one whose message and lease disagree is refused. Never guessed open | `voice/privacy` |
-| `muted` | The voice's own mute, apart from the slide, as said within its 3 s; not said, not muted | `voice/mute` |
+| `muted` | A person's mute as the gate has it, apart from the slide, as said within its 3 s; not said, not muted | `gate/muted` |
 | `quiet_hours` | Inside the owner's quiet hours from the app (off by default: never), in the lamp's own zone | `pai_local_time::quiet_hours`, `--zone system` |
 | `room` | `quiet`, `busy` or `unknown`; `unknown` once its publisher is gone | `room/state` |
 | `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since pai-world began | |
@@ -60,7 +60,7 @@ Each state is only as good as its topic says it is (#9161):
 - `room/state` is said only when it changes, by a publisher that says it is
   alive between changes: it stands however long it is unchanged, and is
   `unknown` once the bus says its publisher is gone.
-- `room/presence` and `voice/mute` last 3 s, faces and a recognition 5 s:
+- `room/presence` and `gate/muted` last 3 s, faces and a recognition 5 s:
   older, they are not known.
 - `tasks/status` keeps its last value: it is said when it changes.
 
@@ -149,7 +149,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `touch`, `press` | the newest touch and the newest press, as they are | `controls/touch`, `controls/gesture` |
 | `held` | `[{source, name, contact_id, began_us}]`: where a hand is on the lamp now | `controls/touch_state` |
 | `sudden`, `due` | the newest sudden sound; the reminder that is due | `ears/sudden`, `schedule/due` |
-| `mute` | who muted the voice, and why | `voice/mute` |
+| `mute` | who muted the lamp, and why | `gate/muted` |
 | `camera` | whether the camera may be open now: false unless the voice says so | `voice/camera_permit`, from `pai-voice` alone |
 | `own_light` | the light a person set, also while a feeling or a skill has the ring | `light/command` |
 | `sits_since_us` | since when the body sits at rest the way it sits now; absent while it is folded, moving or held | `body/now` |
@@ -208,7 +208,7 @@ An ask's id comes from the time of the message that started it (`body-<at_us>`, 
 - **The line** is said as it opens, not final, with what called it as far as that is known then: the name heard within 5 s before it (`name`), or a touch within 10 s before it (`touch`). It's said again, still not final, the moment the name or a touch comes while it is open, so a reader turns to the caller at once. When it is over, it's said final with the voice's verdict on its request (`voice/turn`): `answered` is a line said to the lamp, with why (the name, a touch, else `window`); `held_back`, or no verdict within 3 s, is a line not said to the lamp. A verdict that comes before the words waits 0.5 s for them.
 - **Who says it** (`who`) is the person the eyes saw saying the line, never just the one face in view (the contract). The voice reads the eyes' faces (`humans/faces/tracked`) and, by its own rule for who spoke a line (`speaking_faces.rs`, a face read speaking in at least half the looks through it), places the open line on the one face seen speaking it, numbered as this program numbers `world/state`'s `people` (nearest first, at most four). No face, or more than one, places it on nobody. A placement that comes, moves or is taken back while the line is open is said at once, not final, so `pai-memory` recalls ahead of the turn; the final line keeps the last one. `pai-mind` reads the same `who` there.
 - **What was said, and how it sounded:** every line heard while the lamp is awake is said, to the lamp or not, and the final one carries `words` (from `voice/heard`) and `sound` (how long, and its loudest over the room's quiet by `ears/level`), for `pai-thought`. What gets answered isn't decided here. The lamp's own words heard back are left out (`own_echo.rs`), and words whose line was never open are a line of their own.
-- **A mute and the privacy slide stop it:** when `voice/mute` says muted, or the voice's lease (`voice/privacy`) is closed, silent for 2 s or, on a lamp whose privacy route is on, not yet said, the open line ends, the lines still waiting are said with no words, and nothing more is said until the microphones are open. Words that come later for a line from before the mute are dropped.
+- **A mute and the privacy slide stop it:** when `gate/muted` says muted, or the voice's lease (`voice/privacy`) is closed, silent for 2 s or, on a lamp whose privacy route is on, not yet said, the open line ends, the lines still waiting are said with no words, and nothing more is said until the microphones are open. Words that come later for a line from before the mute are dropped.
 - This program never reads the words. Line ids are this process's start tag and a count (`<tag>-line-<n>`), so they're new after a restart.
 - The name and the touch are read from `name/heard` and `controls/touch` (a touch with touch controls off is not a call).
 

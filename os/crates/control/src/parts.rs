@@ -2214,7 +2214,7 @@ mod tests {
                 json!({"paused": false}),
             ),
             (
-                "voice/mute",
+                "gate/muted",
                 json!({"muted": true, "reason": "sleep"}),
                 json!({"muted": false}),
             ),

@@ -3378,6 +3378,13 @@ impl VoiceMute {
     pub const TYPE: &str = "pai_msgs/VoiceMute";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/mute";
+    /// The mute as `pai-gate` has it: a person's, however it was asked, and
+    /// whether or not the slide shuts the senses too. What every reader but the
+    /// gate goes by: `voice/mute` ends with the old voice.
+    pub const GATE_TOPIC: &str = "gate/muted";
+    /// The one unit that may say [`Self::GATE_TOPIC`], where a mute shuts a
+    /// computer's camera, microphone and speaker: the gate's, as for its senses.
+    pub const GATE_WRITERS: &[pai_bus::Writer] = crate::GateSenses::WRITERS;
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -3518,7 +3525,10 @@ pub fn body_topics() -> Vec<(&'static str, Declaration)> {
 
 /// The voice's mute and its reason (#711), beside the first topics.
 pub fn mute_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(VoiceMute::TOPIC, VoiceMute::declaration())]
+    vec![
+        (VoiceMute::TOPIC, VoiceMute::declaration()),
+        (VoiceMute::GATE_TOPIC, VoiceMute::declaration()),
+    ]
 }
 
 /// One thing the policy decided (`policy/decisions`): what the question
