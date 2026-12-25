@@ -56,7 +56,7 @@ jobs:
         run: |
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           # Short: a private service's socket holds 103 bytes with its folder, and `tasks/remote_default_clear`'s didn't fit in ~/.lampsim.
-          mkdir -m 700 -p /tmp/desk
+          mkdir -m 700 -p /home/runner/.p
           if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
@@ -73,13 +73,13 @@ jobs:
         with:
           name: desk-${{ steps.visit0.outputs.seed }}
           path: |
-            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/room.jsonl.gz
-            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/recorded.json
-            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/made.*
-            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/cases.json
-            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/*.log
-            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/brain/model.asked.jsonl
-            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/brain/asked.asked.jsonl
+            /home/runner/.p/${{ steps.visit0.outputs.seed }}/**/room.jsonl.gz
+            /home/runner/.p/${{ steps.visit0.outputs.seed }}/**/recorded.json
+            /home/runner/.p/${{ steps.visit0.outputs.seed }}/**/made.*
+            /home/runner/.p/${{ steps.visit0.outputs.seed }}/**/cases.json
+            /home/runner/.p/${{ steps.visit0.outputs.seed }}/**/*.log
+            /home/runner/.p/${{ steps.visit0.outputs.seed }}/**/brain/model.asked.jsonl
+            /home/runner/.p/${{ steps.visit0.outputs.seed }}/**/brain/asked.asked.jsonl
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -96,13 +96,13 @@ jobs:
         with:
           name: desk-${{ steps.visit1.outputs.seed }}
           path: |
-            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/room.jsonl.gz
-            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/recorded.json
-            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/made.*
-            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/cases.json
-            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/*.log
-            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/brain/model.asked.jsonl
-            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/brain/asked.asked.jsonl
+            /home/runner/.p/${{ steps.visit1.outputs.seed }}/**/room.jsonl.gz
+            /home/runner/.p/${{ steps.visit1.outputs.seed }}/**/recorded.json
+            /home/runner/.p/${{ steps.visit1.outputs.seed }}/**/made.*
+            /home/runner/.p/${{ steps.visit1.outputs.seed }}/**/cases.json
+            /home/runner/.p/${{ steps.visit1.outputs.seed }}/**/*.log
+            /home/runner/.p/${{ steps.visit1.outputs.seed }}/**/brain/model.asked.jsonl
+            /home/runner/.p/${{ steps.visit1.outputs.seed }}/**/brain/asked.asked.jsonl
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -119,13 +119,13 @@ jobs:
         with:
           name: desk-${{ steps.visit2.outputs.seed }}
           path: |
-            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/room.jsonl.gz
-            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/recorded.json
-            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/made.*
-            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/cases.json
-            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/*.log
-            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/brain/model.asked.jsonl
-            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/brain/asked.asked.jsonl
+            /home/runner/.p/${{ steps.visit2.outputs.seed }}/**/room.jsonl.gz
+            /home/runner/.p/${{ steps.visit2.outputs.seed }}/**/recorded.json
+            /home/runner/.p/${{ steps.visit2.outputs.seed }}/**/made.*
+            /home/runner/.p/${{ steps.visit2.outputs.seed }}/**/cases.json
+            /home/runner/.p/${{ steps.visit2.outputs.seed }}/**/*.log
+            /home/runner/.p/${{ steps.visit2.outputs.seed }}/**/brain/model.asked.jsonl
+            /home/runner/.p/${{ steps.visit2.outputs.seed }}/**/brain/asked.asked.jsonl
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -135,8 +135,8 @@ jobs:
         with:
           name: recording-${{ matrix.machine }}
           path: |
-            /tmp/desk/**/rec.jsonl
-            /tmp/desk/**/brain/thought.asked.jsonl
+            /home/runner/.p/**/rec.jsonl
+            /home/runner/.p/**/brain/thought.asked.jsonl
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 3

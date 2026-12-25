@@ -81,5 +81,5 @@ if __name__ == '__main__':
         index(Path(sys.argv[2]))
     else:
         seed=int(sys.argv[1])
-        root=Path('/tmp/desk')/str(seed)
+        root=Path.home()/'.p'/str(seed)
         sys.exit(play(seed,root))
