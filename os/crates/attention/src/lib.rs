@@ -431,7 +431,9 @@ impl Attention {
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
         self.looked_us = Some(at_us);
         self.looked_age_ms = None;
-        let others = self.in_view(at_us).next().is_some();
+        // Somebody here already, in view until now or in this very look: looks can be a second apart.
+        let others = self.in_view(at_us).next().is_some()
+            || (faces.faces.iter()).any(|face| self.stay.contains(&self.track_of(&face.id)));
         for face in &faces.faces {
             if face.id.is_empty() {
                 continue;
