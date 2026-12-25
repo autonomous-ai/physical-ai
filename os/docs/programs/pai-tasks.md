@@ -38,11 +38,11 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `brain/reply` | – | no program |
 | `brain/run` | – | no program |
 | `brain/turn` | – | no program |
-| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `skills/tasks` | – | `pai-peek` |
 | `tasks/approvals` | – | no program |
 | `tasks/engines` | – | no program |
-| `tasks/progress` | kept | `pai-world`; by the design, not seen in the code: `pai-act` |
+| `tasks/progress` | kept | `pai-control`, `pai-world`; by the design, not seen in the code: `pai-act` |
 | `tasks/status` | – | `pai-control`, `pai-peek`, `pai-skills`, `pai-voice`, `pai-world` |
 | `tasks/step` | – | `pai-control`, `pai-peek` |
 
@@ -57,6 +57,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | It asks | Answered by |
 |---|---|
 | `memory/routines` | `pai-memory` |
+| `skills/open` | `pai-skills` |
 
 ## Its code and tests
 
@@ -64,7 +65,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 - **On a lamp:** `os/deploy/product/pai-tasks.service`
 - **Tests:** beside the code and in `os/crates/tasks/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-tasks`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `skill-look`, `task`, `task-stop`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `skill-look`, `task`, `task-stop`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

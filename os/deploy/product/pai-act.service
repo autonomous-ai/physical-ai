@@ -22,7 +22,10 @@ Slice=pai-parts.slice
 InaccessiblePaths=-/run/pai-eyes-image
 # The private room (the owner's call, 6 Nov), as in pai-voice.service: each line hears and changes every reminder.
 Environment=PAI_PRIVATE_ROOM=on
-ExecStart=/opt/pai/act/current/pai-act --bus-root /run/pai-bus
+ExecStart=/opt/pai/act/current/pai-act --bus-root /run/pai-bus --acts-in /run/pai-acts --acts /var/lib/pai-acts --acts-socket /run/pai-act-run/run.sock
+# The build's library of acts, laid out as it starts for pai-act-run@.service to read (contract 0.197).
+RuntimeDirectory=pai-acts
+RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

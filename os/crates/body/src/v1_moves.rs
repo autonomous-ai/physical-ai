@@ -107,9 +107,167 @@ pub fn played(name: &str, level: Option<u8>) -> Option<&'static Clip> {
     }))
 }
 
+/// The dance `name` danced twice at `level` (contract 0.194), as one clip: the second laid over the
+/// end of the first where the mood socket's repeat is ([`crate::blend::REPEAT_TAILS`]). None for a move
+/// that has no such point. Each made once and kept.
+pub fn twice(name: &str, level: Option<u8>) -> Option<&'static Clip> {
+    static TWICE: [[OnceLock<Option<Clip>>; 5]; NAMES.len()] =
+        [const { [const { OnceLock::new() }; 5] }; NAMES.len()];
+    let index = NAMES.iter().position(|(v1, _)| *v1 == name)?;
+    let once = played(name, level)?;
+    let level = crate::energy::taken(level.unwrap_or(AS_RECORDED));
+    TWICE[index][usize::from(level) - 1]
+        .get_or_init(|| crate::blend::twice(once, NAMES[index].1, level))
+        .as_ref()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A recording as a file of the acts' library (`os/acts/recordings`), as a skill's own
+    /// move file is. What it shows is said in its act (`os/acts/acts`).
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Recording {
+        name: String,
+        step_ms: u16,
+        frames: Vec<[i16; 5]>,
+    }
+
+    fn recordings() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/recordings")
+    }
+
+    fn recording(name: &str) -> Option<Recording> {
+        let text = std::fs::read_to_string(recordings().join(format!("{name}.json"))).ok()?;
+        Some(serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name}: {error}")))
+    }
+
+    /// Writes each recording's file from what the lamp plays by its name:
+    /// `cargo test -p pai-body --lib write_the_recordings -- --ignored`.
+    #[test]
+    #[ignore = "writes os/acts/recordings"]
+    fn write_the_recordings() {
+        std::fs::create_dir_all(recordings()).unwrap();
+        for (name, _) in NAMES {
+            let clip = played(name, None).unwrap();
+            let rows: Vec<_> = clip
+                .frames
+                .iter()
+                .map(|frame| serde_json::to_string(frame).unwrap())
+                .collect();
+            let text = format!(
+                "{{\"name\": {name:?},\n\"step_ms\": {},\n\"frames\": [\n{}\n]}}\n",
+                clip.step_ms,
+                rows.join(",\n")
+            );
+            std::fs::write(recordings().join(format!("{name}.json")), text).unwrap();
+        }
+    }
+
+    /// Each of the 28 is a file that holds, frame by frame, what the lamp plays by its name, and there
+    /// is no other. Each has an act that plays it and says in one line of its own what it shows.
+    #[test]
+    fn each_recording_is_a_file_of_what_the_lamp_plays_by_its_name() {
+        let mut lines = std::collections::BTreeSet::new();
+        for (name, _) in NAMES {
+            let file = recording(name).unwrap_or_else(|| panic!("{name}: no file"));
+            let clip = played(name, None).unwrap();
+            assert_eq!((file.name.as_str(), file.step_ms), (name, clip.step_ms));
+            assert_eq!(file.frames, clip.frames, "{name}");
+            let act = std::fs::read_to_string(recordings().join(format!("../acts/{name}.py")))
+                .unwrap_or_else(|error| panic!("{name}: no act: {error}"));
+            assert!(
+                act.starts_with(&format!("async def {name}(robot")),
+                "{name}"
+            );
+            assert!(act.contains(&format!("robot.play({name:?}")), "{name}");
+            let line = act.split("\"\"\"").nth(1).unwrap().trim().to_owned();
+            assert!((10..=120).contains(&line.len()), "{name}: {line:?}");
+            assert!(lines.insert(line.clone()), "{name}: {line:?} is another's");
+        }
+        assert_eq!(
+            std::fs::read_dir(recordings()).unwrap().count(),
+            NAMES.len()
+        );
+    }
+
+    /// What the lamp plays by a name today it also takes as positions, from the recording's file, and
+    /// the mood socket's stricter check takes three of them.
+    #[test]
+    fn the_body_takes_every_recording_sent_to_it_as_positions() {
+        let as_sent = |name: &str| {
+            let file = recording(name).unwrap();
+            crate::moves::Move {
+                // Never by a name of the body's own: `nod` is one.
+                name: format!("act-{}", name.replace('_', "-")),
+                step_ms: file.step_ms,
+                frames: file.frames,
+                hand_over_at_ms: None,
+            }
+        };
+        let straight = pai_msgs::DrawnPath::Straight;
+        let mut sent = crate::moves::Sent::within(250);
+        let mut strict = 0;
+        for (name, _) in NAMES {
+            let clip = sent.keep_positions(as_sent(name), straight).unwrap();
+            assert_eq!(clip.path(), straight, "{name}");
+            assert_eq!(clip.frames, played(name, None).unwrap().frames, "{name}");
+            strict += usize::from(crate::moves::check(&as_sent(name)).is_ok());
+        }
+        assert_eq!(strict, 3);
+        // Too far is still refused, and so is one the servos could not play in 20 s.
+        let mut far = as_sent("nod");
+        far.frames[10][3] = 361;
+        let why = sent.keep_positions(far, straight).unwrap_err();
+        assert!(why.contains("farther than 360"), "{why}");
+        let mut long = as_sent("nod");
+        long.frames = (0..=600)
+            .map(|at| [0, 0, 0, if at % 2 == 1 { 300 } else { 0 }, 0])
+            .collect();
+        long.step_ms = 20;
+        let why = sent.keep_positions(long, straight).unwrap_err();
+        assert!(why.contains("would last 180000 ms"), "{why}");
+    }
+
+    /// A long dance is one clip: the first up to its point, then the second whole once the first has
+    /// faded out under it, and back at nothing at its end.
+    #[test]
+    fn a_dance_asked_twice_is_one_clip_with_no_seam() {
+        let named: Vec<_> = NAMES
+            .iter()
+            .filter(|(v1, _)| twice(v1, None).is_some())
+            .map(|(v1, _)| *v1)
+            .collect();
+        assert_eq!(named, pai_msgs::BodyMoveRequest::TWICE);
+        for name in named {
+            for level in 1..=5 {
+                let once = played(name, Some(level)).unwrap();
+                let both = twice(name, Some(level)).unwrap();
+                let second = both.frames.len() - once.frames.len();
+                // The one that would hold the body for longer than an ask can.
+                assert_eq!(second == 0, (name, level) == ("music_hype", 5));
+                eprintln!(
+                    "{name} {level}: {:.1} s once, {:.1} s twice",
+                    once.duration_us() as f32 / 1e6,
+                    both.duration_us() as f32 / 1e6
+                );
+                assert_eq!((both.name, both.step_ms), (name, once.step_ms));
+                assert_eq!(
+                    both.frames[..=second],
+                    once.frames[..=second],
+                    "{name} {level}"
+                );
+                let settled = 2_400 / usize::from(once.step_ms) + 1;
+                assert_eq!(
+                    both.frames[second + settled..],
+                    once.frames[settled..],
+                    "{name} {level}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn every_v1_name_is_a_clip_cut_from_its_own_recording() {

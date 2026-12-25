@@ -40,6 +40,17 @@ khoản của bên gọi. Nội dung JSON giống yêu cầu trên socket. Có t
    `tasks/cancel` rút đề xuất. `tasks/stop` cũng dùng được với việc bắt
    đầu qua socket.
 
+**Một kỹ năng trên robot chạy ngay** (hợp đồng 0.188): cùng yêu cầu đó với
+`{skill, words, cause?, claim?, line_us?, person?}`, không đề xuất và không
+`guard`, cho tác tử của chính đèn. `words` là điều người dùng nói và điều công
+việc cần biết. `call_id` là mã của yêu cầu, nên hỏi hai lần vẫn là một lượt
+chạy. Việc giữ tên kỹ năng và lời nói; khi lượt chạy bắt đầu, pai-tasks hỏi
+pai-skills về kỹ năng (`skills/open`, riêng tư, chỉ cho pai-tasks: `{skill}`
+trả `{page, folder}`) rồi đưa trang cho tác tử, lời nói đứng sau, nên tác tử
+không phải tự mở trang. Kỹ năng không được chạy thì kết thúc `failed`, không
+giao gì, lý do nằm trong `code` của việc (`skills_away` khi pai-skills không
+trả lời).
+
 Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Brain v3,
 #11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
 cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`
@@ -3804,6 +3815,12 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   trước lúc giao cho tới khi xóa xong: phiên bị bỏ lại do rớt hay khởi động
   lại được xóa ở một lần nhìn sau, cách nhau tối đa 30 s khi rảnh, và cuộc
   trò chuyện duy nhất mà bản trước giữ cũng vậy.
+- **Tool của chính robot.** Cài đặt của Hermes có một server `robot`
+  (`/usr/bin/python3 -m pai.agent_tools`, từ SDK mà lamp-update đặt ở
+  `/usr/local/lib/pai/sdk-python`), khởi động một lần cho mọi việc. Mô hình
+  thấy ngay từng tool (`tools.tool_search` là `off`): nếu để mặc định, Hermes
+  giấu tool của server và bắt mô hình phải tìm trước. Hermes riêng của một
+  make không có cả hai: lượt chạy của nó không có số của việc.
 - **Lời gọi tool là của việc nào.** Hermes giữ một server tool cho mọi phiên
   và không nói cho nó biết lời gọi là của ai. Vì vậy pai-tasks ghi một plugin
   nhỏ vào Hermes (`plugins/lamp-task`, bật trong `plugins.enabled`): hook của

@@ -26,7 +26,7 @@ fn a_sender_the_body_cannot_name_is_refused_and_counted() {
 }
 
 #[test]
-fn only_root_and_the_five_parts_as_the_lamp_user_are_let_in() {
+fn only_root_and_the_six_parts_as_the_lamp_user_are_let_in() {
     let mut judge = Judge::with(Some(LAMPOS), None, false);
     assert_eq!(
         judge.allow(caller(0, None).as_ref(), Kind::Plain),
@@ -37,6 +37,7 @@ fn only_root_and_the_five_parts_as_the_lamp_user_are_let_in() {
         ("pai-control.service", Unit::Control),
         ("pai-skills.service", Unit::Skills),
         ("pai-bridge.service", Unit::Bridge),
+        ("pai-act.service", Unit::Act),
     ] {
         assert_eq!(
             judge.allow(caller(LAMPOS, Some(unit)).as_ref(), Kind::Plain),
@@ -60,7 +61,7 @@ fn only_root_and_the_five_parts_as_the_lamp_user_are_let_in() {
     );
 }
 
-/// The unit must be one of the five exactly: a lookalike name, a drop-in
+/// The unit must be one of the six exactly: a lookalike name, a drop-in
 /// folder, a template instance or an empty name is not one of them.
 #[test]
 fn a_unit_name_that_only_looks_like_a_part_is_refused() {
@@ -81,6 +82,25 @@ fn a_unit_name_that_only_looks_like_a_part_is_refused() {
             "{name:?}"
         );
     }
+}
+
+/// Contract 0.194: `pai-act` says a pose here for whoever asked it, at the conversation's rank at
+/// most. Its moves go to `body/move`.
+#[test]
+fn the_action_layer_says_a_mood_and_sends_no_move_here() {
+    let mut judge = Judge::with(Some(LAMPOS), None, false);
+    let act = caller(LAMPOS, Some("pai-act.service"));
+    let who = judge.allow(act.as_ref(), Kind::Plain).unwrap();
+    assert_eq!(judge.allow(act.as_ref(), Kind::Move), Err(Refusal::Kind));
+    assert_eq!(
+        judge.clamp(who, Priority::Skill, false),
+        (Priority::Skill, false, false)
+    );
+    assert_eq!(
+        judge.clamp(who, Priority::Person, true),
+        (Priority::Conversation, false, true)
+    );
+    assert!(!Judge::names_control(who));
 }
 
 #[test]
@@ -258,7 +278,7 @@ fn the_bridge_may_send_a_whole_move() {
 #[test]
 fn a_lamp_whose_parts_run_as_the_bodys_own_user_is_judged_by_unit() {
     // two older lamp models run every part, the body too, as one login
-    // user and have no `pai`: their parts are the five units, by name.
+    // user and have no `pai`: their parts are the units, by name.
     const LOGIN: u32 = 1000;
     let mut judge = Judge::with(None, None, false).serving_body_user(LOGIN);
     assert_eq!(
@@ -310,7 +330,7 @@ fn a_lamp_whose_parts_run_as_the_bodys_own_user_is_judged_by_unit() {
     );
 }
 
-/// What each lamp's deploy folder says: the five units that send to the body
+/// What each lamp's deploy folder says: the units that send to the body
 /// run as the body's own user or as root, or the judge turns them away there.
 #[test]
 fn every_lamps_deployed_parts_run_as_a_user_the_judge_lets_in() {
@@ -329,7 +349,13 @@ fn every_lamps_deployed_parts_run_as_a_user_the_judge_lets_in() {
         let Some(body) = user(&folder.join("pai-body.service")) else {
             continue;
         };
-        for unit in ["pai-voice", "pai-control", "pai-skills", "pai-bridge"] {
+        for unit in [
+            "pai-voice",
+            "pai-control",
+            "pai-skills",
+            "pai-bridge",
+            "pai-act",
+        ] {
             let Some(runs_as) = user(&folder.join(format!("{unit}.service"))) else {
                 continue;
             };

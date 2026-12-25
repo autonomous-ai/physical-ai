@@ -840,7 +840,8 @@ def tool_input(name: str, schema: dict, needed: bool) -> str:
     """One input of a tool, in a table's cell: its name, what it may be, and what it is for."""
     items = schema.get("items", {})
     values = schema.get("enum") or items.get("enum") or items.get("properties", {}).get("name", {}).get("enum")
-    said = " or ".join(schema["type"]) if isinstance(schema["type"], list) else schema["type"]
+    kind = items.get("type", schema["type"])
+    said = " or ".join(kind) if isinstance(kind, list) else kind
     said = ", ".join(f"`{value}`" for value in values) if values else said
     listed = "a list of " if schema["type"] == "array" else ""
     more = f". {schema['description']}" if "description" in schema else ""
@@ -866,19 +867,20 @@ def render_tools(tools: list[dict]) -> str:
         lines.append(f"| [`{tool['name']}`](#{tool['name']}) | {', '.join(CALLERS[each] for each in CALLERS if each in tool['inputs'])} | {when[tool['answers']]} |")
     lines += ["", "An agent is always answered at the end.", ""]
     for tool in tools:
-        lines += [f"## `{tool['name']}`", "", tool["line"], "", f"Done by {', '.join(f'`{part}`' for part in tool['parts'])}.", ""]
-        # The same inputs told once, for all who have them.
-        told: list[tuple[list[str], dict]] = []
+        lines += [f"## `{tool['name']}`", "", f"Done by {', '.join(f'`{part}`' for part in tool['parts'])}.", ""]
+        # The same line and inputs told once, for all who have them.
+        told: list[tuple[list[str], str, dict]] = []
         for caller in CALLERS:
             if caller in tool["inputs"]:
-                same = next((who for who, inputs in told if inputs == tool["inputs"][caller]), None)
+                same = next((who for who, *rest in told if rest == [tool["lines"][caller], tool["inputs"][caller]]), None)
                 if same is None:
-                    told.append(([caller], tool["inputs"][caller]))
+                    told.append(([caller], tool["lines"][caller], tool["inputs"][caller]))
                 else:
                     same.append(caller)
-        for who, inputs in told:
+        for who, line, inputs in told:
             if len(told) > 1:
                 lines += [f"For {' and '.join(CALLERS[each] for each in who)}:", ""]
+            lines += [line, ""]
             given = [f"- {tool_input(name, schema, name in inputs['required'])}." for name, schema in inputs["properties"].items()]
             lines += (given or ["It takes nothing."]) + [""]
     return "\n".join(lines).rstrip() + "\n"
@@ -1539,6 +1541,9 @@ class Page:
 # values their own code checks (a light's level, a colour's name). Each is
 # read back as its type with the rest, so one gone wrong stops the run.
 EXAMPLES_OF_TYPES: dict[str, object] = {
+    # What an act's asker drew, told apart by its frames alone (brain_thought.rs): here a light's.
+    "Drawn": {"step_ms": 100, "frames": [[[0, 0, 255]], [[255, 0, 0]]]},
+    "ActWhen": {"of": "line-7", "mark": "m1"},
     # A colour by its name and a level the ring has (arbitration.rs).
     "LightRequest": {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},

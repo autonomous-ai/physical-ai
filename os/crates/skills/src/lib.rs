@@ -31,6 +31,10 @@ macro_rules! eprintln {
     };
 }
 
+#[cfg(test)]
+#[allow(dead_code)] // The program's own tests use the rest.
+#[path = "../tests/it/act_stand_in.rs"]
+mod act_stand_in;
 pub mod actions;
 pub mod acts;
 pub mod app_package;
@@ -49,6 +53,7 @@ pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
+pub mod opened;
 pub mod package;
 pub mod product_env;
 pub mod relay_share;
@@ -198,8 +203,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
 /// `tasks/progress` (contract 0.184) says who asked for each piece of work.
-/// `voice/care` is the twenty-eighth (contract 0.186), for the mind alone.
-pub const NEVER_READ: [&str; 30] = [
+/// `voice/care` (contract 0.186) is for the mind alone.
+pub const NEVER_READ: [&str; 31] = [
+    pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
     "voice/decision",
@@ -350,6 +356,10 @@ struct SkillFile {
     kind: Option<String>,
     /// The skill's own version, `MAJOR.MINOR.PATCH`: what a package says.
     version: Option<String>,
+    /// An agent does the skill by its page, `SKILL.md`, with the robot's own
+    /// tools (contract 0.200): then the file has nothing but [`PAGE_KEYS`].
+    #[serde(default)]
+    page: bool,
     /// What the skill may read and use; nothing without it.
     #[serde(default)]
     permissions: Permissions,
@@ -784,8 +794,8 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
 /// Linux, where no kernel names a caller, or in the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets), where its parts run
 /// under no unit: the one rule for who else may ask pai-skills' private
-/// services (`skills/run`, `skills/brief`, `skills/state`, `skills/catalog`,
-/// `skills/call`).
+/// services (`skills/run`, `skills/brief`, `skills/open`, `skills/state`,
+/// `skills/catalog`, `skills/call`).
 pub fn with_own_user(mut callers: Vec<pai_bus::Writer>) -> Vec<pai_bus::Writer> {
     if cfg!(not(target_os = "linux"))
         || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
@@ -2720,6 +2730,9 @@ pub struct Skill {
     pub kind: SkillKind,
     /// Its version, if `skill.toml` says one.
     pub version: Option<String>,
+    /// An agent does it by its page (`page = true`): it has no step, trigger
+    /// or function of its own, so `skills/run` can't run it.
+    pub page: bool,
     /// What it may read and use, every read and step within them.
     pub permissions: Permissions,
     pub triggers: Vec<Trigger>,
@@ -3053,11 +3066,11 @@ impl Skill {
 
     /// Whether a step of it hands the model the camera's picture (a `look =
     /// true` step), whatever its choice: what the owner's yes to its camera
-    /// is asked of (#3504's piece C, [`Engine::picture_refused`]).
+    /// is asked of (#3504's piece C, [`Engine::picture_refused`]). A skill an
+    /// agent does by its page has no step, and looks when it may.
     pub fn looks(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|(_, step)| *step == Step::Call(Call::Look))
+        let step = |(_, step): &(_, Step)| *step == Step::Call(Call::Look);
+        self.steps.iter().any(step) || (self.page && self.permissions.camera)
     }
 
     /// The arguments a search's next look is made with, after `looked` of
@@ -3656,14 +3669,13 @@ pub enum Call {
     /// until the next. Made only with [`pai_body::stand_in::ENVIRONMENT`]
     /// on in pai-skills' environment.
     Stand(u8),
-    /// A colour, to the actions part's `light_colour`, then stepped to its
-    /// level; held for its while in a run with no say. With `keep`, it is
+    /// A colour at its level, held for its while in a run with no say. With `keep`, it is
     /// the person's light, set as they asked and never given back (#1679).
     Light {
         colour: String,
         level: Option<u8>,
         lasting: Option<String>,
-        /// How it moves, asked of the ring with `PAI_LIGHT_REQUESTS=on`.
+        /// How it moves, as the ring draws it.
         pattern: Option<LightPattern>,
         keep: bool,
         /// Held until the trigger stops holding, then given back (#1681:
@@ -3703,8 +3715,8 @@ pub enum Call {
         steps: u8,
         until_ends: bool,
     },
-    /// The light goes out (#1677): asked of the ring only
-    /// (`PAI_LIGHT_REQUESTS=on`) as the light shown, off, faded into over
+    /// The light goes out (#1677): asked
+    /// as the light shown, off, faded into over
     /// `over_ms` when given; with `until_ends`, held until the trigger stops
     /// holding, then given back, and the person's light comes back by itself.
     Out {
@@ -4808,6 +4820,35 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     })
 }
 
+/// All that `skill.toml` may say of a skill an agent does by its page.
+const PAGE_KEYS: [&str; 7] = [
+    "format",
+    "enabled",
+    "needs",
+    "kind",
+    "version",
+    "permissions",
+    "page",
+];
+
+/// That a skill with `page = true` has a page, and nothing in its `skill.toml`
+/// that only the lamp's own runs do.
+fn page_alone(page: &str, manifest: &str) -> Result<(), String> {
+    let table: toml::Table =
+        toml::from_str(manifest).map_err(|error| format!("skill.toml: {error}"))?;
+    if let Some(key) = table.keys().find(|key| !PAGE_KEYS.contains(&key.as_str())) {
+        return Err(format!(
+            "skill.toml: page = true, and {key}: an agent does the skill by its page, so it has only {PAGE_KEYS:?}"
+        ));
+    }
+    let words = page.splitn(3, "---").nth(2).unwrap_or_default();
+    let mut lines = words.lines().map(str::trim);
+    if !lines.any(|line| !line.is_empty() && !line.starts_with('#')) {
+        return Err("SKILL.md: page = true, and nothing below the front matter".into());
+    }
+    Ok(())
+}
+
 /// A skill's `skill.toml`, as [`load_with`] has it, loaded; `texts` are
 /// its `SKILL.md` and `skill.toml` as read.
 fn manifest(
@@ -5012,6 +5053,8 @@ fn manifest(
         if file.ask.is_some() || !file.conditions.is_empty() {
             return Err("limits alone take no [ask] or [[while]]".into());
         }
+    } else if file.page {
+        page_alone(description_text, manifest_text)?;
     } else if (triggers.is_empty() && file.tool.is_none() && !by_words) || file.steps.is_empty() {
         return Err("skill.toml needs a trigger or a tool, and at least one [[do]]".into());
     }
@@ -6502,6 +6545,7 @@ fn manifest(
         needs: file.needs,
         kind,
         version: file.version,
+        page: file.page,
         permissions: file.permissions,
         triggers,
         conditions,
@@ -7020,6 +7064,7 @@ fn retired(folder: &Path) -> bool {
     const RETIRED: &[&str] = &[
         "comfort-break",
         "dusty-air",
+        "light-show",
         "night-sleep",
         "rest-your-eyes",
         "sip-of-water",
@@ -13721,7 +13766,12 @@ pub fn replayed_calls(dir: &Path, case: &str) -> Result<Vec<Call>, String> {
 /// [`run_tests`] with the character's energy level set (#6893): a `lively`
 /// trigger's cooldown and rearm follow it. A watch is replayed as ever.
 pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
-    let watches = load_with(dir, false)?.watch.is_some();
+    let skill = load_with(dir, false)?;
+    if skill.page {
+        // An agent does it by its page: it makes no call here to replay.
+        return Ok((0, 0));
+    }
+    let watches = skill.watch.is_some();
     let mut cases: Vec<PathBuf> = fs::read_dir(dir.join("tests"))
         .map_err(|error| format!("tests/: {error}"))?
         .flatten()
@@ -14695,7 +14745,6 @@ not a name!
                 "bedtime-morning",
                 "faq",
                 "head-pat",
-                "light-show",
                 "onboarding"
             ])
         );

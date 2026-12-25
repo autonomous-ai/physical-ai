@@ -3776,10 +3776,12 @@ picture reaches `pai-thought` by a private call, never on a topic:
   `consent/state`. After that yes is taken back the next ask, a third of a
   second later, is refused `no picture`, and the stream lets go of those it
   kept. No yes heard for 3 s is no, as for every reader of it.
-- **Only `pai-thought.service` as root may ask**, as the kernel names the
-  caller (`pai_msgs::camera_glimpse::CALLERS`), and the stream takes the
-  answer only from `pai-eyes.service` as `pai` (`SERVER`). The picture goes
-  to that caller alone: no other part, no recording and nothing that carries
+- **Only `pai-thought.service` as root, and `pai-control.service` as `pai` for
+  an agent that asks to `see` (contract 0.204), may ask**, as the kernel names
+  the caller (`pai_msgs::camera_glimpse::CALLERS`), and each takes the
+  answer only from `pai-eyes.service` as `pai` (`SERVER`). The camera's
+  permission and the yes are judged here for both alike; `changed_pct` is the
+  stream's alone. The picture goes to the caller that asked alone: no other part, no recording and nothing that carries
   the bus off the lamp ever has it. The journal says once a minute how many
   pictures were given, their time and their size, never a picture.
 

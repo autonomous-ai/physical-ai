@@ -9,7 +9,7 @@ use pai_bus::Bus;
 use pai_cloud::answer::answer;
 use pai_cloud::lamp::{Places, Real, Ring, Shutdown, Texts, Wifi};
 use pai_cloud::wire::Identity;
-use pai_msgs::{Light, LightRequest};
+use pai_msgs::{ActAskReply, Light};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
@@ -121,6 +121,7 @@ fn lamp(root: &PathBuf) -> Places {
     .unwrap();
     Places {
         actions: named_actions,
+        act: named_act,
         proc: root.join("proc"),
         sys: root.join("sys"),
         etc: root.join("etc"),
@@ -133,32 +134,56 @@ fn lamp(root: &PathBuf) -> Places {
 /// test machine).
 fn named_actions(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
     const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "root")];
-    pai_bus::service::Client::new_private_from_naming(
-        bus,
+    let (service, stem) = (
         pai_cloud::lamp::ACTIONS_SERVICE,
         pai_cloud::lamp::ACTIONS_TYPE,
+    );
+    named(bus, service, stem, SERVER)
+}
+
+/// [`named_actions`], for `pai-act`'s `act/ask`.
+pub(crate) fn named_act(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
+    const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "root")];
+    named(bus, ActAskReply::SERVICE, ActAskReply::STEM, SERVER)
+}
+
+fn named(
+    bus: &Bus,
+    service: &str,
+    stem: &str,
+    server: &'static [pai_bus::Writer],
+) -> std::io::Result<pai_bus::service::Client> {
+    pai_bus::service::Client::new_private_from_naming(
+        bus,
+        service,
+        stem,
         pai_cloud::lamp::SOURCE,
-        SERVER,
-        Box::new(|_| {
+        server,
+        Box::new(move |_| {
             Some(pai_bus::service::Caller {
                 pid: 1,
                 uid: 0,
-                unit: Some("pai-actions.service".into()),
+                unit: Some(server[0].unit.into()),
             })
         }),
     )
 }
 
-/// A stand-in `pai-actions` on `bus_root`'s bus, answering `calls` volume
-/// calls on `actions/call` from `pai-cloud.service`, with the level it says.
-fn actions(bus_root: &std::path::Path, calls: usize) -> std::thread::JoinHandle<()> {
+/// A stand-in for the part that serves `(service, stem)` as `name` on `bus_root`'s bus, giving
+/// `calls` calls from `pai-cloud.service` the one `answer`.
+fn serving(
+    bus_root: &std::path::Path,
+    (service, stem, name): (&str, &str, &str),
+    calls: usize,
+    answer: Value,
+) -> std::thread::JoinHandle<()> {
     use pai_bus::service::{Caller, Server, Writer};
     let bus = Bus::new(bus_root).unwrap();
-    let mut actions = Server::bind_private_for_test(
+    let mut part = Server::bind_private_for_test(
         &bus,
-        "actions/call",
-        "pai_msgs/ActionsCall",
-        "actions",
+        service,
+        stem,
+        name,
         &[Writer::new("pai-cloud.service", "root")],
         Caller {
             pid: 1,
@@ -169,16 +194,11 @@ fn actions(bus_root: &std::path::Path, calls: usize) -> std::thread::JoinHandle<
     .unwrap();
     std::thread::spawn(move || {
         for _ in 0..calls {
-            let call = actions
+            let call = part
                 .recv(std::time::Duration::from_secs(20))
                 .unwrap()
                 .expect("a call within 20 s");
-            actions
-                .reply(
-                    call,
-                    Ok(json!({"ok": true, "level": {"volume": 44, "raw": 35, "max_volume": 80}})),
-                )
-                .unwrap();
+            part.reply(call, Ok(answer.clone())).unwrap();
         }
     })
 }
@@ -189,18 +209,16 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
     let places = lamp(&root);
     let mut wifi = Wifi::default();
     wifi.program = "/nonexistent/iw".into();
-    // The ring's side of the bus: the light it shows (the lamp's first,
-    // which a save of `default` asks for again), and a ring that takes
-    // previews.
+    // The light the ring shows, and `pai-act`, which a preview and a save
+    // are asked of.
     let bus_root = root.join("bus");
     std::fs::create_dir_all(&bus_root).unwrap();
-    let serving = actions(&bus_root, 2);
-    std::fs::create_dir_all(places.proc.join("sys/kernel/random")).unwrap();
-    std::fs::write(places.proc.join("sys/kernel/random/boot_id"), "boot\n").unwrap();
+    let level = json!({"ok": true, "level": {"volume": 44, "raw": 35, "max_volume": 80}});
+    let actions = ("actions/call", "pai_msgs/ActionsCall", "actions");
+    let actions = serving(&bus_root, actions, 2, level);
+    let act = (ActAskReply::SERVICE, ActAskReply::STEM, "act");
+    let act = serving(&bus_root, act, 2, json!({"turn": "given"}));
     let ring = Bus::new(&bus_root).unwrap();
-    let _previews = ring
-        .subscribe_typed(LightRequest::TOPIC, "ring", LightRequest::TYPE)
-        .unwrap();
     let mut shows = ring
         .publisher_declared(Light::TOPICS[1], &Light::declaration(), "ring")
         .unwrap();
@@ -287,7 +305,8 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
         assert_eq!(reply["device"], "lamp", "{kind}: {reply}");
         replies.insert(kind, reply["data"].clone());
     }
-    serving.join().unwrap();
+    actions.join().unwrap();
+    act.join().unwrap();
 
     for (kind, path, kind_of_value) in READ {
         let value = field(&replies[kind], path);

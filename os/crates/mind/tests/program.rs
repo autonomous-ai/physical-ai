@@ -252,7 +252,7 @@ fn on_the_desks_clock_a_move_is_asked_at_the_desks_time() {
     .unwrap();
     let script = pai_model_standin::Script::parse(
         r#"{"model": "lamp-mind", "turns": [
-            {"when": "nod", "first_ms": 50, "say": "", "calls": [{"name": "move", "arguments": {"move": "nod"}}]},
+            {"when": "nod", "first_ms": 50, "say": "", "calls": [{"name": "act", "arguments": {"name": "nod"}}]},
             {"role": "tool", "again": true, "first_ms": 50, "say": "There."}]}"#,
     )
     .unwrap();
