@@ -3,6 +3,7 @@
 //! say again; the rest is `world/state`'s `happened`, which has each thing once and lets go of what
 //! was forgotten. Asked "did anybody come by while I was away?", the talk had only the last four
 //! changes, each for 30 s, and its last acts with neither a time nor who had asked (26 Dec).
+use crate::now::for_how_long;
 use crate::{MISNAMED, Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago};
 use pai_msgs::{Actor, Happened, HappenedAct, Went, WorldEventKind, WorldHappened};
 use serde::Deserialize;
@@ -11,6 +12,8 @@ use std::time::Duration;
 
 /// Whose words they are when nobody can tell: "they" is the one speaking now alone.
 const SOMEONE: &str = "someone said";
+/// The same, once that face has gone out of view: not known to be the one speaking now, nor not to be.
+const SOMEONE_GONE: &str = "someone, whose face has gone out of view since, said";
 
 /// For whom the list is told, and from what.
 #[derive(Clone, Copy, Debug, Default)]
@@ -90,7 +93,16 @@ fn own_line(line: &Own, told: &Told<'_>) -> String {
 /// Another's words than the one's speaking now only when their faces or names say so
 /// ([`Sayer::is`]).
 fn they_said(by: &Sayer, told: &Told<'_>) -> &'static str {
+    let gone = |face: &str| {
+        let entries = told
+            .world
+            .and_then(|world| world["happened"]["entries"].as_array());
+        entries.is_some_and(|all| {
+            (all.iter()).any(|one| one["kind"] == "face_gone" && one["ref"] == face)
+        })
+    };
     match is_now(by, told) {
+        None if by.face.as_deref().is_some_and(gone) => SOMEONE_GONE,
         Some(true) => "they said",
         Some(false) => "another person, not the one speaking to you now, said",
         None => SOMEONE,
@@ -181,12 +193,37 @@ fn in_words(
     if matches!(entry.kind, Facing | FacingAway | MovedBack | Near) {
         return None;
     }
-    let words = entry.kind.in_words()?;
+    let mut words = entry.kind.in_words()?.to_owned();
+    let long = match entry.kind {
+        WorldEventKind::Unmuted => muted_for(entry, list),
+        WorldEventKind::Known => away_for(id, told.world),
+        _ => None,
+    };
+    if let Some(long) = long {
+        words.push_str(&long);
+    }
     Some(match is_now(&Sayer::seen(id, told.world), told) {
         Some(true) => format!("{words}: the one speaking to you now"),
         Some(false) => format!("{words}: not the one speaking to you now"),
-        None => words.to_owned(),
+        None => words,
     })
+}
+
+/// How long the mute was that ended with `entry`, when the list still has its beginning.
+fn muted_for(entry: &Happened, list: &WorldHappened) -> Option<String> {
+    let before = list.entries.iter().filter(|one| one.n < entry.n);
+    let began = before.rev().find(|one| one.kind == WorldEventKind::Muted)?;
+    let long = for_how_long(entry.at_us.saturating_sub(began.at_us));
+    Some(format!(" after {long}"))
+}
+
+/// How long whoever has `face` had been out of view before this stay (`people[].away_s`, 0.245).
+fn away_for(face: Option<&str>, world: Option<&Value>) -> Option<String> {
+    let n = Sayer::seen(face, world).face_n?;
+    let people = world?["people"].as_array()?;
+    let away = people.iter().find(|person| person["face"]["n"] == n)?["away_s"].as_u64()?;
+    let long = for_how_long(away.saturating_mul(1_000_000));
+    Some(format!(", back after {long} away"))
 }
 
 /// How an act of the lamp's went, and whether a person had asked for it by a line in the list.
@@ -375,5 +412,32 @@ mod tests {
         );
         assert_eq!(words(&Sayer::default(), false), ["theirs, to the lamp"]);
         assert_eq!(words(&speaks, true).len(), 5);
+    }
+
+    #[test]
+    fn how_long_they_were_away_or_it_was_muted_and_that_a_face_has_gone_is_told() {
+        let mut world = world(&[
+            json!({"kind": "muted", "at_us": 100 * S}),
+            heard(150, "l-1", "Is nobody here?", json!({"face": "c"})),
+            json!({"kind": "face_gone", "at_us": 160 * S, "ref": "c"}),
+            json!({"kind": "unmuted", "at_us": 400 * S}),
+            json!({"kind": "known", "at_us": 940 * S, "ref": "a"}),
+            json!({"kind": "known", "at_us": 950 * S, "ref": "b"}),
+        ]);
+        world["people"][0]["away_s"] = json!(1_501);
+        let told = told(&[], &world, &[], 0);
+        let lines: Vec<&str> = told.trim().lines().skip(1).collect();
+        assert_eq!(
+            lines,
+            [
+                "- 15 min ago, you were muted",
+                "- 14 min ago, someone, whose face has gone out of view since, said, not to you: \
+                 \"Is nobody here?\"",
+                "- 14 min ago, a face went out of view",
+                "- 10 min ago, you were unmuted after 5 min",
+                "- 1 min ago, you recognised someone, back after 25 min away: the one speaking to you now",
+                "- 50 s ago, you recognised someone: not the one speaking to you now",
+            ]
+        );
     }
 }
