@@ -21003,6 +21003,47 @@ fn a_gentle_hand_past_the_end_of_a_joints_range_is_said_and_the_run_goes_on() {
     }
 }
 
+/// The same hand, there from the start as a lamp let go wakes from power-up: listening as well as resting
+/// (eighth's case on #12831: a joint given way is commanded where it is read, 2018, and its goal went there).
+#[test]
+fn a_lamp_that_wakes_with_a_hand_past_the_end_of_a_joints_range_goes_on() {
+    let s = Duration::from_secs;
+    for mood in [Mood::Resting, Mood::Listening] {
+        for lowest in [2_010, 2_018, 2_020, 2_022, 2_024] {
+            let what = format!("{mood:?}, the range from {lowest}");
+            let (mut lamp, mut clock) = folded(s(30));
+            lamp.may_take_hold = true;
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            for (servo, at) in
+                (lamp.servos.iter_mut()).zip([1_958.0, 2_045.0, 2_083.0, 2_100.0, 2_034.0])
+            {
+                (servo.position, servo.goal, servo.torque, servo.status) = (at, 0, 0, 0);
+            }
+            lamp.hand = Some((s(0), s(60), ROLL, 2_018.0));
+            lamp.strains = vec![(s(0), s(60), ROLL, 116)];
+            lamp.servos[ROLL].range = (lowest, 4_095);
+            let mut least = u16::MAX;
+            let report = run_standing(
+                &mut lamp,
+                &mut clock,
+                Limits {
+                    torque_on: true,
+                    wake: true,
+                    own_ranges: true,
+                    ..giving_way(GiveWay::Return)
+                },
+                Some(HOME),
+                Some(standing(100, 60)),
+                || Some((mood, 100)),
+                |glimpse| least = least.min(glimpse.goals[1]),
+            );
+            assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
+            assert!(least >= lowest, "{what}: asked for {least}");
+        }
+    }
+}
+
 /// A pitch that rests a few counts short of each goal under its weight,
 /// then stalls short of a lift, was never carried: no hand (the
 /// Reviewer-lead's case on #4056). A hand that turns it away from where it
