@@ -676,6 +676,9 @@ async fn once_settled(
         shared.emit(ProviderOutput::StopAnswered { request }).await;
         return;
     }
+    if called {
+        room(|room| room.called(request));
+    }
     // The stream may take it as for the lamp later on.
     if !called {
         room(|room| {
