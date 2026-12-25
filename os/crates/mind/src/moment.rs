@@ -1039,13 +1039,15 @@ impl Mind {
             SaidFor::Ring => Some(SaidFor::Ring),
             SaidFor::Line(_) | SaidFor::Own => None,
         };
+        let acts = self.senses.acts();
         let marks: Vec<pai_msgs::WordMark> = marked
             .iter()
             .take(pai_msgs::WordMark::MOST)
             .enumerate()
-            .map(|(nth, (_, at))| pai_msgs::WordMark {
+            .map(|(nth, (mark, at))| pai_msgs::WordMark {
                 id: format!("m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
+                voice: mark.voice(&acts),
             })
             .collect();
         let said = crate::aloud::Asked {

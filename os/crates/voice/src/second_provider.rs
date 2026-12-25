@@ -115,6 +115,7 @@ mod own_echo;
 pub mod probe;
 pub mod same_caller;
 mod services;
+pub(crate) mod sounds;
 mod stage_clocks;
 mod talks;
 mod usage_limit;
@@ -2507,7 +2508,7 @@ async fn say_rest_of_cut(shared: &Shared, request: u64, rest: Vec<String>) {
         if play_words(
             shared,
             (request, heard_at),
-            (&piece, None, most),
+            (&piece, &piece, None, most),
             "#11514",
             (true, false),
         )
@@ -2551,7 +2552,7 @@ async fn play_fixed(
     match play_words(
         shared,
         (request, heard_at),
-        (line, kept, DOWN_LINE_MOST_SAMPLES),
+        (line, line, kept, DOWN_LINE_MOST_SAMPLES),
         why,
         (kept_words, false),
     )
@@ -2568,7 +2569,7 @@ async fn play_fixed(
     }
 }
 
-/// [`play_fixed`]'s words `line`: from `kept`, its clip rendered ahead,
+/// [`play_fixed`]'s words `line`, which the voice is asked for as `asked`: from `kept`, its clip rendered ahead,
 /// else streamed from the voice, at most `most` samples. None when the
 /// turn is gone; else how many samples played, and the clip when it was
 /// streamed whole (for its keeper to keep). The care line (#7689) is
@@ -2576,7 +2577,7 @@ async fn play_fixed(
 async fn play_words(
     shared: &Shared,
     (request, heard_at): (u64, Instant),
-    (line, kept, most): (&str, Option<Vec<i16>>, usize),
+    (line, asked, kept, most): (&str, &str, Option<Vec<i16>>, usize),
     why: &str,
     (kept_words, own): (bool, bool),
 ) -> Option<(usize, Option<Vec<i16>>)> {
@@ -2631,7 +2632,7 @@ async fn play_words(
         for _ in 0..2 {
             let mut speech = shared
                 .services
-                .speak_for(line.to_owned(), net::Turn { request, heard_at });
+                .speak_for(asked.to_owned(), net::Turn { request, heard_at });
             let mut failed = false;
             while let Some(packet) = speech.next().await {
                 let Ok(packet) = packet else {
@@ -6379,7 +6380,12 @@ async fn say_owed_care_line(shared: &Shared, request: u64, heard_at: Instant) {
         && let Some((played, whole)) = play_words(
             shared,
             (request, heard_at),
-            (&line, care.clip(&line), crate::care_line::MOST_SAMPLES),
+            (
+                &line,
+                &line,
+                care.clip(&line),
+                crate::care_line::MOST_SAMPLES,
+            ),
             "the care line, PAI_CARE_LINE",
             (true, false),
         )

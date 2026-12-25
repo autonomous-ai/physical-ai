@@ -9946,7 +9946,11 @@ fn asked_of_act(stage: &Stage) -> Vec<(String, Option<(String, String)>)> {
 }
 
 fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
-    pai_msgs::WordMark { id: id.into(), at }
+    pai_msgs::WordMark {
+        id: id.into(),
+        at,
+        voice: None,
+    }
 }
 
 fn at_phrase(of: &str, mark: &str) -> Option<(String, String)> {
@@ -9996,6 +10000,58 @@ async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
     assert_eq!(heard.decision.acts.len(), 3);
     assert!(heard.decision.said);
     assert!(model.asked()[0].system.contains("square brackets"));
+}
+
+/// Senses with a library whose `whisper` says how the voice says its words.
+struct Voiced;
+
+impl Senses for Voiced {
+    fn world(&self) -> Option<Value> {
+        None
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
+        let mut acts = (*library::of(&[("nod", "Nods."), ("whisper", "Whispers.")])).clone();
+        acts.acts[1].voice = Some("whispers".into());
+        Arc::new(acts)
+    }
+}
+
+/// The voice is told with the mark how to say its phrase (contract 0.221), and never in the words.
+#[tokio::test]
+async fn an_acts_sound_goes_to_the_voice_with_its_mark() {
+    let model = Scripted::new(vec![Turn::says(&[
+        "Lean in. [whisper] [nod] I have a secret.",
+    ])]);
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Voiced),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    mind.hear_aloud(line("l-1", "What is it?"))
+        .await
+        .expect("answered");
+    assert_eq!(stage.said.lock().unwrap()[0].1, "Lean in. I have a secret.");
+    let marks: Vec<_> = (stage.pieces.lock().unwrap().iter())
+        .flat_map(|(piece, _)| piece.marks.clone())
+        .collect();
+    let whisper = pai_msgs::WordMark {
+        voice: Some("whispers".into()),
+        ..word_mark("m1", 9)
+    };
+    assert_eq!(marks, [whisper, word_mark("m2", 9)]);
+    let asked: Vec<_> = asked_of_act(&stage)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(asked, ["whisper", "nod"]);
 }
 
 /// With no caller to say when a phrase begins, or no words at all, a marked move goes at once.

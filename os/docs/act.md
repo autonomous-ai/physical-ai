@@ -45,8 +45,11 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     One whose moment is past when its turn comes asks for nothing and ends `dropped`, `late`.
   With each goes a `digest`, a hash of the act's file and of each pose, rhythm, recording and light it
   names (as a text in its file, or in a pose it names), so two lamps can tell that theirs are the same.
-  `VOICE = "yawning, sleepy"` in an act's file says how the voice says the words the act is marked on. `whisper` and
-  `drowsy` have that line alone and ask nothing of the body.
+  `VOICE = "yawning, sleepy"` in an act's file says how the voice says the words the act is marked on, up to the end
+  of their sentence (`voice` in the list, contract 0.221). The mind puts it on the mark, and the voice says it so also
+  when the body can't move. `whisper` and `drowsy` have that line alone and wait for nothing (`voice_only`): they take
+  no turn, so a move may be marked on the same words, and end `did` by the voice as their phrase begins. Asked for
+  with no words, by the function `act`, one is refused as `voice_only`.
   `OPEN = True` in an act's file lets another lamp ask for it. A pose is held as long as its file asks: more
   than one move takes, 20 s, is parted, and one pose that alone is more is refused with why.
 - **Its unit, `pai-act.service`:** `pai-act --bus-root /run/pai-bus`, as the
