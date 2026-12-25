@@ -340,6 +340,8 @@ class Counts(unittest.TestCase):
             self.assertIn("made-timers: 2 of 3 right, in 2 play(s)", count(3))
             self.assertIn("NO RESULT: 1 of 3 play(s)", count(3))
             self.assertNotIn("NO RESULT", count(2))
+            self.assertNotIn("PLANNED", count(2))
+            self.assertIn("MORE PLAYS THAN PLANNED: 2, not 1", count(1))
 
 if __name__ == "__main__":
     unittest.main()

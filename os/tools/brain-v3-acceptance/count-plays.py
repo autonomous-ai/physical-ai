@@ -62,7 +62,9 @@ def main(argv):
             print(f"  kind: {kind}: {good} of {all_of_it}")
         print(f"ROW | {args.row or scene} | {right} of {everything} | virtual {everything}, lamp 0 | " +
               (f"kinds: {', '.join(sorted(kinds))} | " if kinds else "") + f"build {args.build[:10]}")
-    if none:
+    if none < 0:
+        print(f"MORE PLAYS THAN PLANNED: {len(plays)}, not {args.planned}: is an older one still in the folder?")
+    if none > 0:
         print(f"NO RESULT: {none} of {args.planned} play(s), not in the count above")
     return 0 if plays else 1
 

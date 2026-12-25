@@ -4380,9 +4380,9 @@ def said_beside(messages, report, answer, asked):
     """One mouth: no other words begin before the answer is over. What was said after it, by its words: one remark of the
     thinking half ends two asks, its own `talk` and the `say` that speaks it, and the answer itself two, the voice's `reply` and
     the talker's `say`: a `voice/line` that answers him names the second."""
-    # Both ends of the answer name what it answers with (`cause`), whichever is told last.
-    itself = {m.payload.get("ask") for m in on(messages, "robot/outcome")
-              if m.payload.get("cause") and m.payload["cause"] == answer.payload.get("cause")}
+    # Both ends of the answer name what it answers with (`cause`), whichever is told last. A second `say` of it isn't its other end.
+    itself = {answer.payload.get("ask")} | {m.payload.get("ask") for m in on(messages, "robot/outcome")
+              if m.payload.get("cause") and m.payload["cause"] == answer.payload.get("cause") and m.payload.get("what") != answer.payload.get("what")}
     itself |= {m.payload.get("ask") for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("answers")
               and m.payload["answers"] == next((v.payload["answers"] for v in on(messages, "voice/now") if v.payload.get("answers")
                                                and asked.at_us - ROUNDING_US <= v.at_us <= answer.at_us), None)}
@@ -4683,20 +4683,21 @@ def one_case(report, name, wrong, right):
         report.check(False, f"case-{name}", "; ".join(wrong))
 
 
-def begun_again(messages, topics):
-    """When the writer of each of `topics` was first heard after a start of its own (its header's `boot` is another), or None if it never
-    started again, on the recording's clock."""
-    since = {}
-    for topic in topics:
-        its = [m for m in on(messages, topic) if m.boot]
-        since[topic] = next((m.at_us for before, m in zip(its, its[1:]) if m.boot != before.boot), None)
-    return since
+def begun_again(messages, topic):
+    """When the writer of `topic` was first heard after each start of its own but the first (its header's `boot` is a new one), on the
+    recording's clock."""
+    first = {}
+    for m in on(messages, topic):
+        if m.boot:
+            first.setdefault(m.boot, m.at_us)
+    return sorted(first.values())[1:]
 
 
 def never_begun_again(messages, case):
-    """What a case of a restart lacks to show anything."""
-    return [f"the writer of `{topic}` never started again: nothing shown" for topic, at in begun_again(messages, case.get("restarted") or []).items()
-            if at is None]
+    """What a case of a restart lacks to show anything: `restarted` says how many times the writer of each topic starts again."""
+    seen = {topic: len(begun_again(messages, topic)) for topic in case.get("restarted") or {}}
+    return [f"the writer of `{topic}` started again {seen[topic]} time(s), not {times}: nothing shown"
+            for topic, times in (case.get("restarted") or {}).items() if seen[topic] != times]
 
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.
@@ -5032,7 +5033,7 @@ def scene_made_forgets(messages, report, args, requests):
     for case in the_cases(report, args):
         thing, wrong = case["thing"], never_begun_again(messages, case)
         name = f"{case['case']}, {thing}" if "case" in case else thing
-        again_us = max((at for at in begun_again(messages, case.get("restarted") or []).values() if at), default=0)
+        again_us = max((at for topic in case.get("restarted") or {} for at in begun_again(messages, topic)), default=0)
         for mind, asks in minds.items():
             if not any(r["scene_us"] > again_us for r in asks):
                 wrong.append(f"the {mind} wasn't asked after the restart: nothing shown")

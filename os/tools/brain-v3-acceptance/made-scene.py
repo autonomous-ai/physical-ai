@@ -338,7 +338,7 @@ def timers_restarted(draw):
         events.append((now, f"say Hey Lamp, set a timer of {WORDS[seconds]} seconds for the {thing}."))
         turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
                       "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
-        cases.append({"timer": thing, "seconds": seconds, "set_s": now, "off": False, "restarted": ["schedule/next", "mind/decision"]})
+        cases.append({"timer": thing, "seconds": seconds, "set_s": now, "off": False, "restarted": {"schedule/next": 2, "mind/state": 2}})
         now += draw.choice((7, 8))
     due = sorted(case["set_s"] + case["seconds"] for case in cases)
     for when in (now + 1, draw.choice(due[2:]) + draw.choice((-1, 0, 1))):
@@ -357,7 +357,7 @@ def forgets_restarted(draw):
     events, turns, cases, page = forgets_more(draw)
     (asked, question), (end, _) = events[-2:]
     events[-2:] = [(asked, f"restart {program}") for program in BRAIN] + [(asked + 12, question), (end + 14, "end")]
-    return events, turns, [{**case, "restarted": ["mind/decision", "thought/step", "memory/today"]} for case in cases], page
+    return events, turns, [{**case, "restarted": {"mind/state": 1, "thought/step": 1, "memory/today": 1, "world/state": 1}} for case in cases], page
 
 
 def gate(draw):
