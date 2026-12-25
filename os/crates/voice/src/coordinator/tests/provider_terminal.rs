@@ -318,6 +318,7 @@ fn run_with_notice_policy(
                             .send(MicrophoneFrame {
                                 raw: None,
                                 linear: None,
+                                over_voice: None,
                                 epoch: capture_epoch,
                                 dsp_epoch: 1,
                                 privacy_generation: peer.snapshot.unwrap().microphone_generation(),

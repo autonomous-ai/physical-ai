@@ -58,6 +58,17 @@ pub enum MusicStyle {
     Rock,
 }
 
+/// The most kinds told for one window: a bound on the message's size.
+pub const SOUND_KINDS_MOST: usize = 5;
+
+/// A kind of sound the model hears, by AudioSet's own name ("Dog", "Alarm clock").
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SoundKind {
+    pub name: String,
+    pub score: f32,
+}
+
 /// The original source window and completion time, all on the capture clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -84,6 +95,12 @@ pub enum SoundClasses {
         /// music were heard, and for a window with none.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         styles: Vec<MusicStyle>,
+        /// The likeliest kinds of sound in the window of all the model
+        /// knows, surest first, each with its score: no bar was put on them,
+        /// so a quiet room has some too, all unsure. Empty from an
+        /// older pai-ears.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        kinds: Vec<SoundKind>,
     },
 }
 
@@ -104,6 +121,7 @@ impl SoundClasses {
             window,
             scores,
             styles,
+            kinds,
             ..
         } = self
         else {
@@ -131,6 +149,16 @@ impl SoundClasses {
                     "{name} score must be finite and within [0,1]"
                 )));
             }
+        }
+        if kinds.len() > SOUND_KINDS_MOST
+            || kinds
+                .iter()
+                .any(|kind| kind.name.is_empty() || !(0.0..=1.0).contains(&kind.score))
+            || !kinds.is_sorted_by(|a, b| a.score >= b.score)
+        {
+            return Err(Invalid(format!(
+                "at most {SOUND_KINDS_MOST} kinds of sound, surest first, each named and within [0,1]"
+            )));
         }
         if styles
             .iter()
@@ -188,6 +216,40 @@ mod tests {
             },
             own_voice: OwnVoiceEvidence::Unknown,
             styles: Vec::new(),
+            kinds: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_likeliest_kinds_are_surest_first_and_left_out_when_there_are_none() {
+        let kind = |name: &str, score| SoundKind {
+            name: name.into(),
+            score,
+        };
+        let mut value = scored();
+        assert!(!serde_json::to_string(&value).unwrap().contains("kinds"));
+        let mut told = |new: Vec<SoundKind>| {
+            if let SoundClasses::Scored { kinds, .. } = &mut value {
+                *kinds = new;
+            }
+            value.clone()
+        };
+        let good = told(vec![kind("Dog", 0.9), kind("Bark", 0.4)]);
+        good.check().unwrap();
+        let text = serde_json::to_string(&good).unwrap();
+        assert!(
+            text.contains(r#""kinds":[{"name":"Dog","score":"#),
+            "{text}"
+        );
+        assert_eq!(serde_json::from_str::<SoundClasses>(&text).unwrap(), good);
+        for bad in [
+            vec![kind("Bark", 0.4), kind("Dog", 0.9)],
+            vec![kind("", 0.4)],
+            vec![kind("Dog", f32::NAN)],
+            vec![kind("Dog", 1.2)],
+            vec![kind("Dog", 0.1); SOUND_KINDS_MOST + 1],
+        ] {
+            assert!(told(bad.clone()).check().is_err(), "{bad:?}");
         }
     }
 

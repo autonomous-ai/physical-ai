@@ -356,7 +356,7 @@ caller's move against both columns: a part that moves must still answer under `p
 |---|---|---|
 | `pai-body`, `pai-control` (the door) | always (`main.rs`) | through `pai-sim run` |
 | `pai-world`, `pai-posture`, `pai-gate`, `pai-attention`, `pai-choice` (Brain v3) | always, when the binary is beside pai-sim; without one the lamp goes on and says so (`kit_parts.rs` `world_view`, `posture`, `gate`, `attention`, `choice`) | through `pai-sim run` |
-| `pai-controls` | with `--controls` or `--real-voice` (`controls.rs`); also as a `--kit` part | through `pai-sim run` |
+| `pai-controls` | with `--controls` or `--real-voice` (`controls.rs`); with `--pads` its head can be touched: it reads the product's four pads from `DIR/pads`, by their names, and `tools/touch-plays` plays hands on them; also as a `--kit` part | through `pai-sim run` |
 | `pai-voice`, the real voice | with `--real-voice` (`real_voice.rs`) | through `pai-sim run` |
 | `pai-ears`, `pai-name` | with the microphone on and the weights there (`sounds.rs`) | through `pai-sim run` |
 | `pai-schedule` | with `--kit`, unless `--services-outside` (`kit_parts.rs`) | itself (`:172`), when the binary is in the image |

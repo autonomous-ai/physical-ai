@@ -1207,6 +1207,7 @@ fn silent_capture_frame(at: u64, privacy_generation: u64, frame_sequence: u64) -
     MicrophoneFrame {
         raw: None,
         linear: None,
+        over_voice: None,
         epoch: 1,
         dsp_epoch: 1,
         privacy_generation,
