@@ -55,7 +55,7 @@ impl Lamp {
                 talker,
                 Arc::new(BusSenses::reading(bus.clone(), bus.clone())),
                 Arc::new(BusDecisions::new(&bus).unwrap()),
-                Arc::new(BusActors::new(bus.clone())),
+                Arc::new(BusActors::with_outcomes(bus.clone(), Arc::default())),
             )
         });
         let asking = model.map(|model| Asking {
