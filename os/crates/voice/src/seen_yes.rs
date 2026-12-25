@@ -44,6 +44,9 @@
 //! anyone's spoken ask, a no in either file turned back to a yes; the model judges the phrase, from the two
 //! descriptions ([`tools_for`]), and no function is added. A forget keeps a
 //! no in place and never turns noticing on ([`forget_takes`]).
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{

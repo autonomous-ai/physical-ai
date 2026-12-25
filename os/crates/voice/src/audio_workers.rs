@@ -839,9 +839,6 @@ fn capture_loop<D: CaptureDevice>(
                 Control::RingHold { .. } => {
                     return Err(io::Error::other("a ring hold sent to capture").into());
                 }
-                Control::AirSaid { .. } => {
-                    return Err(io::Error::other("the air's line sent to capture").into());
-                }
                 Control::Stop => {
                     microphone.revoke()?;
                     channels.control.send(WorkerEvent::CaptureStopped)?;
@@ -2281,7 +2278,6 @@ fn wait_for_speaker(
                 }
                 Control::StartCapture
                 | Control::ProviderOutputCapacity { .. }
-                | Control::AirSaid { .. }
                 | Control::RingHold { .. } => {
                     return Err(io::Error::other("invalid speaker command").into());
                 }
@@ -2468,7 +2464,6 @@ fn speaker_passes(
                 }
                 Control::StartCapture
                 | Control::ProviderOutputCapacity { .. }
-                | Control::AirSaid { .. }
                 | Control::RingHold { .. } => {
                     return Err(io::Error::other("invalid speaker command").into());
                 }

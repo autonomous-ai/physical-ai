@@ -17,7 +17,7 @@
 //! asked a function (the cut turn may have run it), nor past [`KEPT_FOR`].
 //! Let go with the words it answers: a Stop, a forget, the words let go.
 
-use super::{ChatEvent, Message, Prepared, Shared, net};
+use super::{ChatEvent, Shared, net};
 use futures_util::{StreamExt, stream::BoxStream};
 use std::{
     sync::{
@@ -27,7 +27,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    sync::{mpsc, watch},
+    sync::watch,
     task::{AbortHandle, JoinHandle},
 };
 
@@ -35,41 +35,6 @@ use tokio::{
 /// their place: the window a line begun after the lamp's words is let out in
 /// ([`crate::follows_on::WITHIN_US`], 20 s).
 pub(super) const KEPT_FOR: Duration = Duration::from_secs(20);
-
-/// What round 1 is asked with, known before it is asked: the words and the
-/// notes beside them, as a [`Prepared`] round keeps them, and the memory
-/// scope it is asked in.
-pub(super) struct Begun {
-    pub(super) words: String,
-    pub(super) notes: Vec<String>,
-    pub(super) scope: Scope,
-}
-
-/// Whose memory scope a round is asked in: the person its lease is for (none:
-/// the room's) and whether it is read as carried. A kept round stands only
-/// for a line answering its words in the same scope (#9697, the PM's
-/// c7627661409 point 3: a known face at the desk, the main case), so no
-/// person's memory ever reaches another person's or the room's line. Only
-/// the person and the carried read are compared here: a held, sticky or
-/// eyes-held scope differs in its context, and [`Prepared::misfit`]'s
-/// "conversation changed" (the same base messages) is the second guard for
-/// those (Reviewer-lead's P3 on #10315).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Scope {
-    person: Option<String>,
-    carried: bool,
-}
-
-impl Scope {
-    pub(super) fn of(lease: Option<&crate::memory_scope::ScopeLease>) -> Self {
-        Self {
-            person: lease
-                .and_then(crate::memory_scope::ScopeLease::scope)
-                .and_then(|snapshot| snapshot.person().map(str::to_owned)),
-            carried: lease.is_some_and(crate::memory_scope::ScopeLease::reads_carried),
-        }
-    }
-}
 
 /// A round's events as they came, and how many with whether it has ended.
 struct RoundLog {
@@ -132,19 +97,11 @@ impl RoundLog {
 /// Round 1 of `request`, kept ([`Shared::kept_round`]).
 pub(super) struct KeptRound {
     request: u64,
-    words: String,
-    notes: Vec<String>,
-    scope: Scope,
-    messages: Vec<Message>,
-    at: Instant,
     log: Arc<RoundLog>,
     task: Option<JoinHandle<()>>,
     /// Set when its line is cut ([`cut`]): from then its line's own reader
     /// dropping no longer stops it.
     cut: Arc<AtomicBool>,
-    /// Whether it was asked with the cold-start hand-over
-    /// (`second_provider::cold_start_example`).
-    example: bool,
 }
 
 impl Drop for KeptRound {
@@ -163,14 +120,8 @@ impl Drop for KeptRound {
 /// its line was cut: as a round
 /// asked in the answer's own task stopped.
 enum Guard {
-    /// Held only to be dropped with the stream.
-    Round { _round: KeptRound },
     /// The same, for a kept answer of the agent's.
     Answer { _answer: KeptAnswer },
-    Own {
-        abort: AbortHandle,
-        cut: Arc<AtomicBool>,
-    },
     /// [`Guard::Own`], for a kept answer of the agent's: its line stopped
     /// reading it before any cut (the turn held it back after a camera
     /// revoke, or its speech failed), so it is marked `stopped`, never to be
@@ -187,7 +138,6 @@ enum Guard {
 impl Drop for Guard {
     fn drop(&mut self) {
         match self {
-            Guard::Own { abort, cut } if !cut.load(Ordering::Acquire) => abort.abort(),
             Guard::OwnAnswer {
                 abort,
                 cut,
@@ -200,52 +150,6 @@ impl Drop for Guard {
             }
             _ => {}
         }
-    }
-}
-
-/// Round 1 of spoken `request`, asked with `messages` (`begun`'s words and
-/// notes beside the turn's system message and history) as `chat`: kept in
-/// [`Shared::kept_round`], in place of any kept before, and read back for
-/// the line's own answer. The stage clocks (`wire`) are taken as it is read
-/// in its own task, as the answer's own reading would take them. `example`:
-/// whether `chat` was asked with the cold-start hand-over
-/// (`second_provider::cold_start_example`), kept for a line that takes the
-/// round in its place ([`take_for`]).
-pub(super) fn start(
-    shared: &Shared,
-    request: u64,
-    begun: Begun,
-    messages: Vec<Message>,
-    wire: Option<&super::stage_clocks::Wire>,
-    chat: BoxStream<'static, net::Result<ChatEvent>>,
-    example: bool,
-) -> BoxStream<'static, net::Result<ChatEvent>> {
-    let chat = super::stage_clocks::Wire::observing(wire, chat);
-    let log = Arc::new(RoundLog::new());
-    let writer = Arc::clone(&log);
-    let task = tokio::spawn(drain(chat, writer));
-    let abort = task.abort_handle();
-    let cut = Arc::new(AtomicBool::new(false));
-    let kept = KeptRound {
-        request,
-        words: begun.words,
-        notes: begun.notes,
-        scope: begun.scope,
-        messages,
-        at: Instant::now(),
-        log: Arc::clone(&log),
-        task: Some(task),
-        cut: Arc::clone(&cut),
-        example,
-    };
-    match shared.kept_round.lock() {
-        Ok(mut slot) => {
-            // The older one, dropped here, stops.
-            *slot = Some(kept);
-            replay(log, Some(Guard::Own { abort, cut }))
-        }
-        // Not kept: the line's own answer holds it, as before a cut could.
-        Err(_) => replay(log, Some(Guard::Round { _round: kept })),
     }
 }
 
@@ -304,75 +208,6 @@ fn replay(log: Arc<RoundLog>, guard: Option<Guard>) -> BoxStream<'static, net::R
         },
     )
     .boxed()
-}
-
-/// Whether `event` asks a function, or names one about to be asked.
-fn calls(event: &net::Result<ChatEvent>) -> bool {
-    matches!(event, Ok(ChatEvent::ToolCalls(_) | ChatEvent::Calling(_)))
-}
-
-/// The kept round of `request`, taken as a [`Prepared`] round for the line
-/// that answers its words in their place, in `scope`: `Err` with why when
-/// there is none for it, it was asked in another scope, it asked a function,
-/// or it was begun past [`KEPT_FOR`] ago.
-pub(super) fn take_for(
-    shared: &Shared,
-    request: u64,
-    scope: &Scope,
-) -> Result<Prepared, &'static str> {
-    let kept = shared
-        .kept_round
-        .lock()
-        .ok()
-        .and_then(|mut slot| slot.take_if(|kept| kept.request == request))
-        .ok_or("none was kept for them")?;
-    if kept.scope != *scope {
-        return Err("it was asked in another memory scope");
-    }
-    if kept.at.elapsed() > KEPT_FOR {
-        return Err("it was begun too long ago");
-    }
-    if kept
-        .log
-        .events
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .any(calls)
-    {
-        return Err("it asked a function");
-    }
-    let (words, notes, messages, at, example) = (
-        kept.words.clone(),
-        kept.notes.clone(),
-        kept.messages.clone(),
-        kept.at,
-        kept.example,
-    );
-    let (sent, events) = mpsc::unbounded_channel();
-    let log = Arc::clone(&kept.log);
-    // The forwarder holds the round: dropping the Prepared stops both.
-    let task = tokio::spawn(async move {
-        let mut round = replay(log, Some(Guard::Round { _round: kept }));
-        while let Some(event) = round.next().await {
-            if sent.send(event).is_err() {
-                break;
-            }
-        }
-    });
-    Ok(Prepared {
-        words,
-        exact_user_text: false,
-        notes,
-        remembered: None,
-        messages,
-        events,
-        wire: None,
-        at,
-        task: Some(task),
-        in_place: true,
-        example,
-    })
 }
 
 /// Lets the kept round go, with the words it answers, and the agent's
@@ -962,56 +797,6 @@ mod tests {
         assert_eq!(read(second).await, vec![text("Two.")]);
     }
 
-    /// A kept round in a held line's place fits with the held line's notes
-    /// among the cut line's, fewer or the same; one it wasn't asked with
-    /// asks again. The words and the conversation are judged as before.
-    #[test]
-    fn in_a_held_lines_place_a_kept_round_fits_with_no_note_it_wasnt_asked_with() {
-        let base = vec![Message::system("You are a lamp.")];
-        let notes = vec![
-            "(the cut line was a call)".to_owned(),
-            "(said to you)".to_owned(),
-        ];
-        let mut messages = base.clone();
-        messages.extend(notes.iter().cloned().map(Message::system));
-        messages.push(Message::user("What time is it?"));
-        let kept = Prepared {
-            words: "What time is it?".to_owned(),
-            exact_user_text: false,
-            notes: notes.clone(),
-            remembered: None,
-            messages,
-            events: mpsc::unbounded_channel().1,
-            wire: None,
-            at: Instant::now(),
-            task: None,
-            in_place: true,
-            example: false,
-        };
-        assert_eq!(kept.misfit(&base, &[], "What time is it?"), None);
-        assert_eq!(kept.misfit(&base, &notes[..1], "what time is it"), None);
-        assert_eq!(
-            kept.misfit(
-                &base,
-                &["(another person said first)".to_owned()],
-                "What time is it?"
-            ),
-            Some("a note goes beside the words it wasn't asked with")
-        );
-        assert_eq!(
-            kept.misfit(&base, &[], "What day is it?"),
-            Some("the final words are not the early ones")
-        );
-        assert_eq!(
-            kept.misfit(
-                &[Message::system("Another conversation.")],
-                &[],
-                "What time is it?"
-            ),
-            Some("the conversation changed")
-        );
-    }
-
     /// A round is over at its Done, as the answer reading it stops there:
     /// its task ends and lets the stream go even when the stream itself would
     /// never end (a connection held open), so a reader ends too.
@@ -1031,13 +816,5 @@ mod tests {
             .await
             .expect("its task ends")
             .unwrap();
-    }
-
-    #[test]
-    fn a_call_or_a_called_name_is_a_function_asked() {
-        assert!(calls(&Ok(ChatEvent::Calling("volume_step".to_owned()))));
-        assert!(calls(&Ok(ChatEvent::ToolCalls(Vec::new()))));
-        assert!(!calls(&text("Sure.")));
-        assert!(!calls(&Ok(ChatEvent::Done)));
     }
 }

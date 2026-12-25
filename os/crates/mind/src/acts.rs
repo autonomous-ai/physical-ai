@@ -341,9 +341,9 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
             "Set how tall you stand, when someone asks. \"normal\" is your full height: \"stand up\", \
              \"stand up straight\", \"stand tall\", \"get up\" and \"back to your normal height\" \
              all ask for it. \"lower\" is for \
-             \"get lower\", \"sit\" for \"sit down\". The world view's self.posture share says how \
-             tall you stand now: 100 is your full height, and as tall as you go. \"Back to normal\" \
-             asks for it while your share is under 100; at 100 it means what was changed last, such \
+             \"get lower\", \"sit\" for \"sit down\". The moment's line on your body says how far \
+             up you stand now: 100% is your full height, and as tall as you go. \"Back to normal\" \
+             asks for it while you are under 100%; at 100% it means what was changed last, such \
              as the light.",
             json!({"type": "object", "properties": {"pose": {"type": "string", "enum": POSES}},
                    "required": ["pose"]}),
