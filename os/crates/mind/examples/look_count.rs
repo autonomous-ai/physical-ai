@@ -8,7 +8,7 @@ use pai_bus::sim_units::{TABLE_FILE, Table};
 use pai_mind::acts::{Actors, SaidFor, Service};
 use pai_mind::bus_door::BusSenses;
 use pai_mind::model::ChatModel;
-use pai_mind::{Decision, Decisions, Line, Mind, Senses, search};
+use pai_mind::{Decision, Decisions, Line, Mind, Own, Sayer, Senses, search};
 use pai_msgs::{ActAskReply, ActRequest, MindTalk, RobotOutcome, WordMark};
 use serde_json::{Value, json};
 use std::error::Error;
@@ -25,6 +25,9 @@ const MOST: Duration = Duration::from_secs(60);
 const TALK_WITHIN: Duration = Duration::from_secs(3);
 /// How long after a turn a look it began is waited for to show.
 const SETTLED: Duration = Duration::from_millis(300);
+/// The proxy takes 30 searches a minute from a lamp. Asked faster, it refused 6 of 113 (26 Dec), and
+/// the answers were counted as wrong.
+const A_LOOK: Duration = Duration::from_millis(2_100);
 
 /// What one question came to.
 #[derive(Default)]
@@ -32,6 +35,8 @@ struct Seen {
     looks: Mutex<Vec<Value>>,
     begun: AtomicUsize,
     said: Mutex<Vec<(f64, String)>>,
+    /// What the lamp says by itself while the web is asked, once it is said.
+    meanwhile: Mutex<Option<(Instant, String)>>,
 }
 
 struct Eyes {
@@ -52,6 +57,21 @@ impl Senses for Eyes {
     }
     fn recall(&self, _: &str, _: &str) -> Vec<String> {
         Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        let said = self.seen.meanwhile.lock().unwrap();
+        (said.iter())
+            .map(|(at, text)| Own {
+                ago: at.elapsed(),
+                theirs: false,
+                by: Sayer::default(),
+                text: text.clone(),
+                cut: false,
+                as_is: false,
+                of: vec!["by-itself".to_owned()],
+                misnamed: false,
+            })
+            .collect()
     }
     fn time(&self) -> Option<String> {
         pai_mind::time::told_now()
@@ -110,8 +130,15 @@ impl Decisions for Nowhere {
     fn publish(&self, _: &Decision) {}
 }
 
-/// One question, asked of a lamp that has heard nothing before it.
-async fn asked(bus: &Bus, model: &ChatModel, n: usize, words: &str) -> Value {
+/// One question, asked of a lamp that has heard nothing before it, and says `meanwhile` by itself once
+/// it has answered that it looks.
+async fn asked(
+    bus: &Bus,
+    model: &ChatModel,
+    n: usize,
+    words: &str,
+    meanwhile: Option<&str>,
+) -> Value {
     let (seen, began) = (Arc::new(Seen::default()), Instant::now());
     let (turns, mut turn) = mpsc::unbounded_channel();
     let mind = Mind::new(
@@ -150,6 +177,7 @@ async fn asked(bus: &Bus, model: &ChatModel, n: usize, words: &str) -> Value {
         }
     };
     let (heard, ()) = tokio::join!(mind.hear(line, out), gather);
+    *seen.meanwhile.lock().unwrap() = meanwhile.map(|text| (Instant::now(), text.to_owned()));
     let (mut told, mut quiet) = (0, Vec::new());
     let telling = async {
         loop {
@@ -204,11 +232,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     );
     for (n, question) in questions.iter().enumerate() {
         let words = question["ask"].as_str().ok_or("a question with no `ask`")?;
-        let mut row = asked(&bus, &model, n + 1, words).await;
+        let began = Instant::now();
+        let mut row = asked(&bus, &model, n + 1, words, question["meanwhile"].as_str()).await;
         row["kind"] = question["kind"].clone();
+        row["meanwhile"] = question["meanwhile"].clone();
         writeln!(out, "{row}")?;
         let looks = row["looks"].as_array().map_or(0, Vec::len);
         eprintln!("{}: {looks} looked, over {}", n + 1, row["over"]);
+        tokio::time::sleep_until((began + A_LOOK * looks as u32).into()).await;
     }
     Ok(())
 }
