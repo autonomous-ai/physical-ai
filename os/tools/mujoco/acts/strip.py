@@ -6,6 +6,7 @@
   python strip.py --film NAME            out/NAME.mp4 (needs ffmpeg)
   python strip.py --beside NAME          the 529 above it, twelve pictures each
   --front                                from where the person it talks with sits, for the small moves of a talk
+  --no-tilt                              as a lamp shows it whose body leaves the head's roll out (body.rs, `stand_roll`)
   --seed N  --size X  --speed X  --out FILE.png  --acts FOLDER
 
 The act's own file runs through pai_act on a clock of its own, so 8 s of act take no time. The pictures are 1 to 8 in
@@ -207,6 +208,7 @@ class Room:
     def picture(self, counts, ring):
         """Counts are the body's order: nod, tilt, turn, shoulder, elbow; the servos' is turn, shoulder, elbow, tilt, nod."""
         nod, tilt, turn, shoulder, elbow = counts
+        tilt *= TILTS
         from lamp_model import counts_to_deg
         for i, more in enumerate((turn, shoulder, elbow, tilt, nod)):
             self.lamp.data.qpos[self.lamp.qadr[i]] = math.radians(counts_to_deg(i, self.stand[i] + more))
@@ -221,6 +223,7 @@ class Room:
 
 
 AZIMUTH = 135
+TILTS = True
 
 
 def moments(played, many):
@@ -262,12 +265,12 @@ def film(room, played, out):
 
 
 def main():
-    global AZIMUTH
+    global AZIMUTH, TILTS
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("names", nargs="+"); ap.add_argument("--check", action="store_true"); ap.add_argument("--many", action="store_true"); ap.add_argument("--film", action="store_true"); ap.add_argument("--beside", action="store_true"); ap.add_argument("--front", action="store_true"); ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("names", nargs="+"); ap.add_argument("--check", action="store_true"); ap.add_argument("--many", action="store_true"); ap.add_argument("--film", action="store_true"); ap.add_argument("--beside", action="store_true"); ap.add_argument("--front", action="store_true"); ap.add_argument("--no-tilt", action="store_true"); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--size", type=float, default=1.0); ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--out"); ap.add_argument("--acts", type=pathlib.Path, default=REPO / "os/acts")
-    a = ap.parse_args(); AZIMUTH = 180 if a.front else AZIMUTH; room = None if a.check else Room(); bad = 0
+    a = ap.parse_args(); TILTS = not a.no_tilt; AZIMUTH = 180 if a.front else AZIMUTH; room = None if a.check else Room(); bad = 0
     for name in a.names:
         faults, longs = [], []
         for seed, size, speed in [(s, 1, 1) for s in range(6)] + [(6, .5, 1), (7, 1.5, 1), (8, 1, .6), (9, 1, 1.6), (10, 1.5, 1.6)]:
