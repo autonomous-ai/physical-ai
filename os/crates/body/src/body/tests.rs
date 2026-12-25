@@ -8772,7 +8772,8 @@ fn a_gesture_past_v1s_tip_over_line_is_refused_whole_and_one_inside_it_plays() {
 
 /// A skill's move, sent whole on the mood socket (`{"move":{...}}`),
 /// becomes a gesture like the body's own and is played the same way: a
-/// move with `nod`'s frames writes every goal `nod` writes, and one inside
+/// move with `nod`'s frames writes a goal for each `nod` writes, along the
+/// smooth path a drawn move takes through them, and one inside
 /// the move rules but past V1's 22 mm (the shoulder and elbow swung their
 /// whole 350 counts) is refused whole by the anti-tip rule, which the
 /// journal says as `anti-tip: REFUSED gesture NAME`.
@@ -8786,6 +8787,18 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
         sent.take(datagram.as_bytes()).unwrap().unwrap()
     };
     let nod = &crate::clips::NOD;
+    let nod_step = nod
+        .frames
+        .windows(2)
+        .flat_map(|pair| (0..3).map(move |joint| pair[0][joint].abs_diff(pair[1][joint])))
+        .max()
+        .unwrap();
+    let arm_step = nod
+        .frames
+        .windows(2)
+        .flat_map(|pair| (3..5).map(move |joint| pair[0][joint].abs_diff(pair[1][joint])))
+        .max()
+        .unwrap();
     let nod_again = send("nod-again", nod.step_ms, nod.frames);
     let (kept, _, kept_steps) = gesture_run(&crate::clips::NOD, Duration::from_secs(8), 12, |_| {});
     let (skills, _, skills_steps) = gesture_run(nod_again, Duration::from_secs(8), 12, |_| {});
@@ -8815,19 +8828,25 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
         move_steps.iter().map(|s| (s.2, s.3)).collect::<Vec<_>>(),
         "a skill's move and the same move from a file are led alike"
     );
-    // The built-in nod is not a move and is not led: the move's arm goals are its goals plus the lead, at most its cap more (and it did lead).
+    // The built-in nod is not a move and is not led: the move's arm goals are its goals plus the lead, at most its cap more (and it did lead),
+    // each give or take one of nod's steps, for the smooth path.
     assert_eq!(goals(&skills_steps).len(), goals(&kept_steps).len());
     let mut led = false;
     for (a, b) in skills_steps.iter().zip(&kept_steps) {
         led |= a.3 != b.3;
-        // The simulated servo's time moves a few microseconds with the arm's goals, so only the head's goals are held equal.
-        assert_eq!(a.2, b.2);
+        // The simulated servo's time moves a few microseconds with the arm's goals, so only the head's goals are held near: the
+        // move goes along the smooth path through the same frames (`Clip::path`), never farther from the nod's than one of
+        // its steps.
+        for joint in 0..3 {
+            assert!(a.2[joint].abs_diff(b.2[joint]) <= nod_step, "{a:?} {b:?}");
+        }
         for (index, cap) in crate::lead::CAP.iter().enumerate() {
-            assert!(
-                f32::from(a.3[index]) >= f32::from(b.3[index])
-                    && f32::from(a.3[index]) - f32::from(b.3[index]) <= *cap,
-                "{a:?} {b:?}"
+            let (a, b, path) = (
+                f32::from(a.3[index]),
+                f32::from(b.3[index]),
+                f32::from(arm_step),
             );
+            assert!(a >= b - path && a - b <= *cap + path, "{a:?} {b:?}");
         }
     }
     assert!(led, "the move was never led");
@@ -28865,7 +28884,9 @@ fn a_hard_hand_on_the_elbow_takes_the_lead_off_on_the_next_step_and_its_hold_sta
     };
     let led = peak(&baseline, first + ms(1_200));
     assert!(led >= elbow + 80 + 30, "the lead never came: {led}");
-    let (from, until) = (first + ms(200), first + ms(3_500));
+    // The hand stays until 4 s in: the clip comes home from 1.5 s, smoothly and still at its end, and the stall rule needs its
+    // 1.5 s of pushing against the hand after the goal has passed it on the way down.
+    let (from, until) = (first + ms(200), first + ms(4_000));
     let at = baseline
         .iter()
         .find(|s| s.0 >= from)

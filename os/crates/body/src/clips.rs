@@ -17,6 +17,15 @@ use std::sync::{Mutex, OnceLock};
 mod data;
 pub use data::*;
 
+/// How a clip goes from one frame to the next ([`Clip::path`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Path {
+    /// Straight from one to the next, as a recording is played.
+    Straight,
+    /// Along a smooth path through the frames, as a drawn move is played.
+    Smooth,
+}
+
 /// One recorded gesture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Clip {
@@ -49,11 +58,11 @@ impl Clip {
     /// time (#7749: an ease out of it is never faster).
     pub fn pace(&self, tick: std::time::Duration) -> [f32; 5] {
         let share = tick.as_secs_f32() * 1_000.0 / f32::from(self.step_ms.max(1));
+        let path = self.path();
         let mut pace = [0.0f32; 5];
-        for pair in self.frames.windows(2) {
+        for frame in 0..self.frames.len().saturating_sub(1) {
             for (index, most) in pace.iter_mut().enumerate() {
-                let moved = f32::from((pair[1][index] - pair[0][index]).unsigned_abs()) * share;
-                *most = most.max(moved);
+                *most = most.max(self.fastest_between(frame, index, path) * share);
             }
         }
         pace
@@ -72,26 +81,110 @@ impl Clip {
         let step_us = u64::from(self.step_ms) * 1_000;
         let frame = (elapsed_us / step_us) as usize;
         let share = (elapsed_us % step_us) as f32 / step_us as f32;
-        Some(self.between(frame, share))
+        Some(self.between(frame, share, self.path()))
     }
 
-    /// `share` of the way from frame `frame` to the next.
-    fn between(&self, frame: usize, share: f32) -> [f32; 5] {
-        let (from, to) = (self.frames[frame], self.frames[frame + 1]);
+    /// How the clip goes from one frame to the next: a move someone drew
+    /// and sent (`crate::moves`) is a few poses its author chose, often a
+    /// quarter or half a second apart, and goes along a smooth path through
+    /// them; a built-in clip is a recording, a pose every 50 ms or so,
+    /// played straight from one to the next as it was recorded.
+    pub(crate) fn path(&self) -> Path {
+        if crate::moves::is_move(self) {
+            Path::Smooth
+        } else {
+            Path::Straight
+        }
+    }
+
+    /// `share` of the way from frame `frame` to the next, along `path`.
+    ///
+    /// Smooth, each joint is on a cubic between the two frames that keeps
+    /// the slope it has at each ([`Self::slope`]), so it turns where the
+    /// frames turn instead of at a corner, and starts and ends still. It is
+    /// monotone (Fritsch and Butland's slopes): between two frames a joint
+    /// stays between them, never past either, so every reach the frames
+    /// keep holds between them too.
+    pub(crate) fn between(&self, frame: usize, share: f32, path: Path) -> [f32; 5] {
         std::array::from_fn(|joint| {
-            f32::from(from[joint]) + (f32::from(to[joint]) - f32::from(from[joint])) * share
+            let (from, to, leaving, arriving) = self.span(frame, joint, path);
+            // A straight step, and a joint that stays put on the smooth
+            // path (its slope there is none at both ends), are where they
+            // always were, to the bit: a held frame is that frame.
+            if path == Path::Straight || from == to {
+                return from + (to - from) * share;
+            }
+            let (u, u2, u3) = (share, share * share, share * share * share);
+            from * (2.0 * u3 - 3.0 * u2 + 1.0)
+                + leaving * (u3 - 2.0 * u2 + u)
+                + to * (3.0 * u2 - 2.0 * u3)
+                + arriving * (u3 - u2)
         })
+    }
+
+    /// Joint `joint` from frame `frame` to the next: where it begins and
+    /// ends, and its slope at each along `path`, counts a frame.
+    fn span(&self, frame: usize, joint: usize, path: Path) -> (f32, f32, f32, f32) {
+        let (from, to) = (
+            f32::from(self.frames[frame][joint]),
+            f32::from(self.frames[frame + 1][joint]),
+        );
+        match path {
+            // A straight step is a cubic whose slope at both ends is the step.
+            Path::Straight => (from, to, to - from, to - from),
+            Path::Smooth => (
+                from,
+                to,
+                self.slope(frame, joint),
+                self.slope(frame + 1, joint),
+            ),
+        }
+    }
+
+    /// Joint `joint`'s slope at frame `at` on the smooth path, counts a
+    /// frame: none at either end, where the lamp is still, nor where the
+    /// joint turns or stops, else the harmonic mean of its steps either
+    /// side, which is never more than the larger of them.
+    fn slope(&self, at: usize, joint: usize) -> f32 {
+        if at == 0 || at + 1 >= self.frames.len() {
+            return 0.0;
+        }
+        let before = f32::from(self.frames[at][joint]) - f32::from(self.frames[at - 1][joint]);
+        let after = f32::from(self.frames[at + 1][joint]) - f32::from(self.frames[at][joint]);
+        if before * after <= 0.0 {
+            0.0
+        } else {
+            2.0 * before * after / (before + after)
+        }
+    }
+
+    /// The most joint `joint` moves in a frame's time anywhere from frame
+    /// `frame` to the next along `path`: at one of the two frames, or where
+    /// its pace turns between them. Straight, it is the step itself; smooth,
+    /// at most half as much again.
+    fn fastest_between(&self, frame: usize, joint: usize, path: Path) -> f32 {
+        let (from, to, leaving, arriving) = self.span(frame, joint, path);
+        let step = to - from;
+        // The pace along the path is `a·u² + b·u + leaving`.
+        let a = 3.0 * leaving + 3.0 * arriving - 6.0 * step;
+        let b = 6.0 * step - 4.0 * leaving - 2.0 * arriving;
+        let mut most = leaving.abs().max(arriving.abs());
+        if a != 0.0 {
+            let turn = -b / (2.0 * a);
+            if (0.0..=1.0).contains(&turn) {
+                most = most.max((a * turn * turn + b * turn + leaving).abs());
+            }
+        }
+        most
     }
 
     /// The time from frame `frame` to the next, stretched where any joint
     /// would go faster than `ceiling` counts a second, so that none does;
     /// a step under it keeps its time (V1's stretch, #6893).
-    pub(crate) fn step_within_us(&self, frame: usize, ceiling: f32) -> u64 {
-        let (from, to) = (self.frames[frame], self.frames[frame + 1]);
+    pub(crate) fn step_within_us(&self, frame: usize, ceiling: f32, path: Path) -> u64 {
         let farthest = (0..5)
-            .map(|joint| (i32::from(to[joint]) - i32::from(from[joint])).unsigned_abs())
-            .max()
-            .unwrap_or(0);
+            .map(|joint| self.fastest_between(frame, joint, path))
+            .fold(0.0f32, f32::max);
         let needed = (f64::from(farthest) / f64::from(ceiling.max(1.0)) * 1e6).ceil() as u64;
         (u64::from(self.step_ms) * 1_000).max(needed)
     }
@@ -101,9 +194,12 @@ impl Clip {
     pub fn duration_within_us(&self, ceiling: Option<f32>) -> u64 {
         match ceiling {
             None => self.duration_us(),
-            Some(ceiling) => (0..self.frames.len().saturating_sub(1))
-                .map(|frame| self.step_within_us(frame, ceiling))
-                .sum(),
+            Some(ceiling) => {
+                let path = self.path();
+                (0..self.frames.len().saturating_sub(1))
+                    .map(|frame| self.step_within_us(frame, ceiling, path))
+                    .sum()
+            }
         }
     }
 
@@ -113,11 +209,12 @@ impl Clip {
         let Some(ceiling) = ceiling else {
             return self.at(elapsed_us);
         };
+        let path = self.path();
         let mut left = elapsed_us;
         for frame in 0..self.frames.len().saturating_sub(1) {
-            let step_us = self.step_within_us(frame, ceiling);
+            let step_us = self.step_within_us(frame, ceiling, path);
             if left < step_us {
-                return Some(self.between(frame, left as f32 / step_us as f32));
+                return Some(self.between(frame, left as f32 / step_us as f32, path));
             }
             left -= step_us;
         }
@@ -147,8 +244,9 @@ impl Clip {
     fn timeout_uncached_us(&self, ceiling: f32) -> u64 {
         let frames = self.frames;
         let steps = frames.len().saturating_sub(1);
+        let path = self.path();
         let mut lengths: Vec<u64> = (0..steps)
-            .map(|frame| self.step_within_us(frame, ceiling))
+            .map(|frame| self.step_within_us(frame, ceiling, path))
             .collect();
         let limit = f64::from(ceiling) * 1.0005;
         // A step the ends' easing cannot keep under the ceiling (one with a clip end) is lengthened by the least that does,
@@ -670,7 +768,9 @@ mod tests {
         assert_eq!(ROLL.at_within(230_000, ceiling), None);
         // Played at a 20 ms tick, no joint goes faster than the ceiling, and
         // every built-in clip comes out at least as long, ending at nothing.
-        for clip in ALL.into_iter().chain([&ROLL]) {
+        // A drawn move at a joint's fastest, whose smooth path is half as fast again between.
+        let drawn = drawn_move("fast-roll", 100, ROLL.frames);
+        for clip in ALL.into_iter().chain([&ROLL, drawn]) {
             let mut last = [0.0f32; 5];
             for elapsed in (0..clip.duration_within_us(ceiling)).step_by(20_000) {
                 let now = clip.at_within(elapsed, ceiling).unwrap();
@@ -706,5 +806,121 @@ mod tests {
             .filter(|name| !["idle", "scanning", "listening", "scared", "thinking"].contains(name))
             .collect();
         assert_eq!(named, offered);
+    }
+
+    /// A move as `crate::moves` keeps one: its own frames, known as a move by where they are.
+    fn drawn_move(name: &'static str, step_ms: u16, frames: &[[i16; 5]]) -> &'static Clip {
+        let clip: &'static Clip = Box::leak(Box::new(Clip {
+            name,
+            step_ms,
+            frames: Box::leak(frames.to_vec().into_boxed_slice()),
+        }));
+        crate::moves::kept_for_test(clip);
+        clip
+    }
+
+    /// `skills/music-sway`'s sway: a pose every half second.
+    const SWAY: [[i16; 5]; 13] = [
+        [0, 0, 0, 0, 0],
+        [0, 20, 6, 0, 0],
+        [0, 35, 10, 0, 0],
+        [0, 20, 6, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, -20, -6, 0, 0],
+        [0, -35, -10, 0, 0],
+        [0, -20, -6, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 20, 6, 0, 0],
+        [0, 35, 10, 0, 0],
+        [0, 20, 6, 0, 0],
+        [0, 0, 0, 0, 0],
+    ];
+
+    /// How much each joint's speed changes as `clip` passes its frame `frame`, counts a second: the
+    /// speed over the millisecond after it less the speed over the millisecond before.
+    fn corner(clip: &Clip, frame: usize) -> [f32; 5] {
+        let at = frame as u64 * u64::from(clip.step_ms) * 1_000;
+        let (before, now, after) = (
+            clip.at(at - 1_000).unwrap(),
+            clip.at(at).unwrap(),
+            clip.at(at + 1_000).unwrap(),
+        );
+        std::array::from_fn(|joint| {
+            ((after[joint] - now[joint]) - (now[joint] - before[joint])) * 1_000.0
+        })
+    }
+
+    /// A move someone drew goes along a smooth path through its frames, and a recording straight
+    /// from one to the next as it was recorded: the sway passes every frame at its time, never goes
+    /// past either frame of a step, and turns at each without the corner a straight line has there.
+    #[test]
+    fn a_drawn_move_goes_smoothly_through_its_frames_and_a_recording_goes_straight() {
+        let drawn = drawn_move("sway", 500, &SWAY);
+        let recorded = Clip {
+            name: "sway-recorded",
+            step_ms: 500,
+            frames: &SWAY,
+        };
+        assert_eq!(
+            (drawn.path(), recorded.path()),
+            (Path::Smooth, Path::Straight)
+        );
+        assert_eq!(
+            (NOD.path(), CALLED.path()),
+            (Path::Straight, Path::Straight)
+        );
+        for (index, frame) in SWAY.iter().enumerate().take(SWAY.len() - 1) {
+            assert_eq!(drawn.at(index as u64 * 500_000), Some(frame.map(f32::from)));
+        }
+        for elapsed in (0..drawn.duration_us()).step_by(5_000) {
+            let (frame, now) = ((elapsed / 500_000) as usize, drawn.at(elapsed).unwrap());
+            for (joint, now) in now.iter().enumerate() {
+                let (a, b) = (
+                    f32::from(SWAY[frame][joint]),
+                    f32::from(SWAY[frame + 1][joint]),
+                );
+                assert!(
+                    (a.min(b)..=a.max(b)).contains(now),
+                    "{elapsed} us, joint {joint}: {now}"
+                );
+            }
+        }
+        // A straight line's speed jumps at every frame where the step changes, by 60 counts a
+        // second at the turns; the path's doesn't.
+        let mut most = 0.0f32;
+        for frame in 1..SWAY.len() - 1 {
+            let (smooth, straight) = (corner(drawn, frame), corner(&recorded, frame));
+            for joint in [1, 2] {
+                most = most.max(straight[joint].abs());
+                assert!(
+                    smooth[joint].abs() < 0.5,
+                    "frame {frame} joint {joint}: {smooth:?}"
+                );
+            }
+        }
+        assert!(most > 59.0, "{most}");
+        // It starts still, where a straight line starts at a step's speed: slower out of its first frame.
+        assert!(drawn.at(100_000).unwrap()[1] < recorded.at(100_000).unwrap()[1]);
+        // A recording plays to the bit as it always did, and a joint a drawn move keeps where it is
+        // stays exactly there: a look that holds its frame is compared with that frame as it is.
+        for frame in 0..NOD.frames.len() - 1 {
+            let (from, to) = (NOD.frames[frame], NOD.frames[frame + 1]);
+            for tenth in 0..=10 {
+                let share = tenth as f32 / 10.0;
+                let was: [f32; 5] = std::array::from_fn(|joint| {
+                    f32::from(from[joint]) + (f32::from(to[joint]) - f32::from(from[joint])) * share
+                });
+                assert_eq!(NOD.between(frame, share, Path::Straight), was);
+            }
+        }
+        let held = drawn_move(
+            "held",
+            100,
+            &[[0; 5], [37, 0, 0, 0, 0], [37, 0, 0, 0, 0], [0; 5]],
+        );
+        for hundredth in 0..=100 {
+            let at = held.between(1, hundredth as f32 / 100.0, Path::Smooth);
+            assert_eq!(at, [37.0, 0.0, 0.0, 0.0, 0.0], "{hundredth}");
+        }
     }
 }
