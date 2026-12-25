@@ -49,6 +49,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
+SCENES += ("reminder-asked",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -1019,6 +1020,24 @@ def scene_reminder(messages, report, args, requests):
 def scene_reminder_stalled(messages, report, args, requests):
     """The same with a model that has no words: the reminder is then said in plain ones, as soon."""
     scene_reminder(messages, report, args, requests)
+
+
+def scene_reminder_asked(messages, report, args, requests):
+    """Somebody asks of the reminder as it falls due: the line is answered first, which tells it, and it isn't said again."""
+    due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
+    heard = on(messages, "hearing/line")
+    if not need(report, due, "due", "`schedule/due` with a reminder pending") or not need(report, heard, "line", "the person's line"):
+        return
+    begun = [m for m in on(messages, "hearing/turn") if m.payload.get("line") == heard[0].payload.get("line")]
+    under_way = bool(begun) and begun[0].n < due[0].n < heard[0].n
+    report.check(under_way, "due-in-the-line", f"it fell due at n={due[0].n}, the line heard at n={heard[0].n}")
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.n > due[0].n]
+    line = heard[0].payload.get("line")
+    first = bool(said) and said[0].payload.get("answers") == line
+    report.check(first, "answered-first", f"the lamp's first words after that answer the line ({ns(said[:1])})")
+    report.check(len(said) == 1, "told-once", f"the lamp said {len(said)} line(s) after it fell due ({ns(said)})")
+    last = on(messages, "schedule/due")[-1]
+    report.check(last.payload.get("pending") == 0, "done-in-the-schedule", f"{last.payload.get('pending')} pending at the end (n={last.n})")
 
 
 def own_impulses(messages, skill):

@@ -45,7 +45,7 @@ No topic.
 - **On a lamp:** `os/deploy/product/pai-schedule.service`
 - **Tests:** beside the code and in `os/crates/schedule/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-schedule`
-- **Scenes that check a topic it writes:** `reminder`
+- **Scenes that check a topic it writes:** `reminder`, `reminder-asked`
 
 <!-- /facts -->
 

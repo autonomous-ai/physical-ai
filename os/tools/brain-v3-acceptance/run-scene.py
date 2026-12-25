@@ -60,6 +60,7 @@ if os.path.isfile(os.path.join(OS, "crates", "act", "Cargo.toml")):
 MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
+REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
 TASK_STOP_MODEL = os.path.join(SCENE_FILES, "task-stop.model.json")
 TASK_STOP_LATE = os.path.join(SCENE_FILES, "task-stop-late.model.json")
@@ -154,6 +155,8 @@ SCENES = {
     "reminder": dict(file="reminder.scene", at="10:00", speed=1, run=LOOP),
     "reminder-stalled": dict(file="reminder-stalled.scene", at="10:00", speed=1,
                              run=LOOP + ("--mind-script", STALLED)),
+    "reminder-asked": dict(file="reminder-asked.scene", at="10:00", speed=1,
+                           run=LOOP + ("--mind-script", REMINDER_ASKED)),
     "company-unanswered": dict(file="company-unanswered.scene", at="10:00", speed=10, run=LOOP),
     "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
