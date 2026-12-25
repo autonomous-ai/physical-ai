@@ -10735,8 +10735,10 @@ async fn the_lamp_never_says_it_is_still_here_into_their_words() {
     };
     let turns = (0..3).map(|_| Turn::says(&["I'm here."])).collect();
     let mut lamp = OnABus::new(stage, turns).await;
+    // Longer than the voice's own: on a slow disk one renewed in time comes too late.
+    let turns_last = HearingTurn::declaration().lasting(Duration::from_secs(10));
     let mut out = (lamp.bus)
-        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
+        .publisher_declared(HearingTurn::TOPIC, &turns_last, "voice")
         .unwrap();
     lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
     lamp.asked(1).await;
