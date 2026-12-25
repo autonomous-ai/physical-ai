@@ -149,11 +149,27 @@ fn the_caller_is_the_speaking_face_else_the_one_looking_else_the_largest() {
 }
 
 #[test]
-fn a_call_with_nobody_in_view_names_nobody() {
+fn a_call_with_nobody_in_view_is_theirs_who_is_seen_next() {
     let mut attention = Attention::new();
     attention.name_heard(T0);
+    assert_eq!(attention.focus(T0).why, None);
     look(&mut attention, T0 + S, vec![face("f1", 0.5, 0.2)]);
-    assert_eq!(focus(&mut attention, T0 + S), on("f1", Why::Arrived));
+    assert_eq!(focus(&mut attention, T0 + S), on("f1", Why::Called));
+    assert!(attention.ask(T0 + S, "boot").is_some(), "turned to");
+    // Theirs alone, and over when a call heard then is.
+    let late = T0 + CALLED_US + S;
+    look(&mut attention, late, vec![face("f1", 0.5, 0.2)]);
+    assert_eq!(focus(&mut attention, late), on("f1", Why::Arrived));
+}
+
+/// Nobody comes while the call lasts: who comes later didn't make it.
+#[test]
+fn a_call_nobody_was_seen_to_make_is_over_as_any_call() {
+    let mut attention = Attention::new();
+    attention.name_heard(T0);
+    let late = T0 + CALLED_US + S;
+    look(&mut attention, late, vec![face("f1", 0.5, 0.2)]);
+    assert_eq!(focus(&mut attention, late), on("f1", Why::Arrived));
 }
 
 #[test]

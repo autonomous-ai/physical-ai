@@ -2728,10 +2728,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `${PAI_CONTROL_TOKEN}` in the MCP entry and no `shell_init_files`
        reach Hermes, and its approvals are answered at once by policy
        (once for the launcher alone, deny for the rest).
-     - pai-tasks keeps the kept session's id, turns and tokens in its own
-       state folder (`/var/lib/pai-tasks/hermes-direct.json`, 0600), so
-       the conversation survives a restart of pai-tasks, of the gateway or
-       of the lamp.
+     - Each task has a session of its own, deleted when its run ends;
+       pai-tasks keeps the ids of those not deleted yet in its state folder
+       (`/var/lib/pai-tasks/hermes-direct.json`, 0600).
      Off, pai-tasks uses Harness and `hermes chat -q` for the lamp's Hermes
      as before.
    - **Shown only in tests** (`hermes_install::tests`,
