@@ -6,8 +6,8 @@
 //! not said here.
 use crate::changes::Changes;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen, MoodSeen,
-    RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen,
+    RobotOutcome, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
     WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
     WorldTouch, WorldTurn, WorldView, to_code,
 };
@@ -177,7 +177,7 @@ pub(crate) struct Grown {
     tracks: VecDeque<FaceKept>,
     /// Which start of the eyes' publisher the ids are of.
     eyes_boot: String,
-    mood: Option<(u64, MoodSeen)>,
+    mood: Option<(u64, pai_msgs::Mood)>,
     health: Option<(u64, String)>,
     impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
@@ -820,12 +820,11 @@ impl World {
         self.grown.air = Some((at_us, *air));
     }
 
-    /// `mood/state`: the feeling's numbers. A value outside 0 to 1 is not
-    /// taken.
-    pub fn mood(&mut self, mood: &MoodSeen, at_us: u64) {
-        let unit = |value: f32| (0.0..=1.0).contains(&value);
-        if unit(mood.awake) && unit(mood.energy) && unit(mood.warmth) {
-            self.grown.mood = Some((at_us, mood.clone()));
+    /// What the lamp feels, as `expression/state` has it. One out of its bounds
+    /// is not taken.
+    pub fn mood(&mut self, mood: pai_msgs::Mood, at_us: u64) {
+        if mood.check().is_ok() {
+            self.grown.mood = Some((at_us, mood));
         }
     }
 
@@ -1215,16 +1214,12 @@ impl World {
         let mood = grown
             .mood
             .as_ref()
-            .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_STATE_TTL_US));
-        let mood = mood.map(|(_, mood)| SelfMood {
-            awake: mood.awake,
-            energy: mood.energy,
-            warmth: mood.warmth,
-            // What the lamp felt stays out: a face read starts some of it, so
-            // `mood/state` gives it to a skill only with the face-expressions
-            // yes (`MoodState::for_skills`), and `world/state` reaches every
-            // skill. A part that needs it reads `mood/state`.
-            felt: None,
+            .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_LASTS_US));
+        // `felt` too: it stays on the lamp, and a skill is given it only with
+        // the face-expressions yes (`Mood::for_skills`).
+        let mood = mood.map(|(_, mood)| pai_msgs::Mood {
+            felt: mood.felt_at(now_us).cloned(),
+            ..mood.clone()
         });
         let health = grown
             .health

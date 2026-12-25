@@ -132,7 +132,7 @@ pub const GATE_PROGRAM: &str = "pai-gate";
 
 /// The real pai-gate on the lamp's bus, as the product unit starts it (`--bus-root`, and `--state-dir`: `state`, the
 /// lamp's own folder for a person's mute, as `/var/lib/pai-gate` is on a lamp), when its binary is in `bin`;
-/// otherwise the line that says the lamp runs without it. It reads `controls/state` and `mood/state` and says
+/// otherwise the line that says the lamp runs without it. It reads `controls/state` and says
 /// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller. A real voice takes
 /// `gate/senses` only from it, by the parts' table's row pai-sim writes as it starts it (`units.rs`).
 pub fn gate(bin: &Path, bus_root: &Path, state: &Path) -> Result<Part, String> {

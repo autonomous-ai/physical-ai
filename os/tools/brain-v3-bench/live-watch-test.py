@@ -62,8 +62,7 @@ class Counts(unittest.TestCase):
                  (40, step("clock", act("talk", "mention the rain")))]
         outcomes = [(11, {"who": "body", "outcome": "did"}), (26, {"who": "light", "outcome": "did"}),
                     (27, {"who": "light", "outcome": "refused"})]
-        moods = [(0, {"asleep": True}), (30, {"asleep": False}), (60, {"asleep": False}), (90, {"asleep": False})]
-        w = side.count(steps, outcomes, moods, JOURNAL, 1800, end=120)
+        w = side.count(steps, outcomes, JOURNAL, 1800)
         self.assertEqual(w["steps"], 4)
         self.assertEqual(w["steps_per_min"], {"change": round(2 / 30, 2), "clock": round(2 / 30, 2)})
         self.assertEqual(w["acts_per_hour"], {"body": 2.0, "light": 2.0, "note": 2.0, "talk": 4.0})
@@ -71,28 +70,19 @@ class Counts(unittest.TestCase):
         self.assertEqual(w["talks_per_hour"], {"answering": 2.0, "own": 2.0})
         self.assertEqual((w["rests"], w["rest_share"]), (1, 0.25))
         self.assertEqual(w["outcomes"], {"body:did": 1, "light:did": 1, "light:refused": 1})
-        self.assertEqual(w["asleep_share"], 0.25)  # asleep 0-30 s of 0-120 s
         self.assertEqual(w["step_ms"], {"n": 3, "p50": 2400, "p90": 2400, "max": 3100})
         self.assertEqual((w["refused"], w["failed"], w["cut"], w["not_published"]), (1, 1, 1, 1))
 
-    def test_asleep_is_weighed_by_time_not_messages(self):
-        # Said only on change: asleep from 0 to 600 s, then awake to the end at 1800 s.
-        self.assertEqual(side.asleep_share([(0, {"asleep": True}), (600, {"asleep": False})], 1800), 0.33)
-        # Said every second while awake, once while asleep: still a third asleep.
-        many = [(0, {"asleep": True})] + [(t, {"asleep": False}) for t in range(600, 1800)]
-        self.assertEqual(side.asleep_share(many, 1800), 0.33)
-        self.assertIsNone(side.asleep_share([], 1800))
-
     def test_no_free_words_come_out(self):
         steps = [(0, step("change", act("note", SECRET), act("talk", SECRET), act("body", SECRET)))]
-        w = side.count(steps, [], [], [], 1800)
+        w = side.count(steps, [], [], 1800)
         text = json.dumps(w) + watch.post(dict(w, start_unix=0), "lamp-x")
         self.assertNotIn("sister", text)
         self.assertEqual(w["moves"], {})
 
     def test_an_empty_window(self):
-        w = side.count([], [], [], [], 1800)
-        self.assertEqual((w["steps"], w["rest_share"], w["asleep_share"], w["flags"]), (0, None, None, []))
+        w = side.count([], [], [], 1800)
+        self.assertEqual((w["steps"], w["rest_share"], w["flags"]), (0, None, []))
         text = watch.post(dict(w, start_unix=0), "lamp-x")
         self.assertIn("0 steps", text)
         self.assertIn("median -, 90th -, longest - (0 steps)", text)
@@ -102,28 +92,28 @@ class Counts(unittest.TestCase):
 class Flags(unittest.TestCase):
     def test_chatter(self):
         steps = [(i * 60, step("clock", act("talk", "a remark"))) for i in range(5)]
-        found = side.count(steps, [], [], [], 1800)["flags"]
+        found = side.count(steps, [], [], 1800)["flags"]
         self.assertTrue(any(f.startswith("chatter: 10.0 own remarks") for f in found), found)
         self.assertTrue(any(f.startswith("own remarks in two steps in a row: 4") for f in found), found)
 
     def test_answers_are_not_chatter(self):
         steps = [(i * 60, step("change", act("talk", "answer", answers="line-%d" % i))) for i in range(5)]
-        self.assertEqual(side.count(steps, [], [], [], 1800)["flags"], [])
+        self.assertEqual(side.count(steps, [], [], 1800)["flags"], [])
         many = [(i * 45, step("change", act("talk", "answer", answers="line-%d" % i))) for i in range(40)]
-        self.assertEqual(side.count(many, [], [], [], 1800)["flags"], [])  # 80 answers an hour: still not chatter
+        self.assertEqual(side.count(many, [], [], 1800)["flags"], [])  # 80 answers an hour: still not chatter
 
     def test_the_same_act_in_a_row(self):
         steps = [(0, step("change", act("body", "nod"))), (9, step("change", act("body", "nod"))),
                  (21, step("change", act("body", "glance")))]
-        found = side.count(steps, [], [], [], 1800)["flags"]
+        found = side.count(steps, [], [], 1800)["flags"]
         self.assertIn("the same act in 2 steps in a row: body:nod", found)
 
     def test_a_stuck_rhythm(self):
         even = [(i * 10.0, step("clock")) for i in range(8)]
-        found = side.count(even, [], [], [], 1800)["flags"]
+        found = side.count(even, [], [], 1800)["flags"]
         self.assertTrue(any(f.startswith("a stuck rhythm: clock steps every 10.0 s") for f in found), found)
         alive = [(t, step("clock")) for t in (0, 7, 19, 26, 40, 48, 61, 75)]
-        self.assertEqual(side.count(alive, [], [], [], 1800)["flags"], [])
+        self.assertEqual(side.count(alive, [], [], 1800)["flags"], [])
 
 
 class BodyMoves(unittest.TestCase):
@@ -134,7 +124,7 @@ class BodyMoves(unittest.TestCase):
                     (55, {"who": "body", "outcome": "dropped", "what": "lean"}),
                     (300, {"who": "body", "outcome": "did", "what": "Some Words here"}),
                     (310, {"who": "voice", "outcome": "did", "what": "glance"})]
-        w = side.count([], outcomes, [], [], 1800, end=400)
+        w = side.count([], outcomes, [], 1800)
         self.assertEqual(w["body_moves"], {"glance": 2, "called": 1, "unnamed": 1})
         self.assertEqual(w["body_busiest_minute"], 3)
         text = watch.post(dict(w, start_unix=0), "lamp-x")
@@ -153,7 +143,7 @@ class Follow(unittest.TestCase):
         proc.wait()
         reader.join(timeout=5)
         self.assertEqual(lines, ["pai-thought: step a: clock, 0 actions, 900 ms", "two"])
-        self.assertEqual(side.count([], [], [], lines, 60)["step_ms"]["n"], 1)
+        self.assertEqual(side.count([], [], lines, 60)["step_ms"]["n"], 1)
 
 
 class Runs(unittest.TestCase):
@@ -165,7 +155,7 @@ class Runs(unittest.TestCase):
             calls.append(seconds)
             start = t[0]
             t[0] += seconds
-            return dict(side.count([(0, step("clock"))], [], [], [], seconds), start_unix=start)
+            return dict(side.count([(0, step("clock"))], [], [], seconds), start_unix=start)
 
         out = tempfile.mkdtemp()
         args = argparse.Namespace(out=out, until="09:30", every=1200, windows=0, ssh="ssh x", pai_bus="pai-bus", lamp="lamp-x")
