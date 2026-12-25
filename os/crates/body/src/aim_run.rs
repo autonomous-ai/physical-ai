@@ -1,6 +1,6 @@
 //! The whole-arm looks played on `body/move` (contract 0.71, piece Q; Builder 4's [`crate::aim`]):
-//! `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right`. The door takes a still marker for
-//! each ([`marker`]); the motor loop swaps it, as it swaps `look_at_face`'s, for the move made from
+//! `aim_desk`, `aim_user`, `aim_wall`, `aim_left`, `aim_right`, `aim_up` and `aim_down`. The door takes a
+//! still marker for each ([`marker`]); the motor loop swaps it, as it swaps `look_at_face`'s, for the move made from
 //! the pose the lamp is in and the reach it has now ([`played`]): the base inside the body's own
 //! span (`own_yaw_reach`, up to 42 degrees), the head inside its bounds and the arm inside its
 //! window, each no farther than a gesture may take it. The body then holds it to its reach, speeds
@@ -22,15 +22,15 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 /// The markers the door takes, one for each move, still (every frame nothing).
-static MARKERS: [Clip; 5] = {
+static MARKERS: [Clip; aim::MOVES.len()] = {
     const STILL: &[[i16; 5]] = &[[0; 5], [0; 5]];
     let mut all = [Clip {
         name: "",
         step_ms: aim::STEP_MS,
         frames: STILL,
-    }; 5];
+    }; aim::MOVES.len()];
     let mut index = 0;
-    while index < 5 {
+    while index < aim::MOVES.len() {
         all[index].name = aim::MOVES[index].0;
         index += 1;
     }

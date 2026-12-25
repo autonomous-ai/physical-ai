@@ -104,10 +104,11 @@ voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world
 body/move/reply body/move/request body/posture body/request brain/calls brain/config brain/cut brain/reply brain/run
 brain/turn cloud/model_calls gate/ask_stop/reply gate/ask_stop/request gate/hold gate/senses hearing/turn memory/ahead
 mind/decision mind/moment/reply mind/moment/request mind/state
-robot/outcome setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
+robot/outcome setup/voice setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
 tasks/approvals world/events
 act/ask/reply act/ask/request act/now act/turns body/lease body/motors body/now memory/forgot_one
-memory/pages voice/now voice/phrase voice/stt
+memory/pages voice/now voice/phrase voice/stt voice/set/reply voice/set/request
+services/linked/reply services/linked/request
 """.split())
 
 # Publishing on these grants or takes away what the robot may see and hear.
@@ -514,9 +515,28 @@ def _error(ident: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": ident, "error": {"code": code, "message": message}}
 
 
-def serve(server: Server, reading: BinaryIO, writing: BinaryIO) -> None:
+class _EachItsOwn:
+    """A thread for each call, waited for at the end as a pool's are."""
+
+    def __enter__(self) -> _EachItsOwn:
+        self._going: list[threading.Thread] = []
+        return self
+
+    def submit(self, call: Callable[..., None], *args: Any) -> None:
+        self._going = [thread for thread in self._going if thread.is_alive()]
+        thread = threading.Thread(target=call, args=args, name="pai-mcp")
+        self._going.append(thread)
+        thread.start()
+
+    def __exit__(self, *_: object) -> None:
+        for thread in self._going:
+            thread.join()
+
+
+def serve(server: Server, reading: BinaryIO, writing: BinaryIO, *, at_once: int | None = 4) -> None:
     """Answer ``reading``'s messages, one a line, until it ends. Tool calls run beside each
-    other, four at most, so a long read holds up neither a ping nor the next call."""
+    other, ``at_once`` at most, so a long read holds up neither a ping nor the next call. With None
+    no call ever waits for another."""
     one_writer = threading.Lock()
 
     def send(reply: dict[str, Any] | None) -> None:
@@ -533,7 +553,7 @@ def serve(server: Server, reading: BinaryIO, writing: BinaryIO) -> None:
             print(f"pai mcp: {type(error).__name__}: {error}", file=sys.stderr)
             send(_error(message.get("id"), -32603, f"{type(error).__name__}: {error}"))
 
-    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="pai-mcp") as pool:
+    with _EachItsOwn() if at_once is None else ThreadPoolExecutor(at_once, thread_name_prefix="pai-mcp") as pool:
         for line in iter(reading.readline, b""):
             if not line.strip():
                 continue

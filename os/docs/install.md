@@ -278,11 +278,10 @@ placed by `models.json`, #6232). Watches you leave follows the sitter
 by place only, never by a face print. With `room/activity` said, Stretch
 break, already on, also waits while a head is down (reading, writing) and
 lets that sitting's stretch go if they don't look up within its ten minutes.
-Light show (#1679), a show of slow-changing colours a person asks for,
-comes with the product since #5745, its `light_show` reached through
-`use_skill`. Light scenes and Point the light (#1679) come with the
+A light show a person asks for is an act of `pai-act`'s library
+(`os/acts/acts/light_show.py`), no skill. Light scenes and Point the light (#1679) come with the
 product since #5744, asked for by a person only and reached through
-`use_skill` too. Fresh installs and signed updates omit five trials.
+`use_skill`. Fresh installs and signed updates omit five trials.
 Light out could take the light from a reader looking down (#1677).
 Smoky air lacks false alarm measurements (#1684), and Feelings needs
 an observer trial (#3691). The sensor in the warm base cannot represent
@@ -321,8 +320,7 @@ would take a Live session past its 32, and its marks, called only after its look
 other installable skills, which their owner puts on; and Laugh glance,
 parked (#1669). A test
 fails on a folder in `skills/` that is in neither list. With them a
-product lamp has 52 functions of its own: the voice's own 34 (with
-`PAI_DESK_TIME=on`'s `desk_time` since #7694, and
+product lamp has 54 functions of its own: the voice's own 35 (with
 `make_skill`'s `change_skill` beside it since #8008, and
 `PAI_REPORTS=on`, #2862, `reports_stop` and `reports_state` among them,
 `PAI_SERVICES=on`'s `services_connected`, `service_read` and `service_write`,
@@ -1302,8 +1300,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    `lamp-update-back.timer`, `pai-setup-done.path`, `pai-body-port.service`
    (#8594, the table above), `pai-region.service`
    and `pai-region.path` (#6256, below), and the helpers'
-   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`
-   and `pai-setup-wifi.socket` (`install::enabled`;
+   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`,
+   `pai-act-run.socket` and `pai-setup-wifi.socket` (`install::enabled`;
    a test holds this list to it; #2853; each template is started by its socket,
    never enabled; each timer's service is started by the timer
    alone; lamp-update-back's also by lamp-update's `OnFailure=`, #1680;
@@ -1892,7 +1890,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      from the checkout's hash-locked `uv.lock`. `hermes` is published at
      `/var/lib/pai-hermes/.local/bin/hermes`, on no `PATH`.
      The build's own **lampos SDK** is written beside it, once for every
-     agent (#6507): `sdk_tree` embeds `crates/tasks/script-helper/src/lampos` and the
+     agent (#6507): `sdk_tree` embeds `crates/tasks/script-helper/src/lampos`, the
+     SDK's `pai` (`sdk/python/src/pai`: Hermes starts its `pai.agent_tools`, the
+     robot's own tools for the agent) and the
      pure-Python `websockets` (`crates/tasks/script-helper/runtime/`, 15.0.1) in
      lamp-update, and the same one-shot that writes Hermes's entry points
      writes them to `/usr/local/lib/pai/sdk-python` (root's, files 0644:

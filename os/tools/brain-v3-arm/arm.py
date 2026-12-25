@@ -63,6 +63,9 @@ TOOLS = ["pai-bus"]
 # the product's `--endpoint smart-turn-fast`) from its own folder.
 # pai-body has pai-body-measure and pai-body-mood beside it (Bench M2 (b) on #12446).
 HELPERS = {"pai-voice": ["pai-same-voice", "pai-turn-end"], "pai-body": ["pai-body-measure", "pai-body-mood"]}
+# What systemd starts for an added part, each by a socket: the unit of one act of the library
+# (contract 0.197), which runs the part's own program.
+SOCKETS = {"pai-act": ["pai-act-run"]}
 # How the voice has the mind's answers (its PAI_SECOND_AGENT_URL): as talks on
 # voice/say, the only way.
 HEAR = "bus:voice/say"
@@ -116,11 +119,19 @@ def unit_file(root, name):
     raise Refused("%s has no unit in os/deploy/product or its crate" % name)
 
 
-def unit_text(root, name):
+def socket_texts(root, name, part):
+    """A socket's own unit, and the one started for each connection, run from the trial folder."""
+    with open(os.path.join(root, "os", "deploy", "product", name + ".socket")) as f:
+        socket = "".join(line for line in f if not line.startswith("#")).strip("\n")
+    return [(name + ".socket", socket), (name + "@.service", unit_text(root, name + "@", part))]
+
+
+def unit_text(root, name, program=None):
     """The unit with its comments dropped and its start line pointed at the trial folder."""
+    program = program or name
     with open(unit_file(root, name)) as f:
         lines = [line.rstrip("\n") for line in f if not line.startswith("#")]
-    start = re.compile(r"^ExecStart=/opt/pai/[a-z0-9-]+/current/%s( |$)" % re.escape(name))
+    start = re.compile(r"^ExecStart=/opt/pai/[a-z0-9-]+/current/%s( |$)" % re.escape(program))
     hits = [i for i, line in enumerate(lines) if start.match(line)]
     if len(hits) != 1:
         raise Refused("%s's unit does not start it from /opt/pai/<part>/current/ exactly once" % name)
@@ -153,7 +164,10 @@ def make(artifact, root, swap, new, tools, stop=()):
     if os.path.isfile(os.path.join(artifact, "TREE")):
         with open(os.path.join(artifact, "TREE")) as f:
             tree = f.read().strip()
-    units = ["  cat > $U/%s.service <<'UNIT'\n%s\nUNIT" % (n, unit_text(root, n)) for n in new]
+    texts = [(n + ".service", unit_text(root, n)) for n in new]
+    sockets = [s for b in new for s in SOCKETS.get(b, [])]
+    texts += [t for b in new for s in SOCKETS.get(b, []) for t in socket_texts(root, s, b)]
+    units = ["  cat > $U/%s <<'UNIT'\n%s\nUNIT" % text for text in texts]
     count = len(names)
     fill = {
         "@SOURCE@": "the artifact of tree %s" % (tree or "unknown"),
@@ -162,6 +176,7 @@ def make(artifact, root, swap, new, tools, stop=()):
         "@NEW@": " ".join(new),
         "@STOP@": " ".join(stop),
         "@TOOLS@": " ".join(tools),
+        "@SOCKETS@": " ".join(sockets),
         "@HEAR@": HEAR,
         "@SUMS@": "\n".join(sums(artifact, names)),
         "@UNITS@": "\n".join(units),

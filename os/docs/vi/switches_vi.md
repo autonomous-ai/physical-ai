@@ -426,9 +426,8 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
 ## Phần chat riêng của giọng nói đã bỏ (24/12/2026)
 
 `pai-mind` trả lời mọi câu; giọng nói chỉ nghe và nói. Vì vậy các công tắc chỉ
-phần chat đó đọc nay không chương trình nào đọc nữa. Unit sản phẩm vẫn còn đặt
-nhiều công tắc trong số đó; dòng của chúng trong
-[danh mục tiếng Anh](../switches.md) ghi "Read by nothing". Đó là các công tắc của
+phần chat đó đọc không còn chương trình nào đọc, và đã được bỏ khỏi unit sản phẩm
+cùng dòng của chúng trong [danh mục tiếng Anh](../switches.md). Đó là các công tắc của
 cái nhìn (`PAI_LOOK_*`), của phần tìm trên mạng (`PAI_SECOND_SEARCH`), của phần
 kiểm tra câu trả lời (`PAI_LIVE_FACT_CHECKED`, `PAI_SKILL_CLAIM_CHECKED`), của các
 câu chờ (`PAI_HOLDING_ANSWER`) và của những điều kể cho mô hình
@@ -533,7 +532,8 @@ không hợp lệ đều đóng quyền truy cập. Bridge dùng lệnh chỉ đ
 `pai-setup kit check` làm ExecCondition.
 
 Thao tác giữ khóa updater, dừng Bridge trước, đổi thiết lập, tải lại systemd,
-khôi phục Eyes/Tasks đang chạy, khởi động lại Control rồi bật Bridge cuối cùng.
+bảo Control đọc lại mà không khởi động lại, rồi bật Bridge cuối cùng (chỉ khởi động
+lại Control và Eyes/Tasks đang chạy khi cách đó lỗi hoặc còn sót gì từ trước).
 Tắt đóng Bridge và cửa local agent trước khi trả lời. Vẫn giữ phục hồi qua
 developer.pending; reset xóa thiết lập và marker. Cài đặt giữ lựa chọn ứng
 dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới hạn chuyển

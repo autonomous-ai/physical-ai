@@ -11,7 +11,7 @@ use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
     earlier_note, early_note, learned_note, over_note, own_lines_note, person_of, prompt, repair,
-    rules, search, status, tasks, timed, timers, who_note,
+    rules, search, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -26,6 +26,7 @@ struct Read {
     recalled: Vec<String>,
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
+    paged: Vec<tasks::Paged>,
     running: Vec<pai_msgs::AppsTools>,
     aware: Option<String>,
     own: Vec<Own>,
@@ -224,14 +225,21 @@ impl Mind {
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &words)),
-            timed(async { tokio::join!(self.settings(), self.skills(), self.apps_running()) }),
+            timed(async {
+                tokio::join!(
+                    self.settings(),
+                    self.skills(),
+                    self.apps_running(),
+                    self.paged()
+                )
+            }),
             timed(self.aware()),
             timed(self.last_lines(&answering)),
             self.learned()
         );
         let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running) = offered.0;
+        let (offered, catalog, running, paged) = offered.0;
         let settings = rules::settings(&offered);
         Read {
             world: world.0,
@@ -240,6 +248,7 @@ impl Mind {
             skills: acts::skill_functions(&catalog, &settings),
             settings,
             running,
+            paged,
             aware: aware.0,
             own: own.0,
             learned,
@@ -341,15 +350,20 @@ impl Mind {
             read.recalled.is_empty(),
         ];
         let world = read.world.as_ref();
-        let mut system = prompt(world, time.as_deref(), &read.recalled);
+        let acts = self.senses.acts();
+        let mut system = prompt(&acts, world, time.as_deref(), &read.recalled);
+        let person = person_of(line, world);
+        let to = match self.senses.private_room() {
+            true => timers::To::Room,
+            false => timers::To::One(person.as_deref()),
+        };
         if let Some((ahead, now_ms)) = &timers {
             system.push_str("\n\n");
-            let person = person_of(line, world);
-            let to = match self.senses.private_room() {
-                true => timers::To::Room,
-                false => timers::To::One(person.as_deref()),
-            };
             system.push_str(&timers::told(ahead, to, *now_ms));
+        }
+        if let Some(work) = world.and_then(work::of) {
+            system.push_str("\n\n");
+            system.push_str(&work::told(&work, to, clock::now_us()));
         }
         system.push_str(&learned_note(&read.learned));
         system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
@@ -368,12 +382,15 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);
         }
-        let mut tools = acts::tools(&read.settings, &read.skills);
-        // A program's note is only worded: nobody asked for anything to be forgotten, or to stop.
+        let mut tools = acts::tools(&acts, &read.settings, &read.skills);
+        // A program's note is only worded: nobody asked for anything to be forgotten or
+        // changed, or to stop.
         if line.is_note() {
             tools.retain(|tool| {
                 let name = &tool["function"]["name"];
-                name != acts::FORGET && name != acts::STOP
+                ![acts::FORGET, acts::STOP, acts::SET_SETTING]
+                    .iter()
+                    .any(|asked| name == asked)
             });
         }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
@@ -382,7 +399,7 @@ impl Mind {
         tools.push(status::tool());
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
-            let taken: Vec<Value> = tools.iter().cloned().chain(tasks::tools(true)).collect();
+            let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();
             let named = self
                 .app_named
                 .lock()
@@ -408,6 +425,10 @@ impl Mind {
                 ));
             }
             tools.extend(tasks::tools(left.waiting.is_some()));
+            // Only a person's line starts one: their ask is the yes.
+            if !line.is_note() {
+                tools.extend(tasks::skill_tool(&read.paged));
+            }
             // Nobody asked for anything to be stopped.
             if line.is_note() {
                 tools.retain(|tool| tool["function"]["name"] != tasks::STOP_TASK);

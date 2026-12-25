@@ -829,9 +829,10 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
                     continue;
                 };
                 asked.fetch_add(1, Ordering::Relaxed);
-                let mut skills = vec![serde_json::json!({"skill": "dance", "does": "Dances."})];
+                let mut skills =
+                    vec![serde_json::json!({"skill": "dance", "asked": true, "does": "Dances."})];
                 if count.load(Ordering::Relaxed) > 1 {
-                    skills.push(serde_json::json!({"skill": "juggle", "does": "Juggles light."}));
+                    skills.push(serde_json::json!({"skill": "juggle", "asked": true, "does": "Juggles light."}));
                 }
                 let answer = serde_json::json!({"brief": null, "skills": skills});
                 server.reply(request, Ok(answer)).unwrap();

@@ -32,8 +32,10 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
 | `mind/decision` | event | `pai-mind` |
+| `reports/state` | – | `pai-cloud` |
 | `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-eyes` |
+| `tasks/progress` (the design's; not seen in the code) | kept | `pai-tasks` |
 | `voice/line` | – | `pai-voice` |
 | `voice/now` | – | `pai-voice` |
 | `voice/phrase` | event | `pai-voice` |
@@ -43,17 +45,19 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/now` | – | `pai-body`, `pai-thought` |
-| `act/turns` | event | no program |
+| `act/library` | – | `pai-mind` |
+| `act/now` | – | `pai-body`, `pai-control`, `pai-thought` |
+| `act/turns` | event | `pai-world` |
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | no program |
-| `robot/outcome` | event | `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `reports/request` | – | `pai-cloud` |
+| `robot/outcome` | event | `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `act/ask` | `pai-mind`, `pai-skills` |
+| `act/ask` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills` |
 
 | It asks | Answered by |
 |---|---|
@@ -68,6 +72,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `tasks/run` | `pai-tasks` |
 | `tasks/status` | `pai-tasks` |
 | `voice/say` | `pai-voice` |
+| `voice/set` | `pai-voice` |
 
 ## Its code and tests
 
@@ -75,7 +80,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 - **On a lamp:** `os/deploy/product/pai-act.service`
 - **Tests:** beside the code
 - **Run them,** from `os/`: `cargo test --locked -p pai-act`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-giver`, `seam-record`, `seam-stand-fold`, `task`, `task-stop`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-giver`, `seam-record`, `seam-stand-fold`, `skill-look`, `task`, `task-stop`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

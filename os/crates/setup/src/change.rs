@@ -510,7 +510,8 @@ pub struct Done {
     /// was written or removed.
     pub restart_speaker: bool,
     /// What setup keeps on the bus must be published again: a language
-    /// (`setup/language`, #10709's A41) or a time zone (`setup/zone`) was set.
+    /// (`setup/language`, #10709's A41), a voice (`setup/voice`) or a time zone
+    /// (`setup/zone`) was set.
     pub publish: bool,
     /// The journal's line: what changed, never a name.
     pub said: String,
@@ -782,7 +783,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish: false,
+                publish: true,
                 // A voice's name is no one's: said, as the language is.
                 said: format!(
                     "the chosen voice is now {}",

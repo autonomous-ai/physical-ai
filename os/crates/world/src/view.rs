@@ -138,6 +138,8 @@ struct MusicSeen {
 pub(crate) struct Grown {
     pub(crate) outcomes: Outcomes,
     last: VecDeque<LastAct>,
+    /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
+    acts: VecDeque<String>,
     /// The asks that never began, apart from what the lamp did.
     passed: VecDeque<LastAct>,
     /// Outcomes made by the bridge, for the program to publish.
@@ -147,6 +149,8 @@ pub(crate) struct Grown {
     zone: Option<String>,
     /// The timers and reminders still to come, and when `pai-schedule` last said them.
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
+    /// The work `pai-tasks` last said it has.
+    work: Option<Vec<pai_msgs::TaskWork>>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -352,6 +356,11 @@ impl Grown {
     /// body's own moves at rest, done or cut without a cause, are its life and not
     /// an act: they would fill the last eight within a minute.
     fn outcome(&mut self, outcome: &RobotOutcome) {
+        // A piece of an act (contract 0.197): what the lamp did is the act, which has its own end.
+        let of_an_act = outcome.cause.as_ref();
+        if of_an_act.is_some_and(|cause| self.acts.contains(cause)) {
+            return;
+        }
         if outcome.who == crate::contract::Actor::Body
             && outcome.cause.is_none()
             && matches!(
@@ -872,6 +881,11 @@ impl World {
         self.grown.zone = said.zone;
     }
 
+    /// `tasks/progress`, from `pai-tasks`: kept, and said again when anything in it changes.
+    pub fn work(&mut self, said: pai_msgs::TasksProgress) {
+        self.grown.work = Some(said.tasks);
+    }
+
     /// `schedule/next`, from `pai-schedule`: every second.
     pub fn next(&mut self, said: pai_msgs::ScheduleNext, at_us: u64) {
         self.grown.timers = Some((at_us, said));
@@ -1089,6 +1103,18 @@ impl World {
         self.grown.settle();
     }
 
+    /// `act/turns`: an act of the library's begins.
+    pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
+        if turn.kind != pai_msgs::ActionKind::Act || turn.turn != "given" {
+            return;
+        }
+        // One act plays at a time, so an older one than those told has no piece left to end.
+        self.grown.acts.push_back(turn.id.clone());
+        while self.grown.acts.len() > WorldSelf::LAST_MOST {
+            self.grown.acts.pop_front();
+        }
+    }
+
     /// `mind/decision`: the cause of the reply to the line it answers.
     pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
         self.grown.outcomes.decision(decision);
@@ -1303,6 +1329,7 @@ impl World {
                 timers: (grown.timers.as_ref())
                     .filter(|(at, _)| fresh(*at, TIMERS_US))
                     .map(|(_, said)| said.clone()),
+                tasks: grown.work.clone(),
             }),
             touch,
             air,

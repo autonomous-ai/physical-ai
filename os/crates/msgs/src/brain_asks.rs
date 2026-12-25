@@ -506,6 +506,14 @@ pub struct BodyMoveRequest {
     /// recorded moves (contract 0.65; absent, as recorded: 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
+    /// Who asks, as `pai-act` was asked by them (contract 0.194). It names the asker from the
+    /// caller the kernel names, so the body takes it from `pai-act` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<crate::ActFrom>,
+    /// A long dance (contract 0.194): it is danced twice, the second laid over the end of the
+    /// first, as one move with one outcome. Of [`Self::TWICE`] alone. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub twice: bool,
 }
 
 /// A field that is there, null or not: absent stays `None` by its `default`.
@@ -528,11 +536,31 @@ pub struct DrawnMove {
     /// take over. Absent, only at its end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_over_at_ms: Option<u32>,
+    /// How it goes from one frame to the next (0.197). Absent, `smooth`.
+    #[serde(default, skip_serializing_if = "DrawnPath::is_smooth")]
+    pub path: DrawnPath,
+}
+
+/// How a [`DrawnMove`] goes from one frame to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DrawnPath {
+    /// Along a smooth path through the frames: a few poses somebody drew.
+    #[default]
+    Smooth,
+    /// Straight from one to the next: a recording, its frames close together.
+    Straight,
+}
+
+impl DrawnPath {
+    fn is_smooth(&self) -> bool {
+        *self == Self::Smooth
+    }
 }
 
 impl DrawnMove {
-    /// Ten seconds of the shortest steps, 40 ms, and the first frame.
-    pub const MOST_FRAMES: usize = 251;
+    /// Twenty seconds of the shortest steps, 20 ms, and the first frame.
+    pub const MOST_FRAMES: usize = 1_001;
 
     /// Shape only: what a joint may do is the body's to judge.
     pub fn check(&self) -> Result<(), Invalid> {
@@ -556,6 +584,14 @@ impl BodyMoveRequest {
     pub const TOPIC: &str = "body/move/request";
     /// Why an ask was dropped that said its `instead`: another ask's move plays than the one it named.
     pub const PLAYING: &str = "playing";
+    /// The dances that can be asked [`Self::twice`].
+    pub const TWICE: [&str; 5] = [
+        "music_chill",
+        "music_groove",
+        "music_hype",
+        "music_jazz",
+        "music_waltz",
+    ];
     /// Up to the height in force: the lamp's own, or the one a person asked.
     pub const STAND: &str = "stand";
     /// Down to the folded pose.
@@ -573,7 +609,7 @@ impl BodyMoveRequest {
     /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
     /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
     /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
-    pub const NAMED: [&str; 53] = [
+    pub const NAMED: [&str; 55] = [
         Self::STAND,
         Self::FOLD,
         Self::SHIFT,
@@ -627,6 +663,9 @@ impl BodyMoveRequest {
         "aim_wall",
         "aim_left",
         "aim_right",
+        // And high up, and down ahead (0.197).
+        "aim_up",
+        "aim_down",
         Self::FELT[0],
         Self::FELT[1],
         Self::FELT[2],
@@ -772,6 +811,14 @@ pub struct SkillListed {
     pub skill: String,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
+    /// It has a function of its own, so a person can ask for it: the skills the thinking is told of.
+    /// The others start by themselves. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asked: bool,
+    /// An agent does it by its page (contract 0.200): it is started as work
+    /// (`tasks/run {skill}`), never on `skills/run`. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub page: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed
@@ -860,6 +907,58 @@ impl SkillsBriefReply {
     }
 }
 
+/// A skill opened as its run starts (`skills/open`, contract 0.188), asked by
+/// `pai-tasks` alone and served by `pai-skills`: private, since a skill made on
+/// the robot can hold what a person said.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsOpenRequest {
+    pub skill: String,
+}
+
+impl SkillsOpenRequest {
+    pub const TYPE: &str = "pai_msgs/SkillsOpenRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "skills/open";
+    pub const STEM: &str = "pai_msgs/SkillsOpen";
+    pub const TOPIC: &str = "skills/open/request";
+    pub const PRIVATE: bool = true;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_skill(&self.skill)
+    }
+}
+
+/// The skill as its run starts. One that isn't there, or is off, is an error
+/// with its code.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsOpenReply {
+    /// The whole of its `SKILL.md`.
+    pub page: String,
+    /// Where its script and its other files are, read only: an absolute path.
+    pub folder: String,
+}
+
+impl SkillsOpenReply {
+    pub const TYPE: &str = "pai_msgs/SkillsOpenReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/open/reply";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.page.trim().is_empty() || !self.folder.starts_with('/') {
+            return invalid("an opened skill has a page and its folder's whole path".into());
+        }
+        Ok(())
+    }
+}
+
 /// The asks' request and reply topics.
 pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
     vec![
@@ -873,5 +972,23 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
         (BodyMoveReply::TOPIC, BodyMoveReply::declaration()),
         (SkillsBriefRequest::TOPIC, SkillsBriefRequest::declaration()),
         (SkillsBriefReply::TOPIC, SkillsBriefReply::declaration()),
+        (
+            crate::VoiceSetRequest::TOPIC,
+            crate::VoiceSetRequest::declaration(),
+        ),
+        (
+            crate::VoiceSetReply::TOPIC,
+            crate::VoiceSetReply::declaration(),
+        ),
+        (
+            crate::ServicesLinkedRequest::TOPIC,
+            crate::ServicesLinkedRequest::declaration(),
+        ),
+        (
+            crate::ServicesLinkedReply::TOPIC,
+            crate::ServicesLinkedReply::declaration(),
+        ),
+        (SkillsOpenRequest::TOPIC, SkillsOpenRequest::declaration()),
+        (SkillsOpenReply::TOPIC, SkillsOpenReply::declaration()),
     ]
 }

@@ -77,6 +77,8 @@ def test_proofs_name_what_they_are_for():
 
 def test_every_op_has_a_call_and_every_error_code_a_class():
     calls = {"lease.take", "lease.renew", "lease.release", "pair", "hello", "subscribe", "unsubscribe", "get"}
+    # The robot's own tools, for its agent: `pai.agent_tools` calls them, not this helper.
+    calls.add("tool.call")
     # A dotted op that is a program's own action is a call named for what it
     # does, as a Python name can't hold a dot (the JS SDK's test has the same).
     named = {

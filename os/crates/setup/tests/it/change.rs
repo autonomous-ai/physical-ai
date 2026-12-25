@@ -1011,6 +1011,13 @@ fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
         // #10709's A41: each language set is published on the bus.
         assert!(done.publish, "{code}");
         assert_eq!(done.said, format!("the language is now {code}"));
+        // The voice goes with the language until one is chosen.
+        let voice = pai_setup::voice_topic::read(&config.language, &config.language).voice;
+        assert_eq!(
+            voice.as_deref(),
+            Some(pai_msgs::chosen_voice::of_language(code)),
+            "{code}"
+        );
         assert_eq!(
             fs::read_to_string(&config.language).unwrap(),
             format!("{code}\n")

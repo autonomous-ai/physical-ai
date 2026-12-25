@@ -444,7 +444,7 @@ pub struct RobotOutcome {
     pub at_us: u64,
     /// From the ask to the end, in milliseconds.
     pub took_ms: u64,
-    /// Of a skill's run (contract 0.115): each of its steps that wasn't done. The run may still be
+    /// Of a skill's run (contract 0.115), or an act of the library's: each of its steps that wasn't done. It may still be
     /// `did`, as a dance without its light is.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undone: Vec<Undone>,
@@ -1590,5 +1590,6 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     // A private channel moved onto the bus (#10709's A41).
     topics.extend(crate::setup_language_topics());
     topics.extend(crate::setup_zone_topics());
+    topics.extend(crate::setup_voice_topics());
     topics
 }

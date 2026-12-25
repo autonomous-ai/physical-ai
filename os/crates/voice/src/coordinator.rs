@@ -2465,6 +2465,8 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     // long as the service runs (`consent_out`): the voice is the consent
     // folder's one always-running writer.
     let _consent = crate::consent_out::ConsentOut::from_environment();
+    // And the settings of its own that a person changes by asking (`voice/set`).
+    let _settings_asked = crate::settings_asked::SettingsAsked::from_environment();
     let cues = options
         .cue_socket
         .as_deref()
@@ -13363,7 +13365,7 @@ fn play_exact_line(
     let answers = says.exact_answers();
     let gate = crate::say::SoundNow {
         conversing: now_is.conversing && !answers,
-        listening: if says.mind_answers() {
+        listening: if says.starts_in_a_pause() {
             now_is.talked_over
         } else {
             now_is.listening

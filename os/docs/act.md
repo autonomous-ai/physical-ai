@@ -14,6 +14,35 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 
 ## On the lamp
 
+- **The library of acts** (contract 0.197). An act is one Python file, `acts/NAME.py`: an async function of the
+  same name whose docstring's first line says what it shows. `kind: act` with that name plays it; a name no file
+  has is refused, `unknown_act`. `act/library` says every name with its line, read from the files, told as
+  one changes and each second, as a mind hears only what is said while it listens.
+  - **Where:** the build's (`os/acts`) are carried in `pai-act`, which lays them out in `/run/pai-acts` as it
+    starts. An act added on the lamp goes in `/var/lib/pai-acts/acts`: no build, no restart. One of the same name
+    there counts before the build's.
+  - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
+    `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
+    `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
+    starts the same command (no `--acts-socket`).
+  - **What they say,** a line of JSON each way. In: `{act, args}` or `{list: true}`, then `{id, went, why?}` for
+    each ask's end. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why}`.
+    An ask is a move or a light. `with` names another ask: it goes as the body says that one plays.
+  - **One turn, one end.** The act has the head while a move of its own is under way, at its asker's rank, and
+    its asks go inside that turn, so nothing of a lower rank comes in between two moves. With no move the head is
+    let go as any turn is, and the act goes on; another act of a lower rank is still `busy`. A newer move of its own takes the
+    place of the one before. Its light, asked again under one id, holds until the act ends and is then given
+    back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script`, `not_begun`), or
+    `cut` (`stopped`, `outranked`, `instead`, `withdrawn`). An act that only lights has the head too.
+    One that lit the ring and asked for no move is told as the light's (`who: light`), any other as the body's.
+    `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done.
+  - **At a moment,** `when: {at_us}` on the lamp's own clock: the script starts at once and its first ask waits, so
+    two lamps that agreed on one begin together. The act has its turn meanwhile, and a stop ends it.
+    One whose moment is past when its turn comes asks for nothing and ends `dropped`, `late`.
+  With each goes a `digest`, a hash of the act's file and of each pose, rhythm, recording and light it
+  names (as a text in its file, or in a pose it names), so two lamps can tell that theirs are the same.
+  `OPEN = True` in an act's file lets another lamp ask for it. A pose is held as long as its file asks: more
+  than one move takes, 20 s, is parted, and one pose that alone is more is refused with why.
 - **Its unit, `pai-act.service`:** `pai-act --bus-root /run/pai-bus`, as the
   lamp's user `pai`, on the bus alone (`deploy/product/pai-act.service`, a
   product unit in `pai-choice`'s place). The parts take its asks from this
@@ -74,8 +103,11 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   right.
 - **After a person's stop** an agent's act is refused as `stopped` when its work was asked for before the
   stop, also when the act is asked after it and however long ago the work was. Nothing here says which
-  work is "acting now": the time of the line decides, as for every other act. The work itself is
-  `pai-tasks`' to end.
+  work is "acting now": the time of the line decides, as for every other act.
+- **The stop ends the work too**, in its agent: the work whose move, light or act of the library it cut,
+  and any skill on the robot (`args.skill`), also between two moves, before its first, or before it has
+  a number. `pai-act` asks `tasks/stop` for each, by its number, and its end is told as any stop's is.
+  Other work, with nothing on the robot just then, goes on.
 - An act for work that `pai-act` didn't start, or no longer knows after a restart, is refused as
   `unknown_work`: nobody could tell whether a stop has ended it.
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
@@ -96,23 +128,39 @@ One fixed order decides who goes first on a device (`pai_msgs::rank`):
 | Rank | Who | `from` | Claim sent |
 |---|---|---|---|
 | 1 | a stop and safety | (its own path) | |
-| 2 | a person's own app or computer, once it asks here | `app` | `conversation` |
+| 2 | a person's own app, once it asks here | `app` | `conversation` |
 | 3 | turning to someone | `attention` | `conversation` |
 | 4 | speaking | `talk` | `conversation` |
-| 5 | the brain's own acts, and a skill it runs | `thought` | `skill` |
+| 5 | the brain's own acts, a skill it runs, an agent's work, and a program on a paired computer | `thought`, `skill`, `agent`, `computer` | `skill` |
 | 6 | breathing, the feeling's light and a big feeling's gesture | `expression` | `idle` |
 
-The parts cap what `pai-act` may claim at `conversation`. A stop and a
-person's own app keep their own straight ways, so they never come on
-`act/request`: a stop reaches the motors through `gate/hold`, and the app's
-light and a paired computer's moves go as before.
+The parts cap what `pai-act` may claim at `conversation`. A stop keeps its own
+straight way to the motors, through `gate/hold`. The app's light, a paired
+computer's moves and lights and a skill's go straight to the parts today; they
+come here as each caller moves (contract 0.194), and nothing refuses them there
+before that.
+
+- **An act goes under its asker's own name** (`args.source`: `skill:<name>` or
+  `control:<client>`, and a program on the developer's bridge any name that isn't the lamp's own; the app's is
+  `cloud`), said by the program and checked
+  against who calls, never by a model. The ring keeps one light for each name, so
+  a skill's light and the lamp's own don't end each other. A light may carry its
+  32 `pixels`, and a skill's or a computer's move may be `drawn`.
+  Its light holds as long as it says, up to a claim's 30 s, and asked again under
+  the same id it is renewed, or changed, with nothing cut (the ask's `id` stays, the
+  call's own id is a new one each time: the service answers a call id it knows from
+  what it said before, and asks nobody); the asker ends it with a
+  `withdraw`. `off` keeps the `level` it says.
+- **`body/move` says who asks** (`from`).
+- **A computer's newer move takes the place of its last,** and never another
+  computer's: that one is passed over as `busy`.
 
 - **One turn per device:** the head, the voice and the skills. A request that ranks before the turn holding its
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`, unless
   a person asked for it.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
-  `pai-skills` for a step of a run, such as a light the person keeps, and `pai-control` and `pai-tasks` for an agent alone), with an `act/request` as its body, and is answered: `given` once its
+  `pai-skills` for a step of a run, such as a light the person keeps, `pai-control` for a computer or an agent, `pai-tasks` for an agent, and `pai-cloud` for the app), with an `act/request` as its body, and is answered: `given` once its
   part took it, with the part's `next` and `result` as they came; `waits`, with
   the act it is `behind`; or `refused` with `why`, always a code: the
   part's own, or for a call that failed `not_there`, `no_answer`,
@@ -192,7 +240,9 @@ light and a paired computer's moves go as before.
   it, and a feeling's end is told to nobody (`cause: feeling`). Its `args` may carry
   `pattern` and `fade_ms`, as
   `light/request` takes them, and `lasts_ms` for the claim's length, at most
-  10 s.
+  10 s. A skill's may say `owed: true`: the sign that the lamp keeps watch, a
+  warning's light, or that of news a person waits for (`pai_msgs::ActFor::Owed`).
+  No hold and no stop puts it out, and its asker takes it back.
 - **While a paired computer holds the head** (`body/lease` says `held`, or
   `suspended` while someone talks to the lamp: the computer ranks above
   speaking), every
@@ -212,6 +262,10 @@ light and a paired computer's moves go as before.
     asked at attention's claim (`conversation`), and the body's stronger claim
     ends the move playing and turns to the face. What waited behind that move
     is passed over as `busy`.
+  - A turn for a call that what plays already answers is `busy`: the call's line
+    (`args.line`) is the one the act was asked in, or ended before it (0.205).
+    Somebody who calls from out of view is found once their dance has begun, and
+    the turn would cut it. A newer call takes the head.
   - Through the turn, their moves are `busy`. It is a turn's length, not a
     rate: the stream asks again in its next step if it still wants the move.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
@@ -302,7 +356,12 @@ light and a paired computer's moves go as before.
   `already_set`.
 - **A `call`** is a setting by its name, and goes to the part that serves it
   (`pai_msgs::ActionServer::of_setting`): a light to `pai-light` on
-  `light/call`, any other to `pai-actions` on `actions/call`. It takes no turn.
+  `light/call`, any other to `pai-actions` on `actions/call`. `set_setting {name, value}` goes to the program
+  that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-actions`, the
+  reports to `pai-cloud` on `reports/request`, being looked at, the
+  language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
+  `tasks/remote_default`. It
+  takes no turn.
   The part's answer is the asker's.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`
   alone), once by its id. It moves nothing and says nothing aloud, so it waits
@@ -328,6 +387,9 @@ turn: `pai-tasks` keeps its own queue.
   and within its 120 s. Refused, `result: {waits}` says whether the offer still stands; if not, the
   work has to be offered again. One that may
   have started is spent, so no work starts twice.
+- **A skill on the robot** is a `task` with `args.skill`, its name, and the person's words
+  (`tasks/run` at once, no offer and no yes; [0.201](contract/0.201.md)). The work's number comes
+  with the first word on how it goes, and lets the skill's own acts through.
 - **A stop**, when a person asks, is a `task` with `args.stop`: the work's number, or `true` for the
   only one going. `tasks/tasks_now` says what is going, `tasks/get_task` what each is, then
   `tasks/stop`. Given, `result: {stop, asked_by, work}`. With several going and none named, or a number that
@@ -336,11 +398,15 @@ turn: `pai-tasks` keeps its own queue.
   (`args.person`, memory's id, kept by `pai-tasks`; [0.185](contract/0.185.md)).
   Its end is told by `pai-act`, `what: stop`: `failed`, `unconfirmed` when it was sent and isn't
   known to have stopped anything.
-- **The target** is `PAI_TASKS_TARGET`, else `office`; a lamp with no computer paired refuses that,
-  and its own (`lamp`) is asked from then on.
+- **The target** is `pai-tasks`' to choose, by what the person set (`work_goes_to`, contract
+  [0.167](contract/0.167.md)), and the answer says where the work goes. When a person said where
+  this one piece is to be done, the offer has `args.on`: `robot`, or a computer as `status` names it,
+  with an agent before it if they named one (`claude on computer 2`). It goes there, or is refused
+  (`no_such_computer`, `no_agent_there`, or `pai-tasks`' own code) and prepared nowhere else.
 - An answer that can't say whether a change was made is asked again, whole, under a new call id. A
   start is tried once, under the ask's own id, which its `robot/outcome` names.
-- A person's stop ends the lamp's own acts, not work already with the agent.
+- A person's stop ends the lamp's own acts, a skill on the robot, and the work whose act it cut. Other work with an
+  agent goes on, until somebody asks for that work to stop.
 
 ## What holds
 
@@ -355,8 +421,9 @@ Only safety and privacy, never a pace:
   the lamp. A pause `pai-mind` is still `unsure` of is no verdict: "Hey Lamp"
   itself can sound like a stop, so the talk waits for the next one. With no
   verdict within 8 s it's passed over.
-- A person's own app (`from: app`) is never held by the lamp's own holds, nor
-  by the lease, which is often its own.
+- A person's own app (`from: app`) and a paired computer (`from: computer`) are
+  never held by the lamp's own holds, nor by the lease: which computer has the head
+  is `pai-control`'s to know, and it asks for no other.
 
 ## The stream's words
 
@@ -411,12 +478,13 @@ never one for a heard line.
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
 `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
-`too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`, `not_theirs`). A step's later move that waited is told too when
+`too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`, `not_theirs`, `unknown_act`). A step's later move that waited is told too when
 it goes no further: `before_ended` when the move before it ended `cut`,
 `dropped` or `failed`, `busy` when a higher rank took the head, or the hold's
 own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
-reason (`ActTurn::check`). The Stream screen and the live watch read it.
+reason (`ActTurn::check`). The Stream screen and the live
+watch read it, and `pai-world`, to tell an act and not its pieces.
 
 ## A lamp nobody can think for
 

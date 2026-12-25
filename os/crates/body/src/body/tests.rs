@@ -4773,6 +4773,9 @@ struct Knobs {
     /// `--rest-glance` is on and Expression is asking something small all the time, as it does on a lamp
     /// at rest (a glance under way).
     glancing: bool,
+    /// The head tilts, as from energy level 3 on; else a gesture's roll is left out. The level is then
+    /// on, as on every lamp: a step faster than the servo is slowed, not asked of it as drawn.
+    tilts: bool,
 }
 
 fn gesture_run_full(
@@ -4789,6 +4792,7 @@ fn gesture_run_full(
         resting,
         then,
         glancing,
+        tilts,
     } = knobs;
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     let own_ranges = ranges.is_some_and(|(_, read)| read);
@@ -4814,6 +4818,13 @@ fn gesture_run_full(
         own_ranges,
         app_reach: ranges.is_some(),
         rest_glance: glancing,
+        energy: tilts,
+        // A count over the reach: it tilts, and the mood's own sway stays out of the sums.
+        stand_roll: if tilts {
+            limits.roll + 1.0
+        } else {
+            limits.stand_roll
+        },
         ..limits
     })
     .unwrap();
@@ -7952,6 +7963,24 @@ fn each_whole_arm_look_stays_inside_the_reach_the_swap_builds() {
             (pitch_least - rest[0]).abs() <= reach && (pitch_most - rest[0]).abs() <= reach,
             "{name}: the pitch went {pitch_least}..{pitch_most}"
         );
+        // Up and down are told apart from the stand (its pitch: fewer counts look higher), all the way
+        // the reach lets them go.
+        let looked = |step: &Step| {
+            let [arm, elbow] = step.3.map(f32::from);
+            crate::aim::camera([2_048.0, arm, elbow, 2_048.0, f32::from(step.2[0])]).0[2]
+        };
+        let ways = after.iter().map(|step| looked(step));
+        match name {
+            "aim_up" => assert!(
+                ways.fold(-1.0, f64::max) > 0.68,
+                "{name}: not 43 degrees up"
+            ),
+            "aim_down" => assert!(
+                ways.fold(1.0, f64::min) < -0.47,
+                "{name}: not 28 degrees down"
+            ),
+            _ => {}
+        }
         turned.insert(name, (yaw_least - rest[2], yaw_most - rest[2]));
     }
     // Ahead: the aim nudges the base a few degrees so the camera points dead ahead from the stand
@@ -14572,6 +14601,104 @@ fn a_gesture_asked_at_the_stand_a_person_asked_for_plays() {
     assert!(steps.iter().any(|s| s.2 == Some("nod")));
 }
 
+/// Another height asked while a move plays ends the move, and the end says why. It was told as
+/// `interrupted`, by nobody: the acts' ends on the virtual lamp, 25 Dec.
+#[test]
+fn a_move_ended_by_another_height_says_so() {
+    let (_, began, ended) = nod_with_silence(None);
+    let middle = began + (ended - began) / 2;
+    let mut nod = once(Duration::from_secs(1), false);
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 5),
+        gesture_limits(),
+        |_| {},
+        || Some((Mood::Resting, 0)),
+        move |now| Asked {
+            stand_share: (now >= middle).then_some(0.3),
+            ..nod(now)
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let last = steps.iter().rfind(|s| s.2 == Some("nod")).unwrap().0;
+    assert!(last < ended - Duration::from_millis(100), "{last:?}");
+    assert_eq!(
+        fates,
+        [
+            ("nod", "taken: it was folded and stood up for it"),
+            ("nod", crate::moves::MOVED_UNDER),
+        ]
+    );
+    let told = |why| crate::claims::told_end(Some(why), None).0;
+    assert_eq!(told(crate::moves::MOVED_UNDER), "not_standing");
+    assert_eq!(told(crate::moves::ARM_TIRED), "servo");
+}
+
+/// Expression's rest layer, moved well over [`REST_DRIFTED`] at 3 s, well into the run (its first
+/// value is where the average begins, no drift): a drift that holds off a shift at rest for
+/// [`SHIFT_QUIET`].
+fn rest_drifts(now: Duration) -> Option<[f32; 3]> {
+    Some([
+        if now < Duration::from_secs(3) {
+            0.0
+        } else {
+            -30.0
+        },
+        0.0,
+        0.0,
+    ])
+}
+
+/// A move ended by a wire that is silent for long says so also within [`SHIFT_QUIET`] of a drift
+/// of the rest layer. On the virtual lamp (25 Dec, a busy Mac) such an end gave no reason.
+#[test]
+fn a_move_ended_blind_soon_after_a_drift_says_so() {
+    let run = |silent: Option<Duration>| {
+        let mut nod = once(Duration::from_secs(1), false);
+        skill_run(
+            14,
+            standing(100, 5),
+            gesture_limits(),
+            |lamp| {
+                lamp.silent_from = silent;
+                lamp.silent_until = silent.map(|from| from + Duration::from_millis(300));
+            },
+            || Some((Mood::Resting, 0)),
+            move |now| Asked {
+                expression: rest_drifts(now),
+                ..nod(now)
+            },
+        )
+    };
+    let (_, fates, steps) = run(None);
+    assert_eq!(fates.len(), 1, "{fates:?}");
+    let mut played = steps.iter().filter(|s| s.2 == Some("nod")).map(|s| s.0);
+    let began = played.next().unwrap();
+    let ended = played.next_back().unwrap();
+    let (report, fates, _) = run(Some(began + (ended - began) / 2));
+    assert_eq!(report.gestures_dropped, 1, "{report:?} {fates:?}");
+    assert_eq!(
+        fates,
+        [
+            ("nod", "taken: it was folded and stood up for it"),
+            ("nod", GESTURE_BLIND_FATE),
+        ]
+    );
+}
+
+/// A move asked while another is on its way home is laid over it also within [`SHIFT_QUIET`] of
+/// a drift of the rest layer.
+#[test]
+fn a_blend_is_taken_soon_after_a_drift() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let (report, fates, _) = blended_steps(limits, ask, Duration::from_secs(30), |now| Asked {
+        expression: rest_drifts(now),
+        ..Asked::default()
+    });
+    assert_eq!(report.blends.taken, 1, "{:?} {fates:?}", report.blends);
+}
+
 /// A lamp kept asleep, never standing, plays no gesture asked of it: the lower stands a gesture
 /// may play from don't include none.
 #[test]
@@ -17751,6 +17878,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
                     until_us: u64::MAX,
                     asked_at_us: None,
                     instead: crate::moves::Instead::Unsaid,
+                    from: None,
                 });
                 source
             })
@@ -20641,19 +20769,18 @@ fn with_own_ranges_a_roll_resting_near_its_stop_is_taken_hold_of_at_start() {
 
 /// #3558: the head and base held where they are in one write (`send_holds`)
 /// are checked against their own ranges, as a hold of one joint is; the same
-/// goals sent as motion (`send_goals`) are still refused.
+/// goals sent as motion (`send_goals`) are held to their windows.
 #[test]
-fn with_own_ranges_a_hold_of_the_head_near_its_stop_is_written_and_motion_is_not() {
+fn with_own_ranges_a_hold_of_the_head_near_its_stop_is_written_and_motion_is_held_inside() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
     let mut bus = Bus::new(&mut lamp, &mut clock, None);
     bus.windows = PAI_52E6_RANGES.map(own_window);
     bus.ranges = PAI_52E6_RANGES;
     let hold = [2_000, 2_410, 2_015];
-    assert!(bus.send_goals(hold, None).is_err());
-    assert!(matches!(
-        bus.refused.take(),
-        Some(Stop::Window { goal: 2_410, .. })
-    ));
+    let top = bus.window(Joint::WristRoll).1;
+    assert_eq!(bus.send_goals(hold, None), Ok([2_000, top, 2_015]));
+    assert_eq!(bus.goals[Joint::WristRoll.index()], Some(top));
+    assert_eq!(bus.refused, None);
     assert_eq!(bus.send_holds(hold, None), Ok(()));
     assert_eq!(bus.goals[Joint::WristRoll.index()], Some(2_410));
     assert_eq!(bus.refused, None);
@@ -21156,6 +21283,209 @@ fn a_gentle_hand_past_the_end_of_a_joints_range_is_said_and_the_run_goes_on() {
             assert!(hands > 0, "{what}: never said a hand");
             assert_eq!(least, lowest.max(2_018), "{what}");
         }
+    }
+}
+
+/// The same hand, there from the start as a lamp let go wakes from power-up: listening as well as resting
+/// (eighth's case on #12831: a joint given way is commanded where it is read, 2018, and its goal went there).
+#[test]
+fn a_lamp_that_wakes_with_a_hand_past_the_end_of_a_joints_range_goes_on() {
+    let s = Duration::from_secs;
+    for mood in [Mood::Resting, Mood::Listening] {
+        for lowest in [2_010, 2_018, 2_020, 2_022, 2_024] {
+            let what = format!("{mood:?}, the range from {lowest}");
+            let (mut lamp, mut clock) = folded(s(30));
+            lamp.may_take_hold = true;
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            for (servo, at) in
+                (lamp.servos.iter_mut()).zip([1_958.0, 2_045.0, 2_083.0, 2_100.0, 2_034.0])
+            {
+                (servo.position, servo.goal, servo.torque, servo.status) = (at, 0, 0, 0);
+            }
+            lamp.hand = Some((s(0), s(60), ROLL, 2_018.0));
+            lamp.strains = vec![(s(0), s(60), ROLL, 116)];
+            lamp.servos[ROLL].range = (lowest, 4_095);
+            let mut least = u16::MAX;
+            let report = run_standing(
+                &mut lamp,
+                &mut clock,
+                Limits {
+                    torque_on: true,
+                    wake: true,
+                    own_ranges: true,
+                    ..giving_way(GiveWay::Return)
+                },
+                Some(HOME),
+                Some(standing(100, 60)),
+                || Some((mood, 100)),
+                |glimpse| least = least.min(glimpse.goals[1]),
+            );
+            assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
+            assert!(least >= lowest, "{what}: asked for {least}");
+        }
+    }
+}
+
+/// A standing lamp under `--limp on` that a hand on its base stops, so that it lets its head go and
+/// takes it up again, with a second hand holding the roll at `at` from `from` on, its servo's range
+/// beginning at `lowest`.
+fn slumped_under_a_hand(from: Duration, at: f32, lowest: u16) -> (BodyReport, Lamp) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(ms(30_000));
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (index, place) in [
+        (YAW, 2_035.0),
+        (1, 2_600.0),
+        (2, 2_550.0),
+        (ROLL, 2_035.0),
+        (PITCH, 1_900.0),
+    ] {
+        let servo = &mut lamp.servos[index];
+        (servo.position, servo.goal, servo.status) = (place, place as u16, 0);
+    }
+    lamp.hands = vec![(ms(1_500), ms(3_000), YAW, 2_065.0)];
+    lamp.hand = Some((from, ms(60_000), ROLL, at));
+    lamp.strains = vec![
+        (ms(1_500), ms(3_000), YAW, 600),
+        (from, ms(60_000), ROLL, 116),
+    ];
+    lamp.servos[ROLL].range = (lowest, 4_095);
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            own_ranges: true,
+            limp: true,
+            torque_on: true,
+            ..giving_way(GiveWay::Return)
+        },
+        Some(HOME),
+        Some(standing(100, 8)),
+        || Some((Mood::Resting, 100)),
+        |_| {},
+    );
+    (report, lamp)
+}
+
+/// The take-up after a slump, with the head's torque off: a head joint up to `TAKE_HOLD_SLACK` past
+/// the end of its range is held at that end.
+#[test]
+fn a_head_joint_a_little_past_its_range_is_taken_up_again_after_a_slump() {
+    let ms = Duration::from_millis;
+    for from in [2_500, 3_000, 5_000] {
+        let (report, _) = slumped_under_a_hand(ms(from), 1_984.0, 1_990);
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+        assert!(!report.released.is_empty(), "no slump: {report:?}");
+    }
+}
+
+/// Farther past than that (13 counts, or far, as a bad read is), the goal at the end of the range
+/// would push it: it is refused as it is, and nothing is written there.
+#[test]
+fn a_head_joint_far_past_its_range_is_not_pushed_back_as_it_is_taken_up() {
+    let ms = Duration::from_millis;
+    for (at, lowest) in [(1_984.0, 1_997), (1_700.0, 1_990)] {
+        for from in [2_500, 3_000, 5_000] {
+            let (report, lamp) = slumped_under_a_hand(ms(from), at, lowest);
+            let what = format!("at {at}, the range from {lowest}, from {from} ms: {report:?}");
+            assert!(
+                matches!(report.stop, Stop::Window { joint: 4, .. }),
+                "{what}"
+            );
+            let pushed =
+                (lamp.goals.iter().flatten()).any(|(id, goal)| *id == 4 && *goal == lowest);
+            assert!(!pushed, "{what}");
+        }
+    }
+}
+
+/// The wake that brings a lamp back after a slump starts from where a hand holds a joint.
+#[test]
+fn a_wake_after_a_slump_with_a_hand_past_the_end_of_a_range_goes_on() {
+    let ms = Duration::from_millis;
+    for from in [0, 500, 7_000] {
+        let (report, _) = slumped_under_a_hand(ms(from), 1_984.0, 1_990);
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+    }
+}
+
+/// A share of the sweep that found these paths: each head joint pressed 6 counts past either end of
+/// its range, on a lamp woken cold, standing, or let go by another hand, resting and listening. No
+/// run that wrote a goal ends on a head goal past its window.
+#[test]
+fn a_hand_past_either_end_of_a_head_joints_range_never_ends_a_run_that_has_begun() {
+    let ms = Duration::from_millis;
+    let mut cases = Vec::new();
+    for state in 0..3 {
+        for mood in [Mood::Resting, Mood::Listening] {
+            for (joint, home) in [(PITCH, 2_000.0), (ROLL, 2_044.0), (YAW, 2_015.0)] {
+                for side in [-26.0, 26.0] {
+                    for from in [0, 500, 7_000] {
+                        cases.push((state, mood, joint, home + side, side, from));
+                    }
+                }
+            }
+        }
+    }
+    for (state, mood, joint, at, side, from) in cases {
+        let (mut lamp, mut clock) = folded(ms(20_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let places: Option<[f32; 5]> = match state {
+            0 => Some([1_958.0, 2_045.0, 2_083.0, 2_100.0, 2_034.0]),
+            1 => Some([2_035.0, 2_600.0, 2_550.0, 2_035.0, 1_900.0]),
+            _ => None,
+        };
+        if let Some(places) = places {
+            lamp.may_take_hold = true;
+            for (servo, place) in lamp.servos.iter_mut().zip(places) {
+                (servo.position, servo.goal, servo.status) = (place, place as u16, 0);
+                if state == 0 {
+                    (servo.torque, servo.goal) = (0, 0);
+                }
+            }
+        }
+        if state == 1 {
+            lamp.hands = vec![(ms(1_500), ms(3_000), YAW, 2_065.0)];
+            lamp.strains.push((ms(1_500), ms(3_000), YAW, 600));
+        }
+        lamp.hand = Some((ms(from), ms(60_000), joint, at));
+        lamp.strains.push((ms(from), ms(60_000), joint, 116));
+        lamp.servos[joint].range = if side < 0.0 {
+            ((at + 6.0) as u16, 4_095)
+        } else {
+            (0, (at - 6.0) as u16)
+        };
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                own_ranges: true,
+                wake: state == 0,
+                torque_on: state < 2,
+                limp: state == 1,
+                ..giving_way(GiveWay::Return)
+            },
+            Some(HOME),
+            Some(standing(100, 8)),
+            move || Some((mood, 100)),
+            |_| {},
+        );
+        let head = matches!(
+            report.stop,
+            Stop::Window {
+                joint: 1 | 4 | 5,
+                ..
+            }
+        );
+        assert!(
+            !head || report.goal_writes == 0,
+            "state {state}, {mood:?}, joint {joint} at {at} from {from} ms: {:?}",
+            report.stop
+        );
     }
 }
 
@@ -22476,7 +22806,7 @@ fn a_gesture_let_go_of_eases_home_and_does_not_snap_back() {
     for (strained, told) in [
         (None, Some(GESTURE_BLIND_FATE)),
         (Some(4), Some("dropped: a joint could not keep up with it")),
-        (Some(1), None),
+        (Some(1), Some(crate::moves::ARM_TIRED)),
     ] {
         let asks = vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
         let prepare = |lamp: &mut Lamp| match strained {
@@ -25879,6 +26209,7 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                             until_us: u64::MAX,
                             asked_at_us: None,
                             instead: crate::moves::Instead::Unsaid,
+                            from: None,
                         });
                         source
                     })
@@ -31228,6 +31559,7 @@ fn a_persons_stop_leaves_what_was_asked_after_it() {
                         // Made after the stop's words: it says nothing of who asked.
                         asked_at_us: Some(2_000),
                         instead: crate::moves::Instead::Unsaid,
+                        from: None,
                     });
                     source.said_us = said_us;
                     source
@@ -32155,6 +32487,84 @@ fn a_sent_move_past_the_heads_window_is_dropped_whole() {
         let farthest = goals().map(|goal| goal.abs_diff(from)).max().unwrap();
         assert_eq!(farthest >= 150, !dropped, "{farthest} counts, {what}");
     }
+}
+
+/// Positions sent to the body may roll the head as far as the base's turn leaves it: the hips to one
+/// side and the head thrown to the other (303 of roll over 159 of base, the 529's farthest) is taken
+/// and played whole by a head that tilts, with this lamp's own ranges read or not. Farther is refused.
+#[test]
+fn a_sent_dance_throws_the_head_against_the_hips() {
+    let shake = |name: &str, roll: i16, base: i16| crate::moves::Move {
+        name: name.into(),
+        step_ms: 400,
+        frames: [0, 1, -1, 1, -1, 0]
+            .iter()
+            .map(|way| [0, roll * way, -base * way, 0, 0])
+            .collect(),
+        hand_over_at_ms: None,
+    };
+    let mut sent = crate::moves::Sent::within(250);
+    let clip = sent
+        .keep_positions(shake("shake", 303, 159), pai_msgs::DrawnPath::Smooth)
+        .unwrap();
+    for ranges in [None, Some(PAI_75C9_RANGES)] {
+        let (report, _, seen) = gesture_run_full(
+            clip,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Knobs {
+                ranges: ranges.map(|ranges| (ranges, true)),
+                tilts: true,
+                ..Knobs::default()
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!(report.gestures_dropped, 0, "{report:?}");
+        let goals = || {
+            (seen.iter())
+                .filter(|step| step.0 >= Duration::from_secs(9))
+                .map(|step| [step.2[1], step.2[2]].map(i32::from))
+        };
+        let from = goals().next().unwrap();
+        for (joint, most) in [(0, 303), (1, 159)] {
+            let far = |way: i32| {
+                goals()
+                    .map(|goal| (goal[joint] - from[joint]) * way)
+                    .max()
+                    .unwrap()
+            };
+            for way in [1, -1] {
+                assert!(
+                    (most - 12..=most + 2).contains(&far(way)),
+                    "joint {joint}, way {way}: {} of {most}",
+                    far(way)
+                );
+            }
+        }
+        let both = goals()
+            .map(|goal| (goal[0] - from[0]).abs() + (goal[1] - from[1]).abs())
+            .max()
+            .unwrap();
+        assert!(both <= 474, "{both}");
+    }
+    assert!(
+        sent.keep_positions(shake("alone", 470, 0), pai_msgs::DrawnPath::Smooth)
+            .is_ok()
+    );
+    assert!(
+        sent.keep_positions(shake("both", 220, 250), pai_msgs::DrawnPath::Smooth)
+            .is_ok()
+    );
+    for (name, roll, base) in [("far", 471, 0), ("wide", 303, 170), ("corner", 221, 250)] {
+        let why = sent
+            .keep_positions(shake(name, roll, base), pai_msgs::DrawnPath::Smooth)
+            .unwrap_err();
+        assert!(why.contains("joint 1"), "{name}: {why}");
+    }
+    // What still comes by the mood socket keeps its narrower check.
+    assert!(crate::moves::check(&shake("socket", 303, 159)).is_err());
 }
 
 /// The pitch is the same on its downward side: a move's pitch is laid over the pose and cut only from
