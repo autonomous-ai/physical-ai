@@ -9678,7 +9678,7 @@ One piece of work a person or the lamp's own thinking started.
 | `person` | string (may be absent) | — | Memory's id of who asked (`crate::known::is_person_id`). |
 | `goal` | string (may be absent) | — | What it is for, in the words it was started with. |
 | `note` | string (may be absent) | — | The work's own last word: what it asks while it waits for the person, what came of it once it is done or failed. |
-| `why` | string (may be absent) | — | Why it failed before its agent had it, as the tasks part names it (`folder_missing`, `engine_not_signed_in`): then there is no `note`. |
+| `why` | string (may be absent) | — | Why it failed before its agent had it, as the tasks part names it (`folder_missing`, `busy`): then there is no `note`. |
 | `untold` | integer (may be absent) | — | The number of that word (or `Self::NEVER_BEGAN`) while whoever asked for the work aloud has not been told it: whoever tells it gives the number back (`tasks/work_told`). |
 
 <a id="type-terminal"></a>

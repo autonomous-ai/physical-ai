@@ -2935,7 +2935,7 @@ impl<P: Persistence> Engine<P> {
             .get(new.target)
             .filter(|_| new.session.is_none())
             .and_then(|known| known.refusal(target_value.engine))
-            .filter(|(code, _)| !(direct_here && *code == crate::readiness::ENGINE_NOT_SIGNED_IN))
+            .filter(|(code, _)| !(direct_here && *code == crate::readiness::AGENT_NOT_SIGNED_IN))
         {
             return Err(err(code, message));
         }
@@ -8720,7 +8720,7 @@ mod tests {
     /// direct session off or not fenced, is refused as before.
     #[test]
     fn the_lamps_fenced_direct_codex_said_signed_out_still_prepares() {
-        use crate::readiness::{Computer, ENGINE_NOT_SIGNED_IN, EngineKnown, Reading};
+        use crate::readiness::{AGENT_NOT_SIGNED_IN, Computer, EngineKnown, Reading};
         use EngineKind::Codex;
         let signed_out = Computer {
             engines: BTreeMap::from([(
@@ -8776,9 +8776,9 @@ mod tests {
         let lamp_direct_off = prepared(&mut engine, "lamp");
         crate::direct::set_test_root(None);
         assert_eq!(lamp, Ok(Codex));
-        assert_eq!(desk, Err(ENGINE_NOT_SIGNED_IN));
-        assert_eq!(lamp_unfenced, Err(ENGINE_NOT_SIGNED_IN));
-        assert_eq!(lamp_direct_off, Err(ENGINE_NOT_SIGNED_IN));
+        assert_eq!(desk, Err(AGENT_NOT_SIGNED_IN));
+        assert_eq!(lamp_unfenced, Err(AGENT_NOT_SIGNED_IN));
+        assert_eq!(lamp_direct_off, Err(AGENT_NOT_SIGNED_IN));
     }
 
     /// #9646, #9647 (P2 on #9947): the targets answer says `"direct":true`
