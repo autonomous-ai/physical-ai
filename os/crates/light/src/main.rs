@@ -49,6 +49,7 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
         if let Some(lit) = calls.for_a_while() {
             asks.light_for(lit, now_us);
         }
+        calls.taken_back(|source, of| asks.take_back(source, of));
         // After it: a light just asked for by name is settled in this look.
         asks.look(now_us);
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {

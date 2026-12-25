@@ -131,6 +131,7 @@ const POLICY_KEYS: &[&str] = &[
 /// no other program's name or tag reaches `left-out.json`.
 const PARTS: &[&str] = &[
     "pai-act",
+    "pai-act-run",
     "pai-actions",
     "pai-air",
     "pai-air-clock",
@@ -718,6 +719,7 @@ fn counted_under(topic: &str) -> &str {
 const BUS_TOPICS: &[&str] = &[
     "act/ask/reply",
     "act/ask/request",
+    "act/library",
     "act/now",
     "act/request",
     "act/turns",

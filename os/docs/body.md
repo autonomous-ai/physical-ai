@@ -2793,9 +2793,10 @@ that has already gone names none and is refused (a lamp's 5.15 kernel has no
 | `pai-voice` as `pai`, should it ever | yes | no | conversation | no |
 | `pai-control`, `pai-skills` as `pai` | yes | yes | conversation (what a request with no priority gets today) | yes |
 | `pai-bridge` as `pai` (the PhysicalAI SDK's bridge: `body/mood`, tutorial 6's `lamp.move`) | yes | yes | conversation | yes |
+| `pai-act` as `pai` (contract 0.194: a pose held for whoever asked it there; its moves go to `body/move`) | yes | no | conversation | no |
 | anyone else, or no sender named | no | no | | |
 
-"As `pai`" means as the user the lamp's parts run as: `pai` on the product, and the body's own user on a lamp whose parts all run as one login user (two older lamp models run every part, the body too, as that user and have no `pai`). The row is chosen by the unit either way: on such a lamp `pai-skills` is let in, a login shell or any other service of that user names no unit and is turned away. A test reads every lamp's deploy folder and fails if one of the five units runs as a user other than root or its body's.
+"As `pai`" means as the user the lamp's parts run as: `pai` on the product, and the body's own user on a lamp whose parts all run as one login user (two older lamp models run every part, the body too, as that user and have no `pai`). The row is chosen by the unit either way: on such a lamp `pai-skills` is let in, a login shell or any other service of that user names no unit and is turned away. A test reads every lamp's deploy folder and fails if one of these units runs as a user other than root or its body's.
 
 A request from a sender that cannot be named (no credentials, a unit that cannot
 be read, a kept value on the topic) is dropped and counted, never let through.
@@ -3252,7 +3253,8 @@ path is at most half as fast again as a straight step; under the energy
 level's ceiling (`Limits::clip_ceiling`) each step is stretched by its
 fastest point on the path, so no joint goes faster than the servo's speed.
 A built-in clip is a recording, a pose every 50 ms or so, and still plays
-straight from one to the next, as recorded (`clips::Path`).
+straight from one to the next, as recorded (`clips::Path`). So does a
+recording sent on `body/move` that says so (`drawn.path: "straight"`).
 
 **It is judged as it plays** (`cog::worst_on_path`). Each joint keeps to
 its own pace between two frames, so the lamp takes poses there that no
@@ -3900,21 +3902,21 @@ to the left, which once leaned back over the base, now looks 33° high: the
 postures nearer it have the head in the base. A span past the stops is
 cut to them. `aim` is `aim_within` with the base's whole stops.
 
-**Every joint held, and the five looks as moves** (`aim::aim_inside(look,
+**Every joint held, and the seven looks as moves** (`aim::aim_inside(look,
 spans)`, `aim::frames(look, pose, spans)`): `aim_inside` holds every joint to a
 span of counts, the reach the body gives a move from its pose now, and starts
 from the grid's postures inside it. `aim_within` is `aim_inside` with only the
-base's span narrowed. `aim::MOVES` names five whole-arm looks shaped like V1's
-presets: `aim_desk` (88° down, from close), `aim_user` (15° up, at the
+base's span narrowed. `aim::MOVES` names seven whole-arm looks, five shaped like
+V1's presets and two between them: `aim_desk` (88° down, from close), `aim_user` (15° up, at the
 person's face), `aim_wall` (25° up), `aim_left` and `aim_right` (45° to each
-side, level). `frames` makes one a move the body plays from `pose`: offsets
+side, level), `aim_up` (50° up) and `aim_down` (35° down, ahead of the lamp; 0.197). `frames` makes one a move the body plays from `pose`: offsets
 from the pose at 100 ms steps, eased in (smooth at both ends, at least 1 s and
 at half each joint's fastest on average), held 3 s for the eyes to take a
 settled frame, then eased back. A newer move may take over from the moment it is
 there (`hand_over_at_ms` is the end of the ease in): the hold is for a look that
 nothing follows. `frames_from` begins one where an earlier look holds the lamp.
 From the stand with every joint's stops, `aim_desk` takes 7.3 s, `aim_user`
-and `aim_wall` 5 s, and `aim_left` and `aim_right` 7 s. All five keep a drawn
+and `aim_wall` 5 s, and `aim_left` and `aim_right` 7 s. All seven keep a drawn
 move's bounds, and every frame of each is a pose the sweep calls clear (the
 old `aim_desk` had 43 of its 63 in colliding cells). Held to today's move reach (yaw 480, shoulder and elbow 350,
 roll 200, pitch 220 up and 80 down), the desk look stops about 45° short and
@@ -5270,6 +5272,13 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
+An ask from `pai-act` says who asked it (`from`, contract 0.194), which counts as the sender does on the
+mood socket and `body/request` (`claims::asker`): a computer's or an agent's move plays on while the lamp
+only thinks it heard a stop, and the height waits for a computer's to end. One of five dances may be asked `twice` (0.194):
+`v1_moves::twice` makes the long dance once, as one clip, with the second laid over the end of the first
+at the point of the mood socket's repeat (`blend::REPEAT_TAILS`). The first fades out under it for as long
+as V1's tip rule lets it at that level (`blend::TWICE_FADE_MS`, 0.6 to 2.4 s). `music_hype` at level 5 is
+danced once, 15.9 s: twice is longer than an ask can hold the body. It has one id and one outcome.
 The contract names are `nod`, `headshake`, `look_left`, `look_right`,
 `look_up`, `look_down`, `look_at_face`, `lean` (contract 0.39) and the curious moves below. `lean` is a
 small lean toward the person: the shoulder and the elbow take the posture the
@@ -5297,7 +5306,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
 - Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (every contract name).
 
-**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength, and `droop`, `startle`, `delight` and `cower` for a big sadness, a big surprise, a big joy and a big fright. No model is offered them, though the stream reads by these names how they ended.
+**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength, and `droop`, `startle`, `delight` and `cower` for a big sadness, a big surprise, a big joy and a big fright. Each has its file in `os/acts/acts/` (contract 0.197), so `pai-expression` asks for it as an act and a mind may name it as any other.
 
 | move | |
 |---|---|
@@ -5342,14 +5351,20 @@ The socket's list of gestures is unchanged.
 
 A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
-send one, or `pai-act`, which passes a skill's on unread. It is held to what the mood socket holds one to: this lamp's reach,
-the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
+send one, or `pai-act`, which passes a skill's on unread. Whoever sends it, it is held to what the body
+holds its own clips to (`moves::check_positions`): this lamp's reach (220 counts for the head, 360 for the
+arm, the base's own), with the head's roll as far as it and the base's turn of the same frame come to 470 together
+(`roll_over_base`: the 220 over the base's 250, or 303 over 159), the tip rule as it begins, 1.5 to 20 seconds as it is played, steps of 20 ms or more,
+and beginning and ending at nothing. One that is quicker than the servos is slowed as it plays, never
+refused. So each of the lamp's own recordings can be sent to it (`acts/recordings`). The mood socket keeps
+its narrower check (`moves::check`) for what still comes that way. A
 name the body plays itself, the twelve contract names included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
-`body/move` keeps the moves sent to it beside the mood socket's, each with its
-own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
+`body/move` keeps the moves sent to it beside the mood socket's. There is no number of names; each side
+holds 32 MB of different moves between two starts (`MOST_SENT_BYTES`), one sent again unchanged counted once.
+From the half on, the journal says at each eighth how full it is.
 
 **Ending one move** (`BodyMoveEnd`): the same service takes `{id, end: <ask id>}` from whoever asked that
 move. If it plays, it eases out as any cut one does; if it waits, it's let go. Its outcome is `cut` or
@@ -5406,7 +5421,7 @@ While a move asked with `instead` plays, one that comes by the mood socket or `b
 `playing`, whoever sent it. A computer holding the body, and safety, still take it. An ask without
 `instead` over another ask's move is ranked by its claim, as before.
 
-**Whole-arm looks** (contract 0.71, piece Q; Builder 4's `aim`, the run's side in `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right` point the camera the way v1's aim presets did.
+**Whole-arm looks** (contract 0.71, piece Q; Builder 4's `aim`, the run's side in `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right` point the camera the way v1's aim presets did, `aim_up` high up and `aim_down` down ahead (0.197).
 - **How it's made:** the door takes a still marker for each, and the motor loop swaps it, as it does `look_at_face`'s, for the move `aim::frames` makes from the pose the lamp is in. The reach it's held to:
   - the base inside the body's own span around home (`own_yaw_reach`, up to 42°);
   - the head inside its bounds, and the arm inside its window;
@@ -5417,7 +5432,7 @@ While a move asked with `instead` plays, one that comes by the mood socket or `b
 - **It's made from the arm's own goals,** not from what was last written. What was last written may still have the talk's lean, the last move's lead or the posture it rests in, all of which go as the look plays. The look then ended that much off (Peter-actor on #12831: 33 and 44 counts), or `aim_desk` was refused from rest as it would tip (Builder #2, 27.7 mm). A look takes the lamp out of its posture and its breath even when its arm has nowhere to go (`has_the_arm`).
 - **The aim's grid** is made off the motor loop when the door starts (`aim_run::warm`). On M2 the first aim took 15 ms, and each after under 1 ms.
 - **Every pose on the way is clear of the lamp and the desk, or the look is refused.** The aim ends in a pose the CAD sweep calls clear when one is in reach, but from another pose than the stand, or with little reach, there may be none, and the way there may cross one that isn't. So each frame is judged as the move is made (`crate::collide`), the pose it starts from too. One not clear, and nothing plays: `dropped: it would meet the lamp or the desk`, `why` `collides` (Reviewer 4's HOLD on #12656; the PM's ruling 2). From every height between the fold and the stand all five are made.
-- **V1's anti-tip rule still holds each as it plays,** and may refuse one whole. From the tests' stood-up pose all five play. `aim_desk` was refused there until the aim kept to the sweep's clear poses (#12729).
+- **V1's anti-tip rule still holds each as it plays,** and may refuse one whole. From the tests' stood-up pose all seven play. `aim_desk` was refused there until the aim kept to the sweep's clear poses (#12729).
 - **Tests:** `with_no_clear_pose_in_reach_no_look_is_made`, `a_look_whose_way_there_is_not_clear_is_not_made`, `from_the_fold_to_the_stand_every_look_is_made`, and through the motor loop `a_whole_arm_look_with_no_clear_way_is_refused_and_nothing_plays`, `a_look_is_said_done_once_there_and_still_plays_under_its_ask`, `two_looks_in_a_row_each_come_to_where_they_look` and `from_rest_each_whole_arm_look_plays_and_points_where_it_does_from_the_stand`.
 
 **The lamp meeting itself or the desk** (piece Q, the backlog's line 3; Peter-actor's terms on #12464; `crate::collide`): Brain Loop's CAD sweep (#12648) found 4,142 of a 22,400-pose grid over v1's clamp where the head meets the desk, arm-1, the swivel or the base shell. The grid is `crates/body/data/grid_overlaps.json`.

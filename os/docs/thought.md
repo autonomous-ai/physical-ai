@@ -360,7 +360,7 @@ the record gives it (`stream::act_requests`). A rest sends none, an `intention` 
 stream, and a `search` is no act (next). The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
 by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
 
-**What it asks to know** (contract 0.180, `lookup.rs`): `- search: words` looks something up on the web
+**What it asks to know** (contract 0.180, `lookup.rs`): `- web_search: words` looks something up on the web
 (`search/ask`). It is a read, so this program asks the service itself, on a thread of its own, one
 after the other, and no step waits. The answer is one of the things that happened, with the words it
 belongs to, and is told in the next step that begins after it: `you looked up "small blue bird" on the
@@ -416,8 +416,8 @@ action selection: …
 learning: …
 my notes: …
 actions:
-- body: glance {"at": "face"}
-- light: warm
+- act: glance
+- light: warm {"seconds": 60}
 ```
 
 `record::parse` reads it (`crates/thought/src/record.rs`) into the contract's own types
@@ -425,7 +425,8 @@ actions:
 a line, `action_selection` or `selection`, a missing answer, and `actions: none` or `actions: nothing`. Each answer is cut
 to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
 not on the contract's list (body, light, skill, talk, task, note, intention, timer, search; a `talk` is what
-to say, and the talker words it), args that are no object, an action with nothing to do, an action the
+to say, and the talker words it). The model writes a tool by the name the one list has, `act`, `look` and `web_search`
+([0.195](contract/0.195.md)), and those are read as `body` and `search`. It refuses it also for args that are no object, an action with nothing to do, an action the
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
 checked by `ThoughtStep::check` before it goes out. A `timer` (contract 0.51) is a short label and
 whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-actions`'
@@ -474,7 +475,17 @@ action with nothing to do. A note
 of what happened today is written `- note: today: <what happened>`: the head comes off and nothing is
 typed, as the day's page is where a note goes by itself. On any other kind the words stay as written.
 
-A `body` action names a move of the body's: one of its own names exactly
+A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
+`aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
+list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
+
+An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
+`happy_wiggle`. The opening ends with the list `pai-act` says on `act/library`, each name with what
+it shows, and takes a newer one with no restart. The stream judges no name: `pai-act` refuses one it
+lacks, `unknown_act`, and the next moment says so. Five words are the body's and no file's: `stand`,
+`fold`, `shift`, `glance` and `turn away`.
+
+A `body` action, the older form, names a move of the body's: one of its own names exactly
 (`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
 five moves at its start (`record::MOVES`: nod, glance, lean, look, turn away), in any case, with
 `turn_away` taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives

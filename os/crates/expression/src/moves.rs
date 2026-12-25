@@ -12,7 +12,8 @@
 //! (Pipeline's readers on #12872). The others have one size, and a gesture of v1's plays whole, as
 //! recorded.
 //!
-//! It is asked of `pai-act` as every move is, at the lowest rank there is: whatever a person, the
+//! It is asked of `pai-act` as every act is, by the name of its file (contract 0.197), and a look as
+//! every look is, of the body. At the lowest rank there is: whatever a person, the
 //! talker or the stream asks of the body goes before it. Once for each feeling, as the head first
 //! may show it. One that had begun before this program did has had its move.
 use pai_msgs::{ActFrom, ActRequest, ActionKind, Felt, FeltStrength, StepAction};
@@ -55,6 +56,7 @@ impl Moves {
         let args = pai_body::curious::NAMES
             .contains(&gesture)
             .then(|| ("level".to_owned(), liveliness(dials.energy).into()));
+        let look = pai_body::clips::look(gesture, None).is_some();
         Some(ActRequest {
             id: format!("feeling-{since_us}"),
             at_us: now_us,
@@ -62,7 +64,11 @@ impl Moves {
             asked_by: None,
             from: ActFrom::Expression,
             action: StepAction {
-                kind: ActionKind::Body,
+                kind: if look {
+                    ActionKind::Body
+                } else {
+                    ActionKind::Act
+                },
                 what: gesture.to_owned(),
                 args: args.into_iter().collect(),
                 answers: None,
@@ -138,6 +144,18 @@ mod tests {
                 assert_eq!(ask.action.what, near[0]);
                 assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&near[0]));
             }
+        }
+    }
+
+    /// `pai-act` refuses an act it has no file for, and the feeling would then show no move.
+    #[test]
+    fn each_move_a_feeling_can_make_has_its_file_or_is_a_look() {
+        let acts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+        for name in crate::gesture::names() {
+            let file = std::fs::read_to_string(acts.join(format!("{name}.py")));
+            let look = pai_body::clips::look(name, None).is_some();
+            assert_ne!(look, file.is_ok(), "{name}");
+            assert!(look || file.unwrap().contains(&format!("async def {name}(")));
         }
     }
 

@@ -949,6 +949,7 @@ impl Lamp {
             pattern,
             fade_ms,
             pixels,
+            drawn: None,
             id: None,
             cause: None,
         };
@@ -1934,6 +1935,7 @@ impl Parts for Lamp {
             }),
             fade_ms: None,
             pixels: None,
+            drawn: None,
             id: None,
             cause: None,
         };

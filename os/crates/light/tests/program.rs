@@ -51,6 +51,7 @@ fn request(source: &str, priority: Priority, colour: &str, for_us: u64) -> Light
         pattern: None,
         fade_ms: None,
         pixels: None,
+        drawn: None,
         id: None,
         cause: None,
     }

@@ -781,6 +781,83 @@ fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
     );
 }
 
+/// An act of the library's is one thing the lamp did: `tada`, a rise, a light and two sweeps, was
+/// told as four (contract 0.197). An ask that some other thing caused is told as before.
+#[test]
+fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
+    use WorldEventKind::Outcome;
+    let turn = |id: &str, kind: &str, turn: &str| json!({"id": id, "cause": "l-1", "from": "talk", "kind": kind, "turn": turn, "at_us": T0});
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.kinds();
+    run.feed(Input::Turns, "act", T0, turn("d-1-0", "act", "given"));
+    // Neither of these is an act under way: what they caused is the lamp's own doing.
+    run.feed(Input::Turns, "act", T0, turn("d-2-0", "body", "given"));
+    run.feed(Input::Turns, "act", T0, turn("d-3-0", "act", "waits"));
+    assert_eq!(run.counts.unreadable, 0);
+    for (who, ask, cause, what, went) in [
+        ("body", "act-7-0", "d-1-0", "move.custom", "did"),
+        ("light", "act-7-1", "d-1-0", "light.warm", "cut"),
+        ("body", "act-7-2", "d-1-0", "move.custom", "failed"),
+        ("body", "act-7-3", "d-1-0", "move.custom", "dropped"),
+        ("body", "d-1-0", "l-1", "act.tada", "did"),
+        // Its light's end may come after its own.
+        ("light", "act-7-1", "d-1-0", "light.warm", "did"),
+        ("body", "x-1", "d-2-0", "move.nod", "did"),
+        ("body", "x-2", "d-3-0", "move.nod", "did"),
+    ] {
+        let outcome = told(who, ask, Some(cause), what, went, T0 + S);
+        run.feed(Input::Outcome, who, T0 + S, outcome);
+    }
+    assert_eq!(run.counts.unreadable, 0);
+    let of = |ask: &str| Some(ask.to_owned());
+    let events: Vec<_> = (run.world.take_events().into_iter())
+        .filter(|event| event.kind == Outcome)
+        .map(|event| event.r#ref)
+        .collect();
+    assert_eq!(events, [of("d-1-0"), of("x-1"), of("x-2")]);
+    let list: Vec<_> = listed(&mut run).into_iter().map(|one| one.2).collect();
+    assert_eq!(list, events);
+    let lamp = run.world.view(T0 + S, false).lamp.unwrap();
+    let last: Vec<_> = lamp.last.iter().map(|act| act.act.as_str()).collect();
+    assert_eq!(last, ["act.tada", "move.nod", "move.nod"]);
+    assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
+}
+
+/// A busy lamp reads both in one look, one topic after the other: an act's turn first, so that a
+/// piece which failed at once is still known for one.
+#[test]
+fn an_acts_turn_is_read_before_a_piece_that_waits_with_it() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut ears: Vec<_> = (Input::ALL.into_iter())
+        .filter(|input| matches!(input, Input::Turns | Input::Outcome))
+        .map(|input| {
+            let topic = input.topic_and_type().0;
+            (input, bus.subscribe(topic, "world").unwrap())
+        })
+        .collect();
+    let event = |topic, by| bus.publisher(topic, pai_bus::Kind::Event, by).unwrap();
+    let (mut turns, mut outcomes) = (event("act/turns", "act"), event("robot/outcome", "body"));
+    let at = pai_bus::monotonic_us();
+    let turn = json!({"id": "d-1-0", "from": "talk", "kind": "act", "turn": "given", "at_us": at});
+    turns.publish_json(at, &turn).unwrap();
+    for (ask, cause, what, went) in [
+        ("act-7-0", "d-1-0", "move.custom", "failed"),
+        ("d-1-0", "l-1", "act.tada", "did"),
+    ] {
+        let outcome = told("body", ask, Some(cause), what, went, at);
+        outcomes.publish_json(at, &outcome).unwrap();
+    }
+    let (mut world, mut counts) = (World::default(), Counts::default());
+    let now = || (at, crate::read::unix_ms());
+    crate::read::look_on(&mut world, &mut ears, None, &mut counts, &now);
+    assert_eq!((counts.received, counts.unreadable), (3, 0));
+    let last = world.view(at, false).lamp.unwrap().last;
+    let last: Vec<_> = last.iter().map(|act| act.act.as_str()).collect();
+    assert_eq!(last, ["act.tada"]);
+}
+
 #[test]
 fn the_last_acts_keep_the_newest_eight() {
     let mut run = Replay::new();

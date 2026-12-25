@@ -19,6 +19,14 @@ const LOOKS_WITHIN: Duration = Duration::from_millis(4_500);
 
 const EYES: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes.service", "pai")];
 
+/// The voice's words for a name to be spelled, and for one the face can't be kept under, as they were.
+const NEAR_TO: &str = "You may have misheard their name. Do not say any name you know. Ask them to spell their name, \
+     letter by letter, then call this again with the name their letters make, written as a word, never as letters, and \
+     spelled true.";
+const NOT_LIKE_THEM: &str = "You cannot keep this face under that name. Do not say why, and do not say whether you know \
+     anyone by it. Ask them for another name they would like to be known by. The lamp's owner can remove an old face in \
+     the app.";
+
 /// Nobody can tell who said the line.
 const WHO_ASKED: &str = "cant_tell_who_asked";
 
@@ -36,11 +44,12 @@ pub(crate) fn call(
     }
     match name {
         REMEMBER_FACE => {
-            let sure = args["sure"] == true;
-            let ask =
-                json!({"remember": args["name"], "one_face": true, "replace": sure, "apart": sure});
+            // Two questions, and a yes to each of its own.
+            let spelled = args["spelled"] == true;
+            let ask = json!({"remember": args["name"], "one_face": true,
+                "replace": args["new_name"] == true, "apart": spelled});
             match asked(bus, eyes, id, &ask, LOOKS_WITHIN) {
-                Ok(answer) => remembered(&answer),
+                Ok(answer) => remembered(&answer, spelled),
                 Err(error) => gone(&error),
             }
         }
@@ -119,8 +128,11 @@ fn asked(
 }
 
 /// What a remembering came to.
-fn remembered(answer: &Value) -> Replied {
+fn remembered(answer: &Value, spelled: bool) -> Replied {
     let Some(name) = answer["remembered"].as_str() else {
+        if let Some(known) = answer["known_as"].as_str() {
+            return failed("known_as", Some(&known_as(known, spelled)));
+        }
         return not_done(answer);
     };
     let mut result = json!({"name": name});
@@ -150,25 +162,22 @@ fn forgotten(answer: &Value) -> Replied {
     did(result)
 }
 
+/// The question for a face known by another name. That they `spelled` this one stays said with the yes; a yes to the new
+/// name is never carried to another question's ask.
+fn known_as(known: &str, spelled: bool) -> String {
+    let too = if spelled { " and spelled true" } else { "" };
+    format!(
+        "You know this face as {known}. Ask whether they want to be called by the new name from now on. Only if they say \
+         yes, call this again with new_name true{too}."
+    )
+}
+
 /// Why the eyes didn't, in words for the model: some end in a question to the person.
 fn not_done(answer: &Value) -> Replied {
     let why = answer["error"].as_str().unwrap_or("no_answer");
-    let known = answer["known_as"].as_str();
-    let asks = known.map(|known| {
-        format!(
-            "You know this face as {known}. Ask whether they want to be called by the new name from now on. Only if they \
-             say yes, call this again with sure."
-        )
-    });
     let words = match why {
-        "known_as" => asks.as_deref(),
-        "near_to" => Some(
-            "You may have misheard their name. Ask them to spell it, then call this again with the name they spelled and \
-             sure.",
-        ),
-        "not_like_them" => {
-            Some("You know somebody else by that name. Ask for another name to tell them apart.")
-        }
+        "near_to" => Some(NEAR_TO),
+        "not_like_them" => Some(NOT_LIKE_THEM),
         "no_face" => Some("You saw no face. They should look at you and ask again."),
         "too_far" => Some("Their face was too far away. They should come closer and ask again."),
         "two_faces" => Some("There was more than one face. Only they should be in front of you."),
@@ -178,6 +187,11 @@ fn not_done(answer: &Value) -> Replied {
         "full" => Some("You know as many faces as you can keep. One has to be forgotten first."),
         "not_a_name" => Some("That is no name you can keep: letters alone."),
         _ => None,
+    };
+    // Neither code says more than its words do.
+    let why = match why {
+        "near_to" | "not_like_them" => "not_kept",
+        why => why,
     };
     failed(why, words)
 }
@@ -274,7 +288,7 @@ mod tests {
     #[test]
     fn a_name_the_eyes_know_otherwise_is_asked_about_before_it_changes() {
         let (bus, root) = a_bus("remember");
-        let ask = |sure: bool| json!({"remember": "Anna", "one_face": true, "replace": sure, "apart": sure});
+        let ask = |new_name: bool| json!({"remember": "Anna", "one_face": true, "replace": new_name, "apart": false});
         let played = eyes(
             &bus,
             vec![
@@ -292,13 +306,63 @@ mod tests {
         assert_eq!((first.accepted, first.why.as_str()), (false, "known_as"));
         let words = first.result.unwrap()["error"].as_str().unwrap().to_owned();
         assert!(words.contains("as Ana. Ask whether"), "{words}");
-        let then = remember("s-2", json!({"name": "Anna", "sure": true}));
+        let then = remember("s-2", json!({"name": "Anna", "new_name": true}));
         assert_eq!((then.accepted, then.ends), (true, Some(Went::Did)));
         let result = then.result.unwrap();
         assert_eq!(result["name"], "Anna");
         assert!(result["note"].is_string());
         played.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A yes to the spelling is no yes to a new name: a look that then finds a face known by another name asks about
+    /// that, and only its own yes sends it.
+    #[test]
+    fn a_name_they_spelled_is_no_yes_to_being_called_by_it() {
+        let (bus, root) = a_bus("spelled");
+        let ask = |new_name: bool, spelled: bool| json!({"remember": "Bram", "one_face": true, "replace": new_name, "apart": spelled});
+        let known = json!({"error": "known_as", "known_as": "Bea"});
+        let played = eyes(
+            &bus,
+            vec![
+                (
+                    ask(false, false),
+                    json!({"error": "near_to", "near_to": "Bea"}),
+                ),
+                (ask(false, true), known),
+                (
+                    ask(true, true),
+                    json!({"remembered": "Bram", "replaced": ["Bea"]}),
+                ),
+            ],
+        );
+        let mut client = None;
+        let mut remember =
+            |id: &str, args: Value| call(&bus, &mut client, id, REMEMBER_FACE, &args, None);
+        let words = |told: Replied| told.result.unwrap()["error"].as_str().unwrap().to_owned();
+        let first = words(remember("s-1", json!({"name": "Bram"})));
+        assert!(first.ends_with("and spelled true."), "{first}");
+        let then = remember("s-2", json!({"name": "Bram", "spelled": true}));
+        assert_eq!((then.accepted, then.why.as_str()), (false, "known_as"));
+        let then = words(then);
+        assert!(
+            then.ends_with("with new_name true and spelled true."),
+            "{then}"
+        );
+        let both = json!({"name": "Bram", "new_name": true, "spelled": true});
+        assert!(remember("s-3", both).accepted);
+        played.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The eyes' own answer goes no further than the words for it.
+    #[test]
+    fn a_name_it_cant_take_is_told_in_its_words_alone() {
+        for (code, words) in [("near_to", NEAR_TO), ("not_like_them", NOT_LIKE_THEM)] {
+            let told = not_done(&json!({"error": code, "near_to": "Ana"}));
+            assert_eq!((told.accepted, told.why.as_str()), (false, "not_kept"));
+            assert_eq!(told.result, Some(json!({"error": words})));
+        }
     }
 
     #[test]
