@@ -481,7 +481,7 @@ pub fn say_request(line: &str, english: bool) -> Value {
 /// The voice's say action on the bus (`voice/say`, its private goal
 /// service), which takes `pai-cloud.service` as `pai`: the page's lines'
 /// way since the bus program data goal (the PM's 09:45 on the Queue).
-pub const SAY_ACTION: &str = "voice/say";
+pub const SAY_ACTION: &str = pai_msgs::SAY_ACTION;
 pub(crate) const SAY_STEM: &str = "pai_msgs/Say";
 /// How this part names itself on the bus.
 pub(crate) const SAY_SOURCE: &str = "cloud";

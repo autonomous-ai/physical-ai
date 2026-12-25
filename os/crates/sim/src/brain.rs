@@ -1642,8 +1642,8 @@ mod tests {
                     }
                     let mut mind = pai_bus::action::Client::new_private(
                         &bus,
-                        "voice/say",
-                        "pai_msgs/Say",
+                        pai_msgs::SAY_ACTION,
+                        pai_msgs::SAY_TYPE,
                         "mind",
                     )
                     .unwrap();

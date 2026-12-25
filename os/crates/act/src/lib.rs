@@ -3288,8 +3288,8 @@ mod tests {
         .unwrap();
         let mut voice = action::Server::bind_private_for_test(
             &bus,
-            "voice/say",
-            "pai_msgs/Say",
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
             "voice",
             &[pai_bus::Writer::new("pai-act.service", "root")],
             caller("pai-act.service"),

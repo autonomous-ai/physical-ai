@@ -6958,8 +6958,8 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let mut voice = Server::bind_private_for_test(
         &bus,
-        "voice/say",
-        "pai_msgs/Say",
+        pai_msgs::SAY_ACTION,
+        pai_msgs::SAY_TYPE,
         "voice",
         &[Writer::new("pai-mind.service", "root")],
         Caller {

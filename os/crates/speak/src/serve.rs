@@ -32,8 +32,8 @@ use tokio::runtime::Handle;
 /// The name it has on the bus.
 pub const NAME: &str = "speak";
 /// The action it serves. `voice/say` is the old voice's until this takes its place.
-pub const SAY: &str = "speak/say";
-const TYPE: &str = "pai_msgs/Say";
+pub const SAY: &str = pai_msgs::SAY_ACTION;
+const TYPE: &str = pai_msgs::SAY_TYPE;
 /// Who may ask, as the kernel names them.
 const CALLERS: &[Writer] = &[
     Writer::new("pai-control.service", "pai"),
