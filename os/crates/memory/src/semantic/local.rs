@@ -335,9 +335,59 @@ impl Semantic for Local {
     ) -> Result<Option<Vec<(u64, f32)>>> {
         self.found(db, person, query, k, exchanges, Some(within))
     }
+
+    fn find_in(
+        &mut self,
+        db: &Connection,
+        scopes: &[&Person],
+        query: &str,
+        k: usize,
+    ) -> Result<Vec<Vec<(u64, f32)>>> {
+        for scope in scopes {
+            self.catch_up(db, scope)?;
+        }
+        let asked = self.vector(query)?;
+        (scopes.iter())
+            .map(|scope| self.closest(db, scope, &asked, k, true))
+            .collect()
+    }
+
+    /// What was made is written, and the queue filled again.
+    fn idle(&mut self, db: &Connection, scopes: &[Person]) -> Result<()> {
+        self.settle(db)?;
+        for scope in scopes {
+            let room = QUEUE.saturating_sub(self.pending.len());
+            if room == 0 {
+                break;
+            }
+            for (rid, text) in self.missing(db, scope, room)? {
+                self.enqueue(rid, &text);
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Local {
+    /// `person`'s newest lines without a vector of this model, at most
+    /// `most`, but for those on their way.
+    fn missing(&self, db: &Connection, person: &Person, most: usize) -> Result<Vec<(i64, String)>> {
+        let mut rows = db.prepare("SELECT e.rid,CASE WHEN e.kind='kept' THEN e.text ELSE e.heard END FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange' AND e.heard!='')) AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2) ORDER BY e.rid DESC")?;
+        let mut missing = Vec::new();
+        for row in rows.query_map(params![person.as_str(), self.model, self.exchanges], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get(1)?))
+        })? {
+            let row = row?;
+            if missing.len() == most {
+                break;
+            }
+            if !self.pending.contains(&row.0) {
+                missing.push(row);
+            }
+        }
+        Ok(missing)
+    }
+
     /// [`Semantic::find`]; with `within`, none when the question's vector
     /// is not made by then ([`Self::vector_within`]).
     fn found(
@@ -349,8 +399,19 @@ impl Local {
         exchanges: bool,
         within: Option<std::time::Duration>,
     ) -> Result<Option<Vec<(u64, f32)>>> {
-        // Exchanges are compared only when indexed and asked for.
-        let exchanges = self.exchanges && exchanges;
+        self.catch_up(db, person)?;
+        let asked = match within {
+            None => self.vector(query)?,
+            Some(within) => match self.vector_within(query, within)? {
+                Some(asked) => asked,
+                None => return Ok(None),
+            },
+        };
+        self.closest(db, person, &asked, k, exchanges).map(Some)
+    }
+
+    /// Before a find: what was made since the last, and what still has none.
+    fn catch_up(&mut self, db: &Connection, person: &Person) -> Result<()> {
         if self.exchanges {
             self.hold();
         } else {
@@ -362,34 +423,31 @@ impl Local {
         // FILL_PER_FIND are queued for the embedding thread, and this find
         // answers from the vectors there are (a backlog of 200 at ~179 ms
         // each on a lamp, 7 Dec, would hold memory half a minute).
-        let missing: Vec<(i64, String)> = db
-            .prepare("SELECT e.rid,CASE WHEN e.kind='kept' THEN e.text ELSE e.heard END FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange' AND e.heard!='')) AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2)")?
-            .query_map(params![person.as_str(), self.model, self.exchanges], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?;
+        let missing = self.missing(db, person, FILL_PER_FIND)?;
         if !missing.is_empty() {
-            let queued = missing
-                .iter()
-                .filter(|(rid, _)| !self.pending.contains(rid))
-                .take(FILL_PER_FIND)
-                .map(|(rid, text)| (*rid, text.clone()))
-                .collect::<Vec<_>>()
-                .into_iter()
+            let queued = (missing.iter())
                 .filter(|(rid, text)| self.enqueue(*rid, text))
                 .count();
             // Counts only, never a line's words.
             eprintln!(
-                "pai-memory: semantic_missing={} queued={queued} pending={}",
-                missing.len(),
+                "pai-memory: semantic_missing queued={queued} pending={}",
                 self.pending.len()
             );
         }
-        let asked = match within {
-            None => self.vector(query)?,
-            Some(within) => match self.vector_within(query, within)? {
-                Some(asked) => asked,
-                None => return Ok(None),
-            },
-        };
+        Ok(())
+    }
+
+    /// `person`'s lines closest to `asked`, a question's vector.
+    fn closest(
+        &self,
+        db: &Connection,
+        person: &Person,
+        asked: &[f32],
+        k: usize,
+        exchanges: bool,
+    ) -> Result<Vec<(u64, f32)>> {
+        // Exchanges are compared only when indexed and asked for.
+        let exchanges = self.exchanges && exchanges;
         // ponytail: brute-force cosine over one person's active kept things
         // (at most store::KEPT_ENTRIES, 200, so thousands at most with old
         // versions) and, with exchanges, their days-kept exchanges (a few
@@ -405,7 +463,7 @@ impl Local {
                         .chunks_exact(4)
                         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                         .collect();
-                    (id, cosine(&asked, &vector))
+                    (id, cosine(asked, &vector))
                 })
             })
             .collect::<rusqlite::Result<_>>()?;
@@ -420,12 +478,12 @@ impl Local {
                 })
                 .optional()?,
             ) {
-                found.push((id, cosine(&asked, vector)));
+                found.push((id, cosine(asked, vector)));
             }
         }
         found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         found.truncate(k);
-        Ok(Some(found))
+        Ok(found)
     }
 }
 
