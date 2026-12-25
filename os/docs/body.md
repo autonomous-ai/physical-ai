@@ -5254,8 +5254,8 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 
 | move | at level 1 | |
 |---|---|---|
-| `peek` | the base 70 counts (about 6°) toward a side and the head 25 up, out over 0.3 s, held 0.2 s, back over 0.35 s | one side, then the other |
-| `tilt` | the head's roll 60 counts and 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn; on a unit whose roll reach is 1 count (the product's) only the lift shows |
+| `peek` | the base 93 counts (about 8°) toward a side and the head 35 up, out over 0.35 s, held 0.2 s, back over 0.35 s | one side, then the other |
+| `tilt` | the head's roll 115 counts, the base 90 to the same side and the head 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn; on a unit whose roll reach is 1 count (the product's) the turn and the lift show |
 | `perk_up` | the head 90 counts up, out over 0.4 s, held 0.6 s, back over 0.5 s | |
 | `bob` | two dips of the head, 52 counts, 0.4 s each | 35 until 24 Dec: less than the head's servos follow every time |
 
@@ -5269,8 +5269,8 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 | move | |
 |---|---|
 | `recoil` | up and back by the arm (shoulder 60, elbow 130 counts) with the head 40 up, in 0.3 s, still for 1.8 s, back over 1 s |
-| `shrink` | the head 110 down and the base 130 aside in 0.35 s, there 0.8 s, a quick look half back, away again for 0.8 s, back over 0.9 s; sides in turn |
-| `hide` | the head 120 down and the base 90 aside over 1.1 s, there 1.2 s, half a look back, away again for 0.5 s, back over 1.2 s; sides in turn |
+| `shrink` | the head 130 down, the base 135 aside and the arm sunk a little (shoulder 50, elbow 100) in 0.35 s, there 0.8 s, a quick look half back, away again for 0.8 s, back over 0.9 s; sides in turn |
+| `hide` | the head 165 down and the base 120 aside over 1.2 s, the head tipped a little and the arm sunk with it, there 1.2 s, half a look back, away again and a little lower for 0.7 s, back over 1.4 s; sides in turn |
 | `droop` | a breath in (0.6 s), then all of it sinks over 2 s (shoulder 170, elbow -260, the head 170 down), the base goes 80 to one side and 80 to the other over 3.1 s, a sigh, down there 1.2 s, back over 1.8 s: 10 s; the first side in turn |
 | `startle` | up and back by the arm (shoulder 100, elbow 260) with the head 60 up, in 0.6 s, still for 2.2 s; then half of the way back with the head 40 down, looking for 0.9 s, back over 1.1 s |
 | `delight` | up by the arm and it stays up (elbow 90 to 270): a rise to one side (base 100, the head leaning 90 with it) and a dip in 1.4 s, a wide slow one to the other side (base 120) and a dip in 1.4 s, then up in the middle, the highest, held 0.9 s, back over 1.2 s: 5.8 s; the first side in turn. No two rises are alike |
