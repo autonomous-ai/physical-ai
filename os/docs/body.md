@@ -1301,6 +1301,13 @@ goal by itself, a hold where a joint is read as it is taken hold of, is not
 motion and is written as before. No servo limit is written. Without
 `--body v2` nothing changes.
 
+**The head's servos have the same bound, on every lamp that read its servos' ranges** (`own_ranges`): a goal for
+the head or the base is held to the joint's own window where it is made (`head_window`), as one past it is refused
+when it is written, and that ends the whole run with the arm let go. It happened to a real lamp on 24 December, whose
+move asked the roll 4 counts past its window. A sent move any frame of which would roll the head past the window
+to either side, or bow it past, from where the head is as it begins, is dropped whole and said (`dropped: past
+this lamp's reach, its head servo's own window`; `reach` on `robot/outcome`). A joint found past its window may still come back to it.
+
 ### Let go at rest (lamp body v2)
 
 A v2 body (`--body v2`, only with a `--stand`) lets go at rest; no product

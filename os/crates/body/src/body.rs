@@ -3832,6 +3832,17 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         }
     }
 
+    /// The goals a head or base joint may be given: its window, and of a joint resting past it
+    /// (held there, or brought there by a hand) the way back toward it, inside its stored range.
+    fn head_window(&self, joint: Joint) -> (u16, u16) {
+        let (low, high) = self.window(joint);
+        let (min, max) = self.ranges[joint.index()];
+        match self.good[joint.index()].or(self.goals[joint.index()]) {
+            Some(at) => (low.min(at.max(min)), high.max(at.min(max))),
+            None => (low, high),
+        }
+    }
+
     /// Whether `goal` may be written to `joint`. A head or base goal must be
     /// inside its joint's window (0..=4095 without `Limits::own_ranges`),
     /// or, for a joint that lies past its window (last read, else last
@@ -3850,16 +3861,11 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         let (low, high) = self.window(joint);
         let read = self.good[joint.index()];
         let from = self.goals[joint.index()].or(read);
-        // A head or base joint resting past its window (held there, or
-        // brought there by a hand) may be sent back toward it: a goal
-        // between where it is and the window, inside its stored range.
-        let (low_in, high_in) = match (arm, read.or(self.goals[joint.index()])) {
-            (None, Some(at)) => (low.min(at), high.max(at)),
-            _ => (low, high),
+        let (least, most) = match arm {
+            None => self.head_window(joint),
+            Some(_) => (low, high),
         };
-        let (min, max) = self.ranges[joint.index()];
-        let inside = (low..=high).contains(&goal)
-            || ((low_in..=high_in).contains(&goal) && (min..=max).contains(&goal));
+        let inside = (least..=most).contains(&goal);
         let allowed = inside
             && (arm.is_none()
                 || from.is_none_or(|from| goal.abs_diff(from) <= ARM_GOAL_STEP)
@@ -10688,6 +10694,40 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
             }
         }
+        // A sent move any frame of which, laid over the pose the head is in, would roll it or bow
+        // it past the servo's own window is dropped whole, said, never played held at the window.
+        // (Up, the pitch has its floor, and the base its reach.) A look that moves on while it plays
+        // is held where the goals are made.
+        if let Some((clip, since)) = playing
+            && since == now
+            && crate::moves::is_move(clip)
+        {
+            let head = match carry {
+                Some((_, began, looked)) if began == now => [looked.base[0], looked.base[1]],
+                _ => [written[0], written[1]],
+            };
+            let windows = [0, 1].map(|index: usize| bus.head_window(COMMANDED[index]));
+            if clip.frames.iter().any(|frame| {
+                (0..2).any(|index| {
+                    let goal = i32::from(head[index]) + i32::from(frame[index]);
+                    let (low, high) = windows[index];
+                    goal > i32::from(high) || (index == 1 && goal < i32::from(low))
+                })
+            }) {
+                playing = None;
+                report.gestures_dropped += 1;
+                gesture_fates.push_told(
+                    (
+                        clip.name,
+                        "dropped: past this lamp's reach, its head servo's own window",
+                    ),
+                    Told {
+                        source: playing_by.1,
+                        by: None,
+                    },
+                );
+            }
+        }
         // Lamp body v2's arm support (`Limits::arm_support`): a move (a
         // skill's, a `--moves` file's, a computer's) any frame of which, laid
         // over the pose the lamp is in, would lower the shoulder or the elbow
@@ -12086,7 +12126,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             {
                 sum = stop.keep(sum);
             }
-            goals[index] = sum.round().clamp(least, 4_095.0) as u16;
+            // Held to the joint's own window here, where the goal is made: one past it is refused as
+            // it is written, and the whole run ends with the arm let go (a real lamp, 24 Dec).
+            let (low, high) = bus.head_window(COMMANDED[index]);
+            goals[index] = sum
+                .round()
+                .max(least.max(f32::from(low)))
+                .min(f32::from(high)) as u16;
             if index == 0 && leads != leading {
                 leading = leads;
                 let why = match (leads, below, lead) {
