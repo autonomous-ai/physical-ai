@@ -122,7 +122,7 @@ From the hardware: microphone 2.
 | `voice/now` | – | `pai-act`, `pai-mind` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/playout` | – | `pai-expression`, `pai-name`, `pai-stop`, `pai-world` |
-| `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |
+| `voice/privacy` | – | `pai-ears`, `pai-seen`, `pai-skills` |
 | `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
 | `voice/said` | – | `pai-body`, `pai-name`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-world` |
 | `voice/sentence` | event | `pai-name`, `pai-stop` |

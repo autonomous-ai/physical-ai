@@ -16,9 +16,10 @@ macro_rules! eprintln {
 
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
-    ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, Hand, LampDid, Light, LightOutranked,
-    LightReached, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation, RobotOutcome,
-    SkillEvent, SkillStage, Speech, Undone, Voice, VoiceState, Went,
+    ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, GateSenses, Hand, LampDid, Light,
+    LightOutranked, LightReached, MessageOut, Pause, RequestedAudioContext,
+    RequestedAudioOperation, RobotOutcome, SkillEvent, SkillStage, Speech, Undone, Voice,
+    VoiceState, Went,
 };
 use pai_skills::glow::{Glow, Glows};
 use pai_skills::impulses::{RunCut, RunWent};
@@ -1726,7 +1727,7 @@ fn serve(
             // nothing given back, never tried again (#9053).
             let begun = runs.told_begun(&skill);
             if begun == Some(false) {
-                let lease = said_lately::<serde_json::Value>(&runner.bus, watch::PRIVACY);
+                let lease = said_lately::<GateSenses>(&runner.bus, GateSenses::TOPIC);
                 if lets_pass(&mut engine, &skill, lease.as_ref()) {
                     eprintln!(
                         "pai-skills: {skill}'s line went unheard behind the privacy slide or a mute: let pass, its cooldown spent, not tried again"
@@ -3860,7 +3861,7 @@ fn watched(outs: Outs, watching: &mut Watching, out: &mut Publisher, runner: &Ru
     }
 }
 
-/// The privacy switch as the voice last said it, told to the watches
+/// The privacy slide as the gate last said it, told to the watches
 /// first: closed, every watch is off, and none goes on (#2562).
 fn privacy_now(watching: &mut Watching, runner: &Runner) -> Outs {
     watching
@@ -3868,31 +3869,30 @@ fn privacy_now(watching: &mut Watching, runner: &Runner) -> Outs {
         .privacy(privacy_closed(&runner.bus).unwrap_or(false))
 }
 
-/// Whether the privacy switch is closed, as the voice last said it within
-/// 3 s (none said then: `None`): the bus's newest `voice/privacy`, read
-/// when wanted, never subscribed (the voice renews it every 10 ms).
+/// Whether the privacy slide is closed, as the gate last said it within
+/// 3 s (none said then: `None`): the bus's newest `gate/senses`, read
+/// when wanted, never subscribed.
 fn privacy_closed(bus: &Bus) -> Option<bool> {
-    said_lately::<serde_json::Value>(bus, watch::PRIVACY)
-        .map(|privacy| privacy["physical_muted"] == json!(true))
+    said_lately::<GateSenses>(bus, GateSenses::TOPIC)
+        .map(|senses| senses.slide() == pai_msgs::SlideState::Closed)
 }
 
 /// Whether the skills that read the privacy switch (`drops_kept`, #7668)
-/// must hold their tongue, from the newest `voice/privacy` lease said
-/// within 3 s: closed unless the lease's whole `permitted` is true, so the
-/// voice's software mute, a no-slide lamp's only closer, and an unknown
-/// physical state close it too (Heron's HOLD c7017400653); none said: closed.
-/// The watches keep `physical_muted` ([`privacy_closed`]).
-fn closed_for_skills(lease: Option<&serde_json::Value>) -> bool {
-    lease.is_none_or(|privacy| privacy["permitted"] != json!(true))
+/// must hold their tongue, from the newest `gate/senses` said within 3 s:
+/// closed unless it is open, so a person's mute, a no-slide lamp's only
+/// closer, and a slide not known close it too (Heron's HOLD c7017400653); none said: closed.
+/// The watches keep the slide alone ([`privacy_closed`]).
+fn closed_for_skills(senses: Option<&GateSenses>) -> bool {
+    senses.is_none_or(|senses| !senses.open)
 }
 
 /// Whether `skill`'s line, never heard, is let pass (#9053): the privacy
 /// slide closed or the lamp muted, read as the seen reactions' `drops_kept`
-/// is ([`closed_for_skills`]: closed unless `permitted`, none said within
+/// is ([`closed_for_skills`]: closed unless open, none said within
 /// 3 s closed), and `skill` in an `apart` group ([`Engine::let_pass`]).
 /// Otherwise its line is told unsaid as before, and may be tried again.
-fn lets_pass(engine: &mut Engine, skill: &str, lease: Option<&serde_json::Value>) -> bool {
-    closed_for_skills(lease) && engine.let_pass(skill)
+fn lets_pass(engine: &mut Engine, skill: &str, senses: Option<&GateSenses>) -> bool {
+    closed_for_skills(senses) && engine.let_pass(skill)
 }
 
 /// The privacy switch told to the skills that read it (`drops_kept`,
@@ -3904,7 +3904,7 @@ fn privacy_to_skills(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, 
     }
     // Not said within 3 s: closed for the skills, erring toward silence
     // (Heron's P3 1 on #7668); the watches keep their own reading.
-    let lease = said_lately::<serde_json::Value>(&runner.bus, watch::PRIVACY);
+    let lease = said_lately::<GateSenses>(&runner.bus, GateSenses::TOPIC);
     let closed = closed_for_skills(lease.as_ref());
     let made = engine.privacy(closed, clock::now_us());
     dispatch(made, runs, out, runner);
@@ -8904,8 +8904,8 @@ impl pai_skills::service_read::Room for LampRoom {
         let private = pai_skills::routine::kept_asleep(&self.bus)
             .map(str::to_owned)
             .or_else(|| {
-                let open = said_lately::<serde_json::Value>(&self.bus, watch::PRIVACY)
-                    .is_some_and(|privacy| privacy["permitted"] == json!(true));
+                let open = said_lately::<GateSenses>(&self.bus, GateSenses::TOPIC)
+                    .is_some_and(|senses| senses.open);
                 (!open).then(|| "the microphones are not known open".to_owned())
             });
         let paused = self
@@ -9695,28 +9695,27 @@ mod tests {
         voice.join().unwrap();
     }
 
-    /// Heron's HOLD c7017400653 on #7668: the seen reactions are told the
-    /// lease's whole `permitted`, not the slide alone. A software mute (or a
-    /// no-slide lamp's) with `physical_muted` false or absent keeps them
-    /// quiet, though the watches, which read the slide, stay on.
-    #[test]
-    fn the_skills_are_told_the_voices_whole_permission_not_the_slide_alone() {
-        for lease in [
-            json!({"permitted": false, "physical_muted": false}),
-            json!({"permitted": false}),
-            json!({"permitted": false, "physical_muted": null}),
-        ] {
-            assert!(closed_for_skills(Some(&lease)), "{lease}");
-            assert_ne!(lease["physical_muted"], json!(true), "{lease}");
+    fn senses(open: bool, why: Option<&str>) -> GateSenses {
+        GateSenses {
+            open,
+            why: why.map(Into::into),
         }
-        assert!(closed_for_skills(Some(
-            &json!({"permitted": false, "physical_muted": true})
-        )));
-        assert!(closed_for_skills(Some(&json!({"physical_muted": false}))));
+    }
+
+    /// Heron's HOLD c7017400653 on #7668: the seen reactions are told whether
+    /// anything may be taken in, not the slide alone. A mute, or a slide not
+    /// known, keeps them quiet, though the watches, which read the slide, stay on.
+    #[test]
+    fn the_skills_are_told_the_gates_whole_word_not_the_slide_alone() {
+        for why in ["muted", "put_to_sleep", "slide_fault"] {
+            let said = senses(false, Some(why));
+            assert!(closed_for_skills(Some(&said)), "{why}");
+            assert_ne!(said.slide(), pai_msgs::SlideState::Closed, "{why}");
+        }
+        assert!(closed_for_skills(Some(&senses(false, Some("slide")))));
         assert!(closed_for_skills(None), "none said within 3 s");
-        assert!(!closed_for_skills(Some(
-            &json!({"permitted": true, "physical_muted": false})
-        )));
+        assert!(!closed_for_skills(Some(&senses(true, None))));
+        assert!(!closed_for_skills(Some(&senses(true, Some("no_slide")))));
     }
 
     /// Our person (30 Nov, #9053): "if it pass because of privacy slide or
@@ -9733,19 +9732,10 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let face = br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#;
         for (lease, closed) in [
-            (
-                Some(json!({"permitted": false, "physical_muted": true})),
-                true,
-            ),
-            (
-                Some(json!({"permitted": false, "physical_muted": false})),
-                true,
-            ),
+            (Some(senses(false, Some("slide"))), true),
+            (Some(senses(false, Some("muted"))), true),
             (None, true),
-            (
-                Some(json!({"permitted": true, "physical_muted": false})),
-                false,
-            ),
+            (Some(senses(true, None)), false),
         ] {
             let skill = pai_skills::load_with(&root.join("rest-your-eyes"), true).unwrap();
             let mut engine = Engine::new(vec![skill]);
@@ -9812,8 +9802,8 @@ mod tests {
             .map(|name| pai_skills::load_with(&root.join(name), true).unwrap())
             .collect();
         let mut engine = Engine::new(skills);
-        let closed = json!({"permitted": false});
-        let open = json!({"permitted": true});
+        let closed = senses(false, Some("slide"));
+        let open = senses(true, None);
         for name in members.iter().chain(&["stuffy-air"]) {
             assert!(!lets_pass(&mut engine, name, Some(&open)), "{name}");
             assert!(lets_pass(&mut engine, name, Some(&closed)), "{name}");

@@ -50,8 +50,8 @@ pub fn answer(
 }
 
 /// The lamp's privacy and the board's heat, from the bus under `root`:
-/// private when the microphone's privacy lease says so (as pai-control's
-/// watch reads `voice/privacy`), or when the bus can't be read; the heat
+/// private while the gate keeps the senses shut (as pai-control's watch
+/// reads `gate/senses`), or when the bus can't be read; the heat
 /// ok when none is said or it has run out (`BoardHeat`'s own rule).
 pub fn conditions(root: &Path) -> Conditions {
     let Ok(bus) = pai_bus::Bus::new(root) else {
@@ -60,12 +60,10 @@ pub fn conditions(root: &Path) -> Conditions {
             heat: HeatLevel::Ok,
         };
     };
-    let private = match bus.latest(pai_msgs::MicrophonePrivacy::TOPIC) {
+    let private = match bus.latest(pai_msgs::GateSenses::TOPIC) {
         Ok(None) => false,
         Ok(Some(message)) => serde_json::from_slice::<Value>(&message.payload)
-            .map_or(true, |payload| {
-                payload["permitted"] == false || payload["physical_muted"] == true
-            }),
+            .map_or(true, |payload| payload["open"] != true),
         Err(_) => true,
     };
     let heat = match bus.latest(BoardHeat::TOPIC) {

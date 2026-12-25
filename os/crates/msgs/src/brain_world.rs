@@ -925,6 +925,18 @@ impl GateSenses {
             None => invalid("shut senses say why".into()),
         }
     }
+
+    /// The privacy slide, as `why` tells it: the slide's reason comes before a mute's, so a lamp shut by
+    /// a mute has its slide open. A lamp with no slide counts as open. Whether anything may be taken in is
+    /// `open`, not this.
+    pub fn slide(&self) -> crate::SlideState {
+        match self.why.as_deref() {
+            Some("slide") => crate::SlideState::Closed,
+            Some("muted" | "put_to_sleep") => crate::SlideState::Open,
+            _ if self.open => crate::SlideState::Open,
+            _ => crate::SlideState::Unknown,
+        }
+    }
 }
 
 /// How a person asked a stop ([`GateStop`]).

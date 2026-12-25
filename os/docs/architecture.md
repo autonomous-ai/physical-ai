@@ -453,7 +453,7 @@ flowchart LR
     slide["The privacy slide"] --> controls["pai-controls<br/>reads its pin"]
     controls -- "controls/state" --> voice["pai-voice<br/>closes mic2"]
     voice -- "voice/privacy: a permission that<br/>lasts 50 ms, renewed every 10 ms" --> ears["pai-ears<br/>drops mic1"]
-    voice -- "voice/privacy" --> others["pai-seen: no frames<br/>pai-control: no camera, no sound<br/>pai-bridge: no camera"]
+    voice -- "voice/privacy" --> others["pai-seen: no frames"]
     voice -- "its camera permits stop" --> eyes["pai-eyes<br/>closes the camera"]
     voice -- "the ring" --> ring["a red breath"]
 ```
@@ -970,7 +970,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `gate/muted` | gate | body, cloud, selftest, skills, update, world | kept value |
 | `voice/mute` | voice | gate | kept value |
 | `voice/playout` | voice | world | events |
-| `voice/privacy` | voice | control, ears_privacy, lamp_seen, world | kept value |
+| `voice/privacy` | voice | ears_privacy, lamp_seen | kept value |
 | `voice/progress` | voice | expression | kept value |
 | `voice/said` | voice | expression, policy, update, update_hermes, world | events |
 | `voice/sound` | voice | expression | events |

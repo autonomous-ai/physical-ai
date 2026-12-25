@@ -583,11 +583,10 @@ hand's sleep", #1362). Controls never opens microphones or clears a
 software mute.
 
 **Expression's head touch.** `pai-expression serve --head-touch` reads
-`voice/privacy` and counts a valid lease as the switch open when it says
-`physical_muted: false`, or `no_slide` (`runtime::privacy_muted_in`): a lamp
-with no slide has no switch to close, so a head tap looks up as on a lamp
-without the route, muted by software or not. The unknown lease, with the
-Controls word stale, still counts as closed.
+`gate/senses` and counts the switch as open when the gate has read the slide
+open, or the lamp has none (`runtime::privacy_muted_in`): a lamp with no slide
+has no switch to close, so a head tap looks up, muted by software or not. A
+slide not known, as with the Controls word stale, counts as closed.
 
 **The yeses come on `consent/state`.** No part that acts on a yes reads the
 consent folder (`/var/lib/pai/consent`): it is the store of its two

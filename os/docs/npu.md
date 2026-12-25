@@ -35,8 +35,7 @@ App Only, who built it, is off. The vision builder owns the service (#9348, `cra
 - **Never while the lamp is private.** pai-control refuses `pose` while its
   watch says the lamp is private, and again if it turned private before the
   answer came. The service itself also refuses while the bus's
-  `voice/privacy` lease says the microphone is not permitted or the switch is
-  muted, or the bus can't be read, and drops an answer if that changed during
+  `gate/senses` is not open, or the bus can't be read, and drops an answer if that changed during
   the run.
 - **Bounded pictures.** A JPEG is at most 150 KiB (the same bound as
   pai-control's `pose`) and at most 1280 pixels on a side, the camera's

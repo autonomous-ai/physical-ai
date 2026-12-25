@@ -37,10 +37,10 @@ pub const OUTCOMES: &str = "world_outcomes";
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 use pai_msgs::{
-    AgentState, Faces, FacesAged, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy,
-    OwnVoiceEvidence, Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState,
-    SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute,
-    VoicePlayout, VoiceState, VoiceTurn, WorldState,
+    AgentState, Faces, FacesAged, GateSenses, HumanFamiliar, LineBy, LineSource, OwnVoiceEvidence,
+    Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech,
+    SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -57,9 +57,8 @@ pub const VOICES_US: u64 = 60_000_000;
 pub const VERDICT_US: u64 = 30_000_000;
 /// Faces, a recognition or a sound score older than this mean nothing.
 pub const SEEN_US: u64 = 5_000_000;
-/// The slide's reading is published many times a second: older than this,
-/// it is not known.
-pub const SLIDE_US: u64 = 1_000_000;
+/// The gate's word on the slide older than this is not known.
+pub const SLIDE_US: u64 = pai_msgs::GateSenses::LASTS.as_micros() as u64;
 /// A held line with no answer this long after it was heard was held back,
 /// when the voice says no verdicts of its own (`voice/turn`).
 pub const ANSWER_WAIT_US: u64 = 10_000_000;
@@ -311,20 +310,11 @@ impl World {
         self.mute = Some((at_us, mute.muted));
     }
 
-    /// The slide as the voice reads it, from a reading already checked as
-    /// the voice checks it ([`read::feed`]). A closed or unknown slide is
-    /// never taken as open, and an older reading never replaces a newer one.
-    pub fn privacy(&mut self, privacy: &MicrophonePrivacy, at_us: u64) {
-        if self.slide.is_some_and(|(newest, _)| at_us < newest) {
-            return;
+    /// The slide, as the gate tells it with the senses. An older word never replaces a newer one.
+    pub fn senses(&mut self, senses: &GateSenses, at_us: u64) {
+        if self.slide.is_none_or(|(newest, _)| at_us >= newest) {
+            self.slide = Some((at_us, senses.slide()));
         }
-        let state = match privacy.physical_muted {
-            Some(true) => SlideState::Closed,
-            Some(false) => SlideState::Open,
-            None if privacy.no_slide && privacy.permitted => SlideState::Open,
-            None => SlideState::Unknown,
-        };
-        self.slide = Some((at_us, state));
     }
 
     pub fn tasks(&mut self, status: &TaskStatus) {
