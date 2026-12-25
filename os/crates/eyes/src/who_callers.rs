@@ -584,14 +584,15 @@ mod tests {
     #[test]
     fn each_request_kind_is_taken_only_from_its_askers() {
         let lines = requests();
-        assert_eq!(lines.len(), 17, "every request kind");
+        // A person's ask of their own face is one kind, with a line for each of its three wishes.
+        assert_eq!(lines.len(), 20, "every request kind");
         let mut kinds: Vec<&str> = lines
             .iter()
             .map(|(line, _)| kind(Some(&ask_of(line.as_bytes()).expect(line))))
             .collect();
         kinds.sort_unstable();
         kinds.dedup();
-        assert_eq!(kinds.len(), 17, "one line of each kind: {kinds:?}");
+        assert_eq!(kinds.len(), 18, "a line of each kind: {kinds:?}");
         for (line, allowed) in lines {
             let ask = ask_of(line.as_bytes()).expect(line);
             for (asker, named, in_session) in askers() {
