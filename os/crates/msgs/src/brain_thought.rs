@@ -660,6 +660,9 @@ impl ActRequest {
     pub const START: &str = "start";
     /// A task's arg that stops work under way: its number, or `true` for the only one going.
     pub const STOP: &str = "stop";
+    /// An offer's arg: where this one piece of work goes ([`crate::GoesTo::place`]). Absent:
+    /// `pai-tasks` chooses, by `work_goes_to`.
+    pub const ON: &str = "on";
     /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
     /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
     pub const PERSON: &str = "person";
@@ -758,6 +761,17 @@ impl ActRequest {
             }
             if stop.is_some() && self.action.args.contains_key(Self::START) {
                 return invalid("a task starts work or stops it".into());
+            }
+            if let Some(on) = self.action.args.get(Self::ON) {
+                let place = on.as_str().and_then(crate::GoesTo::place);
+                if place.is_none() || place.as_deref() != on.as_str() {
+                    return invalid(
+                        "args.on is the robot or a computer, as status names it".into(),
+                    );
+                }
+                if stop.is_some() || self.action.args.contains_key(Self::START) {
+                    return invalid("where work goes is said when it is offered".into());
+                }
             }
             let person = self.action.args.get(Self::PERSON);
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {

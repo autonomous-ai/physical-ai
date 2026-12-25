@@ -118,6 +118,17 @@ say = "From now on, send my work to the office computer."
 reply = "answers"
 acts = [{ verb = "set_setting", setting = { name = "work_goes_to", value = "office" } }]
 
+# One piece of work for that computer changes no setting: it goes there alone.
+[[case]]
+id = "set-13"
+kind = "Settings"
+rule = "C · start_task on"
+say = "Have the office computer write me a summary of this week's emails."
+[case.good]
+reply = "answers"
+acts = [{ verb = "start_agent_task", setting = { task = "*", on = "office" } }]
+acts_never = [{ verb = "set_setting" }]
+
 # And back to the lamp.
 [[case]]
 id = "set-12"

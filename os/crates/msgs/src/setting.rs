@@ -218,6 +218,15 @@ pub struct GoesTo {
 }
 
 impl GoesTo {
+    /// Where one piece of work was asked to go, as `status` names it: the robot itself, or one of
+    /// the computers. None when it names neither.
+    pub fn place(value: &str) -> Option<String> {
+        match value.trim().eq_ignore_ascii_case(crate::ROBOT) {
+            true => Some(crate::ROBOT.to_owned()),
+            false => Self::said(value).map(|to| to.to_string()),
+        }
+    }
+
     /// `office`, `computer 2`, or either with an agent before it (`claude on office`).
     pub fn said(value: &str) -> Option<Self> {
         let value = value.trim().to_ascii_lowercase();

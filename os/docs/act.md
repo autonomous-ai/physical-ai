@@ -338,7 +338,10 @@ turn: `pai-tasks` keeps its own queue.
   Its end is told by `pai-act`, `what: stop`: `failed`, `unconfirmed` when it was sent and isn't
   known to have stopped anything.
 - **The target** is `pai-tasks`' to choose, by what the person set (`work_goes_to`, contract
-  [0.167](contract/0.167.md)): the ask names none, and the answer says where the work goes.
+  [0.167](contract/0.167.md)), and the answer says where the work goes. When a person said where
+  this one piece is to be done, the offer has `args.on`: `robot`, or a computer as `status` names it,
+  with an agent before it if they named one (`claude on computer 2`). It goes there, or is refused
+  (`no_such_computer`, `no_agent_there`, or `pai-tasks`' own code) and prepared nowhere else.
 - An answer that can't say whether a change was made is asked again, whole, under a new call id. A
   start is tried once, under the ask's own id, which its `robot/outcome` names.
 - A person's stop ends the lamp's own acts, not work already with the agent.

@@ -2166,6 +2166,7 @@ impl Mind {
             cause: Some(cause.to_owned()),
             // The lamp's own idea: nobody asked for it.
             person: None,
+            on: None,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Conversation,
@@ -2216,10 +2217,11 @@ impl Mind {
     ) -> (Option<Act>, Value) {
         let person = person_of(line, self.senses.world().as_ref());
         let (now, clock_id) = self.actors.clock();
-        let ask = TaskAsk {
+        let mut ask = TaskAsk {
             id,
             cause: Some(line.line.clone()),
             person: person.clone(),
+            on: None,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Person,
@@ -2283,6 +2285,14 @@ impl Mind {
             else {
                 return (None, serde_json::json!({"ok": false, "why": "no_task"}));
             };
+            // A place that is none is said back, never left out: the work would go elsewhere.
+            if let Some(on) = call.args["on"].as_str().filter(|on| !on.trim().is_empty()) {
+                ask.on = pai_msgs::GoesTo::place(on);
+                if ask.on.is_none() {
+                    let told = serde_json::json!({"ok": false, "why": "no_such_computer"});
+                    return (None, told);
+                }
+            }
             // Any offer before it is let go.
             let mut generation = 0;
             if let Ok(mut offer) = self.offer.lock() {

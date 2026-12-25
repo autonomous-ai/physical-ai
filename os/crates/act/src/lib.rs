@@ -1955,12 +1955,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             start,
             stop,
             person,
+            on,
             priority,
         } => {
             let asked = tasks::TaskAsk {
                 id,
                 cause: line,
                 person,
+                on,
                 claim: claim(priority),
             };
             let tasks = clients

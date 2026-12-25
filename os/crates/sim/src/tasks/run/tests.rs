@@ -36,6 +36,7 @@ fn ask(id: &str, line: &str) -> TaskAsk {
         id: id.to_owned(),
         cause: Some(line.to_owned()),
         person: Some("p-00000000000000aa".to_owned()),
+        on: None,
         claim: Claim {
             source: "pai-act".to_owned(),
             priority: Priority::Person,

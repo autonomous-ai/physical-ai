@@ -5021,6 +5021,33 @@ fn turns(lines: Vec<Vec<Turn>>) -> Vec<Turn> {
     lines.into_iter().flatten().collect()
 }
 
+/// Where a person said the work goes is asked with it; a place that is none is said back, and
+/// nothing is offered anywhere else.
+#[tokio::test]
+async fn work_goes_where_the_person_said_or_is_not_offered() {
+    let handed = Handed::answering(Ok(()));
+    let on = |on: &str| {
+        let args = json!({"task": "tidy my notes", "on": on});
+        vec![
+            Turn::says(&[]).calling(START_TASK, args),
+            Turn::says(&["Shall I hand that over?"]),
+        ]
+    };
+    let script = turns(vec![on("Claude on office"), on("my laptop")]);
+    let (mind, model, _) = tasked(script, &handed);
+    let (there, _) = hear(&mind, said_by("l-20", "Do this in the office", Some(1))).await;
+    assert_eq!(there.acts, [task("prepare", "accepted")]);
+    let (nowhere, _) = hear(&mind, said_by("l-21", "Do it on my laptop", Some(1))).await;
+    assert!(nowhere.acts.is_empty());
+    let asks = handed.asks();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(asks[0].1.on.as_deref(), Some("claude on office"));
+    let asked = model.asked();
+    let told = asked[3].messages.last().unwrap();
+    let why = json!({"ok": false, "why": "no_such_computer"});
+    assert_eq!(told["content"], why.to_string());
+}
+
 /// R12: work asked for is prepared and read back, never started on the offer; the same
 /// person's later yes starts it, the yes line its cause. The task functions and the voice's note
 /// reach the model only as they apply.

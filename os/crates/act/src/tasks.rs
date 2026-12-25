@@ -19,7 +19,7 @@
 use crate::BUS_NAME;
 use crate::turns::Which;
 use pai_bus::{Bus, Writer, action};
-use pai_msgs::{AgentState, Claim, GoesTo, OFFICE, OWN_TARGET};
+use pai_msgs::{AgentState, Claim, GoesTo, OFFICE, OWN_TARGET, ROBOT};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -48,6 +48,8 @@ pub struct TaskAsk {
     pub cause: Option<String>,
     /// Memory's id of who asks, when the talk knows them.
     pub person: Option<String>,
+    /// Where the person said this work goes: the robot, or a computer as `status` names it.
+    pub on: Option<String>,
     pub claim: Claim,
 }
 
@@ -96,18 +98,39 @@ impl Work {
 
     /// The work, in the person's words (private: only on the ask), prepared and not started: where
     /// it would go, as the asker may name it, or pai-tasks' short refusal code. pai-tasks chooses
-    /// where, by what the person set (`work_goes_to`).
+    /// where, by what the person set (`work_goes_to`), unless they named a place for this work: then
+    /// it goes there or is refused, never somewhere else.
     pub fn offer(&mut self, ask: &TaskAsk, work: &str) -> Result<String, String> {
         let id = &ask.id;
         let until = Instant::now() + TASK_LIMIT;
+        let mut known = None;
+        let named = match ask.on.as_deref() {
+            None => None,
+            Some(ROBOT) => Some((OWN_TARGET.to_owned(), None)),
+            Some(on) => {
+                let to = GoesTo::said(on).ok_or_else(|| "no_such_computer".to_owned())?;
+                let (alias, agent) = there(known.insert(self.computers(until, id)?), &to)?;
+                Some((alias, Some(agent)))
+            }
+        };
         let status = self.ask(until, &format!("{id}-s"), "status", &json!({}))?;
         let mut body = json!({"guard": guard(&status, "p")?, "text": work, "cause": ask.cause,
             "claim": ask.claim});
         if let Some(person) = &ask.person {
             body["person"] = json!(person);
         }
+        if let Some((target, agent)) = &named {
+            body["target"] = json!(target);
+            if let Some(agent) = agent {
+                body["engine"] = json!(agent);
+            }
+        }
         // The ask's bus call id is its ask id (contract 0.6).
-        let prepared = self.ask(until, id, "prepare", &body)?;
+        let prepared = (self.ask(until, id, "prepare", &body)).map_err(|code| {
+            // A lamp that runs no agent of its own.
+            let none_here = code == "target" && ask.on.as_deref() == Some(ROBOT);
+            if none_here { NO_AGENT.to_owned() } else { code }
+        })?;
         let (Some(task), Some(digest)) = (
             prepared["id"].as_u64(),
             prepared["prepared_digest"].as_str(),
@@ -126,7 +149,7 @@ impl Work {
         Ok(match alias {
             OWN_TARGET | OFFICE => alias.to_owned(),
             // Its alias is made from its own name, which is not told.
-            _ => (self.computers(until, id).ok())
+            _ => (known.or_else(|| self.computers(until, id).ok()))
                 .and_then(|answer| {
                     let computers = pai_msgs::computers(&answer);
                     let on = computers.iter().find(|computer| computer.alias == alias)?;
@@ -282,12 +305,8 @@ impl Work {
         let kept = match GoesTo::said(value) {
             None => self.ask(until, id, "remote_default_clear", &json!({}))?,
             Some(to) => {
-                let computers = pai_msgs::computers(&before);
-                let computer = (computers.iter().find(|one| one.name == to.computer))
-                    .ok_or_else(|| "no_such_computer".to_owned())?;
-                let agent = (to.agent.as_deref().or(computer.agents.first().copied()))
-                    .ok_or_else(|| "no_agent_there".to_owned())?;
-                let set = json!({"computer": computer.alias, "agent": agent});
+                let (alias, agent) = there(&before, &to)?;
+                let set = json!({"computer": alias, "agent": agent});
                 self.ask(until, id, "remote_default", &set)?
             }
         };
@@ -320,6 +339,23 @@ impl Work {
             Err(error) => Err(refusal(&error)),
         })
     }
+}
+
+/// No agent there that could do the work.
+const NO_AGENT: &str = "no_agent_there";
+
+/// The computer a person named, by pai-tasks' own name for it, and the agent on it that does the
+/// work: the one they named, else its own.
+fn there(answer: &Value, to: &GoesTo) -> Result<(String, String), String> {
+    let computers = pai_msgs::computers(answer);
+    let computer = (computers.iter().find(|one| one.name == to.computer))
+        .ok_or_else(|| "no_such_computer".to_owned())?;
+    let agent = match &to.agent {
+        Some(named) => computer.agents.iter().find(|agent| *agent == named),
+        None => computer.agents.first(),
+    };
+    let agent = agent.ok_or_else(|| NO_AGENT.to_owned())?;
+    Ok((computer.alias.to_owned(), (*agent).to_owned()))
 }
 
 /// A run's answers after which the offer still stands, so a later yes may start it: refused by the
@@ -546,6 +582,7 @@ mod tests {
             id: id.to_owned(),
             cause: Some(line.to_owned()),
             person: Some(ANA.to_owned()),
+            on: None,
             claim: crate::claim(pai_msgs::Priority::Person),
         }
     }
@@ -737,6 +774,61 @@ mod tests {
         });
         let on = Work::new(agent.bus.clone()).offer(&ask("o-1", "l-1"), "Build me a weather app");
         assert_eq!(on.as_deref(), Ok("computer 2"));
+    }
+
+    /// Work a person named a place for goes there, with the agent there; one that isn't there is
+    /// refused, and nothing is prepared anywhere else.
+    #[test]
+    fn work_named_for_a_place_goes_there_or_nowhere() {
+        let agent = Agent::new("on", |on, n| match (on, n) {
+            ("targets", _) => paired(),
+            ("prepare", 3) => Err("target"),
+            _ => Ok(json!({"ok": true, "id": 9, "prepared_digest": "d",
+                "target_alias": "ana-s-mac"})),
+        });
+        let mut work = Work::new(agent.bus.clone());
+        let mut offer = |id: &str, on: &str| {
+            let on = Some(on.to_owned());
+            work.offer(
+                &TaskAsk {
+                    on,
+                    ..ask(id, "l-1")
+                },
+                "tidy my notes",
+            )
+        };
+        for (n, on) in ["computer 2", "claude on computer 2"].iter().enumerate() {
+            let went = offer(&format!("o-{n}"), on);
+            assert_eq!(went.as_deref(), Ok("computer 2"));
+        }
+        for (id, on, why) in [
+            ("o-2", "computer 7", "no_such_computer"),
+            ("o-3", "claude on office", "no_agent_there"),
+        ] {
+            assert_eq!(offer(id, on), Err(why.to_owned()));
+        }
+        offer("o-4", "robot").unwrap();
+        // A lamp with no agent of its own.
+        assert_eq!(offer("o-5", "robot"), Err("no_agent_there".to_owned()));
+        let seen = agent.seen();
+        let went: Vec<_> = (seen.iter())
+            .map(|(id, body)| {
+                (
+                    id.as_str(),
+                    body["target"].as_str(),
+                    body["engine"].as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            went,
+            [
+                ("o-0", Some("ana-s-mac"), Some("codex")),
+                ("o-1", Some("ana-s-mac"), Some("claude")),
+                ("o-4", Some("lamp"), None),
+                ("o-5", Some("lamp"), None),
+            ]
+        );
     }
 
     fn paired() -> Result<Value, &'static str> {

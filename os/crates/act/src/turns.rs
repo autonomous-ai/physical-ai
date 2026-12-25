@@ -228,6 +228,8 @@ pub enum Ask {
         stop: Option<Which>,
         /// Memory's id of who asks, when the talk knows them.
         person: Option<String>,
+        /// Where the person said this work goes.
+        on: Option<String>,
         priority: Priority,
     },
 }
@@ -1447,6 +1449,11 @@ impl Turns {
                     person: action
                         .args
                         .get(ActRequest::PERSON)
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    on: action
+                        .args
+                        .get(ActRequest::ON)
                         .and_then(Value::as_str)
                         .map(str::to_owned),
                     priority,
