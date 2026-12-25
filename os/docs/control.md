@@ -540,7 +540,7 @@ in bytes, not characters, so `take_max_ms` and `say_max_chars`, which older lamp
 `phrase.heard` needs `phrases`, the ones to listen for, and `phrases` go
 only with it. A `get` reply carries each state asked for: `presence`,
 `light`, `mood`, `lamp_state` for `lamp`, and `volume` (`{level, muted}`, from
-`speaker/volume`; `null` until pai-actions has said it, and only with the
+`speaker/volume`; `null` until pai-voice has said it, and only with the
 `volume` grant, or `speak`). `air` (the `air` grant) is
 the newest `air/state` reading, as `air.changed` tells it, with `known:
 true`. `device` (the `device` grant) is `board/state`'s `cpu_load`,
