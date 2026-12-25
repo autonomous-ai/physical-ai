@@ -6050,6 +6050,35 @@ fn a_ready_answer_does_not_wait_for_a_sounds_end() {
     assert_eq!(run.events("turn_finished").len(), 1, "{}", run.summary());
 }
 
+/// A person goes on as the answer begins, before speech to text has said a
+/// word of it: a line over the answer opens with the sound from before the
+/// voice, so a "stop" said then is heard.
+#[test]
+fn what_is_said_as_the_answer_begins_is_a_line_over_it() {
+    let _one = super::pilot_faults::one_session();
+    let (run, _) =
+        a_sound_while_its_answer_is_awaited(100, 200, crate::coordinator::lite_veto::Heard::Never);
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
+    // About 100 of its 200 blocks came after the voice began.
+    assert!(whole_line(&run.seen.second, 2) > 110, "{}", run.summary());
+}
+
+/// A short word said just before the answer begins: it is known only once
+/// the answer sounds, and cuts it then.
+#[test]
+fn a_word_from_just_before_the_answer_cuts_it() {
+    let _one = super::pilot_faults::one_session();
+    let (run, _) = a_sound_while_its_answer_is_awaited(
+        100,
+        90,
+        crate::coordinator::lite_veto::Heard::Said("stop"),
+    );
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
+    assert!(whole_line(&run.seen.second, 2) >= 90, "{}", run.summary());
+}
+
 /// A person's words take the turn at their first word, whole.
 #[test]
 fn a_persons_words_while_an_answer_is_awaited_take_the_turn() {

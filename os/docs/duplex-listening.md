@@ -1375,7 +1375,7 @@ On Build B, 25 December from 17:28 to 17:56, 13 of 66 answers were held because 
 **Now** a sound that begins while someone's answer is awaited, with none of it heard yet, is a line only once a word is heard in it. This is what the ReSpeaker Lite does for every quiet line (below), with the same stream and the same ends:
 - **A word heard,** or the lamp's name: the sound is a line at once, with all that was kept of it, and takes the turn.
 - **No word:** it is never a line. The answer is said when it is ready.
-- **The answer begins to sound first:** what was heard before the lamp's voice decides, as the microphone hears the lamp too. With no word in it, the sound ends there, and the lamp is cut in on as over any answer.
+- **The answer begins to sound first:** the held sound ends there, as the microphone hears the lamp too, and its words are asked for. A word in it is a line even then, and cuts the answer. From that block on the lamp is cut in on as over any answer, and such a line opens with the held sound: a "stop" said just as the answer begins is lost in neither.
 - **Speech to text gives no answer,** or another sound begins meanwhile: a line, as before.
 
 Two sounds are never held: one that goes on from a line that ended before a name, and one that follows the lamp's name said alone. Nor is one with no answer awaited, off the Lite.
