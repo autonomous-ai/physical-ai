@@ -154,7 +154,7 @@ impl Work {
 
     /// The work the ask `of` offered, started: the `tasks/run` goal under this ask's id. An offer
     /// pai-tasks took, or may have taken, is spent; one that surely did not start waits on.
-    pub fn start(&mut self, ask: &TaskAsk, of: &str) -> Result<(), NotStarted> {
+    pub fn start(&mut self, ask: &TaskAsk, of: &str) -> Result<u64, NotStarted> {
         let not_sent = |why: String| NotStarted {
             waits: why != "not_offered",
             why,
@@ -178,8 +178,7 @@ impl Work {
         let left = until.saturating_duration_since(Instant::now());
         let code = match run.goal(&ask.id, &confirm, left) {
             Ok(Ok(_)) => {
-                self.offers.remove(at);
-                return Ok(());
+                return Ok(self.offers.remove(at).id);
             }
             Ok(Err(code)) => code,
             // pai-tasks is away: the goal never left.

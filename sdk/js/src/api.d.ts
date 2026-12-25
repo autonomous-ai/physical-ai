@@ -9,7 +9,7 @@ export declare const topics: {
   readonly account_state: Topic<"account/state", AccountState>;
   /** `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. */
   readonly act_ask_reply: Topic<"act/ask/reply", ActAskReply>;
-  /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind` to `pai-act`: an `ActRequest` as on `act/request`, for an ask that answers a person. */
+  /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… */
   readonly act_ask_request: Topic<"act/ask/request", unknown>;
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   readonly act_now: Topic<"act/now", ActNow>;
@@ -455,7 +455,7 @@ export type AccountState = { signed_out: boolean; for_s?: number };
 export type ActAskReply = { turn: string; behind?: string | null; why?: string | null; next?: string | null; result?: unknown | null };
 
 /** Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks (the design's row 19, the PM's 09:39 and 10:05 on #12464). */
-export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "skill" | "gate";
+export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "skill" | "gate" | "agent";
 
 /** One act that holds a device, or waits for it. */
 export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
@@ -490,7 +490,7 @@ export type ActionOutcome = "done" | "refused" | "failed";
 export type ActionReason = "bad_request" | "unknown_operation" | "not_allowed" | "unavailable" | "busy" | "expired" | "interrupted" | "conflict" | "limit" | "io" | "internal" | "uncertain";
 
 /** The boundary which answered, not necessarily the final actuator. */
-export type ActionServer = "actions" | "body_mood" | "body_gaze" | "tasks" | "say" | "control" | "controls" | "voice";
+export type ActionServer = "actions" | "light" | "body_mood" | "body_gaze" | "tasks" | "say" | "control" | "controls" | "voice";
 
 /** What the face at the desk shows, against this sitting's baseline. */
 export type Activity = "away" | "at_desk" | "leaning_in" | "head_down";

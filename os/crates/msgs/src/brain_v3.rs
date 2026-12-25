@@ -1574,5 +1574,6 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     topics.extend(crate::memory_told_topics());
     // A private channel moved onto the bus (#10709's A41).
     topics.extend(crate::setup_language_topics());
+    topics.extend(crate::setup_zone_topics());
     topics
 }
