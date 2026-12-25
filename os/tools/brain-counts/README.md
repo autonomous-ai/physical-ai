@@ -33,6 +33,7 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `pick/settings_test.py` | `set_setting`: the 13 cases of `os/evals/mind/settings.toml` and a second wording of each; is it left alone, and is a failed one ever told as done? |
 | `pick/status_test.py` | is `status` called for the nine lines that ask what is set up and left alone for six others, and is its answer told truly? `MENDED=1`: with the agents named, and a part that is away told as not known. `SOURCE`: a `status.rs`, whose own line is then used; `ASKED=fresh`: lines nobody tuned on |
 | `pick/zone_test.py` | does the time zone in the world view end "where are you?", and does the lamp name the city unasked? |
+| `pick/label_pictures.py`, `label_see.py` | can the talk read a label in the picture `see` hands it, at 640, 800 and 1,280 pixels? The first draws the pictures (96, invented words), the second asks (the talker's route) |
 | `stream/feels.py` | how long does the thinking name a feeling, and does it end? `OLD` and `NEW`: two folders with the opening's four files |
 | `talk/asked_test.py` | `from_now_on` and `not_any_more` |
 | `talk/calm.py` | does "You feel calm." change the answers? |
