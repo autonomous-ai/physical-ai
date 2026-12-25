@@ -5409,9 +5409,11 @@ def microphone_result(case, events):
         ended = [e for e in rows("voice/line") if e["us"] < start]
         asks = [e for e in rows("act/request") if e["p"].get("action", {}).get("kind") == "talk"
                 and "so funny" in str(e["p"]) and e["us"] < start]
-        if not ended or not asks or asks[0]["us"] >= ended[-1]["us"]:
-            wrong.append("remark not asked during the answer")
-        if any(e["p"].get("state") == "speaking" for e in rows("voice/state", start)):
+        queued = [e for e in rows("act/progress") if e["p"].get("status") == "waits" and asks
+                  and e["p"].get("id") == asks[0]["p"]["id"]]
+        if not ended or not queued or queued[0]["us"] >= ended[-1]["us"]:
+            wrong.append("remark not queued during the answer")
+        if rows("voice/line", start) or any(e["p"].get("state") == "speaking" for e in rows("voice/state", start)):
             wrong.append("the lamp spoke again")
         details.append(f"remark={when(asks)}")
     elif not act or mode == "story":
