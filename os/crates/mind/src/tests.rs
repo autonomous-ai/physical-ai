@@ -70,7 +70,19 @@ fn learned_desk(people: Vec<Value>) -> (Arc<Mind>, Arc<Scripted>) {
 }
 
 fn check_learned(system: &str, person: Option<&str>) {
-    assert!(system.contains("What you learned in this room"), "{system}");
+    let room_heading = system
+        .split_once("What you learned in this room")
+        .and_then(|(_, room)| room.split_once("\n- "))
+        .expect("room heading before its first entry")
+        .0;
+    for fact in [
+        "Where an older memory says otherwise, even in your own words, these notes are newer",
+        "These notes do not identify who is speaking",
+        "If you didn't see who spoke, a name here could belong to someone else",
+        "address someone by a name from these notes only when you know it is theirs",
+    ] {
+        assert!(room_heading.contains(fact), "{room_heading}");
+    }
     assert!(system.contains("- Somebody plays the piano."), "{system}");
     assert_eq!(
         system.contains("from their own words"),

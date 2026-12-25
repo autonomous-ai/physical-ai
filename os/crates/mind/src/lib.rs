@@ -1336,8 +1336,12 @@ pub fn learned_note(room: &[String], person: &[String]) -> String {
     for (lines, heading) in [
         (
             room,
-            "What you learned in this room from different people and the day's notes. \
-These notes do not identify who is speaking or which details belong to them.",
+            "What you learned in this room from different people and the day's notes, kept up to date. \
+Where an older memory says otherwise, even in your own words, these notes are newer and what \
+they replaced is gone. \
+These notes do not identify who is speaking or which details belong to them. \
+If you didn't see who spoke, a name here could belong to someone else. You address someone \
+by a name from these notes only when you know it is theirs.",
         ),
         (
             person,
