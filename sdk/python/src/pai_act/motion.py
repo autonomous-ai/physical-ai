@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 from pathlib import Path
 from typing import Any
 
 COUNTS = 4096 / 360  # a degree in servo counts
 STEP_MS = 100
-LONGEST_S = 10.0  # the most the body takes in one move, and the least
+LONGEST_S = 20.0  # the most the body takes in one move, and the least
 SHORTEST_S = 1.5
 JOINTS = {  # name: (place in a frame, sign, lowest and highest degrees, degrees a second)
     "nod": (0, -1, -110, 28, 60),  # + up
@@ -114,6 +115,8 @@ class Library:
             out = self._frames(poses, hold, tenths / 10, pace)
             seconds = (len(out) - 1) * STEP_MS / 1000
             if seconds <= LONGEST_S:
+                if tenths < 10:
+                    print(f"one move is {LONGEST_S:.0f} s at most: its holds go at {tenths} tenths", file=sys.stderr)
                 return out
         if pace < 1 and len(poses) == 1:  # one pose can't be split
             return self._fitted(poses, hold, min(1.0, pace + 0.1))
@@ -125,15 +128,17 @@ class Library:
         for pose in [*poses, STILL]:
             to = at | {j: _within(j, float(v)) for j, v in pose.items() if j in JOINTS}
             does = self._with(pose.get("with"))
-            beat = max(1.0, min(5.0, float(pose.get("beat", BEAT_S)) / pace))
-            need = max(0.3, min(5.0, float(pose.get("seconds", 0))) * short / pace)
+            beat = float(pose.get("beat", BEAT_S)) / pace
+            if beat <= 0:
+                raise ValueError("a beat takes more than 0 seconds")
+            need = max(0.3, float(pose.get("seconds", 0)) * short / pace)
             # Eased in and out: the middle of a smooth step is 1.5 times its average speed.
             need = max(need, *(1.5 * abs(to[j] - at[j]) / _speed(j, abs(to[j] - at[j])) / min(1.0, pace) for j in JOINTS))
             steps = math.ceil(need * (1.5 if does else 1) * 1000 / STEP_MS)  # a rhythm on top needs room
             for i in range(1, steps + 1):
                 k = (i / steps) ** 2 * (3 - 2 * i / steps)
                 way.append({j: at[j] + (to[j] - at[j]) * k for j in JOINTS})
-            still = max(0.0, min(8.0, float(pose.get("hold", 3 if does else hold)))) * short / pace
+            still = max(0.0, float(pose.get("hold", 3 if does else hold))) * short / pace
             way += [to] * round(still * 1000 / STEP_MS)
             doing += [does] * (len(way) - len(doing))
             beats += [beat] * (len(way) - len(beats))
@@ -149,7 +154,7 @@ class Library:
         """``"hips"``, ``["hips", "head"]`` or ``{"hips": 0.5}``: how strongly each."""
         if not isinstance(asked, dict):
             asked = dict.fromkeys([asked] if isinstance(asked, str) else asked or [], 1)
-        return {name: max(0.0, min(1.5, float(much))) for name, much in asked.items()}
+        return {name: float(much) for name, much in asked.items()}
 
     def _swung(self, way: list[dict], doing: list[dict], beats: list[float]) -> list[dict]:
         """The rhythms over the way from pose to pose: each swells and fades within half a second and
