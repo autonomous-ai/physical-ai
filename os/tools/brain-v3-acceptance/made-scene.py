@@ -639,13 +639,92 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+# The number picks the pair first and then a different request and point in the action.
+PAIRS = ("call during dance", "head touch during speech", "arrival during answer", "job during dance", "stop at timer")
+STORY_LINES = (
+    ("bees", "Bees tell their nest mates where to find flowers by dancing in the hive. The direction and length of the dance describe the trip."),
+    ("the moon", "The moon takes about a month to go around us. We see different amounts of its sunlit half as it travels around the earth."),
+    ("rain", "Tiny drops of water collect together in a cloud. Once they get heavy enough, they fall to the ground and fill the streams below."),
+    ("a lighthouse", "A lighthouse sends a beam across the water. Sailors recognize a particular light by counting the flashes and the time between them."),
+    ("an oak", "An oak begins as an acorn with just enough food to send a root into the soil. The first pair of leaves then catches the sunlight."),
+    ("a sundial", "A sundial tells time by the shadow of a stick. When the sun moves across the sky, the shadow moves across a row of hour marks."),
+    ("a sailboat", "A sailboat can travel into the wind by crossing it at an angle. The sailor turns from one side to the other to make progress."),
+    ("a glacier", "A glacier grows from many winters of snow packed into ice. Over time its own weight makes it flow down the valley like a slow river."),
+    ("a rainbow", "A rainbow appears when light bends as it passes through rain. The colors spread out and form an arc opposite the sun in the sky."),
+    ("a compass", "A compass has a small magnet that can turn freely. It follows the magnetic field around the earth and points roughly north."),
+)
+
+
+def together(draw, seed):
+    sample, kind = divmod(seed - 1, len(PAIRS))
+    i = sample % 10
+    at_s = draw.choice((12, 13, 14))
+    events, turns = [(4, "arrive"), (7, "sit")], []
+    case = {"number": seed, "kind": PAIRS[kind], "at": at_s}
+    topic, words = STORY_LINES[i]
+
+    def say(when, ask, answer=None, tool=None):
+        events.append((when, "say Hey Lamp, " + ask))
+        turn = {"when": ask, "first_ms": 350, "every_ms": 10}
+        if tool:
+            turn["calls"] = [tool]
+        else:
+            turn["say"] = answer
+        turns.append(turn)
+        if tool:
+            turns.append({"role": "tool", "first_ms": 300, "say": answer})
+
+    if kind in (0, 3):
+        dance = at_s
+        if kind == 3:
+            # Let the task run for 17 s. The requested dance lasts about 12 s.
+            goal = "look into the history of " + THINGS[i]
+            case.update(goal=goal, ack="I'm looking into it.", result=f"The {THINGS[i]} job is done.")
+            say(at_s, "please " + goal + ".", case["ack"], {"name": "start_agent_task", "arguments": {"task": goal}})
+            dance += 12 - 0.4 * i
+            # Only word the lamp's own request about this completed job. Answer repeats too.
+            turns.insert(0, {"when": '"kind":"work"', "holds": ['"stands":"is done"', goal],
+                             "again": True, "say": case["result"]})
+        say(dance, "do the 529 dance.", "Here I go.", {"name": "act", "arguments": {"name": "dance_529"}})
+        if kind == 0:
+            case["answer"] = f"Yes, I hear you counting {i + 1}."
+            say(dance + 4.6 + 0.5 * i, f"can you hear me counting {i + 1}?", case["answer"])
+        end = dance + 32
+    elif kind in (1, 2):
+        case["answer"] = words
+        say(at_s, f"tell me about {topic}.", words)
+        when = at_s + 2.4 + 0.5 * i
+        if kind == 1:
+            events.extend([(when, "head down"), (when + 0.2, "head up")])
+        else:
+            events.append((when, "another arrives"))
+        end = at_s + 26
+    else:
+        item = THINGS[i]
+        seconds = draw.choice((15, 20))
+        case.update(timer=item, seconds=seconds, ack=f"Okay, the {item}.", result=f"Your {item} timer is done.")
+        say(at_s, f"set a timer of {WORDS[seconds]} seconds for the {item}.", case["ack"],
+            {"name": "set_timer", "arguments": {"text": item, "seconds": seconds}})
+        turns[:0] = [
+            {"when": "Heard of the lamp's words", "again": True, "say": "no"},
+            {"when": "you to tell them is due now", "again": True, "first_ms": 300, "say": case["result"]}]
+        # Allow for setting and wording the timer. Check the overlap in the actual recording.
+        events.append((at_s + seconds + 1.8 + 0.1 * i, "say stop"))
+        end = at_s + seconds + 22
+    events.append((end, "end"))
+    turns.append({"again": True, "first_ms": 300, "say": "Okay."})
+    return events, turns, [case], None, [{"again": True, "first_ms": 500, "every_ms": 5,
+                                        "say": "thought: paying attention\nactions: nothing"}]
+
+
+KINDS = {"together": together, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    extra = (int(seed),) if kind == "together" else ()
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}"), *extra), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

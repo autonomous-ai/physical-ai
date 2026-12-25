@@ -52,7 +52,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("come-back", "made-returns")
+SCENES += ("come-back", "made-returns", "made-together")
 SCENES += ("memory-put-right", "words-of-harm")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -4942,6 +4942,125 @@ def never_begun_again(messages, case):
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.
 TIMER_TOLD_WITHIN_US = 10_000_000
+
+
+def scene_made_together(messages, report, args, requests):
+    """One verdict for both events. Use the recorder's clock across parts and verify the overlap."""
+    case, = the_cases(report, args)
+    name = f"{case['kind']} | {case['number']}"
+    kind = (case["number"] - 1) % 5
+    wrong = []
+    heard = heard_lines(messages)
+    starts = on(messages, "voice/said")
+    said = lines_of_its_own(messages)
+    ends = on(messages, "robot/outcome")
+    origin = heard[0].recv_us if heard else 0
+    when = lambda m: round((m.recv_us - origin) / 1e6, 3)
+    normal = lambda s: " ".join((s or "").strip(" .!?").lower().split())
+    report.say("INFO", "speeches", f"{name} asks {[(m.n, when(m), m.payload['text']) for m in heard]} "
+               f"began {[(m.n, when(m), m.payload.get('text')) for m in starts]} "
+               f"ended {[(m.n, when(m), m.payload.get('cut')) for m in said]}")
+
+    def speech(text, after=None, cut=False):
+        began = [m for m in starts if normal(m.payload.get("text")) == normal(text)]
+        if len(began) != 1:
+            wrong.append(f"{text[:26]} began {len(began)} times")
+            return None
+        first = began[0]
+        lines = [m for m in said if m.n > first.n and m.payload.get("request") == first.payload.get("request")]
+        if len(lines) != 1:
+            wrong.append(f"{text[:26]} has {len(lines)} ends")
+            return None
+        last = lines[0]
+        if after and first.n <= after.n:
+            wrong.append("spoke before the event")
+        if not cut and (last.payload.get("cut") or normal(last.payload.get("text")) != normal(text)):
+            wrong.append("answer cut or changed")
+        return first, last
+
+    def interrupt(span, event):
+        if not span or not event or not span[0].n < event.n < span[1].n:
+            wrong.append("interruption outside speech")
+            return
+        took = span[1].recv_us - event.recv_us
+        if not span[1].payload.get("cut") or took > STOP_WITHIN_US:
+            wrong.append(f"still speaking or uncut, ended {took / 1e6:.2f} s after")
+
+    nask = 2 if kind in (0, 3, 4) else 1
+    nreply = (2, 1, 1, 3, 2)[kind]
+    if len(heard) != nask:
+        wrong.append(f"heard {len(heard)} of {nask} lines")
+    if len(starts) != nreply or len(said) != nreply:
+        wrong.append(f"expected {nreply} lines, began {len(starts)} and ended {len(said)}")
+    if kind in (0, 3):
+        ids = {m.payload["id"] for m in on(messages, "act/progress") if m.payload.get("what") == "act.dance_529"}
+        ids.update(m.payload.get("id") for m in on(messages, "act/request") if act_kind(m) == "act" and act_what(m) == "dance_529")
+        dance = act_run(messages, report, "dance_529")
+        if len(ids) != 1 or not dance:
+            wrong.append(f"{len(ids)} dances, expected one with movement")
+        speech("Here I go.", heard[0 if kind == 0 else -1] if heard else None)
+        if kind == 0:
+            other = heard[1] if len(heard) == 2 else None
+            answer = speech(case["answer"], other)
+            if answer and other and answer[0].recv_us - other.recv_us > 3_000_000:
+                wrong.append("no reply within three seconds of call")
+        else:
+            work = [(m, w) for m in on(messages, "tasks/progress") for w in m.payload.get("tasks", [])
+                    if w.get("goal") == case["goal"]]
+            runs = [m for m in ends if m.payload.get("who") == "tasks" and m.payload.get("what") == "run"]
+            other = runs[0] if len(runs) == 1 else None
+            if (not other or other.payload.get("outcome") != "did" or not work or len({w["id"] for _, w in work}) != 1
+                    or work[0][1].get("cause") != other.payload.get("cause") or work[0][1]["status"] != "started"
+                    or work[-1][1]["status"] != "done" or work[-1][1].get("untold")):
+                wrong.append("job missing, repeated, unsuccessful or still owed")
+            speech(case["ack"], heard[0] if heard else None)
+            answer = speech(case["result"], other)
+            if answer and other and answer[1].recv_us - other.recv_us > TIMER_TOLD_WITHIN_US:
+                wrong.append("job result late")
+        if dance and other:
+            ident, ask, end, moves = dance
+            report.say("INFO", "overlap", f"{when(ask)}..{when(end)} vs {when(other)}: {end.payload}")
+            if not ask.n < other.n < end.n or sum(m.payload.get("ask") == ident for m in ends) != 1:
+                wrong.append("no single dance over the event")
+            if kind == 0:
+                by = other.recv_us + STOP_WITHIN_US
+                if end.payload.get("outcome") != "cut" or end.recv_us > by:
+                    wrong.append("dance did not yield within one second of the name")
+                if any(m.recv_us > by for m in moves if m.payload.get("outcome") in ("did", "cut")) or any(
+                        m.recv_us > by for m, _ in act_lights(messages, ident)):
+                    wrong.append("dance continued after the call")
+            elif end.payload.get("outcome") != "did" or any(m.payload.get("outcome") != "did" for m in moves):
+                wrong.append("dance interrupted by result")
+    elif kind in (1, 2):
+        answer = speech(case["answer"], heard[0] if heard else None, cut=kind == 1)
+        if kind == 1:
+            head = [m for m in on(messages, "controls/touch") if m.payload.get("source") == "head"]
+            report.say("INFO", "touch", str([(m.n, when(m), m.payload["gesture"]) for m in head]))
+            if [m.payload.get("gesture") for m in head] != ["touch", "tap"]:
+                wrong.append("missing contact or release")
+            interrupt(answer, head[0] if head else None)
+        else:
+            face = next((m for m in on(messages, "humans/faces/tracked")
+                         if any(str(f.get("id")).startswith("another") for f in m.payload.get("faces") or [])), None)
+            if not face or not answer or not answer[0].n < face.n < answer[1].n:
+                wrong.append("new face outside answer")
+            elif face:
+                news = [m for m in events(messages, "face_came", "arrived", "left") if m.at_us >= face.at_us]
+                report.say("INFO", "arrival", f"{when(face)} then {[(when(m), m.payload['kind']) for m in news]}")
+                if len(news) != 1 or news[0].payload["kind"] != "face_came" or news[0].at_us - face.at_us > SECOND_TOLD_US:
+                    wrong.append("second person missed, late or counted twice")
+    else:
+        due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
+        stop = next((m for m in heard if normal(m.payload.get("text")) == "stop"), None)
+        speech(case["ack"], heard[0] if heard else None)
+        span = speech(case["result"], cut=True)
+        report.say("INFO", "timer", f"due {when(due[0]) if due else None}, stop {when(stop) if stop else None}")
+        if not due or not stop or not 0 <= stop.recv_us - due[0].recv_us <= 3_000_000:
+            wrong.append("no stop at a due timer")
+        interrupt(span, stop)
+        if due and (not stop or due[-1].recv_us > stop.recv_us + 3_000_000):
+            wrong.append("timer still owed after stop")
+    one_case(report, name, wrong, "both events in order, each response once")
 
 
 def scene_made_timers(messages, report, args, requests):
