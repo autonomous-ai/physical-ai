@@ -48,7 +48,7 @@ fn line(
         "somebody you know"
     } else {
         // A visitor, somebody not matched yet, or a doubt of the eyes': which, nobody has said.
-        "somebody; your eyes don't say whose face it is"
+        "somebody; who it is isn't known just now"
     };
     let who = name.map_or_else(|| known.to_owned(), |name| format!("{name}, {known}"));
     let here = for_how_long(u64::from(one.here_s) * 1_000_000);
@@ -143,7 +143,7 @@ mod tests {
             [
                 "In view (f1): Ana, somebody you know, for 4 s. Before \
                  that you had not seen them for 2 min.",
-                "In view (f2): somebody; your eyes don't say whose face it is, for 1 min."
+                "In view (f2): somebody; who it is isn't known just now, for 1 min."
             ]
         );
         assert!(told(&json!({}), None, |_| None).is_empty());

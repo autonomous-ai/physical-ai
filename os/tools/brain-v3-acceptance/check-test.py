@@ -2815,7 +2815,7 @@ def made_returns_test():
     ana = "In view (f{}): Ana, the person you live with, for 1 s."
     before = " Before that you had not seen them for {}."
     last = '\nThe last you know they said to you was 1 h ago:\n  - they said: "Hey Lamp, {}."'
-    nobody = "In view (f{}): somebody; your eyes don't say whose face it is, for 1 s."
+    nobody = "In view (f{}): somebody; who it is isn't known just now, for 1 s."
 
     def run(alone=ana.format(1) + before.format("1 h") + last.format("my cat is shy"), at=0.6, hellos=(3.0,), given=cases,
             two=ana.format(1) + before.format("25 h") + "\n" + nobody.format(2), stranger=nobody.format(3), more=()):
