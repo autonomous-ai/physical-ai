@@ -2265,14 +2265,17 @@ def repeat_test():
 
 
 def talks_test():
-    def run(heard=8, end="did", line=True):
+    def run(heard=8, end="did", line=True, asked=False):
         r = Recording().world(4.0)
         if line:
             r.add(20.0, "voice/line", {"ask": "a1", "text": "It is ten.", "by": "lamp", "source": "reply"}, source="voice")
         r.add(22.0, "robot/outcome", {"ask": "a1", "cause": "l1", "who": "voice", "what": "say", "outcome": end, "took_ms": 2000, "heard": heard}, source="voice")
+        if asked:
+            r.add(22.1, "robot/outcome", {"ask": "due-1", "cause": "due-1", "who": "voice", "what": "talk", "outcome": end, "took_ms": 2000, "heard": heard}, source="act")
         _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
         return int("FAIL talks-heard" in printed), printed
     expect("talks: heard to its end, passes", run(), 0, "PASS talks-heard: 1 talk(s)")
+    expect("talks: the same end as pai-act gives it to the asker, under its own id, passes", run(asked=True), 0, "PASS talks-heard: 1 talk(s)")
     expect("talks: cut after four characters passes", run(heard=4, end="cut"), 0, "PASS talks-heard")
     expect("talks: done and half of it heard fails", run(heard=4), 1, "ended `did` says 4 of its 8 characters")
     expect("talks: more heard than was said fails", run(heard=9, end="cut"), 1, "ended `cut` says 9 of its 8 characters")
