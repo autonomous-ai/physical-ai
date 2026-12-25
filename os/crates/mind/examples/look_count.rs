@@ -2,7 +2,7 @@
 //! and `pai-cloud`'s proxy, and writes down what it said, what it looked for and what came
 //! (`tools/look-count/README.md`). A desk's tool, never on a lamp: nothing is heard or said aloud.
 //!
-//! `look_count --bus-root DIR --second-config FILE --key-file FILE --questions FILE --out FILE`
+//! `look_count --bus-root DIR --search-pid PID --second-config FILE --key-file FILE --questions FILE --out FILE`
 use pai_bus::Bus;
 use pai_bus::sim_units::{TABLE_FILE, Table};
 use pai_mind::acts::{Actors, SaidFor, Service};
@@ -180,8 +180,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     let named = |name: &str| named.get(name).ok_or(format!("{name} is needed"));
     let root = named("--bus-root")?;
-    // This process is the mind, for `pai-search`'s own check of who asks.
-    Table::at(root.join(TABLE_FILE))?.started(std::process::id(), "pai-mind.service", "pai")?;
+    // Each side checks who the other is by the parts' table: this process is the mind.
+    let search = named("--search-pid")?.to_string_lossy().parse()?;
+    let table = Table::at(root.join(TABLE_FILE))?;
+    table.started(std::process::id(), "pai-mind.service", "pai")?;
+    table.started(search, "pai-search.service", "pai")?;
     let bus = Bus::new(root)?;
     let model =
         ChatModel::from_config_keyed(named("--second-config")?, Some(named("--key-file")?))?;
