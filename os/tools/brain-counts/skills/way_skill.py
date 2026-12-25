@@ -79,9 +79,11 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
                 rows = []
                 for n in range(1, 1 + int(os.environ.get("ASKS", "3"))):
                     line = f"line-k{n}"
-                    subprocess.run([*bus.command, "pub", "call/verdict", "latest", json.dumps({"line": line, "called": {"open": True, "why": "name"}, "waited_ms": 0, "at_us": now_us(), "kind": "start"}), "--type", "pai_msgs/CallVerdict"], check=True, capture_output=True); time.sleep(float(os.environ.get("LINE_WAIT", "1.5")))
+                    subprocess.run([*bus.command, "pub", "call/verdict", "latest", json.dumps({"line": line, "called": {"open": True, "why": "name"}, "waited_ms": 0, "at_us": now_us(), "kind": "start", **({"settled": True, "ended_us": now_us()} if os.environ.get("ENDED") else {})}), "--type", "pai_msgs/CallVerdict"], check=True, capture_output=True); time.sleep(float(os.environ.get("LINE_WAIT", "1.5")))
                     since = time.monotonic()
-                    got = bus.call("act/ask", "pai_msgs/ActAsk", {"id": f"k{n}", "at_us": now_us(), "cause": line, "from": "talk", "action": {"kind": "task", "what": "work", "args": {"skill": NAME}}, "work": WORDS})
+                    if os.environ.get("DIRECT"):  # started at pai-tasks by another program than the running pai-act
+                        starter = subprocess.Popen([f"{BIN}/q2_ask_skill", bus_dir, NAME], stdout=open(f"{folder}/start.log", "ab"), stderr=subprocess.STDOUT); got = {"turn": "started elsewhere"}
+                    else: got = bus.call("act/ask", "pai_msgs/ActAsk", {"id": f"k{n}", "at_us": now_us(), "cause": line, "from": "talk", "action": {"kind": "task", "what": "work", "args": {"skill": NAME}}, "work": WORDS})
                     took = round(time.monotonic() - since, 3)
                     heads = lambda: [(t, (v.get("head") or {}).get("now") or {}) for t, m, v in events if m == "act/now" and t > since]
                     ends = lambda: [(v["what"], v["outcome"], v.get("why"), round(t - since, 2)) for t, m, v in events if m == "robot/outcome" and t > since and v["what"] != "move.look_at_face"]
@@ -100,6 +102,6 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
             if p: p.terminate()
         if g: g.close()
         if os.environ.get("LOGS"):
-            for n in ("eyes.log", "sim.log", "skills.log", "pai-tasks.log"):
+            for n in ("start.log", "eyes.log", "sim.log", "skills.log", "pai-tasks.log"):
                 if os.path.exists(f"{folder}/{n}"): print("==", n, open(f"{folder}/{n}", errors="replace").read()[-9000:])
         os.killpg(sim.pid, signal.SIGTERM); sim.wait(20)
