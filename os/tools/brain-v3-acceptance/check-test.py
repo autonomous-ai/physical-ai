@@ -2827,12 +2827,14 @@ def made_wishes_test():
     lines = ("call me Captain", "who are you", "use my real name", "can you hear me", "talk like a pirate", "my name is Tom")
     captain, pirate = "Call them Captain.", "Talk to them like a pirate."
 
-    def run(told=((), (captain,), (captain,), (), (), (pirate,)), kept=True):
+    def run(told=((), (captain,), (captain,), (), (), (pirate,)), kept=True, beside=False):
         """The wishes `told` to the talk with each line."""
         r, asks = Recording().world(4.0), []
         for k, (words, wishes) in enumerate(zip(lines, told), 1):
             r.add(10.0 * k, "voice/heard", {"text": f"Hey Lamp, {words}.", "finished": True})
-            said = [{"role": "system", "content": "What they asked of you:\n" + "\n".join(f"- (1) {wish}" for wish in wishes)}, {"role": "user", "content": f"Hey Lamp, {words}."}]
+            held = "\n".join(f"- (1) {wish}" for wish in wishes if not beside)
+            line = f"Hey Lamp, {words}." + "".join(f"\n(They asked you for this before, and it still holds: {wish})" for wish in wishes if beside)
+            said = [{"role": "system", "content": f"What they asked of you:\n{held}"}, {"role": "user", "content": line}]
             asks.append({"body": {"messages": said, "tools": [{}]}, "scene_us": 10_000_000 * k + 300_000})
             if k % 2:
                 asks.append({"body": {"messages": said + [{"role": "tool", "content": json.dumps({"ok": kept}, separators=(",", ":"))}]}, "scene_us": 10_000_000 * k + 600_000})
@@ -2842,6 +2844,7 @@ def made_wishes_test():
         return r.world(70.0).run("made-wishes", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
     expect("made-wishes: one taken back is right", run(), 0, f"CASE ok wish-1: {captain} told with each of 1 line(s), and with none of 2 after it was taken back")
     expect("made-wishes: one that stays is right", run(), 0, f"CASE ok wish-2: {pirate} told with each of 1 line(s)")
+    expect("made-wishes: one told beside his line is right", run(beside=True), 0, f"CASE ok wish-1: {captain} told with each of 1 line(s), and with none of 2 after it was taken back")
     expect("made-wishes: one never told is bad", run(((),) * 6), 1, f"CASE bad wish-1: {captain} told with 0 of the 1 line(s) while it held")
     expect("made-wishes: one told after it was taken back is bad", run(((), (captain,), (captain,), (captain,), (), (pirate,))), 1, "taken back, and still told with 1 of 2 line(s)")
     expect("made-wishes: one not kept is bad", run(kept=False), 1, "ended [False]")
