@@ -81,11 +81,14 @@ impl State {
         }
     }
 
-    /// A line begins; `cancelled` is what cuts it.
-    fn begin(&mut self, cancelled: &Arc<AtomicBool>) {
+    /// `asked`'s line begins; `cancelled` is what cuts it. For an exact one the state stays as it is, as the real voice's
+    /// does (`SpeechOrigin::unshown`): the body is not held by a computer's own words.
+    fn begin(&mut self, asked: &Value, cancelled: &Arc<AtomicBool>) {
         self.saying = Some(Arc::clone(cancelled));
         self.stopped = false;
-        self.say(Voice::Speaking);
+        if asked["exact"] != true {
+            self.say(Voice::Speaking);
+        }
     }
 
     /// The line ended; whether a person stopped it.
@@ -436,6 +439,33 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
     let _ = lines.publish_json(at_us, &line);
 }
 
+/// Tells a skill's line whose words the model writes (a hello, say), once it is over, as the real voice does
+/// (`bus_out.rs`): a reply of the lamp's own, with no skill's name. Its words here are the ones sent, a `note` of what
+/// to say among them, as this voice has no model.
+fn tell_worded(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64, cut: bool) {
+    let of_a_skill = asked["skill"]
+        .as_str()
+        .is_some_and(|skill| skill != "control");
+    let text = asked["text"].as_str().or(asked["note"].as_str());
+    let text = text.unwrap_or_default().trim();
+    if asked["exact"] == true || !of_a_skill || text.is_empty() {
+        return;
+    }
+    let line = SaidLine {
+        text: text.to_owned(),
+        by: LineBy::Lamp,
+        source: LineSource::Reply,
+        app: None,
+        request: None,
+        cut,
+        scope: None,
+        ask: ask.map(str::to_owned),
+        own: None,
+        answers: None,
+    };
+    let _ = locked(lines).publish_json(at_us, &line);
+}
+
 /// How often the voice tells pai-control how its stream is doing (`stats`).
 const STATS_EVERY: Duration = Duration::from_secs(1);
 /// How long the stream waits for a block before it looks at the socket again.
@@ -744,8 +774,10 @@ fn say(
         json!({"event": "begun", "at_us": pai_ipc::monotonic_us(), "id": 1})
     )?;
     tell(lines, &asked, None, bus.now().monotonic_us);
-    locked(state).begin(&cancelled);
+    locked(state).begin(&asked, &cancelled);
     utter(&asked, &cancelled, phonon);
+    let cut = cancelled.load(Ordering::SeqCst);
+    tell_worded(lines, &asked, None, bus.now().monotonic_us, cut);
     // A reminder said to its end is completed before the voice rests, as the real voice completes it: still pending, its skill
     // would ask for it again at once.
     if asked["from"] == "schedule" && !cancelled.load(Ordering::SeqCst) {
@@ -1336,6 +1368,33 @@ mod tests {
     }
 
     #[test]
+    fn the_state_rests_through_an_exact_line_which_a_stop_still_ends() {
+        let dir = crate::test_root().join(format!("lsx-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let publisher = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+            .unwrap();
+        let mut said = bus
+            .subscribe_typed(VoiceState::TOPIC, "test", VoiceState::TYPE)
+            .unwrap();
+        let mut state = State::new(publisher, &bus);
+        for (exact, begins) in [(true, None), (false, Some(Voice::Speaking))] {
+            let cancelled = Arc::new(AtomicBool::new(false));
+            state.begin(&json!({"text": "Hello.", "exact": exact}), &cancelled);
+            let told = said.recv(Duration::from_millis(200)).unwrap();
+            let told = told.map(|message| message.parse::<VoiceState>().unwrap().state);
+            assert_eq!(told, begins, "exact: {exact}");
+            assert!(state.stop() && cancelled.load(Ordering::SeqCst));
+            assert!(state.end());
+            let message = said.recv(Duration::from_secs(2)).unwrap().unwrap();
+            let rests = message.parse::<VoiceState>().unwrap();
+            assert_eq!(rests.state, Voice::Resting);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn an_exact_line_is_told_on_voice_line_as_the_real_voice_does() {
         let dir = crate::test_root().join(format!("lsv-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1396,6 +1455,27 @@ mod tests {
                 answers: None,
             }
         );
+        assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
+        // Told once it is over: a skill's line the model words, as a reply; never a computer's, or an exact one again.
+        for (skill, exact) in [
+            ("welcome-back", false),
+            ("control", false),
+            ("bridge", true),
+        ] {
+            let asked = json!({"skill": skill, "text": "Hello again.", "exact": exact});
+            tell_worded(&lines, &asked, None, bus.now().monotonic_us, true);
+        }
+        let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
+        let line: SaidLine = message.parse().unwrap();
+        assert_eq!((line.by, line.source), (LineBy::Lamp, LineSource::Reply));
+        assert_eq!((line.text.as_str(), line.app), ("Hello again.", None));
+        assert!(line.cut);
+        // Told: a skill's note of what to say, as its hello asks (`{ note = "..." }`).
+        let note = json!({"skill": "welcome-back", "note": "Say hello."});
+        tell_worded(&lines, &note, None, bus.now().monotonic_us, false);
+        let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
+        let line: SaidLine = message.parse().unwrap();
+        assert_eq!((line.text.as_str(), line.cut), ("Say hello.", false));
         assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
         // Told: a skill's exact line, the kit's `pai say` among them (`bridge`), under the skill's name.
         tell(

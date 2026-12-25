@@ -20,7 +20,7 @@
 //! runs as its developer, so the door lets in that user, and a claim is held
 //! to what the voice takes from the mind (`person` only with a cause).
 
-use super::{State, locked, tell, utter};
+use super::{State, locked, tell, tell_worded, utter};
 use crate::phonon_say::Phonon;
 use pai_bus::{
     Bus, Publisher,
@@ -249,9 +249,13 @@ fn speak(
     }
     let at_us = voices.bus.now().monotonic_us;
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
+    let stopped = uttered(body, cancelled, voices, &mut || {});
+    let over_us = voices.bus.now().monotonic_us;
+    let ask = ask.map(|ask| ask.id.as_str());
+    tell_worded(&voices.lines, body, ask, over_us, stopped.is_some());
     Ended {
         begun: true,
-        stopped: uttered(body, cancelled, voices, &mut || {}),
+        stopped,
         heard: None,
     }
 }
@@ -288,7 +292,7 @@ fn uttered(
     voices: &Voices,
     begun: &mut dyn FnMut(),
 ) -> Option<&'static str> {
-    locked(&voices.state).begin(cancelled);
+    locked(&voices.state).begin(body, cancelled);
     begun();
     utter(body, cancelled, voices.phonon.as_deref());
     let by_a_person = locked(&voices.state).end();

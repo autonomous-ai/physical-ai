@@ -1505,7 +1505,8 @@ def cut_by_sound_test():
         # At 70 ms a character after the first second: 52 characters by the cut.
         r.add(18.6, "voice/said", {"text": first + rest, "finished": True}, source="voice")
         r.add(23.8, "hearing/line", {"line": "l2", "final": True, "called": {"open": False}, "start_us": 23 * S}, source="voice")
-        r.add(cut_s, "voice/line", {"text": first + rest, "by": "lamp", "source": "reply", "cut": cut}, source="voice")
+        r.add(18.6, "voice/state", {"state": "speaking"}, source="voice").add(cut_s, "voice/state", {"state": "listening"}, source="voice")
+        r.add(max(cut_s, 23.9), "voice/line", {"text": first + rest, "by": "lamp", "source": "reply", "cut": cut}, source="voice")
         if again:
             r.add(26.0, "voice/said", {"text": rest, "finished": True}, source="voice")
         told = (f'(Nobody\'s words: No words could be made out in it. Of that sound you know: {lasted}They heard: "{heard.strip()}" '
@@ -1521,6 +1522,60 @@ def cut_by_sound_test():
     expect("cut-by-sound: a voice that goes on for 3 s fails", run(cut_s=26.0), 1, "FAIL cut-within-1s")
     expect("cut-by-sound: a story said whole is no case", run(cut=False), 1, "FAIL cut:")
     expect("cut-by-sound: speaking again after its silence fails", run(again=True), 1, "FAIL leaves-it")
+
+
+def cut_then_go_on_test():
+    def run(began_s=17.0, called=True, why="window", settled_s=53.1, over=("words",), again=True, quiet_first=True):
+        r = Recording().world(4.0)
+        r.add(began_s, "voice/said", {"text": "A long story.", "finished": True}, source="voice").add(began_s, "voice/state", {"state": "speaking"}, source="voice")
+        turn = {"line": "l2", "state": "speaking", "since_us": 52 * S}
+        if quiet_first:
+            r.add(51.99, "voice/state", {"state": "listening"}, source="voice").add(52.0, "hearing/turn", turn, source="voice")
+        else:
+            r.add(52.0, "hearing/turn", turn, source="voice").add(52.01, "voice/state", {"state": "listening"}, source="voice")
+        r.add(53.0, "hearing/line", {"line": "l2", "final": True, "words": "go on", "called": {"open": False}, "start_us": 52 * S}, source="voice")
+        r.add(53.05, "voice/line", {"text": "A long story.", "by": "lamp", "source": "reply", "cut": True}, source="voice")
+        verdict = {"line": "l2", "called": {"open": called, "why": why if called else None}, "settled": True, "over": list(over), "waited_ms": 0}
+        r.add(settled_s, "call/verdict", verdict, source="call")
+        if again:
+            r.add(54.0, "voice/said", {"text": "From then on.", "finished": True}, source="voice")
+        return r.world(72.0).run("cut-then-go-on")
+    expect("cut-then-go-on: called by the window and answered, passes", run(), 0, "PASS answered")
+    expect("cut-then-go-on: not called, as on the lamp, fails", run(called=False, settled_s=59.3, over=(), again=False), 1, "FAIL called-by-the-window: the line is not called")
+    expect("cut-then-go-on: silence after it fails", run(called=False, again=False), 1, "FAIL answered")
+    expect("cut-then-go-on: called after six seconds fails", run(settled_s=59.0), 1, "FAIL called-at-once")
+    expect("cut-then-go-on: called for another reason isn't this fact", run(why="for_me"), 1, "FAIL called-by-the-window: the line is called by for_me")
+    expect("cut-then-go-on: not told as over its words waits for contract 0.184", run(over=()), 0, "WARN told-as-over-its-words")
+    expect("cut-then-go-on: a story of ten seconds is no case", run(began_s=42.0), 1, "FAIL case-long-story")
+    expect("cut-then-go-on: a voice still speaking as he begins is no case", run(quiet_first=False), 1, "FAIL case-quiet-first")
+
+
+def exact_lines_test():
+    """An exact line is the lamp speaking, though `voice/state` rests through it, as the real voice has it."""
+    def run(shown=False, ask="d-1-w1", end_s=10.0, his_s=12.0):
+        r = Recording().world(4.0)
+        r.add(6.0, "voice/state", {"state": "resting"}, source="voice")
+        r.add(7.0, "voice/line", dict({"text": "Good morning.", "by": "skill", "source": "exact"}, **({"ask": ask} if ask else {})), source="voice")
+        r.add(8.0, "voice/state", {"state": "speaking" if shown else "resting"}, source="voice")
+        if ask:
+            r.add(end_s, "robot/outcome", {"ask": ask, "who": "voice", "what": "say", "outcome": "did", "at_us": round(end_s * S), "took_ms": 3000}, source="voice")
+        r.add(end_s + 0.1, "voice/state", {"state": "resting"}, source="voice")
+        r.add(his_s, "voice/heard", {"text": "Quite well, thanks.", "finished": True}, source="voice")
+        return r.world(20.0)
+    def says(r):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "rec.jsonl")
+            with open(path, "w", encoding="utf-8") as out:
+                out.write("\n".join(json.dumps(row) for row in r.rows))
+            messages = check.read(path)
+        return [(round(m.at_us / S, 1), m.payload["state"]) for m in check.voice_says(messages)]
+    for name, got, want in (
+            ("speaks from its beginning to its end", says(run()), [(6.0, "resting"), (7.0, "speaking"), (8.0, "speaking"), (10.0, "resting"), (10.1, "resting")]),
+            ("one that ended is over", says(run(end_s=9.0))[-2:], [(9.0, "resting"), (9.1, "resting")]),
+            ("one with no ask is known to have begun", says(run(ask=None)), [(6.0, "resting"), (7.0, "speaking"), (7.0, "resting"), (8.0, "resting"), (10.1, "resting")])):
+        print(("ok   " if got == want else "FAIL ") + f"exact lines: {name}" + ("" if got == want else f": {got}"))
+        if got != want:
+            FAILED.append(name)
 
 
 def learned_test():
@@ -2543,6 +2598,8 @@ def main():
     idle_feeling_test()
     living_heard_test()
     cut_by_sound_test()
+    cut_then_go_on_test()
+    exact_lines_test()
     learned_test()
     note_test()
     first_minute_test()
@@ -2657,7 +2714,7 @@ def main():
     expect("reminder: pending again later fails", reminder_scene(comes_back=True).run("reminder"), 1, "FAIL done-in-the-schedule")
     expect("reminder-stalled: passes the same way", reminder_scene().run("reminder-stalled"), 0)
 
-    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None):
+    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None, answer_s=375, why="window"):
         r = Recording()
         event = {"skill": "welcome-back", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
@@ -2678,7 +2735,15 @@ def main():
                                        "at_us": int(365.5 * S)})
         for n in range(said):
             r.outcome(367 + n, f"s1-{n}", "s1", who="skills", what="say")
+        r.add(answer_s, "hearing/line", {"line": "l1", "final": True, "words": "Thanks, good to be back.", "called": {"open": False},
+                                         "start_us": answer_s * S})
+        r.add(answer_s + 0.1, "call/verdict", {"line": "l1", "settled": True, "called": {"open": bool(why), "why": why}})
         return r
+
+    expect("thought-welcome: their answer to the hello not called fails", welcome(why=None).run("thought-welcome"), 1,
+           "FAIL answer-called: their answer to the hello isn't called by the window")
+    expect("thought-welcome: called by the thinking alone fails", welcome(why="for_me").run("thought-welcome"), 1, "FAIL answer-called")
+    expect("thought-welcome: an answer long after it is no case", welcome(answer_s=390).run("thought-welcome"), 1, "FAIL case-after-the-hello")
 
     expect("thought-welcome: a pick given its turn passes, no `answered` said",
            welcome(let=False, turn="given").run("thought-welcome"), 0, "PASS let-through")
