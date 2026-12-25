@@ -212,7 +212,7 @@ fn with_its_port_taken_it_still_judges_a_stop() {
         let readers = bus.subscribers(CallVerdict::TOPIC).unwrap();
         readers
             .iter()
-            .any(|one| one.socket.starts_with("mind_for_me."))
+            .any(|one| one.socket.starts_with("mind_answers."))
     };
     while !answers() {
         let ended = running.0.try_wait().unwrap();

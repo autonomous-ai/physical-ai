@@ -76,6 +76,7 @@ fn request(begins: &str) -> ActRequest {
         work: None,
         piece: None,
         said_us: None,
+        task: None,
     }
 }
 

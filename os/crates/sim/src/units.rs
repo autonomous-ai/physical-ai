@@ -169,7 +169,7 @@ pub fn open(bus_root: &Path) -> io::Result<()> {
 /// container's entry script, `pai-sim units started BUS PID PROGRAM`, for
 /// pai-schedule, pai-actions, pai-skills, pai-expression, pai-tasks and
 /// pai-memory), or a pai-sim of its own standing for one (the stand-in
-/// voice's hand-over and a scene's `--mind`, for pai-voice): its row in the table in the bus root `bus_root`, with the
+/// scene's `remind`, for pai-voice): its row in the table in the bus root `bus_root`, with the
 /// unit and user its product unit names, as pai-sim's own parts have.
 pub fn started_outside(bus_root: &Path, pid: u32, program: &str) -> io::Result<()> {
     if !bus_root.is_absolute() {

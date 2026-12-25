@@ -945,6 +945,7 @@ impl GateStop {
             work: None,
             piece: None,
             said_us: Some(self.said()),
+            task: None,
         }
     }
 

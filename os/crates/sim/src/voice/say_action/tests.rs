@@ -448,3 +448,57 @@ fn a_talk_cancelled_half_written_is_not_said() {
     assert_eq!((told.outcome, told.heard), (Went::Dropped, Some(0)));
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// A remark answers no line: its reply names none, and its phrases go under its own name.
+#[test]
+fn a_talk_that_answers_no_line_is_a_remark() {
+    let (root, bus, mut mind) = door("remark");
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
+        .unwrap();
+    let mut phrases = bus
+        .subscribe_typed(VoicePhrase::TOPIC, "test", VoicePhrase::TYPE)
+        .unwrap();
+    let wait = Duration::from_secs(10);
+    let talk = json!({"talk": "t-3", "n": 1, "text": "Hm.", "ended": "whole", "cause": "d-3",
+        "marks": [{"id": "m1", "at": 0}], "claim": minds_claim("skill", 20_000_000)});
+    first_goal(&mut mind, "t-3-1", &talk).unwrap();
+    let phrase: VoicePhrase = phrases.recv(wait).unwrap().unwrap().parse().unwrap();
+    assert_eq!(phrase.of, "t-3");
+    let line: SaidLine = lines.recv(wait).unwrap().unwrap().parse().unwrap();
+    assert_eq!((line.text.as_str(), line.answers), ("Hm.", None));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// `voice/now` names a line from its settled verdict until its talk ends.
+#[test]
+fn the_line_answered_is_told_from_its_verdict_to_its_talks_end() {
+    let (root, bus, mut mind) = door("now");
+    let mut told = bus
+        .subscribe_typed(VoiceNow::TOPIC, "test", VoiceNow::TYPE)
+        .unwrap();
+    let mut call = bus
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    let mut until = |answers: Option<&str>| {
+        let by = Instant::now() + Duration::from_secs(10);
+        loop {
+            assert!(Instant::now() < by, "never {answers:?}");
+            if let Some(now) = told.recv(Duration::from_millis(200)).unwrap()
+                && now.parse::<VoiceNow>().unwrap().answers.as_deref() == answers
+            {
+                return;
+            }
+        }
+    };
+    until(None);
+    let verdict = json!({"line": "h-4", "called": {"open": true, "why": "name"}, "waited_ms": 9,
+        "at_us": 9, "settled": true});
+    call.publish_json(bus.now().monotonic_us, &verdict).unwrap();
+    until(Some("h-4"));
+    let talk = json!({"talk": "t-4", "n": 1, "text": "Yes.", "ended": "whole",
+        "answers_line": "h-4", "cause": "d-4"});
+    first_goal(&mut mind, "t-4-1", &talk).unwrap();
+    until(None);
+    let _ = std::fs::remove_dir_all(root);
+}
