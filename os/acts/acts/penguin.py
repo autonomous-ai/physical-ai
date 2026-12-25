@@ -26,7 +26,7 @@ async def penguin(robot, size=1.0, speed=1.0):
             (5.2, tall), (6.1, foot(side)), (7, tall), (7.9, foot(-side)),
             (9, squat), (9.6, squat),
             (11.6, {"turn": side * 6, "tilt": -side * 9, "shoulder": 13, "elbow": 28, "nod": 10}),
-            (13, {"turn": 0, "tilt": 0, "elbow": 9, "nod": -8}),
+            (13, {"turn": 0, "tilt": 0, "shoulder": 6, "elbow": 9, "nod": -8}),
             (14.5, {}),
         ],
         light=[
