@@ -98,6 +98,7 @@ impl ActProgress {
         pai_bus::Writer::new("pai-body.service", "pai"),
         pai_bus::Writer::new("pai-light.service", "pai"),
         pai_bus::Writer::new("pai-voice.service", "root"),
+        pai_bus::Writer::new("pai-speak.service", "pai"),
         pai_bus::Writer::new("pai-actions.service", "pai"),
         pai_bus::Writer::new("pai-schedule.service", "pai"),
         pai_bus::Writer::new("pai-act.service", "pai"),

@@ -152,6 +152,7 @@ const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-light.service", "pai"),
     // The voice ends the mind's words it says, and pai-world a reply the voice said for a line.
     pai_bus::Writer::new("pai-voice.service", "root"),
+    pai_bus::Writer::new("pai-speak.service", "pai"),
     pai_bus::Writer::new("pai-world.service", "pai"),
     // An ask passed over, which no part will tell the end of (contract 0.115).
     pai_bus::Writer::new("pai-act.service", "pai"),

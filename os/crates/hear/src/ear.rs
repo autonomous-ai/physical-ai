@@ -32,8 +32,8 @@ use tokio::{
 pub const NAME: &str = "hear";
 /// What it listens to: the microphone with the lamp's own voice taken out.
 pub const SOUND: &str = "mic2/audio";
-pub const TURN: &str = "hear2/turn";
-pub const LINE: &str = HearingLine::BESIDE;
+pub const TURN: &str = HearingTurn::TOPIC;
+pub const LINE: &str = HearingLine::TOPIC;
 /// How long it waits for sound before it looks at the rest: a block's own length.
 const LOOK: Duration = Duration::from_millis(20);
 const REPORT: Duration = Duration::from_millis(950);
