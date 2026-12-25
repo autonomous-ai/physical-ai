@@ -1,7 +1,7 @@
 {
  "model": "lamp-stream",
  "turns": [
-  {"when": "Just now, somebody said", "again": true, "first_ms": 300, "every_ms": 10, "say": "person"},
+  {"when": "Said before, oldest first", "again": true, "first_ms": 300, "every_ms": 10, "say": "person"},
   {
    "when": "sit still",
    "first_ms": 600,

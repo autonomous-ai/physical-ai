@@ -2018,6 +2018,15 @@ def scene_first_faced(messages, report, args, requests):
         faced = any("faced_line" in t for t in texts(judge, newest=True))
         report.check(faced, "judge-told-faced", "the same step was told that he faced the lamp at it" if faced
                      else "that step wasn't told that he faced the lamp at it")
+    # The lamp's own question of the line, "was it said to me?", beside the steps: who is in view, and how they stood.
+    own = next((t for r in args.said_to_me or [] for t in texts(r, newest=True) if words in t), None)
+    if report.check(own is not None, "question-asked", "\"was it said to me?\" was asked of the line" if own
+                    else "\"was it said to me?\" was never asked of the line"):
+        seen = "in view: one person" in own
+        report.check(seen, "question-told-view", "it was told of the one in view" if seen else "it wasn't told that one person is in view")
+        turned = "the one who spoke turned to you" in own or "the one who spoke was facing you" in own
+        report.check(turned, "question-told-faced", "it was told that they faced the lamp" if turned
+                     else "it wasn't told that the one who spoke faced the lamp")
     verdicts = verdicts_for(messages, line)
     called = [m for m in verdicts if (m.payload.get("called") or {}).get("open")]
     report.check(bool(called), "called", f"`call/verdict` called it: {called[0].payload.get('called')}" if called
@@ -4421,7 +4430,9 @@ def main(argv):
     args = parser.parse_args(argv)
     if not args.speed > 0:
         parser.error("--speed must be more than 0")
-    args.thought_requests = without_said_to_me(asked(args.thought_asked))
+    thought_asked = asked(args.thought_asked)
+    args.thought_requests = without_said_to_me(thought_asked)
+    args.said_to_me = [r for r in thought_asked or [] if SAID_TO_ME in request_text(r)]
     messages = read(args.recording)
     report = Report()
     common(messages, report, args.speed)

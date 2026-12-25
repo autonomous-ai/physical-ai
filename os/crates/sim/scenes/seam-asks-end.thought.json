@@ -1,7 +1,7 @@
 {
   "model": "lamp-stream",
   "turns": [
-    {"when": "Just now, somebody said", "again": true, "first_ms": 300, "every_ms": 10, "say": "person"},
+    {"when": "Said before, oldest first", "again": true, "first_ms": 300, "every_ms": 10, "say": "person"},
     {"when": ": arrived", "first_ms": 300, "every_ms": 5, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: someone came\nthought: who it is\nhabits: nothing\naction selection: a glance\nlearning: nothing\nactions:\n- body: glance"},
     {"when": "laughed", "first_ms": 300, "every_ms": 5, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: he laughed\nthought: what was funny\nhabits: nothing\naction selection: a word back and a big move\nlearning: nothing\nactions:\n- talk: say something funny back\n- body: somersault"},
     {"when": ": sudden_sound", "first_ms": 300, "every_ms": 5, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: a knock\nthought: what that was\nhabits: nothing\naction selection: ask him\nlearning: nothing\nactions:\n- talk: ask what that knock was"},

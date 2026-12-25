@@ -938,6 +938,11 @@ def first_minute_test():
     expect("first-stop: stopped in the stop's own clock step passes", stop(stopped_s=20.0).run("first-stop"), 0,
            "0 ms after the stop")
 
+    FACED_YOU = "The one who spoke was facing you before they spoke too.\n"
+    def said_to_me(view="In view: one person.\n", turned=FACED_YOU):
+        own = ask(15.0, f"{view}{turned}Said before, oldest first:\n- nothing\nJust now, voice A said: \"what time is my next meeting\"")
+        own["body"]["messages"][0] = {"role": "system", "content": "Answer with one word: lamp, person, phone, self, pet or radio."}
+        return own
     def unnamed(answered=False, facing=False, called=False, said_s=16.5):
         r = Recording()
         r.add(12.0, "world/state", {"people": [{"track": 1, "speaking": False, "facing": facing, "near": True}], **facts("settled")})
@@ -948,11 +953,11 @@ def first_minute_test():
         if answered:
             r.add(15.6, "mind/decision", {"cause": "line", "said": True})
             r.add(said_s, "voice/state", {"state": "speaking"})
-        r.files = {"judge.jsonl": stream_asked([ask(15.1, "0 s ago: faced_line (l1)\nwhat time is my next meeting")])}
+        r.files = {"judge.jsonl": stream_asked([said_to_me(), ask(15.1, "0 s ago: faced_line (l1)\nwhat time is my next meeting")])}
         return r
     def faced(told):
         r = unnamed(facing=True, called=True, answered=True)
-        r.files = {"judge.jsonl": stream_asked([ask(15.1, told)])}
+        r.files = {"judge.jsonl": stream_asked([said_to_me(), ask(15.1, told)])}
         return r.run("first-faced", "--thought-asked", "{dir}/judge.jsonl")
     def two_talking(facing=False, called=False, butts_in=False, glance="did", answer_s=48.5):
         r = Recording()
@@ -986,6 +991,20 @@ def first_minute_test():
            unnamed(facing=True, called=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 0, "PASS answered-within-3s")
     expect("first-faced: the judge told of the line and not that he faced it fails", faced("what time is my next meeting"), 1,
            "FAIL judge-told-faced")
+    def question(view, turned):
+        r = unnamed(facing=True, called=True, answered=True)
+        r.files = {"judge.jsonl": stream_asked([said_to_me(view, turned), ask(15.1, "0 s ago: faced_line (l1)\nwhat time is my next meeting")])}
+        return r.run("first-faced", "--thought-asked", "{dir}/judge.jsonl")
+    expect("first-faced: the lamp's own question first, then the step, passes", question("In view: one person.\n", FACED_YOU), 0,
+           "PASS question-told-faced")
+    expect("first-faced: the question told of a shut camera fails",
+           question("Your camera is shut, so you can't see who is here.\n", FACED_YOU), 1, "FAIL question-told-view")
+    expect("first-faced: the question not told that they faced it fails", question("In view: one person.\n", ""), 1,
+           "FAIL question-told-faced")
+    alone = unnamed(facing=True, called=True, answered=True)
+    alone.files = {"judge.jsonl": stream_asked([ask(15.1, "0 s ago: faced_line (l1)\nwhat time is my next meeting")])}
+    expect("first-faced: the lamp's own question never asked fails", alone.run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1,
+           "FAIL question-asked")
     expect("first-faced: no step told of the line fails", faced("nothing new"), 1, "FAIL judge-told")
     expect("first-faced: never called fails", unnamed(facing=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1, "FAIL called")
     expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1, "FAIL answered-within-3s")

@@ -12,10 +12,11 @@
 //! as called reaches the mind and its answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
-    AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, FacedLooks, Faces, HeardSound,
-    HearingLine, HearingTurn, LineBy, LineSource, LineWas, MicrophonePrivacy, MindHearReply,
-    MindHearRequest, MindWordsReply, MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech,
-    TurnState, Voice, VoiceNow, VoicePhrase, VoiceState, WordMark,
+    AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, FACED_BEFORE_US, FacedLooks,
+    Faces, HeardSound, HearingLine, HearingTurn, LineBy, LineSource, LineWas, MicrophonePrivacy,
+    MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, OpenedBy, PersonSlot,
+    PhrasesEnd, SaidLine, SpeakingState, Speech, TurnState, Voice, VoiceNow, VoicePhrase,
+    VoiceState, WordMark, WorldView,
 };
 use serde_json::{Value, json};
 use std::{
@@ -517,6 +518,8 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_mind_hand_over", Faces::TYPE)?;
     // When someone was turned to the lamp, for a line's `faced`, as the real voice reads it.
     let mut faced = FacedLooks::default();
+    // Whose mouth moved, for a line's `who` and `face`.
+    let mut mouths = Mouths::default();
     let mut speaking = false;
     // The lines said and not yet settled by `pai-call`.
     let mut unsettled: Vec<HearingLine> = Vec::new();
@@ -567,6 +570,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             while let Some(look) = looks.recv(Duration::ZERO)? {
                 if let Ok(faces) = look.parse::<Faces>() {
                     faced.look(&faces, now_us);
+                    mouths.look(&faces, now_us);
                 }
             }
             while let Some(state) = speaks.recv(Duration::ZERO)? {
@@ -700,7 +704,12 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             };
             // What the eyes saw covers the whole line, from its beginning.
             let faced = faced.during(start_us, now_us);
-            let line = heard_line(id, &line.text, unjudged, faced, start_us);
+            let (who, face) = mouths.one_during(start_us, now_us).unzip();
+            let line = HearingLine {
+                who,
+                face,
+                ..heard_line(id, &line.text, unjudged, faced, start_us)
+            };
             if let Err(why) = line.check() {
                 // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
                 let bytes = line.words.as_deref().unwrap_or_default().len();
@@ -799,8 +808,48 @@ fn stop_saying(socket: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// When each face was last seen speaking, and the newest look: the stand-in for the real voice's `speaking_faces`, which hears no sound here.
+#[derive(Default)]
+struct Mouths {
+    spoke: std::collections::HashMap<String, u64>,
+    newest: Option<Faces>,
+}
+
+impl Mouths {
+    fn look(&mut self, faces: &Faces, at_us: u64) {
+        for face in &faces.faces {
+            if face.speaking.as_ref().map(|speaking| speaking.state) == Some(SpeakingState::Yes) {
+                self.spoke.insert(face.id.clone(), at_us);
+            }
+        }
+        self.spoke
+            .retain(|_, last| at_us.saturating_sub(*last) < 60_000_000);
+        self.newest = Some(faces.clone());
+    }
+
+    /// The one face whose mouth moved in a line, with its place in the newest look (nearest first), none when no face's or
+    /// more than one's did or it is out of view: as the real voice has it (`hearing::who_said`, held to it by a test). A line in a scene may be one moment, so the second before it counts, as for its `faced`.
+    fn one_during(&self, start_us: u64, end_us: u64) -> Option<(PersonSlot, String)> {
+        let from = start_us.saturating_sub(FACED_BEFORE_US);
+        let mut spoke = self
+            .spoke
+            .iter()
+            .filter(|(_, last)| (from..=end_us).contains(*last));
+        let (Some((one, _)), None) = (spoke.next(), spoke.next()) else {
+            return None;
+        };
+        let mut near: Vec<_> = self.newest.as_ref()?.faces.iter().collect();
+        near.sort_by(|a, b| (b.ymax - b.ymin).total_cmp(&(a.ymax - a.ymin)));
+        let place = near
+            .iter()
+            .take(WorldView::PEOPLE_MOST)
+            .position(|face| face.id == *one)?;
+        Some((PersonSlot::try_from(place).ok()?, one.clone()))
+    }
+}
+
 /// A whole line as the real voice says it on `hearing/line` (`crates/voice/src/hearing.rs`), with its words and what called it.
-/// The stand-ins hear no sound and see nobody say it.
+/// The stand-ins hear no sound; whose face said it is the caller's to add ([`Mouths`]).
 /// `faced`: whether someone was turned to the lamp as it was said, by the looks the sim's faces were read by.
 pub fn heard_line(
     line: String,
@@ -1249,6 +1298,41 @@ fn say(socket: &Path, text: &str, on_begun: &mut dyn FnMut()) -> io::Result<Stri
 mod tests {
     use super::*;
     use std::{io::Read, net::TcpStream};
+
+    #[test]
+    fn a_line_has_the_face_of_the_one_mouth_that_moved_in_it() {
+        const S: u64 = 1_000_000;
+        let look = |mouths: &[(&str, f32, &str)]| -> Faces {
+            let faces: Vec<Value> = mouths
+                .iter()
+                .map(|(id, bottom, state)| {
+                    json!({"id": id, "xmin": 0.3, "ymin": 0.2, "xmax": 0.6, "ymax": bottom,
+                        "confidence": 0.9, "facing": true, "speaking": {"state": state, "score": 0.0}})
+                })
+                .collect();
+            serde_json::from_value(json!({ "faces": faces })).unwrap()
+        };
+        let mut mouths = Mouths::default();
+        let seen = look(&[("f1", 0.4, "yes"), ("f2", 0.9, "no")]);
+        mouths.look(&seen, 10 * S);
+        let (who, face) = mouths.one_during(10 * S, 11 * S).unwrap();
+        let real = pai_voice::hearing::who_said(&["f1".into()], Some(&seen)).unwrap();
+        assert_eq!((who, &face), (real.at, &real.face), "as the real voice");
+        assert_eq!(who, 1, "the nearer face is first");
+        let called = Called {
+            open: false,
+            why: None,
+        };
+        let line = HearingLine {
+            who: Some(who),
+            face: Some(face),
+            ..heard_line("l1".into(), "hello", called, true, 10 * S)
+        };
+        line.check().expect("a line the contract takes");
+        assert_eq!(mouths.one_during(12 * S, 13 * S), None, "before the line");
+        mouths.look(&look(&[("f2", 0.9, "yes")]), 11 * S);
+        assert_eq!(mouths.one_during(10 * S, 11 * S), None, "two of them spoke");
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         words(list)
