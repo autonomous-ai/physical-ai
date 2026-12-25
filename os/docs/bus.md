@@ -1262,6 +1262,7 @@ observed on the lamp in this review.
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
 | `schedule/due` | latest, 1 s period, 3 s lifespan | `pai-schedule` | The mind, to have a due one said ([0.177](contract/0.177.md)); the voice, to render its clip; the world view and the stream |
+| `schedule/next` | latest, 1 s period, 3 s lifespan | `pai-schedule` | The world view, for `self.timers` ([0.189](contract/0.189.md)): the timers and reminders still to come, in people's words. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 
 The additive [`ScheduleDue` message](msgs.md#optional-schedule-contract)
 carries a shared monotonic `ClockStamp`, persistent store identity and

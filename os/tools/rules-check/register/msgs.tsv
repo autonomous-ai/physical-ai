@@ -32,3 +32,6 @@ msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound's format asked of the se
 msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::GOOD_FOR	plumbing	how old a kept message may be before its writer is taken as gone (contract 0.120): three of its own periods
+msgs/schedule.rs ScheduleNext::EVERY	plumbing	how often the topic is said
+msgs/schedule.rs ScheduleNext::LASTS	plumbing	how long the topic's word is good for
+msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every list of the view; `more` counts the rest

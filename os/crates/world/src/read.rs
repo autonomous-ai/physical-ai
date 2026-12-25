@@ -11,8 +11,8 @@ use pai_msgs::{
     ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged, Hand, HeadPet,
     Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow,
     MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard, RoomActivity,
-    RoomPresence, RoomState, SaidLine, ScheduleDue, SetupZone, SoundClasses, Speech, StoodUp,
-    StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout,
+    RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupZone, SoundClasses, Speech,
+    StoodUp, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout,
     VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -109,6 +109,8 @@ pub enum Input {
     DoingNow,
     /// `setup/zone`: the time zone a person gave the lamp.
     Zone,
+    /// `schedule/next`: the timers and reminders still to come.
+    Next,
     /// `consent/state`, from its one writer only: the seen-activity yes that
     /// [`Input::DoingNow`] is read under.
     Consent,
@@ -133,7 +135,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 56] = [
+    pub const ALL: [Input; 57] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -181,6 +183,7 @@ impl Input {
         Input::Focus,
         Input::DoingNow,
         Input::Zone,
+        Input::Next,
         Input::Consent,
         Input::Hand,
         Input::Motors,
@@ -233,6 +236,7 @@ impl Input {
             Input::Mood => (ExpressionState::TOPIC, ExpressionState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
+            Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
@@ -529,6 +533,11 @@ pub fn feed(
         Input::Zone => message.parse::<SetupZone>().map(|v| {
             if v.check().is_ok() {
                 world.zone(v);
+            }
+        }),
+        Input::Next => message.parse::<ScheduleNext>().map(|v| {
+            if v.check().is_ok() {
+                world.next(v, at);
             }
         }),
         Input::Consent => match message.parse::<ConsentState>() {

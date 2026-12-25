@@ -433,6 +433,7 @@ discover the topic; `first_topics()` remains the original seventeen topics.
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `ScheduleDue` | `schedule/due` | latest | 1 / 3 s | Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text |
+| `ScheduleNext` | `schedule/next` | latest | 1 / 3 s | The timers and reminders still to come, the soonest first, at most 16, and how many `more`: each one's `id`, `kind` (`timer` or `reminder`), `text`, `person` (memory's id; absent is everyone's), `set_unix_ms`, `due_unix_ms`, `due_local` and `again`. It stays on the lamp (contract 0.189) |
 
 `ScheduleDue` is version 1 of `pai_msgs/ScheduleDue`. It carries a
 `ClockStamp`, a persistent `store_id` of exactly 32 lowercase hexadecimal
