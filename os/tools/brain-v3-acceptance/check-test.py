@@ -2088,9 +2088,10 @@ def act_dance_test():
         for i, how in enumerate(ends):
             r.outcome((moves[-1][1] if moves else 14) + 0.1 * (i + 1), "a1", "l1", who="act", what="act.dance_529", outcome=how)
         if looks:
-            r.add(13.1, "act/turns", {"id": "a1", "cause": "l1", "from": "talk", "kind": "act", "turn": "given"})
-            for at in looks:
-                r.add(at, "body/now", {"ask": None, "reflex": "called", "other": False})
+            for at in (12.1, 12.5):
+                r.add(at, "body/now", {"ask": None, "reflex": "called" if at in looks else None, "other": False})
+            r.add(13.0, "act/turns", {"id": "a1", "cause": "l1", "from": "talk", "kind": "act", "turn": "waits"})
+            r.add(13.1, "act/turns", {"id": "a1", "cause": "l1", "from": "talk", "kind": "act", "turn": "follows" if moves else "passed"})
             r.add(14.0, "body/now", {"ask": "a1-0", "reflex": None, "other": False})
         return r.world(45.0).run("act-dance-stop" if stop else "act-dance-called" if looks else "act-dance")
     def doing(first="dance_529 (body, for 6 s, a person asked for it)", second=None, asked=20.2, again=38.2, end=27.1, how="did"):
@@ -2141,9 +2142,10 @@ def act_dance_test():
     expect("act-dance: no light fails", run(lights=()), 1, "FAIL lit")
     expect("act-dance: each colour stands its time passes", run(), 0, "PASS colours-stand: the shortest of its 2 colours stood 1.00 s")
     expect("act-dance: a colour on top of the one before fails", run(lights=(14, 14.1, 15)), 1, "FAIL colours-stand")
-    expect("act-dance-called: looked to who called, then danced, passes", run(looks=(12.5, 13.4)), 0, "PASS case-looked")
-    expect("act-dance-called: the look was over before the act's turn is no case", run(looks=(12.5,)), 1, "FAIL case-looked")
-    expect("act-dance-called: the first colours ran ahead of the dance fails", run(looks=(13.4,), lights=(13.6, 14.0, 15)), 1, "FAIL colours-stand")
+    expect("act-dance-called: looked to who called, then danced, passes", run(looks=(12.5,)), 0, "PASS case-looked")
+    expect("act-dance-called: the look was over before the words began is no case", run(looks=(12.1,)), 1, "FAIL case-looked")
+    expect("act-dance-called: lost with the look fails", run(looks=(12.5,), moves=(), ends=("dropped",)), 1, "FAIL act-moves")
+    expect("act-dance-called: the first colours ran ahead of the dance fails", run(looks=(12.5,), lights=(13.6, 14.0, 15)), 1, "FAIL colours-stand")
     expect("act-dance-stop: act, move and light end within 1 s passes", run(**cut), 0, "PASS act-stopped-within-1s: the act ended cut, 500 ms")
     expect("act-dance-stop: ended on the stop's own step passes", run(stop=True, ends=("cut",), moves=((14, 18.9, "cut"),)), 0, "PASS act-stopped-within-1s: the act ended cut, 0 ms")
     expect("act-dance-stop: a move 3 s on fails", run(**{**cut, "moves": ((14, 19.4, "cut"), (19.4, 22, "did"))}), 1, "FAIL nothing-after")

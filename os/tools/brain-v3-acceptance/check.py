@@ -3966,13 +3966,15 @@ def scene_act_dance(messages, report, args, requests):
 
 
 def scene_act_dance_called(messages, report, args, requests):
-    """The same, and the body looks to who called first: the dance waits for the end of that look, and its colours wait with it."""
-    given = [m for m in on(messages, "act/turns") if m.payload.get("kind") == "act" and m.payload.get("turn") == "given"]
-    looks = [m for m in on(messages, "body/now") if m.payload.get("reflex")]
-    playing = [m for m in on(messages, "body/now") if given and m.n > given[0].n and str(m.payload.get("ask") or "").startswith(given[0].payload["id"])]
-    looked = bool(given and playing) and any(given[0].recv_us < m.recv_us < playing[0].recv_us for m in looks)
-    report.check(looked, "case-looked", "the body still looked to who called when the act had its turn" if looked
-                 else f"{len(looks)} word(s) of a look to who called, none between the act's turn and its first move: the scene's case never came")
+    """The same, asked for in the words of the answer to a call while the body still looks to who called: the dance waits for the end
+    of that look, and isn't lost with it."""
+    turns = [m for m in on(messages, "act/turns") if m.payload.get("kind") == "act" and m.payload.get("turn") != "waits"]
+    if not need(report, turns, "act-turn", "what became of the act's turn as its words began"):
+        return
+    before = [m for m in on(messages, "body/now") if m.n < turns[0].n]
+    looked = bool(before) and before[-1].payload.get("reflex") == "called"
+    report.check(looked, "case-looked", "the body still looked to who called as the words with the dance began" if looked
+                 else "the body looked to nobody as the words with the dance began: the scene's case never came")
     scene_act_dance(messages, report, args, requests)
 
 
