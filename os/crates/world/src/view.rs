@@ -648,7 +648,8 @@ impl Grown {
 
     /// Two were lost in the look at `gone`, and the eyes know now which of the new faces is the one:
     /// the other new face goes on with the other one's stay, as [`Self::lost`] could not say while
-    /// it might have been either's. Nobody's when more than one is new, or was lost in that look.
+    /// it might have been either's, and like there only if they came within [`STAY_US`] of it.
+    /// Nobody's when more than one is new, or was lost in that look.
     fn the_other_one(&mut self, gone: u64) {
         let Some((_, seen)) = &self.faces else {
             return;
@@ -659,7 +660,8 @@ impl Grown {
             .map(|kept| (kept.track.clone(), kept.since));
         let mut new = (self.tracks.iter())
             .filter(|kept| seen.iter().any(|face| face.id == kept.id))
-            .filter(|kept| kept.track == kept.face && kept.came > gone && kept.person.is_none())
+            .filter(|kept| kept.track == kept.face && kept.person.is_none())
+            .filter(|kept| kept.came > gone && kept.came - gone < STAY_US)
             .map(|kept| kept.face.clone());
         let ((Some((track, since)), None), (Some(face), None)) =
             ((lost.next(), lost.next()), (new.next(), new.next()))

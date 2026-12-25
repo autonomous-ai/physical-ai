@@ -1666,6 +1666,48 @@ fn two_lost_and_found_are_both_the_same_once_the_eyes_know_one() {
     assert_eq!(faces, 2);
 }
 
+/// Two went, one came back soon and is known only minutes later, just after a stranger walked in:
+/// the stranger is nobody from before, and is told as come.
+#[test]
+fn who_comes_minutes_after_two_were_lost_is_not_the_other_one() {
+    let known = |face: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: "p-0123456789abcdef".into(),
+        }]
+    };
+    let ana = |id: &str| face_json(id, 0.3, true, None);
+    let other = |id: &str| face_json(id, 0.2, true, None);
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..20 {
+        seen_here(&mut run, T0 + s * S, &[ana("f1"), other("f2")]);
+        run.world.known_faces(known("f1"));
+    }
+    run.world.known_faces(vec![]);
+    for s in 20..28 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for s in 28..260 {
+        seen_here(&mut run, T0 + s * S, &[ana("f3")]);
+    }
+    let mut news = seen_here(&mut run, T0 + 260 * S, &[ana("f3"), other("f4")]);
+    run.world.known_faces(known("f3"));
+    for s in 261..280 {
+        news.extend(seen_here(&mut run, T0 + s * S, &[ana("f3"), other("f4")]));
+    }
+    let people = run.world.view(T0 + 279 * S, false).people;
+    let people = people.into_iter().map(|one| (one.track, one.here_s));
+    assert_eq!(
+        people.collect::<Vec<_>>(),
+        [("f1".to_owned(), 278), ("f4".to_owned(), 19)]
+    );
+    assert!(
+        news.iter()
+            .any(|told| { told.0 == WorldEventKind::FaceCame && told.1.as_deref() == Some("f4") })
+    );
+}
+
 /// Known again only after they were told as somebody new: they are the one from before, their stay
 /// counts from when they came back, and the number they had in between is not told as gone.
 #[test]
