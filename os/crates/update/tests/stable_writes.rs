@@ -390,10 +390,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Its own functions for the settings are out (`pai-act` has `set_setting`),
         // and with them `PAI_REPORTS` and `PAI_SLEEP_ASKED` and their comments.
         // The five switches of the rules that joined and held a line are out
-        // (contract 0.255), and the session person is the eyes' alone.
+        // (contract 0.255), and the session person is the eyes' alone. So are the four
+        // of who a line was said to: `pai-call` says that.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "078ea6eb38e0fa4d72a11005fec3cf042443f1eeb6f6f1602db7299ea4d64a06",
+            "d11dc329170f484896f63328df988e13162e11c63803190df777cbc0747bade6",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the

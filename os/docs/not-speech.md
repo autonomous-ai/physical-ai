@@ -609,48 +609,9 @@ one is chosen) and kept in the thread as the lamp's:
   PM's ruling c7651887640). Stopping something the lamp is doing must never
   need a call, and the stop line confirms an action, it answers no talk
   (`with_simple_call_a_held_stop_still_ends_a_run_under_way_and_says_the_stop_line`).
-- **A wordless cut-in** (`PAI_CUT_IN_WORDLESS_ASKS=on`,
-  `crate::cut_in_wordless`): a cough, a beep or a knock over the lamp's
-  answer that made it yield and then commit, ending the answer
-  (`user_interrupted`), comes back with no words; without the switch the
-  lamp then goes quiet mid-answer. With it, the line is answered "Um,
-  excuse me, did anyone say something?", the polite opener telling the
-  person a noise cut the lamp off (the memory owner, 4 Nov). Only for a line whose Start came over the lamp's
-  audible answer (the yield committed): a yield that resumed sends no
-  Start, so it stays silent; a wordless line begun in the clear (no answer
-  cut), or one in a busy room (where a wordless yield is the
-  room's, `PAI_CUT_IN_OVER_BED`) gets nothing, nor one while a skill
-  asked for by voice is still being made or its line is still to be said,
-  for at most 2 minutes after the make's call (lamp-9adf, 11 Nov: the lamp's own echo cut "I'll make it", and the
-  question came in place of the made line; skills.md, "A cut while it is
-  made"), nor, with `PAI_SAID_TO_ME` (#7442), one no face was seen
-  speaking through: then the lamp stays quiet and the cut is not counted
-  (lamp-74ff, 17 Nov: a lip smack over the answer was asked). Asked at most
-  once a minute
-  (`cut_in_wordless::AGAIN_AFTER`): a second knock that cuts the question
-  itself leaves the lamp quiet, never asking again and again. On in the
-  product by the memory owner's call (4 Nov), with a known gap accepted
-  (#4938): the lamp's own echo commits as a cut-in with 0 words (on
-  lamp-06c1 on 3 Nov, 7 of 15 stories had one over the lamp's answer), so
-  the question can answer the lamp's own voice; a later echo fix from
-  duplex makes those asks fewer.
-  A line with no words that cut the answer after some of it played gets
-  neither the question nor silence: the rest of the answer is said, from
-  the start of the piece it was cut in, in that line's place, busy room or
-  quiet, the model not asked (#11514; Kai, 18 Dec 09:26: a 70 ms sound in a
-  pause of the answer cut it after 7 of its 20 words, and the lamp said
-  nothing more). Only once: a line with no words that cuts that rest leaves
-  it cut, and then the question applies as above. Only for a line begun
-  over the lamp's audible answer (not after a Stop, nor over its wait
-  sound alone) with no words on the way, and an answer to a spoken line
-  whose chat rounds had all ended (never a fixed line, a reminder or a
-  written turn, nor an answer still being made, such as "Let me check."
-  before the recall's round); never for an answer none of which had
-  played, nor one played whole
-  (`said_as_heard::unheard`, `second_provider::say_rest_of_cut`; the
-  journal: "a line with no words cut request N's answer: its M words not
-  yet played whole are said"). The mind's answer, on the agent's route,
-  is the mind's to go on with, whether or not it is still being written or
+- **A wordless cut-in:** a cough, a beep or a knock over the lamp's answer
+  that ended it and comes back with no words. The voice asks nothing and says
+  no rest of it by itself (contract 0.255). The answer is the mind's to go on with, whether or not it is still being written or
   sent (the main test lamp, 22 Dec 00:09, 23 Dec 23:31 and 24 Dec 00:03: two
   of the three were stories, cut in their middle, whose rest was never
   said). The sound's line goes out final with no words, and the talk's

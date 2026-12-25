@@ -224,14 +224,8 @@ the prompt and the tool definitions (recall's day and range parameters).
   short-sound checks apply immediately after a hand or head stop. Duplex onset
   evidence counts the same on every board, including ReSpeaker Lite.
 - `PAI_CUT_IN_WORDLESS_RESUMES` was removed. A committed wordless cut ends
-  the answer. Partial words can lead to a repeat question under the usual
-  room, face and rate limits. A recognized stop takes priority. One
-  exception, with no switch (#11514): a line with no words and no words on
-  the way, begun over the lamp's audible answer to a spoken line that was
-  written whole, after some of it played, has the rest of that answer said
-  once, from the piece it was cut in; when the answer was the mind's, the
-  mind is asked what is said now (not-speech.md). The removed switch's
-  bridge lines, counted runs and model re-ask stay removed.
+  the answer. A recognized stop takes priority. The mind is told how much of
+  the answer was heard, and is asked what is said now (not-speech.md).
 - `PAI_EYES_ASD_MFCC` (`own` in the product since #9157's switch-on):
   pai-eyes always makes Light-ASD's MFCCs itself, from `mic2/audio` on
   its own speech detector's thread (eyes.md, "The sound made here"). The
