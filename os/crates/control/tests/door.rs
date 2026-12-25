@@ -114,8 +114,7 @@ async fn connect_over(
     let name = rustls::pki_types::ServerName::try_from("lamp-test.local").unwrap();
     let tls = tokio_rustls::TlsConnector::from(Arc::new(config))
         .connect(name, tcp)
-        .await
-        .unwrap();
+        .await?;
     let url = format!("wss://lamp-test.local:{}{path}", lamp.address.port());
     tokio_tungstenite::client_async(url, tls)
         .await
@@ -2792,6 +2791,7 @@ async fn the_owners_switch_shuts_the_networks_door_alone_and_opens_it_again() {
         Some(Ok(Message::Close(Some(frame)))) => assert_eq!(frame.reason, "connect_sdk_off"),
         other => panic!("{other:?}"),
     }
+    // Shut before the door took it up, it gets no further than its TLS.
     if let Ok(mut late) = connect_over(&lamp, half, "/v1").await {
         let ended = async {
             while let Some(Ok(message)) = late.next().await {

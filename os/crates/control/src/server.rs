@@ -640,7 +640,6 @@ impl Shared {
         });
     }
 
-    /// That the door listens on the network (said once at start, when it is bound).
     /// Opens the network's door if the owner's setting is on, and lets root's
     /// switch have it read again. True when it is open.
     pub async fn open_network(self: &Arc<Self>, network: Network) -> Result<bool, String> {
@@ -671,6 +670,7 @@ impl Shared {
         });
     }
 
+    /// Whether the door listens on the network.
     pub fn set_listening(&self, listening: bool) {
         self.listening.store(listening, Ordering::Relaxed);
     }
@@ -3182,7 +3182,7 @@ pub const TOPICS: [&str; 24] = [
     "voice/privacy",
     "light/state",
     "light/drawn",
-    "mood/state",
+    "world/state",
     "controls/touch",
     "controls/pet",
     "air/state",
