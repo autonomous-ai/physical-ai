@@ -73,9 +73,6 @@ pub const ANSWER_WITHIN_US: u64 = 30_000_000;
 /// they would rather not say or not be asked.
 pub const DECLINED: &str = "not_telling_their_name";
 
-/// The second route's note on the turn after the ask ([`answering`]).
-pub(crate) const ANSWER_NOTE: &str = "You just asked them \"What should I call you?\" Judge what they meant. If they told you their name, call remember_my_face with it. If they made clear they would rather not say, or not be asked, call not_telling_their_name and say only that that's fine, in a few words. Otherwise answer what they said as usual.";
-
 worker_global! {
     /// What the second route was told of the ask: when its turn began,
     /// taken by the first answer to it. The process's own; a test thread's
@@ -383,40 +380,6 @@ mod tests {
         ] {
             assert!(!greeting_only(&words_of(line)), "{line}");
         }
-    }
-
-    /// The model judges the answer: its [`DECLINED`] stops the ask only on
-    /// the ask's answer, once; `remember_my_face` on it counts as answered.
-    /// No word in the line decides it: "I don't mind, call me Sam" is a name.
-    #[test]
-    fn the_model_judges_a_decline_and_only_on_the_asks_answer() {
-        let home = crate::process::SessionDirectory::create().unwrap();
-        let file = home.path.join("onboarding.json");
-        let call = ToolCall {
-            id: "1".into(),
-            name: DECLINED.into(),
-            args: json!({}),
-        };
-        let mailbox =
-            || std::fs::read_to_string(crate::onboarding::mailbox_of(&file)).unwrap_or_default();
-        // Not asked: nothing posted.
-        assert!(declined(&call, Some(&file)).0.get("error").is_some());
-        assert_eq!(mailbox(), "");
-        // Asked, the model declines: posted once.
-        asked_now();
-        assert!(answering());
-        assert_eq!(declined(&call, Some(&file)).0["ok"], true);
-        assert_eq!(mailbox(), "{\"learn_later\":\"declined\"}\n");
-        assert!(!answering());
-        assert!(declined(&call, Some(&file)).0.get("error").is_some());
-        // Asked, a name: answered, never declined.
-        asked_now();
-        remembered(Some(&file));
-        assert!(mailbox().ends_with("{\"learn_later\":\"answered\"}\n"));
-        assert!(!answering());
-        assert!(!ANSWER_NOTE.is_empty() && ANSWER_NOTE.contains(DECLINED));
-        assert!(said_forget_my_face(&words_of("Lamp, forget my face.")));
-        assert!(!said_forget_my_face(&words_of("I don't mind, call me Sam")));
     }
 
     #[test]

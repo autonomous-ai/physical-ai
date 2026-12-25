@@ -621,7 +621,7 @@ pub enum Op {
         task: Option<u64>,
     },
     /// One of the robot's tools (`pai_msgs::robot_tools`), for an agent at
-    /// its work or a script it runs, answered when it is over
+    /// its work, answered when it is over
     /// (docs/control.md, "The robot's own agent").
     #[serde(rename = "tool.call")]
     ToolCall {

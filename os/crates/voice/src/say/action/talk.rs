@@ -110,9 +110,9 @@ impl Talks {
         }
     }
 
-    /// Whether only the stream called `line`. Its verdict came before the
-    /// mind was asked for an answer, so before any piece of one.
-    fn only_streams(&mut self, line: &str) -> bool {
+    /// Keeps the lines only the stream called. Read as they come, on every
+    /// round of the door: a full queue would lose the newest.
+    pub fn read_verdicts(&mut self) {
         while let Some(Ok(Some(message))) = self.verdicts.as_mut().map(|v| v.recv(Duration::ZERO)) {
             let Ok(verdict) = message.parse::<CallVerdict>() else {
                 continue;
@@ -125,6 +125,12 @@ impl Talks {
                 self.streams.pop_front();
             }
         }
+    }
+
+    /// Whether only the stream called `line`. Its verdict came before the
+    /// mind began an answer, so before any piece of one.
+    fn only_streams(&mut self, line: &str) -> bool {
+        self.read_verdicts();
         self.streams.iter().any(|of| of == line)
     }
 
@@ -183,6 +189,11 @@ impl Talks {
             let _ = server.refuse(goal, why.as_deref().unwrap_or(OVER));
             return None;
         }
+        // Without it nothing would end a talk no turn of the voice takes.
+        let Some(by) = goal.body.get("start_before_us").and_then(Value::as_u64) else {
+            let _ = server.refuse(goal, "invalid_piece");
+            return None;
+        };
         let asked_us = pai_ipc::monotonic_us();
         let remark = goal.body.get("answers_line").is_none_or(Value::is_null);
         let line = if remark {
@@ -218,11 +229,7 @@ impl Talks {
         }
         // Its first word begins by the asker's own deadline, and while its
         // claim holds.
-        let by = goal.body.get("start_before_us").and_then(Value::as_u64);
-        let by_us = by
-            .into_iter()
-            .chain(claim.map(|claim| claim.until_us))
-            .min();
+        let by_us = Some(claim.map_or(by, |claim| by.min(claim.until_us)));
         let Some(line) = line.filter(|line| self.phrases.talk(line).is_none()) else {
             let _ = server.refuse(goal, NO_LINE);
             return None;

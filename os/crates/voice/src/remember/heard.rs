@@ -26,6 +26,9 @@
 //! and a heard line kept instead keeps the model's `replaces`: it is the
 //! line the offer was about. With no such offer, a yes alone keeps nothing
 //! ([`yes_alone`]).
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::ToolCall;
 use serde_json::{Value, json};
 use std::{sync::OnceLock, time::Instant};

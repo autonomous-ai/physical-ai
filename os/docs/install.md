@@ -111,7 +111,7 @@ differs. Folders are what the unit makes or names.
 | attention | `pai-attention --bus-root /run/pai-bus` (`attention-focus.md`) | pai | none | none | the bus (`attention/focus`) |
 | learn | `pai-learn --bus-root /run/pai-bus` (`learn.md`) | pai | none | none | the bus (`memory/remember`, its list) |
 | act | `pai-act --bus-root /run/pai-bus` (`act.md`) | pai | none | none | the bus (`act/turns`, `policy/decisions`, `light/request`) |
-| mind | `pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key --own-keys %d` (`mind.md`) | `pai` | none | the voice's `second.json` and its key, and the person's own model keys, in `/etc/pai/voice/`, as systemd's credentials | the bus (`mind/hear`, `mind/words`, `mind/decision`; `thought/step`, `mood/state`; `call/verdict`) and the chat door on loopback |
+| mind | `pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key --own-keys %d` (`mind.md`) | `pai` | none | the voice's `second.json` and its key, and the person's own model keys, in `/etc/pai/voice/`, as systemd's credentials | the bus (`mind/hear`, `mind/decision`; `thought/step`, `mood/state`; `call/verdict`) and the chat door on loopback |
 | thought | `pai-thought --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json` (`thought.md`) | root | none | the voice's `second.json` and its key, in `/etc/pai/voice/`, read only | the bus (`thought/step`, `mood/state`) |
 | search | `pai-search --bus-root /run/pai-bus` (`mind.md`, "Quick web searches") | pai | none | pai-cloud's `search-token`, as its systemd credential; without it yet, it tries again every 10 s | the bus (`search/ask`, private to `pai-mind` and `pai-voice`) and pai-cloud's proxy on loopback |
 | services | `pai-services --store /var/lib/pai-services --run /run/pai-services --run-calls` (on in the product unit, `PAI_SERVICES=on`, with writes and Google Calendar's moves and cancels; `services.md`) | root, group pai, no capability | `/var/lib/pai-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/pai-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`pai-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
@@ -2729,10 +2729,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `${PAI_CONTROL_TOKEN}` in the MCP entry and no `shell_init_files`
        reach Hermes, and its approvals are answered at once by policy
        (once for the launcher alone, deny for the rest).
-     - pai-tasks keeps the kept session's id, turns and tokens in its own
-       state folder (`/var/lib/pai-tasks/hermes-direct.json`, 0600), so
-       the conversation survives a restart of pai-tasks, of the gateway or
-       of the lamp.
+     - Each task has a session of its own, deleted when its run ends;
+       pai-tasks keeps the ids of those not deleted yet in its state folder
+       (`/var/lib/pai-tasks/hermes-direct.json`, 0600).
      Off, pai-tasks uses Harness and `hermes chat -q` for the lamp's Hermes
      as before.
    - **Shown only in tests** (`hermes_install::tests`,

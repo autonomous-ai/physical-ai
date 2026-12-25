@@ -45,7 +45,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/posture` | – | `pai-seen` |
 | `light/outranked` | – | `pai-light` |
-| `light/reached` | – | `pai-voice` |
+| `light/reached` | – | – |
 | `light/state` | – | – |
 | `memory/rules` | – | `pai-voice` |
 | `mind/decision` | event | `pai-mind` |

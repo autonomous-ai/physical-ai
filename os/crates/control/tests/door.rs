@@ -3044,6 +3044,17 @@ async fn a_token_with_light_sets_the_light_and_is_refused_the_camera() {
         .unwrap();
     let camera = agent_next(&mut socket).await.unwrap();
     assert_eq!(camera["error"]["code"], "no_grant", "{camera}");
+    // Nor are the robot's tools, which ask no grant: they are its agent's.
+    socket
+        .send(Message::text(
+            json!({"id": 4, "op": "tool.call", "name": "move",
+                "args": {"moves": [{"name": "nod"}]}})
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    let tool = agent_next(&mut socket).await.unwrap();
+    assert_eq!(tool["error"]["code"], "no_grant", "{tool}");
     // It is no paired computer: not in the app's list, nor in the file.
     let listed = admin(&lamp, json!({"clients": true})).await;
     assert!(listed["clients"].as_array().unwrap().is_empty(), "{listed}");

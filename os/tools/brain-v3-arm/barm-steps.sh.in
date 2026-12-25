@@ -22,7 +22,7 @@ swapped() { among "$1" "$SWAP"; }
 NEW="@NEW@"   # B's own, added
 STOP="@STOP@"   # A's, not run while B is on: B has no such program, or another does its job
 TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench; a swapped program's helpers)
-HEAR="@HEAR@"   # how the voice hands a line to the mind: bus:mind/hear
+HEAR="@HEAR@"   # how the voice has the mind's answers: bus:voice/say
 # A person's mute, by the voice's record (A's) and the gate's (B's). B going on or off changes
 # neither: `on` notes what it found and `check` says it beside the mute now. A person may mute
 # while B is on, so a change is said and never fails the check.

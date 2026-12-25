@@ -1331,16 +1331,17 @@ impl Door {
         };
         // Said here and not left to its having no grant: some ops need none.
         let tool = matches!(op, Op::ToolCall { .. });
-        if session.robot_agent && client == crate::robot_agent::client() && !tool {
+        let agent = session.robot_agent && client == crate::robot_agent::client();
+        if agent && !tool {
             return refuse(
                 ErrorCode::NoGrant,
                 crate::robot_agent::ONLY_TOOLS.to_owned(),
             );
         }
-        // The robot's tools are an agent's and its scripts', which come by the
-        // run socket. A computer or an app has its own ops and grants.
-        if tool && !session.run_socket {
-            return refuse(ErrorCode::NoGrant, NOT_AN_AGENT.to_owned());
+        // The robot's tools are its own agent's. A computer, an app and a
+        // skill's run have their own ops, each within the grants a person gave.
+        if tool && !agent {
+            return refuse(ErrorCode::NoGrant, NOT_THE_AGENT.to_owned());
         }
         let op = match op {
             Op::ToolCall { name, args, .. } => Op::ToolCall {
@@ -2224,8 +2225,8 @@ pub const SOUNDS_OFF: &str = "this lamp keeps no computer's clips";
 
 /// Why a skill op is refused on a lamp where skill push is off.
 pub const PUSH_OFF: &str = "skill push is not on this lamp";
-/// A `tool.call` by anyone but an agent or a script it runs.
-pub const NOT_AN_AGENT: &str = "the robot's tools are for its agent and the scripts it runs";
+/// A `tool.call` by anyone but the robot's own agent.
+pub const NOT_THE_AGENT: &str = "the robot's tools are for its own agent";
 /// A `play` where no moves are kept, as skill push is off.
 pub const NO_MOVES: &str = "recorded moves come with skill push, which is not on this lamp";
 

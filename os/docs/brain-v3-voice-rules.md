@@ -43,7 +43,7 @@ The voice's own hearing. All kept.
 
 ### Is it for the lamp
 
-The voice keeps working out the signs and sends them as `called{open, why}` on `hearing/line` and `mind/hear` (contract, lines 18 and 41). Whether the line is answered becomes the mind's.
+The voice keeps working out the signs and sends them as `called{open, why}` on `hearing/line` (contract). Whether the line is answered becomes the mind's.
 
 | Hook | File:line | What it decides | Fate | # | Switch |
 |---|---|---|---|---|---|
@@ -149,7 +149,7 @@ All of it is the mind's now: it builds its own prompt from the world view, `memo
 | `agent_reply::say_quote` | `second_provider/agent_reply.rs:11` | A quoted say is spoken exactly as written | Kept: the voice's speaking | 157 | — |
 | `stream_reply` | `second_provider/agent_reply.rs:119` | The mind's answer is dropped once its line is no longer current | Kept: the voice's speaking | — | `PAI_SECOND_CHAT=agent` |
 | `handle_requested_audio` | `coordinator.rs:3539` | A recording the model asked for is played | Kept: the voice's speaking | 156 | `PAI_REQUESTED_AUDIO=on` |
-| `ModelRefusing::holds`, `Outage::line_owed`, `usage_limit::line_at`, `limit_local` | `coordinator.rs:10444`, `coordinator/notices.rs:332`, `second_provider/usage_limit.rs:10`, `second_provider.rs:22265` | While the model refuses or is out of reach, the fixed down, offline, back or limit line is said; at the limit, a light or volume ask runs with no model | Kept: the voice's failure lines. The local light and volume (`limit_local.rs:31`) dropped: the voice no longer runs acts | 158, 159 | always |
+| `ModelRefusing::holds`, `Outage::line_owed`, `usage_limit::line_at`, `limit_local` | `coordinator.rs:10444`, `coordinator/notices.rs:332`, `second_provider/usage_limit.rs:10`, `second_provider.rs:22265` | While the model refuses or is out of reach, the fixed down, offline, back or limit line is said; at the limit, a light or volume ask runs with no model | Kept: the offline, back-online and usage-limit lines. The slow and can't-answer lines are gone with the voice's own chat (24 Dec), as `turn_lost` says it; so is what was done with no model at the limit (`limit_local.rs`), as the voice no longer runs acts | 158, 159 | always |
 | `language::TURN_LOST` | `language.rs:181` | The fixed line when no answer can come | Kept: the voice's failure lines | 158 | — |
 | `give_way` | `coordinator.rs:12589` | The "updating" line is said once to someone near | Kept: the voice's speaking | 160 | `PAI_RING_UPDATE=on` |
 
@@ -185,8 +185,8 @@ What the lamp says unasked, and when. `pai-choice` decides this now.
 
 ### What this part found
 
-- **The mind hears only the words today.** `AgentChat::send` (`second_provider/net/chat.rs:900`) sends the mind this turn's words alone. The contract's `mind/hear` row also carries `who` and `called{open, why}`, which every "is it for the lamp" row above needs. #12011 brings `mind/hear` itself.
-- **A stop or a cut has no field on `mind/hear`.** The mind reads the cut from the voice's `robot/outcome` (#12075). A hand's stop reaches it the same way only if the voice ends that ask with an outcome.
+- **The mind hears only the words today.** `AgentChat::send` (`second_provider/net/chat.rs:900`) sends the mind this turn's words alone. `hearing/line` also carries `who` and `called{open, why}`, which every "is it for the lamp" row above needs; the mind reads it there since 0.153.
+- **A stop or a cut.** The mind reads the cut from the voice's `robot/outcome` (#12075). A hand's stop reaches it the same way only if the voice ends that ask with an outcome.
 - **`keeping_answer` overrides R1** for 4 s in a busy room. It's in the product, and the twelve rules don't name it.
 - **The checklist is out of date** on rows 120 and 161: both are off in the product under the simple call.
 - **Not row by row:** `conversation_with_gate_inner` (`coordinator.rs:6040` to `:14342`) was read by its switches, its provider messages and every place it writes a turn. A rule with none of those marks could be missing.
@@ -280,7 +280,7 @@ Design section 5 names skills made by voice as a family that goes, and the mind 
 | `skill_write_yes::wait_for_yes` | `skill_write_yes.rs:184` | A skill that sends, or has code, waits for the person's yes to an uncut read-back, by its SHA-256 | Kept: R12 (`pai-skills`) | 127, 154 | `PAI_SKILL_WRITES=on`, `PAI_MADE_SCRIPTS=on` |
 | `skill_task_yes::asked_aloud_here` | `skill_task_yes.rs:767` | A pushed skill's task and grants are read back; the yes is kept for that SHA only, with the owner seen alone | Kept: R12 (`pai-control`) | 127 | `PAI_AGENT_SERVICES=on` |
 | `tools.rs` one-face forget | `tools.rs:2725` | A bare "forget that" on a one-face line forgets only that person's just-kept fact | Kept: R12 (`pai-memory`) | 131, 133 | `PAI_ONE_FACE_REMINDERS=on` |
-| `schedule_whose::caller_among` | `tools/schedule_whose.rs:145` | Schedule calls carry the asker, so "my reminders" lists only theirs and the room's | Kept: R12 (`pai-schedule`; the asker is `mind/hear`'s `who`). Not in R12's list: for the PM | 132 | `PAI_ONE_FACE_REMINDERS=on` |
+| `schedule_whose::caller_among` | `tools/schedule_whose.rs:145` | Schedule calls carry the asker, so "my reminders" lists only theirs and the room's | Kept: R12 (`pai-schedule`; the asker is `hearing/line`'s `who`). Not in R12's list: for the PM | 132 | `PAI_ONE_FACE_REMINDERS=on` |
 | `run_write_yes::Waits::next` | `run_write_yes.rs:393` | A skill run's held send is read back as the lamp's own turn, at a pause, to the owner only | Choice for when; the yes kept: R12 | 126 | `PAI_PRIVATE_ROOM=on` |
 | `sleep_asked::told` | `sleep_asked.rs:89` | "Go to sleep" says one fixed line, then asks for the same sleep a hand gives | Kept: R9 | 123 | `PAI_SLEEP_ASKED=on` |
 | `requested_audio::asks_to_play` | `requested_audio.rs:257` | A recording plays only when the line asks to play one | Kept: the voice's speaking | 156 | `PAI_REQUESTED_AUDIO=on` |

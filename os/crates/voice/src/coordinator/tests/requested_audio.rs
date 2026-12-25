@@ -410,7 +410,6 @@ impl Test {
                 &mut self.reply,
                 &mut queue,
                 "A written request to play a recording.",
-                false,
                 "requested_audio_fixture",
                 1,
                 PlayoutStart::default(),
