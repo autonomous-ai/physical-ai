@@ -1987,10 +1987,19 @@ impl<P: Persistence> Engine<P> {
                         task.dispatch.code = Some("restart".into());
                         changed = true;
                     }
+                    // Cut while it was being handed to a computer: it may have begun there, as one
+                    // whose `new` timed out, and is looked for by its name the same way. The lamp's
+                    // own agent ran here, and ended with this program.
                     DispatchState::Attempting => {
+                        let elsewhere = task.target_alias != crate::runtime::PAI_TARGET;
+                        let code = if elsewhere && checkable(&task.launch) {
+                            START_CHECKING
+                        } else {
+                            "restart"
+                        };
                         task.dispatch.state = DispatchState::Uncertain;
                         task.dispatch.finished = Some(at.clone());
-                        task.dispatch.code = Some("restart".into());
+                        task.dispatch.code = Some(code.into());
                         changed = true;
                     }
                     _ => {}
@@ -11217,6 +11226,45 @@ mod tests {
         };
         let job = engine.check_due(&later, &BTreeMap::new(), 10_000).unwrap();
         assert_eq!(job.ended_ago_ms, None);
+    }
+
+    /// The program ended while it handed work to a computer: the agent may have it. It is looked for by
+    /// its name, never sent again, and told as under way until that is known, not as failed.
+    #[test]
+    fn a_hand_over_a_restart_cut_is_looked_for_and_never_sent_again() {
+        let cut = || {
+            let (mut engine, memory) = opened();
+            let id = queued(&mut engine, 1);
+            engine.begin_launch(&clock(2)).unwrap().unwrap();
+            drop(engine);
+            let engine = Engine::open(memory, targets(), STORE, RESTART, &clock(3)).unwrap();
+            (engine, id)
+        };
+        let said = |engine: &Engine<Memory>, at: u64| {
+            engine
+                .progress(&clock(at), &BTreeSet::new(), None)
+                .tasks
+                .remove(0)
+        };
+        let (mut engine, id) = cut();
+        assert_eq!(code_of(&engine, id).as_deref(), Some(START_CHECKING));
+        assert_eq!(said(&engine, 4).status, WorkStatus::Started);
+        assert!(engine.begin_launch(&clock(4)).unwrap().is_none());
+        let job = engine.check_due(&clock(4), &BTreeMap::new(), START_LOOK_EVERY_MS);
+        assert_eq!(job.map(|job| job.task_id), Some(id));
+        let found = StartSettled::Started {
+            agent_id: AGENT.into(),
+        };
+        engine.settle_start(id, found, &clock(5)).unwrap();
+        assert_eq!(dispatch(&engine, id), DispatchState::Accepted);
+        // Nobody has it there: told as not started.
+        let (mut engine, id) = cut();
+        engine
+            .settle_start(id, StartSettled::NotStarted, &clock(5))
+            .unwrap();
+        let work = said(&engine, 6);
+        assert_eq!(work.status, WorkStatus::Failed);
+        assert_eq!(work.why.as_deref(), Some(NOT_STARTED));
     }
 
     /// Found, it is followed as any task handed over, and closed once

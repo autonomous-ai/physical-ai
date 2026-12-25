@@ -12,9 +12,8 @@ use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, name_note, over_note, own_lines_note, person_of,
-    prompt_remembering, repair, rules, search, set_note, sign_in, status, tasks, timed, timers,
-    who_note, work,
+    earlier_note, early_note, learned_note, name_note, over_note, person_of, prompt_remembering,
+    repair, rules, search, set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -94,10 +93,10 @@ impl Held {
         }
     }
 
-    fn told(&self) -> String {
+    fn told(&self, line: &Line) -> String {
         match self {
             Self::Unheard(note) => note.clone(),
-            Self::Cut(cut) => cut.told(),
+            Self::Cut(cut) => cut.told(line.was.as_ref()),
         }
     }
 }
@@ -425,8 +424,12 @@ impl Mind {
             system.push_str(&told);
         }
         system.push_str(&learned_note(&read.learned));
+        let answering: Vec<&str> = (line.earlier.iter())
+            .map(|earlier| earlier.line.as_str())
+            .chain([line.line.as_str()])
+            .collect();
         let now = crate::Sayer::seen(line.face.as_deref(), world);
-        system.push_str(&own_lines_note(&read.own, &now, world));
+        system.push_str(&self.lately(&read.own, &now, world, &answering));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         // Such words themselves come with how to answer them.
@@ -444,7 +447,7 @@ impl Mind {
         // a "wait", it is told what they heard and what they did not.
         if let Some(held) = &left.held {
             system.push_str("\n\n");
-            system.push_str(&held.told());
+            system.push_str(&held.told(line));
         } else if left.cut {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);

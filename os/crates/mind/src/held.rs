@@ -505,11 +505,15 @@ pub enum Cut {
 }
 
 impl Cut {
-    /// What the model is told of it.
-    pub fn told(&self) -> String {
+    /// What the model is told of it beside a line said as the lamp was at `line`.
+    pub fn told(&self, line: Option<&LineWas>) -> String {
         match self {
             Self::Paused(note) => note.clone(),
-            Self::Off { was, began } => cut_off(was, began.elapsed()),
+            Self::Off { was, began } => {
+                let by_stop = line
+                    .is_some_and(|line| line.stop_sound && line.over.contains(&OverWhat::Words));
+                cut_off(was, began.elapsed(), by_stop)
+            }
         }
     }
 }
@@ -539,10 +543,18 @@ fn note(words: &str, heard: Option<u32>) -> String {
 }
 
 /// What the model is told beside the line after words of the lamp's that were cut, begun `ago`.
-fn cut_off(was: &str, ago: Duration) -> String {
+/// `by_stop`: the sound that cut them was like a stop. Not told so, the model took a stop whose words
+/// were written wrong for a wish to hear on, and told the rest: 15 of 20, against 3 (core-loop-m2, 26
+/// Dec).
+fn cut_off(was: &str, ago: Duration, by_stop: bool) -> String {
     let ago = crate::ago(ago);
+    let by = if by_stop {
+        "by a sound like somebody saying stop"
+    } else {
+        "as you were speaking"
+    };
     format!(
-        "(For you to know: your last answer, begun {ago}, was cut off as you were speaking. {was} \
+        "(For you to know: your last answer, begun {ago}, was cut off {by}. {was} \
 What they say now may be about it, ask for the rest, or be about something new.)"
     )
 }
@@ -860,7 +872,21 @@ moving too, which makes a sound of its own. "
             let Some(next @ Cut::Off { .. }) = next else {
                 panic!("{last:?}");
             };
-            let note = next.told();
+            let was = |over, stop_sound| LineWas {
+                over: vec![over],
+                stop_sound,
+                ended_us: None,
+            };
+            let stop = "was cut off by a sound like somebody saying stop.";
+            for (line, by_stop) in [
+                (was(OverWhat::Words, true), true),
+                (was(OverWhat::Words, false), false),
+                // Said over a move alone, it isn't what cut the words.
+                (was(OverWhat::Move, true), false),
+            ] {
+                assert_eq!(next.told(Some(&line)).contains(stop), by_stop, "{line:?}");
+            }
+            let note = next.told(None);
             assert!(note.contains("not yet hear: \"Three four.\""), "{note}");
             assert!(!note.contains("asked you to wait"), "{note}");
         }

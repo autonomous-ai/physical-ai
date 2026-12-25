@@ -4931,6 +4931,7 @@ fn gesture_run_full(
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -5104,6 +5105,7 @@ fn expression_stream(
             quiet: quiet_from.is_some_and(|from| time.get() >= from),
             heard: false,
             stopped: None,
+            just_stopped: false,
             held_still: false,
             maybe_stop: false,
             program: false,
@@ -6589,6 +6591,7 @@ fn speaking_run_with(
             quiet: false,
             heard: false,
             stopped: None,
+            just_stopped: false,
             held_still: false,
             maybe_stop: false,
             program: false,
@@ -7441,6 +7444,7 @@ fn rest_glances_watched(
             quiet: false,
             heard: false,
             stopped: None,
+            just_stopped: false,
             held_still: false,
             maybe_stop: false,
             program: false,
@@ -7647,6 +7651,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -9510,6 +9515,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             quiet: false,
             heard: false,
             stopped: None,
+            just_stopped: false,
             held_still: false,
             maybe_stop: false,
             program: false,
@@ -9599,6 +9605,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             quiet: false,
             heard: false,
             stopped: None,
+            just_stopped: false,
             held_still: false,
             maybe_stop: false,
             program: false,
@@ -9706,6 +9713,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -10521,6 +10529,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     quiet: false,
                     heard: false,
                     stopped: None,
+                    just_stopped: false,
                     held_still: false,
                     maybe_stop: false,
                     program: false,
@@ -10623,6 +10632,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -10730,6 +10740,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -13664,6 +13675,7 @@ fn called_run_by(
                 quiet: false,
                 heard: heard_by(now),
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -13784,6 +13796,7 @@ fn called_standing_run(
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -32176,6 +32189,83 @@ fn a_hold_on_its_moves_pauses_what_plays_and_it_goes_on_after() {
             };
             assert!(step(&steps) <= step(&free) + 2, "{by:?} {held:?}");
         }
+    }
+}
+
+/// Told to stop, a move comes to rest where it is and stands there for the stop's own hold: with the pause of
+/// a stop it wasn't sure of before it, or without. Then it
+/// goes home, though the gate holds on until somebody speaks to the lamp or touches it. It eased home at once, 5 to 23 degrees between
+/// one and three seconds after the word (Rebrand on #12964).
+#[test]
+fn a_move_told_to_stop_stands_still_for_its_hold_and_then_goes_home() {
+    let ms = Duration::from_millis;
+    let (stop, lifts) = (ms(9_800), ms(12_800));
+    for heard in [ms(9_200), stop] {
+        let (mut lamp, mut clock) = folded(ms(30_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut asked, mut told) = (false, false);
+        let mut seen = Vec::new();
+        let mut played = false;
+        run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let first = !asked && now >= ms(8_000);
+                asked |= first;
+                let stopped = !told && now >= stop;
+                told |= stopped;
+                (
+                    Asked {
+                        gesture: first.then_some(&crate::clips::STRETCHING),
+                        held_still: now >= heard,
+                        maybe_stop: (heard..stop).contains(&now),
+                        stopped: stopped.then_some(u64::MAX),
+                        just_stopped: (stop..lifts).contains(&now),
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                )
+            },
+            |glimpse| {
+                played |= glimpse.gesture.is_some();
+                let [a, b, c] = glimpse.goals;
+                let [d, e] = glimpse.arm_goals;
+                seen.push((seen_at.get(), [a, b, c, d, e]));
+            },
+        );
+        assert!(played, "it never played");
+        let at = |when: Duration| seen.iter().find(|step| step.0 >= when).expect("a step").1;
+        let far = |one: [u16; 5], two: [u16; 5]| {
+            std::iter::zip(one, two).map(|(a, b)| a.abs_diff(b)).max()
+        };
+        let (rest, stood) = (at(ms(7_900)), at(stop + ms(1_000)));
+        assert!(far(rest, stood) > Some(20), "it was in no move: {stood:?}");
+        for step in seen
+            .iter()
+            .filter(|s| (stop + ms(1_000)..lifts).contains(&s.0))
+        {
+            assert!(
+                far(step.1, stood) <= Some(1),
+                "{heard:?} {step:?} {stood:?}"
+            );
+        }
+        let after = at(lifts + ms(3_000));
+        assert!(
+            far(after, rest) <= Some(3),
+            "never went home: {after:?} {rest:?}"
+        );
     }
 }
 
