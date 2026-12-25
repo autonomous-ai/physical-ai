@@ -433,14 +433,7 @@ pub const OWN_KEEPS: Duration = Duration::from_secs(600);
 pub const OWN_MOST: usize = 12;
 pub const OWN_CHARS: usize = 300;
 
-/// How long ago, in words, as both models are told it.
-pub fn ago(since: Duration) -> String {
-    match since.as_secs() {
-        s @ 0..60 => format!("{s} s ago"),
-        s @ 60..3_600 => format!("{} min ago", s / 60),
-        s => format!("{} h ago", s / 3_600),
-    }
-}
+pub use pai_msgs::status::ago;
 
 /// The feeling the lamp holds, and since when, as the talker is told it. The stream isn't: told its
 /// own word it names it again, and a small sadness no longer ends (contract 0.116).
