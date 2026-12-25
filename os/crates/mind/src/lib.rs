@@ -1174,6 +1174,22 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
     some.then(|| parts.join("\n"))
 }
 
+/// A line and what was said to it, as memory keeps it (`memory/remember`'s `append`): with the
+/// room's lines, and with who said it when that is known.
+pub fn journal_line(
+    at_unix_ms: u64,
+    heard: &str,
+    said: &str,
+    person: Option<String>,
+) -> serde_json::Value {
+    let mut line = serde_json::json!({"op": "append", "at_unix_ms": at_unix_ms,
+                                      "heard": heard, "said": said});
+    if let Some(person) = person {
+        line[acts::SPEAKER] = person.into();
+    }
+    line
+}
+
 /// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
 /// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
 /// its heading is core-loop-m2's: said to be about one person, who may not be the one speaking, a
@@ -2035,15 +2051,12 @@ impl Mind {
         }
         // The time of the clock its lines are heard on, which on the virtual lamp is the scene's.
         let at_unix_ms = clock::wall_ms().unwrap_or(0);
-        let mut body = serde_json::json!({"op": "append", "at_unix_ms": at_unix_ms,
-                                          "heard": heard, "said": said.trim()});
+        let (heard, said) = (heard.to_owned(), said.trim().to_owned());
         let (actors, senses, face) = (self.actors.clone(), self.senses.clone(), line.face.clone());
         tokio::task::spawn_blocking(move || {
             // One whose face was given a name only while the lamp answered is known now.
             let now = || person_at(face.as_deref(), senses.world().as_ref());
-            if let Some(person) = person.or_else(now) {
-                body[acts::SPEAKER] = person.into();
-            }
+            let body = journal_line(at_unix_ms, &heard, &said, person.or_else(now));
             if let Err(why) = actors.journal(&new_id("journal"), &body) {
                 eprintln!("pai-mind: a line not journalled: {why}");
             }
