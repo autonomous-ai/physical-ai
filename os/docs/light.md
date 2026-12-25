@@ -167,8 +167,8 @@ claim}`, and answers its asker with what comes back
   the rank `pai-act` gave the ask, a
   newer one of the same asker's (`claim.source`) takes its place, and the person's own light ends it. A
   person's stop (`act/request` from `pai-gate`, read here itself) ends one the
-  lamp asked for itself, or a skill did (`cut`, `stop`, by `person`). One a person asked for
-  (`said_us`, which `pai-act` sends along) stays, as their own light does, and so does a computer's.
+  lamp asked for itself, or a skill or an agent did, in work a person asked for too (`cut`, `stop`,
+  by `person`). One a person asked for (`said_us`, which `pai-act` sends along for those alone) stays, as their own light does, and so does a computer's.
 - **Without `seconds` it is refused to the thinking and an agent** (`not_theirs`, by
   `pai-act`): the light that stays is a person's.
 - **The answer has the light now** (`result.light`: `{on, colour, level}`),

@@ -21,9 +21,6 @@ use std::{
 /// flood of one never holds the other back.
 const MOST_AT_ONCE: usize = 8;
 
-/// How the lamp's skills begin their `claim.source` (`skill:<name>`).
-const SKILL: &str = "skill:";
-
 /// The verb of a light's act, as `light.<colour>`, or `light.off`.
 const LIT: &str = "light";
 
@@ -171,8 +168,7 @@ impl Asks {
             let requests = &mut self.requests;
             self.for_a_while.retain(|held| {
                 let source = &held.request.claim.source;
-                let theirs = held.said_us.is_some() && !source.starts_with(SKILL);
-                let stays = theirs || source.starts_with(SDK);
+                let stays = held.said_us.is_some() || source.starts_with(SDK);
                 if let Some(id) = held.request.id.as_deref().filter(|_| !stays) {
                     requests.stop(id);
                 }
@@ -557,15 +553,15 @@ mod tests {
         );
     }
 
-    /// A person's stop, said or pressed, ends a light of the lamp's own and a skill's, one they
-    /// started too. It leaves the one a person asked for, and their computer's.
+    /// A person's stop, said or pressed, ends a light of the lamp's own and a skill's. It
+    /// leaves the one a person asked for, and their computer's.
     #[test]
     fn a_persons_stop_leaves_only_the_lights_for_a_while_that_are_theirs() {
         let (said, press) = (StopBy::Said, StopBy::Touch);
         let ended = [
             (said, None, SOURCE),
             (press, None, SOURCE),
-            (said, Some(1), "skill:tea"),
+            (said, None, "skill:tea"),
         ];
         for (n, (by, light_s, source)) in ended.into_iter().enumerate() {
             let then = Then::Stop(by, 10, light_s, source);
