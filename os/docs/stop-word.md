@@ -847,6 +847,11 @@ cargo run --release -p pai-name --example stop_words_replay -- \
   that column is `cut`: the recorder's own `plays.tsv` lists the requests
   it played too. A line without one counts. The audio has no marks of its
   own.
+- **How loud a word was:** `os/tools/stop-sound/levels.py` takes such a
+  replay, the lines and the clips that were played, and says for each word
+  its level and that of all else in each output. On invented rooms, words
+  6 dB apart came out 5 to 6 dB apart before the canceller. Under about
+  -12 dB it can't tell.
 - **A catch** is the first stop from a line's start to its end plus
   `--after-ms` (default 1000). Its latency is measured from the line's start.
   **Other** is a second stop in that window, or one in the second
