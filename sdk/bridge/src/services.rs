@@ -269,8 +269,10 @@ pub(crate) async fn call(
         Service::BodyGaze => datagram(&sockets.gaze, &Value::Object(request)).await,
         Service::ActionsCall => actions_call(shared.config.bus.root(), sockets, request).await,
         Service::ActionsTools => actions_tools(shared.config.bus.root(), sockets).await,
+        // `dance` is the lamp's own only where no skill of that name is listed.
         Service::SkillsCall
-            if request.get("name").and_then(Value::as_str) == Some(crate::dance::NAME) =>
+            if request.get("name").and_then(Value::as_str) == Some(crate::dance::NAME)
+                && crate::dance::is_the_lamps(&tools(&sockets.skills).await) =>
         {
             crate::dance::call(shared, &request).await
         }

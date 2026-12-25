@@ -241,10 +241,21 @@ fn holds(now: &ActNow, id: &str) -> bool {
         })
 }
 
+/// Whether a call of [`NAME`] is for the lamp's dance, by what `skills/tools` reads: a skill of
+/// that name is its own, and where the list can't be read the call goes to `pai-skills`, which
+/// alone knows, so that nobody's own dance is ever answered by the lamp's.
+pub(crate) fn is_the_lamps(tools: &Result<Value, String>) -> bool {
+    tools.as_ref().is_ok_and(|tools| {
+        tools["tools"]
+            .as_array()
+            .is_some_and(|list| !list.iter().any(|tool| tool["name"] == NAME))
+    })
+}
+
 /// The lamp's skills' tools with the dance among them, as they were listed.
 pub(crate) fn listed(mut tools: Value) -> Value {
-    if let Some(list) = tools["tools"].as_array_mut()
-        && !list.iter().any(|tool| tool["name"] == NAME)
+    if is_the_lamps(&Ok(tools.clone()))
+        && let Some(list) = tools["tools"].as_array_mut()
     {
         list.push(json!({
             "name": NAME,
@@ -434,6 +445,56 @@ mod tests {
             said(end("d1", "did", Value::Null, json!([]))),
             "the dance is over"
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A person's own skill of the name is called, and the lamp's dance only where there is none.
+    #[tokio::test]
+    async fn a_dance_of_your_own_is_the_one_called() {
+        use std::io::{BufRead, BufReader, Write};
+        let root = pai_ipc::eyes_who::test_root();
+        let skills = root.join("run/pai-skills");
+        std::fs::create_dir_all(&skills).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let config = crate::Config::new(bus, crate::Sockets::under(&root.join("run")));
+        let shared = Arc::new(Shared::new(config, String::new(), String::new()));
+        let socket = std::os::unix::net::UnixListener::bind(skills.join("call.sock")).unwrap();
+        let theirs = std::thread::spawn(move || {
+            for stream in socket.incoming().take(2) {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                writeln!(stream, r#"{{"ok":true,"result":{{"next":"theirs"}}}}"#).unwrap();
+            }
+        });
+        let act = pai_ipc::private_call::fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            |_| Some(json!({"turn": "given"})),
+        );
+        let asks = async |listed: Option<&str>| {
+            let file = skills.join("tools.json");
+            match listed {
+                Some(name) => {
+                    let tools = json!({"tools": [{"name": name}]}).to_string();
+                    std::fs::write(file, tools).unwrap();
+                }
+                None => std::fs::remove_file(file).unwrap(),
+            }
+            let mut request = Map::new();
+            request.insert("name".into(), json!(NAME));
+            let service = crate::services::Service::SkillsCall;
+            let reply = crate::services::call(service, &shared, request).await;
+            reply.unwrap()["result"]["next"].clone()
+        };
+
+        assert_eq!(asks(Some(NAME)).await, "theirs", "a skill of their own");
+        assert_eq!(asks(None).await, "theirs", "no list to go by");
+        assert_eq!(asks(Some("other")).await, "The dance is starting.");
+        theirs.join().unwrap();
+        assert_eq!(act.join().unwrap().len(), 1, "one ask, the lamp's dance");
         let _ = std::fs::remove_dir_all(root);
     }
 
