@@ -17,24 +17,48 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 | `petted` | the head was touched | `controls/touch` |
 | `called` | the lamp heard its name from them | `name/heard` |
 
+**What it doesn't know and what is going on now are two things.** The four may stay open for weeks and hold nothing up. Only the first talk itself does, and it is over when it is over, whatever is still open.
+
 ## The contract
 
-- **`setup/meeting`**, new, kept, from `pai-setup`: `{began_ms, seen, face, petted, called, done_ms?}`. `pai-setup` owns what is set up, as it does the zone (0.190) and the voice (0.191). It keeps the facts in a file of its own, so a restart asks nothing again, and a factory reset clears them.
-- **`done_ms`** is there once all four are true, or once the person said they don't want to go on. That is a setting, `set_setting {name: "meeting", value: "enough"}`, asked as any other (0.167).
-- **`world/state` carries it as `self.meeting`** until it is done, then no more. `pai-world` copies it and works nothing out.
-- **Who speaks first:** the thinking, as for anything unprompted. It sees somebody at a lamp that has never met anyone. When to speak, what to ask first and when to leave it are its own to judge.
+- **`setup/meeting`**, new, kept: `{began_ms?, ended_ms?, seen, face, petted, called, updating}`. Each of the four is the time it came true, or absent.
+- **Who says it:** `pai-setup meeting`, a small service of `pai-setup`'s that waits on the bus as its `watch-reset` does. (`pai-setup` itself stops once setup is done.) It keeps the facts in `/var/lib/pai-setup/meeting.json`, so a restart asks nothing again. It works out nothing: it copies what the four owners and `world/state` say. With all four true, the talk over and no update owed, it has nothing left to do and ends.
+- **The first talk is going on** from `began_ms` to `ended_ms`: the first time `world/state` says `conversation_open` after setup, until it says it no more. Once, for good. A later talk about something still open is a talk as any other. There is no time limit, and nobody has to say "enough".
+- **`updating`** is true while the first update after setup is owed, by the file setup writes for it today.
+- **`world/state` carries it as `self.meeting`** while one of the four is open or `updating` is true, then no more. `pai-world` copies it, as it does the zone (0.190).
+- **Who speaks first:** the thinking, as for anything unprompted. It steps by its own clock while the lamp is awake, with nobody in view too, and asks for its moves itself. So the rise, the look around for a person and the invitation to sit are its own, from what it is told: it has just been set up, has met nobody and sees no face.
+- **While `updating`** it is told that it is being updated and will start again soon, so it can say so and leave the first talk for after.
 - **What the person answers** goes to the talk, which has every function it needs: `remember_face {name}` for the name and the face, `set_setting` for the language, the voice and being named to others.
-- **The lamp's owner** is the first person whose face a new lamp remembers, by memory's id, as the walk has it by name today. `pai-setup` keeps it beside the four, and the voice's mark goes.
-- **The app** is told as today: `onboarding/pending` keeps its shape for `pai-cloud` and the two petting skills, and comes from `pai-setup`. `where_you_sit`, `who_you_are`, `touch` and `how_you_sound` are the four facts in that order, `walk` is true until `done_ms`, and `done_at_unix_ms` is `done_ms`.
+
+## Who reads the walk today, and what each gets
+
+| Reader | Today | Then |
+|---|---|---|
+| `lamp-update` (`walk.rs`) | `progress.json` and the unit's `PAI_ONBOARDING`: an update waits while the walk is on | `meeting.json`: it waits from setup's end to `ended_ms`. Its own bound stays (8 rounds in all), so a lamp nobody talks to is updated too. The first update after setup goes before the talk, as today |
+| `pai-cloud`, "Update now" | refused while `walk` is true | the same, and `walk` is true only from `began_ms` to `ended_ms` |
+| The two petting skills | silent while `walk` is true | that condition goes: a pet in the first talk is answered as any other |
+| The app, `onboarding.step` | each step's end, `done` or not | each of the four, `done`, when it comes true. At `ended_ms` those still open are told `skipped`. One that comes true later is told again with its new time, which the app already takes for a step done again |
+| The app, `onboarding.done` | the walk's done line | `ended_ms` |
+| `walk_id` | when the walk began | `began_ms` |
+| `asking` | only with `PAI_ONBOARDING_WALK_V2`, which the product doesn't set: the app isn't sent it today | gone |
+
+`onboarding/pending` keeps its shape and comes from `pai-setup meeting`. The app doesn't have to change.
+
+## Lamps that are set up already
+
+- **What tells them apart:** setup writes `meeting.json` just before its `done` marker, as it writes the first update's file. A lamp with the marker and no such file was set up before this: it has met its person, and there is no `self.meeting`.
+- **Half-way through the walk:** at its first start, with the marker, no file of its own and a `progress.json` with no end in it, `pai-setup meeting` takes over the steps that were `done` with their times. The talk goes on from the open ones. This is read once, and the reading goes a release later.
+- **The owner** stays where they are kept today, in the voice's file, and that one field outlives the walk until memory's design says where a person's part lives. 0.202 already follows the owner by memory's id, learned from the eyes, so no lamp has to turn a name into an id here. On a new lamp the owner is the first person it ever remembers, as with the walk: marked once, when `face` first comes true.
+- **A factory reset** wipes `meeting.json`: it goes into the three reset plans and their test's list.
 
 ## Kept as it is
 
 - **R12:** a yes or no to being recorded, to room sounds and to keeping a face is still a person's own.
-- **The moves:** the body rises and looks for a person by itself, as now.
+- **The camera's own permission:** what a new lamp may see before the first yes is unchanged.
 
 ## What goes
 
-The walk with its folder, `setup_step` and `redo_setup`, the `onboarding` skill, the step words cut from a reply, and `PAI_ONBOARDING`. "Do the setup again" is a clear of the four facts, asked as a setting.
+The walk with its folder, `setup_step` and `redo_setup`, the `onboarding` skill, the step words cut from a reply, and `PAI_ONBOARDING`. "Do the setup again" needs nothing of its own: a person asks to be remembered anew, or to be called something else.
 
 ## What a person waits for
 
@@ -43,9 +67,10 @@ From sitting down in front of a new lamp to its first word: today 3 s of quiet a
 ## Open, to be settled in the read
 
 1. **The name's keeping.** `remember_face` keeps it with the face. Whether memory keeps it too is for the design of memory, which is being agreed. This page works without it.
-2. **Will the thinking lead a stranger through four things without steps?** Only a count tells: core-loop-m2's method, a new lamp and a person who answers, who wanders off, who says "not now", and who leaves. If it fails, the fact it lacked is added, not a step.
-3. **The pages the app opens** (`onboarding_page.rs`: try, add, create) say fixed lines of their own. They are `pai-cloud`'s and aren't touched here.
+2. **Will the thinking lead a stranger through four things without steps?** Counted first, on the prompt alone, before anything is built: core-loop-m2's method, with a person who answers, who wanders off, who says "not now", who leaves, who touches the head and never says the name, and a lamp that has just been set up with nobody there. If it fails, this page changes.
+3. **A talk that begins with a wrong hearing** ends the first talk early for the app and the updates. The four stay open, so the lamp still brings them up.
+4. **The pages the app opens** (`onboarding_page.rs`: try, add, create) say fixed lines of their own. They are `pai-cloud`'s and aren't touched here.
 
 ## Order
 
-`pai-setup` with the topic and its file first, then `pai-world`, then the prompt of both minds, and the walk's removal in the same head as the count that passes. A lamp set up before this has no `setup/meeting` and is told nothing: it has met its person.
+The count. Then `pai-setup meeting` with its topic and file, then `pai-world`, `pai-cloud`, `lamp-update` and the skills, then the prompt of both minds. The walk goes in the same head as the scenes that pass: two programs never both say `onboarding/pending`.
