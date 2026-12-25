@@ -117,6 +117,7 @@ IDLE_FEELING_THOUGHT = os.path.join(SCENE_FILES, "idle-feeling.thought.json")
 IDLE_SHIFT_THOUGHT = os.path.join(SCENE_FILES, "idle-shift.thought.json")
 SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
+ASKED_FACED = os.path.join(SCENE_FILES, "first-faced.asked.json")
 ASKED_MEETING = os.path.join(SCENE_FILES, "asked-meeting.asked.json")
 SEAM_STOP_THOUGHT = os.path.join(SCENE_FILES, "seam-asked-stop.thought.json")
 SEAM_STOP_MIND = os.path.join(SCENE_FILES, "seam-asked-stop.model.json")
@@ -268,7 +269,7 @@ SCENES = {
     # Two people talking to each other: a glance, no butting in (the PM's seven scenes, row 4).
     "first-two-talking": dict(file="first-two-talking.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
-    "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED, "--asked-script", ASKED_MEETING)),
+    "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED, "--asked-script", ASKED_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
     "sleep-night": dict(file="sleep-quiet.scene", at="23:00", speed=10, run=("--brain",)),
@@ -573,6 +574,9 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     thought_asked = os.path.join(folder, "brain", "thought.asked.jsonl")
     if scene in STREAM_SCENES:
         command += ["--thought-asked", thought_asked]
+    said_asked = os.path.join(folder, "brain", "asked.asked.jsonl")
+    if os.path.isfile(said_asked):
+        command += ["--said-asked", said_asked]
     if SCENES[scene].get("pages"):
         command += ["--pages", os.path.join(folder, "memory", "Pages")]
     if SCENES[scene].get("record"):
