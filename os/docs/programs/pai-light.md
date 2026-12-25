@@ -23,6 +23,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
 | `light/command` | kept | `pai-actions`, `pai-cloud` |
 | `light/drawn` | – | – |
