@@ -14,14 +14,16 @@ pub const SET_SETTING: &str = "set_setting";
 /// Whose a setting is: the program that changes it and says what it is now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingOwner {
-    /// `pai-actions`, on `actions/call`.
-    Actions,
+    /// `pai-voice`, on `volume/call`: the speaker's volume.
+    Volume,
     /// `pai-cloud`, on `reports/request`; `reports/state` says what came of it.
     Cloud,
     /// `pai-voice`, on `voice/set` ([`VoiceSetRequest`]).
     Voice,
     /// `pai-tasks`, on `tasks/remote_default` and `tasks/remote_default_clear`.
     Tasks,
+    /// `pai-eyes`, on `eyes/who`, for the person who said the line ([`crate::TheirFace`]).
+    Eyes,
 }
 
 /// One setting.
@@ -52,6 +54,9 @@ pub const VOICE: &str = "voice";
 /// Where work goes that a person asks for with no agent or computer named.
 pub const WORK_GOES_TO: &str = "work_goes_to";
 
+/// Whether others may be told that the person who says it came by.
+pub const TELL_OTHERS: &str = "tell_others_i_was_here";
+
 /// The languages the lamp speaks: setup's codes, as `setup/language` says them, and their names.
 pub const LANGUAGES: [(&str, &str); 8] = [
     ("en", "English"),
@@ -78,10 +83,10 @@ const fn firsts<const N: usize>(of: &[(&'static str, &'static str)]) -> [&'stati
 const CODES: [&str; LANGUAGES.len()] = firsts(&LANGUAGES);
 const VOICES: [&str; ELEVENLABS_VOICES.len()] = firsts(ELEVENLABS_VOICES);
 
-pub const SETTINGS: [Setting; 6] = [
+pub const SETTINGS: [Setting; 7] = [
     Setting {
         name: VOLUME,
-        owner: SettingOwner::Actions,
+        owner: SettingOwner::Volume,
         words: &["louder", "quieter", "mute", "unmute"],
         level: true,
         about: "how loud you speak: a step for \"speak up\" or \"turn yourself down\". \"Softer\" \
@@ -127,6 +132,14 @@ pub const SETTINGS: [Setting; 6] = [
         level: false,
         about: "who does the work they hand over from now on, when they name nobody: \"robot\" for \
                 yourself, or a computer of theirs. Read your status first for which there are",
+    },
+    Setting {
+        name: TELL_OTHERS,
+        owner: SettingOwner::Eyes,
+        words: &["yes", "no"],
+        level: false,
+        about: "whether you may tell others that the person asking came by: \"no\" for \"don't tell \
+                anyone I was here\". It is theirs alone, never for somebody else",
     },
 ];
 
@@ -327,9 +340,9 @@ mod tests {
                 .map(|(setting, value)| (setting.owner, value))
         };
         for (name, value, owner, word) in [
-            ("volume", json!("louder"), SettingOwner::Actions, "louder"),
-            ("volume", json!("40"), SettingOwner::Actions, "40"),
-            ("volume", json!(100), SettingOwner::Actions, "100"),
+            ("volume", json!("louder"), SettingOwner::Volume, "louder"),
+            ("volume", json!("40"), SettingOwner::Volume, "40"),
+            ("volume", json!(100), SettingOwner::Volume, "100"),
             ("usage_reports", json!("off"), SettingOwner::Cloud, "off"),
             ("watching_desk", json!("on"), SettingOwner::Voice, "on"),
             // A language by its code, or as a person says it.
@@ -337,6 +350,12 @@ mod tests {
             ("language", json!("Spanish"), SettingOwner::Voice, "es"),
             ("voice", json!("brian"), SettingOwner::Voice, "Brian"),
             ("work_goes_to", json!("robot"), SettingOwner::Tasks, "robot"),
+            (
+                "tell_others_i_was_here",
+                json!("no"),
+                SettingOwner::Eyes,
+                "no",
+            ),
             (
                 "work_goes_to",
                 json!("office"),
@@ -367,6 +386,7 @@ mod tests {
             ("work_goes_to", json!("Ana's Mac")),
             ("work_goes_to", json!("claude on robot")),
             ("work_goes_to", json!("computer ")),
+            ("tell_others_i_was_here", json!("off")),
             ("sleep", json!("on")),
         ] {
             assert_eq!(asked(name, value.clone()), None, "{name} {value}");

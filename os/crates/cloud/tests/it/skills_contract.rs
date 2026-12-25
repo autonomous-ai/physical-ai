@@ -251,10 +251,10 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
         }
     }
     // The product's core skills, as the page shows them.
-    let dance = rows.iter().find(|row| row["name"] == "dance").unwrap();
+    let pose = rows.iter().find(|row| row["name"] == "pose").unwrap();
     assert_eq!(
-        (&dance["title"], &dance["group"], &dance["loads"]),
-        (&json!("Dance"), &json!("core"), &json!(true))
+        (&pose["title"], &pose["group"], &pose["loads"]),
+        (&json!("Pose"), &json!("core"), &json!(true))
     );
     let tutor = rows.iter().find(|row| row["name"] == "desk-tutor").unwrap();
     assert_eq!(
@@ -345,18 +345,18 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
     }));
     let before = sent(&mut real)["data"]["skills"].as_array().unwrap().len();
 
-    let core = asked(&mut real, "skills.remove", &json!({"name": "dance"}));
+    let core = asked(&mut real, "skills.remove", &json!({"name": "pose"}));
     assert_eq!(
         (&core["kind"], &core["status"], &core["error"]),
         (
             &json!("skills.remove"),
             &json!("failure"),
-            &json!("dance is a core skill: it comes with the lamp, so it can't be removed")
+            &json!("pose is a core skill: it comes with the lamp, so it can't be removed")
         )
     );
     let trick = asked(&mut real, "skills.remove", &json!({"name": "../skills"}));
     assert_eq!(trick["error"], skills::NOT_A_NAME);
-    assert!(folder.join("dance").exists());
+    assert!(folder.join("pose").exists());
 
     // The owner's yes to its camera, through the same helper, answered
     // with the page as it now is (#3504's piece C).

@@ -557,6 +557,10 @@ struct Task {
     /// [`BACKGROUND_HOLD_MS`] past it. Any other read clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     background_since: Option<Clock>,
+    /// A look after its answer was kept found the agent at work again: somebody wrote to it, or its
+    /// own background work ended. Until an answer is kept again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    taken_up: bool,
     /// Closing its harness once its result was told (#1390).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     close: Option<Close>,
@@ -2921,6 +2925,7 @@ impl<P: Persistence> Engine<P> {
             observations: Vec::new(),
             watch_idle: None,
             background_since: None,
+            taken_up: false,
             close: None,
             closable: self.close_told,
             gone: None,
@@ -3704,9 +3709,12 @@ impl<P: Persistence> Engine<P> {
                 return None;
             }
             let newest = task.observations.last().map(|seen| &seen.data);
-            let end = newest.filter(|seen| settled(seen));
+            let again = task.taken_up && following(task, now);
+            let end = newest.filter(|seen| settled(seen) && !again);
             let mut waits_for = None;
             let mut status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
+                // It may be under way there: looked for, not failed.
+                _ if checking(task) => WorkStatus::Started,
                 (DispatchState::Cancelled, _) | (_, Some("stopped")) => WorkStatus::Stopped,
                 (
                     DispatchState::NotSent | DispatchState::Uncertain | DispatchState::Invalidated,
@@ -3734,6 +3742,7 @@ impl<P: Persistence> Engine<P> {
                 waits_for,
                 line_us: asked.line_us,
                 cause: asked.cause.clone(),
+                skill: task.skill.clone(),
                 person: asked.person.clone().filter(|_| kept),
                 goal: shown(&task.launch.prompt).filter(|_| kept),
                 note: note.and_then(shown).filter(|_| kept),
@@ -4066,6 +4075,7 @@ impl<P: Persistence> Engine<P> {
             return self.observation_failed(job, "invalid_reply", now);
         }
         let observation = never_began(&self.state.tasks[index], observation, now);
+        let at_work = !settled(&observation);
         let observed_digest = digest(&observation);
         // The watch keeps only what the person would want to hear about:
         // an agent still at work is looked at again later, and an idle
@@ -4125,6 +4135,7 @@ impl<P: Persistence> Engine<P> {
         let task = &mut next.tasks[index];
         task.watch_idle = None;
         task.background_since = background_since;
+        task.taken_up = at_work;
         task.gone = None;
         let read = task.read.as_mut().expect("current read");
         read.state = ReadState::Finished;
@@ -4183,6 +4194,7 @@ impl<P: Persistence> Engine<P> {
         let task = &mut next.tasks[index];
         task.watch_idle = watch_idle;
         task.background_since = background_since;
+        task.taken_up |= failure == "working" && task.observations.iter().any(|o| settled(&o.data));
         task.gone = run_gone(job, failure).then(|| Gone {
             reads: task
                 .gone
@@ -4268,6 +4280,8 @@ fn following(task: &Task, now: &Clock) -> bool {
         return false;
     }
     let within = match newest.data.state.as_str() {
+        // Taken up again, it is looked at for as long as any work under way.
+        _ if task.taken_up && settled(&newest.data) => WATCH_AT_MOST_MS,
         "idle" if settled(&newest.data) => WATCH_FOLLOW_MS,
         "needs-input" => WATCH_QUESTION_MS,
         _ => return false,
@@ -4725,6 +4739,7 @@ mod tests {
             waits_for: None,
             line_us: 7,
             cause: Some("line-1".into()),
+            skill: None,
             person: Some("p-0123456789abcdef".into()),
             goal: Some("Review this project without changing files.".into()),
             note: None,
@@ -4818,6 +4833,9 @@ mod tests {
             (job.task_id, job.skill.as_deref()),
             (id, Some("look-for-things"))
         );
+        // Its work is told as a skill's: a person's stop ends it between two moves too.
+        let told = engine.progress(&clock(3), &BTreeSet::new(), None);
+        assert_eq!(told.tasks[0].skill.as_deref(), Some("look-for-things"));
         assert_eq!(job.launch.prompt, "Where are my keys?");
         assert!(engine.state.check().is_ok(), "a store with it opens again");
         assert!(engine.begin_launch(&clock(5)).unwrap().is_none(), "one run");
@@ -10260,6 +10278,52 @@ mod tests {
     }
 
     #[test]
+    fn work_taken_up_again_after_its_answer_is_said_to_be_under_way() {
+        let (mut engine, memory) = opened();
+        let id = accepted(&mut engine, 10);
+        let index = find(&engine.state, id).unwrap();
+        engine.state.tasks[index].asked = Some(asked_by(Some(1), &None, &None).unwrap());
+        let look = |engine: &mut Engine<Memory>, at: u64, seen: Observation| {
+            assert!(engine.watch(&clock(at)).unwrap(), "{at}");
+            let job = engine.begin_observation(&clock(at)).unwrap().unwrap();
+            let during = said(engine, at);
+            engine.finish_observation(&job, seen, &clock(at)).unwrap();
+            (during, said(engine, at))
+        };
+        fn said(engine: &Engine<Memory>, at: u64) -> WorkStatus {
+            let now = engine.progress(&clock(at), &BTreeSet::new(), None);
+            now.tasks[0].status
+        }
+        let at_work = Observation {
+            state: "working".into(),
+            ..data("")
+        };
+        use WorkStatus::{Done, Started};
+        let mut at = 10 + WATCH_EARLY_MS;
+        assert_eq!(look(&mut engine, at, data("One.")), (Started, Started));
+        at += WATCH_CONFIRM_MS;
+        assert_eq!(look(&mut engine, at, data("One.")), (Started, Done));
+        let answered = at;
+        at += WATCH_LATER_MS;
+        assert_eq!(look(&mut engine, at, at_work.clone()), (Done, Started));
+        assert!(stored(&memory).tasks[index].taken_up);
+        // Looked at past the wait after an answer, and under way during each look too.
+        while at < answered + WATCH_FOLLOW_MS + WATCH_LATER_MS {
+            at += WATCH_LATER_MS;
+            assert_eq!(look(&mut engine, at, at_work.clone()), (Started, Started));
+        }
+        // Its next answer, or the same one again, ends it.
+        at += WATCH_LATER_MS;
+        assert_eq!(look(&mut engine, at, data("Two.")), (Started, Started));
+        at += WATCH_CONFIRM_MS;
+        assert_eq!(look(&mut engine, at, data("Two.")), (Started, Done));
+        at += WATCH_LATER_MS;
+        assert_eq!(look(&mut engine, at, at_work), (Done, Started));
+        at += WATCH_LATER_MS;
+        assert_eq!(look(&mut engine, at, data("Two.")), (Started, Done));
+    }
+
+    #[test]
     fn the_watch_keeps_an_idle_answer_only_when_the_next_look_finds_it_again() {
         // lamp-75c9, 2026-10-16: an agent that ran `sleep 25` in the
         // background ended its turn, read idle, went back to work when the
@@ -10857,6 +10921,16 @@ mod tests {
         let works = engine.works(&clock(170_000), None);
         let work = works.iter().find(|work| work.task_id == checked).unwrap();
         assert_eq!(work.state, Some(crate::works::State::Queued));
+        // The talk is told the same: it may be under way, so it has not failed.
+        let status = |engine: &Engine<Memory>, at, id, stops: &[u64]| {
+            let told = engine.progress(&clock(at), &stops.iter().copied().collect(), None);
+            told.tasks.iter().find(|work| work.id == id).unwrap().status
+        };
+        assert_eq!(status(&engine, 170_000, checked, &[]), WorkStatus::Started);
+        assert_eq!(
+            status(&engine, 170_000, checked, &[checked]),
+            WorkStatus::Stopped
+        );
         engine
             .settle_start(checked, StartSettled::Unsure, &clock(180_000))
             .unwrap();
@@ -10867,6 +10941,7 @@ mod tests {
             .unwrap();
         assert_eq!(dispatch(&engine, never), DispatchState::NotSent);
         assert_eq!(code_of(&engine, never).as_deref(), Some(NOT_STARTED));
+        assert_eq!(status(&engine, 330_000, never, &[]), WorkStatus::Failed);
 
         // An agent another task has is never shared: unsure.
         let shared = timed_out(&mut engine, 400_000);

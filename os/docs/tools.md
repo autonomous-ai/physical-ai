@@ -275,7 +275,7 @@ and none of the skills' own (`crate::use_skill`):
   At most 4,096 bytes (`SECTION_MOST_BYTES`). While every line fits they
   are told whole in the tools file's order, as before. Past it the lines
   keep that order, but the core skills' (the tools file's `core`:
-  `dance`, `lamp_help`, `set_pose`, `move_lamp`, `wellbeing_nudges`, and
+  `lamp_help`, `set_pose`, `move_lamp`, `wellbeing_nudges`, and
   `prepare_to_unplug` and `stay_plugged_in` with `PAI_UNPLUG=on`) are
   kept whole first; every other skill is given a short line, its name and
   its description's first sentence, at most 200 bytes of it
@@ -445,12 +445,11 @@ and none of the skills' own (`crate::use_skill`):
 
 ### Schedule tools and due speech
 
-`PAI_SCHEDULE_TOOLS=on` enables six additional Actions tools:
+`PAI_SCHEDULE_TOOLS=on` enables Schedule's tools:
 `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`,
-`cancel_reminder`, and `snooze_reminder`. Both Actions and Voice need that
-exact value. Voice still needs `PAI_ACTIONS_DIR`; it filters these names from
-both declaration and dispatch when the switch is absent, even if an old
-`tools.json` still lists them. `off`, `ON`, `true`, `1` and padded values do not
+`cancel_reminder`, `snooze_reminder` and `move_reminder`. Voice declares them from Schedule's own
+catalog, still needs `PAI_ACTIONS_DIR`, and never takes one of these names from a
+`tools.json`. `off`, `ON`, `true`, `1` and padded values do not
 enable anything. The normal catalog and ordinary Written wire messages stay
 unchanged with the switch off.
 
@@ -487,16 +486,14 @@ so is too wide to force a call on. Host tests:
 `a_plain_question_one_word_short_is_still_forced`,
 `one_word_short_never_forces_another_ask`.
 
-Actions validates arguments before IPC, owns Schedule's CAS guards, and calls
-Schedule's bus service `schedule/call` when it has `--bus-root`, else the
-socket selected by `PAI_SCHEDULE_SOCKET` (enabled default
-`/run/pai-schedule/call.sock`). Text is 1–300 UTF-8 bytes without controls;
-the adapter refuses unknown fields and invalid civil dates/zones. Model schemas
+Schedule validates the arguments and guards its own store. Voice asks a change of
+`act/ask` and the list of `schedule/call` ([Schedule](schedule.md#who-asks-and-how)).
+Text is 1–300 UTF-8 bytes without controls; a tool refuses unknown fields and invalid civil dates/zones. Model schemas
 use the provider's supported `parameters` subset; runtime checks enforce byte
 and shape limits omitted from those declarations. List replies are bounded
 pages with complete text and an explicit next cursor. The model never supplies
 store revisions, acknowledgement tokens or Unix-clock arithmetic. See
-[Schedule](schedule.md#proposed-model-tools) and [Actions](actions.md).
+[Schedule](schedule.md#proposed-model-tools).
 
 Only an actual durable mutation receipt is success. An unavailable service or
 proven refusal means the lamp cannot set it just now. A sent request with a
@@ -745,7 +742,7 @@ since `PAI_SLEEP_ASKED` is on in the product, #6853, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk`
 (#6543); its `offer_desk_noticing` only with
 `PAI_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
-17 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
+17 and `use_skill`, which reaches Pose's `set_pose`
 (#4135, #2826), Move's `move_lamp` (#10552), and Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a core skill's function is never the one cut (the
 owner's rule, on #2614; [install.md](install.md)), and on the chat route
@@ -765,13 +762,13 @@ switch off and installable skills added it was past 48 (lamp-9adf, 6 Nov:
 `the_time`, `reports_state` and `fetch_page` left out). In a Live session, a per-lamp drop-in, the
 voice's own come first and the actions part's catalog fills only the room
 left, so its last are left out, and the cut then takes `reports_state`;
-`reports_stop` and `dance` stay in both. With `PAI_USE_SKILL=on`, `use_skill` carries every
+`reports_stop` and `set_pose` stay in both. With `PAI_USE_SKILL=on`, `use_skill` carries every
 core skill, so it is a core name and never the one cut. Whatever is cut is
 said once, at start, on a plain journal line naming the bound (`past the
 bound of 32, left out: …` on Live, 64 on the chat route); only the lamp's own
 and core skills' functions alone past it are an error line (`alone are past
 the bound of 32; left out: …`). Tests:
-`with_reports_on_dance_stays_at_the_bound`
+`with_reports_on_a_core_skill_stays_at_the_bound`
 (`crates/update/tests/functions.rs`),
 `reports_add_two_functions_and_the_last_skills_are_cut_past_32` and
 `past_the_bound_use_skill_and_the_lamps_actions_stay`.

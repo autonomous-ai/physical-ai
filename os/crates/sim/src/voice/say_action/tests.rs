@@ -301,16 +301,26 @@ fn the_minds_own_line_waits_while_someone_talks() {
 
 /// What a person asked to be told of, as a reminder that is due, starts in a pause of the talk and
 /// not in the middle of their words (`starts_in_a_pause` in `crates/voice/src/say.rs`).
+/// So does the same as a talk of one piece (0.209), and past its time it never begins.
 #[test]
 fn what_a_person_asked_to_be_told_starts_in_a_pause_of_the_talk() {
-    let (dir, bus, mut mind) = door("due");
+    starts_in_a_pause("due", false);
+    starts_in_a_pause("due-talk", true);
+}
+
+fn starts_in_a_pause(name: &str, talk: bool) {
+    let (dir, bus, mut mind) = door(name);
     let mut outcomes = bus
         .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
         .unwrap();
     // Told as its words begin; its outcome comes seconds later, once they are said.
-    let mut begun = bus
-        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
-        .unwrap();
+    // A talk's line comes at its end, and the phrase of its first word as it begins.
+    let mut begun = if talk {
+        bus.subscribe_typed(VoicePhrase::TOPIC, "t", VoicePhrase::TYPE)
+    } else {
+        bus.subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+    }
+    .unwrap();
     let latest = |topic| bus.publisher(topic, pai_bus::Kind::Latest, "t").unwrap();
     let (mut world, mut eyes) = (latest("world/state"), latest("humans/faces/tracked"));
     let mut speaks = |speaking: bool| {
@@ -348,6 +358,23 @@ fn what_a_person_asked_to_be_told_starts_in_a_pause_of_the_talk() {
     speaks(true);
     let mut asked = minds_words("d-1", minds_claim("person", 25_000_000), 20_000_000);
     asked["expires_in_ms"] = json!(25_000);
+    if talk {
+        let piece = |id: &str, begins_in_us: u64| {
+            json!({"talk": id, "n": 1, "text": "Hm.", "ended": "whole",
+                "marks": [{"id": "m1", "at": 0}], "cause": "d-1",
+                "start_before_us": pai_bus::monotonic_us() + begins_in_us,
+                "claim": minds_claim("person", 25_000_000)})
+        };
+        first_goal(&mut mind, "d-0-s1", &piece("d-0-s1", 200_000)).unwrap();
+        let late: RobotOutcome = (outcomes.recv(Duration::from_secs(5)).unwrap().unwrap())
+            .parse()
+            .unwrap();
+        assert_eq!(
+            (late.why.as_deref(), late.heard),
+            (Some("expired"), Some(0))
+        );
+        asked = piece("d-1-s1", 20_000_000);
+    }
     assert!(first_goal(&mut mind, "d-1-s1", &asked).is_ok());
     assert!(begun.recv(Duration::from_secs(1)).unwrap().is_none());
     speaks(false);
@@ -359,6 +386,7 @@ fn what_a_person_asked_to_be_told_starts_in_a_pause_of_the_talk() {
         (outcome.ask.as_str(), outcome.outcome),
         ("d-1-s1", Went::Did)
     );
+    assert_eq!(outcome.heard, talk.then_some(3));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

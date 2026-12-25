@@ -396,6 +396,10 @@ pub struct TaskWork {
     /// The id of that line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// The skill it runs, for work that is one: the robot's own doing, so a
+    /// person's stop ends it between two moves too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
     /// Memory's id of who asked ([`crate::known::is_person_id`]). Absent
     /// when nobody could tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -426,6 +430,8 @@ impl TasksProgress {
     pub const TYPE: &str = "pai_msgs/TasksProgress";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "tasks/progress";
+    /// The tasks part alone says it.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-tasks.service", "pai")];
 
     /// A kept value, replaced when anything in it changes.
     pub fn declaration() -> Declaration {

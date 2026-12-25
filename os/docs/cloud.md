@@ -218,7 +218,7 @@ lamp says so.
 | `system.info`'s `agent_model_version` | `1` whenever `agents.model.*` are taken (with `PAI_OWN_KEYS=on`, #10758): the agents' model contract on #10762. No field: the app hides the agents' model screen |
 | `system.info`'s `onboarding_walk_version` and `onboarding_walk_steps` | `2`, and the walk's steps after Wi-Fi in order (`["where_you_sit", "who_you_are", "touch", "how_you_sound", "try_skill", "make_skill"]`, the ones this lamp offers), while the voice's `PAI_ONBOARDING_WALK_V2` is on, with the same switch as `onboarding_done_supported` (#8871): Lamp leads the whole walk by voice, so the app shows progress only, Wi-Fi as step one. Read from the heartbeat's `walk_steps`. No fields otherwise: the walk is as before ("Setup done, told to the app" below) |
 | `system.info`'s `reset` | whether the reset button's 5 s hold takes this lamp back into setup (#2937): `hold` when `/etc/pai/controls/controls-pins.json` names a `reset` line (a product lamp), `none` when not (a lamp moved from V1, whose pins never carry one: its way back is the hotspot, [setup.md](setup.md)). No field when the pins can't be read; the app reads a missing field as before, the hold. The app keeps the last one it heard, for a lamp it can't ask |
-| `volume.get`, `volume.set` (`{"volume": 0..100}`) | through `pai-actions`' `actions/call` on the bus, its answers taken only from pai-actions' unit (`volume_level`, `volume_to`, `actions.md`), its only writer: `{"volume", "raw", "max_volume"}`, a set read back |
+| `volume.get`, `volume.set` (`{"volume": 0..100}`) | the level asked of `pai-voice` on `volume/call` (`volume_level`), the change asked of `pai-act` on `act/ask` (`volume_to`; [volume.md](volume.md)): `{"volume", "raw", "max_volume"}`, a set read back |
 | `harness.sign_in.start`, `harness.sign_in.state`, `harness.sign_in.answer` | Harness signed in from the app by its 8-digit code or its QR link (#5198, `PAI_TASKS_SIGN_IN_APP=on`, the QR with no switch of its own, `crate::harness_sign_in`): handed to pai-tasks' app route (`/run/pai-tasks/app.sock`, `serve --app-socket`) as `app_sign_in_start` (`{"method":"code"}` or none, or `{"method":"qr"}`, whose view is `sign_in:"qr"` with `expires_in` and `expires_at` and no code; another method, or `qr` refused by a pai-tasks from before it, fails `method_not_supported`, "This lamp can't sign in to Harness that way. Use the code."), `app_sign_in_state` and `app_sign_in_answer` (`{"id","answer"}`). The view on the broker (`sign_in`, `id`, `revision`, `instance_id`, `by`, `method`, `answer_here`, `expires_in`, `expires_at`, `answer_within`, `answer`, `result`, `error`, `message`, `already_signed_in`, and `signed_in`: whether Harness is signed in, `yes`, `offline` or `no`, as pai-tasks last read it from Harness itself, right after a restart too, absent before its first read, #5524) never holds the code, the QR link or the email (`SECRET_FIELDS`): those go to the backend over HTTPS only (Backend2's `<base>/devices/harness/sign-in`, the same base and lamp key as `/devices/get-message`: `PUT` `{id, code, expires_at}` for any sign-in's code, again when `expires_at` moves; `PUT` `{id, qr_url, expires_at}` for a QR sign-in's link (Backend2, live 11 Nov), in the same hand-off and the same order, each time pai-tasks gives the link (once per telling, again on a keepalive), only when it is the Harness sign-in page (`https://harness.autonomous.ai/signin#k=` and a key of 1 to 512 letters, digits, `-`, `_`, `.` or `~`, `qr_url_ok`), which the backend requires (any other is its 400): another link is never sent, is said in the journal without the link, and is told to pai-tasks as a failed put (`relay_failed` below); `PUT` `{id, email}` for an app-started question, which replaces the code there; `DELETE ?id=N` once it ends; one call at a time, each after the last answered, in the order seen; an extension's new `expires_at` put as soon as Harness gives it; a 5xx (503 `unavailable` too) tried again once, then said in the journal without the body, and the sign-in goes on; after each put pai-cloud tells pai-tasks `app_sign_in_relay {id, delivered}`, so a failed put (5xx after its retry, 401, 400 (also an extension the backend finds already past), 409 `sign_in_old_id` (also after the 11 minutes)) gives the view `error:"relay_failed"` and the message "The sign-in code couldn't reach the app. Try again." with a new revision, cleared with another by the next put that works). Without the backend's base or key the kinds stay off. The sign-in's `id` only grows, across pai-tasks restarts too (`docs/tasks.md`). It is also pushed unasked as `harness.sign_in.state` whenever its `instance_id`, `revision` or `signed_in` moves (looked at every second while a sign-in is open, every 3 s otherwise, only while connected). A failure carries `error` and a plain `message`. No journal line or error holds the code, the QR link or the email |
 | `mic.get` | `{"muted", "hw_switch_muted", "available"}`: the voice's own mute (`voice/mute`), the privacy switch (`voice/privacy`, `null` while unknown) and whether the voice is running. While muted, `muted_by` too (#4332), from `voice/mute`'s own `muted_by`: `sleep` (a hand held on the head), `button` (a mute with no reason an older build's hold of the button or the base left; since #9036 a hold is a `sleep`), `restart_guard` (the restart guard's mute after a fault, which a tap on the head clears) or `unreadable` (a mute record the voice couldn't trust, from a newer build or a cut write, read as muted). So a setup screen can tell the guard's mute from one the person chose. No field while listening, nor from a voice that doesn't say it, though a sleep's `reason` still reads as `sleep`. A paired computer's mute (`voice/mute`'s `control`, pai-control's `listen.set false`) is not passed on yet: alone, it reads `muted` with no `muted_by`. There is no `app` value: the app can't mute (`mic.set` only clears, #9036). Legacy `hears_name: true` is forwarded only when an older voice reports it during sleep. |
 | `lamp.health` | `robot/health`'s `level` and `message`, and `stale`; its `items` (each part as `{name, level, message, age_ms}`, the worst first) and `missing` (parts expected and never heard from), passed through as they are (#7447) |
@@ -672,11 +672,9 @@ answer refused.
 
 ## The lamp's timers and reminders (#2195, `schedule.list`, `schedule.cancel`)
 
-Always answered: on the bus's private `schedule/call` as `cloud` when pai-cloud has a bus (#10152), answers taken only from `pai-schedule.service`; else on pai-schedule's default socket unless `PAI_SCHEDULE_SOCKET` names another (#6851). pai-schedule keeps every timer and
-reminder (`/run/pai-schedule/call.sock`, 0600, the parts'
-own user, which pai-cloud runs as; `PAI_SCHEDULE_SOCKET` names another).
-pai-cloud asks it through `pai_actions::schedule::Adapter`, the client the
-voice's `list_reminders` and `cancel_reminder` go through: a cancel first
+Answered when pai-cloud has a bus. pai-schedule keeps every timer and reminder. pai-cloud asks
+through `pai_schedule::door`, as the voice does: the list of `schedule/call`, and a cancel of
+`act/ask`, as an act the app asked for ([schedule.md](schedule.md#who-asks-and-how)). A cancel first
 reads the store's identity and revision, and is sent with them as its
 compare-and-set guard; every page is checked; and its failures are fixed
 sentences that never carry a reminder's words (`crate::schedule`). By
@@ -896,7 +894,7 @@ the app's Update now takes a build that waits for a quiet moment at once.
   `"asked": "now"` for such a round, from when it is seen. A put-back is
   `update.ended`'s `rolled-back`, `build` the build it went back to.
 - **What survives.** Only the parts the build changes restart. Timers and
-  reminders are pai-actions' on disk: one due while the parts restart is
+  reminders are pai-schedule's on disk: one due while the parts restart is
   kept pending and said when the voice is back, marked late, never dropped
   (that is only 10 min past due, `TIMER_TOO_LATE_MS`; test
   `a_timer_due_while_an_update_restarts_the_lamp_is_kept_and_said_late_after`).
@@ -3299,15 +3297,15 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
   `null`), and nothing is read from the bus while no page is open.
 - **try.** Done by the first Try line run after the page opened: the light
   turned on or to another colour (`light/state`; `how: "turn_blue"` for
-  blue, else `"light"`), or a `dance` run done (`skills/events`, a run not
-  made doesn't count; `how: "dance"`). A light already blue as the page
+  blue, else `"light"`), or a dance of `pai-act`'s library played to its
+  end (`robot/outcome`'s `act.NAME`, `did`; one cut short doesn't count; `how: "dance"`). A light already blue as the page
   opened isn't seen to turn blue; the dance still counts. The line names
   the colour set: "Blue it is! That's your first skill. Tap Next in the
   app." (a fixed map of the ten light colours, `warm` said "Warm white");
   a dance or a colour not in it: "That's your first skill. Tap Next in the
   app." A turn said to the lamp (`voice/turn`, answered; never its words)
   that changes no light within 8 s gets, once per Try page: "Want to try a
-  skill? Say turn blue.", never while a dance is under way. Runs and turns
+  skill? Say turn blue.", never while a dance plays (`act/now`). Ends and turns
   are events, of which the bus keeps no last value, so the page subscribes
   to both as it opens and lets go as it ends (`onboarding_page::Heard`).
 - **add.** One message per tap, `{"page": "add", "added": ["<id>"]}`. The
@@ -3377,7 +3375,7 @@ pick" (Mobile's words). It is shown only when `can` lists `led.privacy.set`.
 
 ## The two yeses from the app (#5500, `consent.get`, `consent.set`)
 
-The owner's face expressions yes (pai-eyes reads how a near face seems)
+The owner's face expressions yes (skills see where a face looks only with it)
 and, on a lamp with no privacy slide, the room sounds yes (pai-ears notices
 music and laughter), until now given only by a spoken yes at onboarding
 ([onboarding.md](onboarding.md), "The two yeses from the app"). On with `PAI_CLOUD=on`; on in the product unit

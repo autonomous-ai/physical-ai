@@ -1,5 +1,5 @@
 //! The yeses another part reads (#5500, `docs/onboarding.md`, "Face
-//! expressions" and "Room sounds"): face expressions for pai-eyes, on a
+//! expressions" and "Room sounds"): face expressions for pai-skills, on a
 //! lamp with no privacy slide room sounds for pai-ears, and the
 //! owner's yes to seen activity for pai-seen
 //! (#6543), given by voice at any time, not at onboarding. Each is a file in
@@ -15,7 +15,7 @@
 //! names and the file's shape, read by `pai-cloud` (for the app), the
 //! helper and the voice. The folder is those writers' own store: the voice
 //! says each yes on `consent/state` ([`crate::ConsentState`]) for the
-//! parts that act on one (the eyes' seems read and activity read, pai-ears'
+//! parts that act on one (the eyes' activity read, pai-ears'
 //! classes, pai-seen's opt-in, pai-skills' faces and desk cover), which
 //! never read it. Each is
 //! read by one rule, [`allowed`] (#7767): a kept `"yes"` is on, a kept

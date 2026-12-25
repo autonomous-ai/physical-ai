@@ -264,7 +264,7 @@ flowchart TB
 | pai-controls | the button and the head's touch pads: taps, holds, strokes; and the privacy slide's position, on `controls/state` | [controls.md](controls.md), [privacy-switch.md](privacy-switch.md) |
 | pai-seen | activity at the desk and sitting time; posture, off in the product since 30 Nov | [seen.md](seen.md) |
 | pai-air (+ its bus clock) | the air sensor | [air.md](air.md) |
-| pai-npu | the only owner of the board's NPU (`/dev/vipcore`), with its models fetched from the Skills Store's model folder; its private services on the bus (`npu/infer`, `npu/look`, `npu/activity`, `npu/asd`, `npu/body`, `npu/expression`, `npu/app`) are asked by the eyes, and `npu/app` by pai-control for an app's pictures | [npu.md](npu.md) |
+| pai-npu | the only owner of the board's NPU (`/dev/vipcore`), with its models fetched from the Skills Store's model folder; its private services on the bus (`npu/infer`, `npu/look`, `npu/activity`, `npu/asd`, `npu/body`, `npu/app`) are asked by the eyes, but `npu/app` by pai-control for an app's pictures | [npu.md](npu.md) |
 
 **World and deciding**
 
@@ -279,7 +279,7 @@ flowchart TB
 |---|---|---|
 | pai-voice | the conversation: whose turn it is and whom to answer (the call rules), speech-to-text, chat, speech, and the say service (its socket and the `voice/say` action on the bus) | [second-voice.md](second-voice.md), [switches.md](switches.md) |
 | pai-phonon | the voice that runs on the lamp, for a person who chose it in the app: Phonon 31m on the CPU, one sentence at a time for pai-voice, with no key and no cloud. Started only once it is chosen | [phonon.md](phonon.md) |
-| pai-actions | the executive: carries out what the lamp is asked to do to itself (volume, light, timers, apps), checks it happened, and reports the true result | [actions.md](actions.md) |
+| pai-actions | the executive: carries out what the lamp is asked to do to itself (light, apps), checks it happened, and reports the true result | [actions.md](actions.md) |
 | pai-body (+ body-port) | the servos: standing, turning, gestures and their limits; the lean check before a pose | [body.md](body.md), [lean.md](lean.md) |
 | pai-expression | posture, glances, nods and the light's face, on one clock with the voice | [expression.md](expression.md) |
 | pai-waking | the waking face on the ring, until the voice takes it | [ring-choreography.md](ring-choreography.md) |

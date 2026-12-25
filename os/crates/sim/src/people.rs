@@ -18,7 +18,7 @@
 //! (`voice/src/task_news.rs` `someone_there`).
 use crate::faces::Eyes;
 use pai_bus::{Bus, Publisher, Subscriber};
-use pai_msgs::{EyesNear, Face, Faces, HumanSeems, RoomPresence, SeenBy, Speech};
+use pai_msgs::{EyesNear, Face, Faces, RoomPresence, SeenBy, Speech};
 use std::{io, path::Path, time::Duration};
 
 /// The size the stand-in's face is said at: its height in the picture (`Face` `ymin` 0.2 to `ymax` 0.8), near by the voice's
@@ -36,14 +36,12 @@ pub struct People {
     said: Option<(u64, bool)>,
     /// `eyes/near`, said while someone is in view.
     near: Publisher,
-    /// With `--faces` (faces.rs): the real eyes, and the `humans/seems` publisher and the last look it said. Without it the stand-in says what it always did.
+    /// With `--faces` (faces.rs): the real eyes. Without it the stand-in says what it always did.
     real: Option<Real>,
 }
 
 struct Real {
     eyes: Eyes,
-    seems: Option<Publisher>,
-    said_seq: u64,
     /// Whether there is a camera's picture now: without one the stand-in says who is there.
     live: fn() -> bool,
 }
@@ -66,27 +64,10 @@ impl People {
         })
     }
 
-    /// Faces from the real eyes in place of the fixed stand-in (`--faces`, `--full`) while `live` says there is a picture;
-    /// `seems` says whether `humans/seems` is said.
-    pub fn seeing(
-        mut self,
-        bus: &Bus,
-        eyes: Eyes,
-        seems: bool,
-        live: fn() -> bool,
-    ) -> io::Result<People> {
-        let seems = if seems {
-            Some(bus.publisher_declared(HumanSeems::TOPIC, &HumanSeems::declaration(), "eyes")?)
-        } else {
-            None
-        };
-        self.real = Some(Real {
-            eyes,
-            seems,
-            said_seq: 0,
-            live,
-        });
-        Ok(self)
+    /// Faces from the real eyes in place of the fixed stand-in (`--faces`, `--full`) while `live` says there is a picture.
+    pub fn seeing(mut self, eyes: Eyes, live: fn() -> bool) -> People {
+        self.real = Some(Real { eyes, live });
+        self
     }
 
     /// Says `room/presence` once a second, and at once when someone comes or goes.
@@ -147,13 +128,7 @@ impl People {
             self.near
                 .publish_json(pai_ipc::monotonic_us(), &EyesNear { size })?;
         }
-        if let (Some(real), Some(look)) = (self.real.as_mut(), look.as_ref()) {
-            if let (Some(seems), Some(read)) = (real.seems.as_mut(), look.seems)
-                && look.seq != real.said_seq
-            {
-                seems.publish_json(pai_ipc::monotonic_us(), &read)?;
-            }
-            real.said_seq = look.seq;
+        if let Some(look) = look.as_ref() {
             self.faces
                 .publish_json(pai_ipc::monotonic_us(), &look.faces)?;
             return Ok(());

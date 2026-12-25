@@ -499,7 +499,7 @@ mod tests {
         let body = "[permissions]\nbody = true";
         skill(
             &folder,
-            "dance",
+            "curtsy",
             "",
             "Dances.",
             &format!("kind = \"core\"\n{body}"),
@@ -537,7 +537,7 @@ mod tests {
             names,
             [
                 ("broken", Group::Installed, "other"),
-                ("dance", Group::Core, "core"),
+                ("curtsy", Group::Core, "core"),
                 ("water", Group::MadeHere, "made_voice"),
                 ("wave", Group::Pushed, "pushed"),
             ]
@@ -552,7 +552,7 @@ mod tests {
                 dance.description.as_str(),
                 dance.why.as_ref()
             ),
-            ("The dance", "Dances.", None)
+            ("The curtsy", "Dances.", None)
         );
         assert!(dance.enabled && dance.permissions.body);
         assert_eq!(
@@ -583,14 +583,14 @@ mod tests {
         let (folder, dev) = (dir.join("skills"), dir.join("skills-dev"));
         skill(
             &folder,
-            "dance",
+            "curtsy",
             "",
             "Dances.",
             "[permissions]\nbody = true",
         );
         for (name, toml) in [
             ("watch", "[permissions]\nbody = true\ncamera = true"),
-            ("dance", "[permissions]\nbody = true"),
+            ("curtsy", "[permissions]\nbody = true"),
         ] {
             skill(&dev, name, "", "Pushed.", toml);
             fs::write(
@@ -605,7 +605,7 @@ mod tests {
             .filter(|entry| entry.group == Group::Pushed)
             .map(|entry| (entry.name.as_str(), entry.enabled, entry.why.is_some()))
             .collect();
-        assert_eq!(pushed, [("dance", false, true), ("watch", false, false)]);
+        assert_eq!(pushed, [("curtsy", false, true), ("watch", false, false)]);
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -617,7 +617,7 @@ mod tests {
         let dir = place("newer");
         skill(
             &dir.join("skills"),
-            "dance",
+            "curtsy",
             "",
             "Dances.",
             "[permissions]\nbody = true",

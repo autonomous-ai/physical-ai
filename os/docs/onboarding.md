@@ -834,7 +834,7 @@ rule that data between programs goes over topics:
   desk cover and the app's skills list's (pai-cloud, #10709) follow
   `seen_activity`; where a face looks, for pai-skills'
   faces, follows `face_expressions`.
-- **Taken by the readers** (the eyes' seems read and activity read,
+- **Taken by the readers** (the eyes' activity read,
   pai-ears' classes, pai-seen's opt-in and pai-skills' faces, Mood's
   `felt` and desk noticing, and pai-cloud's skills list's desk cover with
   `PAI_SEEN_MORE_DOINGS=on`, #10709) from

@@ -110,7 +110,6 @@ fn a_light_asked_at_the_lamp_ends_the_apps_preview_and_a_drag_after_it_stays_giv
     let act = act(&bus_root, 2);
     let mut lamp = Real {
         places: Places {
-            actions: pai_cloud::lamp::actions_client,
             act: crate::app_contract::named_act,
             proc: root.join("proc"),
             sys: root.join("sys"),

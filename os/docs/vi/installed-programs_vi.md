@@ -89,7 +89,6 @@ kho mã nguồn và đường dẫn cài trên đèn có thể khác nhau.
 
 | Tài liệu | Chương trình và dữ liệu |
 |---|---|
-| [Biểu cảm khuôn mặt](../../../models/blendshapes/SOURCE.md) | `pai-eyes --seems-blendshapes` dùng cùng `--mouth-model`. `lamp-update install` cài `face_blendshapes.onnx` (1.882.583 byte) từ bản `models-2026-10-16`. |
 | [Chuyển động miệng](../../../models/mouth/SOURCE.md) | `pai-eyes --mouth-model` đọc `face_mesh_v2.onnx` (4.915.552 byte) từ cùng bản phát hành. Kết quả vào nhật ký. Với `PAI_EYES_SPEAKING=on`, trường `speaking` của khuôn mặt ghi `from: mesh`. |
 | [Tên gọi](../../../models/name/SOURCE.md) | `pai-name` nhận ra “Hey Lamp”, “Lamp ơi” và “Lamp” đứng đầu câu. `name.onnx` có cùng định dạng với mô hình đang dùng. |
 | [Phát hiện giọng nói](../../../models/speech/SOURCE.md) | `pai-eyes` đọc `silero_vad_16k_op15.onnx` (1.250.932 byte) với `PAI_EYES_SPEECH_OWN=on`. Có thể chỉ định tệp bằng `PAI_EYES_SPEECH_OWN_MODEL`. Bài kiểm thử trên máy tính tìm tệp trong `os/.cache/speech/`. |

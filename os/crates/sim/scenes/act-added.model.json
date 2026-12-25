@@ -1,0 +1,7 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "bow twice", "first_ms": 300, "say": "[bow_twice] Thank you, thank you."},
+    {"again": true, "say": "Okay."}
+  ]
+}

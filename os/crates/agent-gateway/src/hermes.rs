@@ -11,7 +11,8 @@
 //!   an `Idempotency-Key` (`work-<number>-<n>`, a run with no number
 //!   `lamp-<task>-<n>`), which is the session's id too;
 //!   202 names the run. Hermes makes the session by itself, and its run's
-//!   thread deletes it at the run's end ([`sessions`]): nothing said in one
+//!   thread deletes it at the run's end ([`sessions`]), and with it the
+//!   pictures its tools gave it ([`PICTURES`]): nothing said or seen in one
 //!   task is there in the next, and runs go on side by side.
 //! - Done: the run's terminal event, or its status after a broken stream.
 //! - A drop (the gateway gone mid-run) ends the run at once with
@@ -53,6 +54,13 @@ pub const SERVER_URL: &str = "http://127.0.0.1:8642";
 pub const KEY_PATH: &str = "/var/lib/pai-hermes-gateway/api-key";
 /// Where pai-tasks keeps the ids of the sessions Hermes holds for it.
 pub const STATE_PATH: &str = "/var/lib/pai-tasks/hermes-direct.json";
+/// Hermes' own folder (`HERMES_HOME`).
+pub const HOME: &str = "/var/lib/pai-hermes/.hermes";
+/// Where in [`HOME`] Hermes keeps a file of each picture a tool gave it, the
+/// robot's camera's among them, for a day (`cache_image_from_bytes`,
+/// v0.22.2): the first when it is there, as its installer makes it, else the
+/// second.
+pub const PICTURES: [&str; 2] = ["image_cache", "cache/images"];
 /// The skill-start fence: the only command an approval may run.
 pub const SKILL_START: &str = crate::openclaw::SKILL_START;
 /// How long after a drop the same turn handed over again gets its ended
@@ -82,6 +90,8 @@ pub struct Config {
     pub key_path: PathBuf,
     /// The sessions' file; `None` keeps them in memory only.
     pub state_path: Option<PathBuf>,
+    /// Hermes' own folder, with its [`PICTURES`].
+    pub home: PathBuf,
     /// The one command path the default approval policy allows.
     pub fence: PathBuf,
     /// The bound on each call that takes no deadline of its own (`send`,
@@ -105,6 +115,7 @@ impl Default for Config {
             url: SERVER_URL.to_owned(),
             key_path: PathBuf::from(KEY_PATH),
             state_path: Some(PathBuf::from(STATE_PATH)),
+            home: PathBuf::from(HOME),
             fence: PathBuf::from(SKILL_START),
             call_timeout: Duration::from_secs(10),
             stream_idle: Duration::from_secs(30),
@@ -496,6 +507,7 @@ impl Session {
             stop: stop.clone(),
             session: session.clone(),
             sessions: self.sessions.clone(),
+            home: self.cfg.home.clone(),
             call_timeout: self.cfg.call_timeout,
             stream_idle: self.cfg.stream_idle,
             settle: self.cfg.settle,
@@ -526,7 +538,13 @@ impl Session {
             if self.followers.iter().any(followed) {
                 continue;
             }
-            match sessions::delete(&self.cfg.url, &self.key, &id, self.cfg.call_timeout) {
+            match sessions::delete(
+                &self.cfg.url,
+                &self.key,
+                &id,
+                &self.cfg.home,
+                self.cfg.call_timeout,
+            ) {
                 Ok(()) if self.unconfirmed.values().any(|key| *key == id) => {}
                 Ok(()) => self.sessions.gone(&id),
                 Err(Kept::Busy(why)) => self.log(&format!("session {id} not deleted yet: {why}")),

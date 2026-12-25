@@ -265,7 +265,7 @@ pub trait Lamp {
 
     /// The lamp's timers and reminders (#2195, `crate::schedule`): none for
     /// a socket path that can't be used.
-    fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
+    fn schedule(&self) -> Option<&pai_schedule::door::Door> {
         None
     }
 
@@ -948,11 +948,11 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         // The lamp's timers and reminders, for the app's Lamp 2 page
         // (#2195): only with the schedule's client.
         "schedule.list" | "schedule.cancel" if on(lamp, kind) => {
-            let adapter = lamp.schedule().ok_or_else(|| not_here(kind))?;
+            let door = lamp.schedule().ok_or_else(|| not_here(kind))?;
             if kind == "schedule.list" {
-                crate::schedule::list(adapter, data)
+                crate::schedule::list(door, data)
             } else {
-                crate::schedule::cancel(adapter, data)
+                crate::schedule::cancel(door, data)
             }
         }
         // An installed or made-here skill taken off on the person's tap
@@ -1240,7 +1240,7 @@ pub mod tests {
         /// The other switches `can` reads (#2864).
         pub photos: Option<crate::photos::Place>,
         pub faces: Option<crate::faces::Eyes>,
-        pub schedule: Option<pai_actions::schedule::Adapter>,
+        pub schedule: Option<pai_schedule::door::Door>,
         pub harness_sign_in: Option<crate::harness_sign_in::Place>,
         /// pai-tasks' app socket for the default agent (#6492); none is a
         /// path where nothing listens.
@@ -1373,7 +1373,7 @@ pub mod tests {
         fn faces(&self) -> Option<crate::faces::Eyes> {
             self.faces.clone()
         }
-        fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
+        fn schedule(&self) -> Option<&pai_schedule::door::Door> {
             self.schedule.as_ref()
         }
         fn harness_sign_in(&self) -> Option<crate::harness_sign_in::Place> {
@@ -2372,8 +2372,8 @@ pub mod tests {
         crate::skills::tests::helper(&places);
         crate::skills::tests::skill(
             &places,
-            "dance",
-            "Dance",
+            "curtsy",
+            "Curtsy",
             "",
             "kind = \"core\"\n[permissions]\nbody = true",
         );
@@ -2382,12 +2382,14 @@ pub mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(listed["version"], 1);
-        assert_eq!(listed["skills"][0]["name"], "dance");
+        assert_eq!(listed["skills"][0]["name"], "curtsy");
         assert_eq!(listed["skills"][0]["can_remove"], false);
         // A core skill is not removed, and an installed one is.
         assert_eq!(
-            answer(&mut lamp, "skills.remove", &json!({"name": "dance"})),
-            Err("dance is a core skill: it comes with the lamp, so it can't be removed".to_owned())
+            answer(&mut lamp, "skills.remove", &json!({"name": "curtsy"})),
+            Err(
+                "curtsy is a core skill: it comes with the lamp, so it can't be removed".to_owned()
+            )
         );
         crate::skills::tests::skill(
             lamp.skills.as_ref().unwrap(),
@@ -2420,17 +2422,17 @@ pub mod tests {
             Err(pai_skills::package::NOT_A_STORE_URL.to_owned())
         );
         assert_eq!(after["skills"].as_array().unwrap().len(), 1);
-        assert_eq!(after["skills"][0]["name"], "dance");
+        assert_eq!(after["skills"][0]["name"], "curtsy");
         // Off, removing is refused as any kind this lamp lacks.
         lamp.skills = None;
         assert_eq!(
-            answer(&mut lamp, "skills.remove", &json!({"name": "dance"})),
+            answer(&mut lamp, "skills.remove", &json!({"name": "curtsy"})),
             Err("not on this lamp: skills.remove".to_owned())
         );
         // The other skills kinds are not built: refused as before.
         for kind in ["skills.catalog", "skills.install"] {
             assert_eq!(
-                answer(&mut lamp, kind, &json!({"name": "dance"})),
+                answer(&mut lamp, kind, &json!({"name": "curtsy"})),
                 Err(not_here(kind))
             );
         }
@@ -2739,12 +2741,11 @@ pub mod tests {
             (
                 "schedule",
                 |f| {
-                    f.schedule = Some(
-                        pai_actions::schedule::Adapter::new(std::path::PathBuf::from(
-                            "/run/pai-schedule/call.sock",
-                        ))
-                        .unwrap(),
-                    )
+                    f.schedule = Some(pai_schedule::door::Door::new(
+                        "/nowhere/bus".into(),
+                        "cloud",
+                        pai_msgs::ActFrom::App,
+                    ))
                 },
                 &["schedule.list", "schedule.cancel"],
             ),
@@ -3522,8 +3523,8 @@ pub mod tests {
             "kind = \"installable\"\nversion = \"1.0.0\"\n[permissions]\nbody = true";
         crate::skills::tests::skill(
             &places,
-            "dance",
-            "Dance",
+            "curtsy",
+            "Curtsy",
             "",
             "kind = \"core\"\n[permissions]\nbody = true",
         );
@@ -3547,7 +3548,7 @@ pub mod tests {
         )
         .unwrap();
         let skills = vec![
-            ("dance", "built-in", places.folder.join("dance")),
+            ("curtsy", "built-in", places.folder.join("curtsy")),
             ("sip", "store", places.folder.join("sip")),
             ("water", "made", places.folder.join("water")),
             ("wave", "pushed", dev.join("wave")),
@@ -3581,7 +3582,7 @@ pub mod tests {
     fn the_skills_files_list_and_read_every_group_never_through_a_link() {
         let mut lamp = lamp();
         assert_eq!(
-            answer(&mut lamp, "skills.files", &json!({"name": "dance"})),
+            answer(&mut lamp, "skills.files", &json!({"name": "curtsy"})),
             Err(not_here("skills.files"))
         );
         let (places, skills) = every_group("files");
@@ -3608,18 +3609,18 @@ pub mod tests {
         }
         // A subfolder, a binary, a dot file, the signature, a link to a
         // file outside the skill and a link to a folder outside it.
-        let dance = places.folder.join("dance");
-        std::fs::create_dir_all(dance.join("moves")).unwrap();
-        std::fs::write(dance.join("moves/wave.json"), "{\"frames\": []}\n").unwrap();
-        std::fs::create_dir_all(dance.join("sounds")).unwrap();
-        std::fs::write(dance.join("sounds/hello.wav"), [0xff, 0xfe, 0x00, 0x01]).unwrap();
-        std::fs::write(dance.join(".package.json"), "{}").unwrap();
-        std::fs::write(dance.join("lamp-skill.sig"), "sig").unwrap();
+        let curtsy = places.folder.join("curtsy");
+        std::fs::create_dir_all(curtsy.join("moves")).unwrap();
+        std::fs::write(curtsy.join("moves/wave.json"), "{\"frames\": []}\n").unwrap();
+        std::fs::create_dir_all(curtsy.join("sounds")).unwrap();
+        std::fs::write(curtsy.join("sounds/hello.wav"), [0xff, 0xfe, 0x00, 0x01]).unwrap();
+        std::fs::write(curtsy.join(".package.json"), "{}").unwrap();
+        std::fs::write(curtsy.join("lamp-skill.sig"), "sig").unwrap();
         let outside = places.folder.parent().unwrap().to_path_buf();
         std::fs::write(outside.join("secret.txt"), "the lamp's own").unwrap();
-        std::os::unix::fs::symlink(outside.join("secret.txt"), dance.join("link.txt")).unwrap();
-        std::os::unix::fs::symlink(&outside, dance.join("elsewhere")).unwrap();
-        let listed = files_of(&mut lamp, "dance");
+        std::os::unix::fs::symlink(outside.join("secret.txt"), curtsy.join("link.txt")).unwrap();
+        std::os::unix::fs::symlink(&outside, curtsy.join("elsewhere")).unwrap();
+        let listed = files_of(&mut lamp, "curtsy");
         let files = listed["files"].as_array().unwrap();
         let paths: Vec<&str> = files
             .iter()
@@ -3641,12 +3642,12 @@ pub mod tests {
         assert_eq!(files[5], json!({"path": "sounds/hello.wav", "size": 4}));
         // One file read, as it is.
         assert_eq!(
-            file_of(&mut lamp, "dance", "moves/wave.json"),
+            file_of(&mut lamp, "curtsy", "moves/wave.json"),
             Ok(json!({"path": "moves/wave.json", "text": "{\"frames\": []}\n"}))
         );
         // The refusals, each in its own words.
         assert_eq!(
-            file_of(&mut lamp, "dance", "sounds/hello.wav"),
+            file_of(&mut lamp, "curtsy", "sounds/hello.wav"),
             Err("not a text file: sounds/hello.wav".to_owned())
         );
         for tricky in [
@@ -3660,22 +3661,22 @@ pub mod tests {
             "",
         ] {
             assert_eq!(
-                file_of(&mut lamp, "dance", tricky),
+                file_of(&mut lamp, "curtsy", tricky),
                 Err("not a path in the skill".to_owned()),
                 "{tricky}"
             );
         }
         assert_eq!(
-            file_of(&mut lamp, "dance", "lamp-skill.sig"),
-            Err("no file lamp-skill.sig in dance".to_owned())
+            file_of(&mut lamp, "curtsy", "lamp-skill.sig"),
+            Err("no file lamp-skill.sig in curtsy".to_owned())
         );
         assert_eq!(
-            file_of(&mut lamp, "dance", "moves"),
-            Err("no file moves in dance".to_owned())
+            file_of(&mut lamp, "curtsy", "moves"),
+            Err("no file moves in curtsy".to_owned())
         );
         assert_eq!(
-            file_of(&mut lamp, "dance", "nothing.txt"),
-            Err("no file nothing.txt in dance".to_owned())
+            file_of(&mut lamp, "curtsy", "nothing.txt"),
+            Err("no file nothing.txt in curtsy".to_owned())
         );
         assert_eq!(
             answer(&mut lamp, "skills.files", &json!({"name": "nobody"})),
@@ -3700,25 +3701,25 @@ pub mod tests {
         let mut lamp = lamp();
         let (places, _) = every_group("files-cut");
         lamp.skills = Some(places.clone());
-        let dance = places.folder.join("dance");
-        std::fs::create_dir_all(dance.join("tests")).unwrap();
+        let curtsy = places.folder.join("curtsy");
+        std::fs::create_dir_all(curtsy.join("tests")).unwrap();
         std::fs::write(
-            dance.join("tests/long.txt"),
+            curtsy.join("tests/long.txt"),
             "é".repeat(crate::share::PREVIEW_MOST + 1),
         )
         .unwrap();
         std::fs::write(
-            dance.join("tests/whole.txt"),
+            curtsy.join("tests/whole.txt"),
             "é".repeat(crate::share::PREVIEW_MOST),
         )
         .unwrap();
-        let long = file_of(&mut lamp, "dance", "tests/long.txt").unwrap();
+        let long = file_of(&mut lamp, "curtsy", "tests/long.txt").unwrap();
         assert_eq!(
             long["text"].as_str().unwrap().chars().count(),
             crate::share::PREVIEW_MOST
         );
         assert_eq!(long["cut"], true);
-        let whole = file_of(&mut lamp, "dance", "tests/whole.txt").unwrap();
+        let whole = file_of(&mut lamp, "curtsy", "tests/whole.txt").unwrap();
         assert_eq!(
             whole["text"].as_str().unwrap().chars().count(),
             crate::share::PREVIEW_MOST
@@ -3733,7 +3734,7 @@ pub mod tests {
         let listed = files_of(&mut lamp, "sip");
         assert_eq!(listed["files"].as_array().unwrap().len(), 500);
         assert_eq!(listed["cut"], true);
-        assert!(files_of(&mut lamp, "dance").get("cut").is_none());
+        assert!(files_of(&mut lamp, "curtsy").get("cut").is_none());
     }
 
     /// #8629: `skills.files` is named in `can` with the skills page and
@@ -3762,7 +3763,7 @@ pub mod tests {
     fn a_skill_whose_folder_is_a_link_is_no_skill_for_skills_files() {
         let mut lamp = lamp();
         let (places, _) = every_group("files-link");
-        std::os::unix::fs::symlink(places.folder.join("dance"), places.folder.join("ghost"))
+        std::os::unix::fs::symlink(places.folder.join("curtsy"), places.folder.join("ghost"))
             .unwrap();
         lamp.skills = Some(places.clone());
         assert_eq!(
@@ -3774,7 +3775,7 @@ pub mod tests {
             Err("no skill named ghost on this lamp".to_owned())
         );
         // The real folder is still a skill.
-        assert_eq!(files_of(&mut lamp, "dance")["source"], "built-in");
+        assert_eq!(files_of(&mut lamp, "curtsy")["source"], "built-in");
     }
 
     /// #8629, round 2: the walk itself is bounded, not only the entries: 600

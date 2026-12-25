@@ -23,3 +23,4 @@ voice/second_provider/talks.rs serve_on::READ_EVERY	plumbing	How long the thread
 voice/second_provider/talks.rs typed::WITHIN	plumbing	How long an ask of the voice's own other process waits for its reply before it counts as failed
 voice/settings_asked.rs STOP_WAIT	plumbing	the thread's longest wait for one ask, so a stop of the voice is seen soon; an ask wakes it at once
 voice/settled.rs LOOK_EVERY	plumbing	the reader thread's longest wait for one message
+voice/volume.rs AGAIN	plumbing	how long after a failed run the volume thread begins again

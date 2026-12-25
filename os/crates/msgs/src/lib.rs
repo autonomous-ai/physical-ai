@@ -55,6 +55,8 @@ pub mod kit;
 pub mod lan;
 mod service_call;
 mod services_linked;
+pub mod status;
+pub mod timer_tool;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 
@@ -299,8 +301,10 @@ pub use privacy::*;
 mod consent_state;
 pub use consent_state::*;
 mod computers;
+mod own_face;
 mod setting;
 pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
+pub use own_face::*;
 pub use setting::*;
 mod output_caps;
 pub use output_caps::*;
@@ -412,7 +416,7 @@ pub mod phonon;
 /// switch, `docs/control.md`).
 pub mod local_agent;
 
-/// The face expressions and room sounds yeses, kept for the eyes and the
+/// The face expressions and room sounds yeses, kept for the skills and the
 /// ears, given by voice or in the app (#5500, `docs/onboarding.md`).
 pub mod consent;
 

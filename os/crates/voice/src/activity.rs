@@ -484,9 +484,11 @@ impl TurnDetector {
     }
 
     /// The utterance begun with `audio` does not take the turn now. Its sound
-    /// is kept, as far back as any start may reach, for the one after it.
+    /// is kept, as far back as any start may reach, for the one after it, which
+    /// goes on from its last block.
     pub fn hold_back(&mut self, audio: &[ObservedAudio]) {
         self.clear_prospective();
+        self.ignore_through_us = None;
         let most = if self.first_words {
             REACH_BACK_BLOCKS
         } else {
@@ -505,6 +507,13 @@ impl TurnDetector {
             .front()
             .zip(self.prefix.back())
             .map(|(first, last)| (first.sequence, last.sequence));
+    }
+
+    /// The sound a line begun now would open with, as far back as a yield's
+    /// ([`Self::begin`]). None of it with an utterance in hand, which has it.
+    pub fn sound_before(&self) -> Vec<ObservedAudio> {
+        let begin = self.begin(true, false);
+        self.prefix.iter().skip(begin).cloned().collect()
     }
 
     /// The sound held back may take the turn: it begins with the next block,
@@ -1778,6 +1787,43 @@ mod tests {
             assert_eq!(blocks.len() as u64, again - first + 1, "none is lost");
             assert_eq!(again == at + 1, over, "at once only when told so");
         }
+    }
+
+    /// A word said over the lamp that made no line, and stopped the lamp: the
+    /// next line is that word, from just before it, though it is over.
+    #[test]
+    fn a_word_that_made_no_line_is_the_line_begun_after_it() {
+        let mut detector = TurnDetector::default();
+        detector.keep_first_words(true);
+        let block = |sequence: u64| ObservedAudio {
+            sequence,
+            captured_at_us: sequence * 10_000,
+            samples: [0; CAPTURE_SAMPLES],
+        };
+        // The word is blocks 81 to 100: no speech by what the detector is
+        // told, speech by its own score.
+        for sequence in 1..=120 {
+            let own = if (81..=100).contains(&sequence) {
+                0.95
+            } else {
+                0.05
+            };
+            let activity = detector.push_heard(block(sequence), 0.0, Some(own));
+            assert!(matches!(activity, Activity::Quiet));
+        }
+        let said = detector.sound_before();
+        assert_eq!(said[0].sequence, 81 - REACH_LEAD_BLOCKS as u64);
+        assert_eq!(said.last().unwrap().sequence, 120);
+        // The stop that cut the answer drops what was heard: not this.
+        detector.abandon_input(1_210_000);
+        detector.hold_back(&said);
+        detector.begin_held();
+        let Activity::Start(blocks) = detector.push_heard(block(121), 0.0, Some(0.05)) else {
+            panic!("the word is a line");
+        };
+        let heard: Vec<_> = blocks.iter().map(|block| block.sequence).collect();
+        assert_eq!(heard, (said[0].sequence..=121).collect::<Vec<_>>());
+        assert!(detector.sound_before().is_empty(), "the line has it");
     }
 
     #[test]

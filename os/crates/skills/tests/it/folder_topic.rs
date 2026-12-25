@@ -24,6 +24,11 @@ fn skills_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
+/// A core skill of the tests' own.
+fn a_core_skill() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/curtsy")
+}
+
 fn copy(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap().flatten() {
@@ -56,7 +61,7 @@ fn dance_offered(tools: &Path, wanted: bool, stderr: &Path) {
     let until = Instant::now() + Duration::from_secs(10);
     loop {
         let offered = fs::read_to_string(tools.join("tools.json"))
-            .is_ok_and(|text| text.contains("\"dance\""));
+            .is_ok_and(|text| text.contains("\"curtsy\""));
         if offered == wanted {
             return;
         }
@@ -77,7 +82,7 @@ fn the_folder_is_read_again_when_skills_folder_says_it_changed_and_only_then() {
         .unwrap();
     let root = dir.path();
     let skills = root.join("skills");
-    copy(&skills_root().join("dance"), &skills.join("dance"));
+    copy(&a_core_skill(), &skills.join("curtsy"));
     for folder in ["state", "tools"] {
         fs::create_dir(root.join(folder)).unwrap();
     }
@@ -115,7 +120,7 @@ fn the_folder_is_read_again_when_skills_folder_says_it_changed_and_only_then() {
     dance_offered(&tools, true, &stderr);
     // Taken out with nothing said: the program, which looks at the folder
     // every 2 s, still offers it three looks later.
-    fs::remove_dir_all(skills.join("dance")).unwrap();
+    fs::remove_dir_all(skills.join("curtsy")).unwrap();
     std::thread::sleep(Duration::from_secs(7));
     dance_offered(&tools, true, &stderr);
     // Said changed: read again.
@@ -123,7 +128,7 @@ fn the_folder_is_read_again_when_skills_folder_says_it_changed_and_only_then() {
     dance_offered(&tools, false, &stderr);
     // Another folder said is not this one's: the folder is looked at.
     say(&bus, &root.join("elsewhere"), "third");
-    copy(&skills_root().join("dance"), &skills.join("dance"));
+    copy(&a_core_skill(), &skills.join("curtsy"));
     dance_offered(&tools, true, &stderr);
 }
 
@@ -132,7 +137,7 @@ fn the_manage_helper_says_the_folder_after_an_install() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let skills = root.join("skills");
-    copy(&skills_root().join("dance"), &skills.join("dance"));
+    copy(&a_core_skill(), &skills.join("curtsy"));
     fs::create_dir(root.join("state")).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
@@ -178,7 +183,7 @@ fn say_folder_says_only_the_product_folder_on_the_lamps_bus() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let skills = root.join("skills");
-    copy(&skills_root().join("dance"), &skills.join("dance"));
+    copy(&a_core_skill(), &skills.join("curtsy"));
     let say_folder = |bus_root: &Path| {
         Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env("PAI_BUS_ROOT", bus_root)
