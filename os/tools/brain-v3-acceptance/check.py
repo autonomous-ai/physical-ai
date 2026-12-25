@@ -49,7 +49,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
-SCENES += ("reminder-asked", "come-back")
+SCENES += ("reminder-asked", "come-back", "made-arrivals", "made-returns")
 SCENES += ("memory-put-right",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
