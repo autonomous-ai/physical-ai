@@ -3,8 +3,9 @@
 //! [`crate::ActRequest`] (the design page's row 19, the Curious Lamp,
 //! 23 Dec 2026). `act/request` itself is beside the stream's step, in
 //! `brain_thought.rs`.
+use crate::brain_thought::check_text;
 use crate::brain_v3::{check_code, check_id};
-use crate::{ActFrom, ActionKind, BodyMoveRequest, Invalid, invalid};
+use crate::{ActFrom, ActionKind, BodyMoveRequest, Invalid, RobotOutcome, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -12,7 +13,7 @@ use std::time::Duration;
 /// The one fixed order of who goes first on a device: a lower number goes
 /// before a higher one (the PM's 10:05 on #12464). 1 is a person's
 /// stop (0.151), which ends what plays and takes no turn; safety is the
-/// body's own and never comes here. 2 is a person's own app or computer, once it asks here. A
+/// body's own and never comes here. 2 is a person's own app. A
 /// lower number cuts a higher one on the same device; a higher one waits or
 /// is passed over.
 pub fn rank(from: ActFrom) -> u8 {
@@ -21,8 +22,8 @@ pub fn rank(from: ActFrom) -> u8 {
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
-        // A skill's step or an agent's, as the brain's own acts and the run itself.
-        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent => 5,
+        // A skill's step, an agent's or a computer's, as the brain's own acts and the run itself.
+        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent | ActFrom::Computer => 5,
         ActFrom::Expression => 6,
     }
 }
@@ -59,7 +60,7 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 19] = [
+    pub const WHYS: [&str; 23] = [
         // A move marked in the lamp's words: its speech ended before its
         // phrase, its phrase had passed, its speech never came, or too many
         // waited.
@@ -84,6 +85,14 @@ impl ActTurn {
         // A timer with the label of one still running: that one goes on.
         "already_set",
         "not_carried",
+        // A person's stop came after it was asked for; and an agent's act for work that `pai-act`
+        // doesn't know, so that nobody can tell.
+        "stopped",
+        "unknown_work",
+        // A light that stays, which only a person asks for.
+        "not_theirs",
+        // An act the library has no file for.
+        "unknown_act",
         // Its asker took it back; and one taken back that neither waits nor
         // is under way.
         "withdrawn",
@@ -211,6 +220,50 @@ impl ActNow {
     }
 }
 
+/// One act the lamp can do: its file's name, and what it shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamedAct {
+    pub name: String,
+    /// The first line of what its file says of it: what a mind chooses it by.
+    pub line: String,
+}
+
+/// Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say. Told each
+/// second, so that a mind that begins to listen has it too, and at once when a file changes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActLibrary {
+    pub acts: Vec<NamedAct>,
+}
+
+impl ActLibrary {
+    pub const TYPE: &str = "pai_msgs/ActLibrary";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "act/library";
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = ActTurn::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(ActNow::EVERY)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        for act in &self.acts {
+            if RobotOutcome::act("act", Some(&act.name)).is_none() {
+                return invalid(format!("{:?} is no act's name", act.name));
+            }
+            check_text(
+                "an act's line",
+                &act.line,
+                crate::ThoughtStep::TEXT_MOST,
+                false,
+            )?;
+        }
+        Ok(())
+    }
+}
+
 impl ActHeld {
     fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
@@ -262,25 +315,45 @@ impl ActAskReply {
     /// What became of the ask.
     pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
     /// Its askers, as the kernel names them: the talker; a skill's run, whose step may be part of
-    /// what a person asked for and has to know how it went; and for an agent's work its door and
-    /// `pai-tasks`. Each for itself alone ([`Self::may_ask`]).
+    /// what a person asked for and has to know how it went; the door of computers and of agents;
+    /// `pai-tasks`, for an agent's work; the app's; and the developer's bridge. Each for itself alone ([`Self::may_ask`]).
     pub const CALLERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new(Self::TALKER, "pai"),
         pai_bus::Writer::new(Self::SKILLS, "pai"),
-        pai_bus::Writer::new("pai-control.service", "pai"),
+        pai_bus::Writer::new(Self::DOOR, "pai"),
         pai_bus::Writer::new("pai-tasks.service", "pai"),
+        pai_bus::Writer::new(Self::APP, "pai"),
+        pai_bus::Writer::new(Self::BRIDGE, "pai"),
     ];
     const TALKER: &str = "pai-mind.service";
     const SKILLS: &str = "pai-skills.service";
+    const DOOR: &str = "pai-control.service";
+    const APP: &str = "pai-cloud.service";
+    const BRIDGE: &str = "pai-bridge.service";
 
-    /// Whether `unit` may ask as `from`: the talker for itself, `pai-skills` for a step of a run, and
-    /// the other two for an agent. No unit is named off a lamp, where one user runs them all.
+    /// Whether `unit` may ask as `from`: the talker for itself, `pai-skills` for a step of a run,
+    /// `pai-control` for a computer or an agent, `pai-bridge` for a developer's program, the app's for
+    /// the app, and `pai-tasks` for an agent. No unit is named off a lamp, where one user runs them all.
     pub fn may_ask(unit: Option<&str>, from: ActFrom) -> bool {
         match unit {
             None => true,
-            Some(Self::TALKER) => !matches!(from, ActFrom::Agent | ActFrom::Skill),
+            Some(Self::TALKER) => from == ActFrom::Talk,
             Some(Self::SKILLS) => from == ActFrom::Skill,
+            Some(Self::DOOR) => matches!(from, ActFrom::Agent | ActFrom::Computer),
+            Some(Self::APP) => from == ActFrom::App,
+            Some(Self::BRIDGE) => from == ActFrom::Computer,
             Some(_) => from == ActFrom::Agent,
+        }
+    }
+
+    /// Whether `unit` may ask under the name `source` of a computer: a paired one's is
+    /// `pai-control`'s to give, a developer's program's the bridge's.
+    pub fn may_name(unit: Option<&str>, source: Option<&str>) -> bool {
+        let paired = source.is_some_and(|source| source.starts_with("control:"));
+        match unit {
+            Some(Self::DOOR) => source.is_none() || paired,
+            Some(_) => !paired,
+            None => true,
         }
     }
 
@@ -321,6 +394,7 @@ pub fn brain_act_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (ActTurn::TOPIC, ActTurn::declaration()),
         (ActNow::TOPIC, ActNow::declaration()),
+        (ActLibrary::TOPIC, ActLibrary::declaration()),
         (
             ActAskReply::REQUEST_TOPIC,
             ActAskReply::request_declaration(),

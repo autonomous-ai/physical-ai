@@ -1,0 +1,3 @@
+{"name": "hips",
+ "line": "The base swings and the head turns against it: the face stays.",
+ "swings": [{"joint": "turn", "degrees": 18, "a_beat": 1}, {"joint": "tilt", "degrees": -18, "a_beat": 1}]}

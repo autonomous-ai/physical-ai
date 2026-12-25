@@ -23,46 +23,22 @@ async fn run(
     let gate = privacy_change.then(|| Arc::new(FinishGate::default()));
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(words.to_owned())].into()),
-        chats: Mutex::new(
-            [
-                vec![
-                    Ok(ChatEvent::ToolCalls(vec![call(
-                        "c1",
-                        crate::known_faces::REMEMBER,
-                        json!({"name":"Kesh"}),
-                    )])),
-                    Ok(ChatEvent::Done),
-                ],
-                vec![text("Done."), Ok(ChatEvent::Done)],
-            ]
-            .into(),
-        ),
+        chats: Mutex::new([vec![text("Done."), Ok(ChatEvent::Done)]].into()),
         finish_after: Some(Duration::from_millis(30)),
         finish_gate: gate.clone(),
         ..Default::default()
     });
-    let seen = Arc::new(Mutex::new(None));
-    let found = seen.clone();
-    let runner: ScopedToolRunner = Arc::new(move |of, heard, _, _, _| {
-        assert!(heard);
-        *found.lock().unwrap() = crate::speaking_faces::line_seen(of);
-        Box::pin(async { json!({"ok":true}) })
-    });
     let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-    let (engine, _, _) = scripted(script);
+    let (engine, _) = scripted(script);
     let engine = if scoped {
         engine.with_memory_scope(
             pai_turn_owner::BootId::new([79; 16]).unwrap(),
             Arc::new(crate::memory_scope::FaceCache::default()),
-            runner,
-            Some(Arc::new(|_| Told::from("SYSTEM".to_owned()))),
         )
     } else {
         engine
     };
-    let mut engine = engine
-        .remembering_speaker(true, Some(eyes.clone()))
-        .announcing(false);
+    let mut engine = engine.remembering_speaker(true, Some(eyes.clone()));
     engine.memory_camera(true, 1);
     engine.privacy((true, 1, true, 1));
     let at_us = pai_ipc::monotonic_us();
@@ -129,7 +105,7 @@ async fn run(
         gate.resume.notify_one();
     }
     turn(&mut engine).await;
-    let line = seen.lock().unwrap().clone();
+    let line = crate::speaking_faces::line_seen(request);
     (engine, request, began_us, ended_us, line)
 }
 

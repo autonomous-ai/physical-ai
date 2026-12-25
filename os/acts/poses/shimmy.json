@@ -1,0 +1,5 @@
+{"name": "shimmy",
+ "line": "Low like hips, the head shaking against them.",
+ "joints": {"shoulder": -28, "elbow": -40, "nod": 17},
+ "hold": 4.5,
+ "with": ["hips", "head"]}

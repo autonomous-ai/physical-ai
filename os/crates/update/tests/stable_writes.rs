@@ -306,7 +306,14 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("0459d8e4fdfcc65f6affddb087babf5bd914a25b2a39a7a660d549c03f6c23c3")
         }
         "product/pai-act.service" => {
-            Some("497d623168fb585d41492733ac76df07377d2c272b734a3997d1186db6159e82")
+            Some("39d6b1aad5eb7b64753dd7b872d7c6ffaa8e5e09bfcae0581933fd01e72741a7")
+        }
+        // One act of the library's, in a unit of its own (contract 0.197).
+        "product/pai-act-run@.service" => {
+            Some("7ebd0282bde2b821acee3e0b3783fd1f30864ee07fff4bd2e9c9b4cb804c31df")
+        }
+        "product/pai-act-run.socket" => {
+            Some("2d0a2736d7973beb9e2eaa978c3a234f689e323d6954e116bc3f2f7a8819359d")
         }
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
@@ -519,6 +526,14 @@ const EDITED: &[(&str, &str, &str)] = &[
          InaccessiblePaths=-/var/lib/pai-gate\n\
          # The day's descriptions of what the lamp saw (thought.md).\n\
          InaccessiblePaths=-/var/lib/pai-thought\n",
+    ),
+    // ACTS (contract 0.197): the socket that starts one act of the library is pai-act's alone.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/run/pai-apps-manage\n",
+        "InaccessiblePaths=-/run/pai-apps-manage\n\
+         # One act of the library under way: pai-act alone starts one (contract 0.197).\n\
+         InaccessiblePaths=-/run/pai-act-run\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).

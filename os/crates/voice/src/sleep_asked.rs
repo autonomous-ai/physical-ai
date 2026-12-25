@@ -6,6 +6,9 @@
 //!
 //! Never while onboarding is under way (#3767): the model is told so, and
 //! nothing sleeps. Declared only with `PAI_SLEEP_ASKED=on`; never a skill.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::Tool;
 use serde_json::{Value, json};
 

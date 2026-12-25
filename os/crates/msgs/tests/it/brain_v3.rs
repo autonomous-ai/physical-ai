@@ -2773,6 +2773,51 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     assert!(big_args.check().is_err());
 }
 
+/// A paired computer's name comes from `pai-control` alone, a developer's program's from the bridge.
+#[test]
+fn a_computers_name_is_its_doors_to_give() {
+    let may = pai_msgs::ActAskReply::may_name;
+    let (control, bridge) = (Some("pai-control.service"), Some("pai-bridge.service"));
+    let (paired, program) = (Some("control:c_1"), Some("skill:my-show#1"));
+    assert!(may(control, paired) && !may(control, program) && may(control, None));
+    assert!(may(bridge, program) && !may(bridge, paired));
+    assert!(may(None, paired) && may(None, program));
+}
+
+/// A skill names itself under its own prefix, a computer always and never as the lamp. The app needs
+/// no name, and what anyone else says is read by nobody.
+#[test]
+fn an_act_goes_under_its_askers_own_name() {
+    let ask = |from: &str, source: serde_json::Value| {
+        let mut args = serde_json::json!({});
+        if !source.is_null() {
+            args["source"] = source;
+        }
+        let request: pai_msgs::ActRequest = serde_json::from_value(serde_json::json!({
+            "id": "a1", "at_us": 1, "from": from,
+            "action": {"kind": "light", "what": "blue", "args": args}}))
+        .unwrap();
+        let checked = request.check().is_ok();
+        checked.then(|| request.source().map(str::to_owned))
+    };
+    let named = |source: &str| Some(Some(source.to_owned()));
+    assert_eq!(ask("computer", "control:c_1".into()), named("control:c_1"));
+    assert_eq!(ask("computer", ().into()), None);
+    let show = "skill:my-show#3fa9c1-2";
+    assert_eq!(ask("computer", show.into()), named(show));
+    assert_eq!(ask("computer", "build#3fa9".into()), named("build#3fa9"));
+    for lamps in ["cloud", "pai-act", "expression", "expression-feeling"] {
+        assert_eq!(ask("computer", lamps.into()), None, "{lamps}");
+    }
+    assert_eq!(ask("computer", "".into()), None);
+    assert_eq!(ask("computer", "control:".into()), None);
+    assert_eq!(ask("skill", "skill:tea".into()), named("skill:tea"));
+    assert_eq!(ask("skill", ().into()), Some(None));
+    assert_eq!(ask("skill", "control:c_1".into()), None);
+    assert_eq!(ask("app", ().into()), named("cloud"));
+    assert_eq!(ask("thought", "control:c_1".into()), Some(None));
+}
+
 /// An agent's act names its work and says nothing of who asked; no other act names one. Its door
 /// asks for an agent alone, and the talker never does.
 #[test]
@@ -2801,6 +2846,12 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         ("pai-tasks.service", ActFrom::Agent, true),
         ("pai-skills.service", ActFrom::Skill, true),
         ("pai-skills.service", ActFrom::Talk, false),
+        ("pai-control.service", ActFrom::Computer, true),
+        ("pai-control.service", ActFrom::App, false),
+        ("pai-cloud.service", ActFrom::App, true),
+        ("pai-cloud.service", ActFrom::Computer, false),
+        ("pai-bridge.service", ActFrom::Computer, true),
+        ("pai-bridge.service", ActFrom::Talk, false),
     ] {
         assert_eq!(may(Some(unit), from), asks, "{unit} {from:?}");
     }

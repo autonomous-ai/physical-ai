@@ -4773,6 +4773,8 @@ struct Knobs {
     /// `--rest-glance` is on and Expression is asking something small all the time, as it does on a lamp
     /// at rest (a glance under way).
     glancing: bool,
+    /// The head tilts, as from energy level 3 on; else a gesture's roll is left out.
+    tilts: bool,
 }
 
 fn gesture_run_full(
@@ -4789,6 +4791,7 @@ fn gesture_run_full(
         resting,
         then,
         glancing,
+        tilts,
     } = knobs;
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     let own_ranges = ranges.is_some_and(|(_, read)| read);
@@ -4814,6 +4817,12 @@ fn gesture_run_full(
         own_ranges,
         app_reach: ranges.is_some(),
         rest_glance: glancing,
+        // A count over the reach: it tilts, and the mood's own sway stays out of the sums.
+        stand_roll: if tilts {
+            limits.roll + 1.0
+        } else {
+            limits.stand_roll
+        },
         ..limits
     })
     .unwrap();
@@ -17580,6 +17589,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
                     until_us: u64::MAX,
                     asked_at_us: None,
                     instead: crate::moves::Instead::Unsaid,
+                    from: None,
                 });
                 source
             })
@@ -25663,6 +25673,7 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                             until_us: u64::MAX,
                             asked_at_us: None,
                             instead: crate::moves::Instead::Unsaid,
+                            from: None,
                         });
                         source
                     })
@@ -31010,6 +31021,7 @@ fn a_persons_stop_leaves_what_was_asked_after_it() {
                         // Made after the stop's words: it says nothing of who asked.
                         asked_at_us: Some(2_000),
                         instead: crate::moves::Instead::Unsaid,
+                        from: None,
                     });
                     source.said_us = said_us;
                     source
@@ -31763,5 +31775,288 @@ fn a_stand_far_over_the_support_moves_as_before() {
         let (_, _, with) = bde1_run(up, true, clip);
         let (_, _, without) = bde1_run(up, false, clip);
         assert_eq!(with, without, "{}", clip.name);
+    }
+}
+
+/// Seen on a real lamp: a move's head roll, laid over the pose, asked a goal past the servo's
+/// window and the whole body ended on `Stop::Window`, the arm sinking. A move of 190 counts of roll is
+/// inside every reach a move is checked against; here the roll's stored range leaves 130 above home.
+#[test]
+fn a_moves_roll_past_the_servos_window_does_not_end_the_body() {
+    static ROLL: Clip = Clip {
+        name: "roll",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 95, 0, 0, 0],
+            [0, 190, 0, 0, 0],
+            [0, 190, 0, 0, 0],
+            [0, 95, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let roll = Joint::WristRoll.index();
+    for (most, past) in [(3_153, false), (HOME[1] + 150, true)] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[roll] = (897, most);
+        let (report, _, seen) = gesture_run_app(
+            &ROLL,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let asked = seen.iter().map(|step| step.2[1]).max().unwrap_or(0);
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "stored max {most}, past {past}: the most roll asked {asked}"
+        );
+        assert!(
+            asked <= most - 20,
+            "past the window: {asked} over {}",
+            most - 20
+        );
+    }
+}
+
+/// The most each shipped clip rolls the head at each energy level, with the level's standing tilt,
+/// on one real lamp's roll (home 2059, stored 897..3153, so a window of 917..3133).
+#[test]
+fn no_shipped_clip_reaches_a_narrow_roll_window_from_its_home() {
+    let (home, window) = (2_059i32, own_window((897, 3_153)));
+    let room = i32::from(window.1) - home;
+    let mut worst = (0i32, "", 0u8);
+    for level in 1..=5u8 {
+        let mut clips: Vec<&'static Clip> = crate::clips::ALL
+            .into_iter()
+            .chain(crate::clips::V1_ONLY)
+            .chain(crate::idle::MOVES.iter().copied())
+            .chain(std::iter::once(&crate::clips::CALLED))
+            .map(|clip| crate::energy::livelier(clip, level))
+            .collect();
+        clips.extend(
+            crate::curious::NAMES
+                .iter()
+                .filter_map(|name| crate::curious::played(name, level)),
+        );
+        clips.extend(
+            crate::v1_moves::NAMES
+                .iter()
+                .filter_map(|(name, _)| crate::v1_moves::played(name, Some(level))),
+        );
+        let tilt = i32::from(crate::energy::of(level).stand_roll);
+        for clip in clips {
+            let roll = clip
+                .frames
+                .iter()
+                .map(|frame| i32::from(frame[1]).abs())
+                .max()
+                .unwrap_or(0);
+            if clip.name.starts_with("dance") {
+                println!(
+                    "level {level} {}: clip roll {roll}, with tilt {tilt}: {} of {room}",
+                    clip.name,
+                    roll + tilt
+                );
+            }
+            if roll + tilt > worst.0 {
+                worst = (roll + tilt, clip.name, level);
+            }
+        }
+    }
+    println!("worst: {worst:?} of {room} counts");
+    assert!(worst.0 < room, "{worst:?} reaches {room}");
+}
+
+/// lite's `brain-2` rolled the head about 1,000 counts. Here a sent move's roll is held to today's reach
+/// as it begins, so one that big is dropped whole and the body goes on.
+#[test]
+fn a_move_that_rolls_as_far_as_brain_2_is_dropped_whole_on_read_ranges() {
+    static BIG: Clip = Clip {
+        name: "big_roll",
+        step_ms: 1_000,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 450, 0, 0, 0],
+            [0, 900, 0, 0, 0],
+            [0, 1_100, 0, 0, 0],
+            [0, 550, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let (report, _, seen) = gesture_run_app(
+        &BIG,
+        Duration::from_secs(9),
+        20,
+        |_| {},
+        None,
+        Some(PAI_75C9_RANGES),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.gestures_dropped, 1, "{report:?}");
+    assert!(seen.iter().all(|step| step.2[1].abs_diff(HOME[1]) < 100));
+}
+
+/// A move somebody sent that would turn the head past its servo's window, to either side or down, is
+/// dropped whole as it begins, and the body goes on; one just inside is played.
+#[test]
+fn a_sent_move_past_the_heads_window_is_dropped_whole() {
+    let sent = |joint: usize, most: i16| -> &'static Clip {
+        let frames: Vec<[i16; 5]> = [0, 1, 2, 2, 1, 0]
+            .iter()
+            .map(|part| {
+                std::array::from_fn(|index| if index == joint { most * part / 2 } else { 0 })
+            })
+            .collect();
+        let clip = Box::leak(Box::new(Clip {
+            name: "sent",
+            step_ms: 500,
+            frames: Box::leak(frames.into_boxed_slice()),
+        }));
+        crate::moves::kept_for_test(clip);
+        clip
+    };
+    let (pitch, roll) = (Joint::WristPitch.index(), Joint::WristRoll.index());
+    for (joint, servo, range, most, dropped) in [
+        (1, roll, (897, HOME[1] + 150), 190, true),
+        (1, roll, (HOME[1] - 150, 3_153), -190, true),
+        (1, roll, (897, 3_153), 190, false),
+        (0, pitch, (1_457, 2_060), 190, true),
+        (0, pitch, (1_457, 3_029), 190, false),
+    ] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[servo] = range;
+        let (report, _, seen) = gesture_run_app(
+            sent(joint, most),
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let what = format!("joint {joint}, {most} in {range:?}: {report:?}");
+        assert_eq!(report.stop, Stop::Cancelled, "{what}");
+        assert_eq!(report.gestures_dropped, u32::from(dropped), "{what}");
+        // How far its goals went from the first of the move: the head may stand off its home.
+        let goals = || {
+            (seen.iter())
+                .filter(|step| step.0 >= Duration::from_secs(9))
+                .map(|step| step.2[joint])
+        };
+        let from = goals().next().unwrap();
+        let farthest = goals().map(|goal| goal.abs_diff(from)).max().unwrap();
+        assert_eq!(farthest >= 150, !dropped, "{farthest} counts, {what}");
+    }
+}
+
+/// Positions sent to the body may roll the head as far as the base's turn leaves it: the hips to one
+/// side and the head thrown to the other (303 of roll over 159 of base, the 529's farthest) is taken
+/// and played whole by a head that tilts, with this lamp's own ranges read or not. Farther is refused.
+#[test]
+fn a_sent_dance_throws_the_head_against_the_hips() {
+    let shake = |name: &str, roll: i16, base: i16| crate::moves::Move {
+        name: name.into(),
+        step_ms: 400,
+        frames: [0, 1, -1, 1, -1, 0]
+            .iter()
+            .map(|way| [0, roll * way, -base * way, 0, 0])
+            .collect(),
+        hand_over_at_ms: None,
+    };
+    let mut sent = crate::moves::Sent::within(250);
+    let clip = sent.keep_positions(shake("shake", 303, 159)).unwrap();
+    for ranges in [None, Some(PAI_75C9_RANGES)] {
+        let (report, _, seen) = gesture_run_full(
+            clip,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Knobs {
+                ranges: ranges.map(|ranges| (ranges, true)),
+                tilts: true,
+                ..Knobs::default()
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!(report.gestures_dropped, 0, "{report:?}");
+        let goals = || {
+            (seen.iter())
+                .filter(|step| step.0 >= Duration::from_secs(9))
+                .map(|step| [step.2[1], step.2[2]].map(i32::from))
+        };
+        let from = goals().next().unwrap();
+        for (joint, most) in [(0, 303), (1, 159)] {
+            let far = |way: i32| {
+                goals()
+                    .map(|goal| (goal[joint] - from[joint]) * way)
+                    .max()
+                    .unwrap()
+            };
+            for way in [1, -1] {
+                assert!(
+                    (most - 12..=most + 2).contains(&far(way)),
+                    "joint {joint}, way {way}: {} of {most}",
+                    far(way)
+                );
+            }
+        }
+        let both = goals()
+            .map(|goal| (goal[0] - from[0]).abs() + (goal[1] - from[1]).abs())
+            .max()
+            .unwrap();
+        assert!(both <= 474, "{both}");
+    }
+    assert!(sent.keep_positions(shake("alone", 470, 0)).is_ok());
+    assert!(sent.keep_positions(shake("both", 220, 250)).is_ok());
+    for (name, roll, base) in [("far", 471, 0), ("wide", 303, 170), ("corner", 221, 250)] {
+        let why = sent.keep_positions(shake(name, roll, base)).unwrap_err();
+        assert!(why.contains("joint 1"), "{name}: {why}");
+    }
+    // What still comes by the mood socket keeps its narrower check.
+    assert!(crate::moves::check(&shake("socket", 303, 159)).is_err());
+}
+
+/// The pitch is the same on its downward side: a move's pitch is laid over the pose and cut only from
+/// below (the floor), so past the window's upper edge it ends the body too.
+#[test]
+fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
+    static DOWN: Clip = Clip {
+        name: "down",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [95, 0, 0, 0, 0],
+            [190, 0, 0, 0, 0],
+            [190, 0, 0, 0, 0],
+            [95, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let pitch = Joint::WristPitch.index();
+    for (most, past) in [(3_029, false), (2_060, true)] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[pitch] = (1_457, most);
+        let (report, _, seen) = gesture_run_app(
+            &DOWN,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let asked = seen.iter().map(|step| step.2[0]).max().unwrap_or(0);
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "stored max {most}, past {past}: the most pitch asked {asked}"
+        );
+        assert!(
+            asked <= most - 20,
+            "past the window: {asked} over {}",
+            most - 20
+        );
     }
 }

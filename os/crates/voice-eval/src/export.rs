@@ -718,6 +718,7 @@ fn counted_under(topic: &str) -> &str {
 const BUS_TOPICS: &[&str] = &[
     "act/ask/reply",
     "act/ask/request",
+    "act/library",
     "act/now",
     "act/request",
     "act/turns",
@@ -879,6 +880,7 @@ const BUS_TOPICS: &[&str] = &[
     "selftest/speaker",
     "selftest/speaker/request",
     "setup/language",
+    "setup/zone",
     "skills/ask",
     "skills/brief/reply",
     "skills/brief/request",

@@ -35,7 +35,8 @@ impl Record {
         let action = &request.action;
         let named = matches!(
             action.kind,
-            ActionKind::Body
+            ActionKind::Act
+                | ActionKind::Body
                 | ActionKind::Light
                 | ActionKind::Skill
                 | ActionKind::Call

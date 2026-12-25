@@ -118,6 +118,10 @@ pub enum ActionKind {
     /// Something to look up on the web (0.180): `search/ask`. `what` is the words to look it up by.
     /// A read: the stream asks for it itself, no part does, and is told what came of it later.
     Search,
+    /// An act of the library's (0.197, [`crate::ActLibrary`]): `what` is its name, `args` what its file takes.
+    /// `pai-act` plays it itself: the file asks for the moves, the light and the settings inside the
+    /// act's one turn, and it has one end.
+    Act,
 }
 
 /// One action of a step.
@@ -559,7 +563,12 @@ impl MindState {
 
 /// Short text: at most `most` bytes, empty only where `may_be_empty`, and
 /// no control characters (one line, as the model's record gives it).
-fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result<(), Invalid> {
+pub(crate) fn check_text(
+    what: &str,
+    text: &str,
+    most: usize,
+    may_be_empty: bool,
+) -> Result<(), Invalid> {
     if text.is_empty() && !may_be_empty {
         return invalid(format!("{what} is empty"));
     }
@@ -585,9 +594,10 @@ pub enum ActFrom {
     Expression,
     /// The talker's words (`pai-talk`).
     Talk,
-    /// A person's own app or computer, once one sends here (the PM's 10:46 on #12464): until
-    /// then the apps keep their own paths, and nothing sends it.
+    /// A person's own app: what they tap is theirs, as what they say is (`pai-cloud`).
     App,
+    /// A program on a paired computer (`pai-control`). It asks as a skill does, below a talk (0.194).
+    Computer,
     /// A step of a skill's run, its `cause` the run's id (stage 1, seam 1).
     Skill,
     /// A person's stop, from the reflexes (`pai-gate`).
@@ -666,6 +676,14 @@ impl ActRequest {
     /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
+    /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>`,
+    /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
+    /// ([`Self::source`]). Its program says it, never a model.
+    pub const SOURCE: &str = "source";
+    /// A computer's arg: the priority its program names for the act ([`Self::priority`]).
+    pub const PRIORITY: &str = "priority";
+    /// The app's name at the ring, over a paired computer's light: the person's own preview.
+    pub const APP: &str = "cloud";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-thought.service", "root"),
@@ -689,8 +707,55 @@ impl ActRequest {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
+    /// Whose act it is, for one that isn't the lamp's own: a skill's, a computer's or the app's.
+    pub fn source(&self) -> Option<&str> {
+        match self.from {
+            ActFrom::App => Some(Self::APP),
+            ActFrom::Skill | ActFrom::Computer => self.action.args.get(Self::SOURCE)?.as_str(),
+            _ => None,
+        }
+    }
+
+    /// Whether `source` is a name the lamp itself shows light under: the app's, `pai-act`'s or a
+    /// feeling's. A program on a computer has any other.
+    fn the_lamps(source: &str) -> bool {
+        source == Self::APP
+            || source == "pai-act"
+            || source == "expression"
+            || source.starts_with("expression-")
+    }
+
+    /// The priority a computer's program names for its act, if it names one.
+    pub fn priority(&self) -> Option<crate::Priority> {
+        let named = self.action.args.get(Self::PRIORITY);
+        let named = named.filter(|_| self.from == ActFrom::Computer)?;
+        serde_json::from_value(named.clone()).ok()
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
+        let said = self.from == ActFrom::Skill && self.action.args.contains_key(Self::SOURCE);
+        if said || self.from == ActFrom::Computer {
+            let named = |source: &str| {
+                let own = match self.from {
+                    ActFrom::Skill => source.starts_with("skill:"),
+                    _ => !Self::the_lamps(source),
+                };
+                own && !source.is_empty()
+                    && !source.ends_with(':')
+                    && source.len() <= crate::Claim::SOURCE_MOST
+                    && !source.chars().any(char::is_control)
+            };
+            if !self.source().is_some_and(named) {
+                return invalid("a skill or a computer names itself, and nobody else".into());
+            }
+        }
+        if self.from == ActFrom::Computer
+            && self.action.args.contains_key(Self::PRIORITY)
+            && self.priority().is_none()
+        {
+            return invalid("args.priority is one of the claims' priorities".into());
+        }
         let stop = self.action.kind == ActionKind::Stop;
         if stop != (self.from == ActFrom::Gate) || stop != self.said_us.is_some() {
             return invalid("a stop is the gate's, and says when it was asked".into());
@@ -710,7 +775,12 @@ impl ActRequest {
             if self.asked_by.is_some() || self.action.answers.is_some() || self.when.is_some() {
                 return invalid("an agent says nothing of who asked".into());
             }
-            let kinds = [ActionKind::Body, ActionKind::Light, ActionKind::Withdraw];
+            let kinds = [
+                ActionKind::Act,
+                ActionKind::Body,
+                ActionKind::Light,
+                ActionKind::Withdraw,
+            ];
             if !kinds.contains(&self.action.kind) {
                 return invalid("an agent moves, lights, and takes its own acts back".into());
             }
@@ -724,13 +794,15 @@ impl ActRequest {
         if let Some(when) = &self.when {
             check_id("when.of", &when.of)?;
             check_id("when.mark", &when.mark)?;
-            if !matches!(self.action.kind, ActionKind::Body | ActionKind::Light) {
-                return invalid("only a move or a light goes with a phrase".into());
+            let kinds = [ActionKind::Act, ActionKind::Body, ActionKind::Light];
+            if !kinds.contains(&self.action.kind) {
+                return invalid("only an act, a move or a light goes with a phrase".into());
             }
         }
         if let Some(drawn) = &self.drawn {
-            if self.from != ActFrom::Skill || self.action.kind != ActionKind::Body {
-                return invalid("only a skill draws a move".into());
+            let draws = matches!(self.from, ActFrom::Skill | ActFrom::Computer);
+            if !draws || self.action.kind != ActionKind::Body {
+                return invalid("only a skill or a computer draws a move".into());
             }
             drawn.check()?;
         }

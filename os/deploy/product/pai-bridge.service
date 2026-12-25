@@ -91,6 +91,8 @@ InaccessiblePaths=-/run/pai-app-make -/run/pai-locks -/run/pai-controls
 # on (lampOS/docs/skills.md, "Skills pushed from the developer kit").
 InaccessiblePaths=-/run/pai-keeper-restart -/run/pai-setup-wifi -/run/pai-setup-keys -/run/pai-setup-change
 InaccessiblePaths=-/run/pai-apps-manage
+# One act of the library under way: pai-act alone starts one (contract 0.197).
+InaccessiblePaths=-/run/pai-act-run
 # Limits for the bridge and all it runs, together: 1 GiB of the lamp's 6 GB (pai-tasks is held at 2.1 GB, the
 # Store's apps at 256 MB), 512 tasks as pai-tasks (the bridge's up to 256 topic threads and its apps), and two of the
 # lamp's 8 cores. OOMPolicy=continue leaves surviving processes running after an OOM kill; it does not
