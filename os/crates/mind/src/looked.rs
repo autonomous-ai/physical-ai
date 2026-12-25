@@ -406,9 +406,10 @@ mod tests {
             self.0.asked.lock().unwrap().push(request.clone());
         }
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
-            let mut end = self.0.end.lock().unwrap().take()?;
-            end["ask"] = json!(ask);
-            Some(serde_json::from_value(end).unwrap())
+            // As on the bus, it stays that ask's own, whoever reads it: a said line's own follow-up
+            // reads it too.
+            let end = self.0.end.lock().unwrap().clone()?;
+            (end["ask"] == ask).then(|| serde_json::from_value(end).unwrap())
         }
         fn say(
             &self,
@@ -497,8 +498,9 @@ mod tests {
     }
 
     fn ends(room: &Room, outcome: &str, why: Option<&str>, heard: Option<u32>) {
-        *room.end.lock().unwrap() = Some(json!({"who": "voice", "what": "talk", "at_us": 1,
-            "took_ms": 1, "outcome": outcome, "why": why, "heard": heard}));
+        let ask = room.asked.lock().unwrap().last().unwrap().id.clone();
+        *room.end.lock().unwrap() = Some(json!({"ask": ask, "who": "voice", "what": "talk",
+            "at_us": 1, "took_ms": 1, "outcome": outcome, "why": why, "heard": heard}));
     }
 
     /// The answer is over while the web still says nothing; what comes is told in its own turn, whose
