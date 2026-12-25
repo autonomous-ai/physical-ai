@@ -1479,8 +1479,7 @@ def talk_worded(messages, report, step, speed, requests):
 
 def scene_thought_step(messages, report, args, requests):
     """A person arrives, and laughs once the head is on them: the stream steps at once on each change; the arrival's light and
-    the laugh's move reach the actors. A move asked while the head turns to who came is passed over as `busy`, as designed
-    (Builder 4, #12831 c8055153622)."""
+    the laugh's move reach the actors. A move asked while the head turns to who came waits that turn out."""
     steps_well_made(messages, report)
     came = events(messages, "arrived", "face_came")
     if need(report, came, "arrived", "`world/events` arrival"):
@@ -2600,7 +2599,7 @@ def act_what(request):
 
 def scene_act_turns(messages, report, args, requests):
     """The rank decides (the PM's 14:47, Quiet 2's #12651): a turn to someone takes the head from the stream's moves, and
-    each move passed over says so on `act/turns`. (1) The stream's glance inside the turn to an arrival is passed `busy`.
+    each move passed over says so on `act/turns`. (1) The stream's glance inside the turn to an arrival waits it out, then goes.
     (2) A call half a second into the stream's lean cuts it, and the turn to him (`attention-…`) gets its outcome. (3) A stop
     cuts the move under way, and what follows it in the same step is passed `before_ended`. Then the counts by rank."""
     asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
@@ -2626,9 +2625,16 @@ def scene_act_turns(messages, report, args, requests):
     if need(report, came, "arrived", "`world/events` arrival"):
         glance = stream_ask("glance", came[0].at_us - 1_000_000)
         if need(report, [glance] if glance else [], "glance-asked", "the stream's glance on `act/request` after the arrival"):
-            passed = [t for t in turns.get(glance.payload.get("id")) or [] if t.payload.get("turn") == "passed"
-                      and t.payload.get("why") == "busy"]
-            report.check(bool(passed), "glance-passed-busy", f"the glance inside the turn to the arrival: {told(glance)}")
+            its = turns.get(glance.payload.get("id")) or []
+            waited, given = (next((t for t in its if t.payload.get("turn") == turn), None) for turn in ("waits", "given"))
+            looked = waited and next((m for m in on(messages, "robot/outcome") if m.n > waited.n
+                                      and str(m.payload.get("ask", "")).startswith("attention-")), None)
+            report.check(bool(looked and given and looked.n < given.n), "glance-waits", f"the glance inside the turn to the arrival: {told(glance)}; "
+                         + ("that turn's end not heard after it was asked" if not looked else
+                            "given once that turn ended" if given and looked.n < given.n else "not given after that turn's end"))
+            end = went.get(glance.payload.get("id"))
+            report.check(end is not None and end.payload.get("outcome") == "did", "glance-made",
+                         f"the glance ended {end.payload.get('outcome') if end else 'with no outcome'}")
 
     # (2) The call cuts the lean.
     laughs = events(messages, "laughed")
@@ -4103,7 +4109,7 @@ def scene_seam_asks_end(messages, report, args, requests):
             report.check(p.get("why") == turn.payload.get("why"), "same-why-" + name,
                          f"`robot/outcome` says {p.get('why')}, `act/turns` {turn.payload.get('why')}")
 
-    ended("passed", "body", "glance", "dropped", "why")
+    ended("waited", "body", "glance", "did")
     # A move the lamp doesn't have reaches no part: the stream ends the ask itself, in its model's next moment.
     told = [t for r in args.thought_requests or [] for t in texts(r, newest=True) if "somersault (dropped, unknown move" in t]
     if told:

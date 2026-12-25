@@ -459,6 +459,8 @@ struct Work {
     goes: bool,
     /// Nothing asked for it gets a turn: its agent has let go of it, or a person stopped it.
     over: bool,
+    /// It has moved the head.
+    moved: bool,
 }
 
 /// A skill's run, as it was started.
@@ -470,6 +472,8 @@ struct Run {
     asked_by: Option<String>,
     /// A person's stop has ended it: no step of it still goes.
     stopped: bool,
+    /// A step of it has moved the head.
+    moved: bool,
 }
 
 /// When a person's stop came.
@@ -643,6 +647,10 @@ impl Turns {
             let mut marked = kept.iter().filter(|kept| kept.goes && kept.over);
             same && marked.any(|kept| kept.task == task)
         };
+        let moved = |task| {
+            let mut moved = kept.iter().filter(|kept| kept.goes && kept.moved);
+            same && moved.any(|kept| kept.task == task)
+        };
         let works = said.tasks.into_iter().map(|work| Work {
             task: work.id,
             asked_by: work.cause,
@@ -650,6 +658,7 @@ impl Turns {
             skill: work.skill.is_some(),
             goes: work.status == WorkStatus::Started,
             over: over(work.id),
+            moved: moved(work.id),
         });
         self.works = works.collect();
         self.store = said.store_id;
@@ -660,6 +669,28 @@ impl Turns {
         let goes = |task| same && self.work(task).is_some_and(|work| work.goes);
         let went = kept.iter().filter(|kept| kept.goes && !goes(kept.task));
         went.map(|work| work.task).collect()
+    }
+
+    /// Whether a skill that moves the head is under way. Between two of its moves the head has no
+    /// turn, and what it does is not over: an idea of the thinking's there would be a twitch in the
+    /// middle of a dance.
+    fn a_skill_moves(&self) -> bool {
+        let run = self.held.get(&Device::Skills);
+        let run = run.is_some_and(|run| {
+            let mut moved = self.runs.iter().filter(|run| run.moved && !run.stopped);
+            moved.any(|moved| moved.id == run.act.id)
+        });
+        run || (self.works.iter()).any(|work| work.skill && work.goes && !work.over && work.moved)
+    }
+
+    /// `request` has the head: the skill it is a move of moves it.
+    fn moves_the_head(&mut self, request: &ActRequest) {
+        for run in &mut self.runs {
+            run.moved |= request.from == ActFrom::Skill && request.cause.as_ref() == Some(&run.id);
+        }
+        for work in &mut self.works {
+            work.moved |= request.task == Some(work.task);
+        }
     }
 
     /// A person's stop ended the act `id`: the work it was for ends with it.
@@ -863,7 +894,7 @@ impl Turns {
                 .asked
                 .iter()
                 .any(|first| device_of(first.action.kind) == Some(device) && !reflex(request));
-        if promised {
+        if promised || own_move(request) && self.a_skill_moves() {
             return self.wait_or_pass(request);
         }
         if let Some(turn) = self.held.get(&device) {
@@ -926,6 +957,9 @@ impl Turns {
         // claims rank the two, as before (Reviewer 4, 8061375493). Nor an app's own move.
         let names_it = !reflex(request) || called(request) && !gate.head_reflex;
         self.say_instead(&mut ask, names_it, gate);
+        if device == Device::Head {
+            self.moves_the_head(request);
+        }
         self.held.insert(
             device,
             Turn {
@@ -1170,6 +1204,7 @@ impl Turns {
         if gate.head_reflex
             || self.held.contains_key(&Device::Head)
             || self.following.iter().chain(&self.asked).any(head)
+            || self.a_skill_moves()
         {
             return Vec::new();
         }
@@ -1732,6 +1767,7 @@ impl Turns {
                 id: request.id.clone(),
                 asked_by: heard_line(request),
                 stopped: false,
+                moved: false,
             });
             while self.runs.len() > SEEN_MOST {
                 self.runs.pop_front();
@@ -2599,6 +2635,73 @@ mod tests {
         assert_eq!(turns.stopped_works(), [7]);
         let next = turns.request(&step("m2"), &open(), &judged, 500);
         assert_eq!(next, Taken::Passed("stopped"));
+    }
+
+    /// Between two moves of a skill's dance the head has no turn, and the dance isn't over: a nod of
+    /// the thinking's, waiting or asked just there, goes once the skill has ended. A skill that
+    /// moves nothing, and an agent's other work, keep it from nothing.
+    #[test]
+    fn the_thinkings_own_move_waits_for_a_skills_dance_to_end() {
+        let said = |status: &str, skill: bool| {
+            let mut work = json!({"id": 7, "status": status, "line_us": 100});
+            if skill {
+                work["skill"] = json!("act-it-out");
+            }
+            works('a', json!([work]))
+        };
+        let step = |id: &str| {
+            let mut act = req(id, "run-1", "thought", "body", "bob");
+            (act.from, act.task) = (ActFrom::Agent, Some(7));
+            act
+        };
+        let nod = |id: &str| req(id, id, "thought", "body", "nod");
+        for asked_in_the_gap in [false, true] {
+            let mut turns = Turns::new();
+            turns.works_are(said("started", true));
+            given(&turns.request(&step("m1"), &open(), &judged, 200));
+            if !asked_in_the_gap {
+                let taken = turns.request(&nod("n1"), &open(), &judged, 210);
+                assert_eq!(taken, Taken::Waits);
+            }
+            assert!(turns.outcome("m1", &Went::Did, &open(), 220).is_none());
+            if asked_in_the_gap {
+                let taken = turns.request(&nod("n1"), &open(), &judged, 230);
+                assert_eq!(taken, Taken::Waits);
+            }
+            // Said again as under way, it is still the one that moves.
+            turns.works_are(said("started", true));
+            assert!(turns.poll(&open(), &judged, 240).is_empty());
+            given(&turns.request(&step("m2"), &open(), &judged, 250));
+            assert!(turns.outcome("m2", &Went::Did, &open(), 260).is_none());
+            assert!(turns.poll(&open(), &judged, 270).is_empty());
+            assert_eq!(turns.works_are(said("done", true)), [7]);
+            let done = turns.poll(&open(), &judged, 280);
+            assert!(
+                matches!(&done[..], [(Some(own), Taken::Given(_))] if own.id == "n1"),
+                "{done:?}"
+            );
+        }
+        for (skill, moves) in [(true, false), (false, true)] {
+            let mut turns = Turns::new();
+            turns.works_are(said("started", skill));
+            if moves {
+                given(&turns.request(&step("m1"), &open(), &judged, 200));
+                assert!(turns.outcome("m1", &Went::Did, &open(), 210).is_none());
+            }
+            given(&turns.request(&nod("n1"), &open(), &judged, 220));
+        }
+        // A run of `pai-skills`, which has the skills' turn until it ends.
+        let mut turns = Turns::new();
+        let run = req("r1", "s1", "thought", "skill", "dance");
+        given(&turns.request(&run, &open(), &judged, 1));
+        let mut bob = req("r1-1", "r1", "thought", "body", "bob");
+        bob.from = ActFrom::Skill;
+        given(&turns.request(&bob, &open(), &judged, 2));
+        turns.outcome("r1-1", &Went::Did, &open(), 3);
+        assert_eq!(turns.request(&nod("n1"), &open(), &judged, 4), Taken::Waits);
+        assert!(turns.poll(&open(), &judged, 5).is_empty());
+        turns.outcome("r1", &Went::Did, &open(), 6);
+        assert_eq!(turns.poll(&open(), &judged, 7).len(), 1);
     }
 
     #[test]

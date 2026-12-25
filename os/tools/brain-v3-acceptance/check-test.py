@@ -1161,7 +1161,7 @@ def first_minute_test():
         r.outcome(start + 0.6, "s1-1", "s1", who="body", what="move.nod", outcome=nod_went, took_ms=600)
         r.world(20.0)
         return r.run("act-rank")
-    def turns_scene(glance="passed", lean_went="cut", rest_turn="passed", rest_why="before_ended"):
+    def turns_scene(glance="waits", glance_given=7.2, lean_went="cut", rest_turn="passed", rest_why="before_ended"):
         r = Recording().world(4.0)
         def ask(at, ident, cause, what):
             r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": cause, "from": "thought",
@@ -1172,6 +1172,17 @@ def first_minute_test():
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5.0 * S), "ref": None})
         ask(5.3, "s1-1", "s1", "glance")
         turn(5.3, "s1-1", "s1", glance, "busy" if glance == "passed" else None)
+        turn(5.1, "attention-paisimsc-0", None, "given")
+        looked = lambda: r.outcome(7.0, "attention-paisimsc-0", None, who="body", what="look_at_face", took_ms=1700)
+        if glance != "waits" or glance_given > 7.0:
+            looked()
+        if glance == "waits":
+            turn(glance_given, "s1-1", "s1", "given")
+            if glance_given < 7.0:
+                looked()
+            r.outcome(glance_given + 1, "s1-1", "s1", who="body", what="move.glance", took_ms=900)
+        elif glance == "passed":
+            r.outcome(5.3, "s1-1", "s1", who="body", what="move.glance", outcome="dropped", took_ms=0)
         r.add(20.0, "world/events", {"kind": "laughed", "at_us": int(20.0 * S), "ref": None})
         ask(20.3, "s2-1", "s2", "lean")
         turn(20.3, "s2-1", "s2", "given")
@@ -1189,9 +1200,11 @@ def first_minute_test():
         turn(41.1, "s3-2", "s3", rest_turn, rest_why if rest_turn == "passed" else None)
         r.world(55.0)
         return r.run("act-turns")
-    expect("act-turns: glance passed busy, lean cut by the call, stop cuts the nod and passes the lean, passes", turns_scene(),
+    expect("act-turns: the glance waits, lean cut by the call, stop cuts the nod and passes the lean, passes", turns_scene(),
            0, "PASS rest-passed")
-    expect("act-turns: the glance given inside the turn fails", turns_scene(glance="given"), 1, "FAIL glance-passed-busy")
+    expect("act-turns: the glance given inside the turn fails", turns_scene(glance="given"), 1, "FAIL glance-waits")
+    expect("act-turns: the glance given before the turn it waits for ended fails", turns_scene(glance_given=6.0), 1, "FAIL glance-waits")
+    expect("act-turns: the glance passed as busy fails", turns_scene(glance="passed"), 1, "FAIL glance-made")
     expect("act-turns: the lean playing on through the call fails", turns_scene(lean_went="did"), 1, "FAIL lean-cut-by-call")
     expect("act-turns: the lean passed over as held by the stop passes", turns_scene(rest_why="held"), 0, "PASS rest-passed")
     expect("act-turns: the lean after the stopped nod passed for another cause fails", turns_scene(rest_why="busy"), 1, "FAIL rest-passed")
@@ -2237,7 +2250,7 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing
     """The stream's eight asks, each with its turn and its own end but those in `leave`."""
     r = Recording().world(4.0)
     for at, ident, kind, what, turn, code, outcome in (
-            (6.0, "s1-0", "body", "glance", "passed", "busy", "dropped"),
+            (6.0, "s1-0", "body", "glance", "waits", None, "did"),
             (17.0, "s2-0", "talk", "say something funny back", "given", None, "dropped"),
             (17.0, "s2-1", "body", "somersault", "passed", "unknown_move", "dropped"),
             (27.0, "s3-0", "act", "music_groove", "given", None, dance), (53.0, "s4-0", "talk", "ask what that knock was", "given", None, "did"),
@@ -2248,6 +2261,8 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing
         outcome = ends.get(ident, outcome)
         r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": ident[:2], "from": "thought", "action": {"kind": kind, "what": what}})
         r.add(at + 0.01, "act/turns", {"id": ident, "cause": ident[:2], "from": "thought", "kind": kind, "turn": turn, "why": code})
+        if turn == "waits":
+            r.add(at + 2, "act/turns", {"id": ident, "cause": ident[:2], "from": "thought", "kind": kind, "turn": "given", "why": None})
         if ident not in leave:
             r.add(at + 3, "robot/outcome", {"ask": ident, "cause": ident[:2], "who": "body", "what": what, "outcome": outcome,
                                             "why": None if outcome == "did" else why or code or "unsaid",
@@ -2271,12 +2286,12 @@ def ends_test():
     expect("seam-asks-end: a timer's end on pai-schedule's own clock is no second clock", run(timers), 0, "PASS one-clock")
     expect("seam-asks-end: told that it was cut passes", run(ends_scene(told="  - 9 s ago: move.dance_jazz (cut)")), 0, "PASS cut-is-over")
     expect("seam-asks-end: passes", run(ends_scene()), 0, "PASS every-ask-ends")
-    expect("seam-asks-end: a passed ask never told fails", run(ends_scene(leave=("s1-0",))), 1, "FAIL ends-passed")
-    expect("seam-asks-end: it is named", run(ends_scene(leave=("s1-0",))), 1, "these had none: thought's body, passed (busy) 1")
+    expect("seam-asks-end: a waiting ask never told fails", run(ends_scene(leave=("s1-0",))), 1, "FAIL ends-waited")
+    expect("seam-asks-end: it is named", run(ends_scene(leave=("s1-0",))), 1, "these had none: thought's body, given 1")
     expect("seam-asks-end: a talk left unsaid and not told fails", run(ends_scene(leave=("s2-0",))), 1, "FAIL ends-unsaid")
     expect("seam-asks-end: a cut dance told as done fails", run(ends_scene(dance="did")), 1, "FAIL ends-cut")
     expect("seam-asks-end: a cut with nobody named fails", run(ends_scene(by=None)), 1, "FAIL ends-cut")
-    expect("seam-asks-end: another why than its turn's fails", run(ends_scene(why="held")), 1, "FAIL same-why-passed")
+    expect("seam-asks-end: another why than its turn's fails", run(ends_scene(why="held")), 1, "FAIL same-why-no-such-move")
     expect("seam-asks-end: a timer asked again and never told fails", run(ends_scene(leave=("s7-0",))), 1, "FAIL ends-timers")
     twice = ends_scene()
     twice.outcome(40.0, "s5-0", "s5", who="body", what="move.nod", outcome="dropped")
