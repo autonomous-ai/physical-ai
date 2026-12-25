@@ -70,7 +70,15 @@ impl listen::Recognizer for Words {
     fn words(&self, samples: &[i16]) -> io::Result<String> {
         let (words, clip) = &*self.0.lock().unwrap();
         let Some((begins, ends)) = place(samples, clip) else {
-            return Ok(String::new());
+            // The voice levels the sound first, so its pieces can't be found: most of the clip is all of it.
+            let count = |of: &[i16]| {
+                of.chunks(320)
+                    .filter(|frame| frame.iter().any(|s| loud(*s)))
+                    .count()
+            };
+            let heard = count(samples);
+            let most = heard > 0 && heard * 2 >= count(clip);
+            return Ok(if most { words.clone() } else { String::new() });
         };
         // Each letter takes as long as the next, and a pause takes none.
         let spoken = |to: usize| clip[..to].iter().filter(|sample| loud(**sample)).count();
