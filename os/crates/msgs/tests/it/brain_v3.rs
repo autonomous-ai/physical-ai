@@ -3391,9 +3391,10 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
 }
 
 /// A task's args (contract 0.185): a stop names a work by its number, or the only one going, and
-/// who asks is memory's id. Only the talk, which has a person's line, gives either.
+/// who asks is memory's id. A skill is started by its name, alone (0.201). Only the talk, which has
+/// a person's line, gives any of them.
 #[test]
-fn only_the_talk_stops_work_or_says_who_asks() {
+fn only_the_talk_stops_work_starts_a_skill_or_says_who_asks() {
     let good = |from: &str, args: serde_json::Value| {
         let ask = json!({"id": "a-1", "at_us": 5, "from": from, "cause": "l-1",
             "action": {"kind": "task", "what": "stop", "args": args}});
@@ -3419,6 +3420,12 @@ fn only_the_talk_stops_work_or_says_who_asks() {
         (json!({"on": "Ana's laptop", "person": ana}), false),
         (json!({"on": "Office", "person": ana}), false),
         (json!({"on": "office", "stop": 7}), false),
+        (json!({"skill": "look-for-things"}), true),
+        (json!({"skill": "look-for-things", "person": ana}), true),
+        (json!({"skill": "Look for things"}), false),
+        (json!({"skill": "look-for-things", "start": "a-0"}), false),
+        (json!({"skill": "look-for-things", "stop": 7}), false),
+        (json!({"skill": "look-for-things", "on": "robot"}), false),
         (
             json!({"on": "office", "start": "a-0", "person": ana}),
             false,
