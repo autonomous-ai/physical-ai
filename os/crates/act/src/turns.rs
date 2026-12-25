@@ -1093,7 +1093,7 @@ impl Turns {
 
     /// An ask of the script of `act`: a move goes inside that act's own turn, so
     /// nobody's comes between two of them, and a newer move takes the place of the one before. The gate
-    /// and a computer's lease hold it as they hold any other.
+    /// and a computer's lease hold it as they hold any other. One that waits is asked again by the act.
     pub fn step(
         &mut self,
         act: &ActRequest,
@@ -1119,8 +1119,13 @@ impl Turns {
         if let Some(why) = held(request, gate) {
             return Taken::Passed(why);
         }
+        // The body's look to someone who called has the head: a move of what a person asked for waits
+        // for its end, as the ask itself does ([`Self::give`]).
         if move_ && gate.head_reflex {
-            return Taken::Passed("busy");
+            return match by_a_person(act) {
+                true => Taken::Waits,
+                false => Taken::Passed("busy"),
+            };
         }
         if move_ && gate.head_leased && gives_way(request) {
             return Taken::Passed("leased");
@@ -3267,6 +3272,33 @@ mod tests {
             matches!(given(&taken), Ask::Move { instead: Some(Some(gesture)), .. } if gesture == "p1"),
             "{taken:?}"
         );
+    }
+
+    /// The body looks to who called just after an act was given its turn: the first move of what a
+    /// person asked for waits for the look's end. One of the lamp's own is passed over, as before, and
+    /// so is a move the gate holds.
+    #[test]
+    fn a_step_of_a_persons_act_waits_for_the_look_to_a_caller() {
+        let looking = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        for (asked_by, during) in [
+            (Some("line-1"), Taken::Waits),
+            (None, Taken::Passed("busy")),
+        ] {
+            let mut turns = Turns::new();
+            turns.library = std::iter::once("sway".to_owned()).collect();
+            let mut act = req("a1", "line-1", "talk", "act", "sway");
+            act.asked_by = asked_by.map(str::to_owned);
+            let given = turns.request(&act, &open(), &unjudged, 0);
+            assert!(matches!(given, Taken::Given(_)), "{given:?}");
+            let mut nod = req("act-1-0", "a1", "talk", "body", "nod");
+            nod.asked_by = act.asked_by.clone();
+            assert_eq!(turns.step(&act, &nod, &looking, 1), during);
+            let after = turns.step(&act, &nod, &open(), 2);
+            assert!(matches!(after, Taken::Given(_)), "{after:?}");
+        }
     }
 
     /// While the body looks to someone who called, the head isn't free: the dance they ask for
