@@ -78,10 +78,11 @@ impl Move {
     }
 }
 
-/// What a feeling of medium strength does, with what each looks like: energy, warmth, direction. A
-/// joy, an excitement, an amusement, a playfulness, a sadness and a sleepiness each have their own:
-/// the one that readers who weren't told took for it (pictures of the 3D lamp, 26 Dec). The others are
-/// authored from the design's table. None goes further than its file draws it.
+/// What a feeling of medium strength does, with what each looks like: energy, warmth, direction. Those
+/// of a joy, an excitement, an amusement, a sadness and a sleepiness are the ones that readers who
+/// weren't told took for it (pictures of the 3D lamp, 26 Dec); the others are authored from the design's
+/// table. `playful` is read as happy as often as playful, and `tilt` as curious: nothing drawn so far is
+/// read as confused. None goes further than its file draws it.
 const AT_MEDIUM: [(Move, [f32; 3]); 12] = [
     (Move::new("delight", 0.6, 1.6), [1.0, 1.0, 1.0]),
     (Move::new("happy_wiggle", 0.5, 1.0), [0.9, 1.0, 1.0]),
