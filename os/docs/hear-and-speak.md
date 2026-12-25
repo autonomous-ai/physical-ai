@@ -50,8 +50,9 @@ them or let them run out.
 **Talking over it** is speech that isn't the lamp's own. What the canceller leaves of the lamp's voice looks like a
 person to a speech detector ([echo-evidence.md](echo-evidence.md)), so without that fact the lamp would cut itself off.
 `pai-sound` alone sees both sides. It says it with the sound, and `hearing/turn` carries it. Where it can't tell, it
-says "not known", and that ends the lamp's words, as today; the count with nobody in the room shows how often. Whether a person's words
-were meant for the lamp nobody knows yet: they end its words as today, and the brain decides what comes now.
+says "not known", and that ends the lamp's words, as today; the count with nobody in the room shows how often.
+Whether a person's words were meant for the lamp nobody knows yet: they end its words as today, and the brain decides
+what comes now.
 
 **One talk sounds at a time.** Which one is `pai-act`'s to say: it gives the voice's turn. A second ask while one
 sounds is refused as `busy`, unless its asker said how long it may wait, as people's programs do today
@@ -181,7 +182,9 @@ programs' pages; each reader's code is read before its topic goes.
 | `memory/rules` | `pai-memory` |
 | `reports/request` | `pai-act`, which writes it already |
 | `brain/events`, `account/state`, `update/status` | Read by `pai-mind`, which words what they tell |
-| `skills/tools`, `name/step`, `ears/level` | Go: only the old voice's own judging needs them |
+| `skills/tools` | `pai-hear`, for the names that speech to text listens for |
+| `ears/level` | `pai-hear`, which says how loud a line was over the room (`sound.over_room_db`), as long as the mind's question uses it |
+| `name/step` | Goes: only the old voice's own judging needs it |
 
 This table is from the pages of the programs ([programs](programs/README.md)); each reader is checked in the code before
 its topic goes.
