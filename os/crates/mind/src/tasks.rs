@@ -177,6 +177,15 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
     })
 }
 
+/// Every function about work, offered now or not: no app's tool may have one of their names.
+pub fn every_tool() -> Vec<Value> {
+    let any = Paged {
+        skill: String::new(),
+        does: String::new(),
+    };
+    tools(true).into_iter().chain(skill_tool(&[any])).collect()
+}
+
 /// One ask about work: its id, its cause (the line it answers, or the lamp's own act it goes
 /// with), and today's claim: at a person's priority, they asked for it.
 #[derive(Debug, Clone, PartialEq)]

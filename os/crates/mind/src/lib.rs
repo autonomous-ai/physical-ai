@@ -1952,7 +1952,8 @@ impl Mind {
             let promised = answer.stopped.is_some()
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
-            let persons = [acts::FORGET, acts::SET_SETTING].contains(&call.name.as_str());
+            let persons =
+                [acts::FORGET, acts::SET_SETTING, tasks::START_SKILL].contains(&call.name.as_str());
             let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
