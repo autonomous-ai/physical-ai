@@ -71,9 +71,7 @@ fn set_with(
     let kept = |changed: bool| pai_msgs::VoiceSetReply {
         value: value.to_owned(),
         changed,
-        note: changed.then(|| {
-            "you begin with it in a few seconds, once you have finished speaking".to_owned()
-        }),
+        note: changed.then(|| "you speak with it from your next line on".to_owned()),
     };
     if own {
         return Err("they_use_a_voice_of_their_own_changed_in_the_app");

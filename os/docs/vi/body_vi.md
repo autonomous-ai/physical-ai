@@ -159,7 +159,7 @@ Chúng chỉ có một cỡ và không nhận `level`. Các bài kiểm thử gi
 - **`robot/outcome`** báo theo đúng tên được yêu cầu (`move.fear`).
 - **Các giới hạn:** khi chạy, Body vẫn giữ mỗi động tác trong tốc độ của servo, tầm với và quy tắc chống đổ của V1. Từ tư thế đứng của bài kiểm thử, `greeting` và `scanning` như bản ghi bị quy tắc chống đổ từ chối nguyên vẹn; `level` thấp hơn thì chạy được.
 - **`goodbye` và `playful`** (hợp đồng 0.69) được cắt từ bản ghi bằng cùng bộ sinh clip nhưng nằm ngoài `clips::ALL` (`clips::V1_ONLY`), nên danh sách cử chỉ của socket và các tên mà động tác của ứng dụng không được dùng vẫn như của rc12. Các mức năng lượng chỉnh cỡ chúng như các động tác khác.
-- **`nod` và `headshake`** cũng nhận `level` theo các tên này; không có `level` thì chạy như trong hội thoại xưa nay (mức 1).
+- **`nod` và `headshake`** không có `level` cũng chạy như bản ghi (chủ sản phẩm, 26/12); trước đó chạy nhỏ, ở mức 1.
 - **`idle`** (hợp đồng 0.86, động tác của cảm xúc bình yên) được yêu cầu theo tên như các động tác khác, không có `level` thì chạy như bản ghi. Động tác lúc nghỉ của chính Body cắt từ cùng bản ghi và mang cùng tên. Cái được yêu cầu được nhận ra bằng chính clip của nó (`v1_moves::is_asked_idle`), nên có `robot/outcome` riêng và chỉ nhường chỗ như một động tác được yêu cầu.
 - **Tám điệu nhảy của v1** (hợp đồng 0.107) chạy theo tên bản ghi của nó: `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock` và `music_waltz`.
   - Năm điệu là clip của socket (`music_chill` là `dance_chill`, v.v.). `classical`, `hiphop` và `rock` được cắt riêng cho các tên này (`clips::V1_ONLY`).

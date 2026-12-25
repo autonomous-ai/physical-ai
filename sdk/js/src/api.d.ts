@@ -131,7 +131,7 @@ export declare const topics: {
   readonly devices_event: Topic<"devices/event", DevicesEvent>;
   /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
   readonly diagnostics: Topic<"diagnostics", Diagnostic>;
-  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, and in music the likeliest of four st… */
+  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles… */
   readonly ears_classes: Topic<"ears/classes", SoundClasses>;
   /** The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it */
   readonly ears_level: Topic<"ears/level", RoomSound>;
@@ -1025,7 +1025,7 @@ export type MindAct = { actor: Actor; verb: string; setting?: string | null };
 export type MindCause = "line" | "moment" | "repair";
 
 /** What the mind decided (`mind/decision`): names and closed settings, no words. */
-export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null };
+export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null; withheld?: Withheld | null };
 
 /** What the mind took of a moment, and whether it said anything. */
 export type MindMomentReply = { taken: Array<string>; said: boolean; why?: string | null; say?: string | null };
@@ -1266,7 +1266,10 @@ export type SlideState = "open" | "closed" | "unknown";
 /** A sound card lampOS knows. */
 export type SoundCard = "c-media" | "respeaker-lite" | "basic-dac" | "usb-mic" | "unknown";
 
-export type SoundClasses = { status: "unavailable" } & { reason: SoundUnavailable } | { status: "scored" } & { model_id: string; window: SoundWindow; scores: SoundScores; own_voice: OwnVoiceEvidence; styles?: Array<MusicStyle> };
+export type SoundClasses = { status: "unavailable" } & { reason: SoundUnavailable } | { status: "scored" } & { model_id: string; window: SoundWindow; scores: SoundScores; own_voice: OwnVoiceEvidence; styles?: Array<MusicStyle>; kinds?: Array<SoundKind> };
+
+/** A kind of sound the model hears, by AudioSet's own name ("Dog", "Alarm clock"). */
+export type SoundKind = { name: string; score: number };
 
 /** Independent model scores; their sum need not be one. */
 export type SoundScores = { speech: number; music: number; laughter: number; door?: number; footsteps?: number };
@@ -1472,6 +1475,9 @@ export type VoiceTurnTime = { after_ms: number };
 
 /** How an act ended. */
 export type Went = "did" | "dropped" | "failed" | "cut";
+
+/** Whose words a row leaves out: it is of them, or of an answer that was told of them. */
+export type Withheld = "care" | "forgot" | "sign_in";
 
 /** Something that happened, or a change in the picture (`world/events`). */
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };

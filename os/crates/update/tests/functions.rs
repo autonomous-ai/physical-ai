@@ -59,20 +59,20 @@ const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`PAI_VOICE_ROUTE=second`, bound
-/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 26 (among them
+/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 22 (among them
 /// `make_skill` and `change_skill`, seen activity's two, pai-services'
-/// three, the Harness sign-in's two, a person's role's two and a face from
-/// a photo's two), the
+/// three and a person's role's two), the
 /// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
-/// skill's function (`PAI_USE_SKILL=on` since #2826): 45, within the bound
+/// skill's function (`PAI_USE_SKILL=on` since #2826): 41, within the bound
 /// of 64. The voice's five for its settings went last (the language, the
 /// voice, sleep and the two for reports: `pai-act` does them since contract
-/// 0.167), and before them its four about a person's own face (0.202).
+/// 0.167), and before them its four about a person's own face (0.202);
+/// its two for the sign-in with contract 0.235, and the two for a photo's face with 0.256.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 45;
+const PRODUCT_FUNCTIONS: usize = 41;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {

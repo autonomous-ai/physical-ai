@@ -55,7 +55,7 @@ const ASKED: &[ToolCaller] = &[ToolCaller::Talk];
 const MINDS: &[ToolCaller] = &[ToolCaller::Talk, ToolCaller::Thinking];
 
 /// The sixteen.
-pub const ROBOT_TOOLS: [RobotTool; 16] = [
+pub const ROBOT_TOOLS: [RobotTool; 17] = [
     RobotTool {
         name: "move",
         line: |caller| match caller {
@@ -220,6 +220,19 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
         answers: ToolAnswers::Result,
         callers: ASKED,
         inputs: nothing,
+    },
+    RobotTool {
+        name: "keep_photo_face",
+        line: |_| "Their yes or no, after you asked whether you should remember a face that someone added from a photo.",
+        parts: &["pai-eyes"],
+        answers: ToolAnswers::Result,
+        callers: ASKED,
+        inputs: |_| {
+            object(
+                json!({"keep": {"type": "boolean", "description": "true if they said yes, false if they said no."}}),
+                &["keep"],
+            )
+        },
     },
     RobotTool {
         name: "recall",

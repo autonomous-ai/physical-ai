@@ -154,6 +154,8 @@ pub struct Hearing {
     begun: VecDeque<u64>,
     /// When someone was turned to the lamp ([`Self::faces`]).
     looks: pai_msgs::FacedLooks,
+    /// `voice/state` as last told ([`Self::voice_state`]).
+    voice: Option<Voice>,
 }
 
 impl Hearing {
@@ -230,8 +232,13 @@ impl Hearing {
     /// over. Resting is not its end: a line with no call sign is said
     /// resting while it is heard (`coordinator/quiet_line.rs`), once a
     /// second, and each would cut it in two.
+    /// Said again it ends nothing: the lamp thinks of its answer to one line
+    /// as the next begins.
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
-        if matches!(state.state, Voice::Thinking | Voice::Speaking) && self.open.is_some() {
+        if self.voice.replace(state.state) != Some(state.state)
+            && matches!(state.state, Voice::Thinking | Voice::Speaking)
+            && self.open.is_some()
+        {
             self.end(at_us);
         }
     }

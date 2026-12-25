@@ -53,15 +53,12 @@ async fn only_the_voice_answering_ends_the_wait() {
         tokio::time::advance(MOST_WAIT).await;
     }
     for request in 1..=2 {
-        script.heard.lock().unwrap().push_back(Ok("Hello.".into()));
         let answer = vec![text("Hi there."), Ok(ChatEvent::Done)];
         script.chats.lock().unwrap().push_back(answer);
         script.refusing.store(request == 1, Ordering::Relaxed);
-        engine.submit(start(request));
-        engine.submit(audio(request, 1));
-        engine.submit(end(request));
+        engine.submit(talk(request));
         let out = turn(&mut engine).await;
-        assert_eq!(script.asked.lock().unwrap().len(), request as usize);
+        assert_eq!(script.talks.lock().unwrap().len(), request as usize);
         assert_eq!(
             out.iter().any(|label| label.starts_with("audio:")),
             request == 2,

@@ -1885,7 +1885,9 @@ this room" until someone asks to be recognised.
   | `remember` with `one_face` | the kit's bridge; pai-act | `remember_face`, asked of pai-act (contract 0.202) |
   | `theirs` with `do`: `forget`, `tell` or `dont_tell` | pai-act | `forget_face` and `tell_others_i_was_here`, for whoever said the line, by memory's id; no name is sent |
   | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
-  | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |
+  | `photo_here` | the voice; pai-act | whether to ask, and whose answer it is |
+  | `photo_asked` | the voice | it asks the person at the lamp |
+  | `photo_yes`, `photo_no` | pai-act | their answer, `keep_photo_face` (contract 0.256) |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
   | `forget` | pai-cloud; the kit's bridge | the app's `face.remove`; the kit's forget |
   | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
@@ -2303,6 +2305,37 @@ name it no longer either, so its row in `paths.tsv` is `moved`.
     (bus.md "On a developer's machine"), so `--faces=who` remembers faces
     for the voice on both. The kit's stand-in (`--kit` without `who`)
     answers `eyes/who` on the bus too, knowing nobody.
+
+### A face half out of the picture
+
+The detector boxes what it sees: a face cut by the picture's side has a box
+cut there too, before the eyes ever clamp it, and that box's middle is nearer
+the picture's than the person is. Builder 4 found the lamp stopping 9 to 12
+degrees short of somebody who called from the side (#12964). What the side
+doesn't cut is the face's height, and a face that tall has a known width. So
+`Face::middle_across` (`pai-msgs`) takes the box's inner side and half that
+width, where a face so tall has no room left in the picture. The width by the
+height is 0.755, the middle one of 420 people's whole faces.
+
+Measured on 419 other people (HaGRID and COCO photos, each put 0 to 60% past
+either side of a 320 by 240 picture, at a tenth, a fifth and a third of its
+height, YuNet in float on a Mac, on no lamp), within 3 degrees of where the
+whole face's middle is:
+
+| Outside | Found | By the box | By its height |
+|---|---|---|---|
+| none, well inside | 2,406 | 2,400 | 2,394 |
+| none, at the side | 2,369 | 2,363 | 2,348 |
+| 20% | 2,283 | 2,112 | 2,235 |
+| 30% | 2,145 | 1,303 | 2,086 |
+| 40% | 1,867 | 461 | 1,819 |
+| 50% | 1,243 | 102 | 1,171 |
+| 60% | 134 | 2 | 54 |
+
+Past half outside the detector rarely finds a face at all. The five marks were
+tried for the same: they scatter more on a turned face, and are 78 in 100 at
+half outside against 94. A face cut by the top or bottom is not judged here,
+and one cut on both sides keeps its box's middle.
 
 ### Held through a miss
 
@@ -3494,16 +3527,12 @@ the bus, `PAI_EYES_WHO_SOCKET` set; `crates/voice/src/photo_faces.rs`):
   again after a no, "I already asked, and you said no", and the yes after
   that was never taken. In another language, or for a name with a `"`, the
   model still says the question in its own words.
-- **Their spoken answer** calls `photo_face_yes` or `photo_face_no`. These
-  run in the provider's worker, a process apart from the coordinator that
-  asked, so they take the face from the eyes, the unconfirmed one
-  `photo_here` names now, and tell the eyes `photo_yes` or `photo_no` for it.
-  The eyes take a yes only for that face once it was asked (`not_asked`
-  otherwise), so no name has to cross processes (the reviewer on #1977,
-  22:50). Like the other
-  face functions, these are taken only from words heard at the lamp, never
-  a written or typed request. A yes for a face that has gone is
-  `not_here`, and the model is told nothing changed.
+- **Their spoken answer** is a line like any other. `pai-mind` answers it and
+  asks `pai-act` for `keep_photo_face {keep}` ([contract 0.256](contract/0.256.md),
+  `crates/act/src/own_face.rs`). `pai-act` asks the eyes `photo_here`, and sends
+  `photo_yes` or `photo_no` for the name they give, if they say it was asked
+  about. The eyes take a yes only for that face, here and asked
+  (`not_here`, `not_asked`). The lamp says it did it only once they did.
 - No answer is the eyes' to let go, at the meeting's end.
 
 **From the app:** pai-cloud's `faces.add_photo` sends the app's photo in

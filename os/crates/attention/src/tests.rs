@@ -425,6 +425,28 @@ fn aimed(attention: &mut Attention, at: u64) -> Option<Sight> {
     attention.aim(at).face
 }
 
+/// The picture's side cuts a near face's box, and the head turns by where the whole face is: past
+/// the side when more than half of it is outside. The focus still says a place in the picture.
+#[test]
+fn the_head_is_aimed_at_the_whole_of_a_face_the_pictures_side_cuts() {
+    let half = 0.6 * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
+    for (at, middle) in [0.03, 0.95, 1.02].into_iter().enumerate() {
+        let mut attention = Attention::new();
+        let (left, right) = (f32::max(middle - half, 0.0), f32::min(middle + half, 1.0));
+        let cut = with(face("f1", 0.5, 0.6), "xmin", json!(left));
+        let cut = with(cut, "xmax", json!(right));
+        look(&mut attention, T0, vec![cut]);
+        let sight = aimed(&mut attention, T0).unwrap();
+        let wanted = middle * 2.0 - 1.0;
+        assert!(
+            (sight.x - wanted).abs() < 1e-3,
+            "{at}: {sight:?}, not {wanted}"
+        );
+        let focus = attention.focus(T0);
+        assert_eq!(focus.check(), Ok(()), "{focus:?}");
+    }
+}
+
 #[test]
 fn the_head_is_aimed_at_the_focused_face_from_the_middle_of_the_picture() {
     let mut attention = Attention::new();
@@ -536,6 +558,55 @@ fn a_face_across_the_room_is_the_focus_but_the_head_is_not_turned_to_it() {
     // Near enough, and the head goes to them.
     look(&mut attention, T0 + 250 * MS, vec![face("far", 0.5, 0.16)]);
     assert!(aimed(&mut attention, T0 + 250 * MS).is_some());
+}
+
+/// Who calls the lamp from across the room is looked at, for as long as their call lasts; the look
+/// asked for it would else find nobody there, and the head would glance to any side.
+#[test]
+fn a_call_from_across_the_room_turns_the_head_to_them_while_it_lasts() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![face("far", 0.7, 0.08)]);
+    assert_eq!(aimed(&mut attention, T0), None);
+    attention.name_heard(T0);
+    assert_eq!(focus(&mut attention, T0), on("far", Why::Called));
+    let sight = aimed(&mut attention, T0).unwrap();
+    assert!((sight.x - 0.4).abs() < 1e-3, "{sight:?}");
+    // The call is over, and they are somebody across the room again.
+    let later = T0 + CALLED_US + 250 * MS;
+    look(&mut attention, later, vec![face("far", 0.7, 0.08)]);
+    assert_ne!(focus(&mut attention, later).1, Some(Why::Called));
+    assert_eq!(aimed(&mut attention, later), None);
+}
+
+/// Called from behind while somebody across the office neither speaks nor looks at the lamp: the head doesn't
+/// go to them, and the call is still open for who comes into view, or for them once they look.
+#[test]
+fn a_call_from_behind_is_not_a_far_strangers() {
+    for who in ["behind", "far"] {
+        let mut attention = Attention::new();
+        let person = |id: &str, near: bool| -> WorldPerson {
+            serde_json::from_value(json!({
+                "track": id, "ids": [id], "known": false, "near": near, "facing": false,
+                "speaking": false, "here_s": 0
+            }))
+            .unwrap()
+        };
+        attention.people(&[person("far", false), person("behind", true)], T0);
+        look(&mut attention, T0, vec![face("far", 0.7, 0.08)]);
+        attention.name_heard(T0);
+        assert_ne!(focus(&mut attention, T0).1, Some(Why::Called));
+        assert_eq!(aimed(&mut attention, T0), None);
+        let later = T0 + 2 * S;
+        let mut faces = vec![face("far", 0.7, 0.08)];
+        if who == "behind" {
+            faces.push(face("behind", 0.2, 0.3));
+        } else {
+            faces = vec![looking(face("far", 0.7, 0.08))];
+        }
+        look(&mut attention, later, faces);
+        assert_eq!(focus(&mut attention, later), on(who, Why::Called));
+        assert!(aimed(&mut attention, later).is_some());
+    }
 }
 
 #[test]

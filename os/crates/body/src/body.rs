@@ -11567,6 +11567,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // it didn't hear. A turn under way stops as soon as the head can
             // slow down, and is finished once the hold lifts.
             if asked_now.held_still && !asked_now.held {
+                gaze.held(seen, now.as_micros().try_into().unwrap_or(u64::MAX));
                 if !look_stopped {
                     for (axis, joint) in [2, 0].into_iter().enumerate() {
                         let speed = velocity[joint];

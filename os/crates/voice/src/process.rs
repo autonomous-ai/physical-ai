@@ -1810,10 +1810,6 @@ fn worker_command(
             role,
             var(crate::known_faces::STICKY_ENVIRONMENT).as_deref(),
         ))
-        .envs(session_person_worker_environment(
-            role,
-            var(crate::second_provider::worker::SESSION_PERSON_ENVIRONMENT).as_deref(),
-        ))
         .envs(capture_cores_worker_environment(
             role,
             var(crate::capture_cores::ENVIRONMENT),
@@ -2647,18 +2643,6 @@ fn face_no_face_hold_worker_environment(
         .then_some((crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT, "on"))
 }
 
-// The session person (`PAI_SESSION_PERSON`), to the second route only,
-// whose memory scope keeps it; the exact `on`.
-fn session_person_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on"))).then_some((
-        crate::second_provider::worker::SESSION_PERSON_ENVIRONMENT,
-        "on",
-    ))
-}
-
 // The sticky plan's voice part (the eyes' held mark), to both routes that
 // read the eyes' known answer for memory and the owner's checks, the exact
 // `on`.
@@ -2830,22 +2814,12 @@ fn second_route_worker_environment(
         // One simple rule: "Hey Lamp" and 20 s renewing (the product owner,
         // 27 Nov).
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
-        crate::second_provider::name_rule::BARS_ENVIRONMENT,
-        crate::second_provider::name_words::ENVIRONMENT,
         // "Hey, Lynn. …" keeps a sure hearing in a busy room (the owner's
         // first rule, 25 Nov 2026).
         // "Mom, …" is said to a mother, not a call (26 Nov 2026).
-        // "One," as the lamp's name, and a retry no reply (#4710).
-        crate::attention::ONE_AS_LAMP_ENVIRONMENT,
         // The name at a line's start dated from its usual start (#4226).
         // The conversation's windows measured to a line's start (#4594).
         // The weather's second lookup of a name that won't open (#7593).
-        // A line cut at a thinking pause keeps its answer back (#4449).
-        crate::second_provider::NAME_CARRIES_ENVIRONMENT,
-        // A short line's heard words journaled, test lamps only (#9784).
-        crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
-        // A call's heard words past the name judged as words (#8073).
-        crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
         // The name said as a sentence of its own, with the near hearing (#5277).
         // A plain light or volume ask done at the usage limit (#7346).
         crate::second_provider::OWN_ECHO_ENVIRONMENT,
@@ -2909,9 +2883,6 @@ fn second_route_worker_environment(
         crate::make_core_offer::ENVIRONMENT,
         // A standing ask told a make, never a remember or a search (#10046).
         crate::skill_recurring::STANDING_ENVIRONMENT,
-        // An answer that may open the talk further (#5194).
-        crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
-        crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
         // Read by the second worker, which tells the coordinator (#3026).
         crate::unfinished_words::ENVIRONMENT,
         // Read by the second route's same-voice check (#2602).
@@ -2927,14 +2898,6 @@ fn second_route_worker_environment(
         crate::speaking_faces::ENVIRONMENT,
         crate::speaking_faces::EYES_ENVIRONMENT,
         crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
-        crate::said_to_me::ENVIRONMENT,
-        crate::said_to_me::NAME_IN_LINE_ENVIRONMENT,
-        // Only the first quick reply to the lamp's question skips its look (#8395).
-        // In a conversation no camera sign holds a line alone (the product
-        // owner's rules, 25 Nov 2026).
-        crate::said_to_me::FOLLOW_UPS,
-        // Only after the lamp's answer: a line over it has no print.
-        crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
         // New work asked right after the lamp's news is handed over (#8701).
         crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
         // Work behind earlier work said so at its hand-over, and a repeat
@@ -3148,9 +3111,6 @@ mod tests {
     fn the_known_names_switch_reaches_only_the_second_route() {
         for name in [
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
-            crate::second_provider::name_rule::BARS_ENVIRONMENT,
-            crate::second_provider::name_words::ENVIRONMENT,
-            crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
             pai_schedule::tools::ASKS_HOW_LONG_SWITCH,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
@@ -3167,12 +3127,7 @@ mod tests {
             crate::make_no_cannot::ENVIRONMENT,
             crate::make_core_offer::ENVIRONMENT,
             crate::skill_recurring::STANDING_ENVIRONMENT,
-            crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
-            crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
             crate::unfinished_words::ENVIRONMENT,
-            crate::second_provider::NAME_CARRIES_ENVIRONMENT,
-            crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
-            crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::LOOKUP_SALT_ENVIRONMENT,
@@ -3187,10 +3142,6 @@ mod tests {
             crate::speaking_faces::ENVIRONMENT,
             crate::speaking_faces::EYES_ENVIRONMENT,
             crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
-            crate::said_to_me::ENVIRONMENT,
-            crate::said_to_me::NAME_IN_LINE_ENVIRONMENT,
-            crate::said_to_me::FOLLOW_UPS,
-            crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
             crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
             crate::agent_tasks::BEHIND_ENVIRONMENT,
             crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
@@ -4046,7 +3997,6 @@ mod tests {
                     crate::at_desk::ENVIRONMENT,
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
                     crate::known_faces::STICKY_ENVIRONMENT,
-                    crate::second_provider::worker::SESSION_PERSON_ENVIRONMENT,
                     pai_body::unplug::ENVIRONMENT,
                     pai_msgs::SHUTDOWN_SWITCH,
                     pai_msgs::SETUP_PRESS_SWITCH,
@@ -4086,9 +4036,6 @@ mod tests {
                 } else if name == crate::second_config::SPEECH_MODEL_ENV {
                     "gemini-3.8-flash-lite-tts"
                 } else if name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
-                    || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
-                    || name == crate::second_provider::name_words::ENVIRONMENT
-                    || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == pai_schedule::tools::ASKS_HOW_LONG_SWITCH
@@ -4110,12 +4057,7 @@ mod tests {
                     || name == crate::make_no_cannot::ENVIRONMENT
                     || name == crate::make_core_offer::ENVIRONMENT
                     || name == crate::skill_recurring::STANDING_ENVIRONMENT
-                    || name == crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT
-                    || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
                     || name == crate::unfinished_words::ENVIRONMENT
-                    || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
-                    || name == crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT
-                    || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
@@ -4130,10 +4072,6 @@ mod tests {
                     || name == crate::speaking_faces::ENVIRONMENT
                     || name == crate::speaking_faces::EYES_ENVIRONMENT
                     || name == crate::speaking_faces::READ_LOOKS_ENVIRONMENT
-                    || name == crate::said_to_me::ENVIRONMENT
-                    || name == crate::said_to_me::NAME_IN_LINE_ENVIRONMENT
-                    || name == crate::said_to_me::FOLLOW_UPS
-                    || name == crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER
                     || name == crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
                     || name == crate::agent_tasks::BEHIND_ENVIRONMENT
                     || name == crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
@@ -4231,12 +4169,7 @@ mod tests {
                     "PAI_FACES_AT_DESK_ONLY=on",
                     "PAI_FACE_NO_FACE_HOLD=on",
                     "PAI_FACE_STICKY=on",
-                    "PAI_FIRST_SECONDS_QUIET=on",
-                    "PAI_FOLLOW_UPS=on",
-                    "PAI_FOLLOW_UPS_AFTER_THE_ANSWER=on",
                     "PAI_FORGET_ASKED=off",
-                    "PAI_JOIN_CUT_WORDS=on",
-                    "PAI_JOIN_SAME_VOICE=on",
                     "PAI_KEEP_QUIETLY=on",
                     "PAI_KEEP_QUIETLY_ONE_FACE=on",
                     "PAI_KERNEL_CLOCK=on",
@@ -4287,10 +4220,7 @@ mod tests {
                     "PAI_MEMORY_UNSURE_NOT_KEPT=on",
                     "PAI_MEMORY_WEEKLY_CHAPTERS=on",
                     "PAI_NAME_LEARN_FIX=on",
-                    "PAI_NAME_WORDS_BARS=on",
-                    "PAI_NAME_WORDS_SHADOW=on",
                     "PAI_NEXT_WEEKDAY_NEXT_WEEK=on",
-                    "PAI_ONE_AS_LAMP=on",
                     "PAI_ONE_FACE_REMINDERS=on",
                     "PAI_OWNER_PLACE=on",
                     "PAI_OWN_ELEVENLABS_URL=https://relay.example.invalid/api/v1/ai",
@@ -4300,12 +4230,9 @@ mod tests {
                     "PAI_PERSON_NAME_OWNER_ONLY=on",
                     "PAI_REFUSED_KEEP_KEEPS_EXCHANGE=on",
                     "PAI_REGION_FILE=/var/lib/pai-cloud/region",
-                    "PAI_SAID_TO_ME=on",
-                    "PAI_SAID_TO_ME_NAME_IN_LINE=on",
                     "PAI_SECOND_AGENT_URL=bus:voice/say",
                     "PAI_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "PAI_SECOND_MEMORY_HITS=on",
-                    "PAI_SECOND_NAME_CARRIES=on",
                     "PAI_SECOND_OWN_ECHO=on",
                     "PAI_SECOND_SPEAKING_FACE=on",
                     "PAI_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
@@ -4323,8 +4250,6 @@ mod tests {
                     "PAI_SERVICE_RECORDS_TASKS=on",
                     "PAI_SERVICE_RECORDS_TOLD=on",
                     "PAI_SERVICE_REDO=on",
-                    "PAI_SESSION_PERSON=on",
-                    "PAI_SHORT_LINE_TEXT=on",
                     "PAI_SIMPLE_CALL=on",
                     "PAI_SKILL_ASK_SPEECH=on",
                     "PAI_SKILL_KEYTERM=on",

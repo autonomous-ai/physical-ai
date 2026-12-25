@@ -1617,9 +1617,8 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   phần đọc lại có thể được nói trọn (400 ms mỗi từ, nhịp của chính đèn, tính
   từ từ đầu tiên của nó) hay trước khi bất kỳ phần nào của nó được nói, cũng
   không được đè lên giọng của đèn. Trên tuyến thứ hai câu được tính giờ từ lúc
-  nó bắt đầu (`Began` của `Heeding::hear`, trước khi lời của nó đến →
-  `services::voice_began`), khi có luật (`--attention`); không có thì từ lúc
-  những lời đầu của nó đến. Nếu không, mô hình được báo `NOT_READ_BACK`, "Not
+  nó bắt đầu (`LineVoices::hear`, trước khi lời của nó đến →
+  `services::voice_began`). Nếu không, mô hình được báo `NOT_READ_BACK`, "Not
   sent, and cancelled: the read-back was cut off before they agreed. Say it
   was not sent, and that they can ask again." Một lần gửi bị từ chối làm quên
   id trong mọi trường hợp.
@@ -1767,10 +1766,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   as a call"): trên đèn của một người thử ngày 13/11, một câu không có từ
   nào vào đúng giây của động tác chào khi có người đến của chính đèn đã được
   trả lời như tên, và câu "Yes." duy nhất sau đó thấy thư đã bị bỏ (#6363).
-  Một câu chỉ có tên của đèn ("Hey Lamp", được báo cho mô hình là chỉ có tên
-  và được trả lời như một lời gọi, có hay không có
-  `PAI_SECOND_NAME_CARRIES`) cũng vậy, trừ khi nó được nói bởi cái tên ngay
-  trước đó: nó được trả lời, và câu đồng ý sau nó vẫn gửi. Chỉ tính khi
+  Một câu chỉ có tên của đèn ("Hey Lamp") cũng vậy: nó được trả lời, và câu đồng ý sau nó vẫn gửi. Chỉ tính khi
   câu chỉ có tên: một lời gọi có thêm một từ sau tên ("Hey Lamp, no.") hoặc
   một từ được hỏi như cái tên ("No.") vẫn bỏ lệnh ghi, để một câu "Yes."
   lạc không bao giờ gửi điều vừa bị từ chối. Trên đèn của một
@@ -1864,9 +1860,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   khác, và một lần gửi chậm của yêu cầu cũ xong muộn hơn không bao giờ ghi
   đè lên của yêu cầu mới hơn; giữ 512 (`RECEIPTS_KEPT`), lời từ chối bị bỏ
   trước), được báo là lần ghi đã gửi trừ khi bị từ chối, và không chạy
-  `service_write` nào trong lượt đó
-  ([second-voice.md](../second-voice.md), các vòng được mang theo của
-  `PAI_JOIN_CUT_WORDS`).
+  `service_write` nào trong lượt đó.
 
 Nháp: một bản nháp Gmail (`save_draft`, ở trên) được lưu theo cùng cách: lệnh
 gọi của mô hình với `send_id` của nó mang lời đồng ý, bằng bất kỳ lời nào.

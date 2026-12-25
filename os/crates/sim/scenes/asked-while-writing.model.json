@@ -1,0 +1,29 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "tell me about the sea",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 300,
+      "say": "The sea covers most of the world, and it is salty and deep and cold, and most of it nobody has ever seen, and the tides follow the moon twice a day and the waves follow the wind."
+    },
+    {
+      "when": "mountain is the tallest",
+      "again": true,
+      "first_ms": 400,
+      "say": "Mount Everest."
+    },
+    {
+      "when": "legs has a spider",
+      "again": true,
+      "first_ms": 400,
+      "say": "Eight legs."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "say": "Okay."
+    }
+  ]
+}

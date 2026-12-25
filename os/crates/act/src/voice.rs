@@ -72,7 +72,10 @@ pub(crate) fn ask(bus: &Bus, slot: &mut Option<Voice>, ask: turns::Ask) -> Repli
                 body["start_before_us"] = json!(by_us);
             }
             let goal = voice.goal(&id, &body);
-            if let Ok(Ok(goal)) = &goal {
+            // One with nothing to say is never the talk under way.
+            if let Ok(Ok(goal)) = &goal
+                && !piece.has_nothing()
+            {
                 voice.talk = Some((id, goal.clone()));
             }
             goal

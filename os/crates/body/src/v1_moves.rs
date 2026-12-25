@@ -11,8 +11,8 @@
 //!
 //! `goodbye` and `playful` are cut from their recordings as the others are but
 //! kept out of the mood socket's gestures (`clips::V1_ONLY`); `nod` and
-//! `headshake`, the conversation's own, take a level by these names too and
-//! without one play as they always have.
+//! `headshake`, the conversation's own, play as recorded by these names too
+//! (the product owner, 26 Dec).
 //!
 //! `idle` is asked by name too (contract 0.86, the calm feeling's move). The
 //! body also shifts by it by itself at rest (`crate::idle`): the asked one is
@@ -48,8 +48,7 @@ pub const NAMES: [(&str, &str); 28] = [
     // Played only by these names (`clips::V1_ONLY`), never a mood-socket gesture (the PM's 14:05 backlog).
     ("goodbye", "goodbye"),
     ("playful", "playful"),
-    // Already contract names (0.39's eight): their v1 names take a `level` too, and without one play as
-    // the conversation's nod and headshake always have (`AS_THEY_WERE`).
+    // Already contract names (0.39's eight).
     ("nod", "nod"),
     ("headshake", "headshake"),
     // The calm feeling's move (contract 0.86). The body's own shift at rest is cut from the same
@@ -65,10 +64,6 @@ pub const NAMES: [(&str, &str); 28] = [
     ("music_rock", "dance_rock"),
     ("music_waltz", "dance_waltz"),
 ];
-
-/// The moves that, with no `level`, play as they did before v1's names came: the conversation's small
-/// nod and headshake (level 1), not their whole recording.
-const AS_THEY_WERE: [&str; 2] = ["nod", "headshake"];
 
 /// The level a v1 move plays at when its asker names none: as recorded.
 pub const AS_RECORDED: u8 = 5;
@@ -107,12 +102,7 @@ pub fn played(name: &str, level: Option<u8>) -> Option<&'static Clip> {
     let index = NAMES.iter().position(|(v1, _)| *v1 == name)?;
     let (v1, own) = NAMES[index];
     let clip = crate::clips::named(own).or_else(|| crate::clips::v1_only(own))?;
-    let unset = if AS_THEY_WERE.contains(&v1) {
-        1
-    } else {
-        AS_RECORDED
-    };
-    let level = crate::energy::taken(level.unwrap_or(unset));
+    let level = crate::energy::taken(level.unwrap_or(AS_RECORDED));
     Some(MADE[index][usize::from(level) - 1].get_or_init(|| Clip {
         name: v1,
         ..*crate::energy::livelier(clip, level)
@@ -137,7 +127,11 @@ mod tests {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/recordings")
     }
 
-    /// The names an act still plays as recorded: the others' acts are drawn as poses since.
+    /// The names whose files `tools/as_drawn.py` makes from the designer's recordings, frame by frame, at
+    /// the size and pace they have there (the product owner, 26 Dec): not what `body/move` plays by the name.
+    const AS_DRAWN: [&str; 4] = ["nod", "headshake", "confused", "laugh"];
+
+    /// The names an act plays as recorded.
     fn kept() -> Vec<&'static str> {
         let names = NAMES.iter().map(|(name, _)| *name);
         names.filter(|name| recording(name).is_some()).collect()
@@ -153,7 +147,7 @@ mod tests {
     #[test]
     #[ignore = "writes os/acts/recordings"]
     fn write_the_recordings() {
-        for name in kept() {
+        for name in kept().into_iter().filter(|name| !AS_DRAWN.contains(name)) {
             let clip = played(name, None).unwrap();
             let rows: Vec<_> = clip
                 .frames
@@ -169,7 +163,8 @@ mod tests {
         }
     }
 
-    /// Each file holds, frame by frame, what the lamp plays by its name, and none is of another name.
+    /// Each file holds, frame by frame, what the lamp plays by its name (but [`AS_DRAWN`]), and none is of
+    /// another name.
     /// Each has an act that plays it and says in one line of its own what it shows.
     #[test]
     fn each_recording_is_a_file_of_what_the_lamp_plays_by_its_name() {
@@ -177,8 +172,9 @@ mod tests {
         for name in kept() {
             let file = recording(name).unwrap();
             let clip = played(name, None).unwrap();
-            assert_eq!((file.name.as_str(), file.step_ms), (name, clip.step_ms));
-            assert_eq!(file.frames, clip.frames, "{name}");
+            assert_eq!(file.name, name);
+            let as_played = file.step_ms == clip.step_ms && file.frames == clip.frames;
+            assert_ne!(as_played, AS_DRAWN.contains(&name), "{name}");
             let act = std::fs::read_to_string(recordings().join(format!("../acts/{name}.py")))
                 .unwrap_or_else(|error| panic!("{name}: no act: {error}"));
             // Its sound, if it has one, stands above it (`VOICE`, contract 0.221).
@@ -196,7 +192,7 @@ mod tests {
     }
 
     /// What the lamp plays by a name today it also takes as positions, from the recording's file, and
-    /// the mood socket's stricter check takes two of them.
+    /// the mood socket's stricter check takes five of them.
     #[test]
     fn the_body_takes_every_recording_sent_to_it_as_positions() {
         let as_sent = |name: &str| {
@@ -215,10 +211,10 @@ mod tests {
         for name in kept() {
             let clip = sent.keep_positions(as_sent(name), straight, false).unwrap();
             assert_eq!(clip.path(), straight, "{name}");
-            assert_eq!(clip.frames, played(name, None).unwrap().frames, "{name}");
+            assert_eq!(clip.frames, recording(name).unwrap().frames, "{name}");
             strict += usize::from(crate::moves::check(&as_sent(name)).is_ok());
         }
-        assert_eq!(strict, 2);
+        assert_eq!(strict, 5);
         // Too far is still refused, and so is one the servos could not play in 20 s.
         let mut far = as_sent("nod");
         far.frames[10][3] = 361;
@@ -253,11 +249,7 @@ mod tests {
                 (recorded.name, recorded.step_ms, recorded.frames),
                 (v1, five.step_ms, five.frames)
             );
-            let unset = if AS_THEY_WERE.contains(&v1) { 1 } else { 5 };
-            assert!(
-                std::ptr::eq(played(v1, None).unwrap(), played(v1, Some(unset)).unwrap()),
-                "{v1}"
-            );
+            assert!(std::ptr::eq(played(v1, None).unwrap(), recorded), "{v1}");
             assert_eq!(recorded.frames.first(), Some(&[0; 5]), "{v1}");
             assert_eq!(recorded.frames.last(), Some(&[0; 5]), "{v1}");
         }

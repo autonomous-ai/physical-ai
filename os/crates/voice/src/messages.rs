@@ -281,7 +281,8 @@ impl Model for Chat {
                     | ChatEvent::Calling(_)
                     | ChatEvent::Argued(..)
                     | ChatEvent::Line(_)
-                    | ChatEvent::Mark(..) => {}
+                    | ChatEvent::Mark(..)
+                    | ChatEvent::Withheld => {}
                     ChatEvent::Done => break,
                 }
             }

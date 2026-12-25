@@ -188,6 +188,15 @@ pub struct EchoCanceller {
     /// Exporting it does not change the processed capture signal.
     /// (lampOS patch; see PATCH.md.)
     pub export_linear_aec_output: bool,
+    /// Keep a voice that is heard over the echo (default: false). AEC3's
+    /// residual echo suppressor closes on each sound of the echo and then
+    /// opens again no faster than twice as wide every 4 ms, from 1/100,000:
+    /// some 70 ms, in which a short word loses its beginning. And above 2 kHz
+    /// it opens no wider than at 2 kHz, where a voice's "s" and "t" are not.
+    /// Both spare a listener on a call the echo's scraps. On, neither limit
+    /// holds: each band opens as soon as its own echo is over. More of the
+    /// echo is left. (lampOS patch; see PATCH.md.)
+    pub keep_voice_over_echo: bool,
 }
 
 impl Default for EchoCanceller {
@@ -196,6 +205,7 @@ impl Default for EchoCanceller {
             enforce_high_pass_filtering: true,
             transparent_mode: TransparentModeType::default(),
             export_linear_aec_output: false,
+            keep_voice_over_echo: false,
         }
     }
 }

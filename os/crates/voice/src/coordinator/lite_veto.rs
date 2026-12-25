@@ -114,11 +114,8 @@ impl LiteVeto {
     }
 
     /// Whether a line begun now, the lamp's voice not heard, is held.
-    /// `goes_on` when it goes on from a line that ended before a name, or
-    /// follows the lamp's name said alone: that is a person's, and its
-    /// answer waits for it.
-    pub(super) fn holds(&self, goes_on: bool) -> bool {
-        self.lite || (self.awaited && !goes_on)
+    pub(super) fn holds(&self) -> bool {
+        self.lite || self.awaited
     }
 
     /// The lamp's voice begins: off the Lite the microphone hears it, so the
@@ -761,9 +758,9 @@ mod tests {
         for (words, admitted) in [("", false), ("stop", true)] {
             let ears = Scripted::hearing([Heard::Said(words)]);
             let mut veto = LiteVeto::while_awaited(Box::new(ears));
-            assert!(!veto.holds(false));
+            assert!(!veto.holds());
             veto.awaits(true);
-            assert!(veto.holds(false) && !veto.holds(true));
+            assert!(veto.holds());
             assert!(veto.hold(30, accepted()).is_none());
             veto.heard(frame(31), false);
             assert!(matches!(veto.decide(false, None), Held::Kept));
@@ -832,7 +829,7 @@ mod tests {
         veto.awaits(true);
         assert!(veto.hold(30, accepted()).is_none());
         veto.cycle_ends();
-        assert!(!veto.holding() && !veto.holds(false));
+        assert!(!veto.holding() && !veto.holds());
         assert_eq!(rested.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 

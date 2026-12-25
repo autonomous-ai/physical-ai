@@ -196,7 +196,7 @@ pub const GATE_ASK_STOP: Service = Service {
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
 /// What a person asks about their own face (contract 0.202).
-pub use pai_msgs::{FORGET_FACE, REMEMBER_FACE};
+pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};
 
 /// Whether a function is only ever for what a person said, never for a program's note.
 pub fn is_a_persons(name: &str) -> bool {
@@ -205,6 +205,7 @@ pub fn is_a_persons(name: &str) -> bool {
         SET_SETTING,
         REMEMBER_FACE,
         FORGET_FACE,
+        KEEP_PHOTO_FACE,
         crate::tasks::START_SKILL,
     ]
     .contains(&name)
@@ -343,6 +344,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                         | crate::tasks::START_SKILL
                         | crate::tasks::CONFIRM_TASK
                         | crate::tasks::STOP_TASK
+                        | crate::sign_in::SIGN_IN
                 )
                 || name == ACT
                 || taken.iter().any(|other| other["function"]["name"] == name);
@@ -1033,6 +1035,7 @@ impl Actors for BusActors {
                 ended: Some(pai_msgs::AnswerEnd::Whole),
                 why: None,
                 back_at: None,
+                withheld: None,
             };
             asked = json!(piece);
             asked["start_before_us"] = json!(start_before_us);
@@ -1147,7 +1150,7 @@ pub fn settings() -> Vec<Value> {
         "parameters": pai_msgs::Setting::parameters(),
     })];
     settings.extend(
-        [REMEMBER_FACE, FORGET_FACE]
+        [REMEMBER_FACE, FORGET_FACE, KEEP_PHOTO_FACE]
             .into_iter()
             .filter_map(pai_msgs::RobotTool::named)
             .filter_map(|tool| {
