@@ -530,10 +530,14 @@ impl Attention {
 
     /// The lamp's name heard at `at_us`: who called is the face seen then
     /// whose mouth is speaking, else the one looking at the lamp, else the
-    /// largest. Nobody in view who may have called: the call waits for them ([`Self::caller_seen`]).
+    /// largest. Nobody in view, or somebody who may be passing by: the call waits for its caller too
+    /// ([`Self::caller_seen`]).
     pub fn name_heard(&mut self, at_us: u64) {
         let caller = self.caller(at_us);
-        self.called_unseen = caller.is_none().then_some(at_us);
+        let sure = caller
+            .as_ref()
+            .is_some_and(|caller| !self.passes_by(caller));
+        self.called_unseen = (!sure).then_some(at_us);
         if let Some(caller) = caller {
             self.called = Some((caller, at_us));
             // The line's call takes over from the glance.
@@ -542,7 +546,7 @@ impl Attention {
     }
 
     /// A call nobody was seen to make is whose face comes into view while it lasts: it lasts as
-    /// any call does, from when it was heard.
+    /// any call does, from when it was heard. So is one that went to somebody who may be passing by.
     fn caller_seen(&mut self, now_us: u64) {
         let Some(at) = self.called_unseen else {
             return;
@@ -554,8 +558,17 @@ impl Attention {
         let Some(caller) = self.caller(now_us) else {
             return;
         };
-        self.called = Some((caller, at));
-        self.called_unseen = None;
+        if !self.passes_by(&caller) {
+            self.called = Some((caller, at));
+            self.called_unseen = None;
+        }
+    }
+
+    /// Whether this may be somebody passing by: far off, and neither speaking nor looking at the lamp.
+    fn passes_by(&self, track: &str) -> bool {
+        let seen = &self.seen[track];
+        let near = self.whose.is_empty() || self.near.contains(track);
+        !(seen.speaking || seen.facing || near)
     }
 
     /// The lamp's name rising at `now_us` (`name/rising`, read on this part's
@@ -586,17 +599,15 @@ impl Attention {
     }
 
     /// Who calls at `at_us`: the face seen then whose mouth is speaking, else
-    /// the one looking at the lamp, else the largest. Somebody far off who
-    /// neither speaks nor looks at the lamp is passing by.
+    /// the one looking at the lamp, else the largest.
     fn caller(&self, at_us: u64) -> Option<String> {
-        let near = |id: &String| self.whose.is_empty() || self.near.contains(id);
-        let then = |seen: &Seen| {
+        let near = |seen: &Seen| {
             seen.last_us.abs_diff(at_us) <= CALL_LOOK_US
                 || (seen.last_us <= at_us && at_us - seen.last_us <= GONE_US)
         };
         self.seen
             .iter()
-            .filter(|(id, seen)| then(seen) && (seen.speaking || seen.facing || near(id)))
+            .filter(|(_, seen)| near(seen))
             .max_by(|(a_id, a), (b_id, b)| {
                 (a.speaking, a.facing)
                     .cmp(&(b.speaking, b.facing))
