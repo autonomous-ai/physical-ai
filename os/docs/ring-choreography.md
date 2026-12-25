@@ -281,7 +281,8 @@ pace alone. Sad keeps the plain pace, since the pace leaves the lamp and
 **Its own light has the feeling's colour and shape** (`Face::feeling`): while the ring holds the light that shows what
 the lamp feels (its source is `LightRequest::FEELING`), a cold feeling makes white cool, and the breath has the
 feeling's direction. Toward somebody, a wide bright side goes round once a breath; away, the breath draws in to the foot
-of the ring; with neither the whole ring breathes as one. Both ease in over about a second. A colour somebody chose
+of the ring; with neither the whole ring breathes as one. A feeling livelier than at rest bounces in place of its breath, four
+times a breath and the more with more energy (`bounce`): so scared and sad, or surprised and confused, don't move alike. All ease in over about a second. A colour somebody chose
 stays, and nobody else's light is changed.
 
 The breath begins where the plain one is and moves on at the pace, so a
