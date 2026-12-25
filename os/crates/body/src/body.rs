@@ -1058,6 +1058,13 @@ fn is_fill(clip: &Clip) -> bool {
     FILLS.contains(&clip.name)
 }
 
+/// Whether a clip has the arm, so that the lamp comes out of its posture and its breath for it: any
+/// that moves it, and a whole-arm look, which counts on the arm where it stands even when that is
+/// where it already looks from.
+fn has_the_arm(clip: &Clip) -> bool {
+    clip.frames.iter().any(|frame| frame[3..] != [0, 0]) || crate::aim_run::is_look(clip)
+}
+
 fn from_outside(clip: &Clip) -> bool {
     !idle::is_move(clip) && clip.name != clips::CALLED.name
 }
@@ -10785,9 +10792,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 || in_hand_now
                 || (playing_app && from_outside(clip))
                 || stalls[3..].iter().any(|stall| stall.hold.is_some());
-            let leaves = !stays
-                && !idle::is_move(clip)
-                && clip.frames.iter().any(|frame| frame[3..] != [0, 0]);
+            let leaves = !stays && !idle::is_move(clip) && has_the_arm(clip);
             let back_up = |frame: usize| -> [f32; 2] {
                 let Some(up) = standing.filter(|_| leaves) else {
                     return [0.0; 2];
@@ -11320,10 +11325,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let may = limits.rest_glance
                 && upright
                 && !asked_now.held
-                && (shifts
-                    || playing.is_some_and(|(clip, _)| {
-                        clip.frames.iter().all(|frame| frame[3..] == [0, 0])
-                    }));
+                && (shifts || playing.is_some_and(|(clip, _)| !has_the_arm(clip)));
             let head_far = commanded[0]
                 > bounds(
                     home_now,
