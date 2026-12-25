@@ -3869,6 +3869,17 @@ mod tests {
         assert_eq!(Some(EXPRESSION[0].user), user);
     }
 
+    /// The same of the program that speaks, or no phrase of its would be counted.
+    #[test]
+    fn the_program_that_speaks_is_named_as_its_unit_has_it() {
+        let unit = include_str!("../../speak/pai-speak.service");
+        let user = unit.lines().find_map(|line| line.strip_prefix("User="));
+        let mut writers = VOICE_PHRASE_WRITERS.iter();
+        let speaks = writers.find(|writer| writer.unit == "pai-speak.service");
+        assert_eq!(speaks.map(|writer| writer.user), user);
+        assert!(user.is_some());
+    }
+
     /// A feeling is asked of `pai-expression` with the step it is felt by, on a lamp a person has just
     /// stopped too: it moves nothing itself.
     #[test]
