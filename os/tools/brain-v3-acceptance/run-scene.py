@@ -93,6 +93,9 @@ THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
 SKILL_DANCE = os.path.join(SCENE_FILES, "skill-dance.model.json")
+# `beside`: a script that runs with the lamp, as an agent's would, the word it begins at, and the moves it asks `pai-act` for.
+SKILL_DANCE_MOVES = ("skill-moves.py", "dance", "bob", "tilt", "music_groove", "bob")
+SKILL_LOOK_MOVES = ("skill-moves.py", "keys", "aim_desk", "aim_left", "aim_right")
 CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
 CUT_BY_SOUND = os.path.join(SCENE_FILES, "cut-by-sound.model.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
@@ -226,10 +229,10 @@ SCENES = {
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
     # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
-    # `beside`: a script that runs with the lamp, as an agent's would, and may ask `pai-act` for its moves.
-    "skill-dance": dict(file="skill-dance.scene", at="10:00", speed=1, beside="skill-dance.py", run=("--brain", "--mind-script", SKILL_DANCE)),
-    "skill-dance-stop": dict(file="skill-dance-stop.scene", at="10:00", speed=1, beside="skill-dance.py",
+    "skill-dance": dict(file="skill-dance.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=("--brain", "--mind-script", SKILL_DANCE)),
+    "skill-dance-stop": dict(file="skill-dance-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES,
                              run=("--brain", "--mind-script", SKILL_DANCE)),
+    "skill-look": dict(file="skill-look.scene", at="10:00", speed=1, beside=SKILL_LOOK_MOVES, run=("--brain", "--mind-script", SKILL_DANCE)),
     "cut-then-go-on": dict(file="cut-then-go-on.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_THEN_GO_ON)),
     "cut-by-sound": dict(file="cut-by-sound.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_BY_SOUND)),
     "living-heard": dict(file="living-heard.scene", at="10:00", speed=1, run=("--brain", "--thought-script", LIVING_HEARD)),
@@ -525,9 +528,10 @@ def run(arguments):
             raise Failed("these programs are not a sim-paths build (pai-bus says nothing of it): "
                          f"build with --features {FEATURES}, as this script does without --no-build")
         if spec.get("beside"):
-            beside = start(pids, "beside", [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), spec["beside"]), folder,
-                                            os.path.join(release_dir, "pai-bus")], "beside.log", environment, folder)
-            wait_alive(beside, arguments.recorder_wait, f"the script beside the scene ({spec['beside']})", folder, "beside.log")
+            script, *its = spec["beside"]
+            beside = start(pids, "beside", [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), script), folder,
+                                            os.path.join(release_dir, "pai-bus"), *its], "beside.log", environment, folder)
+            wait_alive(beside, arguments.recorder_wait, f"the script beside the scene ({script})", folder, "beside.log")
         with open(os.path.join(folder, "scene.log"), "w") as scene_log:
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
