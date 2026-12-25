@@ -1,7 +1,7 @@
 //! An act of the library's under way ([`crate::acts`]): what its script asks goes to the parts inside the act's
 //! one turn, and the act has one end.
 use crate::{Act, Ended, acts, turns};
-use pai_msgs::{ActNow, ActRequest, ActionKind, DrawnMove, StepAction, Went};
+use pai_msgs::{ActNow, ActRequest, ActionKind, Drawn, StepAction, Went};
 
 /// An act under way: its request, its script, and what it asked for.
 pub(crate) struct Playing {
@@ -36,7 +36,7 @@ impl Playing {
     }
 
     /// An ask of its script's, as its asker's own: who asks, for whom and in which line is the act's.
-    fn ask(&mut self, id: &str, action: StepAction, drawn: Option<DrawnMove>) -> ActRequest {
+    fn ask(&mut self, id: &str, action: StepAction, drawn: Option<Drawn>) -> ActRequest {
         ActRequest {
             id: self.id_of(id),
             cause: Some(self.request.id.clone()),
@@ -426,7 +426,7 @@ mod tests {
     }
 
     const SWAYS: &str = r#"
-        echo '{"id": "light", "action": {"kind": "light", "what": "blue", "args": {"level": 4}}}'
+        echo '{"id": "light", "action": {"kind": "light", "what": "blue", "args": {"level": 4}}, "drawn": {"step_ms": 100, "frames": [[[0, 0, 255]], [[255, 0, 0]]]}}'
         echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
         read end; case "$end" in *one*did*) ;; *) echo '{"failed": "no end"}'; exit;; esac
         echo '{"id": "two", "action": {"kind": "body", "what": "tilt"}}'
@@ -442,6 +442,7 @@ mod tests {
         lamp.until("its first move", |lamp| lamp.moves() == 1);
         assert_eq!(lamp.lit.len(), 1, "{:?}", lamp.lit);
         assert_eq!(lamp.lit[0]["light"]["colour"], "blue");
+        assert_eq!(lamp.lit[0]["drawn"]["step_ms"], 100, "{:?}", lamp.lit);
         let first = lamp.move_id(0);
         lamp.moved(0);
         lamp.until("its first move's end", |lamp| {

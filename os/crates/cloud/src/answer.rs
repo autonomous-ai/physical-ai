@@ -60,11 +60,11 @@ pub trait Lamp {
     }
     /// The person's own light as the ring shows it (`light/state`).
     fn light(&mut self) -> Result<Light, String>;
-    /// Asks for the person's light (`light/command`), after giving back a
-    /// preview still shown, and reads back what the ring shows.
+    /// Asks for the person's light, which ends a preview still shown: the light, once the ring
+    /// shows it.
     fn set_light(&mut self, light: &Light) -> Result<Light, String>;
     /// Shows `light` over the person's for [`PREVIEW_HOLDS`] unless asked
-    /// again, without keeping it (`light/request`), until the person asks
+    /// again, without keeping it, until the person asks
     /// for a light at the lamp.
     fn preview_light(&mut self, light: &Light) -> Result<(), String>;
     /// Whether setup's hotspot opens by itself when the saved network is

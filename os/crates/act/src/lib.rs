@@ -880,6 +880,12 @@ impl Act {
         for id in self.turns.acts_of(task) {
             waits |= self.take_back(request, &id, now_us) == Ok(true);
         }
+        // Nobody waits for this one: most work has no light with a time.
+        self.parts.send(turns::Ask::Unlight {
+            id: format!("work-over.{task}"),
+            source: ActRequest::agents(task),
+            of: None,
+        });
         waits
     }
 
@@ -933,7 +939,16 @@ impl Act {
                 Ok(true)
             }
             turns::Withdrawn::Holds(_) => Err("not_carried"),
-            turns::Withdrawn::Over => Err("over"),
+            // An agent's light with a time is held by `pai-light`, which says whether it is over.
+            turns::Withdrawn::Over => {
+                let task = request.task.ok_or("over")?;
+                self.parts.send(turns::Ask::Unlight {
+                    id: request.id.clone(),
+                    source: ActRequest::agents(task),
+                    of: Some(id.to_owned()),
+                });
+                Ok(true)
+            }
         }
     }
 
@@ -991,6 +1006,7 @@ impl Act {
                 from,
                 source,
                 pixels,
+                drawn,
                 cause,
                 light,
                 pattern,
@@ -1017,6 +1033,7 @@ impl Act {
                     light,
                     pattern,
                     pixels,
+                    drawn,
                     fade_ms,
                     lasts_us,
                     back,
@@ -1377,6 +1394,7 @@ impl Act {
                 light,
                 pattern: None,
                 pixels: None,
+                drawn: None,
                 fade_ms: None,
                 lasts_us: 0,
                 back: true,
@@ -1570,6 +1588,7 @@ struct Shown {
     light: serde_json::Map<String, Value>,
     pattern: Option<Value>,
     pixels: Option<Value>,
+    drawn: Option<pai_msgs::DrawnLight>,
     fade_ms: Option<u64>,
     lasts_us: u64,
     back: bool,
@@ -1603,6 +1622,9 @@ fn light_request(
     }
     if let Some(pixels) = shown.pixels {
         asked["pixels"] = pixels;
+    }
+    if let Some(drawn) = shown.drawn {
+        asked["drawn"] = json!(drawn);
     }
     if let Some(fade_ms) = shown.fade_ms {
         asked["fade_ms"] = Value::from(fade_ms);
@@ -1707,6 +1729,7 @@ impl Parts {
             turns::Ask::Skill { .. } => &self.skills,
             turns::Ask::Talk { .. } => &self.mind,
             turns::Ask::Call { name, .. } if of_the_light(name) => &self.light,
+            turns::Ask::Unlight { .. } => &self.light,
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Task { .. } => &self.tasks,
@@ -1895,6 +1918,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             })
             .and_then(|client| client.call(&id, &json!({"id": id, "end": of}), ACT_WAIT));
             taken(reply, clients.body)
+        }
+        Ask::Unlight { id, source, of } => {
+            let mut claim = claim(Priority::Idle);
+            claim.source = source;
+            let asked = json!({"op": "withdraw", "id": id, "of": of, "claim": claim});
+            let reply = held(clients.light, || light_client(bus))
+                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.light)
         }
         Ask::Skill {
             id,
@@ -2485,6 +2516,73 @@ mod tests {
             ]
         );
         assert!(shone && act.lit.is_empty(), "{:?}", act.lit);
+    }
+
+    /// An agent's light with a time is its work's own at `pai-light`, and is taken back there: by its
+    /// id, and with the work.
+    #[test]
+    fn an_agents_light_for_a_while_is_taken_back_where_it_is_held() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-unlight-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut light = Server::bind_private_for_test(
+            &bus,
+            LIGHT_CALL_SERVICE,
+            LIGHT_CALL_TYPE,
+            "part",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| ())).unwrap();
+        let now = pai_ipc::monotonic_us();
+        act.turns.line_ended("line-1", now);
+        (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+        let gate = act.gate(now);
+        let start: ActRequest = serde_json::from_value(json!({"id": "d1-a1", "at_us": now,
+            "cause": "line-1", "asked_by": "line-1", "from": "talk",
+            "action": {"kind": "task", "what": "start", "args": {"start": "d0-a1"}}}))
+        .unwrap();
+        let taken = act.turns.request(&start, &gate, &|_| Some(true), now);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        act.turns.work_started("d1-a1", 7);
+        let agents = |id: &str, kind: &str, what: &str, args: Value| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": now, "from": "agent", "task": 7,
+                "action": {"kind": kind, "what": what, "args": args}}))
+            .unwrap()
+        };
+        let mut heard = || {
+            let call = light.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let body = call.body.clone();
+            light.reply(call, Ok(json!({"ok": true}))).unwrap();
+            assert_eq!(body["claim"]["source"], "agent:7");
+            body
+        };
+        let blue = agents("c1", "call", "light", json!({"to": "blue", "seconds": 60}));
+        let taken = act.weigh(&blue, &gate, now);
+        act.taken(&blue, taken, now);
+        let body = heard();
+        assert_eq!((&body["op"], &body["id"]), (&json!("call"), &json!("c1")));
+        assert_eq!(body["said_us"], Value::Null, "a stop ends it");
+        let back = agents("c2", "withdraw", "c1", json!({}));
+        assert_eq!(act.withdraw(&back, now), Ok(true));
+        let body = heard();
+        assert_eq!(
+            (&body["op"], &body["of"]),
+            (&json!("withdraw"), &json!("c1"))
+        );
+        let over = agents("c3", "withdraw", "7", json!({}));
+        assert_eq!(act.withdraw(&over, now), Ok(false));
+        let body = heard();
+        assert_eq!(
+            (&body["op"], &body["of"]),
+            (&json!("withdraw"), &Value::Null)
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The wait between two turns ends as the talker asks, and as the part it waits for answers.
@@ -3235,8 +3333,42 @@ mod tests {
                 &json!("l-1")
             )
         );
-        // When they asked, for a stop to end only what was asked before it.
+        // When they asked: a stop leaves the light that is theirs.
         assert_eq!(call.body["said_us"], 4);
+        light.reply(call, Ok(json!({"ok": true}))).unwrap();
+        // One in a line whose end nobody knows, as a written one's, is theirs too.
+        let written = ActRequest {
+            id: "c-2".into(),
+            at_us: 6,
+            asked_by: Some("l-2".into()),
+            ..request
+        };
+        let taken = act.weigh(&written, &gate, 8);
+        act.taken(&written, taken, 8);
+        let call = light
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the light is asked");
+        assert_eq!(call.body["said_us"], 6);
+        light.reply(call, Ok(json!({"ok": true}))).unwrap();
+        // A skill's, in a run a person asked for, is the skill's: a stop ends it.
+        let mut skills = ActRequest {
+            id: "c-3".into(),
+            at_us: 8,
+            from: pai_msgs::ActFrom::Skill,
+            ..written
+        };
+        skills.action.args =
+            serde_json::from_value(json!({"to": "blue", "seconds": 60, "source": "skill:tea"}))
+                .unwrap();
+        skills.check().unwrap();
+        let taken = act.weigh(&skills, &gate, 9);
+        act.taken(&skills, taken, 9);
+        let call = light
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the light is asked");
+        assert_eq!(call.body["said_us"], Value::Null);
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
         assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&root);
@@ -3537,6 +3669,7 @@ mod tests {
             light: warm,
             pattern: None,
             pixels: None,
+            drawn: None,
             fade_ms: None,
             lasts_us: 0,
             back: true,
@@ -3657,6 +3790,62 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// The longest light over time, every pixel of every frame drawn, goes through `act/ask` and to
+    /// the ring's own topic whole.
+    #[test]
+    fn the_longest_drawn_light_goes_through_the_door() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-frames-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let door = Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            BUS_NAME,
+            &[pai_bus::Writer::new("pai-control.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-control.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let mut ring = bus
+            .subscribe_typed(
+                pai_msgs::LightRequest::TOPIC,
+                "ring",
+                pai_msgs::LightRequest::TYPE,
+            )
+            .unwrap();
+        let drawn = pai_msgs::DrawnLight {
+            step_ms: 100,
+            frames: vec![
+                vec![[255; 3]; pai_msgs::LightRequest::PIXELS];
+                pai_msgs::DrawnLight::MOST_FRAMES
+            ],
+        };
+        let body = json!({"id": "c1", "at_us": pai_ipc::monotonic_us(), "from": "computer",
+            "drawn": drawn, "action": {"kind": "light", "what": "red",
+                "args": {"level": 3, "source": "control:c_1", "lasts_ms": 10_000}}});
+        let asker = thread::spawn(move || {
+            let mut client =
+                Client::new_private(&bus, ActAskReply::SERVICE, ActAskReply::STEM, "door").unwrap();
+            client.call("c1", &body, Duration::from_secs(5)).unwrap()
+        });
+        while !asker.is_finished() {
+            let now = pai_ipc::monotonic_us();
+            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            act.poll(now);
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(asker.join().unwrap()["turn"], "given");
+        let light = ring.recv(Duration::from_secs(1)).unwrap().unwrap();
+        let light: pai_msgs::LightRequest = light.parse().unwrap();
+        assert_eq!(light.drawn, Some(drawn));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// Every light goes to the ring under its asker's own name, a computer's with the pixels it
     /// draws. A stop gives back the lamp's own and a skill's, and leaves the app's and a computer's.
     #[test]
@@ -3755,6 +3944,7 @@ mod tests {
                 light: warm(),
                 pattern: None,
                 pixels: None,
+                drawn: None,
                 fade_ms: None,
                 lasts_us: 1_000_000,
                 back: false,
@@ -3788,6 +3978,7 @@ mod tests {
             light: warm(),
             pattern: None,
             pixels: None,
+            drawn: None,
             fade_ms: None,
             lasts_us,
             back,

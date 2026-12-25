@@ -8,7 +8,7 @@
 //! - **On the virtual lamp**, which has no systemd, `pai-act` starts the same command ([`Runner::Command`]).
 //! - **It ends** by its last line, `done` or `failed`; one that goes with neither has failed. Closing its
 //!   input is a stop: dropping a [`Script`] does.
-use pai_msgs::{ActLibrary, DrawnMove, StepAction, Went};
+use pai_msgs::{ActLibrary, Drawn, StepAction, Went};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -38,7 +38,7 @@ pub enum Runner {
 pub struct Line {
     pub id: Option<String>,
     pub action: Option<StepAction>,
-    pub drawn: Option<DrawnMove>,
+    pub drawn: Option<Drawn>,
     /// The ask this one begins together with.
     pub with: Option<String>,
     pub done: bool,
