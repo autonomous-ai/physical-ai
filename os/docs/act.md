@@ -407,7 +407,7 @@ never one for a heard line.
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
 `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
-`too_many`). A step's later move that waited is told too when
+`too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`, `not_theirs`). A step's later move that waited is told too when
 it goes no further: `before_ended` when the move before it ended `cut`,
 `dropped` or `failed`, `busy` when a higher rank took the head, or the hold's
 own code. Ids and codes only, never words, so it may leave the lamp. A
