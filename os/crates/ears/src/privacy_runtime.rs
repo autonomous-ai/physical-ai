@@ -411,6 +411,12 @@ fn connected(
                         SoundClasses::Unavailable { .. } => now,
                     };
                     publisher.publish_json(at_us, &classified.classes)?;
+                    if let Some(sound) = &classified.sudden {
+                        // Its `ago_ms` counts from now, and a glance answers
+                        // only what was told just now (docs/expression.md).
+                        sudden.publish_json(now, sound)?;
+                        log(&crate::sudden_line(sound));
+                    }
                 }
             }
         }
@@ -773,8 +779,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 .pcm
                 .discard_invalid(&shared.publication, pai_ipc::monotonic_us());
             if pai_ipc::monotonic_us() >= retry_at {
-                // The quiet before this block: the classifier skips a patch
-                // that never rose over it (classes::NEAR_FLOOR_DB).
+                // The quiet before this block, told with a sound that is named.
                 let floor_db = classes.as_ref().and_then(|_| owner.floor_db());
                 match owner.tick_export_while(
                     pai_ipc::monotonic_us,

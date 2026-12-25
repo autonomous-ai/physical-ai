@@ -53,7 +53,7 @@ average rate: 12.50 a second (window: 38)
 | [`controls/touch`](../../../reference/topics.md#topic-controls-touch) | event | A touch gesture on the head or the strip, from `pai-controls --touch`. |
 | [`controls/pet`](../../../reference/topics.md#topic-controls-pet) | event | A pet on the head. |
 | [`ears/level`](../../../reference/topics.md#topic-ears-level) | latest | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it. |
-| [`ears/sudden`](../../../reference/topics.md#topic-ears-sudden) | event | A sound that rose suddenly out of the quiet. |
+| [`ears/sudden`](../../../reference/topics.md#topic-ears-sudden) | event | A knock, a clap or glass breaking, by name (`what`, and how `sure`, 0.244) and however quiet, or a sound that rose far out of the quiet, with no name. |
 | [`air/state`](../../../reference/topics.md#topic-air-state) | latest | The air at the lamp's sensor, from pai-air. |
 | [`eyes/light`](../../../reference/topics.md#topic-eyes-light) | latest | How light the camera's picture is. |
 | [`camera/jpeg`](../../../reference/topics.md#topic-camera-jpeg) | event | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |

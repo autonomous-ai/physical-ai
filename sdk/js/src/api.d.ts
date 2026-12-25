@@ -135,7 +135,7 @@ export declare const topics: {
   readonly ears_classes: Topic<"ears/classes", SoundClasses>;
   /** The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it */
   readonly ears_level: Topic<"ears/level", RoomSound>;
-  /** A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began */
+  /** A knock, a clap or glass breaking, by name (`what`, and how `sure`, 0.244) and however quiet, or a sound that rose far out of the quiet, with no name: its loudest 20 ms, the quiet, how long it stay… */
   readonly ears_sudden: Topic<"ears/sudden", SuddenSound>;
   /** Relative radian offsets, hold or a normalized calibrated-owner gaze request */
   readonly expression_body: Topic<"expression/body", ExpressionBody>;
@@ -1331,8 +1331,11 @@ export type SttUse = { model: HeardBy; open: boolean; why: SttWhy; request: numb
 /** What a speech-to-text model was opened for (`SttUse`). */
 export type SttWhy = "line" | "reread";
 
-/** A sound that rose suddenly out of the room's quiet (`ears/sudden`): a knock, a clap, something dropped, a door, or a voice beginning close by. */
-export type SuddenSound = { peak_db: number; floor_db: number; loud_ms: number; short: boolean; ago_ms: number };
+/** A sudden sound the lamp can name. */
+export type SuddenKind = "knock" | "clap" | "glass";
+
+/** A sudden sound in the room (`ears/sudden`), told in two ways: a knock, a clap or glass breaking that the sound model names, however quiet it is; and any sound that rose far out of the quiet, before… */
+export type SuddenSound = { what?: SuddenKind | null; sure?: number | null; peak_db: number; floor_db: number; loud_ms: number; short: boolean; ago_ms: number };
 
 /** To whom the talking near the lamp is, as the voice's verdicts on its lines show it. */
 export type TalkingTo = "lamp" | "each_other" | "unknown";

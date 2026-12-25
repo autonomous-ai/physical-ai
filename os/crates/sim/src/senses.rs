@@ -228,6 +228,8 @@ impl Senses {
             if clap {
                 self.claps -= 1;
                 let sudden = SuddenSound {
+                    what: Some(pai_msgs::SuddenKind::Clap),
+                    sure: Some(0.9),
                     peak_db: CLAP_DB,
                     floor_db: QUIET_DB,
                     loud_ms: 60,

@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 
 pub mod bus_input;
 pub mod classes;
+pub mod names;
 pub mod pcm;
 pub mod privacy;
 
@@ -173,6 +174,8 @@ impl Listener {
             if watched >= self.settings.watch_ms {
                 let loud_ms = watching.loud_blocks * BLOCK_MS;
                 heard.sudden = Some(SuddenSound {
+                    what: None,
+                    sure: None,
                     peak_db: watching.peak_db,
                     floor_db: watching.floor_db,
                     loud_ms: loud_ms as u32,

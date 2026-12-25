@@ -8,7 +8,8 @@
 //! MODEL is the pinned `yamnet.onnx` with `yamnet.data` beside it
 //! (`classes.rs`; neither is in the repository). Each FILE is 16 kHz mono
 //! 16-bit. It prints each 500 ms window's speech, music, laughter, door (the
-//! door group's highest, a knock among them) and footsteps, then,
+//! door group's highest, a knock among them) and footsteps, and the knock, clap
+//! or glass it names, then,
 //! per file, how many windows clear the skills' provisional bars and the
 //! longest stretch music holds (Music sway asks for 20 s, with 5 s gaps),
 //! and the last order of styles told.
@@ -35,7 +36,7 @@ fn main() -> Result<(), String> {
     }
     let model = Model::load(Path::new(model))?;
     let frontend = Frontend::new();
-    println!("file\tend_s\tspeech\tmusic\tlaughter\tdoor\tfootsteps");
+    println!("file\tend_s\tspeech\tmusic\tlaughter\tdoor\tfootsteps\tsudden");
     for file in files {
         let pcm = read(file)?;
         let mut windows = Vec::new();
@@ -44,7 +45,7 @@ fn main() -> Result<(), String> {
         let mut order = Vec::new();
         while bounds(first_frame).end_sample <= pcm.len() {
             let window = bounds(first_frame);
-            let heard = model.score(&frontend.features(&pcm, 0, window)?)?;
+            let heard = model.score(&frontend.both(&pcm, 0, window)?)?;
             let scores = heard.scores;
             let at_us = |sample: usize| (sample * 1_000_000 / RATE) as u64;
             let patch = Patch {
@@ -54,7 +55,6 @@ fn main() -> Result<(), String> {
                 capture_epoch: 1,
                 fence: 1,
                 own: false,
-                quiet: false,
             };
             let told = styles.told(&heard, &patch);
             if !told.is_empty() {
@@ -62,8 +62,16 @@ fn main() -> Result<(), String> {
             }
             let end_s = window.end_sample as f32 / RATE as f32;
             println!(
-                "{file}\t{end_s:.1}\t{:.2}\t{:.2}\t{:.2}\t{:.3}\t{:.3}",
-                scores.speech, scores.music, scores.laughter, scores.door, scores.footsteps
+                "{file}\t{end_s:.1}\t{:.2}\t{:.2}\t{:.2}\t{:.3}\t{:.3}\t{}",
+                scores.speech,
+                scores.music,
+                scores.laughter,
+                scores.door,
+                scores.footsteps,
+                heard
+                    .what
+                    .map_or("-".to_owned(), |(what, _)| format!("{what:?}")
+                        .to_lowercase()),
             );
             windows.push((end_s, scores));
             first_frame += PATCH_HOP;

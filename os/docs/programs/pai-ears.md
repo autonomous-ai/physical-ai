@@ -6,7 +6,8 @@ It hears the room, not the words. It owns microphone 1, in the base, and says:
 
 - **how loud the room is** (`ears/level`), beside the room's own quiet, which it
   measures over the last 30 s;
-- **a sudden sound** (`ears/sudden`), short and far above that quiet;
+- **a sudden sound** (`ears/sudden`): a knock, a clap or glass breaking by name,
+  however quiet, and any short sound far above that quiet;
 - **what kind of sound it is** (`ears/classes`): speech, music, laughter, a door
   or a knock, footsteps, from a small model on the lamp.
 
@@ -61,7 +62,6 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 | Rule | What replaces it |
 |---|---|
 | Of 521 kinds of sound, five are passed on: speech, music, laughter, footsteps, a door (`SPEECH`, `MUSIC`, `LAUGHTER`, `FOOTSTEPS`, `DOOR_GROUP`) | The top few by name, and the stream decides what matters |
-| A quiet moment is published as five scores of exactly 0 (`NEAR_FLOOR_DB`) | It says "not scored" |
 | After a sudden sound, none for 1 s (`rest_ms`) | Nothing: `pai-world` already merges them |
 
 ## Run it alone
@@ -99,6 +99,8 @@ target/release/pai-bus --root ~/.lampsim/ears/bus tap ears/sudden
 - `os/crates/ears/src/privacy.rs`: when it may listen. One comment there says the
   model never runs on a lamp with no slide; the code does run it, with the yes.
 - `os/crates/ears/src/classes.rs`: the model, its sounds and music styles.
+- `os/crates/ears/src/names.rs`: which sudden sound it is, by name.
+  `os/tools/ears-names` made its table.
 - `os/crates/ears/src/main.rs`: the options and `check`.
 
 Long pages: [ears.md](../ears.md), [sound-events.md](../sound-events.md).
