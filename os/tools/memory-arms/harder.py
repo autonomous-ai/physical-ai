@@ -10,7 +10,7 @@ month's small talk repeats itself (646 different texts in 8,008 lines), which de
 `all-different` in BEFORE's place the facts, the questions and the keys stay, and the small talk is other people's doings,
 hardly a sentence twice. With BEFORE the month, its questions and its keys stay as they are, line for line; what comes before is talk about other people and
 their things, hardly a sentence twice, so only the size of the record changes. The keys were written with the facts, before any arm or
-model saw them. It asks nothing about forgetting: the first month does."""
+model saw them. HARDER_FACTS=FILE takes PEOPLE, SAID and ASKED from another file. It asks nothing about forgetting: the first month does."""
 import json, os, random, sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -179,6 +179,11 @@ def before(most, first, dice):
             for late, by, words in ((0, who, said), (6_000, "lamp", dice.choice(HEARS))):
                 lines.append({"at_ms": at + n * 12_000 + late, "who": by, "room": [], "heard": None, "text": words})
     return [{"id": f"b{n:06}", **line} for n, line in enumerate(sorted(lines, key=lambda line: line["at_ms"]))]
+
+if os.environ.get("HARDER_FACTS"):  # another month's people, talks and questions, a file of the same three lists
+    import runpy
+    other = runpy.run_path(os.environ["HARDER_FACTS"])
+    (O, T, I), SAID, ASKED = other["PEOPLE"], other["SAID"], other["ASKED"]
 
 
 def main():
