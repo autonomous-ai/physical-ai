@@ -11657,10 +11657,10 @@ async fn a_note_corrects_nothing() {
     assert!(!model.asked()[0].tools.iter().any(|name| name == "correct"));
 }
 
-/// Over the real bus: what it remembers is memory's own answer, asked anew each time and of a
-/// person only by their id. What stands on the topics is nobody's answer and is never told.
+/// Over the real bus: what it remembers is memory's own answer, asked once, of a person by their
+/// id; while memory is away nothing is told.
 #[test]
-fn what_it_remembers_is_memorys_own_answer_asked_anew() {
+fn what_it_remembers_is_memorys_own_answer() {
     use pai_bus::service::{Caller, Server};
     use pai_msgs::memory_page::{SERVICE, TYPE};
     use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryTold};
@@ -11669,15 +11669,6 @@ fn what_it_remembers_is_memorys_own_answer_asked_anew() {
         .tempdir_in("/tmp")
         .unwrap();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let mut stands = bus
-        .publisher_declared(MemoryToday::TOPIC, &MemoryToday::declaration(), "memory")
-        .unwrap();
-    let on_the_topic = MemoryToday {
-        day: "2026-12-25".into(),
-        text: "- 07:00 not from memory".into(),
-        ..Default::default()
-    };
-    stands.publish_json(1, &json!(on_the_topic)).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
     assert_eq!(senses.remembered(Some(ANA)).told(), "", "memory is away");
     let me = Caller {
@@ -11689,39 +11680,33 @@ fn what_it_remembers_is_memorys_own_answer_asked_anew() {
     let mut memory =
         Server::bind_private_for_test(&bus, SERVICE, TYPE, "memory", &callers, me).unwrap();
     let served = std::thread::spawn(move || {
-        let mut asked = Vec::new();
-        while asked.len() < 3 {
-            let Ok(Some(request)) = memory.recv(Duration::from_secs(5)) else {
-                break;
-            };
-            let who = MemoryTold::asked(&request.body).expect("its one ask");
-            // The third comes after a forget.
-            let about = if asked.len() < 2 { "- likes tea" } else { "" };
-            let told = MemoryTold {
-                person: who.as_ref().map(|_| MemoryOfPerson {
-                    about: about.into(),
-                    ..Default::default()
-                }),
-                today: MemoryToday {
-                    text: "- 08:00 rain".into(),
-                    ..Default::default()
-                },
+        let request = memory.recv(Duration::from_secs(5)).unwrap().unwrap();
+        let who = MemoryTold::asked(&request.body).expect("its one ask");
+        let told = MemoryTold {
+            person: who.as_ref().map(|_| MemoryOfPerson {
+                about: "- likes tea".into(),
                 ..Default::default()
-            };
-            memory.reply(request, Ok(json!(told))).unwrap();
-            asked.push(who);
-        }
-        asked
+            }),
+            today: MemoryToday {
+                text: "- 08:00 rain".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        memory.reply(request, Ok(json!(told))).unwrap();
+        who
     });
-    let told: Vec<String> = [Some(ANA), None, Some(ANA)]
-        .map(|who| senses.remembered(who).told())
-        .into();
-    let whom = [Some(ANA), None, Some(ANA)].map(|who| who.map(str::to_owned));
-    assert_eq!(served.join().unwrap(), whom);
-    for told in &told {
-        assert!(told.contains("08:00 rain"), "{told}");
-        assert!(!told.contains("not from memory"), "{told}");
-    }
-    let tea: Vec<bool> = told.iter().map(|told| told.contains("likes tea")).collect();
-    assert_eq!(tea, [true, false, false]);
+    let told = senses.remembered(Some(ANA)).told();
+    assert_eq!(served.join().unwrap().as_deref(), Some(ANA));
+    assert!(
+        told.contains("08:00 rain") && told.contains("likes tea"),
+        "{told}"
+    );
+    // Nobody serves it now: it is held.
+    assert_eq!(senses.remembered(Some(ANA)).told(), told);
+    let nobody = senses.remembered(None).told();
+    assert!(
+        nobody.contains("08:00 rain") && !nobody.contains("tea"),
+        "{nobody}"
+    );
 }

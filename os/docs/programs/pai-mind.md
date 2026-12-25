@@ -47,7 +47,8 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
-| `memory/week` (the design's; not seen in the code) | kept | `pai-memory` |
+| `memory/today` | kept | `pai-memory` |
+| `memory/week` | kept | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
