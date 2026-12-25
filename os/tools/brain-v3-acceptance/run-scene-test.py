@@ -283,6 +283,36 @@ class Runs(Bench):
         self.assertIn("made.model.json", slurp(os.path.join(folder, "run-args")))
         self.assertEqual(len(json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]), 8)
 
+    def test_computer_jobs_are_different_and_repeatable(self):
+        made = load("made", "made-scene.py")
+        jobs, counts = set(), {}
+        with tempfile.TemporaryDirectory() as folder:
+            def read():
+                return [slurp(os.path.join(folder, name)) for name in ("made.scene", "made.model.json", "cases.json")]
+
+            for seed in range(1, 101):
+                made.make("computer", str(seed), folder)
+                files = read()
+                made.make("computer", str(seed), folder)
+                self.assertEqual(files, read())
+                case, = json.loads(files[2])["cases"]
+                jobs.add(case["work"])
+                counts[case["mode"]] = counts.get(case["mode"], 0) + 1
+                self.assertIn(case["ask"], files[0])
+                self.assertTrue(case["target"].endswith("office"))
+                call = json.loads(files[1])["turns"][0]["calls"][0]
+                self.assertEqual(call["arguments"], {"task": case["work"], "on": case["target"]})
+        self.assertEqual(len(jobs), 100)
+        self.assertEqual(counts, {"confirmed": 25, "declined": 25, "stop": 25, "stop-late": 25})
+
+    def test_late_stop_uses_a_long_job_and_a_delayed_answer(self):
+        code, said = self.go("made-computer", "--seed", "4")
+        self.assertEqual(code, 0, said)
+        args = slurp(os.path.join(self.only_folder(), "run-args")).split()
+        self.assertIn("--tasks", args)
+        self.assertEqual(args[args.index("--tasks-for") + 1], "60")
+        self.assertEqual(args[args.index("--tasks-stop-after") + 1], "10")
+
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")
         self.assertEqual(code, 2)

@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-computer", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4626,6 +4626,79 @@ def one_case(report, name, wrong, right):
     print(f"CASE {'bad' if wrong else 'ok'} {name}: {'; '.join(wrong) if wrong else right}")
     if wrong:
         report.check(False, f"case-{name}", "; ".join(wrong))
+
+
+def scene_made_computer(messages, report, args, requests):
+    """Follow one job from the offer to its end. Count the recorded decisions and work, not the model's promise."""
+    for case in the_cases(report, args):
+        mode = case["mode"]
+        wrong = []
+        expected = [case["ask"], case["answer"]]
+        actions = [("prepare", "accepted"), ("cancel" if mode == "declined" else "run", "accepted")]
+        if mode in ("stop", "stop-late"):
+            expected.append(case["stop"])
+            actions.append(("stop", "unconfirmed" if mode == "stop-late" else "accepted"))
+        lines = heard_lines(messages)
+        heard = [whole_line(m.payload["text"]).removeprefix("hey lamp, ") for m in lines]
+        if heard != [whole_line(words) for words in expected]:
+            one_case(report, mode, [f"expected {expected}, heard {[(m.n, m.payload['text']) for m in lines]}"], "")
+            continue
+        offer, reply = lines[:2]
+        read_back = " ".join(m.payload["text"] for m in lines_of_its_own(messages) if offer.n < m.n < reply.n)
+        if case["ask"].lower() not in read_back.lower():
+            wrong.append(f"no read-back of the job on office between n={offer.n} and n={reply.n}")
+        decisions = [m for m in on(messages, "mind/decision") if task_acts(m)]
+        ids = [m.payload.get("cause_id") for m in decisions]
+        if (len(decisions) != len(actions) or not all(ids) or len(set(ids)) != len(ids)
+                or any(m.payload.get("cause") != "line" or task_acts(m) != [actions[i]] or m.n <= lines[i].n
+                       or (i + 1 < len(lines) and m.n >= lines[i + 1].n) for i, m in enumerate(decisions))):
+            wrong.append(f"wanted {actions} on separate lines {ns(lines)}, got {[(m.n, task_acts(m)) for m in decisions]}")
+        runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"
+                and (m.payload.get("what") or "").partition(".")[0] == "run"]
+        states = on(messages, "world/state")
+        working = [m for m in states if m.payload.get("tasks_running")]
+        progress = [(m, task) for m in on(messages, "tasks/progress") for task in m.payload.get("tasks", [])]
+        if mode == "declined":
+            activity = runs + working[:1] + [m for m, _ in progress[:1]]
+            if activity:
+                wrong.append(f"declined but work ran ({ns(activity)})")
+        else:
+            # The mind names the target returned by prepare in its note on the next turn. A no discards that note.
+            if not any("prepared a task for office " in str(m.get("content")) for r in requests or []
+                       for m in r.get("body", r).get("messages", []) if m.get("role") == "system"):
+                wrong.append("no pending job for office at confirmation")
+            outcome = "did" if mode == "confirmed" else "cut"
+            yes = decisions[1].payload if len(decisions) >= 2 else {}
+            if not (len(runs) == 1 and runs[0].n > lines[-1].n and runs[0].payload.get("outcome") == outcome
+                    and yes.get("id") and runs[0].payload.get("cause") == yes.get("cause_id")
+                    and re.fullmatch(re.escape(yes["id"]) + r"-a\d+", runs[0].payload.get("ask") or "")):
+                observed = [(m.n, m.payload.get("outcome"), m.payload.get("ask"), m.payload.get("cause")) for m in runs]
+                wrong.append(f"expected one {outcome} tied to the yes, got {observed}")
+            final = "done" if mode == "confirmed" else "stopped"
+            if not progress or not runs:
+                wrong.append("missing job progress or outcome")
+            else:
+                # Repeated snapshots should show one job, with one change of state.
+                first, job = progress[0]
+                run = runs[0].payload
+                identity = (job.get("id"), case["work"], run.get("ask"), yes.get("cause_id"))
+                jobs = {(t.get("id"), t.get("goal"), t.get("ask"), t.get("cause")) for _, t in progress}
+                changes = []
+                for m, task in progress:
+                    status = task.get("status")
+                    if not changes or status != changes[-1][1]:
+                        changes.append((m.n, status))
+                if not job.get("id") or jobs != {identity}:
+                    wrong.append(f"expected the approved job {identity}, got {jobs}")
+                if (first.n <= reply.n or [state for _, state in changes] != ["started", final]
+                        or changes[-1][0] <= lines[-1].n):
+                    wrong.append(f"expected started after yes and {final} after the last line, got {changes}")
+            if (not working or working[0].n <= reply.n or (runs and working[0].n >= runs[0].n)
+                    or (len(lines) == 3 and working[0].n >= lines[2].n)
+                    or states[-1].payload.get("tasks_running") != 0):
+                wrong.append(f"expected idle, working after yes, then idle (first working: {ns(working[:1])})")
+        end = "run " + ns(runs) if runs else "no run"
+        one_case(report, mode, wrong, f"{case['target']}, {case['work']}, decisions {ns(decisions)}, {end}")
 
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.

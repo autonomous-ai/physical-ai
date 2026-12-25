@@ -2548,6 +2548,52 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
     return r
 
 
+def made_computer_test():
+    def run(mode="confirmed", target="office", early=False, read=True, twice=False, settled=True,
+            stop=None, cause="l2", run_no=False, work="tidy my notes"):
+        case = dict(mode=mode, ask="ask Codex on office to tidy my notes", answer="No." if mode == "declined" else "Yes.",
+                    work="tidy my notes", target="codex on office", stop="stop that task")
+
+        def line(t, words, n, verb, setting="accepted"):
+            r.add(t, "voice/heard", {"text": words, "finished": True})
+            r.add(t + 0.3, "mind/decision", {"id": f"d{n}", "cause_id": f"l{n}", "cause": "line", "said": True, "quiet": None,
+                                          "acts": [{"actor": "tasks", "verb": verb, "setting": setting}]})
+
+        r = Recording().world(0.5)
+        line(1, "Hey Lamp, " + case["ask"] + ".", 1, "prepare")
+        if read:
+            r.add(2, "voice/line", {"by": "lamp", "text": "Should I " + case["ask"] + "?"})
+        if early:
+            r.world(3, tasks_running=1)
+        line(10, case["answer"], 2, "cancel" if mode == "declined" else "run")
+        if mode != "declined" or run_no:
+            job = dict(id=1, goal=work, ask="d2-a1", cause=cause)
+            r.add(10.5, "tasks/progress", {"tasks": [dict(job, status="started")]})
+            r.world(11, tasks_running=1)
+            if mode.startswith("stop"):
+                line(15, "Hey Lamp, stop that task.", 3, "stop", stop or ("accepted" if mode == "stop" else "unconfirmed"))
+            for i in range(1 + twice):
+                r.outcome(25 + i, "d2-a1", cause, who="tasks", what="run", outcome="cut" if mode.startswith("stop") else "did")
+            final = "stopped" if mode.startswith("stop") else "done"
+            r.add(27, "tasks/progress", {"tasks": [dict(job, status=final)]})
+        r.world(30, tasks_running=0 if settled else 1)
+        request = {"messages": [{"role": "system", "content": f"you have prepared a task for {target} and asked"}]}
+        r.files = {"cases.json": json.dumps({"cases": [case]}), "asked.jsonl": "" if mode == "declined" else json.dumps(request)}
+        return r.run("made-computer", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+
+    for mode in ("confirmed", "declined", "stop", "stop-late"):
+        expect(f"computer: {mode}", run(mode), 0, f"CASE ok {mode}")
+    expect("computer: different work", run(work="other job"), 1, "expected the approved job")
+    expect("computer: wrong target", run(target="lamp"), 1, "no pending job for office")
+    expect("computer: no read-back", run(read=False), 1, "no read-back")
+    expect("computer: work before yes", run(early=True), 1, "CASE bad")
+    expect("computer: work after no", run("declined", run_no=True), 1, "declined but work ran")
+    expect("computer: two ends", run(twice=True), 1, "expected one did")
+    expect("computer: wrong cause", run(cause="l1"), 1, "tied to the yes")
+    expect("computer: still working", run(settled=False), 1, "CASE bad")
+    expect("computer: claimed to stop early", run("stop-late", stop="accepted"), 1, "CASE bad")
+
+
 def made_timers_test():
     cases = [{"timer": "tea", "seconds": 20, "set_s": 14, "off": False}, {"timer": "soup", "seconds": 60, "set_s": 22, "off": True}]
 
@@ -3380,6 +3426,7 @@ def main():
     model_gone_test()
     setting_not_kept_test()
     power_gone_test()
+    made_computer_test()
     made_timers_test()
     made_mutes_test()
     made_reminders_test()

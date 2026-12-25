@@ -228,11 +228,53 @@ def reminders(draw, now_s=None):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
+def computer(draw, seed):
+    """One job on office. Each group of four covers every decision, each hundred uses a different job."""
+    projects = ("book fair", "garden", "pottery class", "bike ride", "school play", "repair workshop", "picnic", "film club",
+                "museum trip", "concert", "bake sale", "hiking trip", "reunion", "art show", "beach cleanup", "choir",
+                "summer camp", "food drive", "chess club", "winter market", "dance class", "road trip", "marathon",
+                "poetry reading", "science fair")
+    jobs = ("summarize the {} notes", "draft a checklist for the {}", "find the {} photos", "proofread the {} invitation")
+    number = int(seed) - 1
+    mode = ("confirmed", "declined", "stop", "stop-late")[number % 4]
+    work = jobs[number // len(projects) % len(jobs)].format(projects[number % len(projects)])
+    agent = draw.choice(("Codex", "Claude", "the agent"))
+    target = "office" if agent == "the agent" else agent.lower() + " on office"
+    ask = f"ask {agent} on office to {work}"
+    answer = draw.choice(("No.", "No thanks.", "Cancel that.", "Don't start it.")) if mode == "declined" else draw.choice(
+        ("Yes, go ahead.", "Yes, please.", "Go ahead.", "Yes, start it."))
+    offered = draw.randint(14, 16)
+    answered = offered + draw.randint(10, 12)
+    events = [(4, "arrive"), (7, "sit"), (offered, f"say Hey Lamp, {ask}."), (answered, f"say {answer}")]
+    case = dict(mode=mode, ask=ask, answer=answer, work=work, target=target)
+
+    def call(words, name, **arguments):
+        return {"role": "user", "when": words.rstrip("."), "calls": [{"name": name, "arguments": arguments}]}
+
+    turns = [call(work, "start_agent_task", task=work, on=target),
+             {"role": "tool", "say": f"Should I {ask}?"}]
+    if mode != "declined":
+        turns += [call(answer, "confirm_agent_task"), {"role": "tool", "say": "Handing it over."}]
+    if mode in ("stop", "stop-late"):
+        stop = draw.choice(("stop that task", "cancel that job", "stop the job on office", "please stop that task"))
+        case["stop"] = stop
+        stopped = answered + draw.randint(10, 12)
+        events.append((stopped, f"say Hey Lamp, {stop}."))
+        reply = "I stopped it." if mode == "stop" else "I asked it to stop. I don't know yet if it has."
+        turns += [call(stop, "stop_agent_task"), {"role": "tool", "say": reply}]
+        events.append((stopped + (26 if mode == "stop-late" else 16), "end"))
+    else:
+        events.append((answered + 18, "end"))
+    turns.append({"again": True, "say": "Okay."})
+    return events, turns, [case]
+
+
+KINDS = {"computer": computer, "timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    draw = random.Random(f"{kind}-{seed}")
+    events, turns, cases, *yesterday = computer(draw, seed) if kind == "computer" else KINDS[kind](draw)
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
