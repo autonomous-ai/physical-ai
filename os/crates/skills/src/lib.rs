@@ -32,6 +32,7 @@ macro_rules! eprintln {
 }
 
 #[cfg(test)]
+#[allow(dead_code)] // The program's own tests use the rest.
 mod act_stand_in;
 pub mod actions;
 pub mod acts;
@@ -3656,14 +3657,13 @@ pub enum Call {
     /// until the next. Made only with [`pai_body::stand_in::ENVIRONMENT`]
     /// on in pai-skills' environment.
     Stand(u8),
-    /// A colour, to the actions part's `light_colour`, then stepped to its
-    /// level; held for its while in a run with no say. With `keep`, it is
+    /// A colour at its level, held for its while in a run with no say. With `keep`, it is
     /// the person's light, set as they asked and never given back (#1679).
     Light {
         colour: String,
         level: Option<u8>,
         lasting: Option<String>,
-        /// How it moves, asked of the ring with `PAI_LIGHT_REQUESTS=on`.
+        /// How it moves, as the ring draws it.
         pattern: Option<LightPattern>,
         keep: bool,
         /// Held until the trigger stops holding, then given back (#1681:
@@ -3703,8 +3703,8 @@ pub enum Call {
         steps: u8,
         until_ends: bool,
     },
-    /// The light goes out (#1677): asked of the ring only
-    /// (`PAI_LIGHT_REQUESTS=on`) as the light shown, off, faded into over
+    /// The light goes out (#1677): asked
+    /// as the light shown, off, faded into over
     /// `over_ms` when given; with `until_ends`, held until the trigger stops
     /// holding, then given back, and the person's light comes back by itself.
     Out {

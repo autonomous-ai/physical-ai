@@ -33,6 +33,15 @@ impl Acts {
         }
     }
 
+    /// One caller opened now, so that the first ask doesn't wait for it: opening writes what it asks
+    /// to the disk. One that can't be opened yet is opened by the first ask.
+    pub fn ready(&self) -> io::Result<()> {
+        let client = self.client()?;
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        open.push(client);
+        Ok(())
+    }
+
     fn client(&self) -> io::Result<Client> {
         let (bus, name, stem) = (&self.bus, ActAskReply::SERVICE, ActAskReply::STEM);
         if crate::named_on_bus() {

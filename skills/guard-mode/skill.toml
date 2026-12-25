@@ -8,9 +8,9 @@ needs = ["eyes", "light"]
 # Installable (docs/skills.md, "Core and installable skills"), and held out
 # of the product's install until it has been tried on a lamp
 # (install::NOT_PRODUCT_SKILLS). Without the eyes' room/presence
-# (PAI_PRESENCE=on) it never starts counting; without the ring's light
-# requests (PAI_LIGHT_REQUESTS=on) it refuses to turn on, since nobody may
-# be watched without its mark.
+# (PAI_PRESENCE=on) it never starts counting; without pai-act
+# to ask its mark of it refuses to turn on, since nobody may be watched
+# without its mark.
 kind = "installable"
 version = "1.0.0"
 tool = "keep_watch"

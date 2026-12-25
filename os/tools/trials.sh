@@ -165,7 +165,7 @@ define() {
       SETUP="rm -rf @SKILLS_DIR@/light-out && cp -a @SRC@/light-out @SKILLS_DIR@/light-out
 sed '/^\[quiet\]/,/^to = /d' @SRC@/light-out/skill.toml >@SKILLS_DIR@/light-out/skill.toml
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/light-out"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on
+      SWITCHES="pai-skills.service|PAI_TRIAL=light-out
 pai-skills.service|+--zone system"
       CAUSE='keep room/presence latest {"someone":false,"nobody_s":600} pai_msgs/RoomPresence'
       FIRST='light-out Triggered'
@@ -315,7 +315,7 @@ chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/rest-your-eyes"
 sed -e 's/^cooldown = \"30m\"/cooldown = \"1m\"/' @SRC@/smoky-air/skill.toml >@SKILLS_DIR@/smoky-air/skill.toml
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/smoky-air"
       PAUSE="pai-air.service"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=smoky"
       CAUSE='wait 5
 pub air/state latest {"pm1_0":30.0,"pm2_5":40.0,"pm4_0":42.0,"pm10":45.0,"humidity":45.0,"temperature":30.0,"co2_ppm":700,"feel":"fresh"} pai_msgs/AirState
 keep air/state latest {"pm1_0":280.0,"pm2_5":300.0,"pm4_0":310.0,"pm10":320.0,"humidity":45.0,"temperature":30.0,"co2_ppm":700,"feel":"fresh"} pai_msgs/AirState'
@@ -365,7 +365,7 @@ pub humans/faces/tracked latest {"faces":[]} pai_msgs/Faces'
       SETASIDE="copy @SKILLS_DIR@/light-show"
       SETUP="rm -rf @SKILLS_DIR@/light-show && cp -a @SRC@/light-show @SKILLS_DIR@/light-show
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/light-show"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=light-show"
       CAUSE='call light_show {"show":"party"}
 wait 9
 keep voice/state latest {"state":"listening"} pai_msgs/VoiceState'
@@ -429,7 +429,7 @@ run systemctl stop pai-setup-change.socket 'pai-setup-change@*.service'; rm -f @
       SETASIDE="copy @SKILLS_DIR@/look-for-things"
       SETUP="rm -rf @SKILLS_DIR@/look-for-things && cp -a @SRC@/look-for-things @SKILLS_DIR@/look-for-things
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/look-for-things"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=look"
       CAUSE="play Hey Lamp, look for my keys."
       PROOF='look-for-things Done'
       # The why is the run's steps' reports joined by "; " (main.rs
@@ -449,7 +449,7 @@ chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/look-for-things"
       SETASIDE="copy @SKILLS_DIR@/point-light"
       SETUP="rm -rf @SKILLS_DIR@/point-light && cp -a @SRC@/point-light @SKILLS_DIR@/point-light
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/point-light"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=point"
       CAUSE="play Hey Lamp, light my book."
       PROOF='point-light Done'
       EXAMPLE='pai-skills: point-light Done: …'
@@ -539,7 +539,7 @@ wait 15'
       SETASIDE="copy @SKILLS_DIR@/guard-mode"
       SETUP="rm -rf @SKILLS_DIR@/guard-mode && cp -a @SRC@/guard-mode @SKILLS_DIR@/guard-mode
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/guard-mode"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=guard"
       CAUSE='pub voice/heard event {"text":"Keep an eye on things while I am out.","finished":true} pai_msgs/Speech
 call keep_watch {"turn":"on"}
 keep room/presence latest {"someone":false,"nobody_s":5} pai_msgs/RoomPresence'

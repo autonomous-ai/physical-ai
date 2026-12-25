@@ -25,8 +25,6 @@ Slice=pai-parts.slice
 Nice=10
 # Bedtime and Morning's night caps (#5753): its [limits] sent to Actions.
 Environment=PAI_OUTPUT_CAPS=on
-# A skill's light is asked of the ring (#1132): the ring's half is the voice's PAI_LIGHT_REQUESTS (17 Oct).
-Environment=PAI_LIGHT_REQUESTS=on
 # A made skill reads a linked service to its owner alone (#5288, #5303): a skill's read step, said behind its
 # gate (the owner's face alone, no voice, not private), through pai-services' tools socket. Played on lamp-9adf 5 Nov.
 Environment=PAI_SKILL_READS=on

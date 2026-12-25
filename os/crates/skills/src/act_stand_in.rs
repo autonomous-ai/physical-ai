@@ -99,6 +99,25 @@ impl ActStandIn {
     pub fn asked(&self) -> Vec<ActRequest> {
         std::mem::take(&mut *self.asked.lock().unwrap())
     }
+
+    /// The lights asked for since the last look, a renewal left out: each its colour, `off`, or
+    /// `back` as it was given back.
+    pub fn lights(&self) -> Vec<String> {
+        let mut last = (String::new(), None);
+        let mut lights = Vec::new();
+        for ask in self.asked() {
+            let light = match ask.action.kind {
+                ActionKind::Light => (ask.action.what, Some(ask.action.args)),
+                ActionKind::Withdraw => ("back".into(), None),
+                _ => continue,
+            };
+            if light != last {
+                lights.push(light.0.clone());
+                last = light;
+            }
+        }
+        lights
+    }
 }
 
 impl Drop for ActStandIn {
