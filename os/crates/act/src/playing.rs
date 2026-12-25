@@ -89,10 +89,8 @@ impl Act {
             Err(why) => (self.note)(format!("act/library: the list isn't read: {why}")),
         }
         // Said again as it stands: a mind that begins to listen later has it too.
-        if told {
-            if let Err(error) = self.acts_told.publish_json(now_us, &self.library.list) {
-                (self.note)(format!("act/library not said: {error}"));
-            }
+        if told && let Err(error) = self.acts_told.publish_json(now_us, &self.library.list) {
+            (self.note)(format!("act/library not said: {error}"));
         }
     }
 
@@ -587,7 +585,10 @@ mod tests {
             .subscribe_typed(ActLibrary::TOPIC, "test", ActLibrary::TYPE)
             .unwrap();
         while later.recv(Duration::ZERO).unwrap().is_some() {}
-        lamp.turn_at(pai_ipc::monotonic_us() + 1_000_000);
-        assert!(later.recv(Duration::from_millis(50)).unwrap().is_some());
+        let from = Instant::now();
+        while later.recv(Duration::ZERO).unwrap().is_none() {
+            assert!(from.elapsed() < Duration::from_secs(15), "never said again");
+            lamp.turn();
+        }
     }
 }

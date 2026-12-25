@@ -1331,8 +1331,9 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
     // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`.
-    assert_eq!(install::PRODUCT.len(), 73);
+    // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`. The unit of one act and
+    // its socket (contract 0.197).
+    assert_eq!(install::PRODUCT.len(), 75);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1371,8 +1372,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    // `pai-call` retired: it runs inside `pai-mind`.
-    assert_eq!(build.units.len(), 61);
+    // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
+    assert_eq!(build.units.len(), 63);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),
