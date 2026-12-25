@@ -25,7 +25,7 @@ jobs:
           sudo timeout -k 10 180 apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config libasound2-dev libsndfile1
           python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q numpy scipy soundfile onnxruntime
-      - name: the sounds
+      - name: the sounds, and the program
         run: |
           (cd os && "$RUNNER_TEMP/venv/bin/python" tools/ears-count/mix.py "$RUNNER_TEMP/clips" "$RUNNER_TEMP/mix") > "$RUNNER_TEMP/mix.txt" 2>&1 &
           mkdir -p "$RUNNER_TEMP/models"
@@ -38,15 +38,13 @@ jobs:
                   assert hashlib.sha256(b).hexdigest() == m["sha256"], name
                   open(f"{sys.argv[1]}/{name}", "wb").write(b)
           PY
-          wait; tail -5 "$RUNNER_TEMP/mix.txt"; test -s "$RUNNER_TEMP/mix/plays.csv"
-      - name: the program
-        working-directory: os
-        run: |
+          cd os
           rustup toolchain install 1.96.0 --profile minimal
           cargo +1.96.0 build --release --locked -p pai-ears --bin pai-ears --example ears_count
+          wait; cat "$RUNNER_TEMP/mix.txt"; test -s "$RUNNER_TEMP/mix/plays.csv"
       - name: the count
         run: |
-          cd "$RUNNER_TEMP"; mkdir -m 700 -p run; B="$GITHUB_WORKSPACE/os/target/release"
+          set -o pipefail; cd "$RUNNER_TEMP"; mkdir -m 700 -p run; B="$GITHUB_WORKSPACE/os/target/release"
           ls mix/*.wav | sed "s#^#$PWD/#" | xargs -n 7 "$B/examples/ears_count" "$B/pai-ears" "$PWD/models" "$PWD/run"
           venv/bin/python "$GITHUB_WORKSPACE/os/tools/ears-count/table.py" mix run models | tee -a "$GITHUB_STEP_SUMMARY"
       - name: keep what it said
