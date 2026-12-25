@@ -57,7 +57,7 @@ const MOST_FORGOTTEN: usize = 32;
 /// ([`Forgotten`]).
 pub const FORGOTTEN_FILE: &str = "works-forgotten.json";
 
-/// The owner's last "forget everything" (#7930): the store it was and its
+/// The last forget (#7930; any of memory's, contract 0.242): the store it was and its
 /// newest task id then. Every task of that store up to it is never on the
 /// records again: one confirmed a moment before, not yet on the records,
 /// or one a restarted pai-tasks would open again from the store. Kept
@@ -71,12 +71,19 @@ pub struct Forgotten {
     /// The tasks only prepared at the forget, not yet confirmed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prepared: Vec<u64>,
+    /// The tasks under way as memory forgot one thing, or somebody else's things: they keep their
+    /// words until what came of them is told.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub under_way: Vec<u64>,
 }
 
 impl Forgotten {
-    /// Whether store `store_id`'s task `task` was forgotten.
-    pub fn hides(&self, store_id: &str, task: u64) -> bool {
-        self.store_id == store_id && task <= self.through && !self.prepared.contains(&task)
+    /// Whether store `store_id`'s task `task` was forgotten. `told` is whether what came of it was.
+    pub fn hides(&self, store_id: &str, task: u64, told: bool) -> bool {
+        self.store_id == store_id
+            && task <= self.through
+            && !self.prepared.contains(&task)
+            && (told || !self.under_way.contains(&task))
     }
 
     /// The mark kept in `file`; none when there is none or it can't be read.
@@ -106,6 +113,15 @@ impl Forgotten {
         }
         Ok(())
     }
+}
+
+/// What memory was asked to forget, as it tells it on the bus: never which thing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Forgot {
+    Everybody,
+    /// Memory's id for the person (`p-…`).
+    Person(String),
+    OneThing,
 }
 
 /// What the work is.
@@ -597,13 +613,16 @@ mod tests {
             store_id: "s1".into(),
             through: 4,
             prepared: vec![3],
+            under_way: vec![2],
         };
-        assert!(mark.hides("s1", 1) && mark.hides("s1", 4));
-        assert!(!mark.hides("s1", 5) && !mark.hides("s2", 1));
-        assert!(!mark.hides("s1", 3));
+        assert!(mark.hides("s1", 1, false) && mark.hides("s1", 4, false));
+        assert!(!mark.hides("s1", 5, true) && !mark.hides("s2", 1, true));
+        assert!(!mark.hides("s1", 3, true));
+        // Under way then: until what came of it is told.
+        assert!(!mark.hides("s1", 2, false) && mark.hides("s1", 2, true));
         // A mark kept before `prepared` was added reads as none prepared.
         let old: Forgotten = serde_json::from_str(r#"{"store_id":"s1","through":4}"#).unwrap();
-        assert!(old.hides("s1", 3));
+        assert!(old.hides("s1", 3, false));
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join(FORGOTTEN_FILE);
         assert_eq!(Forgotten::load(&file), None);

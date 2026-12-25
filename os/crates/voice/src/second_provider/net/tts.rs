@@ -558,7 +558,7 @@ pub(crate) fn without_tags(text: &str) -> String {
 pub const WARM_AFTER: Duration = Duration::from_secs(20);
 /// The most of a warming answer read (a models list), so its connection
 /// goes back to the pool; a longer one is dropped with its connection.
-const WARM_BYTES: usize = 256 << 10;
+pub(super) const WARM_BYTES: usize = 256 << 10;
 /// Local sockets remembered to tell a reused connection from a new one:
 /// more than the pieces of one answer in flight at once.
 const SOCKETS: usize = 8;

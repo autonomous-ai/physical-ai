@@ -83,9 +83,7 @@ const TALKERS_LINE_US: u64 = 15_000_000;
 /// just after the ask. One that names its line waits for that line's own verdict.
 const TIMER_WAITS_US: u64 = 1_000_000;
 /// A kept topic not renewed in this long is taken as gone.
-const STALE_US: u64 = 3_000_000;
-/// The newest verdicts kept, by line, for a talk that answers a line.
-const VERDICTS_KEPT: usize = 32;
+use pai_ipc::start_asks::{STALE_US, Verdicts, world_holds};
 /// A talk is worded and begun within this or not at all.
 pub const TALK_WITHIN_MS: u64 = 3_000;
 /// The talker answers by its deadline; past this more, its answer is lost.
@@ -363,7 +361,7 @@ pub struct Act {
     /// `mind/decision`: the voice's asks that carry a talk's words.
     minds: Subscriber,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
-    lines: VecDeque<(String, bool)>,
+    lines: Verdicts,
     /// The newest line called for the lamp: why, and when.
     called: Option<(pai_msgs::CalledWhy, u64)>,
     timers: Timers,
@@ -531,7 +529,7 @@ impl Act {
                 pai_msgs::MindDecision::TYPE,
                 pai_msgs::MindDecision::WRITERS,
             )?,
-            lines: VecDeque::new(),
+            lines: Verdicts::default(),
             called: None,
             timers: Timers::default(),
             record: record::Record::default(),
@@ -664,7 +662,7 @@ impl Act {
                 }
             }
         }
-        let known = |line: &str| self.lines.iter().any(|(id, _)| id == line);
+        let known = |line: &str| self.lines.called(line).is_some();
         for (request, passed) in self.timers.due(self.called, known, now_us) {
             let taken = match passed {
                 Some(why) => turns::Taken::Passed(why),
@@ -691,12 +689,7 @@ impl Act {
             self.taken(&request, taken, now_us);
         }
         let lines = &self.lines;
-        let verdict = |line: &str| {
-            lines
-                .iter()
-                .find(|(id, _)| id == line)
-                .map(|(_, open)| *open)
-        };
+        let verdict = |line: &str| lines.called(line);
         for (request, taken) in self.turns.poll(&gate, &verdict, now_us) {
             match request {
                 Some(request) => {
@@ -805,12 +798,7 @@ impl Act {
     /// A request's turn, a talk's by `pai-call`'s verdict on its line.
     fn weigh(&mut self, request: &ActRequest, gate: &turns::Gate, now_us: u64) -> turns::Taken {
         let lines = &self.lines;
-        let verdict = |line: &str| {
-            lines
-                .iter()
-                .find(|(id, _)| id == line)
-                .map(|(_, open)| *open)
-        };
+        let verdict = |line: &str| lines.called(line);
         if self.plays_above(request) {
             return turns::Taken::Passed("busy");
         }
@@ -1387,7 +1375,7 @@ impl Act {
                 if let Some(ended_us) = verdict.ended_us {
                     self.turns.line_ended(&verdict.line, ended_us);
                 }
-                judged(&mut self.lines, verdict);
+                self.lines.judged(verdict);
             }
         }
         // Read after the verdicts, which say when each line ended.
@@ -1563,7 +1551,6 @@ impl Act {
                 line_us: None,
                 work: String::new(),
                 start: None,
-                skill: None,
                 on: None,
                 stop: Some(turns::Which::Task(task)),
                 person: None,
@@ -1663,21 +1650,6 @@ fn phrase(phrases: &mut phrases::Phrases, said: &Value) {
     } else if let (Some(mark), Some(at_us)) = (said["mark"].as_str(), said["at_us"].as_u64()) {
         phrases.begins(of, mark, at_us);
     }
-}
-
-/// `world/state`'s holds, by scope: `hold[]`, and the voice's mute and the
-/// slide as a hold on speaking.
-fn world_holds(world: &Value) -> Vec<String> {
-    let mut holds: Vec<String> = world["hold"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|hold| hold["scope"].as_str().unwrap_or("all").to_owned())
-        .collect();
-    if world["muted"] == true || world["privacy"] == "closed" {
-        holds.push("speak".into());
-    }
-    holds
 }
 
 /// The newest message waiting on a kept topic, read as `T`.
@@ -2055,16 +2027,12 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
             };
             let work = match &ask {
                 turns::Ask::Task {
-                    line,
-                    start,
-                    skill,
-                    stop,
-                    ..
+                    line, start, stop, ..
                 } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match (start.as_ref().or(skill.as_ref()), stop) {
+                    what: match (start, stop) {
                         (_, Some(_)) => "stop",
                         (Some(_), None) => "run",
                         (None, None) => "prepare",
@@ -2425,7 +2393,6 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             line_us,
             work,
             start,
-            skill,
             stop,
             person,
             on,
@@ -2445,10 +2412,9 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             if let Some(which) = stop {
                 return stopped(tasks.stop(&asked, which));
             }
-            let started = match (skill, start) {
-                (Some(skill), _) => tasks.skill(&asked, &skill, &work),
-                (None, Some(of)) => tasks.start(&asked, &of),
-                (None, None) => {
+            let started = match start {
+                Some(of) => tasks.start(&asked, &of),
+                None => {
                     return match tasks.offer(&asked, &work) {
                         // Nothing started: the asker still has to ask the person.
                         Ok(target) => Replied {
@@ -2740,21 +2706,6 @@ impl Timers {
 
 fn label_of(request: &ActRequest) -> String {
     request.action.what.trim().to_lowercase()
-}
-
-/// `pai-call`'s newest verdict on a line. A no is one only once it is settled (contract 0.114): before
-/// that the stream may still call the line, and a pause it is still unsure of ("Hey Lamp" itself can
-/// sound like a stop) decides nothing. A talk answering the line waits for the next verdict, up to
-/// [`turns::VERDICT_WITHIN_US`], and isn't passed over for good.
-fn judged(lines: &mut VecDeque<(String, bool)>, verdict: pai_msgs::CallVerdict) {
-    lines.retain(|(id, _)| *id != verdict.line);
-    if !verdict.settled && !verdict.called.open {
-        return;
-    }
-    lines.push_back((verdict.line, verdict.called.open));
-    while lines.len() > VERDICTS_KEPT {
-        lines.pop_front();
-    }
 }
 
 #[cfg(test)]
@@ -3604,38 +3555,6 @@ mod tests {
             caller(&turns::AskedBy::default(), false),
             json!({"asker": {"person": null, "owner": false}, "setter": null, "everyone": false})
         );
-    }
-
-    /// A talk is not lost to a pause that turns out to be the lamp's name
-    /// (24 Dec, three calls on the test lamp).
-    #[test]
-    fn a_pause_that_may_be_no_stop_leaves_its_line_undecided() {
-        let verdict = |open: bool, unsure: bool, settled: bool| -> pai_msgs::CallVerdict {
-            serde_json::from_value(json!({
-                "line": "l-1",
-                "called": if open { json!({"open": true, "why": "name"}) } else { json!({"open": false}) },
-                "waited_ms": 250, "at_us": 1,
-                "kind": if unsure { json!("pause") } else { json!(null) },
-                "unsure": unsure,
-                "settled": settled,
-            }))
-            .unwrap()
-        };
-        let said = |lines: &VecDeque<(String, bool)>| lines.back().map(|(_, open)| *open);
-        let mut lines = VecDeque::new();
-        judged(&mut lines, verdict(false, true, false));
-        assert_eq!(said(&lines), None, "in doubt");
-        judged(&mut lines, verdict(true, false, false));
-        assert_eq!(said(&lines), Some(true), "it was the name");
-        // In doubt again after it was called: its answer waits, and isn't lost.
-        judged(&mut lines, verdict(false, true, false));
-        assert_eq!(said(&lines), None);
-        judged(&mut lines, verdict(false, false, false));
-        assert_eq!(said(&lines), None, "the stream may still take it");
-        judged(&mut lines, verdict(false, false, true));
-        assert_eq!(said(&lines), Some(false), "settled: not for the lamp");
-        judged(&mut lines, verdict(true, false, true));
-        assert_eq!(said(&lines), Some(true), "a settled call is a call");
     }
 
     /// `voice/phrase` as the voice says it: a phrase as it begins, then the
