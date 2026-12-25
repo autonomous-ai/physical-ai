@@ -10,10 +10,10 @@ async def in_love(robot, size=1.0, speed=1.0):
     point = {"turn": 0, "shoulder": 8, "elbow": -17, "nod": -12, "tilt": 0}
 
     def cheek(sign):
-        return {"turn": sign * 18, "tilt": -sign * 21, "shoulder": 21, "elbow": 4, "nod": 4}
+        return {"turn": sign * 18, "tilt": -sign * 21, "shoulder": 18, "elbow": 4, "nod": 4}
 
     def crown(sign):
-        return {"turn": sign * 13, "tilt": -sign * 12, "shoulder": 21, "elbow": 16, "nod": 14}
+        return {"turn": sign * 13, "tilt": -sign * 12, "shoulder": 19, "elbow": 16, "nod": 14}
 
     def heartbeat(t, i):
         # A strong beat and a little echo. Two pink arcs meet at the point of the heart.
@@ -31,7 +31,7 @@ async def in_love(robot, size=1.0, speed=1.0):
             (9, cheek(-side)),
             (11, point),
             (11.8, point),
-            (13.6, {"turn": side * 8, "shoulder": 21, "elbow": -6, "tilt": -side * 27, "nod": 15}),
+            (13.6, {"turn": side * 8, "shoulder": 19, "elbow": -4, "tilt": -side * 27, "nod": 15}),
             (14.7, {"shoulder": 16, "tilt": -side * 23, "nod": 10}),
             (17, {}),
         ],
@@ -43,13 +43,15 @@ async def in_love(robot, size=1.0, speed=1.0):
             (14.9, glow("warm", 0.4), 2.3),
         ],
         beat=random.uniform(0.415, 0.45) / speed,
-        size=size * random.uniform(0.93, 1.0),
+        # Limit the forward reach so a larger gesture stays balanced even while looking up or down.
+        size=min(size, 1.1) * random.uniform(0.93, 1.0),
     )
     going = blush.play(robot, "pink")
-    await blush.at(5)
     if random.choice((True, False)):
+        await blush.at(5)
         robot.say("[giggles] Hee hee!")
     else:
+        await blush.at(5.4)
         robot.say("[shyly] Aww.")
     await blush.at(12.9)
     robot.say("[softly] Mwah!")

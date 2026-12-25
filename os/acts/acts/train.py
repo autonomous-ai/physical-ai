@@ -39,13 +39,15 @@ async def train(robot, size=1.0, speed=1.0):
             (15, glow("warm", 0.4), 2),
         ],
         beat=random.uniform(0.415, 0.45) / speed,
-        size=size * random.uniform(0.92, 1.0),
+        # Limit the backstroke so a larger gesture stays balanced even while looking up or down.
+        size=min(size, 1.65) * random.uniform(0.92, 1.0),
     )
     going = engine.play(robot, "yellow")
-    await engine.at(3)
     if random.choice((True, False)):
+        await engine.at(3)
         robot.say("[playful] Chugga chugga!")
     else:
+        await engine.at(2.8)
         robot.say("[playful, rhythmic] Chuff, chuff, chuff!")
     await engine.at(13)
     robot.say("[excited, high pitch] Choo choo!")

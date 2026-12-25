@@ -47,10 +47,11 @@ async def woodpecker(robot, size=1.0, speed=1.0):
         follow=0.65,
     )
     going = bird.play(robot, "red")
-    await bird.at(3.35)
     if random.choice((True, False)):
+        await bird.at(3.35)
         robot.say("[playful, quick] Tok tok!")
     else:
+        await bird.at(3.46)
         robot.say("[curious, quick] Tuk tuk?")
     await bird.at(11.35)
     robot.say("[excited, quick] Tock-tock!")

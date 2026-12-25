@@ -7,7 +7,7 @@ async def thank_you(robot, size=1.0, speed=1.0):
     """Looks up, gives a deep golden bow, then adds one small nod of thanks."""
     side = random.choice((-1, 1))
     face = {"turn": side * 8, "tilt": -side * 15, "shoulder": 4, "elbow": 12, "nod": 11}
-    bow = {"turn": 0, "tilt": 0, "shoulder": 18, "elbow": -23, "nod": -13}
+    bow = {"turn": 0, "tilt": 0, "shoulder": 12, "elbow": -23, "nod": -13}
     thanks = Flow(
         body=[
             (1.7, face),
@@ -29,12 +29,14 @@ async def thank_you(robot, size=1.0, speed=1.0):
             (10.5, glow("warm", 0.4), 2),
         ],
         beat=random.uniform(0.405, 0.455) / speed,
-        size=size * random.uniform(0.9, 1.0),
+        # Limit the forward reach so a larger gesture stays balanced even while looking up or down.
+        size=min(size, 1.2) * random.uniform(0.9, 1.0),
     )
     going = thanks.play(robot, "warm")
-    await thanks.at(2.4)
     if random.choice((True, False)):
+        await thanks.at(2.4)
         robot.say("[soft, grateful] Aww!")
     else:
+        await thanks.at(2.65)
         robot.say("[warmly] Mmm!")
     await going
