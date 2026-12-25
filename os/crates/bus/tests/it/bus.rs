@@ -1607,6 +1607,41 @@ fn a_subscriber_that_expects_another_type_is_refused_or_passes_its_messages_over
     assert_eq!(early.statistics().gaps, 2);
 }
 
+/// What a publisher lost stays said while its process runs, however long it is silent: `voice/say/result`
+/// had 0 a moment after 1,446 (the test lamp, 25 Dec).
+#[test]
+fn a_silent_publishers_losses_stay_said_until_its_process_ends() {
+    let root = Root::new();
+    let lease = Duration::from_millis(100);
+    let bus = root.bus().lease(lease).rescan_every(Duration::ZERO);
+    let _slow = bus.subscribe("people", "slow").unwrap();
+    let mut eyes = bus.publisher("people", Kind::Event, "eyes").unwrap();
+    while eyes.publish_json(1, &1).unwrap().dropped == 0 {}
+    thread::sleep(lease);
+    eyes.alive().unwrap();
+    assert_eq!(bus.drops("people").unwrap()[0].dropped, 1);
+    // Silent past the lease: no longer one of the topic's publishers, and what it lost is still said, at every look.
+    thread::sleep(lease * 2);
+    for _ in 0..2 {
+        assert!(bus.publishers("people").unwrap().is_empty());
+        assert_eq!(bus.drops("people").unwrap()[0].dropped, 1);
+    }
+    // Its next word lists it again, with the same loss.
+    eyes.alive().unwrap();
+    assert_eq!(bus.publishers("people").unwrap().len(), 1);
+    assert_eq!(bus.drops("people").unwrap()[0].dropped, 1);
+    // What a process that is over left goes, whatever it says.
+    let mut over = std::process::Command::new("true").spawn().unwrap();
+    over.wait().unwrap();
+    let left = root
+        .0
+        .join(format!("people/pubs/ghost.{}.0123456789abcdef", over.id()));
+    fs::write(&left, b"slow.1.0 7\n").unwrap();
+    thread::sleep(lease * 2);
+    assert_eq!(bus.drops("people").unwrap().len(), 1);
+    assert!(!left.exists());
+}
+
 #[test]
 fn a_publisher_is_listed_while_it_shows_itself_alive_and_not_after() {
     let root = Root::new();

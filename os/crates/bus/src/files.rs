@@ -414,6 +414,13 @@ impl Held {
             + std::time::Duration::new(stat.st_mtime as u64, stat.st_mtime_nsec as u32))
     }
 
+    /// Whether `name` in this folder is a regular file with anything in it.
+    pub(crate) fn says_something(&self, name: &str) -> bool {
+        rustix::fs::statat(&self.fd, name, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|stat| {
+            stat.st_size > 0 && FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile
+        })
+    }
+
     /// Removes `name` from this folder, through its handle. One already
     /// gone is no error.
     pub(crate) fn remove(&self, name: &str) -> io::Result<()> {
