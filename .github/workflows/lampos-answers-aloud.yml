@@ -6,7 +6,7 @@ name: lampOS answers aloud
 # needs one that nobody else keeps busy.
 on:
   push:
-    branches: ['echo/three-in-sim*']
+    branches: ['light/plays-ring*']
 
 permissions:
   contents: read
@@ -38,11 +38,11 @@ jobs:
       - working-directory: os
         run: |
           F=pai-bus/sim-paths,pai-sim/sim-paths
-          P="-p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-sim -p pai-sound -p pai-hear -p pai-speak"
+          P="-p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-sim -p pai-sound -p pai-hear -p pai-speak -p pai-light"
           cargo build --release --features $F $P --bins
-          cargo build --release --features $F $P --example answers_aloud
+          cargo build --release --features $F $P --example answers_aloud --example ring_film
           mkdir -p ../bin/old ../bin/three
-          for to in old three; do cp target/release/pai-{mind,act,gate,controls,bus} target/release/examples/answers_aloud ../bin/$to/; done
+          for to in old three; do cp target/release/pai-{mind,act,gate,controls,bus} target/release/examples/{answers_aloud,ring_film} ../bin/$to/; done
           cp target/release/pai-voice ../bin/old/
           cp target/release/pai-{sound,hear,speak} ../bin/three/
           cd ../bin && sha256sum */*
@@ -82,7 +82,10 @@ jobs:
           # As late as from a card and through the air: at once, no canceller could follow it.
           E="--echo ${{ matrix.echo }} --late 40"
           [ "${{ matrix.echo }}" = none ] && E=
+          ( until [ -f /dev/shm/al/run/bus/sim-units.tsv ]; do sleep 0.2; done; exec bin/${{ matrix.voice }}/ring_film /dev/shm/al/run/bus film.tsv ) > film.log 2>&1 &
           bin/${{ matrix.voice }}/answers_aloud /dev/shm/al/run bin/${{ matrix.voice }} clips 1 --part ${{ matrix.part }}/3 $E
+      - if: always()
+        run: tail -n 5 film.log; wc -l film.tsv; python3 os/tools/light-lift/ring_follows.py film.tsv
       - if: always()
         run: rm -rf /tmp/al/run/bus /tmp/al/run/*.token /tmp/al/run/voice/keep; tail -n 30 /tmp/al/run/pai-{sound,hear,speak}.log || true
       - if: always()
@@ -90,6 +93,41 @@ jobs:
         with:
           name: run-${{ matrix.voice }}-${{ matrix.echo }}-${{ matrix.part }}
           path: |
+            film.tsv
             /tmp/al/run
             !/tmp/al/run/**/*.sock
           retention-days: 7
+
+  unit:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo timeout -k 10 180 apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+      - working-directory: os
+        run: cargo build --locked -p pai-light -p pai-bus --bins
+      - run: |
+          systemctl --version | head -1
+          B=/opt/pai-brain-trial/bin; R=/run/pai-bus
+          sudo useradd --system pai
+          sudo install -D -t $B os/target/debug/pai-light os/target/debug/pai-bus
+          sudo install -d -o pai -g pai -m 0750 $R
+          sudo install -d -m 0700 /var/lib/pai/light /var/lib/pai-setup /etc/pai/voice; sudo touch /var/lib/pai-setup/done
+          echo '{"on":true,"colour":"blue","level":3}' | sudo tee /var/lib/pai/light/person.json > /dev/null
+          sudo chmod 600 /var/lib/pai/light/person.json
+          # Root's alone, as on a lamp. It is no ring, so its first setting fails: that it is opened is the test.
+          sudo install -m 0600 /dev/null /dev/spidev3.0
+          python3 -B -c "import sys; sys.path.insert(0,'os/tools/brain-v3-arm'); import arm; print(arm.taking_over(arm.ROOT,'pai-light'))" | sudo tee /etc/systemd/system/pai-light.service
+          sudo systemd-analyze verify /etc/systemd/system/pai-light.service || true
+          sudo systemctl daemon-reload; sudo systemctl start pai-light
+          sudo systemd-run --unit pai-gate -p User=pai -p Group=pai bash -c "while :; do $B/pai-bus --root $R pub gate/senses latest '{\"open\":true}' --type pai_msgs/GateSenses; sleep 0.5; done"
+          sleep 8
+          sudo systemctl show pai-light -p ActiveState,NRestarts,User,AmbientCapabilities
+          sudo journalctl -u pai-light -u pai-gate --no-pager | tail -40
+          sudo -u pai $B/pai-bus --root $R tap light/state & sleep 3; kill %1
+          sudo ls -la /var/lib/pai/light
