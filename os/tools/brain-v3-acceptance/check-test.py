@@ -2974,6 +2974,22 @@ def main():
     expect("reminder: pending again later fails", reminder_scene(comes_back=True).run("reminder"), 1, "FAIL done-in-the-schedule")
     expect("reminder-stalled: passes the same way", reminder_scene().run("reminder-stalled"), 0)
 
+    def asked_as_due(said=("l1",), due_s=3.0, done=True):
+        r = Recording().world(0.0)
+        rows = [(2.0, "hearing/turn", {"line": "l1", "state": "speaking"}), (due_s, "schedule/due", {"ready": True, "pending": 1}),
+                (5.0, "hearing/line", {"line": "l1", "to_lamp": True})]
+        rows += [(7.0 + k, "voice/line", {"by": "lamp", "source": "reply", "text": "Yes.", "answers": of}) for k, of in enumerate(said)]
+        rows += [(9.5, "schedule/due", {"ready": True, "pending": 0 if done else 1})]
+        for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
+            r.add(at_s, topic, payload)
+        return r.world(10.0).run("reminder-asked")
+    expect("reminder-asked: answered, and done, passes", asked_as_due(), 0)
+    expect("reminder-asked: told before the answer fails", asked_as_due((None, "l1")), 1, "FAIL answered-first")
+    expect("reminder-asked: told after the answer too fails", asked_as_due(("l1", None)), 1, "FAIL told-once")
+    expect("reminder-asked: never said fails", asked_as_due(()), 1, "FAIL told-once")
+    expect("reminder-asked: due before the line isn't the case", asked_as_due(due_s=1.0), 1, "FAIL due-in-the-line")
+    expect("reminder-asked: still pending fails", asked_as_due(done=False), 1, "FAIL done-in-the-schedule")
+
     def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None, answer_s=375, why="for_me"):
         r = Recording()
         event = {"skill": "welcome-back", "why": "", "allowed": None}

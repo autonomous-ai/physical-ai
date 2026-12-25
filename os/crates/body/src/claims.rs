@@ -813,7 +813,7 @@ impl SceneClock {
 /// clock, or on a scene's ([`SceneClock`]).
 pub struct Outcomes {
     publisher: pai_bus::Publisher,
-    /// `body/now`, and what it last said and when, on the host's clock.
+    /// `body/now`, and what it last said and when: on the host's clock, or the scene's.
     now: pai_bus::Publisher,
     said: Option<(BodyNow, u64)>,
     scene: Option<Arc<SceneReading>>,
@@ -852,7 +852,8 @@ impl Outcomes {
     }
 
     /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
-    /// A change keeps the time it was seen at; on a scene, that's the scene's now.
+    /// A change keeps the time it was seen at. On a scene, played faster than the host's clock, both
+    /// are the scene's: who reads it counts there how long it is good for.
     fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, sits: Option<u64>, now: u64) {
         let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
         let other = key == Playing::OTHER;
@@ -869,7 +870,7 @@ impl Outcomes {
                     && said.other == other =>
             {
                 if sits_since_us == sat
-                    && now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64
+                    && at.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64
                 {
                     return;
                 }
@@ -889,7 +890,7 @@ impl Outcomes {
         if self.now.publish_json(at, &value).is_err() {
             eprintln!("pai-body: body/now can't be said");
         }
-        self.said = Some((value, now));
+        self.said = Some((value, at));
     }
 }
 
@@ -1398,6 +1399,36 @@ mod simulated_tests {
         // Not a clock: refused at start.
         std::fs::write(&file, "soon").unwrap();
         assert!(SceneClock::new(&file, "pai-sim-scene").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A scene plays faster than the host's clock, and who reads `body/now` counts on the scene's how
+    /// long it is good for: so it is said again each second of the scene.
+    #[test]
+    fn on_a_scene_what_plays_is_said_each_second_of_the_scene() {
+        let root = std::env::temp_dir().join(format!("bn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("b")).unwrap();
+        let file = root.join("scene-clock");
+        let at = |us: u64| std::fs::write(&file, format!("{us} 1000")).unwrap();
+        at(5_000_000);
+        let scene = SceneClock::new(&file, "pai-sim-scene").unwrap();
+        let bus = || Bus::new(root.join("b")).unwrap();
+        let mut outcomes = Outcomes::on_scene(bus(), &scene).unwrap();
+        let mut heard = scene
+            .bus(bus())
+            .subscribe_typed(BodyNow::TOPIC, "t", BodyNow::TYPE)
+            .unwrap();
+        // The host's clock goes on a tenth of a second between two looks.
+        let mut said = |now: u64| {
+            outcomes.say_now(Some("a"), 1, 1, None, now);
+            let message = heard.recv(Duration::from_millis(100)).unwrap();
+            message.map(|message| message.header.at_us)
+        };
+        assert_eq!(said(100_000), Some(5_000_000));
+        assert_eq!(said(200_000), None, "the scene stands still");
+        at(6_000_000);
+        assert_eq!(said(300_000), Some(6_000_000));
         let _ = std::fs::remove_dir_all(&root);
     }
 

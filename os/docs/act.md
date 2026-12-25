@@ -338,6 +338,9 @@ before that.
     nothing heard of those is `failed`, `not_known`. One the talker
     gave no answer for may still be said, so nothing is told.
   - A light that could not be sent: `failed`, `not_sent`.
+  - A move the body took and can't tell the end of any more: `failed`, `not_known`, once `body/now`
+    comes from another body than the one that took it, or has not been said for as long as it is
+    good for. A body that is stopped ends its moves itself; one that dies doesn't.
   - Work offered: `did`, `prepare`, once `pai-tasks` has prepared it, else `dropped` with its
     code. A start that never reached `pai-tasks` too; one that did, it tells.
   - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
