@@ -3400,6 +3400,18 @@ def main():
     expect("reminder-asked: told after the answer too fails", asked_as_due(("l1", None)), 1, "FAIL told-once")
     expect("reminder-asked: never said fails", asked_as_due(()), 1, "FAIL told-once")
     expect("reminder-asked: due before the line isn't the case", asked_as_due(due_s=1.0), 1, "FAIL due-in-the-line")
+
+    def asked_again(answered=("l1", "l2", "l3"), lines=3):
+        r = Recording().world(0.0)
+        for k in range(1, lines + 1):
+            r.add(4.0 * k, "hearing/line", {"line": f"l{k}", "to_lamp": True})
+            if f"l{k}" in answered:
+                r.add(4.0 * k + 2, "voice/line", {"by": "lamp", "source": "reply", "text": "Yes.", "answers": f"l{k}"})
+        return r.world(16.0).run("asked-while-writing")
+    expect("asked-while-writing: both later lines answered passes", asked_again(("l2", "l3")), 0)
+    expect("asked-while-writing: silent to the end fails", asked_again(()), 1, "FAIL second-answered")
+    expect("asked-while-writing: the third unanswered fails", asked_again(("l1", "l2")), 1, "FAIL third-answered")
+    expect("asked-while-writing: two lines alone aren't the case", asked_again(lines=2), 1, "FAIL lines")
     expect("reminder-asked: still pending fails", asked_as_due(done=False), 1, "FAIL done-in-the-schedule")
 
     def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None, answer_s=375, why="for_me"):

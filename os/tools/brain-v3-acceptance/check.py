@@ -49,7 +49,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp")
-SCENES += ("reminder-asked",)
+SCENES += ("reminder-asked", "asked-while-writing")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -1097,6 +1097,18 @@ def scene_reminder_asked(messages, report, args, requests):
     report.check(len(said) == 1, "told-once", f"the lamp said {len(said)} line(s) after it fell due ({ns(said)})")
     last = on(messages, "schedule/due")[-1]
     report.check(last.payload.get("pending") == 0, "done-in-the-schedule", f"{last.payload.get('pending')} pending at the end (n={last.n})")
+
+
+def scene_asked_while_writing(messages, report, args, requests):
+    """Two questions after one whose answer was still being written: both are answered."""
+    heard = on(messages, "hearing/line")
+    if not need(report, heard[2:], "lines", "the person's three lines"):
+        return
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
+    for at, name in ((1, "second"), (2, "third")):
+        line = heard[at].payload.get("line")
+        answers = [m for m in said if m.payload.get("answers") == line]
+        report.check(bool(answers), f"{name}-answered", f"the {name} line, heard at n={heard[at].n}, has {len(answers)} answer(s) ({ns(answers)})")
 
 
 def own_impulses(messages, skill):
