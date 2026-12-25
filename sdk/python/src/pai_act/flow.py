@@ -102,10 +102,12 @@ class Flow:
             poses.append({joint: degrees * size for joint, degrees in pose.items()})
         poses[0] = poses[-1] = dict.fromkeys(JOINTS, 0.0)
         self.poses = _within_reach(poses)
-        step = self.beats * self.beat / steps
+        step = asked = self.beats * self.beat / steps
+        self.slowed = None  # the joint and the beat that made all of it take longer, and how many times as long
         for joint in JOINTS:
-            for a, b in zip(self.poses, self.poses[1:]):
-                step = max(step, abs(b[joint] - a[joint]) * COUNTS / FASTEST[joint])
+            for i, (a, b) in enumerate(zip(self.poses, self.poses[1:])):
+                if (needs := abs(b[joint] - a[joint]) * COUNTS / FASTEST[joint]) > step:
+                    step, self.slowed = needs, (joint, round(i * each, 1), needs / asked)
         self.step_ms = math.ceil(step * 1000)
         self.seconds = self.step_ms * steps / 1000
         self.beat = self.seconds / self.beats

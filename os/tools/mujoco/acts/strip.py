@@ -7,8 +7,8 @@
   python strip.py --beside NAME          the 529 above it, twelve pictures each
   --seed N  --size X  --speed X  --out FILE.png  --acts FOLDER
 
-The act's own file runs through pai_act on a clock of its own, so 8 s of act take no time. The pictures are 1 to 8, evenly spread from
-its first moment to its last. The arm goes where it is asked: weight, motors and the body's own easing are not in them, and neither is
+The act's own file runs through pai_act on a clock of its own, so 8 s of act take no time. The pictures are 1 to 8 in
+their order: the moments that differ most in pose, light and time, so that a quick peck isn't missed between two. The arm goes where it is asked: weight, motors and the body's own easing are not in them, and neither is
 the ring's real brightness. What it says is printed, never heard."""
 import argparse, asyncio, importlib.util, inspect, math, os, pathlib, random, sys
 
@@ -17,6 +17,12 @@ REPO = HERE.parents[3]
 sys.path[:0] = [str(REPO / "sdk/python/src"), str(HERE.parent / "lamp")]
 from pai_act.motion import JOINTS, Library  # noqa: E402
 from pai_act.robot import End, Robot  # noqa: E402
+from pai_act import flow  # noqa: E402
+
+SLOWED = []
+_play = flow.Flow.play
+def _noted(self, *a, **k): SLOWED.append(self.slowed); return _play(self, *a, **k)
+flow.Flow.play = _noted
 
 TINTS = {"yellow": (1, .80, 0), "red": (1, 0, 0), "green": (0, 1, .12), "blue": (0, .22, 1), "cyan": (0, .90, 1), "purple": (.62, 0, 1),
          "orange": (1, .34, 0), "pink": (1, .22, .42), "white": (1, .88, .72), "warm": (1, .55, 0), "off": (0, 0, 0)}  # pai_msgs Light::TINTS
@@ -200,14 +206,30 @@ class Room:
 AZIMUTH = 135
 
 
+def moments(played, many):
+    """The times of the pictures: each new one as unlike those chosen as can be."""
+    times = [played.long * (i + .5) / 200 for i in range(200)]
+    def seen(t):
+        nod, tilt, turn, shoulder, elbow = (c * 360 / 4096 for c in played.counts(t)); ring = played.ring(t)
+        light = [3 * sum(p[c] for p in ring[q:q + 8]) / 8 for q in range(0, 32, 8) for c in range(3)]
+        return [nod / 8, tilt / 10, turn / 10, shoulder / 14, elbow / 14, 5 * t / played.long, *(l * .4 for l in light)]
+    what = [seen(t) for t in times]
+    chosen, far = [], [math.dist(w, what[0]) + 9 * (i == 4) for i, w in enumerate(what)]
+    while len(chosen) < many:
+        best = max(range(200), key=far.__getitem__) if chosen else 4
+        chosen.append(best); far = [min(f, math.dist(w, what[best])) if len(chosen) > 1 else math.dist(w, what[best]) for f, w in zip(far, what)]
+    return [times[i] for i in sorted(chosen)]
+
+
 def strip(room, acts, out, many=8, wide=4):
     from PIL import Image, ImageDraw, ImageFont
     w = h = 440 if many == 8 else 290
     high = math.ceil(many / wide)
     sheet = Image.new("RGB", (wide * (w + 5) - 5, len(acts) * high * (h + 5) - 5 + 20 * (len(acts) - 1)), "white"); draw = ImageDraw.Draw(sheet); font = ImageFont.load_default(26 if many == 8 else 18)
     for n, played in enumerate(acts):
-        for i in range(many):
-            t = played.long * (i + .5) / many; x, y = i % wide * (w + 5), (n * high + i // wide) * (h + 5) + 20 * n
+        when = moments(played, many) if many < 20 else [played.long * (i + .5) / many for i in range(many)]
+        for i, t in enumerate(when):
+            x, y = i % wide * (w + 5), (n * high + i // wide) * (h + 5) + 20 * n
             sheet.paste(Image.fromarray(room.picture(played.counts(t), played.ring(t))).resize((w, h)), (x, y))
             draw.text((x + 10, y + 7), f"{i + 1}", fill="white", font=font); draw.text((x + w - (82 if many == 8 else 60), y + 7), f"{t:.1f} s", fill="white", font=font)
     pathlib.Path(out).parent.mkdir(parents=True, exist_ok=True); sheet.save(out)
@@ -237,8 +259,10 @@ def main():
         faults = list(dict.fromkeys(faults)); bad += bool(faults)
         print(f"{name}: {'ok' if not faults else 'NOT YET'}, {min(longs, default=0):.1f} to {max(longs, default=0):.1f} s" + "".join(f"\n  - {f}" for f in faults), flush=True)
         if longs:
-            one = Played(a.acts, name, a.seed, {"size": a.size, "speed": a.speed})
+            SLOWED.clear(); one = Played(a.acts, name, a.seed, {"size": a.size, "speed": a.speed})
             print("".join(f"  {at:.1f} s it says {words!r}\n" for at, words in one.says), end="")
+            for joint, beat, times in filter(None, SLOWED):
+                if times > 1.1: print(f"  SLOWED: {joint} is too quick near beat {beat}, so all of it takes {times:.1f} times as long. Give that shape more beats, or less way.")
         if room and longs:
             out = pathlib.Path(a.out) if a.out else HERE / "out" / f"{name}.{'mp4' if a.film else 'png'}"
             if a.film: film(room, one, out)
