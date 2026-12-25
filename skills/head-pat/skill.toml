@@ -11,16 +11,16 @@ kind = "core"
 version = "1.0.0"
 
 # What it may read and use, and nothing more: the pet, the voice's state,
-# whether the lamp sleeps, whether setup is under way, and one line.
+# whether the lamp sleeps, and one line.
 [permissions]
-topics = ["controls/pet", "voice/state", "expression/state", "onboarding/pending"]
+topics = ["controls/pet", "voice/state", "expression/state"]
 speak = true
 
 [trigger]
 topic = "controls/pet"
 field = "ended"
 equals = false            # a pet going on: Controls says it about ten times a second until it ends
-rearm = "ends"            # once a pet; a chance held back (talking, asleep, setup) is spent, never said late
+rearm = "ends"            # once a pet; a chance held back (talking, asleep) is spent, never said late
 cooldown = "10s"          # at most once in 10 s: a second pet soon after still gets one (the design owner's choice at the lamp, #4133)
 
 [[while]]                 # not while it listens, thinks or speaks, nor within 3 s of it: a pet that cut its words gets nothing, and lines come about every 10 s (the cooldown), not 13-14 s (the lamp check, #4133)
@@ -34,18 +34,6 @@ topic = "expression/state"
 field = "asleep"
 not_equals = true         # awake, or Expression planning no idle layer this step
 for = "5s"
-
-[[while]]                 # never during setup: an onboarding invitation pending
-topic = "onboarding/pending"
-field = "invitations"
-equals = []
-unknown = "holds"         # a lamp with onboarding off never says the topic
-
-[[while]]                 # never during the setup walk, its steps led by talk included (#4367)
-topic = "onboarding/pending"
-field = "walk"
-equals = false
-unknown = "holds"         # a lamp with onboarding off never says the topic, and an older voice no walk
 
 [quiet]                   # quiet hours: silent from 22:00 to 07:00, and when the time is not known
 from = "22:00"
