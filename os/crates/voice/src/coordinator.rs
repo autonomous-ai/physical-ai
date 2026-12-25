@@ -5372,7 +5372,6 @@ fn conversation_with_gate_inner(
     let mut turn_blocks: Vec<u8> = Vec::new();
     let mut loose_blocks: VecDeque<(u64, u8)> = VecDeque::new();
     let mut floor_turn: Option<u64> = None;
-    // A sleep the person asked aloud (#3748), asked once its line is heard.
     // A turn held as unclear in a conversation, and when (#926): asked again
     // with a written turn once it is over.
     let mut asking = AskAgainState::default();
