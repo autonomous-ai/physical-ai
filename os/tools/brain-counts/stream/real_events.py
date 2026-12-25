@@ -57,3 +57,16 @@ for kind in BEGIN:
     for run, times in runs.most_common(6):
         print(f"  {times} x  {run}")
 print("\n(+N: in the Nth step of 3 s after it)")
+
+# Who comes: do they turn to the lamp, and how long after their coming? The thinking's first step is about a second after it.
+came = [t for t, k in events if k == "arrived"]
+if came:
+    turned, passed = [], []
+    for n, t in enumerate(came):
+        until = min([u for u, k in events if u > t and k == "left"] + came[n + 1 : n + 2] + [events[-1][0]])
+        first = next((u for u, k in events if k == "facing" and t - 1 <= u <= until), None)
+        turned.append(max(0, first - t)) if first is not None else passed.append(until - t)
+    print(f"\nOf {len(came)} who came, {len(turned)} turned to the lamp" + (f": in the middle {statistics.median(turned):.1f} s after they came, "
+          f"{sum(x <= 1 for x in turned)} within 1 s, {sum(1 < x <= 3 for x in turned)} within 3 s, {sum(3 < x <= 10 for x in turned)} within 10 s, {sum(x > 10 for x in turned)} later" if turned else ""))
+    if passed:
+        print(f"{len(passed)} never did, and were there for {statistics.median(passed):.0f} s in the middle, the last minute in which nobody is seen counted in")
