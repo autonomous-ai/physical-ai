@@ -93,6 +93,48 @@ impl VoicePhrase {
     }
 }
 
+/// `voice/sentence`: a piece of the lamp's own words, most often a sentence, and where its sound lies
+/// in the sound of the answer it is part of (contract 0.236). Said as that piece's sound begins to
+/// come, and once more with its end as all of it has: speech is made faster than it plays, so mostly
+/// before a word of it is heard. By the answer's sound and not by the clock, so a pause in it changes
+/// nothing: `voice/playout` tells how much of it has played. Never any words: `voice/said` has them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceSentence {
+    /// The turn it is said in, as `voice/playout` names it.
+    pub request: u64,
+    /// How many characters of the whole answer's words come before it, as a [`WordMark`]'s.
+    pub at: u32,
+    /// How many it has itself.
+    pub characters: u32,
+    /// Where in the answer's sound its own begins, in milliseconds.
+    pub from_ms: u64,
+    /// Where it ends; none while its sound is still coming.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_ms: Option<u64>,
+}
+
+impl VoiceSentence {
+    pub const TYPE: &str = "pai_msgs/VoiceSentence";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "voice/sentence";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.characters == 0 {
+            return invalid("a sentence with no words".to_owned());
+        }
+        match self.to_ms {
+            Some(to_ms) if to_ms <= self.from_ms => {
+                invalid(format!("it ends at {to_ms}, not after {}", self.from_ms))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 /// `voice/now`: which line of a person's the voice is answering now
 /// (contract 0.120), kept, so one lost is made good within a second. Never
 /// any words.
@@ -205,6 +247,35 @@ mod tests {
             ..care
         };
         assert!(none.check().is_err());
+    }
+
+    #[test]
+    fn a_sentence_has_words_and_ends_after_it_begins() {
+        let coming: VoiceSentence =
+            serde_json::from_value(json!({"request": 7, "at": 0, "characters": 11, "from_ms": 0}))
+                .unwrap();
+        assert_eq!((coming.check(), coming.to_ms), (Ok(()), None));
+        let whole = VoiceSentence {
+            to_ms: Some(900),
+            ..coming
+        };
+        assert_eq!(whole.check(), Ok(()));
+        assert_eq!(
+            serde_json::to_value(whole).unwrap(),
+            json!({"request": 7, "at": 0, "characters": 11, "from_ms": 0, "to_ms": 900})
+        );
+        for bad in [
+            VoiceSentence {
+                characters: 0,
+                ..whole
+            },
+            VoiceSentence {
+                from_ms: 900,
+                ..whole
+            },
+        ] {
+            assert!(bad.check().is_err(), "{bad:?}");
+        }
     }
 
     #[test]

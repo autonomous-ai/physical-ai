@@ -90,8 +90,8 @@ function drawStrip() {
       g.fillStyle = m.good ? c["--soft"] : c["--faint"];
       if (m.good) g.fillRect(x0, y - 4, x1 - x0, 8); else { g.strokeStyle = c["--faint"]; g.lineWidth = 1; g.strokeRect(x0 + .5, y - 3.5, x1 - x0 - 1, 7); }
       if (opened && opened.id === m.id && opened.kind !== "step") { g.strokeStyle = c["--pick"]; g.lineWidth = 2; g.strokeRect(x0 - 2, y - 6, x1 - x0 + 4, 12); }
-      const line = m.open === "line" ? M.heard(m.id, words.items).text : null;
-      hits.push([x0, x1, y - ROW_H / 2, y + ROW_H / 2, { kind: m.open, id: m.id }, `${clock(m.at)}  ${row.name === "heard" ? (line ? "“" + line + "”" : "a line") + (m.good ? ", for it" : ", not for it") : plain(m.text)}`]);
+      const said = m.open === "line" ? M.heard(m.id, words.items) : {}, line = said.text;
+      hits.push([x0, x1, y - ROW_H / 2, y + ROW_H / 2, { kind: m.open, id: m.id }, `${clock(m.at)}  ${row.name === "heard" ? (line ? "“" + line + "”" : "a line") + (m.good ? ", for it" : said.unknown ? ", " + said.unknown : ", not for it") : plain(m.text)}`]);
     }
   });
 }
@@ -167,7 +167,7 @@ function picture(m) {
 }
 function heardRow(x) {
   return h("div", { class: "answer", title: x.id }, go({ open: "line", id: x.id }, x.text ? "“" + x.text + "”" : "a line, its words not kept"),
-    h("span", {}, x.called ? "for it: " + (WHY_FOR[x.why] || plain(x.why) || "no reason given") : "not for it" + (x.score != null ? `: scored ${x.score.toFixed(2)}` : ""),
+    h("span", {}, x.unknown ? x.unknown : x.called ? "for it: " + (WHY_FOR[x.why] || plain(x.why) || "no reason given") : "not for it" + (x.score != null ? `: scored ${x.score.toFixed(2)}` : ""),
       x.unsure ? ", unsure" : "", x.by ? `; step ${x.by.step ? MomentsLib.number(x.by.step) : "?"} judged it ${x.by.for_me ? "was" : "was not"} for it` : "", x.who ? `; said by ${x.who}` : ""));
 }
 const BY = { heard: "heard", judged: "judged", said: "it said", did: "it did", room: "in the room" };
@@ -184,6 +184,7 @@ function inColumn(m) {
   return h("section", { class: "col" }, h("h3", {}, "In: what it had"),
     h("div", { class: "seen" }, picture(m), h("div", {},
       d.cause && [h("h3", {}, "It began because"), h("div", {}, d.cause.open ? go(d.cause, d.cause.text) : h("span", { title: d.cause.id }, d.cause.text))],
+      m.made.turn && (m.made.turn.lines || []).length ? [h("h3", {}, m.made.turn.half ? "It answers" : "It asked whether this was for it"), d.heard.filter(x => m.made.turn.lines.some(l => l.line === x.id)).map(heardRow)] : "",
       d.happened ? [h("h3", { title: d.happened.exact ? "The entries of pai-world's list that it read" : "By time: this build doesn't say how far it had read" }, "What had happened since" + (d.happened.exact ? "" : ", by time")),
         d.happened.entries.length ? d.happened.entries.map(happenedRow) : h("div", { class: "dim" }, "nothing new")] : [
       h("h3", {}, "It heard"), d.heard.length ? d.heard.map(heardRow) : h("div", { class: "dim" }, "nothing new"),
@@ -193,13 +194,16 @@ function inColumn(m) {
 function thoughtColumn(m) {
   const t = m.made, col = h("section", { class: "col" }, h("h3", {}, "Thought: what it made of it"));
   if (t.none) col.append(h("p", {}, "No model was asked: " + t.none.replace("no model: ", "a reflex of pai-") + "."));
-  if (t.ended && !t.answers.length) col.append(h("p", {}, `This step ended early: ${plain(t.ended.how)}${t.ended.why ? ", " + plain(t.ended.why) : ""}. It sent nothing.`));
+  if (t.ended && !t.answers.length) col.append(h("p", {}, `This ${t.turn ? "turn" : "step"} ended early: ${plain(t.ended.how)}${t.ended.why ? ", " + plain(t.ended.why) : ""}.${m.came.length ? "" : " It sent nothing."}`));
+  if (t.turn && !t.turn.end) col.append(h("p", { class: "q" }, "It is still at it."));
+  else if (t.turn && !m.came.length && !t.ended && t.turn.why) col.append(h("p", {}, "It did nothing: " + plain(t.turn.why) + "."));
   if (t.felt) col.append(h("div", { class: "answer" }, h("span", {}, "feeling" + (t.felt.since ? ", for " + span(Math.max(0, m.at - t.felt.since)) : "")), h("div", { class: t.felt.changed ? "new" : "dim" }, plain(t.felt.name))));
   for (const a of t.answers) col.append(h("div", { class: "answer" }, h("span", {}, plain(a.name)), h("div", { class: a.changed ? "new" : "dim" }, a.text)));
   if (t.lastSaw) col.append(h("div", { class: "answer" }, h("span", {}, "what it last saw" + (t.lastSaw.at ? ", " + span(Math.max(0, m.at - t.lastSaw.at)) + " before" : "")), h("div", { class: "dim" }, t.lastSaw.text)));
   if (t.withheld) col.append(h("p", { class: "warn" }, "Some of it was withheld: " + plain(t.withheld)));
   if (t.decision) col.append(h("div", { class: "answer" }, h("span", {}, "pai-mind's decision"), h("div", {}, (t.decision.acts || []).length ? t.decision.acts.map(a => [a.actor, plain(a.verb), a.setting && plain(a.setting)].filter(Boolean).join(" ")).join(", ") : t.decision.said ? "to answer in words" : "to stay quiet" + (t.decision.quiet ? ": " + plain(t.decision.quiet) : ""))));
-  if (m.kind === "line" && !t.decision) col.append(h("p", { class: "q" }, m.had.heard[0] && !m.had.heard[0].called ? "It was not for the robot, so pai-mind was not asked." : "No decision from pai-mind on this line."));
+  if (t.turn) col.append(h("p", {}, h("button", { class: "go", onclick: () => { open(m.kind, m.id); $("d-record").open = true; $("d-record").scrollIntoView(); } }, "What it was given and what it wrote"), " is in the day's record."));
+  if (m.kind === "line" && !t.decision && !t.turn) col.append(h("p", { class: "q" }, m.had.heard[0] && !m.had.heard[0].called ? "It was not for the robot, so pai-mind was not asked." : "No decision from pai-mind on this line."));
   if (t.model) col.append(h("p", { class: "q" }, `First words after ${t.model.first_ms == null ? "none" : span(t.model.first_ms)}, done after ${span(t.model.end_ms)}; the model was asked ${t.model.rounds.length === 1 ? "once" : t.model.rounds.length + " times"}.`));
   if (t.raw) { const raw = h("details", { class: "raw" }, h("summary", {}, "The whole answer, as it was sent"), h("pre", {}, JSON.stringify(t.raw, null, 2))); raw.open = rawOpen; raw.ontoggle = () => { rawOpen = raw.open; }; col.append(raw); }
   return col;
@@ -214,10 +218,10 @@ function actRow(a, m) {
     a.turns.map(t => h("div", {}, "pai-act: ", h("span", { class: (TURN[t.turn] || [])[1] }, (TURN[t.turn] || [plain(t.turn)])[0]), t.why ? ", " + plain(t.why) : "", h("span", { class: "q" }, "  " + clock(t.at)))),
     out ? h("div", {}, `${plain(out.who)}: `, h("span", { class: (WENT[out.outcome] || [])[1] }, (WENT[out.outcome] || [plain(out.outcome)])[0]), out.why ? ", " + plain(out.why) : "", out.by ? ", by " + plain(out.by) : "", out.took_ms ? h("span", { class: "q" }, "  after " + span(out.took_ms)) : "",
       (out.undone || []).map(u => h("div", { class: "q" }, `not done: ${plain(u.what)}, `, h("span", { class: (WENT[u.outcome] || [])[1] }, (WENT[u.outcome] || [plain(u.outcome)])[0]), u.why ? ", " + plain(u.why) : "", u.by ? ", by " + plain(u.by) : "")))
-      : a.choice || a.what === "the answer" || a.turns.some(t => ["passed", "refused", "dropped"].includes(t.turn)) ? "" : h("div", { class: "q" }, m.at > M.newest - 5000 ? "no word yet of how it went" : "no part said how it went"));
+      : a.choice || a.what === "the answer" || a.turns.some(t => ["passed", "refused", "dropped"].includes(t.turn)) ? "" : h("div", { class: "q" }, a.started ? "under way since " + clock(a.started) : m.at > M.newest - 5000 ? "no word yet of how it went" : "no part said how it went"));
 }
 function outColumn(m) {
-  return h("section", { class: "col" }, h("h3", {}, "Out: what came of it"), m.came.length ? m.came.map(a => actRow(a, m)) : h("p", { class: "dim" }, m.result === "cut" ? "Nothing: it was cut short." : m.kind === "line" ? "Nothing came of it." : "Nothing: it chose to do nothing."));
+  return h("section", { class: "col" }, h("h3", {}, "Out: what came of it"), m.came.length ? m.came.map(a => actRow(a, m)) : h("p", { class: "dim" }, m.result === "cut" ? "Nothing: it was cut short." : m.result === "failed" ? "Nothing: it failed." : m.kind === "line" ? "Nothing came of it." : "Nothing: it chose to do nothing."));
 }
 function render() {
   const list = runs(), pick = live ? (list.length ? { kind: "step", id: list[list.length - 1].last.id } : null) : picked;

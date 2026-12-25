@@ -209,10 +209,6 @@ impl Outcomes {
     /// short and an ask never begun alike, as dropped, so what was cut or
     /// failed is over by this; one that was done says so there.
     pub fn moved(&mut self, outcome: &RobotOutcome) {
-        // An act's end may be read here before `act/progress` brings it: done, it isn't under way too.
-        if self.act.as_ref().is_some_and(|act| act.id == outcome.ask) {
-            self.act = None;
-        }
         if outcome.who != Actor::Body || !matches!(outcome.outcome, Went::Cut | Went::Failed) {
             return;
         }

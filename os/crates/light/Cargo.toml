@@ -16,6 +16,8 @@ serde_json.workspace = true
 signal-hook = "0.4"
 
 [dev-dependencies]
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # A test names the caller of `light/call` itself.
 pai-bus = { path = "../bus", features = ["test-seam"] }
 nix = { version = "=0.29.0", default-features = false, features = ["signal"] }

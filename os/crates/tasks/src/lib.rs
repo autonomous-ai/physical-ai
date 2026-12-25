@@ -7,6 +7,7 @@ pub mod direct;
 pub mod egress;
 pub mod engine;
 pub mod follow;
+pub mod forgets;
 pub mod gateway;
 pub mod harness;
 pub mod hermes_config;

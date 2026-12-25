@@ -399,7 +399,7 @@ async fn say_the_limit(
         .map_or(0, |since| since.as_secs() as i64);
     let timed = reset.and_then(|reset| {
         let offset = crate::local_time::offset_here()?;
-        usage_limit::line_at(shared.language, reset, now, offset)
+        usage_limit::line_at(shared.language(), reset, now, offset)
     });
     let mut clip = match &timed {
         Some(line) => {
@@ -411,7 +411,7 @@ async fn say_the_limit(
     };
     let with_time = !clip.is_empty();
     if !with_time {
-        clip = shared.fixed_clips.kept(DOWN_LINE_LIMIT).unwrap_or_default();
+        clip = shared.fixed_kept(DOWN_LINE_LIMIT).unwrap_or_default();
     }
     if clip.is_empty() {
         return Ok(false);

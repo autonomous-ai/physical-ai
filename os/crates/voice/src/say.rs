@@ -439,6 +439,10 @@ pub enum Answer {
     /// clock (`pai_ipc::monotonic_us`), in microseconds: its first sound
     /// follows when the model's comes, about a second later.
     Begun(u64),
+    /// The speaker took the turn's first sound at this moment of the same
+    /// clock: from here on a person hears it. For `act/progress`; never
+    /// written to the client.
+    Sounded(u64),
     /// A turn asked with `turn: "start"` opened its window at `at_us`, as
     /// the turn `id`, which a `turn: "end"` names.
     BegunTurn {
@@ -460,8 +464,9 @@ impl Answer {
             Self::BegunTurn { at_us, id } => {
                 format!(r#"{{"event":"begun","at_us":{at_us},"id":{id}}}"#)
             }
-            // Not for the client: the stream's thread takes the feed.
-            Self::Stream(_) => String::new(),
+            // Not for the client: the stream's thread takes the feed, and
+            // `voice/say` tells the first sound.
+            Self::Stream(_) | Self::Sounded(_) => String::new(),
             Self::Done(outcome) => outcome.line(),
         }
     }
@@ -2017,6 +2022,16 @@ impl Ticket {
         }
     }
 
+    /// The speaker took the turn's first sound at `at_us`: told of a line
+    /// asked with an id, whose act then has `started`.
+    pub fn sounded(&self, at_us: u64) {
+        if let Some(answer) = self.answer.as_ref()
+            && self.line.ask.is_some()
+        {
+            let _ = answer.send(Answer::Sounded(at_us));
+        }
+    }
+
     /// Answer it. An app's exact line answered `spoken`, played whole, goes
     /// to the second-route worker on `apps/said`, which tells it to the
     /// model's next turns (`PAI_APP_MEMORY`, [`crate::app_context::played`],
@@ -2257,7 +2272,7 @@ impl Says {
             },
             Err(_) => None,
         };
-        let recordings = recordings.with_cache(tts_cache::from_environment());
+        let recordings = recordings.with_store(tts_cache::Store::Lamps);
         match Self::serve_with_clips(
             &path,
             group,
@@ -3448,7 +3463,11 @@ impl Says {
                 cancel: waiting.cancel,
                 who,
                 question,
-                line: Default::default(),
+                // Its words come as the model says them; whose ask it is stays.
+                line: LineMeta {
+                    ask: waiting.request.line.ask,
+                    ..LineMeta::default()
+                },
                 said: None,
                 pieces: None,
                 unasked,
@@ -3712,7 +3731,7 @@ fn prepare(
         }
         Words::Exact(text) => {
             let given = text;
-            let text = &*crate::language::ring_said(crate::language::at_start(), text);
+            let text = &*crate::language::ring_said(crate::language::now(), text);
             let sounds = request.line.marks.as_deref().filter(|_| text == given);
             let sounds =
                 sounds.and_then(|marks| crate::second_provider::sounds::parts(text, marks));
@@ -3735,9 +3754,7 @@ fn prepare(
         // A fixed line asked as text, the first stand's (#4710),
         // in the owner's words (#4473 (c)).
         Words::Text(text) => {
-            if let Some(owners) =
-                crate::language::at_start().and_then(|language| language.fixed(text))
-            {
+            if let Some(owners) = crate::language::now().and_then(|language| language.fixed(text)) {
                 request.words = Words::Text(owners.to_owned());
             }
         }
@@ -3890,7 +3907,7 @@ fn serve_client(
                                 gone = None;
                             }
                             // Only a stream's thread takes its feed.
-                            Ok(Answer::Stream(_)) => {}
+                            Ok(Answer::Stream(_) | Answer::Sounded(_)) => {}
                             Ok(Answer::Done(outcome)) => break outcome,
                             Err(mpsc::RecvTimeoutError::Timeout) => {
                                 if let Some(gone) = gone.as_ref()
@@ -4176,7 +4193,7 @@ pub struct Recordings {
     held: Vec<(&'static str, Loaded)>,
     helper_uid: u32,
     /// The speech cache a cached `text` is played from (#3697); none, refused.
-    cache: Option<Arc<tts_cache::TtsCache>>,
+    cache: tts_cache::Store,
 }
 
 /// One recording's samples, or why it is not there.
@@ -4202,8 +4219,13 @@ impl Recordings {
     }
 
     /// Cached `text`s are played from `cache` (#3697).
-    pub fn with_cache(mut self, cache: Option<Arc<tts_cache::TtsCache>>) -> Self {
-        self.cache = cache;
+    pub fn with_cache(self, cache: Option<Arc<tts_cache::TtsCache>>) -> Self {
+        self.with_store(cache.into())
+    }
+
+    /// [`Self::with_cache`], from `store` as each text is played.
+    pub fn with_store(mut self, store: tts_cache::Store) -> Self {
+        self.cache = store;
         self
     }
 
@@ -4215,7 +4237,7 @@ impl Recordings {
     pub fn rendered<'a>(&self, text: &'a str) -> Result<(Vec<i16>, &'a str), String> {
         let cache = self
             .cache
-            .as_ref()
+            .now()
             .ok_or_else(|| "the speech service is off (no speech cache)".to_owned())?;
         match cache.owners_words(text) {
             Some((_, owners)) => cache
@@ -4242,10 +4264,10 @@ impl Recordings {
     ) -> Result<(tts_cache::Played, &'a str), String> {
         let cache = self
             .cache
-            .as_ref()
+            .now()
             .ok_or_else(|| "the speech service is off (no speech cache)".to_owned())?;
         if voice.is_none()
-            && let Some(samples) = crate::ring_clips::Clips::at_dir().kept(cache, text)
+            && let Some(samples) = crate::ring_clips::Clips::at_dir().kept(&cache, text)
         {
             return Ok((tts_cache::Played::Whole(samples), text));
         }
@@ -4268,7 +4290,7 @@ impl Recordings {
         parts: Vec<crate::second_provider::sounds::Part>,
         voice: Option<&str>,
     ) -> Result<tts_cache::Played, String> {
-        (self.cache.as_ref())
+        (self.cache.now())
             .ok_or_else(|| "the speech service is off (no speech cache)".to_owned())?
             .render_parts(parts, voice)
     }
@@ -4277,7 +4299,7 @@ impl Recordings {
     /// kept (the app's voice preview, #7485), or why not.
     pub fn rendered_in(&self, text: &str, voice: &str) -> Result<Vec<i16>, String> {
         self.cache
-            .as_ref()
+            .now()
             .ok_or_else(|| "the speech service is off (no speech cache)".to_owned())?
             .render_once_in(text, voice)
     }
@@ -4287,7 +4309,7 @@ impl Recordings {
     pub fn cached(&self, text: &str) -> Result<Vec<i16>, String> {
         let cache = self
             .cache
-            .as_ref()
+            .now()
             .ok_or_else(|| "the speech cache is off".to_owned())?;
         cache
             .owners_kept(text)
@@ -4310,13 +4332,10 @@ impl Recordings {
             "wifi_recovering" => Some(crate::language::WIFI_RECOVERING),
             _ => None,
         };
-        if let Some(owners) = english
-            .zip(self.cache.as_ref())
-            .and_then(|(english, cache)| {
-                let (_, words) = cache.owners_words(english)?;
-                Some((cache.kept(words)?, Some(words)))
-            })
-        {
+        if let Some(owners) = english.zip(self.cache.now()).and_then(|(english, cache)| {
+            let (_, words) = cache.owners_words(english)?;
+            Some((cache.kept(words)?, Some(words)))
+        }) {
             return Ok(owners);
         }
         match self.held.iter().find(|(held, _)| *held == name) {

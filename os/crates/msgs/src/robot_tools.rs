@@ -86,7 +86,14 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "look",
-        line: |_| "Turn your head there and see.",
+        line: |caller| match caller {
+            ToolCaller::Talk => {
+                "Turn your head to one of these places, when someone asks you to look there. \
+                \"Look at me\" is person. It only turns your head and brings no picture: to know \
+                what is there, see."
+            }
+            ToolCaller::Thinking | ToolCaller::Agent => "Turn your head there and see.",
+        },
         parts: &["pai-body", "pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ALL,
@@ -167,7 +174,13 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
                 "What is in front of you now, with no move, and where your head points. A move \
                 such as look_left brings your head back: to see another place, use look."
             }
-            ToolCaller::Talk | ToolCaller::Thinking => "What is in front of you now, with no move.",
+            // As core-loop-m2 counted it on #12964, 25 Dec: seldom called in fewer words.
+            ToolCaller::Talk => {
+                "Take a picture of what is in front of you now and look at it yourself, with no \
+                move: what somebody holds up or shows you, a label or a page to read, what lies on \
+                the desk."
+            }
+            ToolCaller::Thinking => "What is in front of you now, with no move.",
         },
         parts: &["pai-eyes"],
         answers: ToolAnswers::Result,

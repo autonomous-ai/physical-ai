@@ -28,6 +28,7 @@
 //!
 //! - `when`: a turn fits a request whose last message's text holds these
 //!   words (any case). With none, any text fits.
+//! - `holds`: and holds each of these too (any case).
 //! - `ends`: and whose last message's text ends with these (any case, any
 //!   space at its end left out).
 //! - `role`: and whose last message is from this role (`user`, `tool`, ...).
@@ -35,6 +36,9 @@
 //!   script reads as the conversation in order.
 //! - `first_ms`: how long until its first words or call (300 by default);
 //!   `every_ms`: then between one word and the next (30 by default).
+//! - `each`: more to say, a piece for each of these the request holds: `[{"when": "tea", "say":
+//!   "Your tea is ready."}, ...]`, in the script's order, after `say`. So one answer can tell of
+//!   as many things as it was asked to.
 //! - `say`: the words, sent a word at a time. `calls`: the tools it asks
 //!   for, each with its arguments, after the words. A call's `number_of`
 //!   gives it the argument `number` as a model that reads would: the one the
@@ -92,6 +96,8 @@ pub struct Turn {
     #[serde(default)]
     pub when: Option<String>,
     #[serde(default)]
+    pub holds: Vec<String>,
+    #[serde(default)]
     pub ends: Option<String>,
     #[serde(default)]
     pub role: Option<String>,
@@ -104,6 +110,8 @@ pub struct Turn {
     #[serde(default)]
     pub say: String,
     #[serde(default)]
+    pub each: Vec<Piece>,
+    #[serde(default)]
     pub calls: Vec<Call>,
     #[serde(default)]
     pub status: Option<u16>,
@@ -111,6 +119,14 @@ pub struct Turn {
     pub cut_after: Option<usize>,
     #[serde(default)]
     pub silent: bool,
+}
+
+/// Words said when the request holds `when` (any case).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Piece {
+    pub when: String,
+    pub say: String,
 }
 
 /// A tool the scripted model asks for, and its arguments.
@@ -160,7 +176,7 @@ impl Script {
             if turn.status.is_some_and(|code| !(400..=599).contains(&code)) {
                 return Err(format!("turn {i}: status is an HTTP error, 400 to 599"));
             }
-            let answers = !turn.say.is_empty() || !turn.calls.is_empty();
+            let answers = !turn.say.is_empty() || !turn.each.is_empty() || !turn.calls.is_empty();
             if !answers && turn.status.is_none() && !turn.silent {
                 return Err(format!(
                     "turn {i}: say or calls, or a failure (status, silent)"
@@ -197,14 +213,26 @@ impl Turn {
 
     fn fits(&self, last: &Last) -> bool {
         self.role.as_deref().is_none_or(|role| role == last.role)
-            && self
-                .when
-                .as_deref()
-                .is_none_or(|words| last.text.to_lowercase().contains(&words.to_lowercase()))
+            && self.when.as_deref().is_none_or(|words| last.holds(words))
+            && self.holds.iter().all(|words| last.holds(words))
             && self.ends.as_deref().is_none_or(|words| {
                 let text = last.text.trim_end().to_lowercase();
                 text.ends_with(&words.to_lowercase())
             })
+    }
+}
+
+impl Turn {
+    /// This turn as it answers `last`: with a piece for [`Turn::each`] that it holds.
+    fn answering(&self, last: &Last) -> Self {
+        let mut turn = self.clone();
+        for piece in self.each.iter().filter(|piece| last.holds(&piece.when)) {
+            if !turn.say.is_empty() {
+                turn.say.push(' ');
+            }
+            turn.say.push_str(&piece.say);
+        }
+        turn
     }
 }
 
@@ -253,6 +281,11 @@ struct Last {
 }
 
 impl Last {
+    /// Whether its text holds these words, in any case.
+    fn holds(&self, words: &str) -> bool {
+        self.text.to_lowercase().contains(&words.to_lowercase())
+    }
+
     fn of(body: &Value) -> Self {
         let last = body["messages"].as_array().and_then(|all| all.last());
         let role = last
@@ -615,7 +648,7 @@ fn one(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
                 );
             };
             let streamed = body["stream"] == true;
-            let turn = shared.script.turns[at].read_from(&body);
+            let turn = shared.script.turns[at].answering(&last).read_from(&body);
             shared.keep(Some(at), body);
             reply(stream, shared, at, &turn, streamed)
         }

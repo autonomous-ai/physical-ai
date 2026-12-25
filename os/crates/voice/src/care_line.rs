@@ -344,8 +344,21 @@ struct Owed {
 /// Where the region comes from: fixed (tests), or as the lamp has it at
 /// each line ([`region_now`]).
 enum RegionFrom {
-    Fixed(Option<String>),
+    Fixed(Option<String>, String),
     Now,
+}
+
+impl RegionFrom {
+    /// The region and the language's code, as they are now.
+    fn now(&self) -> (Option<String>, String) {
+        match self {
+            Self::Fixed(region, language) => (region.clone(), language.clone()),
+            Self::Now => {
+                let language = crate::language::now().map_or("en", crate::language::Language::code);
+                (region_now(language), language.to_owned())
+            }
+        }
+    }
 }
 
 /// The care of one voice route: the lines, where the lamp is and in what
@@ -354,14 +367,14 @@ enum RegionFrom {
 pub struct Care {
     lines: CareLines,
     region: RegionFrom,
-    language: String,
     owed: std::sync::Mutex<Option<Owed>>,
     said: std::sync::Mutex<Said>,
     last: std::sync::Mutex<Option<std::time::Instant>>,
     /// The line said last, with when, so its own words heard back are not
     /// caught as the person's.
     said_line: std::sync::Mutex<Option<(String, std::time::Instant)>>,
-    clip: std::sync::Mutex<Option<(String, Vec<i16>)>>,
+    /// The line it says and which voice says it (`Services::speaks_in`).
+    clip: std::sync::Mutex<Option<(String, u64, Vec<i16>)>>,
     /// The requests that were care turns, the last [`CARE_TURNS_KEPT`]: no
     /// `start_app` runs in them (#7689 part 2). This route's own, not the
     /// process's.
@@ -376,19 +389,19 @@ pub const CARE_TURNS_KEPT: usize = 16;
 impl Care {
     /// For a lamp in `region` (fixed), speaking `language`.
     pub fn new(lines: CareLines, region: Option<String>, language: &str) -> Self {
-        Self::with(lines, RegionFrom::Fixed(region), language)
+        Self::with(lines, RegionFrom::Fixed(region, language.to_owned()))
     }
 
-    /// For the lamp as it is at each line ([`region_now`]).
-    pub fn reading(lines: CareLines, language: &str) -> Self {
-        Self::with(lines, RegionFrom::Now, language)
+    /// For the lamp as it is at each line: its region ([`region_now`]) and
+    /// language.
+    pub fn reading(lines: CareLines) -> Self {
+        Self::with(lines, RegionFrom::Now)
     }
 
-    fn with(lines: CareLines, region: RegionFrom, language: &str) -> Self {
+    fn with(lines: CareLines, region: RegionFrom) -> Self {
         Self {
             lines,
             region,
-            language: language.to_owned(),
             owed: Default::default(),
             said: Default::default(),
             last: Default::default(),
@@ -443,21 +456,13 @@ impl Care {
 
     /// The line for the region and language now.
     pub fn line(&self) -> String {
-        let region = match &self.region {
-            RegionFrom::Fixed(region) => region.clone(),
-            RegionFrom::Now => region_now(&self.language),
-        };
-        self.lines
-            .line(region.as_deref(), &self.language)
-            .to_owned()
+        let (region, language) = self.region.now();
+        self.lines.line(region.as_deref(), &language).to_owned()
     }
 
     /// The region the line is for now, for the log.
     pub fn region(&self) -> Option<String> {
-        match &self.region {
-            RegionFrom::Fixed(region) => region.clone(),
-            RegionFrom::Now => region_now(&self.language),
-        }
+        self.region.now().0
     }
 
     /// A care turn at `now` (`asks`: one asking who they can call): the
@@ -594,21 +599,22 @@ impl Care {
             .is_ok_and(|last| last.is_some_and(|at| now.saturating_duration_since(at) < HOLD))
     }
 
-    /// The clip of `line`, if rendered ahead or kept from its last time.
-    pub fn clip(&self, line: &str) -> Option<Vec<i16>> {
+    /// The clip of `line` in `voice`, if rendered ahead or kept from its last
+    /// time.
+    pub fn clip(&self, voice: u64, line: &str) -> Option<Vec<i16>> {
         self.clip.lock().ok().and_then(|clip| {
             clip.as_ref()
-                .filter(|(of, _)| of == line)
-                .map(|(_, clip)| clip.clone())
+                .filter(|(of, by, _)| of == line && *by == voice)
+                .map(|(.., clip)| clip.clone())
         })
     }
 
     /// `line`'s clip, said whole: kept for the next time.
-    pub fn keep_clip(&self, line: &str, clip: Vec<i16>) {
+    pub fn keep_clip(&self, voice: u64, line: &str, clip: Vec<i16>) {
         if !clip.is_empty()
             && let Ok(mut kept) = self.clip.lock()
         {
-            *kept = Some((line.to_owned(), clip));
+            *kept = Some((line.to_owned(), voice, clip));
         }
     }
 }

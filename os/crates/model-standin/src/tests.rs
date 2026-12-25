@@ -124,6 +124,35 @@ fn a_streamed_turn_says_its_words_one_at_a_time_then_its_call_then_done() {
 }
 
 #[test]
+fn one_answer_tells_each_thing_the_request_holds_and_a_turn_may_need_several_words() {
+    let standin = Standin::start(script(
+        r#"{"turns": [
+            {"when": "heard", "holds": ["tea", "ready"], "again": true, "first_ms": 0, "say": "yes"},
+            {"when": "due", "again": true, "first_ms": 0, "each": [
+                {"when": "tea", "say": "Your tea is ready."},
+                {"when": "eggs", "say": "Your eggs are done."},
+                {"when": "bread", "say": "Your bread is baked."}]},
+            {"again": true, "first_ms": 0, "say": "no"}]}"#,
+    ))
+    .unwrap();
+    let said = |text: &str| {
+        let token = Some(standin.token());
+        let (status, text, _) = post(&standin, "/v1/chat/completions", token, &user(text, false));
+        assert_eq!(status, 200);
+        let whole: Value = serde_json::from_str(&text).unwrap();
+        let words = &whole["choices"][0]["message"]["content"];
+        words.as_str().unwrap().to_owned()
+    };
+    assert_eq!(
+        said("due: Bread, tea"),
+        "Your tea is ready. Your bread is baked."
+    );
+    assert_eq!(said("due: eggs"), "Your eggs are done.");
+    assert_eq!(said("heard of the tea: it is ready"), "yes");
+    assert_eq!(said("heard of the tea"), "no");
+}
+
+#[test]
 fn turns_are_used_once_in_order_unless_again_and_a_role_must_match() {
     let standin = Standin::start(script(
         r#"{"turns": [

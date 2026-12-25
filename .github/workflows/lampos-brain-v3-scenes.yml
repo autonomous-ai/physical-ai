@@ -508,6 +508,14 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py new-lamp --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the power goes in a new lamp's first talk: over when it starts again, and what it had met is kept"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py new-lamp-restarted --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "settings by voice: each kept by its own program, and told as done only when it was"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py settings --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "first minute: a look gives the light"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-look --root "$HOME/.lampsim" --no-build
