@@ -295,18 +295,8 @@ mod tests {
     }
 
     /// The voice's grant as `voice/camera_permit` brings it: whether it was taken.
-    fn grant(
-        permit: &Permit,
-        allowed: bool,
-        close_receipt: Option<u64>,
-        header: &Header,
-        now: &Now<'_>,
-    ) -> bool {
-        let grant = CameraPermit {
-            allowed,
-            close_receipt,
-        };
-        permit.apply(grant, header, now, Instant::now())
+    fn grant(permit: &Permit, allowed: bool, header: &Header, now: &Now<'_>) -> bool {
+        permit.apply(CameraPermit { allowed }, header, now, Instant::now())
     }
 
     /// A photo in parts on `eyes/photo`: each part answered with what is
@@ -395,12 +385,12 @@ mod tests {
             expires_ms: Some(2000),
             clock: Some("boot".into()),
         };
-        assert!(grant(&permit, false, None, &header, &now));
+        assert!(grant(&permit, false, &header, &now));
         header.at_us -= 100;
-        assert!(!grant(&permit, true, None, &header, &now));
+        assert!(!grant(&permit, true, &header, &now));
         assert!(!permit.holds());
         header.at_us = now.monotonic_us;
-        assert!(grant(&permit, true, None, &header, &now));
+        assert!(grant(&permit, true, &header, &now));
         assert!(permit.holds());
     }
 
@@ -427,7 +417,7 @@ mod tests {
             expires_ms: Some(2000),
             clock: Some("boot".into()),
         };
-        assert!(grant(&permit, true, None, &header, &now));
+        assert!(grant(&permit, true, &header, &now));
         assert!(permit.wait(Duration::ZERO));
         header.at_us += 1;
         let sent = std::thread::scope(|scope| {
@@ -436,16 +426,16 @@ mod tests {
                 (permit.wait(Duration::from_secs(10)), began.elapsed())
             });
             std::thread::sleep(Duration::from_millis(20));
-            assert!(grant(&permit, false, Some(3), &header, &now));
+            assert!(grant(&permit, false, &header, &now));
             waiting.join().unwrap()
         });
         assert!(sent.0);
         assert!(sent.1 < Duration::from_secs(1), "{:?}", sent.1);
         assert!(!permit.holds());
-        assert_eq!(permit.receipts_asked(), vec![3]);
+        assert_eq!(permit.held(), None);
         // A yes older than the no: refused, and the sleep goes its length.
         header.at_us -= 100;
-        assert!(!grant(&permit, true, None, &header, &now));
+        assert!(!grant(&permit, true, &header, &now));
         assert!(!permit.wait(Duration::from_millis(30)));
     }
 
@@ -510,7 +500,7 @@ mod tests {
         .unwrap();
         let p = Permit::default();
         // Said now on this boot's clock, as the voice says it on its topic.
-        let give = |allowed, close_receipt| {
+        let give = |allowed| {
             let now = bus.now();
             let header = Header {
                 topic: CameraPermit::TOPIC.into(),
@@ -525,7 +515,7 @@ mod tests {
                 expires_ms: Some(2000),
                 clock: Some("this-boot".into()),
             };
-            assert!(grant(&p, allowed, close_receipt, &header, &now));
+            assert!(grant(&p, allowed, &header, &now));
             assert_eq!(p.holds(), allowed);
         };
         let known = ("Ada".to_string(), 0.75, Instant::now());
@@ -535,18 +525,18 @@ mod tests {
                     answer_who(&mut who, &p, &known);
                 }
             });
-            give(true, None);
+            give(true);
             assert_eq!(
                 client.call("match", &json!({"who":true}), WAIT).unwrap(),
                 json!({"who":"Ada","likeness":0.75})
             );
-            give(false, Some(7));
+            give(false);
             assert_eq!(
                 client.call("match-2", &json!({"who":true}), WAIT).unwrap(),
                 json!({"who":null})
             );
         });
-        assert_eq!(p.receipts_asked(), vec![7]);
+        assert_eq!(p.held(), None);
         drop((who, client));
         std::fs::remove_dir_all(path).unwrap();
     }

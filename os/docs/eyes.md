@@ -150,8 +150,7 @@ as for its ears: the camera may look exactly while the microphone may
 listen.
 
 Until #10152 the grant came as datagrams on the eyes' own socket,
-`/run/pai-eyes/permit.sock` (`{"camera":true}`, `{"camera":false}`,
-`{"close_receipt":N}`), under the same check; the owner's strict rule puts
+`/run/pai-eyes/permit.sock` (`{"camera":true}`, `{"camera":false}`), under the same check; the owner's strict rule puts
 all vision data on bus topics (#10152 c7726864919), so the socket is gone. A
 unit from before it still passes `--permit-socket` to the eyes, which is
 taken once and ignored, and still sets `PAI_EYES_PERMIT_SOCKET` to the
@@ -207,20 +206,6 @@ at `subs/` (with each yes, as the voice says one every 0.5 s) and the
 subscriber's checks: some 30 µs, against the 1.5 s a grant lasts and the
 eyes' loop, which acts on a no at its next turn. A lamp's numbers are its
 kit's.
-
-The voice may follow its no with a no that asks for a receipt (`{"allowed":false,"close_receipt":N}`). Once the camera
-is shut, after the device's stop has
-returned and never while it is open, the eyes say so on `eyes/camera_closed`
-(`pai_msgs::CameraClosed`, `{"close":N,"released":true|false}`, with
-`PAI_BUS=on`): `released` is whether that last stop (STREAMOFF, buffers
-freed, file closed) returned without a fault; a camera not opened since the
-eyes started is released. An ask that comes while the camera is open waits
-for the next close. The eyes hold one ask at a time: a second ask before the
-first is answered replaces it, and the first is never answered. Only the setup
-walk ever asked for one; nothing asks since it went. The publisher is kept alive on every turn of the
-eyes' loop, camera open or shut (before, the looks kept only the faces'
-alive, so with the camera open it lapsed), which is how the voice knows
-these eyes give receipts.
 
 This is a narrower arrangement than the camera worker described in
 [camera-runtime.md](camera-runtime.md), which takes its permission from the
