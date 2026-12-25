@@ -419,12 +419,16 @@ fn people_seen_on_the_desks_clock(name: &str, with_the_desks_clock: bool) -> Opt
     let root = root(name);
     let clock = root.path().join("scene-clock");
     let ahead = 600_000_000;
+    // Renamed into place, as the virtual lamp does: a running program never reads it empty, which
+    // ends it.
+    let next = root.path().join("scene-clock.next");
     let set = |clock: &std::path::Path| {
         std::fs::write(
-            clock,
+            &next,
             format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
         )
         .unwrap();
+        std::fs::rename(&next, clock).unwrap();
     };
     set(&clock);
     let reading = clock.clone();
