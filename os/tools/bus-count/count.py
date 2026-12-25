@@ -6,12 +6,14 @@ at least that often) or its own lifespan when that is shorter. A question to a s
 the limit the asker gave. What a program that was being ended had not taken yet is no loss of the bus's, and is said apart."""
 
 import argparse
-import bisect
+import base64
 import collections
+import io
 import json
 import os
 import re
 import sys
+import tarfile
 
 # The page's rows, in its order. A row that ends in `/` is each topic below it.
 TOPICS = ("camera/image", "mic1/audio", "mic2/audio", "touch", "air", "humans/faces/tracked", "ears/classes", "hearing/line", "name/heard",
@@ -21,12 +23,14 @@ SERVICES = ("memory/recall", "search/ask", "tasks/request")
 LOOKS_WITHIN_S = 0.2
 FRESH_S = 60.0
 KINDS = ("quiet", "talks", "dances", "writer anew", "reader anew")
+OTHERS = ("sockets.tsv", "marks.jsonl", "rec.jsonl")
 # A program of the test's own, never a reader of the lamp's.
 OWN = ("record", "lamp_bus_cli")
 
 LINE = re.compile(r'^(\d+\.\d+) (\w+)\((.*)\) += (-?\d+)(?: (E\w+))?[^<]*(?:<([\d.]+)>)?\s*$')
 OVER = re.compile(r"^(\d+\.\d+) \+\+\+ (?:exited|killed)")
 HEADER = re.compile(r'\{\\"topic\\":\\"([a-z0-9_/]+)\\",\\"kind\\":\\"(\w+)\\"(.*)')
+ROWS = re.compile(r'\{\\"topic\\":\\"(?:' + "|".join((*TOPICS, *SERVICES)) + ")")
 FIELD = {name: re.compile(r'\\"' + name + r'\\":\\?"?([^\\",}]+)') for name in ("source", "boot", "seq", "expires_ms")}
 TO = re.compile(r'\\"to\\":\{\\"source\\":\\"(\w+)\\",\\"boot\\":\\"(\w+)\\",\\"seq\\":(\d+)\}(?:,\\"ok\\":(\w+))?')
 PATH = re.compile(r'sun_path="([^"]+)"')
@@ -48,53 +52,78 @@ def service_of(topic):
 Message = collections.namedtuple("Message", "topic boot seq")
 
 
-def read_trace(folder):
+def files(play):
+    """A play's files, name and lines: from its folder, or from the archive the workflow keeps, which is never unpacked."""
+    if os.path.isdir(play):
+        for folder, _, names in os.walk(play):
+            for name in names:
+                if folder.endswith("/trace") or name in OTHERS:
+                    with open(os.path.join(folder, name), errors="replace") as lines:
+                        yield name, lines
+        return
+    with tarfile.open(play, "r|gz") as archive:
+        for member in archive:
+            name = os.path.basename(member.name)
+            if member.isfile() and ("/trace/" in member.name or name in OTHERS):
+                yield name, io.StringIO(archive.extractfile(member).read().decode(errors="replace"))
+
+
+def read(play):
     """Every thread's calls, as (time, thread, call, rest): connections, sends and receives of the rows, starts and ends."""
-    events, parents, starts = [], {}, {}
-    for name in os.listdir(folder):
+    events, parents, others = [], {}, {name: [] for name in OTHERS}
+    for name, lines in files(play):
+        if name in OTHERS:
+            # Of the listener's record only the acts' own words are read.
+            others[name] = [line for line in lines if name != "rec.jsonl" or '"act/progress"' in line]
+            continue
         thread = int(name.rsplit(".", 1)[1])
-        with open(os.path.join(folder, name), errors="replace") as lines:
-            for line in lines:
-                found = LINE.match(line)
-                if not found:
-                    if over := OVER.match(line):
-                        events.append((float(over[1]), thread, "exit", None))
+        for line in lines:
+            # Most lines are a look at an empty queue, or a topic that is no row: passed over before anything is parsed.
+            words = line[18:23]
+            if words.startswith(("recv", "send", "write")) and not ROWS.search(line, 0, 400):
+                continue
+            found = LINE.match(line)
+            if not found:
+                if over := OVER.match(line):
+                    events.append((float(over[1]), thread, "exit", None))
+                continue
+            at, call, given, result, error, took = found.groups()
+            at, result = float(at), int(result)
+            if call.startswith("recv"):
+                if result <= 0:
                     continue
-                at, call, given, result, error, took = found.groups()
-                at, result = float(at), int(result)
-                if call.startswith("recv"):
-                    if result <= 0:
-                        continue
-                    header = HEADER.search(given)
-                    if header and (row_of(header[1]) or service_of(header[1])):
-                        events.append((at + float(took or 0), thread, "took", (int(given.split(",", 1)[0]), header)))
-                elif call.startswith("send"):
-                    header = HEADER.search(given)
-                    if header and (row_of(header[1]) or service_of(header[1])):
-                        path = PATH.search(given)
-                        events.append((at, thread, "sent", (int(given.split(",", 1)[0]), header, path and path[1], error)))
-                elif call == "connect":
+                header = HEADER.search(given)
+                if row_of(header[1]) or service_of(header[1]):
+                    events.append((at + float(took or 0), thread, "took", (int(given.split(",", 1)[0]), header)))
+            elif call.startswith("send") or call == "write":
+                header = HEADER.search(given)
+                if row_of(header[1]) or service_of(header[1]):
                     path = PATH.search(given)
-                    if path:
-                        events.append((at, thread, "connect", (int(given.split(",", 1)[0]), path[1], error)))
-                elif call == "close":
-                    events.append((at, thread, "close", int(given or -1)))
-                elif call == "execve" and result == 0:
-                    words = re.findall(r'"((?:[^"\\]|\\.)*)"', given)
-                    events.append((at, thread, "program", words))
-                elif call in ("clone", "clone3", "fork", "vfork") and result > 0:
-                    parents[result] = (thread, "CLONE_THREAD" in given)
-                    starts[result] = at
+                    events.append((at, thread, "sent", (int(given.split(",", 1)[0]), header, path and path[1], error)))
+            elif call == "openat":
+                # The bus holds a reader's socket by a handle, and connects through it.
+                if result >= 0 and '.sock"' in given:
+                    events.append((at, thread, "open", (result, given.split('"')[1])))
+            elif call == "connect":
+                path = PATH.search(given)
+                if path:
+                    events.append((at, thread, "connect", (int(given.split(",", 1)[0]), path[1], error)))
+            elif call == "close":
+                events.append((at, thread, "close", int(given or -1)))
+            elif call == "execve" and result == 0:
+                words = re.findall(r'"((?:[^"\\]|\\.)*)"', given)
+                events.append((at, thread, "program", words))
+            elif call in ("clone", "clone3", "fork", "vfork") and result > 0:
+                parents[result] = (thread, "CLONE_THREAD" in given)
     events.sort(key=lambda event: event[0])
-    return events, parents
+    return events, parents, others
 
 
 class Play:
     """One play's record, put together."""
 
     def __init__(self, folder):
-        self.folder = folder
-        events, parents = read_trace(os.path.join(folder, "trace"))
+        events, parents, self.others = read(folder)
         self.process = {}
 
         def process(thread):
@@ -110,7 +139,7 @@ class Play:
         self.order = collections.defaultdict(list)         # (process, descriptor, topic, boot) -> [seq]
         self.answers = collections.defaultdict(list)       # (source, boot, seq) of a question -> [(time, process, ok)]
         self.away = collections.Counter()                  # a service's socket nobody was at, by who asked
-        link = {}
+        link, opened = {}, {}
         for at, thread, call, rest in events:
             its = process(thread)
             if call == "program":
@@ -123,10 +152,13 @@ class Play:
             elif call == "exit":
                 if thread == its:
                     self.ended[its] = at
+            elif call == "open":
+                opened[its, rest[0]] = os.path.basename(rest[1])
             elif call == "connect":
                 descriptor, path, error = rest
-                link[its, descriptor] = os.path.basename(path)
-                if path.endswith("/service.sock") and error:
+                name = os.path.basename(path)
+                link[its, descriptor] = opened.get((its, int(name)), name) if name.isdigit() else name
+                if link[its, descriptor] == "service.sock" and error:
                     self.away[self.program.get(its, "?")] += 1
             elif call == "close":
                 link.pop((its, rest), None)
@@ -157,41 +189,35 @@ class Play:
     def sockets(self):
         """Each reader's socket on each row: when it was there, and when it was gone."""
         self.listens = collections.defaultdict(dict)       # topic -> socket name -> [from, to]
-        with open(os.path.join(self.folder, "sockets.tsv")) as lines:
-            for line in lines:
-                at, what, topic, name = line.rstrip("\n").split("\t")
-                if what == "there":
-                    self.listens[topic][name] = [float(at), float("inf")]
-                elif name in self.listens[topic]:
-                    self.listens[topic][name][1] = float(at)
+        for line in self.others["sockets.tsv"]:
+            at, what, topic, name = line.rstrip("\n").split("\t")
+            if what == "there":
+                self.listens[topic][name] = [float(at), float("inf")]
+            elif name in self.listens[topic]:
+                self.listens[topic][name][1] = float(at)
 
     def situations(self):
         """When it talked and when it danced, by the ends and starts its own parts told on `act/progress`, and when each program started anew."""
         when = {(message.boot, message.seq): said["at"] for message, said in self.sent.items() if message.topic == "act/progress"}
         self.spans, open_acts = [], {}
-        import base64
-        with open(os.path.join(self.folder, "rec.jsonl")) as lines:
-            for line in lines:
-                if '"act/progress"' not in line:
-                    continue
-                try:
-                    row = json.loads(line)
-                    said = json.loads(base64.b64decode(row["payload_b64"]))
-                except (ValueError, KeyError):
-                    continue
-                at = when.get((row["header"]["boot"], row["header"]["seq"]))
-                if at is None:
-                    continue
-                kind = "talks" if said["kind"] == "speech" else "dances" if "dance" in said["what"] or "music" in said["what"] else None
-                if said["status"] == "started":
-                    open_acts[said["id"]] = (at, kind)
-                elif said["status"] in ("done", "failed", "stopped") and said["id"] in open_acts:
-                    began, kind = open_acts.pop(said["id"])
-                    if kind:
-                        self.spans.append((began, at, kind))
+        for line in self.others["rec.jsonl"]:
+            try:
+                row = json.loads(line)
+                said = json.loads(base64.b64decode(row["payload_b64"]))
+            except (ValueError, KeyError):
+                continue
+            at = when.get((row["header"]["boot"], row["header"]["seq"]))
+            if at is None:
+                continue
+            kind = "talks" if said["kind"] == "speech" else "dances" if "dance" in said["what"] or "music" in said["what"] else None
+            if said["status"] == "started":
+                open_acts[said["id"]] = (at, kind)
+            elif said["status"] in ("done", "failed", "stopped") and said["id"] in open_acts:
+                began, kind = open_acts.pop(said["id"])
+                if kind:
+                    self.spans.append((began, at, kind))
         self.anew = {}
-        with open(os.path.join(self.folder, "marks.jsonl")) as lines:
-            marks = [json.loads(line) for line in lines]
+        marks = [json.loads(line) for line in self.others["marks.jsonl"]]
         self.begins = next((mark["began"] for mark in marks if mark.get("scene") == 0), 0.0)
         # A program that had an earlier process: the same one, started again (the second scene's senses are one too).
         first = {}
@@ -380,6 +406,8 @@ def main():
         return
     play = Play(arguments.folders[0])
     rows = play.count()
+    if not rows:
+        sys.exit("count: not one message found in this play: the record isn't read right, and nothing is counted")
     if arguments.json:
         with open(arguments.json, "w") as out:
             json.dump({"rows": rows, "away": play.away, "spans": play.spans}, out)

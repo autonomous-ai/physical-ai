@@ -37,7 +37,10 @@ class Count(unittest.TestCase):
         self.line(thread, at, f'execve("/bin/{name}", ["{name}"], 0x7ffd /* 9 vars */) = 0')
 
     def send(self, thread, at, to, given, error=""):
-        self.line(thread, at, f"sendto(9, {given}, 300, MSG_DONTWAIT|MSG_NOSIGNAL, {{sa_family=AF_UNIX, sun_path=\"/proc/self/fd/7/{to}\"}}, 40) = "
+        """As the bus sends: the reader's socket opened, connected through the handle, and written to."""
+        self.line(thread, at - 0.00003, f'openat(7, "{to}", O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_PATH) = 98')
+        self.line(thread, at - 0.00002, 'connect(9, {sa_family=AF_UNIX, sun_path="/proc/self/fd/98"}, 19) = 0')
+        self.line(thread, at, f"write(9, {given}, 300) = "
                   + (f"-1 {error} (Resource temporarily unavailable)" if error else "300"))
 
     def take(self, thread, at, given, descriptor=5):
