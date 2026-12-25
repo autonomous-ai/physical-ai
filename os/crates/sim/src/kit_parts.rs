@@ -674,9 +674,11 @@ mod tests {
             ),
             "the unit starts pai-act otherwise now: {start}"
         );
+        // Left out here: where it writes what held its loop, a folder that systemd makes for the unit.
+        let mut unit = switches(unit);
+        unit.retain(|switch| *switch != ("PAI_STALLS_DIR", "/run/pai-acts"));
         assert_eq!(
-            switches(unit),
-            part.env,
+            unit, part.env,
             "pai-act's unit has another switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
