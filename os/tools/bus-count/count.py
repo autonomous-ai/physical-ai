@@ -40,6 +40,7 @@ ROWS = re.compile(r'\{\\"topic\\":\\"(?:' + "|".join((*TOPICS, *SERVICES, SPEAKS
 FIELD = {name: re.compile(r'\\"' + name + r'\\":\\?"?([^\\",}]+)') for name in ("source", "boot", "seq", "expires_ms")}
 TO = re.compile(r'\\"to\\":\{\\"source\\":\\"(\w+)\\",\\"boot\\":\\"(\w+)\\",\\"seq\\":(\d+)\}(?:,\\"ok\\":(\w+))?')
 BOUND = re.compile(r'(\w+\.\d+\.\d+)\.new"')
+NAMED = re.compile(r'"(\w+\.\d+\.\d+)\.new", .*"\1\.sock"')
 GONE = re.compile(r'"(\w+\.\d+\.\d+\.sock)"')
 SOCKET = re.compile(r'(\w+)\.(\d+)\.(\d+)\.sock$')
 
@@ -111,6 +112,8 @@ def read(play):
             elif call == "bind" and result == 0 and (name := BOUND.search(given)):
                 # A reader's socket is bound as `<name>.new`, and called `<name>.sock` once it can be sent to.
                 events.append((at, thread, "bound", (int(given.split(",", 1)[0]), name[1] + ".sock")))
+            elif call == "linkat" and result == 0 and (name := NAMED.search(given)):
+                events.append((at + float(took or 0), thread, "named", name[1] + ".sock"))
             elif call == "unlinkat" and result == 0 and (name := GONE.search(given)):
                 events.append((at, thread, "gone", name[1]))
             elif call == "execve" and result == 0:
@@ -161,6 +164,8 @@ class Play:
             elif call == "bound":
                 socket_at[its, rest[0]] = rest[1]
                 self.bound[rest[1]] = at
+            elif call == "named":
+                self.bound[rest] = at
             elif call == "gone":
                 self.gone[rest] = at
             else:

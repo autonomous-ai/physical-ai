@@ -46,17 +46,18 @@ class Count(unittest.TestCase):
         self.line(thread, at, f"recvmsg({descriptor}, {{msg_name=NULL, msg_namelen=0, msg_iov=[{{iov_base={given}, iov_len=60000}}], msg_iovlen=1, "
                   "msg_controllen=0, msg_flags=MSG_CMSG_CLOEXEC}, MSG_CMSG_CLOEXEC) = 300")
 
-    def play(self, sockets, begins=100.0, last=200.0):
+    def play(self, sockets, begins=100.0, last=200.0, named={}):
         self.threads[1] = [f"{last:.6f} +++ exited with 0 +++\n"]
         for _, name in sockets:
             _, its, _, _ = name.split(".")
             if int(its) in self.threads:
                 self.threads[int(its)].insert(1, f'92.000000 bind(5, {{sa_family=AF_UNIX, sun_path="/proc/self/fd/4/{name[:-5]}.new"}}, 40) = 0 <0.00001>\n')
+                self.threads[int(its)].insert(2, f'{named.get(int(its), 92.0001):.6f} linkat(4, "{name[:-5]}.new", 4, "{name[:-5]}.sock", 0) = 0 <0.00001>\n')
         for thread, lines in self.threads.items():
             with open(os.path.join(self.folder, "trace", f"t.{thread}"), "w") as out:
                 out.writelines(lines)
         with open(os.path.join(self.folder, "sockets.tsv"), "w") as out:
-            out.write("".join(f"90.000\tthere\t{topic}\t{name}\n" for topic, name in sockets))
+            out.write("".join(f"{named.get(int(name.split('.')[1]), 89.9) + 0.1:.3f}\tthere\t{topic}\t{name}\n" for topic, name in sockets))
         with open(os.path.join(self.folder, "marks.jsonl"), "w") as out:
             out.write(json.dumps({"at": begins, "scene": 0, "began": begins}) + "\n")
         open(os.path.join(self.folder, "rec.jsonl"), "w").close()
@@ -113,6 +114,18 @@ class Count(unittest.TestCase):
         row = self.play([("world/state", "act.20.0.sock")])["world/state"]
         self.assertEqual(row["by"], {"no reader": [1, 1]})
         self.assertEqual(row["readers"]["pai-act as act"], {"ended before it could": 1})
+
+    def test_a_reader_is_there_once_its_socket_has_its_name(self):
+        self.program(10, 91, "pai-schedule")
+        self.program(20, 91, "pai-act")
+        self.program(30, 91, "pai-body")
+        self.send(10, 110, "body.30.0.sock", words("schedule/due", 1))
+        self.take(30, 110.001, words("schedule/due", 1))
+        for thread, reader in ((20, "act"), (30, "body")):
+            self.send(10, 111, f"{reader}.{thread}.0.sock", words("schedule/due", 2))
+            self.take(thread, 111.001, words("schedule/due", 2))
+        row = self.play([("schedule/due", "act.20.0.sock"), ("schedule/due", "body.30.0.sock")], named={20: 110.5})["schedule/due"]
+        self.assertEqual(row["readers"], {"pai-act as act": {"all": 1, "right": 1}, "pai-body as body": {"all": 2, "right": 2}})
 
 
 if __name__ == "__main__":

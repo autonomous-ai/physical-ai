@@ -23,7 +23,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCENES = os.path.join(os.path.dirname(os.path.dirname(HERE)), "crates", "sim", "scenes")
 # No more than the count needs: each call asked about waits for `strace`, which is one process, and what that is late with, all are.
-CALLS = "trace=write,sendto,sendmsg,recvfrom,recvmsg,bind,unlinkat,execve,clone,clone3,fork,vfork"
+CALLS = "trace=write,sendto,sendmsg,recvfrom,recvmsg,bind,linkat,unlinkat,execve,clone,clone3,fork,vfork"
 # The programs started anew, in turn: writers and readers of the page's rows. pai-control and pai-bridge are the kit's doors, whose end is
 # the virtual lamp's end.
 ANEW = ("pai-world", "pai-posture", "pai-act", "pai-mind", "pai-thought", "pai-schedule", "pai-memory", "pai-gate", "pai-light",
@@ -51,7 +51,7 @@ class Script:
         """A line with a word of its own at its end, so that this turn answers it and no other."""
         self.number += 1
         own = f"number {self.number}."
-        self.turns.append({"when": own, "first_ms": 300, "every_ms": 20, "say": answer or "Okay.", **({"calls": list(calls)} if calls else {})})
+        self.turns.append({"when": own, "first_ms": 300, "every_ms": 50, "say": answer or "Okay.", **({"calls": list(calls)} if calls else {})})
         return f"say {says} {own}"
 
     def write(self, path):
@@ -66,9 +66,10 @@ def situation(events, script, draw, words, begin, name):
     now = begin
     call = lambda what, answer="", calls=(): script.line(f"Hey Lamp, {what},", answer, calls)
     long = SEA * 2
-    # What a tool is asked for while it talks or dances: in one answer with the words or the dance, as the line that asks ends what goes on.
+    # What a tool is asked for while it talks or dances: at the end of an answer whose words are being said by then, as the line that asks ends
+    # what went on before it.
     dance = "[dance_529] Here I go."
-    over = {"talk": SEA, "dance": dance}.get(name, "")
+    over = {"talk": SEA, "dance": f"{dance} {SEA}"}.get(name, "")
 
     def again(at):
         """The act that this situation is, asked for once more: what is asked after it ends it."""
