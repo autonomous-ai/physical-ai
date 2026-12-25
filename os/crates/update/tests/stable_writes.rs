@@ -385,9 +385,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // out too.
         // 0.174 gives it the speaker's volume: its card and control, and the folder
         // of the kept level and the night's limits, pai-actions' until then.
+        // The spoken setup is out, and so are the switches of a face kept or
+        // renamed by the voice: no line of either is left.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "2369623e840abe55db236dee44de4f1ede028321d828ce4ceba847bf13ccfa62",
+            "5c2176e77f8492f22358f15c58244279900ccd15a3900eafb7fc28f0620bcfad",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the

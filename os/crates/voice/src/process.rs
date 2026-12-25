@@ -2942,19 +2942,8 @@ fn second_route_worker_environment(
         crate::agent_tasks::BEHIND_ENVIRONMENT,
         // A refused face request is told the face record as it stands, and a
         // held face forget lasts through a spelling question (#5141).
-        // A known face giving another name calls remember_my_face, which
-        // asks before renaming (#5485).
-        crate::known_faces::RENAME_ASKED_ENVIRONMENT,
-        // A face rename's yes judged by its guards, and held for (#5485).
-        crate::known_faces::RENAME_YES_ENVIRONMENT,
         // The owner's name kept on the paths that lost it on lamp-74ff (#7331).
         crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-        // A new face past setup kept with nothing asked (the first builder 18:50).
-        // A new face's save past the face question on a known answer kept
-        // only for a face the eyes know (#7704).
-        crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
-        // A question whether the lamp knows them is no face save (lamp-74ff, 19 Nov).
-        crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
         // Whether the eyes mark a name held, not matched (#7933's mark).
         crate::known_faces::FACE_STICKY_ENVIRONMENT,
         // The owner's face linked to the typed name by their own words (#7501).
@@ -3204,11 +3193,7 @@ mod tests {
             crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
             crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
             crate::agent_tasks::BEHIND_ENVIRONMENT,
-            crate::known_faces::RENAME_ASKED_ENVIRONMENT,
-            crate::known_faces::RENAME_YES_ENVIRONMENT,
             crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-            crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
-            crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
             crate::known_faces::FACE_STICKY_ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
         ] {
@@ -4151,11 +4136,7 @@ mod tests {
                     || name == crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER
                     || name == crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
                     || name == crate::agent_tasks::BEHIND_ENVIRONMENT
-                    || name == crate::known_faces::RENAME_ASKED_ENVIRONMENT
-                    || name == crate::known_faces::RENAME_YES_ENVIRONMENT
                     || name == crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
-                    || name == crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT
-                    || name == crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT
                     || name == crate::known_faces::FACE_STICKY_ENVIRONMENT
                     || name == crate::second_config::OWN_KEYS_ENV
                     || name == crate::owner_place::ENVIRONMENT
@@ -4249,8 +4230,6 @@ mod tests {
                     "PAI_EYES_SPEAKING=on",
                     "PAI_FACES_AT_DESK_ONLY=on",
                     "PAI_FACE_NO_FACE_HOLD=on",
-                    "PAI_FACE_QUESTION_NOT_ASK=on",
-                    "PAI_FACE_SAVE_KNOWN_ONLY=on",
                     "PAI_FACE_STICKY=on",
                     "PAI_FIRST_SECONDS_QUIET=on",
                     "PAI_FOLLOW_UPS=on",
@@ -4307,8 +4286,6 @@ mod tests {
                     "PAI_MEMORY_THREADS=on",
                     "PAI_MEMORY_UNSURE_NOT_KEPT=on",
                     "PAI_MEMORY_WEEKLY_CHAPTERS=on",
-                    "PAI_NAMES_RENAME_ASKED=on",
-                    "PAI_NAMES_RENAME_YES=on",
                     "PAI_NAME_LEARN_FIX=on",
                     "PAI_NAME_WORDS_BARS=on",
                     "PAI_NAME_WORDS_SHADOW=on",

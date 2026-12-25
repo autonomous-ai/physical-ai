@@ -1402,10 +1402,7 @@ impl ScopeLease {
     /// their thread; its `remember` is written in their scope at once
     /// ([`Self::kept_by_one_face`]). No forget of any kind, no correction,
     /// rule or yes runs on it ([`Self::reads_carried`],
-    /// [`Self::changes_refused`]), but for the
-    /// held face rename's yes behind `PAI_NAMES_RENAME_YES`, taken only
-    /// from its carried person (`second_provider::held_rename`, the memory
-    /// owner's OK on #6859, 13 Nov), and it is
+    /// [`Self::changes_refused`]), and it is
     /// still never journalled or summarised ([`Self::reads_carried`]). Who
     /// counts as carried is unchanged: only a line already carried in full
     /// for `person`'s conversation. Any later narrow makes it the room's.
@@ -1701,11 +1698,7 @@ impl ScopeLease {
     /// ([`Self::take_by_one_face`], [`Self::keep_for_one_face`]), while the
     /// lease is current and no narrow came after. Never a read, a forget or
     /// a yes: only a keep reads it, and the done-already note of a yes after
-    /// that keep (`remember::done_for_yes_in`, a note only). The one named
-    /// exception is the held face rename behind `PAI_NAMES_RENAME_YES`,
-    /// whose yes it may take, as a written risk accepted
-    /// (`second_provider::held_rename`, docs/eyes.md), on a carried line read
-    /// as theirs too ([`Self::read_carried`], #6859).
+    /// that keep (`remember::done_for_yes_in`, a note only).
     pub fn kept_by_one_face(&self) -> Option<String> {
         if !self.is_current() {
             return None;

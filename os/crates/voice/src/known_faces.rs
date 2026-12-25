@@ -33,10 +33,6 @@ pub const NAMES_ENVIRONMENT: &str = "PAI_NAMES";
 /// The provider worker's flag for it, right after [`FLAG`] and its bus root.
 pub const NAMES_FLAG: &str = "--names-checked";
 
-/// Read nowhere now, nor are the three beside it: a face is no longer
-/// renamed or kept by the voice. Kept while `process.rs` passes them on.
-pub const RENAME_YES_ENVIRONMENT: &str = "PAI_NAMES_RENAME_YES";
-
 /// A name given while nobody is known goes to the face
 /// (`remember::needs_face`; lamp-74ff, #7331). `on` only; off unless set.
 pub const NAME_LEARN_FIX_ENVIRONMENT: &str = "PAI_NAME_LEARN_FIX";
@@ -50,17 +46,6 @@ pub fn name_learn_fix_on() -> bool {
 pub fn face_no_ask_on() -> bool {
     false
 }
-
-/// Read nowhere now ([`RENAME_YES_ENVIRONMENT`]).
-pub const FACE_SAVE_KNOWN_ONLY_ENVIRONMENT: &str = "PAI_FACE_SAVE_KNOWN_ONLY";
-
-/// Read nowhere now ([`RENAME_YES_ENVIRONMENT`]).
-pub const FACE_QUESTION_NOT_ASK_ENVIRONMENT: &str = "PAI_FACE_QUESTION_NOT_ASK";
-
-/// The exchanges before the turn in hand that a name may have been said
-/// in, to be kept once the lamp has said it back and the person agreed
-/// ([`agreed_to`]).
-pub const SAID_EXCHANGES: usize = 2;
 
 /// What a name is kept from (`PAI_NAMES=checked`): the person's words of
 /// the turn in hand, and of the exchanges before it, oldest first, each
@@ -753,9 +738,6 @@ pub fn asks_to_remember(said: &str) -> bool {
 /// Where the voice reads whether the eyes mark a name kept by a hold, not
 /// a match, set by the eyes with their own `PAI_FACE_STICKY=on` (#7933).
 pub const FACE_STICKY_ENVIRONMENT: &str = "PAI_FACE_STICKY";
-
-/// Read nowhere now ([`RENAME_YES_ENVIRONMENT`]).
-pub const RENAME_ASKED_ENVIRONMENT: &str = "PAI_NAMES_RENAME_ASKED";
 
 /// Remembering looks for up to four seconds.
 pub const DEADLINE: Duration = Duration::from_secs(6);

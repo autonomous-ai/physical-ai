@@ -151,14 +151,8 @@ Environment=PAI_TIME_PLACES=on
 # Tell the time only once the kernel says the clock is set: no battery clock (#811, #830).
 Environment=PAI_KERNEL_CLOCK=on
 Environment=PAI_NAMES=checked
-# A known face giving another name is asked before a rename, old name kept as alias (#5485, #6594, docs/eyes.md); needs PAI_NAMES=checked.
-Environment=PAI_NAMES_RENAME_ASKED=on
-Environment=PAI_NAMES_RENAME_YES=on
 # PAI_NAME_LEARN_FIX: its why and rules are its row in docs/switches.md (#7331).
 Environment=PAI_NAME_LEARN_FIX=on
-# PAI_FACE_QUESTION_NOT_ASK: "Do you remember my face?" is answered, not a face save, and a face already known by
-# the name asked for is told so (lamp-74ff, 19 Nov); its row in docs/switches.md.
-Environment=PAI_FACE_QUESTION_NOT_ASK=on
 Environment=PAI_TASK_NEWS_AT_PAUSE=on
 Environment=PAI_MEMORY_RULES=on
 Environment=PAI_LIGHT_REQUESTS=on

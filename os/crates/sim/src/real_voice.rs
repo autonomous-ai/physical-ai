@@ -715,8 +715,6 @@ const NAME_SWITCHES: &[&str] = &[
 #[cfg(test)]
 const NAME_NOT_A_CALL: &[&str] = &[
     "PAI_NAMES",
-    "PAI_NAMES_RENAME_ASKED",
-    "PAI_NAMES_RENAME_YES",
     "PAI_NAME_LEARN_FIX",
     "PAI_NAME_NOTE",
     "PAI_NAME_NOTE_BUSY",
