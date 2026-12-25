@@ -578,10 +578,10 @@ fn a_call_from_across_the_room_turns_the_head_to_them_while_it_lasts() {
     assert_eq!(aimed(&mut attention, later), None);
 }
 
-/// Called from behind while somebody across the office neither speaks nor looks at the lamp: the head doesn't
-/// go to them, and the call is still open for who comes into view, or for them once they look.
+/// Called while the one in view is far off and neither speaks nor looks at the lamp: it may be them, and the head
+/// turns to them. It may be somebody behind it too, so the call is still open for who comes into view.
 #[test]
-fn a_call_from_behind_is_not_a_far_strangers() {
+fn a_call_from_behind_is_theirs_once_they_are_seen_and_not_a_far_strangers() {
     for who in ["behind", "far"] {
         let mut attention = Attention::new();
         let person = |id: &str, near: bool| -> WorldPerson {
@@ -594,8 +594,8 @@ fn a_call_from_behind_is_not_a_far_strangers() {
         attention.people(&[person("far", false), person("behind", true)], T0);
         look(&mut attention, T0, vec![face("far", 0.7, 0.08)]);
         attention.name_heard(T0);
-        assert_ne!(focus(&mut attention, T0).1, Some(Why::Called));
-        assert_eq!(aimed(&mut attention, T0), None);
+        assert_eq!(focus(&mut attention, T0), on("far", Why::Called));
+        assert!(aimed(&mut attention, T0).is_some());
         let later = T0 + 2 * S;
         let mut faces = vec![face("far", 0.7, 0.08)];
         if who == "behind" {
