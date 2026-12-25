@@ -642,8 +642,8 @@ impl Mind {
         let line_turn = self.newest.load(Ordering::SeqCst);
         let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
         let found = if self.tells_found(&talk.id) {
-            let world = self.world().await.unwrap_or_default();
-            self.found_wording(&talk.id, &world)
+            let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
+            self.found_wording(&talk.id, &world.unwrap_or_default(), &own)
         } else {
             None
         };
@@ -1111,6 +1111,19 @@ impl Mind {
             say: Some(say_id(id, 1)),
         });
         self.spoken.said(id);
+        let taken_us = crate::clock::now_us();
+        let remark = |text: &str| {
+            if let Ok(mut remark) = self.remark.lock() {
+                let of = ids.iter().cloned().chain([id.to_owned()]).collect();
+                *remark = Some(crate::Remark {
+                    taken_us,
+                    text: text.to_owned(),
+                    say: say_id(id, 1),
+                    of,
+                });
+            }
+        };
+        remark(&sent);
         self.ask_marked_say(id, 1, &marked, true, &mut acts);
         // The rest that wasn't written soon, said once it is, unless a person has begun a line.
         if !ended {
@@ -1147,6 +1160,7 @@ impl Mind {
                 if worded {
                     sent.push(' ');
                     sent.push_str(&more);
+                    remark(&sent);
                 }
                 if to == SaidFor::Due {
                     let all = format!("{written} {}", rest.join(" "));

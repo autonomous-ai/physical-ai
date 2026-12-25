@@ -469,9 +469,12 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   before what came is told, also when the web is faster.
 - **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more.
   After any of the first three no other look goes out either, also when the model was still writing.
+- **Said once:** the thinking may know the answer by itself and say it while the web is asked. The turn that
+  tells what was found is told what the lamp has said since the question, also words the voice has only just
+  taken, and may leave it at that (`[quiet]`). Words the voice then didn't say don't count.
 - **Its turn dropped, or nobody heard it:** asked for again. Begun and cut, or left unsaid: over.
 - **Worded once:** words that came after the turn's time, or that nobody heard, are said at the next turn as
-  they are. If the model fails, the lamp says `pai_msgs::TURN_LOST` in its owner's language, and that ends it.
+  they are, unless the lamp has said something else since they were written: then the model words it anew. If the model fails, the lamp says `pai_msgs::TURN_LOST` in its owner's language, and that ends it.
 - **While the voice's service is away** (`voice/link`) it waits.
 - **Nobody's words on an open topic:** the ask of a turn names neither the question nor the answer.
 
