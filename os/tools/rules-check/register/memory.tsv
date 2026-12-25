@@ -6,4 +6,5 @@ memory/day_record.rs QUEUE	plumbing	the most rows waiting for the disk
 memory/days_protocol.rs ROOM_ANSWER	plumbing	what one message of the bus takes, less its header
 memory/days_protocol.rs ROOM_BYTES	plumbing	so that the found lines fit one message of the bus
 memory/days_protocol.rs ROOM_LINES	plumbing	so that the found lines fit one message of the bus
+memory/semantic/local.rs cosine::ABREAST	plumbing	how many numbers of a vector are multiplied side by side; the likeness is the same with any
 memory/server.rs DAY_LOOKED_AT	plumbing	how long the loop waits for an ask before it looks whether the day has turned

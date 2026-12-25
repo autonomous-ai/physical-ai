@@ -132,7 +132,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::ServiceCall>(&mut failed, "topics.md memory/forget_calls", r#"{"started_us": 1, "duration_us": 1, "result": 0}"#);
     check::<pai_msgs::MemoryForgot>(&mut failed, "topics.md memory/forgot", r#"{"person": "example"}"#);
     check::<pai_msgs::MemoryForgotOne>(&mut failed, "topics.md memory/forgot_one", "{}");
-    check::<pai_msgs::MemoryPages>(&mut failed, "topics.md memory/pages", r#"{"run": "example", "pages": {"person": 1, "yesterday": 1, "today": 1, "place": 1, "self": 1, "learned": 1, "moments": 1}, "forgot": "example", "at_us": 1}"#);
+    check::<pai_msgs::MemoryPages>(&mut failed, "topics.md memory/pages", r#"{"run": "example", "pages": {"person": 1, "yesterday": 1, "today": 1, "place": 1, "self": 1, "learned": 1, "moments": 1, "asked": 1}, "forgot": "example", "at_us": 1}"#);
     check::<pai_msgs::Rules>(&mut failed, "topics.md memory/rules", r#"{"person": "example", "quiet": true, "quiet_mornings": true, "rules": 1, "hello": {"never": true, "not_before_minute": 1, "not_from_minute": 1, "not_while_talking": true}, "news": {"never": true, "not_before_minute": 1, "not_from_minute": 1, "not_while_talking": true}, "keep_light_on": true}"#);
     check::<pai_msgs::MessageOut>(&mut failed, "topics.md messages/out", r#"{"from": "example", "text": "example", "unnamed": "example", "named": ["example"]}"#);
     check::<pai_msgs::Decision>(&mut failed, "topics.md policy/decisions", r#"{"about": "example", "choice": "example", "probability": 0.5, "answers": {"example": 0.5}, "by": "example", "took_ms": 1, "shadow": true, "request": 1, "task": "example", "arrival": 1, "ask": 1, "proposal": 1}"#);

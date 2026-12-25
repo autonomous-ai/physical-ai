@@ -205,8 +205,9 @@ servo stuck short of its goal still ends on tracking
 
 Two loads are the body's own, and never a hand:
 
-- **What turning costs the base.** Its motor drives harder the faster it goes, so 0.25 for each count a second it really
-  turns toward its goal is taken off before the load is judged (`left_over`, `BASE_TURNING_COST`). By the real speed, not
+- **What turning costs the base, and lifting the head.** A motor drives harder the faster it goes, so 0.25 for each count
+  a second it really turns toward its goal is taken off before the load is judged (`left_over`, `TURNING_COST`). The
+  head's only on its way up, against its weight. By the real speed, not
   the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
   quick turns said 59 hands in two hours with nobody near (25 Dec).
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
