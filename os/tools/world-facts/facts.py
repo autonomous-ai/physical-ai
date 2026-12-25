@@ -112,7 +112,7 @@ fact("what is held back, and why", lambda w: sorted(h["scope"] for h in w.get("h
 fact("what changed just now, in words", path("news"))
 fact("how long it has watched", path("watching_s"))
 fact("what happened, in order: the newest line heard is in it", lambda w: {e["ref"] for e in at(w, "happened.entries") or [] if e["kind"] == "heard"} or None,
-     "hearing/line", lambda p: p["line"], 30.0)
+     "hearing/line", lambda p: p["line"] if p.get("final") and p.get("words") else None, 30.0)
 fact("the newest picture's time", path("happened.picture.at_us"))
 fact("its stand and height", lambda w: pick("stand", "share", "since_us", "by_hand")(at(w, "self.posture")), "body/posture",
      pick("stand", "share", "since_us", "by_hand"))
