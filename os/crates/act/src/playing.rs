@@ -64,7 +64,9 @@ impl Act {
     /// The library as its files are now: asked for on a change, and told on `act/library`.
     pub(crate) fn look_at_library(&mut self, now_us: u64) {
         let looked = self.looked_us;
-        if looked.is_none_or(|at| now_us.saturating_sub(at) >= ActNow::EVERY.as_micros() as u64) {
+        let due =
+            looked.is_none_or(|at| now_us.saturating_sub(at) >= ActNow::EVERY.as_micros() as u64);
+        if due {
             self.looked_us = Some(now_us);
             let error = self.library.look().err().map(|error| error.to_string());
             if let Some(error) = error.as_ref().filter(|_| error != self.no_library) {
@@ -72,6 +74,7 @@ impl Act {
             }
             self.no_library = error;
         }
+        let mut told = due && !self.library.list.acts.is_empty();
         match self.library.read() {
             Ok(false) => {}
             Ok(true) => {
@@ -81,11 +84,15 @@ impl Act {
                     "act/library: {} acts",
                     self.library.list.acts.len()
                 ));
-                if let Err(error) = self.acts_told.publish_json(now_us, &self.library.list) {
-                    (self.note)(format!("act/library not said: {error}"));
-                }
+                told = true;
             }
             Err(why) => (self.note)(format!("act/library: the list isn't read: {why}")),
+        }
+        // Said again as it stands: a mind that begins to listen later has it too.
+        if told {
+            if let Err(error) = self.acts_told.publish_json(now_us, &self.library.list) {
+                (self.note)(format!("act/library not said: {error}"));
+            }
         }
     }
 
@@ -575,5 +582,12 @@ mod tests {
         let kept = bus.latest(ActLibrary::TOPIC).unwrap().unwrap();
         let kept: ActLibrary = kept.parse().unwrap();
         assert_eq!(kept.acts[0].name, "act_2");
+        // And each second as it stands: a mind that began to listen after it was read has it too.
+        let mut later = bus
+            .subscribe_typed(ActLibrary::TOPIC, "test", ActLibrary::TYPE)
+            .unwrap();
+        while later.recv(Duration::ZERO).unwrap().is_some() {}
+        lamp.turn_at(pai_ipc::monotonic_us() + 1_000_000);
+        assert!(later.recv(Duration::from_millis(50)).unwrap().is_some());
     }
 }

@@ -229,8 +229,8 @@ pub struct NamedAct {
     pub line: String,
 }
 
-/// Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say. Kept, and told
-/// again when a file changes.
+/// Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say. Told each
+/// second, so that a mind that begins to listen has it too, and at once when a file changes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActLibrary {
@@ -245,7 +245,7 @@ impl ActLibrary {
     pub const WRITERS: &[pai_bus::Writer] = ActTurn::WRITERS;
 
     pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(ActNow::EVERY)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
