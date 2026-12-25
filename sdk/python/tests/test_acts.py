@@ -80,9 +80,9 @@ def test_what_is_added_to_a_pose_bends_it(lamp):
     assert motion.counts({j: v for j, v in lamp.pose("peek_far").items()}) in one(lamp, "aside_left", "peek_far")
 
 
-def test_any_two_poses_fit_one_move_and_long_holds_get_shorter(lamp):
+def test_any_two_poses_fit_one_move(lamp):
     for a, b in itertools.product(lamp.files("poses"), repeat=2):
-        one(lamp, {"pose": a, "hold": 6}, {"pose": b, "hold": 6})
+        one(lamp, {"pose": a, "hold": 3}, {"pose": b, "hold": 3})
 
 
 def test_what_a_file_asks_for_is_what_comes(lamp):
@@ -97,11 +97,15 @@ def test_what_a_file_asks_for_is_what_comes(lamp):
         lamp.moves([{"with": "hips", "beat": 0}])
 
 
-def test_a_hold_that_gets_shorter_is_said(lamp, capsys):
-    lamp.moves([{"left": 30, "hold": 3}, {"right": 30, "hold": 3}, {"up": 10, "hold": 3}])
-    assert not capsys.readouterr().err
-    lamp.moves([{"left": 30, "hold": 30}])
-    assert "20 s at most" in capsys.readouterr().err
+def test_a_hold_is_whole_or_it_is_refused(lamp):
+    at = motion.counts(motion.STILL | {"turn": 30})
+    for hold in (25, 190, 600, 36_000, float("inf")):
+        with pytest.raises(motion.TooLong, match="at most 20 s"):
+            lamp.moves([{"left": -30, "hold": hold}])
+    parted = lamp.moves([{"left": -30, "hold": 5}] * 6)
+    assert sum(frames.count(at) for frames in parted) * motion.STEP_MS >= 30_000
+    for frames in parted:
+        taken_by_the_body(frames)
 
 
 def test_any_pose_takes_any_rhythms(lamp):
@@ -197,13 +201,44 @@ def test_the_list_has_each_act_and_runs_none(tmp_path):
     added(tmp_path, "broken", "async def broken(robot:\n")
     added(tmp_path, "silent", "async def silent(robot):\n    pass\n")
     added(tmp_path, "dance_529", 'async def dance_529(robot):\n    """Another one."""\n')
+    added(tmp_path, "bent", 'async def bent(robot):\n    "It bends."\n    await robot.move("odd")\n')
+    (tmp_path / "poses").mkdir()
+    (tmp_path / "poses/odd.json").write_text("[1]")
     with Script(LAMP, tmp_path, list=True) as script:
         listed = {act["name"]: act["line"] for act in script.hear()["acts"]}
         assert script.run.wait(10) == 0
         journal = script.run.stderr.read()
     assert (listed["wave"], listed["dance_529"]) == ("It waves.", "Another one.")
-    assert "broken" not in listed and "silent" not in listed
+    assert not {"broken", "silent", "bent"} & set(listed)
     assert "broken.py is no act" in journal and "silent.py is no act" in journal
+
+
+def test_two_robots_can_tell_that_their_act_is_the_same(tmp_path):
+    added(tmp_path, "sway", """
+        OPEN = True
+
+        async def sway(robot):
+            "It sways."
+            await robot.move("tall", {"left": 5, "with": "hips"})
+    """)
+    added(tmp_path, "nod", """
+        async def nod(robot):
+            "It nods."
+            await robot.move({"down": 5})
+    """)
+
+    def told():
+        return {act["name"]: act for act in acts(motion.Library(LAMP, tmp_path))}
+
+    first = told()
+    assert first["sway"]["open"] is True and "open" not in first["nod"]
+    assert all(re.fullmatch("[0-9a-f]{64}", act["digest"]) for act in first.values())
+    assert first == told()
+    (tmp_path / "rhythms").mkdir()
+    (tmp_path / "rhythms/hips.json").write_text((LAMP / "rhythms/hips.json").read_text() + " ")
+    then = told()
+    assert then["sway"]["digest"] != first["sway"]["digest"]
+    assert then["nod"] == first["nod"]
 
 
 def test_an_act_asks_line_by_line_and_a_light_goes_beside_a_move(tmp_path):

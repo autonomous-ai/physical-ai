@@ -4,7 +4,7 @@
 //! show: the voice gets clean words and where each mark stands ([`pai_msgs::WordMark`], contract
 //! 0.94), and `pai-act` gets each move or light with the phrase it waits for (0.96).
 
-use pai_msgs::{ActFrom, ActLibrary, ActRequest, ActWhen, ActionKind, StepAction};
+use pai_msgs::{ActFrom, ActLibrary, ActPhrase, ActRequest, ActWhen, ActionKind, StepAction};
 use std::sync::Arc;
 
 /// The lights a mark may name: a light action's own words that need no setting beside them.
@@ -54,7 +54,7 @@ impl Marked {
 
     /// The ask of `pai-act`, as the talker's: at the phrase `when` names, or at once. None for a
     /// quiet.
-    pub fn request(&self, id: String, cause: &str, when: Option<ActWhen>) -> Option<ActRequest> {
+    pub fn request(&self, id: String, cause: &str, when: Option<ActPhrase>) -> Option<ActRequest> {
         let (kind, what) = match self {
             Self::Act(name) => (ActionKind::Act, name.as_str()),
             Self::Light(name) => (ActionKind::Light, *name),
@@ -73,7 +73,7 @@ impl Marked {
                 answers: None,
                 args: Default::default(),
             },
-            when,
+            when: when.map(ActWhen::Phrase),
             drawn: None,
             work: None,
             piece: None,

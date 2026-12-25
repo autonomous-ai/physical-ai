@@ -89,6 +89,8 @@ pub(crate) fn of(acts: &[(&str, &str)]) -> Arc<ActLibrary> {
     let acts = acts.iter().map(|(name, line)| pai_msgs::NamedAct {
         name: (*name).into(),
         line: (*line).into(),
+        digest: "0".repeat(64),
+        open: false,
     });
     let library = ActLibrary {
         acts: acts.collect(),

@@ -9415,7 +9415,7 @@ fn asked_of_act(stage: &Stage) -> Vec<(String, Option<(String, String)>)> {
     let requests = stage.requests.lock().unwrap();
     assert!(requests.iter().all(|r| r.from == pai_msgs::ActFrom::Talk));
     let told = |r: &pai_msgs::ActRequest| {
-        let when = r.when.clone().map(|when| (when.of, when.mark));
+        let when = r.phrase().cloned().map(|when| (when.of, when.mark));
         (r.action.what.clone(), when)
     };
     requests.iter().map(told).collect()

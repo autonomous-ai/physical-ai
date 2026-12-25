@@ -1036,7 +1036,7 @@ impl Mind {
             let Some(act) = mark.act() else { continue };
             let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));
             let call_id = format!("{of}-{mark_id}");
-            let when = worded.then_some(pai_msgs::ActWhen { of, mark: mark_id });
+            let when = worded.then_some(pai_msgs::ActPhrase { of, mark: mark_id });
             if let Some(request) = mark.request(call_id, id, when) {
                 self.actors.request(&request);
                 acts.push(act);

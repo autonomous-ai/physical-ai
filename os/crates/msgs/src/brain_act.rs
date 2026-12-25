@@ -227,6 +227,12 @@ pub struct NamedAct {
     pub name: String,
     /// The first line of what its file says of it: what a mind chooses it by.
     pub line: String,
+    /// The sha256 of its file and of each file of the library it names: two lamps that have the same one
+    /// do the same act.
+    pub digest: String,
+    /// Its file says that another lamp may ask for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open: bool,
 }
 
 /// Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say. Told each
@@ -258,6 +264,10 @@ impl NamedAct {
     pub fn check(&self) -> Result<(), Invalid> {
         if RobotOutcome::act("act", Some(&self.name)).is_none() {
             return invalid(format!("{:?} is no act's name", self.name));
+        }
+        let hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+        if self.digest.len() != 64 || !self.digest.bytes().all(hex) {
+            return invalid(format!("{:?} is no act's digest", self.digest));
         }
         let most = crate::ThoughtStep::TEXT_MOST;
         check_text("an act's line", &self.line, most, false)

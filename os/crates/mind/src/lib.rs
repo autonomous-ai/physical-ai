@@ -1729,7 +1729,7 @@ impl Mind {
                         at,
                     });
                 }
-                pai_msgs::ActWhen {
+                pai_msgs::ActPhrase {
                     of: answer.cause_id.clone(),
                     mark: name.clone(),
                 }

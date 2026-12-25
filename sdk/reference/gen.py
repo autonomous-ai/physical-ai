@@ -1543,6 +1543,7 @@ class Page:
 EXAMPLES_OF_TYPES: dict[str, object] = {
     # What an act's asker drew, told apart by its frames alone (brain_thought.rs): here a light's.
     "Drawn": {"step_ms": 100, "frames": [[[0, 0, 255]], [[255, 0, 0]]]},
+    "ActWhen": {"of": "line-7", "mark": "m1"},
     # A colour by its name and a level the ring has (arbitration.rs).
     "LightRequest": {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
