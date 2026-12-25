@@ -82,6 +82,10 @@ const PARTS: &[(&str, &str)] = &[
         "pai-voice",
         include_str!("../../../deploy/product/pai-voice.service"),
     ),
+    // The three in the old voice's place (docs/hear-and-speak.md), whose units are in their crates until it goes.
+    ("pai-sound", include_str!("../../sound/pai-sound.service")),
+    ("pai-hear", include_str!("../../hear/pai-hear.service")),
+    ("pai-speak", include_str!("../../speak/pai-speak.service")),
     (
         "pai-world",
         include_str!("../../../deploy/product/pai-world.service"),
