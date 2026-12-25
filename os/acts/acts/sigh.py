@@ -1,33 +1,36 @@
 # Learned from: https://mixkit.co/free-stock-video/face-of-a-woman-meditating-on-a-sunny-beach-44522/
-# 1.25–8.75 s, @rubenvelasco, Mixkit Stock Video Free License.
+# 1.25–11.75 s, @rubenvelasco, Mixkit Stock Video Free License.
+import random
+
 from pai_act.flow import Flow, fill, glow
 
 VOICE = "sighs"
 
 
 async def sigh(robot, size=1.0, speed=1.0):
-    """Draws in a breath and lets it out slowly until the whole arm sinks, chin settling last."""
-    # Her shoulders rise almost to her ears, then a fraction more. Her chin stays tucked.
-    full = {"shoulder": 19, "elbow": 25, "nod": 3}
-    empty = {"shoulder": -9, "elbow": -31, "nod": -17}
+    """Draws one long breath, holds it a moment, then sinks with its head resting to one side."""
+    side = random.choice((-1, 1))
+    full = {"shoulder": 16, "elbow": 23, "nod": 5, "tilt": 3 * side, "turn": 4 * side}
+    spent = {"shoulder": -7, "elbow": -21, "nod": 7, "tilt": 18 * side, "turn": 12 * side}
     pearl = (1, 0.93, 0.81)
     await Flow(
         body=[
-            (3, {"shoulder": 17, "elbow": 21, "nod": 0}),
-            (4, full),
-            (5, full),
-            # Her lips part first. The shoulders let go over twice as long as they took to rise.
-            (6.2, {"shoulder": 17, "elbow": 23, "nod": -7}),
-            (10, {"shoulder": 3, "elbow": -7, "nod": -12}),
-            (14, empty),
-            (16, empty),
-            (19, {}),
+            # Her shoulders climb to her ears and stay there until her lips part.
+            (4.5, full),
+            (5.6, full),
+            # Borrow the sideways release after the breath. Lift the chin as the arm sinks.
+            (7.4, {"shoulder": 11, "elbow": 16, "nod": 2, "tilt": 5 * side, "turn": 6 * side}),
+            (11, {"shoulder": -2, "elbow": -9, "nod": 3, "tilt": 13 * side, "turn": 10 * side}),
+            (15, spent),
+            (16, spent),
+            (20, {}),
         ],
         light=[
-            (0, fill(pearl, 4, level=0.85, back=0.22)),
-            (5, fill(pearl, 9, level=0.85, back=0.08, down=True)),
-            (16, glow(pearl, 0.3), 3),
+            (0, fill(pearl, 4.5, level=0.78, back=0.24)),
+            (5.6, fill(pearl, 9.4, level=0.78, back=0.12, down=True)),
+            (16, glow(pearl, 0.3), 4),
         ],
-        beat=0.32 / speed,
+        beat=0.4 / speed,
         size=size,
+        follow=0.6,
     ).play(robot, "white")
