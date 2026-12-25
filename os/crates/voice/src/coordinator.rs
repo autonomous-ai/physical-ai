@@ -7362,7 +7362,7 @@ fn conversation_with_gate_inner(
                     // What is heard from here on is told as this turn's
                     // (#800).
                     if let Some(bus) = bus_out.as_mut() {
-                        bus.input_started(request);
+                        bus.input_started(request, monotonic_us());
                     }
                     record(
                         trace,
@@ -9366,6 +9366,9 @@ fn conversation_with_gate_inner(
             );
         }
         if let Some(bus) = bus_out.as_mut() {
+            if let Some(current) = reply.as_ref().filter(|current| current.sounded) {
+                bus.sounded(current.owner.turn());
+            }
             bus.settle(reply.is_some(), monotonic_us());
             tell_voice_of_turn(bus, snapshot, origin, held, listen_first, clock);
             bus.set_could_not_start(controls.as_ref().map_or(0, HandControls::could_not_start));
