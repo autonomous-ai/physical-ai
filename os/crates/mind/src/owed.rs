@@ -9,7 +9,8 @@
 //! - `pai-schedule` is told it was said once it was heard to its end, or ended by the person's stop,
 //!   and then lets it go. Cut or never begun, it is still due, and is asked under a new id.
 //! - Begun and cut, whether they have had it is the model's to judge: from the words that were heard,
-//!   by one question of its own before the next telling ([`HAD`]). Where nobody told which were
+//!   by one question of its own before the next telling ([`HAD`]). So it is of an answer that was
+//!   made knowing it, once that is over. Where nobody told which were
 //!   heard, it is told that it was cut and how often, and keeps quiet if they have had it.
 //! - Somebody's next line doesn't make it less due. Words written and not heard at all are said at
 //!   the next ask as they are.
@@ -54,8 +55,14 @@ pub(crate) struct Owed {
     plain: bool,
     /// How often it was begun and cut.
     cut: u32,
-    /// What was heard of it each time, where the voice told, and when that was written.
-    heard: Vec<(u64, String)>,
+    /// What was heard of it each time, where the voice told.
+    heard: Vec<HeardOf>,
+    /// How many of those the model has judged not to have told it.
+    judged: usize,
+    /// The model judged that they have had it.
+    had: bool,
+    /// The last line whose answer was made knowing it, until that answer is over.
+    told_in: Option<String>,
     /// Its words as last given to the voice, and when the ask they were written for began.
     sent: String,
     sent_us: u64,
@@ -65,6 +72,14 @@ pub(crate) struct Owed {
     written: Option<String>,
     /// Heard: only `pai-schedule` is still to be told.
     said: bool,
+}
+
+/// Words the person heard while it was due.
+struct HeardOf {
+    /// When they began to be written.
+    written_us: u64,
+    words: String,
+    cut: bool,
 }
 
 /// How a talk is to be worded: what the model is asked, or the words themselves.
@@ -125,14 +140,18 @@ impl Owed {
         let why = end.why.as_deref().unwrap_or_default();
         self.said = end.outcome == Went::Did
             || end.stopped_by_a_person()
-            || (self.cut > 0 && why == UNSAID);
+            || self.had
+            || (self.cut > 0 && self.heard.is_empty() && why == UNSAID);
         let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
         if end.outcome == Went::Cut && !unheard {
             self.cut += 1;
             let heard = end.heard.map(|heard| split(&self.sent, heard).0);
             let heard = heard.filter(|heard| !heard.is_empty());
-            self.heard
-                .extend(heard.map(|heard| (self.sent_us, heard.to_owned())));
+            self.heard.extend(heard.map(|heard| HeardOf {
+                written_us: self.sent_us,
+                words: heard.to_owned(),
+                cut: true,
+            }));
         }
         // Words the voice wouldn't take may need a link that isn't there: they are written anew, and
         // with no model said in plain ones.
@@ -150,7 +169,9 @@ impl Owed {
     /// Memory forgot at `forgot_us`: the model wrote its words with what memory recalled, so those
     /// from before it go. The person's own words stay `pai-schedule`'s.
     fn forget(&mut self, forgot_us: u64) {
-        self.heard.retain(|(written_us, _)| *written_us > forgot_us);
+        let judged = self.heard.iter().take(self.judged);
+        self.judged = judged.filter(|of| of.written_us > forgot_us).count();
+        self.heard.retain(|of| of.written_us > forgot_us);
         if self.sent_us <= forgot_us {
             self.written = None;
             self.sent.clear();
@@ -173,7 +194,7 @@ fn begun(times: u32) -> String {
 }
 
 /// What [`HAD`] is asked of: `item`, and the words of it `heard`.
-fn had_of(item: &Value, heard: &[(u64, String)]) -> String {
+fn had_of(item: &Value, heard: &[HeardOf]) -> String {
     let quoted = |words: &str| format!("\"{}\"", words.replace('"', "'"));
     let kind = item["kind"].as_str().unwrap_or("reminder");
     let what = match item["text"].as_str().unwrap_or_default().trim() {
@@ -181,7 +202,10 @@ fn had_of(item: &Value, heard: &[(u64, String)]) -> String {
         text => format!(": {}", quoted(text)),
     };
     let heard = heard.iter();
-    let heard = heard.map(|(_, words)| format!("{} (cut short)", quoted(words)));
+    let heard = heard.map(|of| {
+        let cut = if of.cut { " (cut short)" } else { "" };
+        format!("{}{cut}", quoted(&of.words))
+    });
     let heard = heard.collect::<Vec<_>>().join(", then ");
     format!("What is due: a {kind}{what}\nHeard of the lamp's words: {heard}")
 }
@@ -240,36 +264,72 @@ impl Mind {
         Some(Wording::Ask(format!("{ASK} {told}{begun}")))
     }
 
-    /// Whether they have had what the talk `id` is to tell, by the words of it they heard before it
-    /// was cut ([`HAD`]). With no clear yes it is told: better once more than never.
+    /// Whether they have had what the talk `id` is to tell, by the words they heard while it was due
+    /// ([`HAD`]): of a telling that was cut, and of an answer made knowing it, once that is over.
+    /// With no clear yes it is told: better once more than never.
     pub(crate) async fn had_it(&self, id: &str) -> bool {
+        while self.answers_with_it(id) {
+            tokio::time::sleep(crate::aloud::LOOK_EVERY).await;
+        }
         let asked = self.owed.lock().ok().and_then(|owed| {
             let owed = owed.as_ref().filter(|owed| owed.request.id == id)?;
-            let to_word = !owed.plain && owed.written.is_none() && !owed.heard.is_empty();
-            to_word.then(|| had_of(&owed.item, &owed.heard))
+            let to_ask = !owed.plain && owed.heard.len() > owed.judged;
+            to_ask.then(|| (had_of(&owed.item, &owed.heard), owed.heard.len()))
         });
-        let Some(asked) = asked.filter(|_| !self.senses.voice_away()) else {
+        let Some((asked, of)) = asked.filter(|_| !self.senses.voice_away()) else {
             return false;
         };
         let ask = Ask::line(HAD, &asked, Vec::new());
-        match crate::for_me::one_word(&*self.model, ask).await {
+        let had = match crate::for_me::one_word(&*self.model, ask).await {
             Ok(word) => word.eq_ignore_ascii_case("yes"),
             Err(why) => {
                 eprintln!(
                     "pai-mind: {id}: whether they have had it isn't known: {}",
                     why.0
                 );
-                false
+                return false;
             }
+        };
+        if let Ok(mut owed) = self.owed.lock()
+            && let Some(owed) = owed.as_mut().filter(|owed| owed.request.id == id)
+        {
+            owed.had = had;
+            owed.judged = of.min(owed.heard.len());
+        }
+        had
+    }
+
+    /// Whether an answer made knowing the one the talk `id` tells is still being said.
+    pub(crate) fn answers_with_it(&self, id: &str) -> bool {
+        let known = self.owed.lock().is_ok_and(|owed| {
+            let owed = owed.as_ref().filter(|owed| owed.request.id == id);
+            owed.is_some_and(|owed| owed.told_in.is_some())
+        });
+        known && self.aloud.load(Ordering::SeqCst) > 0
+    }
+
+    /// The answer to `line` is over, and they heard these `words` of it, begun at `written_us`.
+    pub(crate) fn owed_answered(&self, line: &str, heard: Option<(u64, String, bool)>) {
+        if let Ok(mut owed) = self.owed.lock()
+            && let Some(owed) = owed.as_mut()
+            && owed.told_in.take_if(|told_in| told_in == line).is_some()
+        {
+            owed.heard
+                .extend(heard.map(|(written_us, words, cut)| HeardOf {
+                    written_us,
+                    words,
+                    cut,
+                }));
         }
     }
 
     /// What a line's own call is told of the one that is due and not told yet: it has left the
     /// timers and reminders still to come (contract 0.189), and "is my tea ready?" is asked just
     /// then. Whoever asks is told its words, as they are said aloud to all who are there.
-    pub(crate) fn owed_note(&self) -> Option<String> {
-        let owed = self.owed.lock().ok()?;
-        let owed = owed.as_ref().filter(|owed| !owed.said)?;
+    pub(crate) fn owed_note(&self, line: &str) -> Option<String> {
+        let mut owed = self.owed.lock().ok()?;
+        let owed = owed.as_mut().filter(|owed| !owed.said)?;
+        owed.told_in = Some(line.to_owned());
         let what = match owed.item["kind"].as_str()? {
             "timer" => "a timer that is over",
             _ => "a reminder that is due",
@@ -333,6 +393,9 @@ impl Mind {
                 plain: false,
                 cut: 0,
                 heard: Vec::new(),
+                judged: 0,
+                had: false,
+                told_in: None,
                 sent: String::new(),
                 sent_us: 0,
                 begun_us: 0,
@@ -522,6 +585,15 @@ mod tests {
                     "heard": *self.0.heard.lock().unwrap()}))
                 .unwrap(),
             )
+        }
+        fn say_piece(
+            &self,
+            _: &str,
+            _: &str,
+            _: &pai_msgs::TalkPiece,
+            _: &str,
+        ) -> Result<(), String> {
+            Ok(())
         }
         fn say(
             &self,
@@ -753,6 +825,67 @@ mod tests {
                 assert!(!ask.contains("cut short"), "{ask}");
             }
         }
+    }
+
+    /// "Is it time?" "Yes, call Ana now!" has told it: the question is asked of that answer too, and
+    /// not before the answer is over. An answer about something else leaves it to be told.
+    #[tokio::test]
+    async fn an_answer_that_told_it_is_asked_about_too() {
+        for (says, judged, had) in [
+            ("Yes, call Ana now!", "yes", true),
+            ("It's Oslo.", "no", false),
+        ] {
+            let (room, mind, model) = lamp(vec![
+                Turn::says(&[says]),
+                Turn::says(&[judged]),
+                Turn::says(&["Time to call Ana."]),
+            ]);
+            mind.due(&one(1));
+            let ask = room.asked.lock().unwrap()[0].clone();
+            let line = crate::tests::line("l-1", "Is it time?");
+            let (_, told, ()) = tokio::join!(
+                mind.hear_aloud(line),
+                async {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    worded(&mind, &ask).await
+                },
+                async {
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    assert_eq!(model.asked().len(), 1, "its answer is still being said");
+                    *room.end.lock().unwrap() = Some((Went::Did, None));
+                }
+            );
+            let asked = model.asked();
+            assert_eq!(asked[1].system, HAD);
+            let of = asked[1].messages.last().unwrap()["content"].to_string();
+            assert!(of.contains(says) && !of.contains("cut short"), "{of}");
+            assert_eq!(told.said, !had, "{told:?}");
+            assert_eq!(asked.len(), if had { 2 } else { 3 });
+        }
+    }
+
+    /// Judged not to have had it, and then the model kept quiet: it is still owed.
+    #[tokio::test]
+    async fn a_quiet_after_a_no_is_no_telling() {
+        let (room, mind, _) = lamp(vec![
+            Turn::says(&["Your call to Ana is due."]),
+            Turn::says(&["no"]),
+            Turn::says(&["[quiet]"]),
+        ]);
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        *room.heard.lock().unwrap() = Some(4);
+        *room.end.lock().unwrap() = Some((Went::Cut, Some("user_interrupted")));
+        mind.due(&one(1));
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        let unsaid = crate::moment::quiet::UNSAID;
+        assert_eq!(worded(&mind, &next).await.quiet.as_deref(), Some(unsaid));
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(unsaid)));
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 0);
+        let plain = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &plain).await.said);
     }
 
     /// Somebody's next line, begun while it is worded, makes it no less due.

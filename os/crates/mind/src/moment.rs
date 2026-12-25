@@ -655,6 +655,12 @@ impl Mind {
             ),
             had
         );
+        // Its answer goes on past the time to word this: it is asked for again, and judged then.
+        if had.is_err() && self.answers_with_it(&talk.id) {
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
+                .await;
+        }
         if had == Ok(true) {
             let kept = Taken {
                 taken: vec![talk.id.clone()],

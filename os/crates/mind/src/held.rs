@@ -293,6 +293,13 @@ this one answer.)",
         }
     }
 
+    /// The words written of the answer to `line`, and when they began.
+    pub fn words_of(&self, line: &str) -> Option<(u64, String)> {
+        let telling = self.telling.lock().ok()?;
+        let told = telling.as_ref().filter(|told| told.line == line)?;
+        Some((told.began_us, told.words.trim().to_owned()))
+    }
+
     /// An answer begun before a forget at `forgot_us` may have what was forgotten in it.
     pub fn forget(&self, forgot_us: u64) {
         if let Ok(mut telling) = self.telling.lock() {

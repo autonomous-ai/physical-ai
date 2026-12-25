@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
 /// How often a wait for a part's end looks whether a newer line came.
-const LOOK_EVERY: Duration = Duration::from_millis(100);
+pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// The line `verdict` says the lamp is to answer: settled as said to it. A stop or a pause asks for
 /// no answer.
@@ -620,6 +620,7 @@ impl Mind {
                 } else if newest() {
                     self.answered(talk.lines);
                 }
+                self.owed_answered(&answers, self.heard_of(&answers, said));
                 self.let_go_of_the_waiting();
                 self.keep_cut(&answers, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
@@ -643,6 +644,17 @@ impl Mind {
                 unheard,
             });
         }
+    }
+
+    /// The words they heard of the answer to `line`, when those began, and whether it was cut.
+    fn heard_of(&self, line: &str, said: Said) -> Option<(u64, String, bool)> {
+        let (began_us, words) = self.held.words_of(line)?;
+        let heard = match said {
+            Said::Whole => words,
+            Said::Cut(heard) => crate::held::split(&words, heard?).0.to_owned(),
+            Said::Nothing | Said::Unheard => return None,
+        };
+        (!heard.is_empty()).then_some((began_us, heard, said != Said::Whole))
     }
 
     /// Says an answer's words as they are written, a piece for all there is at a time. Whoever ends
