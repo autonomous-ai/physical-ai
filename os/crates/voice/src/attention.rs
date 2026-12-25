@@ -43,7 +43,6 @@
 //! is to take the text's place (docs/attention.md).
 
 use crate::language::Language;
-use crate::room_told::Room;
 
 /// Where the coordinator reads whether the rule is applied. `on` only.
 pub const ENVIRONMENT: &str = "PAI_ATTENTION";

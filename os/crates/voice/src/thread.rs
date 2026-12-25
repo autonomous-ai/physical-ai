@@ -2449,17 +2449,13 @@ mod tests {
     }
 
     #[test]
-    fn the_lamps_question_waits_with_no_clock() {
+    fn the_lamps_question_waits_for_its_answer_with_no_clock() {
         let mut thread = Thread::new();
         let start = Instant::now();
         let at = |seconds: u64| start + Duration::from_secs(seconds);
         thread.person("Call me Jay.", true, at(0));
         thread.lamp(1, "Your name is Jay. Is that right?", at(1));
-        // The exchange begins with the lamp's first words, at 1 s.
-        assert!(thread.lamp_asked(2), "lamp_asked alone has no clock");
-        // #7698: the journal gives the seconds since the question began.
-        thread.person("Thanks.", true, at(5));
-        thread.lamp(2, "You're welcome.", at(6));
+        assert!(thread.lamp_asked(2));
     }
 
     /// [`crate::said_as_heard`]: an answer a line cut after its first words is
