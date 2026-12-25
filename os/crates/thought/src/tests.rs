@@ -4133,7 +4133,9 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
         })
         .collect();
     let taught = (opening.lines()).filter_map(|line| line.strip_prefix("- act: "));
-    let taught: Vec<&str> = taught.filter(|name| !name.starts_with("one of")).collect();
+    // The form's own line and the list's name no act.
+    let names = |name: &&str| !name.starts_with("one of") && !name.starts_with("...");
+    let taught: Vec<&str> = taught.filter(names).collect();
     assert_eq!(taught, ["happy_wiggle", "lean"]);
     let library = pai_msgs::ActLibrary {
         acts: (acts.iter())
