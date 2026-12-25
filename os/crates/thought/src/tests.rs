@@ -1571,10 +1571,59 @@ async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
         };
         stream.poll(3_000_000, &view, Fresh::default());
         tokio::time::sleep(Duration::from_millis(20)).await;
-        let told = &model.asked()[2].words;
-        let dropped = "your act: task be a storm (dropped, lost in a restart, your ask)";
-        assert_eq!(told.contains(dropped), lost, "{told}");
-        assert_eq!(told.contains("not begun yet"), !lost, "{told}");
+        let asked = model.asked();
+        // Still to be answered: the clock's next step waits for it.
+        assert_eq!(asked.len(), if lost { 3 } else { 2 });
+        if lost {
+            let told = &asked[2].words;
+            let dropped = "your act: task be a storm (dropped, lost in a restart, your ask)";
+            assert!(told.contains(dropped), "{told}");
+            assert!(!told.contains("not begun yet"), "{told}");
+        }
+    }
+}
+
+/// The clock's next step waits for the answer to an ask, so that it is told that the skill began, not
+/// that it was only asked for. A change waits for nothing, nor does a stream that hears no
+/// `pai-tasks`.
+#[tokio::test]
+async fn the_step_after_an_ask_begins_with_its_answer() {
+    let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
+    let with = |tasks: serde_json::Value| View {
+        works: serde_json::from_value(
+            json!({"store_id": "5".repeat(32), "since_us": 500_000, "tasks": tasks}),
+        )
+        .unwrap(),
+        ..awake()
+    };
+    for (heard, change) in [(true, false), (true, true), (false, false)] {
+        let turns = [own, RECORD].map(|said| Turn::says(&[said])).to_vec();
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let view = if heard { with(json!([])) } else { awake() };
+        stream.poll(1_000_000, &view, Fresh::default());
+        for at_us in [2_000_000, 3_000_000, 60_000_000] {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let fresh = if change {
+                called("hello")
+            } else {
+                Fresh::default()
+            };
+            stream.poll(at_us, &view, fresh);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let waits = heard && !change;
+        assert_eq!(model.asked().len() == 1, waits, "{heard} {change}");
+        if !waits {
+            continue;
+        }
+        let began = with(json!([{"id": 1, "goal": "be a storm", "status": "started",
+            "skill": "act-it-out", "ask": "1-0", "line_us": 2_000_000}]));
+        stream.poll(60_050_000, &began, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let told = &model.asked()[1].words;
+        assert!(told.contains("(began, act-it-out, your ask)"), "{told}");
+        assert!(!told.contains("not begun yet"), "{told}");
     }
 }
 
@@ -4288,19 +4337,34 @@ fn a_skill_started_as_work_is_an_act_of_its_own() {
     assert_eq!(packed.actions[0].kind, Kind::Task);
 }
 
-/// What the thinking starts is its own idea, also beside a line said to the lamp: it names nobody and
-/// no line. The offer of longer work beside it, and what they asked for, is the talker's.
+/// Work beside a line said to the lamp is the talker's, which hears the same line, whether it names a
+/// skill or not: started here too, a person who asked had it twice (core-loop-m2, #12831
+/// c8064839297).
 #[tokio::test]
-async fn a_skill_the_thinking_starts_is_the_lamps_own() {
+async fn work_beside_a_line_said_to_the_lamp_is_the_talkers() {
     let turn = Turn::says(&[
-        "listening: for me: he is sad\nactions:\n- task: be a cat {\"skill\": \"act-it-out\"}\n\
+        "listening: for me: a storm, please\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}\n\
          - task: find a pancake recipe\n- task: be a dog {\"skill\": \"act-it-out\"} (asked)\n",
     ]);
     let mut stream = Stream::new(Scripted::new(vec![turn]), "opening".into());
-    stream.poll(1_000_000, &awake(), called("I had a bad day"));
+    stream.poll(1_000_000, &awake(), called("act out a storm"));
     let outs = until_said(&mut stream, 1_000_001, &awake()).await;
     let (step, left) = step_of(&outs);
-    assert_eq!(left, 2);
+    assert_eq!(left, 3);
+    assert_eq!(crate::stream::skill_requests(step, 9), []);
+}
+
+/// What the thinking starts beside any other line is its own idea: it names nobody and no line.
+#[tokio::test]
+async fn a_skill_the_thinking_starts_is_the_lamps_own() {
+    let turn = Turn::says(&[
+        "listening: he hums to himself\nactions:\n- task: be a cat {\"skill\": \"act-it-out\"}\n",
+    ]);
+    let mut stream = Stream::new(Scripted::new(vec![turn]), "opening".into());
+    stream.poll(1_000_000, &awake(), heard("la la la"));
+    let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+    let (step, left) = step_of(&outs);
+    assert_eq!(left, 0);
     assert_eq!(crate::stream::act_requests(step, 9), []);
     let asked = crate::stream::skill_requests(step, 9);
     let [start] = asked.as_slice() else {

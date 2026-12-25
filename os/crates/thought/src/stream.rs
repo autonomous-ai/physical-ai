@@ -1421,6 +1421,13 @@ impl Stream {
         told
     }
 
+    /// Whether a skill it asked for has no answer yet from a `pai-tasks` that is heard. The next step
+    /// of the clock's begins with it: told only that it had asked, it asked again in 11 of 17 runs,
+    /// and told that it began in 1 of 20 (core-loop-m2, #12831 c8064839297). A change waits for none.
+    fn awaits_a_start(&self, view: &View) -> bool {
+        view.works.is_some() && !self.starting.is_empty()
+    }
+
     /// What a step of its own wrote as it asked for `ask`, its kind first.
     fn words_of(&self, ask: &str) -> Option<&str> {
         let asked = self.asked.iter().rev().find(|(id, _)| id == ask);
@@ -1429,9 +1436,7 @@ impl Stream {
 
     /// The skills under way, for as long as they are: its own by its own words, any other by the
     /// skill's name alone, as what a person asked for in their words stays on the lamp. One it
-    /// asked for is told from the very next moment, which begins before any word of it can come:
-    /// with nothing said of it, it asked again there in half the runs (core-loop-m2, #12831
-    /// c8063165055).
+    /// asked for that has no answer yet is told as that.
     fn under_way(&self, view: &View, now_us: u64) -> String {
         let going = (view.works.iter())
             .flat_map(|works| &works.tasks)
@@ -2258,7 +2263,7 @@ impl Stream {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             if changed || self.pending {
                 self.begin(Cause::Change, view, now_us);
-            } else if due {
+            } else if due && !self.awaits_a_start(view) {
                 self.begin(Cause::Clock, view, now_us);
             }
         }
@@ -2463,7 +2468,7 @@ fn answered(
 ) -> Result<record::Record, Refused> {
     let started_by_a_line = about(told, cause, cause_id, &record.answers.listening);
     for (n, action) in record.actions.iter_mut().enumerate() {
-        if record::offered_work(action) {
+        if action.kind == record::Kind::Task {
             action.answers = started_by_a_line.clone();
             continue;
         }

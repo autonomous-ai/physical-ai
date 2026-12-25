@@ -452,8 +452,14 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         view.now.chosen(&act);
         view.now.waits(&act);
     }
-    view.works = fresh_latest(bus, pai_msgs::TasksProgress::TOPIC)
-        .and_then(|works| serde_json::from_value::<pai_msgs::TasksProgress>(works).ok())
+    // Said each second: one that has stopped is no `pai-tasks` to wait for.
+    let heard = |said: &Message| {
+        let ago_us = pai_mind::clock::now_us().saturating_sub(said.header.at_us);
+        !said.expired && ago_us < pai_ipc::start_asks::STALE_US
+    };
+    view.works = (bus.latest(pai_msgs::TasksProgress::TOPIC).ok().flatten())
+        .filter(heard)
+        .and_then(|said| said.parse::<pai_msgs::TasksProgress>().ok())
         .filter(|works| works.check().is_ok());
     view
 }

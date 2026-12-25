@@ -188,8 +188,10 @@ idea, for 2 s).`, so it isn't asked again.
 **A skill under way** is told after that, for as long as it is (`Stream::under_way`, from
 `tasks/progress`, contract 0.217): `Work of yours under way: be a storm (act-it-out, your own idea, for 12 s);
 look-for-things (a person asked for it, for 4 s).` Its own is told in its own words, any other by the skill's
-name alone: what a person asked for, in their words, stays on the lamp. The step after an ask begins before any word of it
-can come, so it is told `(act-it-out, your own idea, asked for 0 s ago, not begun yet)`. That it began is told once,
+name alone: what a person asked for, in their words, stays on the lamp. The clock's next step begins with the answer to an
+ask (`Stream::awaits_a_start`), for as long as `tasks/progress` is heard. One that a change starts sooner is told
+`(act-it-out, your own idea, asked for 0 s ago, not begun yet)`: told only that, it asked again in 11 of 17 runs, and told that it
+began, in 1 of 20 (#12831 c8064839297). That it began is told once,
 where the acts' ends are: `your act: task be a storm (began, act-it-out, your ask)`; one that never began, there too,
 with why, also when `pai-tasks` lost it in a restart (`since_us` is after the ask). With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
 #12831 c8063165055).
