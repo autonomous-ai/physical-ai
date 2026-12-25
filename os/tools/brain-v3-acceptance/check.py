@@ -4586,6 +4586,7 @@ def scene_made_mutes(messages, report, args, requests):
             spans.append([m.at_us, None])
         elif not muted and spans and spans[-1][1] is None:
             spans[-1][1] = m.at_us
+    # A build before the scene's mute was the voice's: the gate refused it, and the stand-in voice said "not muted" over it.
     if not report.check(len(spans) == len(cases) and all(end for _, end in spans), "every-mute-played", f"{len(spans)} of {len(cases)} mutes on `voice/mute`"):
         return
     senses, lines, shut_after = on(messages, "gate/senses"), lines_of_its_own(messages), []

@@ -48,7 +48,10 @@ def timers(draw):
     start = max(due - 2, now)
     events.append((start, f"talk {at(due + draw.choice((4, 5, 6)))}"))
     events.append((max(b + s for b, s in lengths.values()) + 25, "end"))
-    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}] + turns + [
+    # Whether they have had one, by the words they heard: yes with its own telling among them, as a model that reads them says.
+    had = [{"when": f'"{thing}"\nHeard of the lamp\'s words: "Your {thing} timer is done', "again": True, "first_ms": 200, "say": "yes"}
+           for thing in things]
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
         {"again": True, "first_ms": 300, "say": "Okay."}]
     return events, turns, cases
 
