@@ -1,0 +1,8 @@
+# The power goes, and it starts again. On a lamp in the same folder a reminder was set (`power-gone-before.scene`, played first), then
+# every program of it ended at once with no word to any. This is the lamp after: it answers who asks, and the reminder that was set
+# before is told once, when it is due. The same computer goes on, so the clock and the boot id aren't new, as they are on a lamp.
+# Run it with `run-scene.py power-gone`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, what day is it?
+1:30 end
