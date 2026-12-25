@@ -3395,6 +3395,39 @@ fn a_talk_is_told_once_in_order_with_its_words() {
     assert_eq!(listed(&mut run)[..3], talk);
 }
 
+/// An answer whose words no record may have says so in the list, whichever is read first, and the
+/// next answer doesn't (contract 0.235).
+#[test]
+fn a_withheld_answer_is_marked_where_it_stands() {
+    let decided = |line: &str, withheld: Option<&str>| {
+        json!({"id": format!("d-{line}"), "cause": "line", "cause_id": line, "acts": [],
+            "said": true, "quiet": null, "withheld": withheld})
+    };
+    let said = |line: &str| json!({"text": "Type 1 2 3 4", "by": "lamp", "source": "reply", "answers": line});
+    let mut run = Replay::new();
+    for (at, line, withheld, first) in [
+        (0, "l-1", Some("sign_in"), true),
+        (1, "l-2", Some("sign_in"), false),
+        (2, "l-3", None, true),
+    ] {
+        let at = T0 + at * S;
+        if first {
+            run.feed(Input::Decision, "mind", at, decided(line, withheld));
+        }
+        run.feed(Input::Line, "voice", at, said(line));
+        if !first {
+            run.world.happened();
+            run.feed(Input::Decision, "mind", at, decided(line, withheld));
+        }
+    }
+    assert_eq!(run.counts.unreadable, 0);
+    let marked: Vec<_> = (run.world.happened().entries.iter())
+        .filter_map(|entry| entry.said.as_ref())
+        .map(|said| said.withheld.is_some())
+        .collect();
+    assert_eq!(marked, [true, true, false]);
+}
+
 /// A line speech to text failed on is not one with no word in it (contract 0.165).
 #[test]
 fn a_line_whose_words_are_not_known_says_so() {

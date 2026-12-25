@@ -1141,6 +1141,7 @@ impl World {
     /// `mind/decision`: the cause of the reply to the line it answers.
     pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
         self.grown.outcomes.decision(decision);
+        self.grown.happened.decision(decision);
     }
 
     /// An actor's own `robot/outcome`.

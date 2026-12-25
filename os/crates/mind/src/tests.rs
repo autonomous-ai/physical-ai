@@ -5173,6 +5173,29 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
     }
 }
 
+/// The world's list of what was said is as long as it has room, so it still has the words long after
+/// the talker is told them: a row of the world leaves out those of an answer no record may have, and
+/// of a line of care, and keeps the rest.
+#[test]
+fn a_rows_world_leaves_out_the_words_no_record_may_have() {
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    let told = record::Telling::new(Some(&record), "d-1", json!({"cause": "line"}));
+    let world = json!({"happened": {"n": 4, "entries": [
+        {"n": 1, "kind": "heard", "heard": {"words": "I can't go on.", "care": true}},
+        {"n": 2, "kind": "said", "said": {"text": "Type 1 2 3 4.", "withheld": "sign_in"}},
+        {"n": 3, "kind": "heard", "heard": {"words": "What time is it?"}},
+        {"n": 4, "kind": "said", "said": {"text": "Three."}}]}});
+    told.facts(Some(&world), &[]);
+    let kept = json!(rows.try_iter().collect::<Vec<_>>()).to_string();
+    for words in ["What time is it?", "Three.", "\"withheld\":\"sign_in\""] {
+        assert!(kept.contains(words), "{words}: {kept}");
+    }
+    assert!(
+        !kept.contains("I can't go on") && !kept.contains("1 2 3 4"),
+        "{kept}"
+    );
+}
+
 /// The lamp asks by itself: a talk that is the sign-in's question has the account read as it is
 /// worded, and its decision tells that no record may have its words. With nothing to ask, or with no
 /// answer from `pai-tasks`, it isn't said.

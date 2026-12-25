@@ -51,10 +51,24 @@ impl Telling {
         about.row(what, clock::now_us(), Value::Object(all), words, parts);
     }
 
-    /// The world view it is told from, whole, and which of its first reads ([`crate::READS`]) gave
-    /// nothing.
+    /// The world view it is told from, whole but for the words of a line of care and of an answer no
+    /// record may have, and which of its first reads ([`crate::READS`]) gave nothing.
     pub fn facts(&self, world: Option<&Value>, none: &[bool]) {
         if self.about.is_some() {
+            let mut world = world.cloned();
+            let entries = world.as_mut().and_then(|world| {
+                let entries = world.pointer_mut("/happened/entries")?;
+                entries.as_array_mut()
+            });
+            for entry in entries.into_iter().flatten() {
+                for (part, words) in [("heard", "words"), ("said", "text")] {
+                    if let Some(told) = entry.get_mut(part).and_then(Value::as_object_mut)
+                        && (told.contains_key("withheld") || told.contains_key("care"))
+                    {
+                        told.remove(words);
+                    }
+                }
+            }
             let missing: Vec<&str> = none
                 .iter()
                 .zip(crate::READS)
