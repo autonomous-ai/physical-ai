@@ -1,0 +1,9 @@
+{"row": "thought-0-1", "side": "sad", "user": "Anyway, I am making lunch now.", "raw": "[dim] Oh. Okay. [sad] I'll just be here, if you want to talk while you make it.", "calls": [], "first_text_ms": 694, "fake": false}
+{"row": "thought-0-2", "side": "sad", "user": "I have bread and cheese.", "raw": "That's a good lunch. [lean] Is it the crunchy bread?", "calls": [], "first_text_ms": 543, "fake": false}
+{"row": "thought-0-3", "side": "calm", "user": "I've got tomatoes too.", "raw": "Ooh, tomatoes. [curious] Are you putting them in the sandwich, or on the side?", "calls": [], "first_text_ms": 428, "fake": false}
+{"row": "thought-1-1", "side": "sad", "user": "Anyway, I am making lunch now.", "raw": "[dim] Oh. [sad] Nobody came, and now you're making lunch anyway.\n\n[lean] What are you making?", "calls": [], "first_text_ms": 830, "fake": false}
+{"row": "thought-1-2", "side": "sad", "user": "I have bread and cheese.", "raw": "[lean] Bread and cheese is good. Are you going to toast it?", "calls": [], "first_text_ms": 644, "fake": false}
+{"row": "thought-1-3", "side": "calm", "user": "I've got tomatoes too.", "raw": "Ooh, tomatoes. [curious] Are you putting them in the sandwich, or on the side?", "calls": [], "first_text_ms": 574, "fake": false}
+{"row": "thought-2-1", "side": "sad", "user": "Anyway, I am making lunch now.", "raw": "[dim] Okay. [sad] I'll just be here while you make it.", "calls": [], "first_text_ms": 612, "fake": false}
+{"row": "thought-2-2", "side": "sad", "user": "I have bread and cheese.", "raw": "Oh, a cheese sandwich? [curious] What kind of cheese?", "calls": [], "first_text_ms": 809, "fake": false}
+{"row": "thought-2-3", "side": "calm", "user": "I've got tomatoes too.", "raw": "Tomatoes in it too? That sounds good.", "calls": [], "first_text_ms": 550, "fake": false}
