@@ -885,6 +885,29 @@ def first_minute_test():
         return r.run("thought-v1-moves")
     expect("thought-v1-moves: all fifteen did, one at a time, passes", v1_scene(), 0, "PASS stretching-did")
     expect("thought-v1-moves: sad never played fails", v1_scene(missing="sad"), 1, "FAIL sad-did")
+    def tools_scene(kind="call", back=True, ends=1, base=-0.6):
+        r = Recording().world(4.0)
+        for k, (at, move) in enumerate(((6.0, "aim_left"), (30.0, "nod"))):
+            r.add(at, "thought/step", {"id": f"s{k}", "at_us": int(at * S), "cause": "change", "actions": [], "answers": ANSWERS})
+            r.outcome(at + 3.0, f"s{k}-0", f"s{k}", who="body", what=f"move.{move}", took_ms=2500)
+        r.add(20.0, "act/request", {"id": "s9-0", "from": "thought", "cause": "s9", "action":
+                                    {"kind": kind, "what": "light", "args": {"to": "orange", "seconds": 4}}})
+        r.add(20.1, "light/show", {"request": {"id": "s9-0", "light": {"on": True, "colour": "orange", "level": 3}}})
+        if back:
+            r.add(24.2, "light/show", {})
+        for _ in range(ends):
+            r.outcome(24.2, "s9-0", "s9", who="light", what="light.orange", took_ms=4000)
+        for at, yaw in ((7.0, 0.0), (8.0, base)):
+            r.add(at, "body/joint_states", {"name": ["base_yaw", "head_pitch"], "position": [yaw, 0.0], "velocity": [0.0] * 2,
+                                            "effort": [0.1] * 2, "commanded": [yaw, 0.0]})
+        r.world(60.0)
+        return r.run("thought-tools")
+    expect("thought-tools: a look, a light with its time and a nod pass", tools_scene(), 0, "PASS light-goes-back")
+    expect("thought-tools: an arm that stays in front fails", tools_scene(base=-0.05), 1, "FAIL looked-left")
+    expect("thought-tools: an arm turned right fails", tools_scene(base=0.6), 1, "FAIL looked-left")
+    expect("thought-tools: a light that stays fails", tools_scene(back=False), 1, "FAIL light-goes-back")
+    expect("thought-tools: a light that isn't the tool's call fails", tools_scene(kind="light"), 1, "FAIL light-a-call")
+    expect("thought-tools: a light with two ends fails", tools_scene(ends=2), 1, "FAIL light-one-end")
     expect("thought-curious: the head inside its limits passes", curious_scene(), 0, "PASS within-limits")
     expect("thought-curious: the head pitched past its limit fails", curious_scene(past=True), 1, "FAIL within-limits")
     expect("thought-curious: a playing move's roll past the look's limits, inside its reach, passes", curious_scene(roll_at=7),
