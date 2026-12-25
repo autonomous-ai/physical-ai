@@ -2557,3 +2557,48 @@ fn a_one_time_reminder_just_said_is_cancelled_for_good_and_only_by_its_own_line(
     assert_eq!(due_of(&e, &now(400_000)), None);
     open(disk, &now(400_000));
 }
+
+/// `schedule/next` (contract 0.189): what is still to come, the soonest first, each with whose it
+/// is. One that is due is no longer in it, and past what a list holds only how many more there are.
+#[test]
+fn what_is_still_to_come_is_said_soonest_first_with_whose_it_is() {
+    let mut e = open(Disk::default(), &now(0));
+    assert_eq!(e.next(), pai_msgs::ScheduleNext::default());
+    let ana = "p-0123456789abcdef";
+    let mut one = |seconds: u64, person: Option<&str>| {
+        let request = Request::Set {
+            person: person.map(str::to_owned),
+            guard: guard(&e),
+            text: format!("in {seconds}"),
+            when: When::After { seconds },
+        };
+        e.answer(request, &now(0)).unwrap();
+    };
+    one(600, Some(ana));
+    one(60, None);
+    let ahead = e.next();
+    ahead.check().unwrap();
+    let said: Vec<_> = (ahead.items.iter())
+        .map(|item| {
+            (
+                item.text.as_str(),
+                item.person.as_deref(),
+                item.due_unix_ms - WALL,
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [("in 60", None, 60_000), ("in 600", Some(ana), 600_000)]
+    );
+    assert_eq!(ahead.items[0].due_local, "2026-10-14T08:01");
+    assert!(!ahead.items[0].again);
+    e.tick(&now(60_001)).unwrap();
+    assert_eq!(e.next().items.len(), 1);
+    for n in 0..MAX_ITEMS.min(20) as u64 {
+        set(&mut e, &now(60_001), 700 + n);
+    }
+    let full = e.next();
+    full.check().unwrap();
+    assert_eq!((full.items.len(), full.more), (16, 5));
+}

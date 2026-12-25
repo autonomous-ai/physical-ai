@@ -3,8 +3,7 @@
 //! written back as their page's "Routines" section, for the stream's opening to read. A routine
 //! is a fact, never a rule (`pai_msgs::routines`).
 //!
-//! - **When:** nobody seen or heard for [`ALONE_FOR`] by `world/state`, or `mood/state` says
-//!   the lamp has fallen asleep (it never does while sleep is parked), and the last tidy was at
+//! - **When:** nobody seen or heard for [`ALONE_FOR`] by `world/state`, and the last tidy was at
 //!   least [`AGAIN_AFTER_MS`] ago (kept in the store's [`LAST_FILE`], so a
 //!   restart doesn't run it twice).
 //! - **What it reads:** the owner's page and the pages of their last [`routines::MOST_DAYS`]
@@ -29,9 +28,9 @@ use std::{
 pub const WHO: &str = "owner";
 /// The least time between two tidies.
 pub const AGAIN_AFTER_MS: u64 = 20 * 60 * 60 * 1000;
-/// How long nobody is seen or heard before a tidy: as long as the one sleep rule waits.
+/// How long nobody is seen or heard before a tidy.
 pub const ALONE_FOR: Duration = Duration::from_secs(15 * 60);
-/// How often `world/state` and `mood/state` are looked at.
+/// How often `world/state` is looked at.
 pub const LOOK_EVERY: Duration = Duration::from_secs(30);
 /// The store's file with the last tidy's time (unix ms).
 pub const LAST_FILE: &str = "night-routines.last";
@@ -149,8 +148,8 @@ pub fn due(last_ms: Option<u64>, now_ms: u64) -> bool {
     last_ms.is_none_or(|last| now_ms.saturating_sub(last) >= AGAIN_AFTER_MS)
 }
 
-/// Starts the night's tidy on a thread of its own, looking at `world/state` and
-/// `mood/state` on `bus`, its last time kept in `store`.
+/// Starts the night's tidy on a thread of its own, looking at `world/state` on `bus`,
+/// its last time kept in `store`.
 pub fn start(bus: &Bus, store: &Path) -> io::Result<()> {
     let bus = bus.clone();
     let last = store.join(LAST_FILE);
@@ -158,15 +157,6 @@ pub fn start(bus: &Bus, store: &Path) -> io::Result<()> {
         .name("night-routines".into())
         .spawn(move || watch(&bus, &last))
         .map(|_| ())
-}
-
-/// Whether the lamp is asleep now, by a fresh `mood/state`: not while none is.
-fn asleep(bus: &Bus) -> bool {
-    bus.latest(pai_msgs::MoodState::TOPIC)
-        .ok()
-        .flatten()
-        .and_then(|message| pai_msgs::MoodState::fresh_in(&message, pai_bus::monotonic_us()))
-        .is_some_and(|mood| mood.asleep)
 }
 
 /// Whether nobody is in view, talking, or heard in the last minute, by a fresh `world/state`:
@@ -206,10 +196,10 @@ impl Alone {
 
 fn watch(bus: &Bus, last: &PathBuf) {
     let mut alone = Alone::default();
-    // Left alone or asleep when last looked: a tidy goes as either begins.
+    // Left alone when last looked: a tidy goes as that begins.
     let mut was_quiet = false;
     loop {
-        let quiet = alone.looked(nobody(bus), Instant::now()) || asleep(bus);
+        let quiet = alone.looked(nobody(bus), Instant::now());
         if quiet && !was_quiet {
             let now = now_ms();
             if due(read_last(last), now) {
@@ -324,51 +314,6 @@ mod tests {
                 .collect(),
             forgets: 7,
         }
-    }
-
-    /// The lamp is asleep only by a fresh `mood/state` that says so.
-    #[test]
-    fn asleep_is_a_fresh_moods() {
-        use pai_msgs::{ClockStamp, Familiarity, MoodState};
-        let root = PathBuf::from(format!("/tmp/pai-tasks-asleep-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let bus = Bus::new(&root).unwrap();
-        assert!(!asleep(&bus), "nothing said yet");
-        let mut moods = bus
-            .publisher_declared(
-                MoodState::TOPIC,
-                &MoodState::declaration(),
-                MoodState::SOURCE,
-            )
-            .unwrap();
-        let mut say = |asleep: bool, at_us: u64| {
-            let mood = MoodState {
-                stamp: ClockStamp {
-                    clock_id: "test".into(),
-                    at_us,
-                    sequence: 1,
-                },
-                session_id: "thought".into(),
-                awake: if asleep { 0.0 } else { 1.0 },
-                energy: 0.4,
-                warmth: 0.6,
-                asleep,
-                attention: None,
-                familiarity: Familiarity::Unknown,
-                familiar: None,
-                breath: None,
-                felt: None,
-            };
-            moods.publish_json(at_us, &mood).unwrap();
-        };
-        let now = pai_bus::monotonic_us();
-        say(false, now);
-        assert!(!asleep(&bus), "awake");
-        say(true, now);
-        assert!(asleep(&bus));
-        say(true, now - 10_000_000);
-        assert!(!asleep(&bus), "one ten seconds old says nothing");
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// Nobody is around only by a fresh `world/state` with no one in view and no one heard.
