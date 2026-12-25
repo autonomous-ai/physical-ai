@@ -2604,7 +2604,7 @@ fn what_is_still_to_come_is_said_soonest_first_with_whose_it_is() {
 }
 
 /// An agent sets and hears for the person it works for, and changes only what its own work set (contract
-/// 0.211): not that person's own, nor another work's, which it is told. The store keeps whose it is.
+/// 0.207): not that person's own, nor another work's, which it is told. The store keeps whose it is.
 #[test]
 fn an_agents_work_changes_only_what_it_set_itself() {
     use pai_schedule::tools::Ask;
