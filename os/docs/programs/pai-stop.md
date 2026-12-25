@@ -6,7 +6,7 @@ Hearing "stop", "wait" and "hold on" in the sound itself, so the lamp needn't wa
 
 - **How sure is sure enough.** The bar is 0.9, lower while the lamp speaks (0.7) or a skill moves it (0.8), when a word is harder to hear.
 - **Whether it was a person.** It drops a word the lamp is saying itself, and a sound with no speech in it.
-- **When it listens:** only while the lamp speaks, moves or runs a skill, and for 5 s after. With the lamp still there is nothing to stop.
+- **When it listens:** only while the lamp speaks, moves, runs a skill or shows an act somebody asked for, be it of light alone (`act/now`), and for 5 s after. With the lamp still there is nothing to stop.
 
 It can't tell "stop" from "wait": one score covers all three, so `word` is left empty. It keeps no sound.
 
@@ -23,6 +23,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/now` | – | `pai-act` |
 | `body/posture` | kept | `pai-posture` |
 | `mic2/over_voice` | – | `pai-voice` |
 | `skills/events` | – | `pai-skills` |

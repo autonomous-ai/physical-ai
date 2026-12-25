@@ -5,8 +5,12 @@
 //! What a stop may take is what somebody or something set going, never what
 //! the body does by itself at rest: its breath turns a joint as a move does
 //! (contract 0.128). So `pai-stop` listens whenever a joint turns, and
-//! `pai-mind` goes by [`Acting::set_going`].
-use crate::{BodyLease, BodyNow, BodyPosture, LeaseState, SkillEvent, SkillStage, Stand};
+//! `pai-mind` goes by [`Acting::set_going`]. An act of light alone turns no
+//! joint, so neither the body nor a skill tells of it: `act/now` does.
+use crate::{
+    ActFrom, ActNow, BodyLease, BodyMoveRequest, BodyNow, BodyPosture, LeaseState, SkillEvent,
+    SkillStage, Stand,
+};
 use std::time::Duration;
 
 /// A run nobody has said is done is taken for over after this long.
@@ -26,6 +30,9 @@ pub struct Acting {
     plays: Option<(bool, u64)>,
     /// Whether a computer held the body (`body/lease`), and when that was read.
     held: Option<(bool, u64)>,
+    /// Whether an act that somebody asked for or a program began had its turn (`act/now`), and
+    /// when that was read.
+    acts: Option<(bool, u64)>,
     /// The skills let run and not done yet, and since when.
     runs: Vec<(String, u64)>,
 }
@@ -53,6 +60,23 @@ impl Acting {
         self.held = Some((lease.state == LeaseState::Held, now_us));
     }
 
+    /// `act/now`, read at `now_us`. The lamp's own idea is none of these, and a move or a look of
+    /// the body's isn't either: `body/now` says when one plays, and a look may be held long after.
+    pub fn act(&mut self, act: &ActNow, now_us: u64) {
+        let is = act.head.now.as_ref().is_some_and(|act| {
+            let asked = act.asked_by.is_some()
+                || matches!(
+                    act.from,
+                    ActFrom::App | ActFrom::Computer | ActFrom::Skill | ActFrom::Agent
+                );
+            let of_the_body = |name| {
+                BodyMoveRequest::NAMED.contains(&name) || BodyMoveRequest::WORDS.contains(&name)
+            };
+            asked && act.what.as_deref().is_some_and(|name| !of_the_body(name))
+        });
+        self.acts = Some((is, now_us));
+    }
+
     /// `skills/events`, read at `now_us`.
     pub fn skill(&mut self, event: &SkillEvent, now_us: u64) {
         match event.stage {
@@ -74,15 +98,21 @@ impl Acting {
     }
 
     /// Whether it does what somebody or something set going: a move plays, it
-    /// stands up or folds, a computer that holds the body moves it, or a skill
-    /// runs. Its breath, a small shift at rest and following a face are none of
+    /// stands up or folds, a computer that holds the body moves it, a skill
+    /// runs, or an act somebody asked for has its turn, be it of light alone. Its breath, a small shift at rest and following a face are none of
     /// these, however fast a joint turns.
     pub fn set_going(&self, now_us: u64) -> bool {
         let says = |said, lasts| still_said(said, lasts, now_us) == Some(true);
         says(self.plays, BodyNow::LASTS)
             || says(self.stands, BodyPosture::LASTS)
             || says(self.held, BodyLease::LASTS) && self.moves(now_us) == Some(true)
+            || self.acts(now_us)
             || self.runs(now_us)
+    }
+
+    /// Whether an act somebody asked for or a program began has its turn.
+    pub fn acts(&self, now_us: u64) -> bool {
+        still_said(self.acts, ActNow::LASTS, now_us) == Some(true)
     }
 
     /// Whether a skill runs.
@@ -109,7 +139,7 @@ fn still_said(said: Option<(bool, u64)>, lasts: Duration, now_us: u64) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Aim;
+    use crate::{ActHeld, ActQueue, Aim};
 
     const S: u64 = 1_000_000;
 
@@ -251,6 +281,48 @@ mod tests {
         let mut acting = Acting::new();
         acting.skill(&event("dance", SkillStage::Answered, ""), S);
         assert!(acting.set_going(S));
+    }
+
+    #[test]
+    fn an_act_of_light_alone_is_set_going_by_who_asked_for_it() {
+        for (from, asked_by, what, is) in [
+            (ActFrom::Talk, Some("line-1"), Some("light_show"), true),
+            (ActFrom::Skill, None, Some("light_show"), true),
+            (ActFrom::Computer, None, Some("light_show"), true),
+            // Its own idea, and what it adds to its words.
+            (ActFrom::Thought, None, Some("light_show"), false),
+            (ActFrom::Talk, None, Some("light_show"), false),
+            // A look somebody asked for is held long after it got there.
+            (ActFrom::Talk, Some("line-1"), Some("aim_user"), false),
+            (ActFrom::Talk, Some("line-1"), Some("look"), false),
+            (ActFrom::Talk, Some("line-1"), None, false),
+        ] {
+            let now = ActNow {
+                head: ActQueue {
+                    now: Some(ActHeld {
+                        id: "a-1".into(),
+                        from,
+                        asked_by: asked_by.map(str::to_owned),
+                        cause: None,
+                        what: what.map(str::to_owned),
+                        since_us: 1,
+                    }),
+                    waiting: Vec::new(),
+                },
+                ..ActNow::default()
+            };
+            let mut acting = Acting::new();
+            acting.act(&now, S);
+            assert_eq!(
+                acting.set_going(4 * S),
+                is,
+                "{from:?} {asked_by:?} {what:?}"
+            );
+            assert!(!acting.set_going(4 * S + 1), "pai-act is gone");
+            acting.act(&now, 5 * S);
+            acting.act(&ActNow::default(), 5 * S);
+            assert!(!acting.set_going(5 * S), "it is over");
+        }
     }
 
     #[test]

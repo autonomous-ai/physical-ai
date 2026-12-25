@@ -36,7 +36,7 @@ the detector missed: the bridge.
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks, and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `voice/line`, `robot/outcome` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
-| `body/now`, `body/posture`, `body/lease`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone |
+| `body/now`, `body/posture`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone, the fourth from `pai-act` alone |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
@@ -141,7 +141,10 @@ by a model, with the words as backup, and `pai-call` decides.
 - **And while it does, without a word, what somebody or something set going**
   (the PM's 15:46 on #12464, 23 Dec; contract 0.128): a move plays (`body/now`),
   it stands up or folds (`body/posture`), a computer that holds the body moves
-  it (`body/lease`), or a skill runs (`skills/events`). A line during it, or
+  it (`body/lease`), a skill runs (`skills/events`), or an act that a person
+  asked for or a program began has its turn (`act/now`), also one of light
+  alone, which turns no joint. A look somebody asked for is none: it may be
+  held long after it got there. A line during it, or
   begun up to 1 s after, takes a stop or a pause the same way. What the body
   does by itself at rest is none of these: its breath, a small shift, following
   a face. A "stop" said then is ordinary talk. It asks nothing of the voice: it opens no window, and a line
