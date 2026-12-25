@@ -55,7 +55,7 @@ const ASKED: &[ToolCaller] = &[ToolCaller::Talk];
 const MINDS: &[ToolCaller] = &[ToolCaller::Talk, ToolCaller::Thinking];
 
 /// The sixteen.
-pub const ROBOT_TOOLS: [RobotTool; 16] = [
+pub const ROBOT_TOOLS: [RobotTool; 17] = [
     RobotTool {
         name: "move",
         line: |caller| match caller {
