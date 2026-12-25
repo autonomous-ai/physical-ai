@@ -25,7 +25,6 @@ fn cleanup_failure_cannot_leave_a_restartable_physical_mute() {
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         camera: None,
         motor: None,
@@ -52,7 +51,6 @@ fn cleanup_failure_cannot_leave_a_restartable_physical_mute() {
         &mut trace,
         &mut None,
         Err(Box::new(PhysicalMute {
-            onboarding: None,
             observed_at_us: monotonic_us(),
         })),
     )
@@ -139,7 +137,6 @@ impl MutePeer {
                         self.channels
                             .control
                             .send(WorkerEvent::Privacy {
-                                receipt: None,
                                 acquired_at_us,
                                 muted: true,
                             })
@@ -233,7 +230,6 @@ fn active_mute(trace: &mut SessionState, invalid: bool) -> Result<()> {
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         camera: None,
         motor: None,
@@ -512,7 +508,6 @@ fn shutdown_after_unreadable_exit(
         privacy,
         privacy_controls,
         capture_held: false,
-        privacy_receipts: privacy_controls,
         ring: None.into(),
         camera: None,
         motor: None,

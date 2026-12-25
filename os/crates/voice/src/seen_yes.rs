@@ -25,7 +25,7 @@
 //!
 //! The yes is kept as onboarding keeps room sounds' and face expressions'
 //! (`pai_msgs::consent`): `seen-activity.json` beside them, written whole
-//! by the same writer (`onboarding::storage::keep_yes`), 0640
+//! by the same writer (`consent_kept::keep_yes`), 0640
 //! `root:lampos`, `"by":"voice"`. Anyone's "stop" turns it off, the safe
 //! side, and so does any forget ([`forgotten`]) and setup's reset. A stop
 //! and a forget also raise the app's mark beside it to the lamp's now
@@ -769,7 +769,7 @@ pub fn stop_claimed(path: &Path, request: u64) -> bool {
         STOP,
         false,
         now_unix_s(),
-        crate::onboarding::consent_group,
+        crate::consent_kept::consent_group,
     );
     true
 }
@@ -799,7 +799,7 @@ pub fn stop_instead(call: &ToolCall, heard: Option<&str>) -> Option<ToolCall> {
 
 /// Where the yes is kept: beside room sounds' (`pai_msgs::consent::FOLDER`).
 pub fn path() -> PathBuf {
-    crate::onboarding::seen_activity_beside(Path::new(crate::onboarding::ROOM_SOUNDS_PATH))
+    crate::consent_kept::seen_activity_beside(Path::new(crate::consent_kept::ROOM_SOUNDS_PATH))
 }
 
 /// The most of the lamp's words kept toward the disclosure: well over
@@ -967,7 +967,7 @@ fn run_in(
                     LOOK,
                     heard,
                     now_unix_s(),
-                    crate::onboarding::consent_group,
+                    crate::consent_kept::consent_group,
                 );
             }
             if answered {
@@ -978,7 +978,7 @@ fn run_in(
                 LOOK,
                 heard,
                 now_unix_s(),
-                crate::onboarding::consent_group,
+                crate::consent_kept::consent_group,
             )
         }
         _ => {
@@ -993,7 +993,7 @@ fn run_in(
                     STOP,
                     heard,
                     now_unix_s(),
-                    crate::onboarding::consent_group,
+                    crate::consent_kept::consent_group,
                 );
             }
             run_at(path, STOP, heard, 0, || None)
@@ -1069,7 +1069,7 @@ fn run_at(
             eprintln!("pai-voice: a start of seen activity not spoken at the lamp: not kept");
             return json!({"ok": false, "note": NOT_SPOKEN});
         }
-        return match crate::onboarding::storage::keep_yes(path, key, at, group()) {
+        return match crate::consent_kept::keep_yes(path, key, at, group()) {
             Ok(()) => {
                 eprintln!("pai-voice: a spoken start of seen activity is kept");
                 json!({"ok": true, "note": LOOKING})
@@ -1158,7 +1158,7 @@ fn run_by_default(
                 if let Some(group) = group.take() {
                     id = group();
                 }
-                kept = kept.and(crate::onboarding::storage::keep_yes(&file, key, at, id));
+                kept = kept.and(crate::consent_kept::keep_yes(&file, key, at, id));
             }
         }
         return match kept {
@@ -1177,7 +1177,7 @@ fn run_by_default(
     let group = group();
     let mut kept = Ok(());
     for (file, key) in both {
-        kept = kept.and(crate::onboarding::storage::keep_no(&file, key, at, group));
+        kept = kept.and(crate::consent_kept::keep_no(&file, key, at, group));
     }
     drop(lock);
     match kept {
@@ -1327,7 +1327,7 @@ mod tests {
     }
 
     fn file_in(folder: &Path) -> PathBuf {
-        crate::onboarding::seen_activity_beside(&folder.join("room-sounds.json"))
+        crate::consent_kept::seen_activity_beside(&folder.join("room-sounds.json"))
     }
 
     fn call(name: &str) -> ToolCall {
@@ -1754,7 +1754,7 @@ mod tests {
         };
         let folder = folder("stop-default");
         let path = file_in(&folder);
-        let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
+        let face = crate::consent_kept::face_expressions_beside(&folder.join("room-sounds.json"));
         let group = std::fs::metadata(&folder).unwrap().gid();
         let before = pai_msgs::consent::now_unix_ms();
         // Nothing kept: on by default, so it stops.
@@ -1809,7 +1809,7 @@ mod tests {
         };
         let folder = folder("faces-default");
         let path = file_in(&folder);
-        let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
+        let face = crate::consent_kept::face_expressions_beside(&folder.join("room-sounds.json"));
         // The app's desk off, faces on by default: the stop stops faces.
         std::fs::write(&path, no_bytes(SEEN_ACTIVITY, 5, BY_APP)).unwrap();
         assert_eq!(
@@ -1845,7 +1845,7 @@ mod tests {
         use pai_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, no_bytes};
         let folder = folder("look-default");
         let path = file_in(&folder);
-        let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
+        let face = crate::consent_kept::face_expressions_beside(&folder.join("room-sounds.json"));
         // Missing: on already, and nothing written.
         assert_eq!(
             run_by_default(&path, LOOK, true, 7, || panic!("no write")),
@@ -2007,7 +2007,7 @@ mod tests {
         use pai_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed};
         let folder = folder("claimed-stop");
         let path = file_in(&folder);
-        let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
+        let face = crate::consent_kept::face_expressions_beside(&folder.join("room-sounds.json"));
         assert!(allowed(&path, SEEN_ACTIVITY, true));
         let mut watch = ClaimWatch::default();
         let heard = Some("Now stop watching the");
@@ -2168,7 +2168,7 @@ mod tests {
         use pai_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, no_bytes};
         let folder = folder("look-guest-on");
         let path = file_in(&folder);
-        let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
+        let face = crate::consent_kept::face_expressions_beside(&folder.join("room-sounds.json"));
         // No file: on by default, both.
         assert_eq!(
             run_by_default(&path, LOOK, false, 7, || panic!("no write")),
@@ -2224,7 +2224,7 @@ mod tests {
         assert!(!names_the_noticing("What's the weather in Hanoi?"));
         let folder = folder("state-note");
         let path = file_in(&folder);
-        let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
+        let face = crate::consent_kept::face_expressions_beside(&folder.join("room-sounds.json"));
         assert_eq!(state_note(None, "Lamp, are you watching my desk?"), None);
         assert_eq!(state_note(Some(&path), "What's the weather?"), None);
         let on = state_note(Some(&path), "Lamp, are you watching my desk?").unwrap();
@@ -2520,7 +2520,7 @@ mod tests {
         // Switched on, after a stop: anyone's spoken start turns both on.
         let switched = folder("anyone-default");
         let path = file_in(&switched);
-        let face = crate::onboarding::face_expressions_beside(&switched.join("room-sounds.json"));
+        let face = crate::consent_kept::face_expressions_beside(&switched.join("room-sounds.json"));
         std::fs::write(&path, no_bytes(SEEN_ACTIVITY, 5, BY_VOICE)).unwrap();
         std::fs::write(&face, no_bytes(FACE_EXPRESSIONS, 5, BY_VOICE)).unwrap();
         // Not spoken at the lamp: refused, nothing written.

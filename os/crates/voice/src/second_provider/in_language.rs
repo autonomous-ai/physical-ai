@@ -7,7 +7,7 @@
 //! It is made as a line begins (or a listener is opened for the next), never
 //! in a line already begun, whose speech keeps the services it has.
 use super::{
-    AgentLine, Listener, Net, Services,
+    AgentLine, Listener, Net, ReadAgain, Services,
     net::{self, ChatEvent},
 };
 use crate::language::Chosen;
@@ -103,8 +103,8 @@ impl Services for InLanguage {
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         self.turns().agent_chat(line)
     }
-    fn read_again(&self, request: u64, words: String, care: bool) {
-        self.turns().read_again(request, words, care);
+    fn read_again(&self, request: u64, read: ReadAgain, care: bool) {
+        self.turns().read_again(request, read, care);
     }
     fn agent_talk(&self, name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
         self.turns().agent_talk(name)

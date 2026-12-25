@@ -69,8 +69,7 @@ pub fn run(mut channels: WorkerChannels) -> Result<(), Box<dyn std::error::Error
                 Some(
                     Control::StartCapture
                     | Control::ConnectReference { .. }
-                    | Control::ProviderOutputCapacity { .. }
-                    | Control::RingHold { .. },
+                    | Control::ProviderOutputCapacity { .. },
                 ) => {
                     return Err(io::Error::other("invalid privacy worker command").into());
                 }
@@ -91,7 +90,6 @@ pub fn run(mut channels: WorkerChannels) -> Result<(), Box<dyn std::error::Error
             None => true,
         };
         channels.control.send(WorkerEvent::Privacy {
-            receipt: None,
             acquired_at_us: monotonic_us(),
             muted,
         })?;

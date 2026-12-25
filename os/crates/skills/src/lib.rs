@@ -374,9 +374,6 @@ struct SkillFile {
     /// for, in the skill's own words (`[news.words]`, #940): the voice
     /// reads them from the installed file; here they are checked.
     news: Option<pai_voice::skill_words::Section<pai_voice::skill_words::NewsWords>>,
-    /// The core onboarding runner's order and words, checked by the same
-    /// validator Voice uses when it takes its service-start snapshot.
-    onboarding: Option<pai_voice::onboarding::skill::Definition>,
     /// The startle's move (#2822): Expression reads it from the installed
     /// file and plays it as its reflex; here it is checked by Expression's
     /// own check, and the skill is never run.
@@ -1821,7 +1818,6 @@ fn say_call(say: toml::Value) -> Result<(Call, Option<Vec<Words>>), String> {
             }
             match table["from"].as_str() {
                 Some("tasks") => Ok((Call::SayFrom(Source::Tasks, None), None)),
-                Some("onboarding") => Ok((Call::SayFrom(Source::Onboarding, None), None)),
                 Some(other) => Err(format!("say.from is \"tasks\", not {other:?}")),
                 None => Err(format!("{WHAT}: from is a word")),
             }
@@ -2172,16 +2168,14 @@ pub struct Permissions {
 }
 
 /// The core-only grants a `kind = "core"` skill may list in `[permissions]
-/// core`: `onboarding`, a say from the voice's onboarding invitations
-/// (`say = { from = "onboarding" }`) and their first snapshot; and
-/// `own_move`, a small move the lamp's own need asks for (Brain v3, Mood's
-/// lean and look for company): the choice alone starts it, by name on
+/// core`: `own_move`, a small move the lamp's own need asks for (Brain v3,
+/// Mood's lean and look for company): the choice alone starts it, by name on
 /// `skills/run`, so it has no trigger and no tool, and it only moves; and
 /// `prepare_unplug`, the composite unplug operation (`body = {
 /// prepare_unplug = true }`), its reads and the reserved never-mind tool;
 /// and `startle`, the glance at a sudden sound (#2822): its `[startle]` is
 /// the move Expression plays as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 4] = ["onboarding", "own_move", "prepare_unplug", "startle"];
+pub const CORE_GRANTS: [&str; 3] = ["own_move", "prepare_unplug", "startle"];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -2207,11 +2201,6 @@ impl Permissions {
             return unplug::READ_TOPICS
                 .iter()
                 .find_map(|topic| self.refuses_reading(topic));
-        }
-        if matches!(call, Call::SayFrom(Source::Onboarding, _)) && !self.grants("onboarding") {
-            return Some(
-                "a say from onboarding needs core = [\"onboarding\"] in [permissions]".into(),
-            );
         }
         let (key, given) = match call {
             Call::Gaze { .. }
@@ -2895,7 +2884,6 @@ impl Skill {
             {
                 let by = match source {
                     Source::Tasks => "a say from tasks",
-                    Source::Onboarding => "a say from onboarding",
                 };
                 reads.push((source.topic().to_owned(), by));
             }
@@ -3800,15 +3788,12 @@ impl Words {
 pub enum Source {
     /// The news of work handed to an agent (`tasks/status`).
     Tasks,
-    /// A current invitation owned by the onboarding runner.
-    Onboarding,
 }
 
 impl Source {
     pub fn name(self) -> &'static str {
         match self {
             Self::Tasks => "tasks",
-            Self::Onboarding => "onboarding",
         }
     }
 
@@ -3817,7 +3802,6 @@ impl Source {
     pub fn topic(self) -> &'static str {
         match self {
             Self::Tasks => pai_msgs::TaskStatus::TOPIC,
-            Self::Onboarding => pai_msgs::OnboardingPending::TOPIC,
         }
     }
 
@@ -3825,7 +3809,7 @@ impl Source {
     /// 15 s of quiet (5, as the voice's own news).
     pub fn priority(self) -> u8 {
         match self {
-            Self::Tasks | Self::Onboarding => 5,
+            Self::Tasks => 5,
         }
     }
 }
@@ -3942,11 +3926,7 @@ impl Call {
             Self::SayFrom(source, task) => {
                 let mut args = json!({ "from": source.name() });
                 if let Some(task) = task {
-                    args[if *source == Source::Onboarding {
-                        "invitation"
-                    } else {
-                        "task"
-                    }] = json!(task);
+                    args["task"] = json!(task);
                 }
                 ("say", args)
             }
@@ -6077,20 +6057,6 @@ fn manifest(
                 Step::Call(call) => call.clone(),
                 Step::Gesture { .. } => unreachable!("a say is never a gesture"),
             };
-            if matches!(call, Call::SayFrom(Source::Onboarding, _)) {
-                let canonical = file.permissions.grants("onboarding")
-                    && conditions.is_empty()
-                    && triggers.len() == 1
-                    && triggers[0].test == Test::Equals("ready".into(), json!(true))
-                    && triggers[0].topic == pai_msgs::OnboardingPending::TOPIC
-                    && triggers[0]
-                        .each
-                        .as_ref()
-                        .is_some_and(|(list, key)| list == "invitations" && key == "invitation");
-                if !canonical {
-                    return Err("say.from onboarding belongs only to a core onboarding skill, granted core = [\"onboarding\"] in [permissions], on its invitation trigger".into());
-                }
-            }
             // A tool's run tells the model what to say, and what the voice
             // keeps is not the model's to say (Fourth on #1033).
             if matches!(call, Call::SayFrom(..)) && file.tool.is_some() {
@@ -6474,19 +6440,6 @@ fn manifest(
             );
         }
         news.words.checked()?;
-    }
-    match (file.onboarding, file.permissions.grants("onboarding")) {
-        (Some(definition), true) => {
-            if manifest_text.len() as u64 > pai_voice::onboarding::skill::MOST_MANIFEST_BYTES {
-                return Err("onboarding skill manifest exceeds 65536 bytes".into());
-            }
-            definition.checked()?;
-        }
-        (None, true) => return Err("a core onboarding skill requires [onboarding] data".into()),
-        (Some(_), false) => {
-            return Err("[onboarding] data belongs only to a core onboarding skill".into());
-        }
-        (None, false) => {}
     }
     // The words are the grant's: a skill granted it says them all, and no
     // other skill has them (#940).
@@ -7038,6 +6991,7 @@ fn retired(folder: &Path) -> bool {
         "dusty-air",
         "light-show",
         "night-sleep",
+        "onboarding",
         "reminders",
         "rest-your-eyes",
         "sip-of-water",
@@ -10950,27 +10904,8 @@ impl Engine {
                     // list. The first message since the program started
                     // only says what is there: what was there then is not
                     // news. After a reload the value kept then is the last.
-                    let onboarding = skill.permissions.grants("onboarding")
-                        && skill.steps.iter().any(|(_, step)| {
-                            matches!(step, Step::Call(Call::SayFrom(Source::Onboarding, _)))
-                        });
-                    // Only this source may deliver its initial snapshot: the
-                    // runner checks the token and owns bounded retry/restart.
-                    // Malformed or oversized lists never produce an ask.
-                    let valid = !onboarding
-                        || serde_json::from_value::<pai_msgs::OnboardingPending>(value.clone())
-                            .is_ok_and(|pending| pending.check().is_ok());
-                    if !valid {
-                        // Invalid input cannot rearm an already-consumed token.
-                        continue;
-                    }
                     let items = items_of(trigger, list, key, &value);
                     let came: Vec<String> = match &watch.items {
-                        None if onboarding => items
-                            .iter()
-                            .filter(|(_, holds)| **holds)
-                            .map(|(name, _)| name.clone())
-                            .collect(),
                         None => Vec::new(),
                         Some(before) => items
                             .iter()
@@ -12801,7 +12736,7 @@ fn calls_with(
             // and only on a `from = "tasks"` ask: the voice refuses `task`
             // on any other (#1237).
             Step::Call(Call::SayFrom(source, _)) => {
-                let task = matches!(*source, Source::Tasks | Source::Onboarding)
+                let task = (*source == Source::Tasks)
                     .then(|| item.and_then(|name| name.parse().ok()))
                     .flatten();
                 vec![Call::SayFrom(*source, task)]
@@ -14702,7 +14637,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 50);
+        assert_eq!(all.len(), 49);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14714,13 +14649,7 @@ not a name!
         let names: BTreeSet<_> = skills.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(
             names,
-            BTreeSet::from([
-                "ask-grok",
-                "bedtime-morning",
-                "faq",
-                "head-pat",
-                "onboarding"
-            ])
+            BTreeSet::from(["ask-grok", "bedtime-morning", "faq", "head-pat"])
         );
         assert_eq!(journal.len(), all.len() - names.len());
         let absent = ["body", "eyes", "air", "expression"];
@@ -14748,7 +14677,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 50);
+        assert_eq!(skills.len(), 49);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

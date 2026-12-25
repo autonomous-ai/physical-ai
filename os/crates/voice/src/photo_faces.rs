@@ -87,7 +87,7 @@ pub fn ask_line(name: &str) -> String {
 /// never sees the coordinator's [`ASKED`]; the turn is how it learns that
 /// the person's next words may be that answer, with no call to the eyes.
 pub fn is_ask(written: &str) -> bool {
-    crate::onboarding::own_words(written).is_some_and(|words| words.starts_with(ASK_OPENS))
+    crate::own_line::own_words(written).is_some_and(|words| words.starts_with(ASK_OPENS))
         || written.starts_with(NOTE_OPENS)
 }
 
@@ -105,7 +105,7 @@ pub fn note(name: &str) -> String {
 }
 
 /// The ask's written turn. In English it is the lamp's own line, said as it
-/// is and no chat asked (`onboarding::said_as_is`): a new photo is a new
+/// is and no chat asked (`own_line::said_as_is`): a new photo is a new
 /// ask, whatever the thread holds. On lamp-52e6 (10 Nov, #5907) the model,
 /// given the thread, said "I didn't catch that. Try once more when I stop
 /// talking." in its place, and after an earlier no for the same name "I
@@ -117,7 +117,7 @@ pub fn note(name: &str) -> String {
 pub fn turn(name: &str, language: Option<crate::language::Language>) -> String {
     language
         .is_none()
-        .then(|| crate::onboarding::said_as_is(&ask_line(name)))
+        .then(|| crate::own_line::said_as_is(&ask_line(name)))
         .flatten()
         .unwrap_or_else(|| note(name))
 }
@@ -371,7 +371,7 @@ mod tests {
     fn the_ask_turn_is_the_lamps_own_line_in_english() {
         let english = turn("Walter", None);
         assert_eq!(
-            crate::onboarding::own_words(&english),
+            crate::own_line::own_words(&english),
             Some("Someone added your face from a photo, as Walter. Shall I remember you?")
         );
         let vietnamese = turn("Walter", Some(crate::language::Language::Vietnamese));
@@ -392,7 +392,7 @@ mod tests {
         }
         assert!(!is_ask(&ask_line("Walter")), "the bare line is no turn");
         assert!(!is_ask(
-            &crate::onboarding::said_as_is("Shall I remember that?").unwrap()
+            &crate::own_line::said_as_is("Shall I remember that?").unwrap()
         ));
     }
 

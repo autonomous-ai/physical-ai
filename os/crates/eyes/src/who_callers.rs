@@ -6,8 +6,7 @@
 //! ([`pai_ipc::caller`]: its credentials and its pid's cgroup), never from
 //! anything the body says.
 //!
-//! - **The voice**, `pai-voice.service` run as root: its remembering
-//!   (plain, or one face), its forget, the names, who is
+//! - **The voice**, `pai-voice.service` run as root: the names, who is
 //!   here, the questions about a face from a photo and a visitor's yes or no
 //!   to being named.
 //!   The voice also asks who is known at the lamp now (`{"known":true}`,
@@ -204,10 +203,10 @@ pub use pai_ipc::caller::{in_login_session, login_session};
 pub fn may(asker: Asker, ask: &Ask) -> bool {
     use Asker::{Act, Cloud, Kit, Memory, Skills, Voice, World};
     let askers: &[Asker] = match ask {
-        // The kit's documented remember; the voice's.
-        Ask::Remember(_) => &[Voice, Kit],
+        // The kit's documented remember.
+        Ask::Remember(_) => &[Kit],
         // `remember_face`, asked of pai-act.
-        Ask::RememberOne { .. } => &[Voice, Kit, Act],
+        Ask::RememberOne { .. } => &[Kit, Act],
         // Theirs by the line they said, which pai-act alone vouches for.
         Ask::Theirs(_) => &[Act],
         // The old file ask from pai-cloud: answered photos_off (#10152); a
@@ -217,8 +216,8 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         Ask::PhotoHere | Ask::PhotoAsked(_) | Ask::PhotoYes(_) | Ask::PhotoNo(_) => &[Voice],
         // A visitor's own yes or no, said at the lamp.
         Ask::VisitsYes(_) | Ask::VisitsNo(_) => &[Voice],
-        // forget_my_face, the app's face.remove, the kit's forget.
-        Ask::Forget(_) => &[Voice, Cloud, Kit],
+        // The app's face.remove, the kit's forget.
+        Ask::Forget(_) => &[Cloud, Kit],
         // The voice's names, the kit's list.
         Ask::List => &[Voice, Kit],
         // The owner's page alone (face.list).
@@ -401,10 +400,10 @@ mod tests {
     fn requests() -> Vec<(&'static str, &'static [Asker])> {
         use Asker::{Act, Cloud, Kit, Memory, Skills, Voice, World};
         vec![
-            (r#"{"remember":"Generated Person"}"#, &[Voice, Kit]),
+            (r#"{"remember":"Generated Person"}"#, &[Kit]),
             (
                 r#"{"remember":"Generated Person","one_face":true,"replace":false}"#,
-                &[Voice, Kit, Act],
+                &[Kit, Act],
             ),
             (r#"{"theirs":"p-be9688998f085098","do":"forget"}"#, &[Act]),
             (r#"{"theirs":"p-be9688998f085098","do":"tell"}"#, &[Act]),
@@ -422,7 +421,7 @@ mod tests {
             (r#"{"photo_no":"Generated Person"}"#, &[Voice]),
             (r#"{"visits_yes":"Generated Person"}"#, &[Voice]),
             (r#"{"visits_no":"Generated Person"}"#, &[Voice]),
-            (r#"{"forget":"Generated Person"}"#, &[Voice, Cloud, Kit]),
+            (r#"{"forget":"Generated Person"}"#, &[Cloud, Kit]),
             (r#"{"list":true}"#, &[Voice, Kit]),
             (r#"{"list":true,"waiting":true}"#, &[Cloud]),
             (r#"{"who":true}"#, &[Voice, Kit]),

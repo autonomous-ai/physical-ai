@@ -114,8 +114,6 @@ pub struct LineSeen {
     pub request: u64,
     pub speakers: Speakers,
     pub known: Option<(String, String)>,
-    /// Exact audio interval and words for opt-in requested enrollment.
-    pub enrollment: Option<crate::remember_speaker::Proof>,
 }
 
 /// Far more lines than run at once: an older answer still running keeps
@@ -142,80 +140,14 @@ fn keep_line(lines: &mut VecDeque<LineSeen>, seen: LineSeen) {
     }
 }
 
-/// Publish enrollment under the same lock used when a request is revoked.
-/// Revocation marks the lease inactive before it takes this lock: either
-/// the proof is refused here, or the revoker removes it after insertion.
-pub fn saw_line_scoped(mut seen: LineSeen, lease: &crate::memory_scope::ScopeLease) -> bool {
-    if seen.request != lease.key().request {
-        return false;
-    }
-    let Ok(mut lines) = LINES_SEEN.lock() else {
-        return false;
-    };
-    if !lease.is_current() {
-        return false;
-    }
-    if seen
-        .enrollment
-        .as_ref()
-        .is_some_and(|proof| !proof.is_current(pai_ipc::monotonic_us()))
-    {
-        seen.enrollment.take();
-    }
-    keep_line(&mut lines, seen);
-    true
-}
-
 /// What the eyes saw saying request `request`'s line, if it was read.
 pub fn line_seen(request: u64) -> Option<LineSeen> {
-    expire_enrollment(pai_ipc::monotonic_us());
     LINES_SEEN
         .lock()
         .ok()?
         .iter()
         .find(|line| line.request == request)
         .cloned()
-}
-
-/// The reader also calls this during idle time, so expired enrollment
-/// words and ids do not stay in the bounded line store indefinitely.
-pub fn expire_enrollment(now_us: u64) {
-    if let Ok(mut lines) = LINES_SEEN.lock() {
-        for line in lines.iter_mut() {
-            if line
-                .enrollment
-                .as_ref()
-                .is_some_and(|proof| !proof.is_current(now_us))
-            {
-                line.enrollment.take();
-            }
-        }
-    }
-}
-
-pub(crate) fn clear_enrollment(generation: crate::remember_speaker::Generation) {
-    if let Ok(mut lines) = LINES_SEEN.lock() {
-        for line in lines.iter_mut() {
-            if line
-                .enrollment
-                .as_ref()
-                .is_some_and(|proof| proof.generation.same_epoch(generation))
-                && let Some(proof) = line.enrollment.take()
-            {
-                proof.cancel();
-            }
-        }
-    }
-}
-
-/// A stopped request cannot lend its evidence to a later tool call.
-pub fn cancel_enrollment(request: u64) {
-    if let Ok(mut lines) = LINES_SEEN.lock()
-        && let Some(line) = lines.iter_mut().find(|line| line.request == request)
-        && let Some(proof) = line.enrollment.take()
-    {
-        proof.cancel();
-    }
 }
 
 /// Who the eyes saw speaking through a line: the passing ids, none when no
@@ -632,43 +564,6 @@ impl SpeakingFaces {
             .is_ok_and(|looks| looks.links_at(to).iter().any(|(old, _)| old == face))
     }
 
-    /// One face seen speaking this line, for requested enrollment. A brief
-    /// competitor still refuses it; a majority is insufficient for saving
-    /// someone's face. Unknown looks never count as positive evidence.
-    pub fn enrollment_speaker(&self, from: Instant, to: Instant) -> Option<String> {
-        if to < from || to.duration_since(from) > KEPT {
-            return None;
-        }
-        let looks = self.looks.lock().ok()?;
-        let during: Vec<_> = looks
-            .kept
-            .iter()
-            .filter(|look| look.at >= from && look.at <= to)
-            .collect();
-        let mut boot = None;
-        let mut speaker = None;
-        let mut positive = 0;
-        for look in &during {
-            if !look.boot.is_empty() {
-                if boot.is_some_and(|boot| boot != &look.boot) {
-                    return None;
-                }
-                boot = Some(&look.boot);
-            }
-            for id in &look.speaking {
-                if look.boot.is_empty() || speaker.is_some_and(|speaker| speaker != id) {
-                    return None;
-                }
-                speaker = Some(id);
-            }
-            positive += usize::from(!look.speaking.is_empty());
-        }
-        if positive < FEWEST_LOOKS || positive * 2 < during.len() {
-            return None;
-        }
-        Some(format!("{}/{}", boot?, speaker?))
-    }
-
     /// Forget every look: the camera closed or the microphone was muted,
     /// and no passing id outlives that.
     pub fn forget(&self) {
@@ -931,8 +826,7 @@ impl SpeakingFaces {
     /// The one near face in view at `at` (`boot/f3`): the eyes' newest own
     /// look from [`IN_VIEW_BEFORE`] before `at` to `at`, with exactly one
     /// face at least [`NEAR_FACE_HEIGHT`] tall. `None` for no look then, no
-    /// near face, or two (`PAI_FACE_QUESTION_NOT_ASK`'s reused name,
-    /// `known_faces::reused_name`).
+    /// near face, or two.
     pub fn one_near_face(&self, at: Instant) -> Option<String> {
         let from = at.checked_sub(IN_VIEW_BEFORE).unwrap_or(at);
         let looks = self.looks.lock().ok()?;
@@ -1405,7 +1299,6 @@ pub fn read_from(eyes: std::sync::Arc<SpeakingFaces>, root: &Path) -> Option<Rea
         .spawn(move || {
             while !stopped.load(std::sync::atomic::Ordering::Acquire) {
                 std::thread::sleep(EVERY);
-                expire_enrollment(pai_ipc::monotonic_us());
                 let frame = bus
                     .latest(Faces::TOPIC)
                     .ok()
@@ -1442,13 +1335,9 @@ fn known_with_face_written(known: &Path) -> Option<(String, String, SystemTime)>
     let seen = crate::eyes_known::now(known);
     let named = seen.named.as_ref()?;
     let face = face_in(named)?;
-    let name = if crate::onboarding::walk_v2::on() {
-        crate::known_faces::known_now(known)?
-    } else {
-        crate::known_faces::FaceObservation::of_named(Some(named))?
-            .name()
-            .to_owned()
-    };
+    let name = crate::known_faces::FaceObservation::of_named(Some(named))?
+        .name()
+        .to_owned();
     Some((name, face, named.written_wall))
 }
 
@@ -2769,44 +2658,6 @@ mod tests {
             eyes.sight_told(None, from, to),
             "4 looks, 3 with one face; the known face in 0, read speaking in 0, still in 0, unread in 0"
         );
-    }
-
-    #[test]
-    fn remember_speaker_rejects_a_competitor_seen_once() {
-        let (eyes, from, to) = seen(&[
-            &[("f1", Yes)],
-            &[("f1", Yes)],
-            &[("f1", Yes), ("f2", Yes)],
-            &[("f1", Yes)],
-            &[("f1", Yes)],
-        ]);
-        assert_eq!(eyes.speakers_with_boot(from, to), ["b/f1"]);
-        assert_eq!(eyes.enrollment_speaker(from, to), None);
-    }
-
-    #[test]
-    fn remember_speaker_requires_positive_evidence_in_one_boot_and_the_whole_window() {
-        let (eyes, from, to) = seen(&[
-            &[("f1", Yes)],
-            &[("f1", Yes)],
-            &[("f1", Yes)],
-            &[("f1", No)],
-        ]);
-        assert_eq!(eyes.enrollment_speaker(from, to), Some("b/f1".into()));
-        for looks in [
-            vec![&[("f1", Unknown)][..]; 4],
-            vec![&[("f1", No)][..]; 4],
-            vec![&[("f1", Yes)][..]; 2],
-            vec![&[][..]; 4],
-        ] {
-            let (eyes, from, to) = seen(&looks);
-            assert_eq!(eyes.enrollment_speaker(from, to), None);
-        }
-        assert_eq!(eyes.enrollment_speaker(from, from + KEPT + EVERY), None);
-        eyes.look(to, Some((("restarted", 1), &faces(&[("f1", No)]))));
-        assert_eq!(eyes.enrollment_speaker(from, to), None);
-        eyes.forget();
-        assert_eq!(eyes.enrollment_speaker(from, to), None);
     }
 
     /// #2287's follow-up: of the faces speaking, only those turned to the

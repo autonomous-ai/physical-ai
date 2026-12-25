@@ -1006,9 +1006,8 @@ created `IF NOT EXISTS`, `user_version` unchanged.
   contact of the owner's).
   On a lamp set up before onboarding kept an `owner`, the owner's face kept
   under another name than the typed one is not one of `owner_ids`, so its
-  forget everything sends none for the typed name's id; once linked by the
-  owner's own words (`PAI_OWNER_LINK=on`, #7501, [memory.md](memory.md),
-  "The owner's face and typed name") it does.
+  forget everything sends none for the typed name's id (#7501, [memory.md](memory.md),
+  "The owner's face and typed name").
 - **A put asked before a forget is refused** `forgotten`: one whose
   `asked_unix_ms` is before the person's latest `forget_all` or
   `forget_person` (or everyone's `forget_all`), kept in

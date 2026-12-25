@@ -3631,49 +3631,6 @@ after a take-over, but now for every turn:
   `a_kept_said_after_a_yes_whose_remember_kept_nothing_is_never_said`,
   `a_kept_as_a_plain_word_after_a_yes_is_said` and
   `remember::tests::a_kept_before_a_dash_or_opening_a_clause_is_a_hard_claim`.
-  **A face said saved counts the same** (`PAI_MEMORY_KEEP_ASKED=on`, its
-  switch; #5141 row 8). On lamp-0c4e on 3 Nov the model said "hold still
-  while I take your face in" with no `remember_my_face` call, and no face
-  was saved. With the switch, a reply whose opening says the lamp is
-  saving or saved their face is also a claim (`remember::KeepClaim::Face`:
-  "hold still while I take your face in", "let me take your face in",
-  "I've saved your face, Lauren", "Okay, I've saved your face"; each says
-  "your face", with "hold still/stay still while/so/," or "I'll do it
-  now:" allowed before it). A save counts only when the rest of its
-  sentence has no "?" and is only filler ("in", "now", "already", "for
-  you"…) or, after a comma, at most two words; an offer that waits for a
-  name ("I'll remember your face once you tell me your name"), a forget
-  ("I'm taking your face off my list now"), recognition ("I remember your
-  face, Sam!"), ability ("I can save your face if you'd like") and a "let
-  me …" offer with a "?" anywhere after it ("Let me learn your face. What
-  name should I keep it under?") are not claims. A rename said done counts ("I've renamed your face to Sam",
-  "Your face is now known as Sam"), but a record told ("Your face is
-  known as Loren", "Your face is saved as Loren"), which a known person
-  may be told of their own face, counts only when its sentence says
-  "now" or that the old name is gone, or after "I'll do it now:". In
-  Vietnamese, "đã lưu khuôn mặt", "đã ghi nhớ khuôn mặt", "đang ghi nhớ
-  khuôn mặt", "đang lưu khuôn mặt" and "mình sẽ ghi nhớ khuôn mặt" (after
-  "bạn giữ yên nhé," or "giữ yên nhé,") are face claims ahead of the older
-  "đã lưu" keep claim, so a real `remember_my_face` clears them; "Mình nhớ
-  khuôn mặt của bạn" is none. While it streams, a face claim's sentence is
-  held to its end before it is decided. It is the same miss on the same path, not a second counter.
-  It shares the request's one ask again (`keep_claim_asked`), and the
-  journal line is the same one with the function named: "its reply says
-  it kept something, with no remember_my_face call: …", so a count of
-  "says it kept something" counts both. What keeps a face is a
-  `remember_my_face` call in that round, or one the eyes answered ok
-  earlier in the same request; a refused one (not theirs, not heard, not
-  agreed, the eyes down) keeps nothing, so a later "I've saved your face"
-  is held and asked again (Friday's P1 on #5166). A `remember` keeps no
-  face. Asked again, the model is told
-  `remember::FACE_CLAIMED_UNSAVED`, and a second such reply is said as
-  `FACE_NOT_SAVED_LINE` ("I haven't saved your face yet. Ask me again and
-  I'll take it in."). Off, a face claim is said as it comes, as before.
-  Tests: `a reply that says it saves their face with no call is the keep
-  miss`, `a face said saved after a refused call is the face miss`,
-  `a rename said done after a yes with no call is the face miss`,
-  `remember::tests::a_rename_said_done_is_a_face_claim` and
-  `remember::tests::a_vietnamese_face_save_is_a_face_claim`.
 - **A reply never says a light,
   volume or timer action was done with no call that did it** (always on;
   #5215: lamp-52e6 at 9928, 4 Nov 09:38, "Lamp, set a timer to one
@@ -6050,19 +6007,17 @@ after a take-over, but now for every turn:
   file (`onboarding::owner_of`; a face saved once the step is done, a
   guest's, never changes it; the face asked for once more after a setup
   that ended with the name only sets it only when saved under the name told
-  at setup ([onboarding.md](onboarding.md), "The face asked for once more",
-  #5139), and a reset wipes it with the file), and named
+  at setup, #5139), and a reset wipes it with the file), and named
   only while the eyes still know that person (`known_faces::still_known`,
   `{"list":true}`), refreshed every 10 s on a thread of its own
   (`known_faces::keep_owner_fresh`), so no reply waits on the eyes. With
   neither name there is no owner and no reply is named; the journal says so
   once, at the first reply of each stretch with none ("pai-voice second: no
   owner: nobody to name by default (PAI_PERSON_NAME_BY_DEFAULT)", #5139:
-  on a tester's lamp-0c4e on 3 Nov it was skipped with no word). Any face
-  forgotten by voice, whoever's, clears it at once
-  (`known_faces::owner_forgotten`) and the walk drops the mark from the file;
-  one the eyes answer they no longer know (removed in the app, or any other
-  way) loses the mark at the next refresh, so a later face saved under that
+  on a tester's lamp-0c4e on 3 Nov it was skipped with no word). Nobody
+  is made the owner for being the one face known, which may be a guest's. An
+  owner the eyes answer they no longer know (forgotten by voice, removed in
+  the app, or any other way) loses the mark at the next refresh, so a later face saved under that
   name is never taken for the owner (the eyes' ids can't tell the two apart:
   a forgotten name gets the same id back); a whole redo or a reset drops it
   too. A rename of the owner's own face is no forget: a `remember_my_face`

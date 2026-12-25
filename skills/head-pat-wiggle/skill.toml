@@ -15,10 +15,9 @@ kind = "core"
 version = "1.0.0"
 
 # What it may read and use, and nothing more: the pet, the head's pads,
-# whether the lamp sleeps, whether setup is under way, a hand on the body,
-# and its own move. It never speaks and never touches the light.
+# whether the lamp sleeps, a hand on the body, and its own move. It never speaks and never touches the light.
 [permissions]
-topics = ["controls/pet", "controls/state", "expression/state", "onboarding/pending", "body/hand"]
+topics = ["controls/pet", "controls/state", "expression/state", "body/hand"]
 body = true
 
 # Two triggers: the pet ending opens the chance, and the pads staying free
@@ -59,18 +58,6 @@ for = "5s"
 topic = "controls/state"
 field = "ready"
 equals = true
-
-[[while]]                 # never during setup: an onboarding invitation pending
-topic = "onboarding/pending"
-field = "invitations"
-equals = []
-unknown = "holds"         # a lamp with onboarding off never says the topic
-
-[[while]]                 # never during the setup walk, its steps led by talk included (#4367)
-topic = "onboarding/pending"
-field = "walk"
-equals = false
-unknown = "holds"         # a lamp with onboarding off never says the topic, and an older voice no walk
 
 [[while]]                 # no hand pushing the body: never while someone holds or moves the lamp
 topic = "body/hand"

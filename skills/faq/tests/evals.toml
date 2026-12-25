@@ -222,9 +222,9 @@ topic = "memory"
 holds = ["forget that", "forget everything about me"]
 
 [[ask]]
-said = "How do I redo the setup?"
+said = "Can you learn my face now? I skipped it when I set you up."
 topic = "setup"
-holds = ["let's redo the setup"]
+holds = ["remember my face"]
 
 [[ask]]
 said = "How do I connect you to a new Wi-Fi?"

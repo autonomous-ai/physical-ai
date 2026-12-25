@@ -1,6 +1,8 @@
 voice/hearing.rs FINALS_MOST	plumbing	how many requests' final lines are kept, to look one up by its request
 voice/language.rs FOLLOW_EVERY	plumbing	one wait on the bus for setup's word of another language or voice; nothing said or done changes at its end
 voice/language_asked.rs SET_WITHIN	plumbing	the longest wait for root's helper to keep a language or a voice; after it the ask is told as not confirmed
+voice/owner.rs LONGEST	plumbing	the longest owner's name kept, the eyes' own bound for a face's name (40 letters, 160 bytes)
+voice/owner.rs MOST	plumbing	the most bytes read of the kept file, the bound its old writer had
 voice/respeaker_stream.rs QUIET_BLOCKS	plumbing	where a burst ends in a log line of sound levels
 voice/respeaker_stream.rs SHORTEST_BLOCKS	plumbing	the shortest burst that gets such a log line
 voice/respeaker_stream.rs SPEECH	plumbing	which blocks such a log line counts

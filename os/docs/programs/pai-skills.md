@@ -49,7 +49,6 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `light/state` | – | – |
 | `memory/rules` | – | `pai-voice` |
 | `mind/decision` | event | `pai-mind` |
-| `onboarding/pending` | – | `pai-voice` |
 | `ring/unplug_state` | – | – |
 | `robot/health` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-tasks`, `pai-voice`, `pai-world` |

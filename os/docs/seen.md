@@ -144,7 +144,7 @@ lamp also says once when the opt-in is turned off.
    turns noticing on, and pai-seen's forget latch holds only an explicit
    yes, never the default's: the default is only a missing file
    (`consent::Kept::by_default`), never a file's text, `"by":"default"`
-   or not. The voice's start and setup's walk leave a kept no in place too
+   or not. The voice's start leaves a kept no in place too
    ([onboarding.md](onboarding.md), "Room sounds"). The reset still removes
    the file, the no too, so the next setup starts at the default.
 2. **No red dot.** The ring's camera mark is removed (the product owner, 23 Dec: "yes remove it!", #12464). A frame goes out only behind the gate below: the privacy slide open and capture not muted (the voice's privacy lease), the opt-in said back, someone at the desk, and the lamp awake.

@@ -180,8 +180,7 @@ pub fn held_keep_told() -> serde_json::Value {
 pub const HELD_KEEP_ASKS: &str = "Not kept yet: you could not see who said it. Do not say it is kept or noted. Ask them once, in a few words, whether you should keep it for them (for example \"Want me to keep that for you?\"), and then stop. Their yes, said where you can see them, keeps it; do not call remember again for it.";
 
 /// What the model is told when the person's answer to its offer to keep a
-/// held keep was neither a yes nor a no (`known_faces::unclear_answer_to_keep`,
-/// lamp-06c1, 5 Nov, S14: "Yes, please keep that." heard as "Yes. Please
+/// held keep was neither a yes nor a no (lamp-06c1, 5 Nov, S14: "Yes, please keep that." heard as "Yes. Please
 /// keep off."): nothing is kept yet, and it asks once more, in a few words.
 /// Asked once; a second unclear answer drops it
 /// (`second_provider::take_held_forget`).
@@ -1105,82 +1104,8 @@ pub const FACE_MEMORY_KEPT: &str = "Their face is forgotten, but what they told 
 /// Primary memory is gone, but related cleanup was not fully confirmed.
 pub const FACE_MEMORY_PARTIAL: &str = "Their face and primary memory are forgotten, but not all related cleanup was confirmed. Tell them which fixed cleanup outcomes are kept or uncertain; do not say everything was forgotten.";
 
-/// "Forget everything about me", and their face with it: once the memory of
-/// the known person whose line it is was emptied (`told`, as the model hears
-/// it: `forgotten`, or nothing kept), the eyes forget that person's face and
-/// the name it keeps, as "forget my face" asks (`known_faces::FORGET`), in
-/// their scope alone, never the room's. On lamp-52e6 on 2026-10-26 (build
-/// 6963) the memory was forgotten, `people.json` kept the face and its name,
-/// and the lamp greeted the person by it when asked. A face that could not be
-/// forgotten, one the eyes do not see at the lamp then included, is said
-/// ([`MEMORY_FACE_KEPT`]).
-/// Without the Days memory, on a line of the room's, or with the
-/// memory not emptied, `told` is as it was.
-pub fn forget_everything_face(
-    told: (Value, bool),
-    who: &std::path::Path,
-    switches: crate::known_faces::FaceSwitches,
-    lease: &crate::memory_scope::ScopeLease,
-) -> (Value, bool) {
-    forget_everything_face_if(forget_all_on(), told, who, switches, lease)
-}
-
-/// [`forget_everything_face`] with [`forget_all_on`] as `on`.
-fn forget_everything_face_if(
-    on: bool,
-    told: (Value, bool),
-    who: &std::path::Path,
-    switches: crate::known_faces::FaceSwitches,
-    lease: &crate::memory_scope::ScopeLease,
-) -> (Value, bool) {
-    // Only for the request's own ask for everything, shown by the second
-    // route's guard and marked on its lease (#3608): never on the tool's
-    // name, the person's scope or a model's call alone. Live and texts never
-    // mark it, so there the face is kept, as before (Reviewer-two's P2s on
-    // #3564, 01:12 and 02:20).
-    if !lease.everything_marked() {
-        return told;
-    }
-    // Tried for the person the line was admitted as, and sent only while it
-    // is still theirs (`still_theirs`, below): a line revoked or narrowed to
-    // the room before this step says its face is kept, never everything gone
-    // (reviewer-three's P2 on #3564). A room's own line is as it was.
-    let Some(person) = lease.admitted_person().map(str::to_owned) else {
-        return told;
-    };
-    let emptied =
-        told.0["forgotten"] == true || told.0["note"] == json!("I was keeping nothing of them.");
-    if !on || !emptied {
-        return told;
-    }
-    // Nothing heard or saved before it follows anyone, as "forget my face".
-    crate::follows_face::forgot();
-    let call = ToolCall {
-        id: String::new(),
-        name: crate::known_faces::FORGET.into(),
-        args: json!({}),
-    };
-    let (face, _) =
-        crate::known_faces::run_for_fenced(who, &call, switches, Some(&person), None, &|| {
-            still_theirs(lease, &person)
-        });
-    let setup_name = crate::person::from_environment().is_some();
-    (memory_and_face(told.0, &face, setup_name), told.1)
-}
-
-/// Whether the line `lease` is still `person`'s as the eyes are asked to
-/// forget their face ([`forget_everything_face`]): current, and not narrowed
-/// to the room by later speaking evidence (Fourth's P2 on #3564).
-fn still_theirs(lease: &crate::memory_scope::ScopeLease, person: &str) -> bool {
-    lease.is_current()
-        && lease
-            .scope()
-            .is_some_and(|scope| scope.person() == Some(person))
-}
-
 /// What the model hears for a person's memory emptied (`memory`) and the
-/// eyes' answer to forgetting their face (`face`)
-/// ([`forget_everything_face`]): their face forgotten too, or kept and said
+/// eyes' answer to forgetting their face (`face`): their face forgotten too, or kept and said
 /// so. The eyes find the face of the person whose line it is only while
 /// they see it at the lamp, so one not in view is kept, and said. Anything
 /// kept makes the answer partial, `everything: false`, so the model has one
@@ -6773,65 +6698,6 @@ pub fn face_saved(request: u64, to: &str) {
     }
 }
 
-/// What is kept of the name a face was saved under at onboarding
-/// ([`keep_name_with_face`]): a kept thing of that person's own, so a
-/// person-scoped "what's my name?" finds it past the conversation's window.
-/// None for a name with nothing to keep.
-pub fn name_with_face(name: &str) -> Option<ToolCall> {
-    let name = name.trim();
-    (name.chars().any(char::is_alphanumeric) && name.len() <= 64).then(|| ToolCall {
-        id: "onboarding-name-with-face".to_owned(),
-        name: REMEMBER.to_owned(),
-        args: json!({"text": format!("Their name is {name}.")}),
-    })
-}
-
-/// The memory ids [`keep_name_with_face`] kept a name for in this run, so a
-/// face saved twice in one "who you are" (a tester's 7071 lamp, 27 Oct)
-/// keeps it once.
-static NAMES_KEPT: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-/// The name a face was saved under while "who you are" was not yet done
-/// (`onboarding::who_you_are_open`), kept as a thing of that person's own,
-/// in their scope (`known_faces::memory_person`), as a "remember my name"
-/// would keep it (the onboarding forgets report, 30 Oct: the walk kept no
-/// name, so once its exchange left the window a recognised owner had no
-/// source for it). On a thread of its own, never on a turn's path; only on
-/// the Days memory. Forgotten as any kept thing of theirs: a forget of it,
-/// their "forget everything", their face's forget
-/// ([`forget_face_memory`]). Only their own scope reads it: a voice in the
-/// room's scope or another person's never recalls it.
-pub fn keep_name_with_face(name: &str) {
-    let Some(call) = name_with_face(name) else {
-        return;
-    };
-    let Some(client) = DAYS.get().and_then(Option::as_ref) else {
-        return;
-    };
-    let person = crate::known_faces::memory_person(name.trim());
-    {
-        let Ok(mut kept) = NAMES_KEPT.lock() else {
-            return;
-        };
-        if kept.contains(&person) {
-            return;
-        }
-        kept.push(person.clone());
-    }
-    let socket = client.socket.clone();
-    std::thread::spawn(move || {
-        let (told, _) = run_for(&socket, &call, WRITER_DEADLINE, Some(&person));
-        let kept = told["remembered"] == true;
-        eprintln!(
-            "pai-voice provider: the name a face was saved under at onboarding {} in their own memory",
-            if kept { "is kept" } else { "could not be kept" }
-        );
-        if !kept && let Ok(mut names) = NAMES_KEPT.lock() {
-            names.retain(|id| *id != person);
-        }
-    });
-}
-
 /// The same keep/forget exclusion for both journal backends. Scope is carried
 /// by each exchange; completion-time face observations never remap it.
 fn journalable(done: Vec<FinishedExchange>) -> impl Iterator<Item = FinishedExchange> {
@@ -8336,7 +8202,7 @@ pub struct DaysClient {
     /// The eyes' known answer for [`Self::known_name_of`], in place of the
     /// voice's ([`KNOWN_FILE`]): for tests.
     known: Mutex<Option<PathBuf>>,
-    /// The household's room sounds yes ([`crate::onboarding::ROOM_SOUNDS_PATH`]),
+    /// The household's room sounds yes ([`crate::consent_kept::ROOM_SOUNDS_PATH`]),
     /// removed by any forget of everything (#2110), and the face expressions
     /// yes beside it; and the owner's seen activity yes beside them, removed
     /// by any forget (#6543).
@@ -12736,7 +12602,7 @@ impl DaysClient {
             ),
             forgot_everything: Mutex::new(HashMap::new()),
             known: Mutex::new(None),
-            room_sounds: crate::onboarding::ROOM_SOUNDS_PATH.into(),
+            room_sounds: crate::consent_kept::ROOM_SOUNDS_PATH.into(),
             resumes: AtomicBool::new(
                 pai_env::var(JOURNAL_RESUMES_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
@@ -14035,7 +13901,7 @@ impl DaysClient {
                 // Any forget, whoever asked, takes back the owner's yes to
                 // seen activity (#6543), the app's too, before the memory
                 // is asked; with none kept, nothing changes.
-                crate::seen_yes::forgotten(&crate::onboarding::seen_activity_beside(
+                crate::seen_yes::forgotten(&crate::consent_kept::seen_activity_beside(
                     &self.room_sounds,
                 ));
                 // Their service record changes still waiting go before
@@ -14283,7 +14149,7 @@ impl DaysClient {
                     (
                         "face_expression_consent_result",
                         pai_msgs::consent::FACE_EXPRESSIONS,
-                        crate::onboarding::face_expressions_beside(&self.room_sounds),
+                        crate::consent_kept::face_expressions_beside(&self.room_sounds),
                     ),
                 ] {
                     if !crate::seen_yes::forget_takes(&consent, key, by_default) {
@@ -20043,158 +19909,6 @@ mod tests {
         );
     }
 
-    /// The lead on #1711 (lamp-52e6, 2026-10-26, build 6963): "forget
-    /// everything about me" emptied the memory and kept the face and its
-    /// name. With the memory of the known person whose line it is emptied,
-    /// the eyes are asked to forget that face: their yes is said as
-    /// "forgotten too", no answer as kept. A request not marked as asking
-    /// for everything (Live, texts, a model's call the second route's guard
-    /// did not show asked), a room's line, a memory not emptied and the
-    /// switch off ask the eyes nothing.
-    #[test]
-    fn forgetting_everything_forgets_the_persons_face_too() {
-        let dir = std::env::temp_dir().join(format!("forget-all-face-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        // The eyes on a bus of their own (#10152), answering as `eyes_say`
-        // says; every ask kept.
-        let eyes_say = std::sync::Arc::new(std::sync::Mutex::new(json!({"forgot": true})));
-        let saying = std::sync::Arc::clone(&eyes_say);
-        let (who, asked) =
-            crate::eyes_bus::test_eyes(move |_| Some(saying.lock().unwrap().clone()));
-        let say = |answer: Value| *eyes_say.lock().unwrap() = answer;
-        let asks = || asked.lock().unwrap().len();
-        crate::eyes_known::name(&crate::known_faces::known_of(&who), "Ann", None);
-        let emptied = (json!({"forgotten": true, "everything": true}), true);
-        let switches = crate::known_faces::FaceSwitches::default();
-        // Reviewer-two's P2s on #3564 (01:12, 02:20): Ann's own line, known
-        // by face, faces on, her memory emptied and the eyes there, but the
-        // request never marked as asking for everything (Live, texts, a
-        // model's own pick of `forget_everything`): the eyes are asked
-        // nothing and the answer is the memory's own.
-        let ann = scoped_request(Some("Ann"), 3_558_001);
-        assert!(!ann.lease().everything_marked());
-        assert_eq!(
-            forget_everything_face_if(true, emptied.clone(), &who, switches, &ann.lease()),
-            emptied
-        );
-        assert_eq!(
-            asks(),
-            0,
-            "a forget of everything not shown asked reached the eyes"
-        );
-        // The second route's guard showed her ask for everything.
-        ann.lease()
-            .mark_everything_asked(&crate::second_provider::everything_shown_for_test());
-        let (told, answered) =
-            forget_everything_face_if(true, emptied.clone(), &who, switches, &ann.lease());
-        assert_eq!(asks(), 1);
-        assert_eq!(asked.lock().unwrap()[0]["forget"], "Ann");
-        assert_eq!(told["face"], "forgotten too");
-        assert_eq!(told["forgotten"], true);
-        assert_eq!(told["everything"], true, "nothing kept: all gone");
-        assert!(answered);
-        // Old face records the eyes could not search (Fourth's case on
-        // #3564): forgotten too, but partial, and their note passed on.
-        say(json!({"forgot": true, "unsearched": 1}));
-        let (told, _) =
-            forget_everything_face_if(true, emptied.clone(), &who, switches, &ann.lease());
-        assert_eq!(told["face"], "forgotten too");
-        assert_eq!(told["everything"], false);
-        assert_eq!(
-            told["face_note"],
-            crate::known_faces::FORGOTTEN_SOME_KEPT_APART
-        );
-        // The eyes refusing it (busy): the face is said to be kept, and the
-        // answer is partial.
-        say(json!({"error": "busy"}));
-        let (told, _) =
-            forget_everything_face_if(true, emptied.clone(), &who, switches, &ann.lease());
-        assert_eq!(told["face"], MEMORY_FACE_KEPT);
-        assert_eq!(told["everything"], false);
-        // Fourth's P2 on #3564: the send is fenced on the line's authority;
-        // refused there, the eyes are asked nothing.
-        say(json!({"forgot": true}));
-        let before = asks();
-        let forget = call(crate::known_faces::FORGET, json!({}));
-        let ann_id = crate::known_faces::memory_person("Ann");
-        let (refused, _) = crate::known_faces::run_for_fenced(
-            &who,
-            &forget,
-            switches,
-            Some(&ann_id),
-            None,
-            &|| false,
-        );
-        assert_eq!(refused["error"], crate::known_faces::AUTHORITY_GONE);
-        assert_eq!(asks(), before, "a fenced forget reached the eyes");
-        // A lease revoked before the eyes are asked: nothing reaches them,
-        // and the face is said to be kept.
-        let gone_ann = scoped_request(Some("Ann"), 3_558_003);
-        let lease = gone_ann.lease();
-        lease.mark_everything_asked(&crate::second_provider::everything_shown_for_test());
-        gone_ann.revoke();
-        let (told, _) = forget_everything_face_if(true, emptied.clone(), &who, switches, &lease);
-        assert_eq!(told["face"], MEMORY_FACE_KEPT);
-        assert_eq!(told["everything"], false);
-        assert_eq!(asks(), before, "a revoked line's forget reached the eyes");
-        // Reviewer-three's P2 on #3564: Ann's line narrowed to the room
-        // after her memory answered, before this step, with Ann in view. The
-        // fence (`still_theirs`) refuses the send, and the answer is partial.
-        let narrowed = scoped_request(Some("Ann"), 3_558_004);
-        let lease = narrowed.lease();
-        lease.mark_everything_asked(&crate::second_provider::everything_shown_for_test());
-        lease.narrow_to_room();
-        let (told, _) = forget_everything_face_if(true, emptied.clone(), &who, switches, &lease);
-        assert_eq!(told["face"], MEMORY_FACE_KEPT);
-        assert_eq!(told["everything"], false);
-        assert_eq!(asks(), before, "a narrowed line's forget reached the eyes");
-        // Fourth's control on #3564, on the bus: Ann's line narrowed while
-        // the forget is out (after the fence's first read). One call has no
-        // connect or write to read it between, so the eyes get the forget;
-        // the fence is read again after their answer, which is dropped, and
-        // nothing tells the person their face is gone.
-        let during = scoped_request(Some("Ann"), 3_558_005);
-        let lease = during.lease();
-        assert!(still_theirs(&lease, &ann_id));
-        let reads = std::cell::Cell::new(0);
-        let narrowing_after_the_first_read = || {
-            reads.set(reads.get() + 1);
-            if reads.get() > 2 {
-                lease.narrow_to_room();
-            }
-            still_theirs(&lease, &ann_id)
-        };
-        let (told, _) = crate::known_faces::run_for_fenced(
-            &who,
-            &forget,
-            switches,
-            Some(&ann_id),
-            None,
-            &narrowing_after_the_first_read,
-        );
-        assert_ne!(told["ok"], true, "{told}");
-        let _ = std::fs::remove_dir_all(&who);
-        // A room's line, a memory not emptied, the switch off: as it was.
-        let room = scoped_request(None, 3_558_002);
-        room.lease()
-            .mark_everything_asked(&crate::second_provider::everything_shown_for_test());
-        assert_eq!(
-            forget_everything_face_if(true, emptied.clone(), &who, switches, &room.lease()),
-            emptied
-        );
-        let kept = (json!({"forgotten": false, "note": "not now"}), true);
-        assert_eq!(
-            forget_everything_face_if(true, kept.clone(), &who, switches, &ann.lease()),
-            kept
-        );
-        assert_eq!(
-            forget_everything_face_if(false, emptied.clone(), &who, switches, &ann.lease()),
-            emptied
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
     /// C134: a spoken forget whose line is no longer held is marked, never
     /// the model's call as made: bare when it gives nothing, unclear when it
     /// gives an id or an `about`; any other call, or a held line, is not.
@@ -20340,7 +20054,7 @@ mod tests {
             }
         }
         assert!(DAYS.set(Some(client)).is_ok());
-        let route = crate::tools::Route::Memory(memory.clone(), None, None, None);
+        let route = crate::tools::Route::Memory(memory.clone(), None, None);
         crate::thread::THREAD
             .lock()
             .unwrap()
@@ -20545,22 +20259,18 @@ mod tests {
 
     const FACE_TOOLS_CHILD: &str = "PAI_MEMORY_FORGET_FACE_TOOLS_TEST_CHILD";
 
-    /// Reviewer-two's composed pair on #3564 (02:35), through the tools path
-    /// Live calls (`tools::run_call_routed`): Ann's own line, known by face,
-    /// the eyes' route set and listening, the Days memory with
-    /// forget-all on answering `forget_everything` as all gone. A
-    /// request not marked as asking for everything, as Live and texts never
-    /// mark one, has its memory emptied and its face kept: the eyes are asked
-    /// nothing. The same call on a request marked as the second route's guard
-    /// marks it forgets the face too. A text (`tools::answer_typed`), with
-    /// the eyes set too (`PAI_EYES_WHO_SOCKET`), is the room's and never reaches the eyes or
+    /// The tools' own answer to "forget everything", the Days memory with
+    /// forget-all on answering `forget_everything` as all gone: marked as the
+    /// second route's guard marks it or not, the memory is emptied and the
+    /// eyes are asked nothing, as the voice has no way of its own to forget a
+    /// face. A text (`tools::answer_typed`), with the eyes set
+    /// (`PAI_EYES_WHO_SOCKET`), is the room's and never reaches the eyes or
     /// the memory's `forget_all` (the reviewer-lead's step 2: a composed
     /// negative per route). The Days client and its switch are the process's,
     /// so it runs in a child, its consent file in its own folder.
     #[test]
-    fn forget_everything_through_the_tools_takes_the_face_only_when_marked() {
-        const NAME: &str =
-            "remember::tests::forget_everything_through_the_tools_takes_the_face_only_when_marked";
+    fn forget_everything_through_the_tools_empties_the_memory_and_never_asks_the_eyes() {
+        const NAME: &str = "remember::tests::forget_everything_through_the_tools_empties_the_memory_and_never_asks_the_eyes";
         if pai_env::var(FACE_TOOLS_CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])
@@ -20628,12 +20338,7 @@ mod tests {
         let mut client = DaysClient::new(memory.clone()).unwrap();
         client.room_sounds = dir.join("room-sounds.json");
         assert!(DAYS.set(Some(client)).is_ok());
-        let route = crate::tools::Route::Memory(
-            memory.clone(),
-            Some((eyes.clone(), crate::known_faces::FaceSwitches::default())),
-            None,
-            None,
-        );
+        let route = crate::tools::Route::Memory(memory.clone(), None, None);
         let forget = call(FORGET_EVERYTHING, json!({}));
         // Not marked: the memory is emptied, the face kept, the eyes asked
         // nothing.
@@ -20668,7 +20373,7 @@ mod tests {
             eyes_asked.lock().unwrap().is_empty(),
             "a text's forget of everything reached the eyes"
         );
-        // Marked: the same call, the same settings, and the face goes too.
+        // Marked: the same call, the same settings, and the same answer.
         let second = scoped_request(Some("Ann"), 3_564_102);
         second
             .lease()
@@ -20681,13 +20386,12 @@ mod tests {
             Some(&second.lease()),
             false,
         );
-        {
-            let asked = eyes_asked.lock().unwrap();
-            assert_eq!(asked.len(), 1, "{asked:?}");
-            assert_eq!(asked[0]["forget"], "Ann", "{asked:?}");
-        }
-        assert_eq!(told["face"], "forgotten too", "{told}");
+        assert!(told.get("face").is_none(), "{told}");
         assert_eq!(told["forgotten"], true, "{told}");
+        assert!(
+            eyes_asked.lock().unwrap().is_empty(),
+            "a forget of everything reached the eyes"
+        );
         done.store(true, Ordering::Release);
         let read = served.join().unwrap();
         let person = person_id("Ann");
@@ -23383,7 +23087,7 @@ mod tests {
             pai_msgs::consent::bytes("room_sounds", 9, pai_msgs::consent::BY_APP),
         )
         .unwrap();
-        let face = crate::onboarding::face_expressions_beside(&consent);
+        let face = crate::consent_kept::face_expressions_beside(&consent);
         std::fs::write(
             &face,
             pai_msgs::consent::bytes("face_expressions", 9, pai_msgs::consent::BY_APP),
@@ -23391,7 +23095,7 @@ mod tests {
         .unwrap();
         // And the owner's seen activity yes beside them (#6543), told to
         // nobody: pai-seen says its own off line.
-        let seen = crate::onboarding::seen_activity_beside(&consent);
+        let seen = crate::consent_kept::seen_activity_beside(&consent);
         std::fs::write(
             &seen,
             pai_msgs::consent::bytes("seen_activity", 9, pai_msgs::consent::BY_VOICE),
@@ -23443,7 +23147,7 @@ mod tests {
             pai_msgs::consent::bytes("room_sounds", 9, pai_msgs::consent::BY_APP),
         )
         .unwrap();
-        let seen = crate::onboarding::seen_activity_beside(&consent);
+        let seen = crate::consent_kept::seen_activity_beside(&consent);
         std::fs::write(
             &seen,
             pai_msgs::consent::bytes("seen_activity", 9, pai_msgs::consent::BY_APP),
@@ -45489,7 +45193,6 @@ mod tests {
                 request,
                 speakers: speakers.iter().map(|id| (*id).to_owned()).collect(),
                 known: known.map(|(name, face)| (name.to_owned(), face.to_owned())),
-                enrollment: None,
             }
         }
 
@@ -45880,7 +45583,8 @@ mod tests {
                 crate::process::boot_text(crate::process::new_boot().unwrap())
             ));
             std::fs::create_dir_all(&folder).unwrap();
-            let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
+            let face =
+                crate::consent_kept::face_expressions_beside(&folder.join("room-sounds.json"));
             let key = pai_msgs::consent::FACE_EXPRESSIONS;
             std::fs::write(
                 &face,
@@ -45920,7 +45624,7 @@ mod tests {
                 let folder = socket.with_extension("cleanup");
                 std::fs::create_dir(&folder).unwrap();
                 let sound = folder.join("room-sounds.json");
-                let face = crate::onboarding::face_expressions_beside(&sound);
+                let face = crate::consent_kept::face_expressions_beside(&sound);
                 let mut client = speaking_client(&socket, false);
                 client.room_sounds = sound.clone();
                 client.forget_all.store(true, Ordering::Release);

@@ -1439,7 +1439,6 @@ pub(crate) mod tests {
                 .send(WorkerEvent::Privacy {
                     acquired_at_us: now - age_us,
                     muted,
-                    receipt: None,
                 })
                 .unwrap();
         }
@@ -1499,7 +1498,6 @@ pub(crate) mod tests {
             .send(WorkerEvent::Privacy {
                 acquired_at_us: monotonic_us(),
                 muted: true,
-                receipt: None,
             })
             .unwrap();
         let first = waiting
@@ -1513,7 +1511,6 @@ pub(crate) mod tests {
                 .send(WorkerEvent::Privacy {
                     acquired_at_us: now - age_us,
                     muted,
-                    receipt: None,
                 })
                 .unwrap();
         }

@@ -14,8 +14,6 @@ product behavior. No participant results have been collected with this kit.
 
 There is no supplied Mobile kit or scored rubric. Do not report the earlier
 plan's unsupported "80 and every MUST" score. Use the explicit outcomes below.
-The [configured-lamp walk trial](setup-walk-trial-kit.md) tests a different
-entry and requires completed setup; it cannot represent boxed first use.
 
 ## Prepare one round
 

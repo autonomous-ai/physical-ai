@@ -236,7 +236,10 @@ mod tests {
         ));
         assert!(!here("volume_up", json!({})));
         assert!(here("forget_face", json!({})));
-        assert!(here("remember_face", json!({"name": "Anna"})));
+        assert!(here(
+            "remember_face",
+            json!({"name": "Anna", "said": "I'm Anna."})
+        ));
     }
 
     /// `pai-cloud`, played: the reports have stopped only once its own state says so.

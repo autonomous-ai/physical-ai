@@ -342,6 +342,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-setup-language.service" => {
             Some("1a5f297bd51485a5dcd142fa63f0436bc30c354124965ca7950352a65975cfd3")
         }
+        // What a new lamp has met (contract 0.212).
+        "product/pai-setup-meeting.service" => {
+            Some("9f39302f5d4ea2b391f063274c205521e56f626848daa4b757f7f509dd7360c0")
+        }
         _ => None,
     }
 }
@@ -381,10 +385,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // out too.
         // 0.174 gives it the speaker's volume: its card and control, and the folder
         // of the kept level and the night's limits, pai-actions' until then.
-        // Its comment on the language says it is read as each line begins.
+        // The spoken setup is out, and so are the switches of a face kept or
+        // renamed by the voice: no line of either is left.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "57b29e097c0d1a79046c259297aadde17ec0a58b424b2d6e6b58a4985022f84a",
+            "f54e72a5381b758d9c2a0a87ef61d2587183642c4cad8050bf5721c63f59a426",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -425,9 +430,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Nor is light-show: the shows are acts of pai-act's library, and faq's
         // knowledge says "stop" ends one.
         // #12831: act-it-out, a skill the agent does by its page, is new.
+        // Contract 0.212: head-pat and head-pat-wiggle answer a pet in a new lamp's first talk too.
+        // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "680c54ddb5f4170396cef869b56df7cf2d31e656b2f64f454359555d4888b997",
+            "06121dad8bd405b37f0676604ca071c60d4a7bf6bfc0fc7e7cd4b4d9280d881c",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -460,9 +467,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // the `sleep` grant, `through` and `broken_by`: only night-sleep used them,
         // and `[reminder]` and `from = "schedule"`: only reminders did.
         // #12831: `page`, a skill an agent does by its page alone.
+        // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "46b3d41849b142bde3798b1a1bbdd4a368e1db5a444863ca62e16184747a1075",
+            "32ae2feffe36fff71c1445c383747597b9fa3da7b6b53ef150e767469261d957",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -1561,7 +1569,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
     // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`. The unit of one act and
     // its socket (contract 0.197).
-    assert_eq!(install::PRODUCT.len(), 75);
+    // What a new lamp has met (contract 0.212).
+    assert_eq!(install::PRODUCT.len(), 76);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1601,7 +1610,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
-    assert_eq!(build.units.len(), 63);
+    // What a new lamp has met (contract 0.212).
+    assert_eq!(build.units.len(), 64);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),
