@@ -189,7 +189,7 @@ fn below_one(phase: f64) -> f32 {
 
 /// Who may ask: `pai-act`, for the mind, and a person's own root shell on the lamp, for a test. Where
 /// nobody can be named (a Mac, the virtual lamp), this process's own user.
-fn callers() -> Vec<Writer> {
+pub fn callers() -> Vec<Writer> {
     let mut callers = vec![Writer::new("pai-act.service", "pai"), Writer::by_hand()];
     let container = std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1");
     if pai_bus::sim_units::SIM_PATHS || pai_bus::service::GUESSES_SAME_USER_CALLERS || container {
@@ -200,6 +200,13 @@ fn callers() -> Vec<Writer> {
 
 /// [`FeelAsk::SERVICE`].
 pub struct Asks(Server);
+
+/// One bound already: a test's, which names its caller.
+impl From<Server> for Asks {
+    fn from(server: Server) -> Self {
+        Self(server)
+    }
+}
 
 impl Asks {
     pub fn on(bus: &Bus) -> std::io::Result<Self> {

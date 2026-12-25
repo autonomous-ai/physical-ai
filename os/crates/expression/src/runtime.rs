@@ -659,9 +659,9 @@ impl Service {
     /// Holds what the lamp feels, asked for on `expression/feel` (`held.rs`), from `now_us`: it says
     /// it as `expression/state`'s `mood`, breathes the head at its pace and makes the idle layer's
     /// moves livelier by it. Without it the lamp feels nothing.
-    pub fn with_feelings(mut self, bus: &Bus, now_us: u64) -> io::Result<Self> {
-        self.mood = Some((crate::held::Asks::on(bus)?, crate::held::Held::new(now_us)));
-        Ok(self)
+    pub fn with_feelings(mut self, asks: crate::held::Asks, now_us: u64) -> Self {
+        self.mood = Some((asks, crate::held::Held::new(now_us)));
+        self
     }
 
     /// Gives the time of day only while `set` says the clock is set. With

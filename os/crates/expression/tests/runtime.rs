@@ -85,7 +85,28 @@ fn world_with(signals: serde_json::Value) -> pai_msgs::WorldView {
     view
 }
 
-/// What `expression/feel` answers `body`, asked as `pai-act` asks it, with `step` run until it has.
+/// `expression/feel`, whose caller is root by hand, as a person who tests a lamp: on Linux this
+/// process's own user is refused, rightly.
+fn feelings(bus: &Bus) -> pai_expression::held::Asks {
+    use pai_msgs::FeelAsk;
+    let person = pai_bus::caller::Caller {
+        pid: std::process::id(),
+        uid: 0,
+        unit: Some(pai_bus::service::TEST_BY_HAND.into()),
+    };
+    pai_bus::service::Server::bind_private_for_test(
+        bus,
+        FeelAsk::SERVICE,
+        FeelAsk::STEM,
+        "expression",
+        &pai_expression::held::callers(),
+        person,
+    )
+    .unwrap()
+    .into()
+}
+
+/// What `expression/feel` answers `body`, with `step` run until it has.
 fn asked_to_feel(bus: &Bus, body: serde_json::Value, mut step: impl FnMut()) -> serde_json::Value {
     use pai_msgs::FeelAsk;
     let bus = bus.clone();
@@ -663,8 +684,7 @@ mod sleep_name {
             catalogue.check().unwrap();
             let mut service = runtime::Service::new(&bus, catalogue, true, "test")
                 .unwrap()
-                .with_feelings(&bus, START_US)
-                .unwrap();
+                .with_feelings(feelings(&bus), START_US);
             if head {
                 service = service.with_head_touch(&bus).unwrap();
             }
@@ -1375,8 +1395,7 @@ mod feeling_light {
             let service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test")
                 .unwrap()
                 .with_local_time(offset)
-                .with_feelings(&bus, bus.now().monotonic_us)
-                .unwrap()
+                .with_feelings(feelings(&bus), bus.now().monotonic_us)
                 .with_feeling_light(&bus);
             let publisher = |topic: &str, declared, source: &str| {
                 bus.publisher_declared(topic, &declared, source).unwrap()

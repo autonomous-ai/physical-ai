@@ -374,7 +374,10 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     service = service.with_rest_requests(&bus)?;
     service = service.with_energy(&bus);
     // Asked on the host's clock, as every service is.
-    service = service.with_feelings(&host, bus.now().monotonic_us)?;
+    service = service.with_feelings(
+        pai_expression::held::Asks::on(&host)?,
+        bus.now().monotonic_us,
+    );
     service = service.with_feeling_light(&bus);
     if scene.is_some() {
         service = service.with_body_on_host(&host, pai_ipc::monotonic_us)?;
