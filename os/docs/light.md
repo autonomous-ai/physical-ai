@@ -162,7 +162,7 @@ claim}`, and answers its asker with what comes back
   that begins after that still covers a part of it), and one
   not shown within a claim's 30 s is dropped. `pai-light` renews its claim, a
   newer one takes its place, and the person's own light ends it.
-- **Without `seconds` it is refused to the thinking** (`not_theirs`, by
+- **Without `seconds` it is refused to the thinking and an agent** (`not_theirs`, by
   `pai-act`): the light that stays is a person's.
 - **The answer has the light now** (`result.light`: `{on, colour, level}`),
   beside what was done, in words.

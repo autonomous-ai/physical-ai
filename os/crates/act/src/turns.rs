@@ -1694,9 +1694,14 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if request.from == ActFrom::App {
         return None;
     }
-    // The light that stays is the person's own: the thinking may light it for a while (contract 0.188).
-    if request.from == ActFrom::Thought
-        && !by_a_person(request)
+    // The light that stays is the person's own: the thinking and an agent's work may light it for a
+    // while (contract 0.188).
+    let not_theirs = match request.from {
+        ActFrom::Thought => !by_a_person(request),
+        ActFrom::Agent => true,
+        _ => false,
+    };
+    if not_theirs
         && request.action.kind == ActionKind::Call
         && crate::of_the_light(&request.action.what)
         && !request.action.args.contains_key("seconds")
@@ -2885,6 +2890,11 @@ mod tests {
         assert_eq!(held(&blue, &holding("light")), None);
         blue.action.args.remove("seconds");
         assert_eq!(held(&blue, &holding("light")), None);
+        // An agent's work says for how long, also what a person asked for: they asked for the work.
+        blue.from = ActFrom::Agent;
+        assert_eq!(held(&blue, &open()), Some("not_theirs"));
+        blue.action.args.insert("seconds".into(), json!(20));
+        assert_eq!(held(&blue, &open()), None);
     }
 
     /// A skill a person asked for in `line`.
