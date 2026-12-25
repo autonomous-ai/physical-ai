@@ -7259,7 +7259,7 @@ fn what_is_set_up_is_read_from_the_bus() {
         consents.publish_json(now, &looking).unwrap();
         std::thread::sleep(Duration::from_millis(20));
         let settings = senses.status(status::SETTINGS);
-        if settings["away"].is_null() || std::time::Instant::now() > until {
+        if settings["not_known_just_now"].is_null() || std::time::Instant::now() > until {
             break settings;
         }
     };
