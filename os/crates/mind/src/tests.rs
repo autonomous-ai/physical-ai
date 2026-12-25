@@ -1757,7 +1757,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     }
     assert_eq!(
         told(),
-        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
@@ -1768,7 +1768,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(
         told(),
-        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     // One that was told of words the record may not have says so, with nothing in its awareness too:
     // the talk it asks comes after it (contract 0.124).
@@ -1791,7 +1791,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     .unwrap();
     assert_eq!(
         told(),
-        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
@@ -2928,6 +2928,26 @@ fn step_at(aware: &str, at_us: u64) -> Value {
 }
 
 #[test]
+fn the_talker_hears_what_the_lamp_holds_even_when_the_world_is_cut() {
+    let mut world = json!({
+        "at_ms": 14_000, "extra":"x".repeat(MOST_WORLD_BYTES),
+        "self":{"mood":{
+            "energy":0.3, "warmth":0.6, "breath":{"phase":0.2,"pace":1.0,"at_us":14_000_000},
+            "felt":{"kind":"sad","since_us":4_000_000,"until_us":94_000_000,"step":"line-1"}
+        }}
+    });
+    let told = |world: &Value| prompt(&library::todays(), Some(world), None, &[]);
+    let text = told(&world);
+    assert!(text.contains("You feel sad, since 10 s ago."), "{text}");
+    assert!(!text.contains("line-1") && !text.contains("until_us"));
+    assert!(!now::Now::of(&world).words(14_000_000).contains("sad"));
+    world["at_ms"] = json!(94_000);
+    assert!(told(&world).contains("You feel calm."));
+    world["self"]["mood"] = Value::Null;
+    assert!(!told(&world).contains("You feel "));
+}
+
+#[test]
 fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     let step = |aware: &str| -> pai_msgs::ThoughtStep {
         serde_json::from_value(step_at(aware, 10_000_000)).unwrap()
@@ -2935,7 +2955,7 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     let told = |step: &pai_msgs::ThoughtStep, now_us: u64| awareness(step, now_us);
     assert_eq!(
         told(&step("  Sam is back.  "), 14_000_000).as_deref(),
-        Some("You feel calm.\n4 s ago: Sam is back.\nWhat you see now: nothing clearly yet.")
+        Some("4 s ago: Sam is back.\nWhat you see now: nothing clearly yet.")
     );
     assert_eq!(told(&step("  "), 14_000_000), None);
     // What it saw goes with it, or alone, by when its picture was taken: the talker's only eyes.
@@ -2945,11 +2965,11 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     assert_eq!(
         told(&saw, 49_000_000).as_deref(),
         Some(
-            "You feel calm.\n39 s ago: Sam is back.\nWhat you saw 40 s ago, and all you saw (the \
+            "39 s ago: Sam is back.\nWhat you saw 40 s ago, and all you saw (the \
 rest you haven't seen yet): A vase of flowers on the desk."
         )
     );
-    // A feeling held says since when.
+    // A step may still remember a feeling which the talk has changed.
     let mut felt = step("Sam is back.");
     felt.felt = Some(pai_msgs::StepFelt {
         kind: pai_msgs::FeltKind::Happy,
@@ -2957,7 +2977,7 @@ rest you haven't seen yet): A vase of flowers on the desk."
     });
     let words = told(&felt, 14_000_000).unwrap();
     assert!(
-        words.starts_with("You feel happy, since 10 s ago.\n4 s ago: Sam"),
+        words.starts_with("4 s ago: Sam") && !words.contains("You feel"),
         "{words}"
     );
     // A step shown no picture has seen nothing itself: what the last picture showed is told, by
@@ -2973,7 +2993,7 @@ rest you haven't seen yet): A vase of flowers on the desk."
     assert_eq!(
         told(&saw, 49_000_000).as_deref(),
         Some(
-            "You feel calm.\nWhat you saw 40 s ago, and all you saw (the rest you haven't seen \
+            "What you saw 40 s ago, and all you saw (the rest you haven't seen \
 yet): A vase of flowers on the desk."
         )
     );
@@ -10932,7 +10952,7 @@ async fn a_whisper_just_called_and_marked_is_asked_once_and_still_whispered() {
 async fn a_marked_move_with_no_phrase_to_wait_for_goes_at_once() {
     let model = Scripted::new(vec![
         Turn::says(&["<nod> Sure."]),
-        Turn::says(&["<headshake>"]),
+        Turn::says(&["<headshake> [feel sad]"]),
     ]);
     let stage = Arc::new(Stage {
         says_end: Some(Went::Did),
@@ -11026,7 +11046,7 @@ async fn a_stage_direction_is_said_in_no_line() {
 /// a move left without words goes at once.
 #[tokio::test]
 async fn the_talker_may_leave_the_streams_remark_unsaid() {
-    let model = Scripted::new(vec![Turn::says(&["<nod> <quiet>"])]);
+    let model = Scripted::new(vec![Turn::says(&["<nod> [feel sad] <quiet>"])]);
     let stage = Arc::new(Stage::default());
     let mind = bare(&model, &stage);
     let asked = pai_msgs::MindTalk {

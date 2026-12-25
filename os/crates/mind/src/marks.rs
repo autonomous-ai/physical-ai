@@ -400,7 +400,7 @@ const STORY: [&str; 4] = [
 pub fn note(acts: &ActLibrary) -> String {
     let names = pai_msgs::FeltKind::NAMED.map(|(_, name)| name).join(", ");
     let feel = format!(
-        "\n\nTo say how you feel, put the name after your words, as in \"I'm so sorry. [feel sad]\". Your posture, breath and light \
+        "\n\nWhen your feeling changes, put its name after your words, as in \"I'm so sorry. [feel sad]\". Your posture, breath and light \
 carry that feeling. Choose a gesture separately where it belongs. [feel calm] lets the feeling go. \
 The feeling names are {names}."
     );

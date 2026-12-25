@@ -1141,6 +1141,11 @@ impl Mind {
         acts: &mut Vec<crate::Act>,
     ) {
         for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
+            // A line left unsaid may gesture, but has no spoken feeling.
+            // A trailing mark in part two still belongs to the words of part one.
+            if n == 1 && !worded && matches!(mark, Marked::Feel(_)) {
+                continue;
+            }
             let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));
             let call_id = format!("{of}-{mark_id}");
             let when = worded.then_some(pai_msgs::ActPhrase { of, mark: mark_id });
