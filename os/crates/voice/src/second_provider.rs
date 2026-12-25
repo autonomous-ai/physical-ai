@@ -324,7 +324,6 @@ struct SpokenTurn {
     privacy_generation: u64,
     captured: bool,
     setup_words: Option<[u8; 32]>,
-    enrollment_generation: crate::remember_speaker::Generation,
 }
 
 fn setup_words_digest(words: &str) -> [u8; 32] {
@@ -343,24 +342,6 @@ fn setup_authorized(shared: &Shared, turn: SpokenTurn) -> bool {
             .begun
             .lock()
             .is_ok_and(|begun| *begun == Some((turn.request, turn.session)))
-}
-
-// The background room-speaker publish must use the request's existing proof;
-// the room reading itself supplies no enrollment evidence.
-fn publish_room_line(
-    mut seen: crate::speaking_faces::LineSeen,
-    remember_speaker: bool,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-) {
-    if remember_speaker {
-        if let Some(lease) = lease {
-            crate::speaking_faces::saw_line_scoped(seen, lease);
-        }
-    } else {
-        // The off path keeps room-speaker attribution without enrollment.
-        seen.enrollment = None;
-        crate::speaking_faces::saw_line(seen);
-    }
 }
 
 /// The system message for a turn, built when the turn's chat begins.
@@ -1227,8 +1208,6 @@ struct Shared {
         Arc<crate::speaking_faces::SpeakingFaces>,
         std::path::PathBuf,
     )>,
-    remember_speaker: bool,
-    enrollment_sight: Option<Arc<crate::speaking_faces::SpeakingFaces>>,
     /// A line is a known person's only when their own face was seen
     /// speaking it (`PAI_PERSON_SCOPE_SEEN`, [`Engine::scoping_by_sight`]).
     scope_seen: bool,
@@ -3266,8 +3245,6 @@ impl Engine {
                 first_words: None,
                 speaking: None,
                 forget_sight: None,
-                remember_speaker: false,
-                enrollment_sight: None,
                 scope_seen: false,
                 carries: None,
                 skill_yes_carry: false,
@@ -3347,12 +3324,6 @@ impl Engine {
             // A write read back and waiting for its send goes too
             // (Thirteen's P2 on #5968).
             crate::services::forget_waiting();
-            if self.shared.remember_speaker {
-                crate::remember_speaker::forget();
-                if let Some(eyes) = &self.shared.enrollment_sight {
-                    eyes.forget();
-                }
-            }
             if let Some(forget) = self.on_privacy.as_mut() {
                 forget();
             }
@@ -3851,19 +3822,6 @@ impl Engine {
     ) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.forget_sight = Some((eyes, known));
-        self
-    }
-
-    /// Opt-in enrollment uses only the face seen speaking the exact audio
-    /// interval. Missing eyes leaves it enabled but unable to save a face.
-    pub fn remembering_speaker(
-        mut self,
-        on: bool,
-        eyes: Option<Arc<crate::speaking_faces::SpeakingFaces>>,
-    ) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.remember_speaker = on;
-        shared.enrollment_sight = on.then_some(eyes).flatten();
         self
     }
 
@@ -5036,7 +4994,6 @@ impl Engine {
                             privacy_generation,
                             captured: false,
                             setup_words: None,
-                            enrollment_generation: crate::remember_speaker::generation(),
                         },
                         lease,
                         marks.clone(),
@@ -6702,8 +6659,6 @@ async fn spoken(
         }
     });
     let mut takes_over = TakesOver::No;
-    let mut enrollment_audio = None;
-    let mut enrollment_audio_valid = true;
     let mut setup_capture_valid = crate::onboarding::walk_v2::on()
         && before.as_ref().is_none_or(|words| words.trim().is_empty())
         && continues_from.is_none()
@@ -6781,21 +6736,6 @@ async fn spoken(
                     }
                     turn.captured |= fresh && !samples.is_empty();
                     setup_capture_valid &= fresh && !samples.is_empty() && read_completed_at_us != 0;
-                    if shared.remember_speaker {
-                        // The microphone clock, not STT's delayed queue:
-                        // 16 kHz samples, timestamped when the read ended.
-                        let duration_us = (samples.len() as u64).saturating_mul(1_000_000)
-                            / u64::from(pai_audio::CAPTURE_RATE);
-                        let began_us = read_completed_at_us.checked_sub(duration_us);
-                        match (enrollment_audio, began_us) {
-                            (_, _) if !fresh || samples.is_empty() => enrollment_audio_valid = false,
-                            (None, Some(began)) => enrollment_audio = Some((began, read_completed_at_us)),
-                            (Some((began, end)), Some(_)) if read_completed_at_us > end => {
-                                enrollment_audio = Some((began, read_completed_at_us));
-                            }
-                            _ => enrollment_audio_valid = false,
-                        }
-                    }
                     if let Err(error) = listener.send(&samples) {
                         shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
                         if marks.heard_out() {
@@ -7221,40 +7161,6 @@ async fn spoken(
     // as a line with no words, and the person heard nothing (the main test
     // lamp, 21 Dec 09:53:05, request 15: called at 0.977, 4 such in 50 min).
     let agent_words = text.clone();
-    // Snapshot the actual line before name carries or older words are
-    // joined. Those may belong to someone else and never prove this name.
-    let enrollment_allowed = shared.remember_speaker
-        && !marks.count_only.load(Ordering::Acquire)
-        && scope.as_ref().is_some_and(|lease| lease.is_current());
-    let enrollment = if enrollment_allowed && enrollment_audio_valid {
-        shared.enrollment_sight.as_ref().and_then(|eyes| {
-            let (began_us, ended_us) = enrollment_audio?;
-            let now_us = monotonic_us();
-            let now = Instant::now();
-            let from = now.checked_sub(Duration::from_micros(now_us.checked_sub(began_us)?))?;
-            let to = now.checked_sub(Duration::from_micros(now_us.checked_sub(ended_us)?))?;
-            let face = eyes.enrollment_speaker(from, to)?;
-            crate::remember_speaker::Proof::heard(
-                face,
-                began_us,
-                ended_us,
-                &text,
-                turn.enrollment_generation,
-            )
-        })
-    } else {
-        None
-    };
-    if enrollment_allowed && let Some(lease) = scope.as_ref() {
-        crate::speaking_faces::saw_line_scoped(
-            crate::speaking_faces::LineSeen {
-                request,
-                enrollment: enrollment.clone(),
-                ..crate::speaking_faces::LineSeen::default()
-            },
-            lease,
-        );
-    }
     // Seeing someone speak: a line admitted as the known person's that any
     // other face spoke is the room's, before anything is told or filed with
     // it. Only ever narrowed (the first builder, #1722 00:23).
@@ -7314,16 +7220,11 @@ async fn spoken(
                 // it (`services::seen_saying_owner`), and nothing else keeps
                 // the reading without the room speaker.
                 if shared.services_sight {
-                    publish_room_line(
-                        crate::speaking_faces::LineSeen {
-                            request,
-                            speakers: speakers.clone(),
-                            known: pair.clone(),
-                            enrollment: enrollment.clone(),
-                        },
-                        shared.remember_speaker,
-                        Some(scope),
-                    );
+                    crate::speaking_faces::saw_line(crate::speaking_faces::LineSeen {
+                        request,
+                        speakers: speakers.clone(),
+                        known: pair.clone(),
+                    });
                 }
                 // Their face alone in view, none seen speaking it: the
                 // room's scope, but its reply may be told the owner's typed
@@ -7784,21 +7685,11 @@ async fn spoken(
                 .await
                 .ok()
                 .flatten();
-            {
-                let seen = crate::speaking_faces::LineSeen {
-                    request,
-                    speakers: speakers.clone(),
-                    known: pair.clone(),
-                    enrollment: enrollment.clone(),
-                };
-                if shared.remember_speaker {
-                    if let Some(lease) = scope.as_ref() {
-                        crate::speaking_faces::saw_line_scoped(seen, lease);
-                    }
-                } else {
-                    crate::speaking_faces::saw_line(seen);
-                }
-            }
+            crate::speaking_faces::saw_line(crate::speaking_faces::LineSeen {
+                request,
+                speakers: speakers.clone(),
+                known: pair.clone(),
+            });
         } else if crate::remember::room_speaker_on() {
             // Who said a room line (#2849, the room speaker): the
             // same reading, kept for the line's own writes (its exchange,
@@ -7807,20 +7698,12 @@ async fn spoken(
             // when it is written simply has no speaker.
             let speakers = eyes.speakers_with_boot(begun, finishing);
             let (eyes, known) = (eyes.clone(), known.clone());
-            let enrollment = enrollment.clone();
-            let lease = scope.clone();
-            let remember_speaker = shared.remember_speaker;
             drop(tokio::task::spawn_blocking(move || {
-                publish_room_line(
-                    crate::speaking_faces::LineSeen {
-                        request,
-                        speakers,
-                        known: eyes.known_with_boot(&known),
-                        enrollment,
-                    },
-                    remember_speaker,
-                    lease.as_ref(),
-                );
+                crate::speaking_faces::saw_line(crate::speaking_faces::LineSeen {
+                    request,
+                    speakers,
+                    known: eyes.known_with_boot(&known),
+                });
             }));
         }
     }

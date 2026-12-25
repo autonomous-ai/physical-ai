@@ -10,7 +10,6 @@ mod name_carries;
 mod name_near;
 mod name_words_rule;
 mod person_scope_seen;
-mod remember_speaker;
 mod settled_verdicts;
 mod setup_input;
 mod short_sound_name;

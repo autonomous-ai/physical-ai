@@ -1743,7 +1743,6 @@ pub fn serve(
     // which has `stop_task` (0.185).
     let has_tasks = tools.tasks.is_some();
     let declines = tools.decline;
-    let remember_speaker = tools.remember_speaker;
     let app_start = app_taker.map(|taker| crate::app_triggers::AppStart(taker));
     // The relay's routes, asked on the runtime below (#2882).
     let routes_task = net.routes_task();
@@ -1811,7 +1810,7 @@ pub fn serve(
     // runs; the judging happens only at a held forget's yes. Without the
     // memory's known answer and the bus, a held forget runs on a yes as before,
     // and the journal says so once.
-    let mut enrollment_eyes = speaking_eyes.clone();
+    let mut read_eyes = speaking_eyes.clone();
     let _forget_sight_reader = match (&scope_file, files.bus_root.as_deref()) {
         (Some(known), Some(root)) if crate::speaking_faces::eyes_from_environment() => {
             let (eyes, reader) = match speaking_eyes {
@@ -1824,7 +1823,7 @@ pub fn serve(
             };
             match eyes {
                 Some(eyes) => {
-                    enrollment_eyes = Some(eyes.clone());
+                    read_eyes = Some(eyes.clone());
                     eprintln!(
                         "pai-voice second: a held keep's yes counts only from their face seen saying it; a held forget's yes is the line's person's (PAI_EYES_SPEAKING)"
                     );
@@ -1850,26 +1849,11 @@ pub fn serve(
             None
         }
     };
-    // Enrollment does not need a previously known face, but does need the
-    // speaking topic. Reuse its reader when one is already running.
-    let _enrollment_reader = if remember_speaker
-        && crate::speaking_faces::eyes_from_environment()
-        && enrollment_eyes.is_none()
-    {
-        files.bus_root.as_deref().and_then(|root| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let reader = crate::speaking_faces::read_from(eyes.clone(), root)?;
-            enrollment_eyes = Some(eyes);
-            Some(reader)
-        })
-    } else {
-        None
-    };
     // A wordless cut-in no face was seen speaking is not asked who spoke
     // (`PAI_SAID_TO_ME=on`, #7442): the faces read above, or a
     // reader of its own.
     let said_to_me_on = crate::said_to_me::on();
-    let mut wordless_eyes = enrollment_eyes.clone().filter(|_| said_to_me_on);
+    let mut wordless_eyes = read_eyes.clone().filter(|_| said_to_me_on);
     let _wordless_reader = if said_to_me_on && wordless_eyes.is_none() {
         files.bus_root.as_deref().and_then(|root| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
@@ -1880,32 +1864,6 @@ pub fn serve(
     } else {
         None
     };
-    // A name confirmed this session reused for the same near face's save
-    // (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov): the faces read
-    // above, or a reader of its own.
-    let _track_reader = if crate::known_faces::face_question_not_ask_on() {
-        let mut reader = None;
-        let eyes = enrollment_eyes
-            .clone()
-            .or_else(|| wordless_eyes.clone())
-            .or_else(|| {
-                files.bus_root.as_deref().and_then(|root| {
-                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-                    reader = Some(crate::speaking_faces::read_from(eyes.clone(), root)?);
-                    Some(eyes)
-                })
-            });
-        if eyes.is_none() {
-            eprintln!(
-                "pai-voice second: a confirmed name is not reused for a face save: no faces to read (PAI_FACE_QUESTION_NOT_ASK)"
-            );
-        }
-        crate::known_faces::sees_tracks_with(eyes);
-        reader
-    } else {
-        None
-    };
-    engine = engine.remembering_speaker(remember_speaker, enrollment_eyes);
     // The answer's first piece goes after a few words, not the whole first
     // clause or sentence: Gemini's speech is asked a piece at a time, and the
     // configured voice waited for a 9-word clause on lamp-4ace (#1712).

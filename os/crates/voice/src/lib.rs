@@ -137,7 +137,6 @@ pub mod owner_voice;
 pub mod pause_in;
 pub mod person;
 pub mod photo_faces;
-pub mod remember_speaker;
 pub mod setup_journal;
 pub mod sign_in;
 pub mod turn_language;
