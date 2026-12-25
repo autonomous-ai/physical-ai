@@ -707,7 +707,6 @@ impl Mind {
         if account.is_some() {
             let why = pai_msgs::memory_record::Withheld::SignIn;
             let _ = secret.set(why);
-            self.withhold(why);
             telling.withhold(why);
         }
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
@@ -880,7 +879,13 @@ impl Mind {
         };
         // The rest, waited for a moment and said with the first words. Not written by then, they go
         // alone, and the rest follows them.
-        let soon = WHOLE_WITHIN.min(deadline.saturating_duration_since(Instant::now()));
+        let left = deadline.saturating_duration_since(Instant::now());
+        // Words no record may have go in one ask, so that the decision that says so is out before
+        // they are heard.
+        let soon = match decide(true, None).withheld {
+            Some(_) => left,
+            None => WHOLE_WITHIN.min(left),
+        };
         // One sentence is only complete as the model finishes: nothing more comes to be read.
         let written =
             async { done || rest_of(&mut pieces, &mut directions, &mut clauses, &mut rest).await };
@@ -1023,6 +1028,9 @@ impl Mind {
             whole = false;
         }
         let mut decision = decide(true, None);
+        if self.says_a_secret(&sent) {
+            decision.withheld = Some(pai_msgs::memory_record::Withheld::SignIn);
+        }
         decision.acts.extend(acts);
         decision.says = says;
         let ended = if whole {

@@ -834,6 +834,8 @@ pub struct Mind {
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
+    /// What it was given to say and no record may have ([`sign_in::Secret`]).
+    secrets: std::sync::Mutex<Vec<sign_in::Secret>>,
     /// The work going, for the next line, once somebody was asked which to stop
     /// ([`tasks::which_note`]).
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
@@ -1175,6 +1177,7 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
+            secrets: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
@@ -1224,6 +1227,23 @@ impl Mind {
         if let Ok(mut told) = self.withheld_us.lock() {
             *told = Some((clock::now_us(), why));
         }
+    }
+
+    /// The talk was given `secret` to say.
+    fn given(&self, secret: sign_in::Secret) {
+        if let Ok(mut secrets) = self.secrets.lock() {
+            // Of each kind the newest: there is one sign-in at a time.
+            let kind = std::mem::discriminant(&secret);
+            secrets.retain(|had| std::mem::discriminant(had) != kind);
+            secrets.push(secret);
+        }
+        self.withhold(Withheld::SignIn);
+    }
+
+    /// Whether `text` says one.
+    fn says_a_secret(&self, text: &str) -> bool {
+        let secrets = self.secrets.lock();
+        secrets.is_ok_and(|secrets| secrets.iter().any(|secret| secret.is_in(text)))
     }
 
     /// Whether an answer now is told of words the record may not have, a care turn's: the talker is
@@ -1484,12 +1504,23 @@ impl Mind {
                 },
             );
         }
+        // It may have said them from the lamp's own last lines, with nothing asked for.
+        let told_secret = answer.secret;
+        if answer.said && self.says_a_secret(&answer.text) {
+            answer.secret = Some(Withheld::SignIn);
+            answer.telling.withhold(Withheld::SignIn);
+        }
         // The line that had something forgotten names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
         } else if !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line))) {
             // One still to be answered is kept with that answer.
-            self.journal(&line, &answer.text);
+            let said = if answer.secret.is_some() {
+                ""
+            } else {
+                &answer.text
+            };
+            self.journal(&line, said);
         }
         if let Ok(mut saying) = self.saying.lock() {
             let text = answer.text.trim();
@@ -1510,7 +1541,10 @@ impl Mind {
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Said once its first words went: again, whole, only if it acted after them.
-        if answer.told_acts != Some(decision.acts.len()) || unsaid {
+        if answer.told_acts != Some(decision.acts.len())
+            || told_secret != decision.withheld
+            || unsaid
+        {
             self.publish(decision.clone()).await;
         } else {
             // Said only at its first words: gone out before the line is done.
@@ -1846,17 +1880,7 @@ impl Mind {
             }
             answer.told_acts = Some(answer.acts.len());
             // Handed to the decisions' thread, never waited for here: the first words go now.
-            self.publish_soon(Decision {
-                id: answer.id.clone(),
-                cause: "line".to_owned(),
-                cause_id: answer.cause_id.clone(),
-                also: answer.also.clone(),
-                acts: answer.acts.clone(),
-                said: true,
-                says: Vec::new(),
-                quiet: None,
-                withheld: answer.secret,
-            });
+            self.publish_soon(answer.begun());
         }
         if answer.first.is_none() && visible {
             answer.first = Some(answer.asked_at());
@@ -1879,7 +1903,7 @@ impl Mind {
     /// 21:18 item 3 on #12464: the talk has no other writer in Brain v3). A line with no words
     /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
     /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
-    /// nothing but the journal's line.
+    /// nothing but the journal's line. Of an answer whose words no record may have, `said` is empty.
     fn journal(&self, line: &Line, said: &str) {
         let heard = line.all_words();
         let heard = heard.trim();
@@ -2206,6 +2230,9 @@ impl Mind {
         match tokio::time::timeout(left, state).await {
             Ok(Ok(said)) if said["sign_in"] == "asking" => {
                 let account = said["email"].as_str().map(str::to_owned);
+                if let Some(secret) = sign_in::secret(&Ok(said)) {
+                    self.given(secret);
+                }
                 (act("accepted"), account)
             }
             Ok(Ok(_)) => (act("not_asking"), None),
@@ -2327,10 +2354,15 @@ impl Mind {
                 true => Err("not_asking".to_owned()),
                 false => blocking(move || tasks.sign_in(&ask, what)).await,
             };
-            if sign_in::holds_a_secret(&said) {
+            if let Some(secret) = sign_in::secret(&said) {
+                self.given(secret);
                 answer.secret = Some(Withheld::SignIn);
-                self.withhold(Withheld::SignIn);
                 answer.telling.withhold(Withheld::SignIn);
+                // Told already, by words before the call ("One moment."): told again with the mark
+                // before the secret's own words go.
+                if answer.told_acts.is_some() {
+                    self.publish_soon(answer.begun());
+                }
             }
             let setting = match &said {
                 Ok(_) => "accepted".to_owned(),
@@ -2803,7 +2835,7 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
-    /// It was itself given words no record may have ([`sign_in::holds_a_secret`]), and which.
+    /// It was itself given words no record may have ([`sign_in::Secret`]), and which.
     secret: Option<Withheld>,
     /// Its rows of the day's record.
     telling: record::Telling,
@@ -2926,6 +2958,21 @@ fn told_rounds(rounds: &[Round]) -> String {
 }
 
 impl Answer {
+    /// Its decision as its first words go: what it has done so far.
+    fn begun(&self) -> Decision {
+        Decision {
+            id: self.id.clone(),
+            cause: "line".to_owned(),
+            cause_id: self.cause_id.clone(),
+            also: self.also.clone(),
+            acts: self.acts.clone(),
+            said: true,
+            says: Vec::new(),
+            quiet: None,
+            withheld: self.secret,
+        }
+    }
+
     fn asked_at(&self) -> std::time::Duration {
         self.started.elapsed()
     }

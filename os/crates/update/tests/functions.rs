@@ -75,9 +75,7 @@ const SERVICES: &str = "services";
 /// onboarding's two and memory's `forget_everything` since 25 Oct,
 /// reports' `reports_stop` and `reports_state` since #2862, a made
 /// skill's `make_skill` since fourteen-P15 (its `put_on_made_skill` gone
-/// since #5977: a made skill goes on as soon as it is kept), and
-/// the Harness sign-in's `sign_in_computer` and `sign_in_answer` since
-/// `PAI_TASKS_SIGN_IN` is on in the product, #5198, a person's role's
+/// since #5977: a made skill goes on as soon as it is kept), a person's role's
 /// `set_role` and `end_role` since `PAI_MEMORY_ROLE` is on in the
 /// product, the memory owner's call of 9 Nov, and a face from a photo's
 /// `photo_face_yes` and `photo_face_no` since `PAI_PHOTO_FACES` is on in
@@ -89,12 +87,12 @@ const SERVICES: &str = "services";
 /// skill's function (`PAI_USE_SKILL=on` since #2826;
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 2 before it; the FAQ's `lamp_help` since #5790, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 54, within the bound of 64.
+/// light's `point_light` since #5744): 52, within the bound of 64.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 54;
+const PRODUCT_FUNCTIONS: usize = 52;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {

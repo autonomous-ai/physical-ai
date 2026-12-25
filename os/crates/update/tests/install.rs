@@ -5307,8 +5307,7 @@ fn the_tasks_part_starts_with_no_targets_and_learns_them_from_the_machines() {
 }
 
 /// #5198: the owner's app signs the lamp's Harness in by its code
-/// (`PAI_TASKS_SIGN_IN_APP`), which needs the voice's own sign-in
-/// (`PAI_TASKS_SIGN_IN`) and pai-tasks' code sign-in with the app's route
+/// (`PAI_TASKS_SIGN_IN_APP`), which needs pai-tasks' code sign-in with the app's route
 /// (`--sign-in-by-code --app-socket`); pai-cloud, the only one that reaches
 /// that route, has the same switch and the socket's folder in its sandbox.
 #[test]
@@ -5320,13 +5319,9 @@ fn the_product_signs_harness_in_from_the_app() {
             .unwrap_or_else(|| panic!("no {name}"))
             .1
     };
+    // By voice it is the talk's (contract 0.235): the voice's own would ask the same beside it.
     let voice = section(unit("pai-voice.service"), "Service");
-    for line in [
-        "Environment=PAI_TASKS_SIGN_IN=on",
-        "Environment=PAI_TASKS_SIGN_IN_APP=on",
-    ] {
-        assert!(voice.contains(&line), "the voice lacks {line}");
-    }
+    assert!(!voice.iter().any(|line| line.contains("PAI_TASKS_SIGN_IN")));
     let cloud = section(unit("pai-cloud.service"), "Service");
     assert!(cloud.contains(&"Environment=PAI_TASKS_SIGN_IN_APP=on"));
     let written: Vec<&str> = cloud

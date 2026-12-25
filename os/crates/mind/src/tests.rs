@@ -5115,19 +5115,23 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
         Turn::says(&["Sunny."]),
         call(json!({"answer": "yes"})),
         Turn::says(&["I haven't asked you anything yet."]),
-        call(json!({})),
+        // Words before the call: its decision is out by then, and is told again with the mark.
+        Turn::says(&["One moment."]).calling(crate::sign_in::SIGN_IN, json!({})),
         Turn::says(&["Type 1 2 3 4, 5 6 7 8."]),
+        // Said again from its own last lines, with nothing called.
+        Turn::says(&["One two three four, five six seven eight."]),
         call(json!({})),
         Turn::says(&["Sign in as someone@example.com?"]),
         call(json!({"answer": "yes"})),
         Turn::says(&["On its way."]),
     ]);
     let senses = Arc::new(Open(Mutex::new(Value::Null)));
+    let (stage, decided) = (Stage::none(), Arc::new(Kept::default()));
     let mind = Mind::with_tasks(
         model.clone(),
         senses.clone(),
-        Arc::new(Kept::default()),
-        Stage::none(),
+        decided.clone(),
+        stage.clone(),
         handed.clone(),
     );
     let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
@@ -5138,6 +5142,7 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
         ("l-1", "How is the weather?", Value::Null),
         ("l-2", "Yes.", Value::Null),
         ("l-3", "Connect my computer.", Value::Null),
+        ("l-3b", "Say that again?", Value::Null),
         ("l-4", "I typed it.", asking.clone()),
         ("l-5", "Yes.", asking),
     ] {
@@ -5148,7 +5153,19 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
         marked.push(published.withheld);
     }
     let secret = Some(Withheld::SignIn);
-    assert_eq!(marked, [None, None, secret, secret, None]);
+    assert_eq!(marked, [None, None, secret, secret, secret, None]);
+    let of = |line: &str| -> Vec<_> {
+        let all = decided.all().into_iter();
+        all.filter(|told| told.cause_id == line)
+            .map(|told| told.withheld)
+            .collect()
+    };
+    assert_eq!(
+        of("l-3")[..2],
+        [None, secret],
+        "before the code's own words"
+    );
+    assert_eq!(of("l-3b"), [None, secret], "once it was written");
     let asks: Vec<_> = (handed.asks().into_iter())
         .map(|(verb, ask, what)| (verb, ask.cause.unwrap(), what))
         .collect();
@@ -5164,13 +5181,43 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
     // The model has them to say, and is told what waits only while something does.
     let asked = model.asked();
     assert!(!asked[0].system.contains("connecting their computer"));
-    assert!(asked[5].system.contains("they approved it there"));
+    assert!(asked[6].system.contains("they approved it there"));
     let rows: Vec<_> = rows.try_iter().collect();
     let kept = json!(rows).to_string();
     assert!(kept.contains("How is the weather?"), "{kept}");
-    for words in ["1 2 3 4", "12345678", "someone@example.com"] {
+    for words in [
+        "1 2 3 4",
+        "12345678",
+        "someone@example.com",
+        "One two three",
+    ] {
         assert!(!kept.contains(words), "{words}: {kept}");
     }
+    // Memory keeps what the person said, and not those answers.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while stage.journalled.lock().unwrap().len() < 6 {
+        assert!(std::time::Instant::now() < deadline, "never journalled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let mut said: Vec<_> = (stage.journalled.lock().unwrap().iter())
+        .map(|body| (body["heard"].to_string(), body["said"].to_string()))
+        .collect();
+    said.sort();
+    let said: Vec<_> = said
+        .iter()
+        .map(|(heard, said)| (heard.trim_matches('"'), said.trim_matches('"')))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("Connect my computer.", ""),
+            ("How is the weather?", "Sunny."),
+            ("I typed it.", ""),
+            ("Say that again?", ""),
+            ("Yes.", "I haven't asked you anything yet."),
+            ("Yes.", "On its way."),
+        ]
+    );
 }
 
 /// The world's list of what was said is as long as it has room, so it still has the words long after

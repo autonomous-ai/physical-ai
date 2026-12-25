@@ -176,7 +176,9 @@ impl List {
         for told in self.entries.iter_mut().chain(&mut self.new) {
             let ask = told.r#ref.as_ref();
             if let Some(said) = &mut told.said {
-                said.withheld = why_withheld(&self.withheld, said.answers.as_ref(), ask);
+                // A mark stays, though its name goes from the list in time.
+                let why = why_withheld(&self.withheld, said.answers.as_ref(), ask);
+                said.withheld = said.withheld.or(why);
             }
         }
     }
