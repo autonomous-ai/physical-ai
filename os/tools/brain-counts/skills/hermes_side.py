@@ -63,7 +63,7 @@ class Door:
     """Between Hermes and the route: each ask, when it came, when its first and its last piece went back."""
 
     def __init__(self):
-        door, self.asks = self, []
+        door, self.asks, self.told = self, [], ""
 
         class Handler(Quiet):
             def do_GET(self):
@@ -73,6 +73,8 @@ class Door:
                 asked = json.loads(self.body())
                 row = {"came": now(), "bytes": len(json.dumps(asked)), "tools": [t["function"]["name"] for t in asked.get("tools") or []]}
                 door.asks.append(row)
+                first = str(asked["messages"][0]["content"])
+                door.told = first if "<available_skills>" in first else door.told  # Hermes also asks for a title now and then
                 asked["thinking"] = {"type": "disabled"}
                 asked["model"] = MODEL
                 if DRY:
@@ -128,6 +130,9 @@ def pretend(messages, tools):
     asked = str(next(m["content"] for m in reversed(messages) if m["role"] == "user"))
     call = lambda tool, /, **args: {"content": None, "tool_calls": [{"index": 0, "id": f"c{len(messages)}", "type": "function", "function": {"name": tool, "arguments": json.dumps(args)}}]}
     named = lambda part: next((n for n in tools if part in n), None)
+    asked = asked.split("\n\n")[-1]
+    if not re.search("keys|sums|an eye on|charger|dance|Say it to them", asked):
+        return {"content": "Done."}
     if since == 0 and named("skill_view"):
         return call(named("skill_view"), name="dance" if "dance" in asked else "look-for-things")
     if since <= 2 and "jazzy" in asked and "terminal" in tools:
@@ -182,6 +187,12 @@ class Body:
         return f"ws://127.0.0.1:{self.bridge._server.socket.getsockname()[1]}"
 
 
+# How much of a skill's description its index tells: 60 characters unless told. The pinned 0.22.2 has no setting for it yet
+# (skills.index_desc_limit came later), only this constant, so it is set as the program starts; the clone stays as it is.
+INDEX = int(os.environ.get("INDEX", "1024"))
+LAUNCH = f"import runpy, sys; import agent.skill_utils as u; u.SKILL_PROMPT_DESC_LIMIT = {INDEX}; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+
+
 class Hermes:
     """One gateway of its own, in one temporary folder, with one body."""
 
@@ -204,6 +215,14 @@ class Hermes:
     def write(self):
         os.makedirs(self.home)
         shutil.copytree(os.environ.get("PAGES", HERE + "/pages"), self.home + "/skills")
+        open(self.home + "/.no-bundled-skills", "w").close()  # Hermes's own word for: none of the 56 it comes with
+        # The product's other skills are in its index too, by their own words: it picks among all of them.
+        for skill in json.load(open(HERE + "/told.json"))["skills"]:
+            page = f"{self.home}/skills/{skill['name']}"
+            if skill["name"] not in ("move", "pose") and not os.path.exists(page):  # the robot's own acts here, as on the other sides
+                os.makedirs(page)
+                with open(page + "/SKILL.md", "w") as file:
+                    file.write(f"---\nname: {skill['name']}\ndescription: {json.dumps(skill['description'], ensure_ascii=False)}\n---\n\n{skill['page']}\n")
         for name in os.listdir(self.home + "/skills"):
             scripts = f"{self.home}/skills/{name}/scripts"
             if os.path.isdir(scripts):
@@ -214,6 +233,7 @@ class Hermes:
             "providers": {"lamp": {"base_url": self.door.url, "api_mode": "chat_completions", "key_env": "FIVE_DOOR", "default_model": MODEL}},
             "approvals": {"mode": "manual"},  # nobody says yes here, so a dangerous command is never run
             **({"tools": {"tool_search": {"enabled": "off"}}} if os.environ.get("EAGER") else {}),
+            "skills": {"index_desc_limit": INDEX},
             "platform_toolsets": {"api_server": ["skills", "terminal", "robot"]},
             "mcp_servers": {"robot": {"command": python, "args": ["-c", f"from pai import mcp_server; mcp_server.run({self.body.target!r}, actions=True, private=False)"], "env": {"PYTHONPATH": self.sdk, "HOME": self.folder}}},
         }
@@ -237,7 +257,7 @@ class Hermes:
                "API_SERVER_ENABLED": "true", "API_SERVER_HOST": "127.0.0.1", "API_SERVER_PORT": str(self.port), "API_SERVER_KEY": self.key}
         self.log = open(self.folder + "/gateway.log", "wb")
         began = now()
-        self.process = subprocess.Popen(self.sandboxed([python, self.program, "gateway", "run"]), env=env, cwd=self.folder, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, start_new_session=True)
+        self.process = subprocess.Popen(self.sandboxed([python, "-c", LAUNCH, self.program, "gateway", "run"]), env=env, cwd=self.folder, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, start_new_session=True)
         while now() - began < 90:
             if self.process.poll() is not None:
                 break

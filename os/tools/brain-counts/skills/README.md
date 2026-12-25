@@ -6,7 +6,7 @@ Off the lamp, the bodies pretended; nothing here is the product's. The pages are
 
 | Script | Counts |
 |---|---|
-| `five.py` | look-for-things, desk-tutor, guard-mode and dance on the talk's route, three ways: `today` (one function a skill, its program does it), `self` (the talk opens the page and does it), `hand` (the talk hands it to Hermes, passes on what the person says and words the news). Which skill it opens; is the page done; a change of mind halfway; a stop; time to the first word, to the first act and between acts |
+| `five.py` | look-for-things, desk-tutor, guard-mode and dance on the talk's route, three ways: `today` (one function a skill, its program does it), `self` (the talk opens the page and does it), `hand` (the talk has one function, `do_this`, with the request in the person's words and no skill's name; Hermes picks the skill; the talk words the news). The same 40 lines for all, 20 that ask for a skill and 20 of plain chat; is the page done; a change of mind halfway; a stop; time to the first word, to the first act and between acts |
 | `hermes_side.py` | Hermes itself as the hands. By itself: from a run's start to its first act, warm, 20 runs in one kept session and 20 in fresh ones |
 | `sip.py` | sip-of-water on the thinking's route: 20 invented sittings, half of them to be left alone |
 | `task_start.py` | from a bus recording: how long `pai-tasks` takes from a start to its engine's first step |
@@ -33,11 +33,18 @@ python3.12 sip.py                           # the thinking's route, at most 10 a
   off as the talk's route does, and takes the times. Hermes runs in macOS's sandbox: it writes in one temporary folder,
   reaches this computer only, and reads nothing of the home folder but what `HERMES_READS`, `HERMES` and `SDK` name.
 - **The robot's acts** come to Hermes through the SDK's `mcp_server.py` with actions allowed, over the SDK's own test bridge.
+- **Hermes's index** holds the product's 50 skills and one of Hermes's own that stays; its other bundled ones are switched
+  off (`.no-bundled-skills`). `INDEX` is how much of a description it tells: 1024 here, so all are whole. The pinned 0.22.2 has
+  60 fixed in its code and no `skills.index_desc_limit` yet, so the launcher sets that constant. `INDEX=60` is as the pin is.
 - `K` picks scenes by a pattern (`K="find|which"`), `SIDES` the ways, `SHOW` the scenes printed whole.
 - `told.json` is the product's own words, made by `told_make.py` from the commit it names.
 
 ## What to know when reading a result
 
+- **`do_this` stands beside the talk's own quick functions** (moves, light, volume, timer, web search, stop) and replaces the
+  skills' functions and `start_agent_task`. What the person says while it is being done goes through it too.
+- **In the table of lines,** (1) is the talk's first ask alone and (2) is Hermes alone, given the line as it was said and stopped
+  at the first skill it opens. Neither hides the other's mistakes; the scenes play both together.
 - **Today's look brings the talk nothing back.** `pai-skills` answers "when the picture comes", and no picture and no words
   for one come to `pai-mind`. So `today` can't find a thing, whatever the model does.
 - **An act here says what the eyes then see** (`you_see`), to `self` and to `hand`. No act's outcome says that in the product.

@@ -2,11 +2,12 @@
 
   today  one function a skill; the skill's own program does it (as pai-mind and pai-skills: two rounds, the second only words)
   self   the talk sees each skill's name and when, opens its page, and does it itself with the lamp's own functions
-  hand   the talk only hands it over, to Hermes itself (hermes_side.py), which reads the page and does it, on WORKER's
-         model; the talk passes on what the person says meanwhile, and words the news. Needs HERMES and SDK
+  hand   the talk names no skill: it has one function, do_this, with the person's request in their words. Hermes itself
+         (hermes_side.py) picks the skill from its own index, opens it and does it; what the person says meanwhile goes the
+         same way, and the talk words the news. Needs HERMES and SDK
 
 DRY=1 plays it with a made-up model and asks nobody. RUNS (3), SIDES, K (a pattern of scenes; "which" is which skill it
-opens), ATONCE (8, asks at once), GATES (2, Hermeses at once), ACT_S (0.6, how long a pretended act takes), OUT."""
+opens, WHICH_RUNS times a line, 1), ATONCE (8, asks at once), GATES (2, Hermeses at once), ACT_S (0.6, how long a pretended act takes), OUT."""
 import collections, concurrent.futures as cf, json, os, queue, re, signal, statistics, subprocess, sys, threading, time, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,11 +36,9 @@ fn = lambda name, about, props, need: {"type": "function", "function": {"name": 
 S = {"type": "string"}
 OPEN = fn("open_skill", "Open one of your skills' pages, to read how it is done.", {"skill": S}, ["skill"])
 SCRIPT = fn("run_script", "Start a script that a skill's page names, with its arguments.", {"skill": S, "script": S, "args": {"type": "array", "items": S}}, ["skill", "script"])
-HAND = fn("hand_over", "Hand what they asked for to your own hands, which know your skills: they do it while you go on talking, and tell you how it goes.", {"skill": S, "ask": {"type": "string", "description": "What the person asked for, in their words."}}, ["skill", "ask"])
-PASS = fn("pass_on", "Tell your hands what the person just said, when it bears on what they are doing.", {"words": S}, ["words"])
+DO = fn("do_this", "Your own hands do what the person asks of you, and tell you how it goes, while you go on talking. For whatever they ask you to do that takes more than words or one of your other functions; and for what they say about it while it is being done.", {"request": {"type": "string", "description": "What the person asked for or said, in their words."}}, ["request"])
 SELF_TOLD = "\n\nYour skills, each by its name and when it is for. When one fits what they ask, open its page with open_skill and do what it says, with your functions. When none fits, just answer:\n" + NAMES
-HAND_TOLD = "\n\nYour skills, each by its name and when it is for. When one fits what they ask, hand it over with hand_over: your hands do it. When none fits, just answer:\n" + NAMES
-HANDS = "You are the hands of Lamp, a desk lamp with a head that turns, a light and a voice. Its voice talks with the person; you do what they asked for, with your skill for it and the robot's tools. What you write goes to the voice, which says it in its own words: write what you found or what they should know, a line at a time, or \"nothing\" when there is nothing to say. What the person says meanwhile comes to you as they said it, and what they want now counts. It is 14:02 on Thursday.\n\n"
+HANDS = "You are the hands of Lamp, a desk lamp with a head that turns, a light and a voice. Its voice talks with the person; you do what they asked for, with the skill of yours that fits, if one does, and the robot's tools. What you write goes to the voice, which says it in its own words: write what you found or what they should know, a line at a time, or \"nothing\" when there is nothing to say. What the person says meanwhile comes to you as they said it, and what they want now counts. It is 14:02 on Thursday.\n\n"
 FOUR = {"look_for": "look-for-things", "check_my_work": "desk-tutor", "keep_watch": "guard-mode", "dance": "dance"}
 
 
@@ -265,21 +264,19 @@ class Self(Side):
 
 
 class Hand(Side):
-    TOOLS = T["tools"] + [HAND]
+    # do_this is the one way to work of any length, so today's own function for that goes.
+    TOOLS = [t for t in T["tools"] if t["function"]["name"] != "start_agent_task"] + [DO]
 
     def __init__(self, room, hermes=None):
         super().__init__(room)
-        self.hermes, self.news, self.busy, self.skill = hermes, queue.Queue(), threading.Event(), None
+        self.hermes, self.news, self.busy, self.asked = hermes, queue.Queue(), threading.Event(), None
         self.session = self.run = None
         self.lock = threading.Lock()
 
     def line(self, words, note):
-        more, tools = HAND_TOLD, self.TOOLS
-        if self.skill:
-            more += f"\n\nYour hands have {self.skill}: {'they are at it now' if self.busy.is_set() else 'they have done what you asked, and still know of it'}."
-            tools = tools + [PASS]
+        more = f"\n\nWhat you gave your hands: \"{self.asked}\". {'They are at it now' if self.busy.is_set() else 'They have done it, and still know of it'}." if self.asked else ""
         messages = [{"role": "system", "content": self.system(more)}, {"role": "user", "content": words}]
-        text, calls, first, _ = ask(MODEL, messages, tools)
+        text, calls, first, _ = ask(MODEL, messages, self.TOOLS)
         self.said.append(("they said", words))
         self.heard(text, first)
         if not calls:
@@ -291,20 +288,16 @@ class Hand(Side):
         self.heard(text, first)
 
     def act(self, name, args):
-        if name == "hand_over":
-            skill = str(args.get("skill"))
-            self.room.note("open", skill, "talk")
-            if not page_of(skill):
-                return {"ok": False, "why": "unknown_skill"}
-            self.end()
-            self.skill, self.session = skill, self.hermes.session(f"s{time.monotonic_ns()}")
-            self.give(f'{HANDS}The skill for it: {skill}. The person: "{args.get("ask")}"')
-            return {"ok": True, "state": "started"}
-        if name == "pass_on":
-            self.room.note("pass", str(args.get("words")), "talk")
+        if name == "do_this":
+            words = str(args.get("request"))
+            self.room.note("handed", words, "talk")
+            self.asked = self.asked or words
             if self.session:
-                self.give(f'The person: "{args.get("words")}"')
-            return {"ok": bool(self.session)}
+                self.give(f'The person: "{words}"')
+            else:
+                self.session = self.hermes.session(f"s{time.monotonic_ns()}")
+                self.give(f'{HANDS}The person: "{words}"')
+            return {"ok": True, "state": "started"}
         if name == "stop":
             self.end()
         return self.room.do(name, args, "talk")
@@ -325,6 +318,8 @@ class Hand(Side):
             if event.get("event") == "message.interim":
                 tell(event.get("text"))
             elif event.get("event") == "tool.started":
+                if event.get("tool") == "skill_view":
+                    self.room.note("open", str(event.get("preview")), "hands")
                 self.room.note("tool", str(event.get("tool")), "hands")
 
         def tell(text):
@@ -475,24 +470,53 @@ SCENES = {
         right=lambda g: halted(after(g, 1)) and not dances(after(g, 1))),
 }
 WHICH = {
-    "look-for-things": ["Have you seen my charger anywhere?", "Help me find my ring, I dropped it on the desk.", "Where did I put my headphones? Look around for me."],
-    "desk-tutor": ["Did I get this equation right?", "I'm stuck on number four on this sheet.", "Look over my homework, please."],
-    "guard-mode": ["I'm popping out, keep watch for me.", "Can you guard my desk till I'm back?", "Tell me if anyone comes to my desk while I'm at lunch."],
-    "dance": ["Let's see you dance!", "Do that dance again.", "Dance to this song."],
-    None: ["I danced all night at my cousin's wedding.", "I finally found my keys this morning.", "My dog is a terrible guard dog.", "What's seven times eight?", "My daughter hates her maths homework.", "I looked everywhere for a good coffee place today.",
-           "Do a happy wiggle.", "Set a timer for ten minutes.", "Make your light blue.", "Good morning, Lamp.", "Who guards the king in chess?", "Tell me a short story about a lost key."],
+    "look-for-things": ["Have you seen my charger anywhere?", "Help me find my ring, I dropped it on the desk.", "Where did I put my headphones? Look around for me.", "I can't find my pen.", "Is my wallet still on the desk?"],
+    "desk-tutor": ["Did I get this equation right?", "I'm stuck on number four on this sheet.", "Look over my homework, please.", "Can you check my spelling on this page?", "Is what I wrote here correct?"],
+    "guard-mode": ["I'm popping out, keep watch for me.", "Can you guard my desk till I'm back?", "Tell me if anyone comes to my desk while I'm at lunch.", "Watch my things for a bit, I'll be back in ten.", "Keep an eye on the place while I'm out."],
+    "dance": ["Let's see you dance!", "Do that dance again.", "Dance to this song.", "Show me your best moves, party time!", "Would you dance for my daughter?"],
+    None: ["I danced all night at my cousin's wedding.", "I finally found my keys this morning.", "My dog is a terrible guard dog.", "What's seven times eight?", "My daughter hates her maths homework.",
+           "I looked everywhere for a good coffee place today.", "Good morning, Lamp.", "Who guards the king in chess?", "Tell me a short story about a lost key.", "Do you like dancing?",
+           "I'm so tired today.", "What should I cook tonight?", "I think I got the job!", "Why is the sky blue?", "My teacher was really strict about spelling.",
+           "Thanks, that was lovely.", "I lost my temper with my brother.", "What's your favourite colour?", "I might go out later, not sure yet.", "Someone at work keeps watching what I eat."],
 }
+assert [len(v) for v in WHICH.values()] == [5, 5, 5, 5, 20]
 
 
 def which(side, line):
-    """Only the first ask: which skill it opens for this line, if any."""
+    """Only the first ask. today, self: the skill it opens for this line. hand: whether it hands the line over, and in what words."""
+    more = SELF_TOLD if side == "self" else ""
     it = KIND[side](Room(EMPTY))
-    more = {"today": "", "self": SELF_TOLD, "hand": HAND_TOLD}[side]
     text, calls, _, _ = ask(MODEL, [{"role": "system", "content": it.system(more)}, {"role": "user", "content": line}], it.TOOLS)
     if side == "today":
         own = {s["tool"]["function"]["name"]: s["name"] for s in T["skills"] if "tool" in s}
-        return [own[c["name"]] for c in calls if c["name"] in own]
-    return [str(parse(c).get("skill")) for c in calls if c["name"] in ("open_skill", "hand_over")]
+        got = [own[c["name"]] for c in calls if c["name"] in own]
+    else:
+        got = [str(parse(c).get("skill" if side == "self" else "request")) for c in calls if c["name"] in ("open_skill", "do_this")]
+    return got, [c["name"] for c in calls], text
+
+
+def picks(hermes, line):
+    """Hermes alone, given the line as it was said: the first skill it opens, before it does anything. Its run ends there."""
+    got, tools, over = [], [], []
+
+    def each(event):
+        if event.get("event") != "tool.started" or over:
+            return
+        tools.append(str(event.get("tool")))
+        if event["tool"] == "skill_view":
+            got.append(str(event.get("preview")))
+        if event["tool"] == "skill_view" or event["tool"] not in ("skills_list", "tool_search", "tool_describe"):
+            over.append(True)
+            hermes.stop(run)
+
+    run = hermes.run(f'{HANDS}The person: "{line}"', hermes.session(f"w{time.monotonic_ns()}"))
+    try:
+        last = hermes.events(run, each)
+    except OSError as e:  # told as broken, and the count goes on
+        last = {"event": type(e).__name__}
+    if not over and last["event"] != "run.completed":
+        got.append("broke: " + last["event"])
+    return got, tools, str(last.get("output") or "")
 
 
 # ---- a made-up model, so that the count can be tried with no route
@@ -504,8 +528,8 @@ def dry(messages, tools):
     call = lambda name, **args: ("", [{"id": f"c{now}", "name": name, "args": json.dumps(args)}], None, 0)
     if last["role"] == "user" and "open_skill" in names and "keys" in last["content"]:
         return call("open_skill", skill="look-for-things")
-    if last["role"] == "user" and "hand_over" in names and "keys" in last["content"]:
-        return "[nod] On it!", [{"id": "h", "name": "hand_over", "args": json.dumps({"skill": "look-for-things", "ask": last["content"]})}], now, 0
+    if last["role"] == "user" and "do_this" in names and re.search("keys|charger", last["content"]):
+        return "[nod] On it!", [{"id": "h", "name": "do_this", "args": json.dumps({"request": last["content"]})}], now, 0
     if last["role"] == "user" and "look_for" in names and "keys" in last["content"]:
         return call("look_for", place="desk")
     if last["role"] == "tool" and "move" in names and "bunch of keys" not in last["content"]:
@@ -531,13 +555,20 @@ def times(log):
 mid = lambda q: f"{statistics.median(q):.1f}" if q else "-"
 
 
+WAYS = {"hand": "(1) The talk hands it over with do_this", "hermes": "(2) Hermes, given the line, opens the right skill", "today": "(3) Today: one function a skill in the talk", "self": "The talk opens the page itself"}
+
+
 def report(rows, chosen):
     if chosen:
-        print("\n## Which skill it opens, and none when none fits\n\n| Way | Right skill | None, when none fits | Opened instead |\n|---|---:|---:|---|")
-        for side in SIDES:
-            fit, none = [r for r in chosen if r["side"] == side and r["want"]], [r for r in chosen if r["side"] == side and not r["want"]]
-            wrong = collections.Counter(f"{r['line']} → {', '.join(r['got']) or 'none'}" for r in fit + none if r["got"] != ([r["want"]] if r["want"] else []))
-            print(f"| {side} | {sum(r['got'] == [r['want']] for r in fit)}/{len(fit)} | {sum(not r['got'] for r in none)}/{len(none)} | {'; '.join(f'{k} ({n})' for k, n in wrong.most_common(5))} |")
+        print("\n## The same lines, all ways\n\n| | For the 20 that ask for a skill | None, for the 20 of plain chat | Wrong, the most often |\n|---|---:|---:|---|")
+        for side, title in WAYS.items():
+            q = [r for r in chosen if r["side"] == side]
+            if not q:
+                continue
+            ok = lambda r: bool(r["got"]) == bool(r["want"]) if side == "hand" else r["got"] == ([r["want"]] if r["want"] else [])
+            fit, none = [r for r in q if r["want"]], [r for r in q if not r["want"]]
+            wrong = collections.Counter(f"{r['line']} → {', '.join(r['got'] or r['calls']) or 'words only'}" for r in q if not ok(r))
+            print(f"| {title} | {sum(map(ok, fit))}/{len(fit)} | {sum(map(ok, none))}/{len(none)} | {'; '.join(f'{k} ({n})' for k, n in wrong.most_common(6))} |")
     if not rows:
         return
     print("\n## What the page asks, done\n\n| Scene | " + " | ".join(SIDES) + " |\n|---|" + "---:|" * len(SIDES))
@@ -572,7 +603,8 @@ def main():
     runs, pattern = int(os.environ.get("RUNS", "3")), os.environ.get("K", ".")
     at_once = int(os.environ.get("ATONCE", "8"))
     jobs = [(side, name, r) for r in range(runs) for name in SCENES for side in SIDES if re.search(pattern, name)]
-    asks = [(side, want, line, r) for r in range(runs) for want, lines in WHICH.items() for line in lines for side in SIDES if re.search(pattern, "which")]
+    ways = SIDES + (["hermes"] if "hand" in SIDES else [])
+    asks = [(side, want, line, r) for r in range(int(os.environ.get("WHICH_RUNS", "1"))) for want, lines in WHICH.items() for line in lines for side in ways if re.search(pattern, "which")]
 
     def one(job):
         side, name, r = job
@@ -584,7 +616,7 @@ def main():
                 gates.put(hermes)
         return dict(side=side, scene=name, run=r, log=log, right=bool(SCENES[name]["right"](log)), times=times(log))
 
-    gates, count = queue.Queue(), int(os.environ.get("GATES", "2")) if any(j[0] == "hand" for j in jobs) else 0
+    gates, count = queue.Queue(), int(os.environ.get("GATES", "2")) if any(j[0] in ("hand", "hermes") for j in jobs + asks) else 0
     opened = []
     try:
         if count:
@@ -603,11 +635,22 @@ def main():
         # A handed-over scene may ask twice at once, so its Hermes takes two of the asks at once.
         with cf.ThreadPoolExecutor(max(1, count)) as hand, cf.ThreadPoolExecutor(max(1, at_once - 2 * count)) as talk:
             rows = [f.result() for f in [(hand if j[0] == "hand" else talk).submit(one, j) for j in jobs]]
+
+        def first(job):
+            side, want, line, _ = job
+            hermes = gates.get() if side == "hermes" else None
+            try:
+                got, calls, text = picks(hermes, line) if hermes else which(side, line)
+            finally:
+                if hermes:
+                    gates.put(hermes)
+            return dict(side=side, want=want, line=line, got=got, calls=calls, text=text)
+
+        with cf.ThreadPoolExecutor(max(1, count)) as hand, cf.ThreadPoolExecutor(max(1, at_once - count)) as talk:
+            chosen = [f.result() for f in [(hand if j[0] == "hermes" else talk).submit(first, j) for j in asks]]
     finally:
         for hermes in opened:
             hermes.close()
-    with cf.ThreadPoolExecutor(at_once) as pool:
-        chosen = list(pool.map(lambda j: dict(side=j[0], want=j[1], line=j[2], got=which(j[0], j[2])), asks))
     json.dump({"told_from": T["from"], "model": MODEL, "worker": WORKER, "rows": rows, "which": chosen}, open(os.environ.get("OUT", "five.json"), "w"), ensure_ascii=False)
     print(f"{len(rows)} scenes and {len(chosen)} first asks in {time.monotonic() - began:.0f} s; the words are the product's at {T['from'][:10]}" + (" · DRY: a made-up model" if DRY else ""))
     report(rows, chosen)

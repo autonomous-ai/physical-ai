@@ -70,6 +70,41 @@ class Five(unittest.TestCase):
             self.assertLess(len(page), 1300, skill)
             self.assertNotRegex(page, r"set_pose|open_skill|run_script|light_colour|body_mood")
 
+    def test_the_talk_names_no_skill_and_what_is_said_later_goes_the_same_way(self):
+        class Hermes:
+            told, stopped = [], []
+            session = staticmethod(lambda name: name)
+            steer = staticmethod(lambda run, words: False)
+            stop = stopped.append
+            def run(self, words, session):
+                self.told.append((session, words))
+                return len(self.told)
+            events = staticmethod(lambda run, each: each({"event": "tool.started", "tool": "skill_view", "preview": "dance"}) or {"event": "run.completed", "output": "nothing"})
+
+        it = five.Hand(five.Room(five.EMPTY), Hermes())
+        self.assertNotRegex(it.system("") + json.dumps(it.TOOLS), "guard-mode|desk-tutor|look-for-things|hand_over|start_agent_task")
+        it.act("do_this", {"request": "dance for me"})
+        it.act("do_this", {"request": "calmer, please"})
+        (one, first), (two, then) = Hermes.told
+        self.assertEqual((one, then), (two, 'The person: "calmer, please"'))
+        self.assertIn('"dance for me"', first)
+        five.time.sleep(0.05)
+        self.assertIn("dance", five.what(it.room.log, "open"))
+
+    def test_hermes_first_skill_ends_its_run(self):
+        class Hermes:
+            stopped = []
+            session = staticmethod(lambda name: name)
+            run = staticmethod(lambda words, session: "r")
+            stop = stopped.append
+            def events(self, run, each):
+                for tool, name in (("tool_search", "x"), ("skill_view", "guard-mode"), ("skill_view", "dance")):
+                    each({"event": "tool.started", "tool": tool, "preview": name})
+                return {"event": "run.cancelled"}
+
+        self.assertEqual(five.picks(Hermes(), "watch it")[0], ["guard-mode"])
+        self.assertEqual(Hermes.stopped, ["r"])
+
     def test_a_break_is_told(self):
         was, five.ask = five.ask, lambda *a: 1 / 0
         try:
