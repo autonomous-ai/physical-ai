@@ -251,9 +251,9 @@ the light answers first (`crates/expression/src/notice.rs`).
   lifted for as long as the line is named, renewed under one `id`, and is back
   within a second of its end: once the line is over, or it is settled that it
   was not for the lamp, or it had no words. It has no time of its own and no rest. While the lamp speaks no line
-  is named, so nothing lifts. Nor does it for people who talk to each other: while the last
-  line judged (`happened`) was not for the lamp and no conversation is open, a
-  line lifts the ring only once it is called. With no conversation open, over a light someone works by, levels 3 to 5
+  is named, so nothing lifts. Nor does it for people who talk to each other: a line that isn't called
+  lifts the ring only where the last line judged (`happened`) was for the lamp, in an open conversation
+  too, and none does before any was judged. With no conversation open, over a light someone works by, levels 3 to 5
   (`glow::LOW`), the ring stays as it is and the head alone answers: a line may be
   meant for somebody else. It lifts the whole ring; the side they are on isn't shown
   yet.
@@ -271,7 +271,10 @@ the light answers first (`crates/expression/src/notice.rs`).
   `expression-called`.
 - **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, an
   amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked under the same
-  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first.
+  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
+  some seconds after its answer the voice says so of every line: one that follows a line to somebody else
+  shows no point until it is judged to be for the lamp. A point that goes round already, for an answer
+  still owed, goes on whatever they say to each other.
 - **One place draws them.** While the lamp listens and thinks the voice draws no face of its own: the
   ring goes on in the lamp's own light, in a turn as at rest, and shows these. `world/state`'s
   `self.light` stays the light under them.
