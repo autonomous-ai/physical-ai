@@ -2765,6 +2765,8 @@ pub fn picture(world: &Value) -> String {
         "news",
         // For how long it has watched: an age that isn't there hasn't happened in that time.
         "watching_s",
+        // The time zone a person gave it: where it is.
+        "zone",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()

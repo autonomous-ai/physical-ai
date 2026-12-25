@@ -1,9 +1,10 @@
 //! The judge as `pai-mind` runs it, on a thread of its own: reads the lines a person begins
 //! (`hearing/turn`), the lamp's name heard (`name/heard`), taps of its head and presses of its main
-//! button (`controls/touch`), whether it speaks (`voice/state`), how its words ended
-//! (`robot/outcome`), and says once for each line, on `call/verdict`, whether it was called and why
-//! (`docs/call.md`). A line no name and no hand called it asks a model about ([`for_me`]), and goes
-//! on judging the others meanwhile; with no model it calls none of those, and still hears a stop.
+//! button (`controls/touch`), whether it speaks (`voice/state`; a line that never shows there begins
+//! on `voice/line` and ends on `robot/outcome`), and says once for each line, on `call/verdict`,
+//! whether it was called and why (`docs/call.md`). A line no name and no hand called it asks a model
+//! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
+//! those, and still hears a stop.
 use super::{Answer, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
 use crate::clock::now_us as clock_now;
 use crate::for_me::{self, Heard};
@@ -11,9 +12,9 @@ use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
-    Acting, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
-    HearingTurn, Level, NameHeard, SkillEvent, StopHeard, StopWord, TouchEvent, TouchGesture,
-    TouchSource, VoiceState, WorldState, WorldView,
+    Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
+    HearingTurn, Level, LineSource, NameHeard, RobotOutcome, SaidLine, SkillEvent, StopHeard,
+    StopWord, TouchEvent, TouchGesture, TouchSource, VoiceState, WorldState, WorldView,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -190,6 +191,8 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
     let mut nears = bus.subscribe_typed(NameHeard::NEAR_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
+    let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
+    let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
     let mut body = of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?;
     let mut lease = of_the_body(bus, BodyLease::TOPIC, BodyLease::TYPE)?;
@@ -212,6 +215,7 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
     let mut call = Call::new();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
+    let mut voice_seq = 0;
     let mut trouble_said = 0;
     eprintln!("pai-call: started, call/verdict said once for each line");
     while !stop.load(Ordering::Relaxed) {
@@ -223,7 +227,35 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
         let mut any = take(&mut voice, &mut counts, |message| {
             match message.parse::<VoiceState>() {
                 Ok(state) => {
+                    // Its count begins again with the program.
+                    if message.header.seq < voice_seq {
+                        call.new_voice(message.header.at_us);
+                    }
+                    voice_seq = message.header.seq;
                     call.voice(state.state, message.header.at_us);
+                    true
+                }
+                Err(_) => false,
+            }
+        });
+        // Which ask a line is said for, never its words. Read before the outcomes: it is told first.
+        any |= take(&mut said_lines, &mut counts, |message| {
+            match message.parse::<SaidLine>() {
+                Ok(line) => {
+                    if line.source != LineSource::Reply {
+                        call.unshown(line.ask.as_deref(), message.header.at_us);
+                    }
+                    true
+                }
+                Err(_) => false,
+            }
+        });
+        any |= take(&mut outcomes, &mut counts, |message| {
+            match message.parse::<RobotOutcome>() {
+                Ok(outcome) => {
+                    if outcome.who == Actor::Voice {
+                        call.said(&outcome.ask, outcome.at_us);
+                    }
                     true
                 }
                 Err(_) => false,
