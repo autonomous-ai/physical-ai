@@ -1630,11 +1630,6 @@ pub(crate) const NOT_A_NAME: &[&str] = &[
     "\u{1eeb}",
 ];
 
-/// Told how the room was, and who spoke, as a line the rule has not judged
-/// ended, by its request and window (`worker::Heeding::keep_unjudged`):
-/// the name's line, and the line after it before it is judged.
-pub type LineKept = Arc<dyn Fn(u64, (u64, u64)) + Send + Sync>;
-
 /// The last spoken line's sound, at most [`KEPT_SAMPLES`], for a line that
 /// goes on from it in the same session: one the coordinator says continues
 /// it, or one begun within [`CARRY_AFTER_END`] of its end when it was not
@@ -1955,10 +1950,6 @@ pub type Busy = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 
 #[cfg(test)]
 const TEST_PENDING_VERDICT: &str = "test pending verdict";
-
-/// Whether the lamp is asleep for the night, resting through sounds, now
-/// (`expression/state` names [`RESTING_THROUGH_SOUNDS`]).
-pub type NightRest = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// What a spoken line is told beside its words from the coordinator's
 /// marks, as the Live route tells them (#1712, item 4 of the first

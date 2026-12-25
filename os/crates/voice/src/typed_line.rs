@@ -20,11 +20,9 @@
 //! - **The journal:** counts and codes only, never the words typed.
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::VecDeque,
     io::{self, BufRead, BufReader, Write},
     os::unix::net::UnixStream,
     path::Path,
-    sync::Mutex,
     time::Duration,
 };
 
@@ -84,18 +82,6 @@ pub fn text_of(line: &str) -> Option<String> {
 /// The one user the lamp takes a typed line from.
 const ROOT: u32 = 0;
 
-/// The newest typed lines the mind has, by their `hearing/line` ids.
-static TAKEN: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
-
-pub(crate) fn took(line: &str) {
-    if let Ok(mut taken) = TAKEN.lock() {
-        taken.push_back(line.to_owned());
-        while taken.len() > crate::settled::KEPT {
-            taken.pop_front();
-        }
-    }
-}
-
 /// Says `text` on `hearing/line`, by the process that hears: taken once it is there, since the
 /// mind answers it from there. Muted, or paused by the keeper, it is not said.
 fn hand_over(text: &str) -> Outcome {
@@ -118,10 +104,7 @@ fn hand_over_on(bus: io::Result<pai_bus::Bus>, text: &str) -> Outcome {
             hand.typed(&id, text, now_us)
         });
     match said {
-        Ok(Some(line)) => {
-            took(&line);
-            Outcome::taken(line)
-        }
+        Ok(Some(line)) => Outcome::taken(line),
         Ok(None) => Outcome::refused("muted"),
         Err(error) => {
             eprintln!("pai-voice: a typed line can't be said: {error}");
