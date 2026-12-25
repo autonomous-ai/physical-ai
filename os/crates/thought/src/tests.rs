@@ -1423,10 +1423,10 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
     }
 }
 
-/// What was left to the talker is told to the next step, once, with why: its record comes back
-/// without it, and with nothing said of it the model wishes it again.
+/// What was left to the talker is told with why, as what is so to the next step and as what was from then on: its
+/// record comes back without it, and with nothing said of it the model wishes it again.
 #[tokio::test]
-async fn what_was_left_to_the_talker_is_told_once_with_why() {
+async fn what_was_left_to_the_talker_is_told_with_why() {
     let turns = [
         "listening: for me: he asks the time\nactions:\n- body: nod\n- talk: tell him the time\n",
         RECORD,
@@ -1440,11 +1440,16 @@ async fn what_was_left_to_the_talker_is_told_once_with_why() {
     }
     tokio::time::sleep(Duration::from_millis(20)).await;
     let asked = model.asked();
-    let why = "  - 0 s ago, your talk: tell him the time (not said, your voice answers them)\n";
+    let why =
+        "  - 0 s ago, your talk: tell him the time (not said, your voice is answering them now)\n";
     assert!(asked[1].words.contains(why), "{}", asked[1].words);
-    // The moment after says nothing of it, nor does the history.
-    let after = json!(asked[2].messages[1..]).to_string();
-    assert!(!after.contains("tell him the time"), "{after}");
+    // From then on its history has it, once, and the moment doesn't say it again.
+    let (moment, history) = asked[2].messages[1..].split_last().unwrap();
+    assert!(!json!(moment).to_string().contains("tell him the time"));
+    let history = json!(history).to_string();
+    let was = "your talk: tell him the time (not said, your voice answered them)";
+    assert_eq!(history.matches("tell him the time").count(), 1, "{history}");
+    assert!(history.contains(was), "{history}");
 }
 
 /// The stream's history shows none of what was left to the talker: the model writes again what it
