@@ -82,10 +82,9 @@ const ACTIONS_TIMEOUT: Duration = Duration::from_secs(2);
 const SAY_TIMEOUT: Duration = Duration::from_secs(180);
 /// The longest a say waits for the voice's first line, its `begun` or its
 /// outcome. The voice answers an ask it has not begun by itself, at the
-/// ask's own expiry; a skill's say held while a person talks with the lamp
-/// (`PAI_SKILL_SAY_WAITS`, #8773) has its life paused meanwhile, so up to
-/// an hour after it was asked (`pai_skills::MOST_SAY_EXPIRES_MS`, the
-/// voice's `LONGEST_EXPIRY_MS`); [`SAY_TIMEOUT`] more for its line. Given
+/// ask's own expiry, held for a talk or not, an hour at most
+/// (`pai_skills::MOST_SAY_EXPIRES_MS`, the voice's `LONGEST_EXPIRY_MS`);
+/// [`SAY_TIMEOUT`] more for its line. Given
 /// up sooner, its run would count it unsaid while the voice, which a closed
 /// connection does not stop, still says it.
 const SAY_BEGUN_WITHIN: Duration =
@@ -13523,8 +13522,8 @@ mod tests {
     }
 
     /// #8773, the P1 on #9078: the voice tells a skill's say nothing while
-    /// a person's talk with the lamp holds it, a minute after the talk at
-    /// least, its life paused, up to an hour from the ask. The run waits
+    /// a person's talk with the lamp holds it, until the time its asker
+    /// gave is over, an hour at most. The run waits
     /// for the voice's own answer that long ([`SAY_BEGUN_WITHIN`]), and
     /// never gives up at the gap allowed between two lines of an answer
     /// ([`SAY_TIMEOUT`]): it would count the say unsaid, and its run be

@@ -3750,9 +3750,8 @@ pub struct Words {
     pub exact: bool,
     /// The say service's priority, 0 to [`MOST_SAY_PRIORITY`].
     pub priority: u8,
-    /// Not begun within this, it is spent. Time the voice holds it while a
-    /// person talks with the lamp does not count (`PAI_SKILL_SAY_WAITS`,
-    /// #8773), up to [`MOST_SAY_EXPIRES_MS`] from when it was asked.
+    /// Not begun within this, it is spent, held while a person talks with
+    /// the lamp or not (`PAI_SKILL_SAY_WAITS`, #8773).
     pub expires_ms: u64,
     /// `question = true`: a hello (a skill given `who`) whose note asks one
     /// question may ask it; the voice is told so (#5207).
