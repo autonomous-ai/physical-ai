@@ -59,7 +59,8 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 **The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for three pages
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
-to me unless I ask you", each line with whose it is) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+to me unless I ask you", each line with whose it is; what somebody else it knows asked is told to the talk
+alone) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. They go into the opening just before the record's first line, as
 "What you know of the person you live with:", "What was asked of you from then on, and still
 holds:" and "Your page for yesterday, DAY:". No memory, no
