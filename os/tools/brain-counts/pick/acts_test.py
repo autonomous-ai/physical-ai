@@ -13,17 +13,18 @@ ASKS = {  # name: (right acts, two wordings)
  "conduct": (picks("music_classical"), "Pretend you're conducting an orchestra.", "Move the way you do to Mozart."), "new": (picks("kf_07"), "Do the moth at the window.", "Can you be a moth that wants to get outside?"), "small": (picks("fold", "lower", "sit"), "Make yourself small.", "Get down low, please."),
  "alone": (None, "I danced all night yesterday.", "The light show at the concert was great.")}
 if os.environ.get("ASKED"):  # requests from acts_asks.py: right is that act, or its twin where two names show the same
-    TWINS = [{"look_left", "aim_left"}, {"look_right", "aim_right"}, {"look_down", "aim_desk"}, {"look_at_face", "aim_user"}, {"fold", "lower", "sit"}, {"fear", "shock"}, {"excited", "happy_wiggle", "playful"}, {"music_hype", "dance_529"}]
-    ASKS = {n: (set().union({n}, *[t for t in TWINS if n in t]), *v) for n, v in json.load(open(os.environ["ASKED"])).items()} | {"alone": ASKS["alone"]}
+    TWINS = [{"look_left", "aim_left"}, {"look_right", "aim_right"}, {"look_down", "aim_desk"}, {"look_at_face", "aim_user"}, {"fold", "lower", "sit"}, {"fear", "shock"}, {"excited", "happy_wiggle", "playful"}, {"music_hype", "dance_529"},
+             {"droop", "sad"}, {"startle", "recoil", "shock"}, {"hide", "shy"}, {"cower", "shrink", "fear"}, {"delight", "excited", "happy_wiggle"}]  # Mood 2's seven, each with those that show the same
+    ASKS = {n: (set().union({n.split("#")[0]}, *[t for t in TWINS if n.split("#")[0] in t]), *v) for n, v in json.load(open(os.environ["ASKED"])).items()} | {"alone": ASKS["alone"]}
 LOOKS = {"left": "look_left", "right": "look_right", "desk": "look_down", "person": "look_at_face", "wall": "aim_wall"}  # the look tool turns the head there as well
 def side(kind):
     if kind == "today": return TODAY
-    if kind in ("mind", "mind built"):  # pai-mind's own words (brain-loop/acts-in-minds e17183f3b7) over today's functions: the lines in the prompt, one `act {name}`. `mind built`: only the files there are, FILES = os/acts/acts, and `look`.
+    if kind in ("mind", "mind built", "mind more"):  # pai-mind's own words (brain-loop/acts-in-minds e17183f3b7) over today's functions: the lines in the prompt, one `act {name}`. `mind built`: only the files there are, FILES = os/acts/acts, and `look`.
         import re
-        real = files(os.environ["FILES"]); have = real if kind == "mind built" else {n: real.get(n, l) for n, l in LINES.items() if n != "light_show"}; have = dict(sorted(have.items()))
+        real = files(os.environ["MORE" if kind == "mind more" else "FILES"]); have = real if kind != "mind" else {n: real.get(n, l) for n, l in LINES.items() if n != "light_show"}; have = dict(sorted(have.items()))
         system, tools = TODAY; new = re.sub(r"The moves: [^.]*\. The lights: ([^.]*)\.\n", lambda m: f"The lights: {m[1]}. Your acts, by name, and what each shows:\n" + "\n".join(f"{n}: {l}" for n, l in have.items()) + "\n\n", system); assert new != system
         new = new.replace("You call move with", "You call act with"); act = {"type": "function", "function": {"name": "act", "description": "Do one of your acts, by its name in the list of them. When someone asks you for one, do the one they name or the nearest to it. On your own, do one when it fits what was said: a nod for yes, a headshake for no.", "parameters": {"type": "object", "properties": {"name": {"type": "string", "enum": list(have)}}, "required": ["name"]}}}
-        return new, [act if t["function"]["name"] == "move" else t for t in tools] + ([t for t in S.NARROW if t["function"]["name"] == "look"] if kind == "mind built" else [])
+        return new, [act if t["function"]["name"] == "move" else t for t in tools] + ([t for t in S.NARROW if t["function"]["name"] == "look"] if kind != "mind" else [])
     have = LINES | (BIG if kind == "big" else library(os.environ["LIBRARY"]) if kind == "library" else {})
     system, tools = K.ON16.replace("You call move with", "You call act with"), []
     for name, _ in S.SKILLS:
