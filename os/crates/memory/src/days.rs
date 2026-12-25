@@ -203,6 +203,14 @@ impl Record {
     }
 }
 
+/// A line of [`Days::recall_with_room`].
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Numbered {
+    pub number: u64,
+    pub scope: Person,
+    pub entry: Entry,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Note {
     pub session: String,
@@ -1480,6 +1488,100 @@ impl Days {
         Ok((entries, more))
     }
 
+    /// `person`'s own lines and the room's in one list (contract 0.239), or
+    /// the room's alone when `person` is the room; never another person's own.
+    /// Best first, each with whose scope it is in and its number: a row's own
+    /// in the whole store, as each scope counts its ids by itself. With a
+    /// question, words, names and, with `fused`, meaning rank them together;
+    /// with none, the newest first. Whether there was more.
+    pub(crate) fn recall_with_room(
+        &mut self,
+        person: &Person,
+        ask: &Ask<'_>,
+        wider: Wider,
+    ) -> Result<(Vec<Numbered>, bool)> {
+        let room = Person::everyone();
+        let mut scopes = vec![person];
+        if person != &room {
+            scopes.push(&room);
+        }
+        let query = ask.query.filter(|query| !query.trim().is_empty());
+        let meant = match query {
+            Some(query) if wider.fused => self.meant_in(&scopes, query, ask.limit),
+            _ => vec![Vec::new(); scopes.len()],
+        };
+        let mut any_more = false;
+        let mut ranked = Vec::new();
+        let mut all = BTreeMap::new();
+        for (scope, meant) in scopes.into_iter().zip(&meant) {
+            let meant = wider.fused.then_some(meant.as_slice());
+            let (found, more, _) =
+                self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
+            any_more |= more;
+            let mut numbers = Vec::new();
+            for record in found {
+                let number: u64 = self.db.query_row(
+                    "SELECT rid FROM entries WHERE person=?1 AND id=?2",
+                    params![scope.as_str(), record.id],
+                    |r| r.get(0),
+                )?;
+                let Some(entry) = record.legacy() else {
+                    continue;
+                };
+                numbers.push(number);
+                all.insert(
+                    number,
+                    Numbered {
+                        number,
+                        scope: scope.clone(),
+                        entry,
+                    },
+                );
+            }
+            ranked.push(numbers);
+        }
+        let order = if query.is_some() {
+            let lists: Vec<&[u64]> = ranked.iter().map(Vec::as_slice).collect();
+            search::fused(&lists)
+        } else {
+            let mut newest: Vec<u64> = all.keys().copied().collect();
+            newest
+                .sort_by_key(|number| std::cmp::Reverse((all[number].entry.at_unix_ms(), *number)));
+            newest
+        };
+        let found = order
+            .iter()
+            .filter_map(|number| all.remove(number))
+            .collect();
+        Ok((found, any_more))
+    }
+
+    /// Who is known to have said the room's line `number`; a guest is nobody.
+    pub(crate) fn speaker_of_line(&self, number: u64) -> Result<Option<String>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT speaker FROM speakers WHERE rid=?1 AND speaker!=?2",
+                params![number, pai_msgs::known::GUEST_SPEAKER],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Whose scope the line `number` ([`Self::recall_with_room`]) is in, and
+    /// its id there.
+    pub(crate) fn numbered(&self, number: u64) -> Result<Option<(Person, u64)>> {
+        let row: Option<(String, u64)> = self
+            .db
+            .query_row(
+                "SELECT person,id FROM entries WHERE rid=?1",
+                [number],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        Ok(row.and_then(|(person, id)| Some((Person::new(&person)?, id))))
+    }
+
     /// Ranked data, never an answer. No overlap means no memory. A caller must
     /// still judge whether any returned record actually answers its question.
     pub fn search(&mut self, person: &Person, ask: &Ask<'_>, history: bool) -> Result<Vec<Record>> {
@@ -1904,7 +2006,8 @@ impl Days {
                 "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
         };
-        let limit = ask.limit.min(50);
+        // Each door has its own most ([`crate::days_protocol`]).
+        let limit = ask.limit;
         let fused = meant.filter(|_| expression.is_some());
         // How many hits one query reads: fused, more to rank against the
         // others; else one past the limit (#10529: no match-count pool).
@@ -1912,7 +2015,7 @@ impl Days {
             if fused.is_some() {
                 // Fused, more keyword hits to rank against the others, and one
                 // past the most a search gives, so `more` still says so.
-                51
+                limit.max(50) + 1
             } else {
                 limit + 1
             }
@@ -2113,7 +2216,7 @@ impl Days {
             })
             .collect::<Result<Vec<_>>>()?;
         let mut result = vec![];
-        let mut room = ask.max_bytes.min(16384);
+        let mut room = ask.max_bytes;
         for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
@@ -2129,13 +2232,8 @@ impl Days {
         }
         // A known person's own lines only, as `newer_first` below.
         if self.correction_pull && person.as_str() != Person::EVERYONE {
-            more |= self.pull_corrections(
-                person,
-                &mut result,
-                limit,
-                ask.max_bytes.min(16384),
-                wider.not_ids,
-            )?;
+            more |=
+                self.pull_corrections(person, &mut result, limit, ask.max_bytes, wider.not_ids)?;
         }
         // Never the room's set: its lines are many speakers', and one's
         // line must not mark another's `earlier` (the HOLD on #5049).
