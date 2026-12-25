@@ -299,8 +299,14 @@ class topics:
     """The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md)"""
     selftest_speaker_request = Topic("selftest/speaker/request")
     """pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md)"""
+    services_linked_reply = Topic("services/linked/reply")
+    """`{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again."""
+    services_linked_request = Topic("services/linked/request")
+    """A person asked which of their accounts are linked (contract 0.191): `pai-mind` alone asks, `{line}`"""
     setup_language = Topic("setup/language")
     """The owner's language as setup keeps it (`{language: 'en' | 'vi' | 'ja' | 'zh' | 'ko' | 'fr' | 'da' | 'es' | null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`…"""
+    setup_voice = Topic("setup/voice")
+    """The voice the lamp speaks in (`{voice: 'Brian' | null, own?: 'HeyGen'}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser…"""
     setup_zone = Topic("setup/zone")
     """The time zone a person gave the lamp (`{zone: 'Asia/Ho_Chi_Minh' | null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f…"""
     skills_ask = Topic("skills/ask")
@@ -381,6 +387,10 @@ class topics:
     """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hi`…"""
     voice_said = Topic("voice/said")
     """Text, whether it is finished, and the locale and the request's number if known."""
+    voice_set_reply = Topic("voice/set/reply")
+    """What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice."""
+    voice_set_request = Topic("voice/set/request")
+    """A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice`"""
     voice_sound = Topic("voice/sound")
     """Optional committed playout interval belonging to one matching audio generation"""
     voice_state = Topic("voice/state")

@@ -84,7 +84,7 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
         callers: ALL,
         inputs: |_| {
             object(
-                json!({"at": {"type": "string", "enum": ["left", "right", "desk", "person", "wall"]}}),
+                json!({"at": {"type": "string", "enum": ["left", "right", "up", "down", "desk", "person", "wall"]}}),
                 &["at"],
             )
         },
@@ -296,6 +296,9 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
                 "skill": {"type": "string", "description": "A skill's name, from the list."},
                 "task": {"type": "string", "description": "Longer work, when no skill is meant for it. It is offered to the person first."},
                 "words": {"type": "string", "description": "What they said, and what the work needs to know."},
+                "on": {"type": "string", "description": "Only when they said where this longer work is to be \
+                       done: \"robot\" for yourself, or a computer as your status names it (\"office\", \
+                       \"claude on computer 2\")."},
             });
             // A yes, and more about work under way, are a person's, in a line of theirs.
             if caller == ToolCaller::Talk {
@@ -348,9 +351,13 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
                     "name": {"type": "string", "enum": ["volume", "language", "voice", "usage_reports", "watching_desk",
                                                         "work_goes_to", "tell_others_i_was_here", "ask_my_name"]},
                     "value": {"type": ["string", "integer"],
-                        "description": "volume: 0 to 100, louder, quieter, mute or unmute. language and voice: its name. \
-                                        usage_reports: off. watching_desk: on or off. work_goes_to: robot, or a computer \
-                                        as status names it. Of the person who said it: tell_others_i_was_here, yes or no; \
+                        "description": "volume: louder or quieter for a step, 0 to 100 when they say a number, mute or \
+                                        unmute. language: what you hear and speak from then on, by its name. voice: \
+                                        its name. usage_reports: off; back on is done in the app. watching_desk: on \
+                                        or off; off when they don't want to be looked at or watched, as your camera \
+                                        stays on when you only turn your head away. work_goes_to, who does their \
+                                        longer work: robot, that is you, or a computer's own name, as status tells \
+                                        it. Of the person who said it: tell_others_i_was_here, yes or no; \
                                         ask_my_name, no."},
                 }),
                 &["name", "value"],
@@ -582,8 +589,8 @@ mod tests {
         let talk = |name, args| may(name, args, ToolCaller::Talk).unwrap_err();
         assert_eq!(talk("dance", json!({})), "there is no tool dance");
         assert_eq!(
-            talk("look", json!({"at": "up"})),
-            "at is one of left, right, desk, person, wall"
+            talk("look", json!({"at": "behind"})),
+            "at is one of left, right, up, down, desk, person, wall"
         );
         assert_eq!(talk("move", json!({"moves": []})), "moves is empty");
         assert_eq!(
@@ -650,6 +657,19 @@ mod tests {
         for not in ["shift", "fold", "perk_up", "aim_left", "cower"] {
             assert!(!moves.contains(&not), "{not}");
         }
+    }
+
+    /// Each way `look` offers is one the body turns to: `aim_` and the word, the person its `aim_user`.
+    #[test]
+    fn the_body_has_every_way_to_look() {
+        let look = ROBOT_TOOLS.iter().find(|tool| tool.name == "look").unwrap();
+        let inputs = (look.inputs)(ToolCaller::Talk);
+        let ways = inputs["properties"]["at"]["enum"].as_array().unwrap();
+        for way in ways.iter().map(|way| way.as_str().unwrap()) {
+            let aim = format!("aim_{}", if way == "person" { "user" } else { way });
+            assert!(BodyMoveRequest::NAMED.contains(&aim.as_str()), "{aim}");
+        }
+        assert!(ways.contains(&json!("up")) && ways.contains(&json!("down")));
     }
 
     /// Every input uses only what [`fits`] knows, so that nothing in a schema goes unchecked.

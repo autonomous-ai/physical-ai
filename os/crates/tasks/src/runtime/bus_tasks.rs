@@ -24,7 +24,8 @@ const CONTROL_READS: &[&str] = &["status", "targets"];
 const VOICE: &str = "pai-voice.service";
 /// Brain v3's action layer: `pai-act` is the one writer of the parts' asks, so it asks
 /// `tasks/status`, `tasks/prepare` and `tasks/run` for either half of the mind, beside the voice, on
-/// the voice's route; and, for a person who wants work stopped, what is going and `tasks/stop`. A cancel is not among them: an offer nobody says yes to lapses here
+/// the voice's route; for a person who wants work stopped, what is going and `tasks/stop`; and for
+/// one who says where their work goes, the computers and the default there (contract 0.167). A cancel is not among them: an offer nobody says yes to lapses here
 /// (`CONFIRM_MS`). Its confirm is checked here for a person's yes (`yes`).
 const ACT: &str = "pai-act.service";
 const ACT_OPS: &[&str] = &[
@@ -34,6 +35,9 @@ const ACT_OPS: &[&str] = &[
     "tasks_now",
     "get_task",
     "stop",
+    "targets",
+    "remote_default",
+    "remote_default_clear",
 ];
 /// The talker, for a person's question about their computers: this read alone (contract 0.188).
 const MIND: &str = "pai-mind.service";
@@ -702,7 +706,7 @@ mod tests {
         let mind = Writer::new(MIND, "pai");
         let act = Writer::new(ACT, "pai");
         for op in ACT_OPS {
-            assert!(!writers(op).contains(&mind), "{op}");
+            assert_eq!(writers(op).contains(&mind), MIND_READS.contains(op), "{op}");
             assert!(writers(op).contains(&act), "{op}");
         }
         for op in ["cancel", "forget_sessions", "session", "list", "answer"] {

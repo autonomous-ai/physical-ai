@@ -7,13 +7,13 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict, CameraPermit,
-    ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged, Hand, HeadPet,
-    Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow,
-    MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard, RoomActivity,
-    RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupZone, SoundClasses, Speech,
-    StoodUp, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout,
-    VoiceState, VoiceTurn,
+    ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict,
+    CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged,
+    Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light,
+    LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
+    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupZone,
+    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskStatus, TasksProgress, TouchEvent,
+    TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -92,6 +92,8 @@ pub enum Input {
     ForgotOne,
     /// Brain v3: an actor's own `robot/outcome`.
     Outcome,
+    /// Brain v3: `act/turns`, which asks are acts of the library's.
+    Turns,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
     Decision,
     /// Brain v3: `expression/state`, for what the lamp feels.
@@ -111,6 +113,8 @@ pub enum Input {
     Zone,
     /// `schedule/next`: the timers and reminders still to come.
     Next,
+    /// `tasks/progress`: the work started, how each piece stands and who asked for it.
+    Work,
     /// `consent/state`, from its one writer only: the seen-activity yes that
     /// [`Input::DoingNow`] is read under.
     Consent,
@@ -135,7 +139,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 57] = [
+    pub const ALL: [Input; 59] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -174,6 +178,8 @@ impl Input {
         Input::Verdict,
         Input::Forgot,
         Input::ForgotOne,
+        // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
+        Input::Turns,
         Input::Outcome,
         Input::Decision,
         Input::Mood,
@@ -184,6 +190,7 @@ impl Input {
         Input::DoingNow,
         Input::Zone,
         Input::Next,
+        Input::Work,
         Input::Consent,
         Input::Hand,
         Input::Motors,
@@ -207,6 +214,7 @@ impl Input {
             // One that says stop stops every motor: `pai-gate` takes it from here.
             Input::Verdict if cfg!(target_os = "linux") => Some(CallVerdict::WRITERS),
             Input::BodyNow if cfg!(target_os = "linux") => Some(BodyNow::WRITERS),
+            Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
@@ -226,6 +234,7 @@ impl Input {
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
+            Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::Impulses => return (Impulses::TOPIC, None),
@@ -237,6 +246,7 @@ impl Input {
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
+            Input::Work => (TasksProgress::TOPIC, TasksProgress::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
@@ -535,6 +545,11 @@ pub fn feed(
                 world.zone(v);
             }
         }),
+        Input::Work => message.parse::<TasksProgress>().map(|v| {
+            if v.check().is_ok() {
+                world.work(v);
+            }
+        }),
         Input::Next => message.parse::<ScheduleNext>().map(|v| {
             if v.check().is_ok() {
                 world.next(v, at);
@@ -550,6 +565,11 @@ pub fn feed(
                 return;
             }
         },
+        Input::Turns => message.parse::<ActTurn>().map(|turn| {
+            if turn.check().is_ok() {
+                world.act_turn(&turn);
+            }
+        }),
         Input::Decision => message.parse::<MindDecision>().map(|v| {
             if v.check().is_ok() {
                 world.decision(&v);

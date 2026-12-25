@@ -182,6 +182,8 @@ pub enum Ask {
         fade_ms: Option<u64>,
         lasts_us: u64,
         back: bool,
+        /// It is owed ([`ActRequest::owed`]), and stays through a stop.
+        owed: bool,
         priority: Priority,
     },
     /// `args`: the package the stream hands the talker with what to say (its
@@ -270,6 +272,8 @@ pub enum Ask {
         stop: Option<Which>,
         /// Memory's id of who asks, when the talk knows them.
         person: Option<String>,
+        /// Where the person said this work goes.
+        on: Option<String>,
         priority: Priority,
     },
 }
@@ -496,7 +500,7 @@ impl Turns {
         let request = if request.from == ActFrom::Skill {
             let mut runs = self.runs.iter().rev();
             let run = runs.find(|run| request.cause.as_ref() == Some(&run.id));
-            if run.is_some_and(|run| run.stopped) {
+            if run.is_some_and(|run| run.stopped) && !request.owed() {
                 return self.passed_new(request, "held");
             }
             step = ActRequest {
@@ -538,7 +542,7 @@ impl Turns {
         // Asked before a person's stop: it goes no further, a person's own
         // app's included (contract 0.57).
         let over = (request.task).is_some_and(|task| self.work(task).is_some_and(|work| work.over));
-        if over || self.stopped_before(request) {
+        if over || (self.stopped_before(request) && !request.owed()) {
             // An agent is told what held it: its work may go on without the robot.
             let agent = request.from == ActFrom::Agent;
             return self.passed_new(request, if agent { "stopped" } else { "held" });
@@ -1554,6 +1558,7 @@ impl Turns {
                     fade_ms: action.args.get("fade_ms").and_then(Value::as_u64),
                     lasts_us: lasts_us(request),
                     back,
+                    owed: request.owed(),
                     priority,
                 })
             }
@@ -1651,6 +1656,11 @@ impl Turns {
                     person: action
                         .args
                         .get(ActRequest::PERSON)
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    on: action
+                        .args
+                        .get(ActRequest::ON)
                         .and_then(Value::as_str)
                         .map(str::to_owned),
                     priority,
@@ -1933,9 +1943,10 @@ fn own_remark(request: &ActRequest) -> bool {
 }
 
 /// Why the gate or the world holds a request now, if they do. A person's
-/// own app or computer is never held by the lamp's own holds; the lamp's minds are.
+/// own app or computer is never held by the lamp's own holds, nor is a light that is owed
+/// ([`ActRequest::owed`]); the lamp's minds are.
 pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
-    if matches!(request.from, ActFrom::App | ActFrom::Computer) {
+    if matches!(request.from, ActFrom::App | ActFrom::Computer) || request.owed() {
         return None;
     }
     // The light that stays is the person's own: the thinking and an agent's work may light it for a

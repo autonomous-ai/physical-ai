@@ -329,9 +329,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // Move by voice (#10552): Move's `move_lamp`, a small turn, look, nod
     // or shake when asked, made of the body's moves, clips and look at a face.
     "move",
-    // A light show a person asks for (#1679): on in the product since
-    // #5745, its played row on lamp-52e6 with it (trials.sh's light-show).
-    "light-show",
     // Light scenes and Point the light (#1679, #5744): asked for by a
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
@@ -582,11 +579,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("faq", "skill.toml"),
     skill_file!("faq", "SKILL.md"),
     skill_file!("faq", "knowledge.md"),
-    skill_file!("light-show", "skill.toml"),
-    skill_file!("light-show", "SKILL.md"),
-    skill_file!("light-show", "shows/calm.toml"),
-    skill_file!("light-show", "shows/music.toml"),
-    skill_file!("light-show", "shows/party.toml"),
     skill_file!("pose", "skill.toml"),
     skill_file!("pose", "SKILL.md"),
     skill_file!("move", "skill.toml"),

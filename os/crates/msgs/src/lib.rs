@@ -54,7 +54,9 @@ pub use pai_bus::logging::{Log, LogLevel};
 pub mod kit;
 pub mod lan;
 mod service_call;
+mod services_linked;
 pub use service_call::{ServiceCall, ServiceResult};
+pub use services_linked::*;
 
 mod expression;
 pub use expression::*;
@@ -163,6 +165,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     MemoryWeek::TOPIC,
     VoiceCare::TOPIC,
     ScheduleNext::TOPIC,
+    TasksProgress::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -181,6 +184,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
+    (WorldView::TOPIC, WorldView::TASKS),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -294,6 +298,10 @@ mod privacy;
 pub use privacy::*;
 mod consent_state;
 pub use consent_state::*;
+mod computers;
+mod setting;
+pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
+pub use setting::*;
 mod output_caps;
 pub use output_caps::*;
 mod chat;
@@ -306,6 +314,8 @@ mod account;
 pub use account::*;
 mod setup_language;
 pub use setup_language::*;
+mod setup_voice;
+pub use setup_voice::*;
 mod setup_zone;
 pub use setup_zone::*;
 mod peek_monitor;
@@ -3748,6 +3758,7 @@ mod tests {
                 super::MemoryWeek::TOPIC,
                 super::VoiceCare::TOPIC,
                 super::ScheduleNext::TOPIC,
+                super::TasksProgress::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3781,6 +3792,7 @@ mod tests {
                 ("world/state", "people.person"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
+                ("world/state", "self.tasks"),
             ]
         );
         let felt = br#"{"mood":{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}}"#;

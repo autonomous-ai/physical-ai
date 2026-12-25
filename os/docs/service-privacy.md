@@ -222,7 +222,7 @@ to text (the relay's `/ws/audio/transcriptions`, or Deepgram directly with
 voice to a text model: the mind asks the lamp's model through the relay, or the
 provider of a person's own key ([mind.md](mind.md), "The model"). The answer's text
 goes from the voice to speech (ElevenLabs or OpenAI's voice, or Google's with
-`PAI_SECOND_SPEECH=gemini`); with `PAI_SECOND_SEARCH` the model's queries
+`PAI_SECOND_SPEECH=gemini`); the model's search queries
 go to DeepSeek's search, OpenRouter's (Exa), or the service `search_url`
 names, and a page it asks to read to DeepSeek's fetch. With `PAI_MEMORY_NIGHTLY=on`
 (the product), a day's talk of each person the lamp knows (text only) goes once to

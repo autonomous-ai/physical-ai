@@ -280,6 +280,22 @@ fn private_calls_and_socket_share_one_mixer_and_the_same_refusals() {
     let large = json!({"op":"call","name":"volume_up","args":{},"extra":"x".repeat(MAX_REQUEST_BYTES as usize)});
     assert_eq!(client.call("large", &large, wait).unwrap(), ask(&json!({})));
     assert_eq!(ask(&level)["level"]["volume"], 70);
+    // The same volume as a setting (contract 0.167): told as it is now, and whether it was so.
+    let mut set = |id: &str, name: &str, value: &str| {
+        let args = json!({"name": name, "value": value});
+        let body = json!({"op": "call", "name": "set_setting", "args": args});
+        client.call(id, &body, wait).unwrap()
+    };
+    let now = |value: u8| json!({"name": "volume", "value": value});
+    assert_eq!(set("s1", "volume", "40")["result"], now(40));
+    let again = set("s2", "volume", "40");
+    assert_eq!(again["result"]["already"], true, "{again}");
+    assert_eq!(set("s3", "volume", "mute")["result"], now(0));
+    assert_eq!(set("s4", "volume", "unmute")["result"], now(40));
+    for (id, name, value) in [("s5", "volume", "101"), ("s6", "reports", "off")] {
+        assert_eq!(set(id, name, value)["ok"], false, "{name} {value}");
+    }
+    assert_eq!(ask(&level)["level"]["volume"], 40);
     stop.store(true, Ordering::Release);
     handle.join().unwrap().unwrap();
 }

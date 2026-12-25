@@ -13657,8 +13657,8 @@ mod tests {
     /// `PAI_NAME_IN_PASSING=ignored`, `--spoken-to`,
     /// `PAI_NAME_SECOND_SIGN`, `PAI_NAME_STAYS_IN_ITS_LINE` and
     /// `PAI_BUSY_ENDS_SOONER`; no voice model, no `PAI_NAME_OR_FOLLOW_UP`. The engine's switches
-    /// (`PAI_SECOND_NAME_CARRIES`, the call taking the next line,
-    /// `PAI_NOT_FOR_ME_WORDS`) are not on this path.
+    /// (`PAI_SECOND_NAME_CARRIES`, the call taking the next line)
+    /// are not on this path.
     fn remark_scene(scene: Scene, lines: &[SceneLine]) -> Vec<Option<&'static str>> {
         remark_scene_with_privacy(scene, lines, None)
     }

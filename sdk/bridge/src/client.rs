@@ -458,6 +458,7 @@ impl Client {
                 .topic(&self.shared.config.bus, &channel.topic)
                 .map(Some),
             Source::Camera => self.shared.feeds.camera(self.shared.camera()).map(Some),
+            Source::Mood => self.shared.feeds.mood(&self.shared.config.bus).map(Some),
             Source::Made(_) | Source::AppLog => Ok(None),
         };
         let feed = match held {

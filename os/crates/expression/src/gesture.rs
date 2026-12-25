@@ -154,6 +154,13 @@ fn by_nearness(
     near.into_iter().map(|(name, _)| name).collect()
 }
 
+/// Every move a feeling can make, by name.
+#[cfg(test)]
+pub(crate) fn names() -> impl Iterator<Item = &'static str> {
+    let ours = OURS.iter().chain(&OF_THE_HEAD).map(|(name, _)| *name);
+    DRAWN.iter().map(|drawn| drawn.0).chain(ours)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
