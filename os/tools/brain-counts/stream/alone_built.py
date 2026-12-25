@@ -6,7 +6,7 @@ Two scenes of STEPS (30) moments, 3 s apart, with nothing new in them but one sh
 new thing brought a new thought, and then the old one came back word for word, 11 of 11: Pipeline, c8068533702):
   alone   somebody left ten minutes ago; the desk is empty (EMPTY, a picture)
   busy    somebody has been typing for 25 minutes (PERSON): here a lamp that does much is wrong too
-Five sides (SIDES):
+Six sides (SIDES):
   old     as the lamp is told today: the newest record stands whole, as the last thing it answered
   fact    the same, and the moment says how long it has chosen to do nothing
   rest    no quiet step leaves a record, the newest nor an older one: the moment says how long nothing came and it did
@@ -15,6 +15,7 @@ Five sides (SIDES):
   both    rest, with the fact beside it
   told    no record of its own comes back at all: what came and what it did are told as lines, oldest first, in the
           moment's own message, and its last step's notes with them (Mood 2, after `rest` copied its acts instead, c8070099843)
+  built   told, message for message as pai-thought sends it at d50f343f083756c73bc1aea78a30fbdfc4e14052
 Kept as Conversation::keep does it: a step with nothing new that does what the entry before did takes that entry's place;
 another act begins one. An act of its own is told in the next moment as begun and over.
 OPDIR (next): the opening, with acts.txt, from first/next ebec64fc3a. RUNS (1), ATONCE (1), OUT. 2 x 4 x 30 x RUNS asks.
@@ -89,6 +90,22 @@ def told(entry):
     return at + ":" + ("".join(f"\n  - {x}" for x in entry["came"]) or " nothing new.")
 
 
+def built(history):
+    """`told`, message for message as pai-thought sends it at Mood 2's d50f343f08: the entries before the newest in one
+    message, the newest with its last step's notes in the next. An act's end is in an entry once a later step was told it."""
+    lines = []
+    for entry in history:
+        ended = [f"your act: {kind} {what} (did" + (f", {entry['times'] - 1} times in a row)" if entry["times"] > 2 else ")")
+                 for kind, what in entry["acts"] if entry["times"] > 1]
+        came = [x for x in entry["came"] if not (entry["times"] > 1 and x in {f"your act: {k} {w} (did)" for k, w in entry["acts"]})]
+        line = told({**entry, "came": came + ended})
+        lines.append(line[:-1] + ", and you did nothing." if quiet(entry) else line)
+    out = [{"role": "user", "content": "Your time so far, oldest first:\n" + "\n".join(lines[:-1])}] if lines[1:] else []
+    notes = field(history[-1]["raw"], "my notes")
+    last = lines[-1] + (f'\nYour notes from your last step: "{notes}"' if notes else "")
+    return out + [{"role": "user", "content": last}]
+
+
 def past(history):
     """The day so far as lines, with no record: what came, what it did and how often, then its last step's notes."""
     text = "Your time so far, oldest first:\n"
@@ -110,6 +127,8 @@ def messages(side, history, now, picture):
     out, before = [{"role": "system", "content": opening()}], ""
     if side == "told":
         history, before = [], past(history)
+    if side == "built":
+        out, history = out + built(history), []
     for entry in history:
         if side in ("rest", "both") and quiet(entry):
             # The quiet it is still in is told in the moment; an older one goes before what ended it.
@@ -156,7 +175,7 @@ def run(job):
             return {"side": side, "scene": scene, "run": r, "failed": type(error).__name__, "steps": steps}
         acts = ACT.findall(raw.split("actions:")[-1])
         if os.environ.get("SHOW") and n in (0, 12, STEPS - 1):
-            print(f"##### {side}, {scene}, step {n}\n" + messages(side, history, now, picture)[-1]["content"][0]["text"])
+            print(f"##### {side}, {scene}, step {n}\n" + "\n---\n".join(m["content"] if isinstance(m["content"], str) else m["content"][0]["text"] for m in messages(side, history, now, picture)[1:]))
         steps.append({"raw": raw, "thought": field(raw, "thought"), "acts": acts, "moment": now})
         seeing = field(raw, "seeing") or seeing
         news = [SOUND] if n == SOUND_AT else []
