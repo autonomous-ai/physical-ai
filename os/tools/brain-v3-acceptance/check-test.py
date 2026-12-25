@@ -1726,6 +1726,10 @@ def ends_test():
     expect("seam-asks-end: an ask ended twice fails", run(twice), 1, "1 had more than one (s5-0)")
     late = ends_scene().add(94.0, "act/request", {"id": "s8-0", "from": "thought", "action": {"kind": "body", "what": "nod"}})
     expect("seam-asks-end: one asked as it ends isn't judged", run(late), 0, "PASS every-ask-ends")
+    light = lambda cause: ends_scene().add(64.0, "act/request", {"id": cause + "-1", "cause": cause, "from": "expression",
+                                                                 "action": {"kind": "light", "what": "warm"}})
+    expect("seam-asks-end: a feeling's light is told to nobody", run(light("feeling")), 0, "PASS every-ask-ends")
+    expect("seam-asks-end: the mood's other light never told fails", run(light("notice")), 1, "these had none: expression's light, no turn 1")
     expect("seam-asks-end: no pai-act fails", run(ends_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
