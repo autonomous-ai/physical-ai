@@ -1,38 +1,42 @@
+# Learned from: https://commons.wikimedia.org/wiki/File:Black_cat_begging_the_food_movement_-_20260928_105002.webm
+# Seconds 91–98, by 매일 누군가가 도둑맞을 때마다, CC0 1.0.
+# Half-second beats. The paws stay planted. Two little checks down, then the nose
+# leads a long look away (beat 9), holds there until 11 and drops back to the paws.
 import random
 
 from pai_act.flow import COIL, TALL, Flow, burst, glow, run
 
 
 async def impatient(robot, size=1.0, speed=1.0):
-    """Taps faster and faster, snaps a look away, rises in red and crumples with one long impatient sigh."""
+    """Checks the time with three sharp taps, looks away in red and slumps with a long impatient sigh."""
     side = random.choice((-1, 1))
-    watch = {"turn": 13 * side, "tilt": -12 * side, "shoulder": 4, "elbow": 5, "nod": 4}
-    down = {"elbow": -6, "nod": -10, "tilt": -5 * side}
-    taps = (2.3, 4.5, 6.3)
-    away = {"turn": -19 * side, "tilt": 12 * side, "nod": 5, "shoulder": -6, "elbow": -8}
+    watch = {"turn": 13 * side, "tilt": -10 * side, "shoulder": 6, "elbow": 7, "nod": 8}
+    tap = {"nod": -10, "tilt": -2 * side, "elbow": -6}
+    taps = (1.9, 3.9, 5.5)
+    away = TALL | {"nod": 7, "turn": -19 * side, "tilt": 14 * side}
     waiting = Flow(
         body=[
-            (1, watch), (2.1, down), (3.2, watch), (4.3, down), (5.2, watch), (6.1, down),
-            (7.7, away), (8.4, away),
-            (10.4, TALL | {"nod": 8, "turn": 0, "tilt": 0}), (11, {"nod": 8}),
-            (14.2, COIL | {"nod": -13, "turn": -8 * side, "tilt": 12 * side}),
-            (16.5, {}),
+            (0.8, watch), (1.7, tap), (2.7, watch), (3.7, tap), (4.5, watch), (5.3, tap),
+            (6.3, watch | {"turn": 0, "tilt": 9 * side}), (7.7, {"turn": -19 * side, "tilt": 14 * side, "elbow": 14}),
+            (8.9, away), (10.1, away),
+            (12.8, COIL | {"nod": -17, "turn": 6 * side, "tilt": -7 * side}),
+            (14.6, {}),
         ],
         light=[
-            (0, run("yellow", 2.2, width=6)),
-            *[(at - 0.3, burst("orange", 1.2, start=16), 0.2) for at in taps],
-            (6.8, run("orange", 1.4, way=-side), 0.5),
-            (8.5, glow("red"), 1.8), (11, glow("warm", 0.1), 3.2),
-            (14.3, glow("warm", 0.38), 2),
+            (0, run("yellow", 2, width=7)),
+            *[(at - 0.3, burst("orange", 1.1, start=16), 0.2) for at in taps],
+            (6.2, run("orange", 1.6, way=-side), 0.5),
+            (7.6, glow("red"), 1.4), (10.2, glow("warm", 0.09), 2.8),
+            (13, glow("warm", 0.4), 1.8),
         ],
-        beat=random.uniform(0.44, 0.46) / speed, size=size * random.uniform(0.93, 1),
+        beat=random.uniform(0.47, 0.49) / speed, size=size * random.uniform(0.94, 1),
     )
     going = waiting.play(robot, "orange")
     await waiting.at(taps[0])
     robot.say("[impatient, clipped] Tch.")
     await waiting.at(taps[1])
     robot.say("[impatient, quickening] Tch, tch!")
-    await waiting.at(11)
+    await waiting.at(10.2)
     if side > 0:
         robot.say("[long exasperated sigh] Haaaah.")
     else:
