@@ -952,7 +952,9 @@ def answered_line(messages, report, text, requests):
         late_ms = (answers[0][1] - line.at_us) / 1000
         report.check(late_ms <= ANSWER_MS, "in-time", f"speech began {late_ms:.0f} ms after the line (at most {ANSWER_MS})")
     if requests is not None:
-        sent = [r for r in requests if line.payload["text"].lower() in request_text(r)]
+        # As the person's words: the next talk's ask tells of the line again, in what was said before it.
+        sent = [r for r in requests if any(m.get("role") == "user" and line.payload["text"].lower() in request_text(m)
+                                           for m in r.get("body", r).get("messages") or [])]
         report.check(len(sent) == 1, "one-model-call", f"the scripted model was asked with the line {len(sent)} time(s)")
     return line, decisions, requests
 
