@@ -1841,7 +1841,7 @@ def act_sounds_test():
         if said:
             r.add(said[0], "voice/heard", {"text": said[1], "finished": True})
         if answer:
-            r.add(answer[0], "voice/line", {"text": "A game.", "by": "lamp", "ask": "t1"}, source="voice").outcome(answer[1], "t1", "l1")
+            r.add(answer[0], "voice/line", {"text": "A game.", "by": "lamp", "source": "reply", "ask": "t1"}, source="voice").outcome(answer[1], "t1", "l1")
         at, n, end = 10.0, 0, "did"
         for act in range(acts):
             ident = f"skill-moves-{act}"
@@ -1857,7 +1857,7 @@ def act_sounds_test():
                     r.outcome(at + 0.01, sound, ident, outcome="dropped", why="busy")
                 else:
                     real(at + after_ms / 1000)
-                    r.add(at + after_ms / 1000, "voice/line", {"text": text, "by": "lamp", "ask": sound}, source="voice")
+                    r.add(at + after_ms / 1000, "voice/line", {"text": text, "by": "lamp", "source": "cached", "ask": sound}, source="voice")
                     r.outcome(done, sound, ident, outcome=end)
                 at, n = at + 1.5, n + 1
                 if end == "cut":
@@ -1866,9 +1866,10 @@ def act_sounds_test():
             at += 0.2
             if end == "cut":
                 break
-        r.rows.sort(key=lambda row: row["recv_us"])   # as they came
+        r.rows.sort(key=lambda row: row.get("recv_us", 0))   # as they came, the recorder's own first line before them
         for n, row in enumerate(r.rows):
-            row["n"] = n
+            if "recv_us" in row:
+                row["n"] = n
         return r.world(at + 5).run(scene)
     expect("act-sounds: forty, each with its bob, passes", run(), 0, "PASS forty-said")
     expect("act-sounds: how soon each began is told", run(), 0, "INFO sound-after-move: 40 sound(s) began 40 to 40 ms after their move")
@@ -1885,7 +1886,7 @@ def act_sounds_test():
     expect("act-sounds-stop: the act and its sound end, passes", run(**stop, stop_ms=300), 0, "PASS act-stopped-within-1s")
     expect("act-sounds-stop: the sound under way is cut, passes", run(**stop, stop_ms=300), 0, "PASS sound-stopped: the sound under way ended cut")
     expect("act-sounds: a sound a second before its move fails", run(after_ms=-1000), 1, "FAIL with-its-move")
-    expect("act-sounds-stop: a stop between two sounds is no case", run(**{**stop, "said": (13.45, "Hey Lamp, stop.")}, stop_ms=300), 1, "FAIL case-sounding")
+    expect("act-sounds-stop: a stop with no sound under way is no case", run(**{**stop, "said": (12.5, "Hey Lamp, stop.")}, gone=(1,), stop_ms=300), 1, "FAIL case-sounding")
     expect("act-sounds-stop: played on fails", run(**stop), 1, "FAIL act-stopped-within-1s")
 
 

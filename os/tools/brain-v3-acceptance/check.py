@@ -3897,8 +3897,7 @@ def scene_act_sounds_talk(messages, report, args, requests):
     asked = [m for m in heard_lines(messages) if "what are you doing" in m.payload["text"].lower()]
     if not sounds or not need(report, asked, "he-talks", "his line into the acts"):
         return
-    asks = {m.payload["ask"] for m, _, _ in sounds}
-    answers = [m for m in on(messages, "voice/line") if m.payload.get("ask") not in asks and m.recv_us > asked[0].recv_us]
+    answers = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.recv_us > asked[0].recv_us]
     if not need(report, answers, "answered", "the answer to it"):
         return
     ended = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") == answers[0].payload.get("ask")]
