@@ -597,7 +597,7 @@ mod tests {
     /// nothing, and its end says why.
     #[test]
     fn an_act_whose_moment_is_past_does_not_begin_and_says_so() {
-        let mut lamp = Lamp::new("b5", SWAYS);
+        let mut lamp = Lamp::new("b7", SWAYS);
         lamp.until("the list", |lamp| lamp.act.library.has("sway"));
         let now = pai_ipc::monotonic_us();
         let asked = json!({"id": "a1", "at_us": now, "cause": "a1", "asked_by": "a1", "from": "talk",
@@ -619,7 +619,7 @@ mod tests {
         let shows = r#"
             echo '{"id": "light", "action": {"kind": "light", "what": "blue", "args": {"level": 4}}}'
             sleep 0.3; echo '{"done": true}'"#;
-        let mut lamp = Lamp::new("b6", shows);
+        let mut lamp = Lamp::new("b8", shows);
         lamp.until("the list", |lamp| lamp.act.library.has("sway"));
         lamp.ask("a1", "act", "sway");
         lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
