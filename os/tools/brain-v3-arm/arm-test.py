@@ -37,7 +37,7 @@ class Fixture:
         os.makedirs(os.path.join(self.root, "os", "crates", "thought"))
         sums = []
         for name in ("pai-world", "pai-voice", "pai-mind", "pai-thought", "pai-bus", "pai-other",
-                     "pai-same-voice", "pai-turn-end", "pai-body", "pai-body-measure", "pai-body-mood", "pai-act"):
+                     "pai-same-voice", "pai-turn-end", "pai-actions", "pai-body", "pai-body-measure", "pai-body-mood", "pai-act"):
             data = ("binary " + name).encode()
             with open(os.path.join(self.artifact, name), "wb") as f:
                 f.write(data)
@@ -148,6 +148,18 @@ class Refused(unittest.TestCase):
         with self.assertRaises(arm.Refused) as caught:
             self.f.make(**kwargs)
         self.assertIn(needle, str(caught.exception))
+
+    def test_actions_kept_beside_a_voice_that_owns_the_volumes_folder(self):
+        product = os.path.join("os", "deploy", "product")
+        self.f.unit(product, "pai-actions")
+        owns = (UNIT % ("pai-voice", "voice", "pai-voice")).replace("[Service]\n", "[Service]\nStateDirectory=pai-output-caps\n")
+        swap = ("pai-voice", "pai-actions")
+        self.f.make(swap=swap, keep=("pai-actions",))  # a voice without the folder: nothing to share
+        self.f.unit(product, "pai-voice", owns)
+        with self.assertRaisesRegex(arm.Refused, "both would own pai-output-caps; keep both or none"):
+            self.f.make(swap=swap, keep=("pai-actions",))
+        self.f.make(swap=swap, keep=("pai-voice", "pai-actions"))
+        self.f.make(swap=swap, keep=())
 
     def test_a_binary_that_does_not_match_its_sum(self):
         with open(os.path.join(self.f.artifact, "pai-mind"), "ab") as f:
