@@ -1743,7 +1743,7 @@ fn when_a_line_began_is_known_by_its_id() {
 /// again, it is answered once.
 #[test]
 fn a_typed_line_nobody_came_to_is_taken_back() {
-    let waiting = std::sync::Mutex::new(Vec::new());
-    assert!(typed_line_by(&waiting, 5_000, "do a happy wiggle").is_err());
-    assert!(waiting.lock().unwrap().is_empty());
+    let told = Told::default();
+    assert!(typed_line_by(&told, 5_000, "do a happy wiggle").is_err());
+    assert!(told.typed.lock().unwrap().is_empty());
 }
