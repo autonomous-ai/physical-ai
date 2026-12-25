@@ -74,6 +74,10 @@ pub struct MindHearRequest {
     /// answers the line then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
+    /// With `again` and no `words`: the reading was made to its end, and there were no words in the
+    /// line's sound (contract 0.229). Without it, none was made, or it failed or came late.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub none_heard: bool,
 }
 
 impl MindHearRequest {
@@ -95,6 +99,9 @@ impl MindHearRequest {
         let none = self.words.trim().is_empty() && !self.again;
         if none || self.words.len() > Self::WORDS_MOST {
             return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
+        }
+        if self.none_heard && !(self.again && self.words.trim().is_empty()) {
+            return invalid("none_heard is said of a second reading with no words".into());
         }
         Ok(())
     }

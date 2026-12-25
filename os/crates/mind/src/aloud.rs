@@ -228,8 +228,9 @@ pub(crate) fn take_notes(
             let mind = Arc::clone(&mind);
             runtime.spawn(async move {
                 match read {
-                    Some(Ok(line)) => drop(mind.hear_aloud(line).await),
-                    Some(Err(forgotten)) => mind.has_no_words_for(&forgotten).await,
+                    Some(Reread::Answered(line)) => drop(mind.hear_aloud(line).await),
+                    Some(Reread::Forgotten(line)) => mind.has_no_words_for(&line).await,
+                    Some(Reread::NoLine(line)) => mind.had_no_words(&line),
                     None => {}
                 }
             });
@@ -272,6 +273,15 @@ fn is_read_again(heard: &HearingLine) -> bool {
     }
 }
 
+/// What becomes of a line that waited, once its second reading is over.
+enum Reread {
+    Answered(Line),
+    /// A forget came since.
+    Forgotten(String),
+    /// There were no words in it.
+    NoLine(String),
+}
+
 /// Lines whose second reading is still to come, and the newest readings that came before their line.
 #[derive(Default)]
 pub(crate) struct Readings {
@@ -279,13 +289,18 @@ pub(crate) struct Readings {
     early: VecDeque<MindHearRequest>,
 }
 
-/// `line` with the words its second reading brought, if any.
-fn read_better(mut line: Line, read: MindHearRequest) -> Line {
+/// `line` with the words its second reading brought. With none brought it keeps its first ones, but
+/// for a line only the stream took as for the lamp, by its words, when that reading found that there
+/// were none in its sound: it is no line, as by a first reading ([`line_of`]).
+fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line> {
+    if read.none_heard && line.why == Some(CalledWhy::ForMe) {
+        return None;
+    }
     line.care |= read.care;
     if !read.words.trim().is_empty() {
         line.words = read.words;
     }
-    line
+    Some(line)
 }
 
 /// Words the voice took whole: the ask, when, and how long they are.
@@ -477,8 +492,8 @@ impl Mind {
         lines
     }
 
-    /// `line`, to be answered now, if its second reading is over; else it is kept until that is told
-    /// ([`Self::read_again`]).
+    /// `line`, to be answered now, if its second reading is over and it is a line still; else it is
+    /// kept until that is told ([`Self::read_again`]).
     fn unless_its_reading_is_to_come(&self, line: Line) -> Option<Line> {
         let mut readings = self.readings.lock().ok()?;
         let early = readings
@@ -486,7 +501,13 @@ impl Mind {
             .iter()
             .position(|read| read.line == line.line);
         if let Some(read) = early.and_then(|at| readings.early.remove(at)) {
-            return Some(read_better(line, read));
+            drop(readings);
+            let id = line.line.clone();
+            let better = read_better(line, read);
+            if better.is_none() {
+                self.had_no_words(&id);
+            }
+            return better;
         }
         readings.lines.push(Waiting {
             line,
@@ -495,9 +516,16 @@ impl Mind {
         None
     }
 
-    /// The second reading of a line is over: the line, to be answered now, or its id alone when a
-    /// forget came since. None when the line isn't here, as one nobody answers.
-    fn read_again(&self, read: MindHearRequest) -> Option<Result<Line, String>> {
+    /// `line`, which only the stream took as for the lamp, had no words in it: the talk begun for it
+    /// is not said.
+    fn had_no_words(&self, line: &str) {
+        eprintln!("pai-mind: line {line}: no words in it when read again: not answered");
+        self.drop_begun(line, "no_words");
+    }
+
+    /// The second reading of a line is over: what becomes of the line. None when it isn't here, as
+    /// one nobody answers.
+    fn read_again(&self, read: MindHearRequest) -> Option<Reread> {
         let mut readings = self.readings.lock().ok()?;
         let of = readings
             .lines
@@ -513,8 +541,11 @@ impl Mind {
         let one = readings.lines.remove(of);
         drop(readings);
         Some(match one.at_us > self.senses.forgot_us() {
-            true => Ok(read_better(one.line, read)),
-            false => Err(read.line),
+            true => {
+                let id = read.line.clone();
+                read_better(one.line, read).map_or(Reread::NoLine(id), Reread::Answered)
+            }
+            false => Reread::Forgotten(read.line),
         })
     }
 
