@@ -43,7 +43,7 @@ use crate::{
     units::ENCODER_MAX,
 };
 use serde::Serialize;
-use std::{io, time::Duration};
+use std::{borrow::Cow, io, time::Duration};
 
 pub use crate::moves::{Asker, Priority, Source};
 
@@ -8129,6 +8129,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // When a gesture began over offsets something before it left (a shift at rest asked over), and those offsets: they ease
     // out under it over `EASE_OUT` rather than unwinding at `GESTURE_STEP`.
     let mut taken_over: Option<(Duration, [f32; 5])> = None;
+    // How much of its arm the gesture playing has: less than all where the lamp would tip.
+    let mut arm_share = 1.0f32;
     // Steps a played outside clip has wanted yaw of the base while none was commanded (said once).
     // The base's yaw was cut to its reach under a gesture, said once a gesture.
     let mut yaw_cut_said = false;
@@ -10718,9 +10720,29 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 then
             };
-            let (frame, mm) = cog::worst_frame_from(clip.frames, |frame| {
-                under(frame as f32 * f32::from(clip.step_ms) / 1_000.0)
-            });
+            // V1's recordings are drawn over a standing lamp. Lower down the arm is folded back
+            // already, and one that throws it further back would tip the lamp (`laugh` at 30% of the
+            // stand, 25.5 mm): it plays with as much of its arm as the lamp takes there, its head whole.
+            // Any other move, a look or one that was sent, plays as it is or is refused.
+            let cut = crate::v1_moves::is_recording(clip)
+                .then(|| cog::arm_share(clip, limits.clip_ceiling(), TICK, under, cog::CLIP_MM));
+            arm_share = cut.map_or(1.0, |(share, _)| share);
+            let cut_frames: Cow<'static, [[i16; 5]]> = if arm_share < 1.0 {
+                (clip.frames.iter())
+                    .map(|frame| cog::with_arm(*frame, arm_share).map(|count| count as i16))
+                    .collect()
+            } else {
+                Cow::Borrowed(clip.frames)
+            };
+            let frames = &*cut_frames;
+            let (frame, mm) = cut.map_or_else(
+                || {
+                    cog::worst_frame_from(frames, |frame| {
+                        under(frame as f32 * f32::from(clip.step_ms) / 1_000.0)
+                    })
+                },
+                |(_, worst)| worst,
+            );
             // How high and how low the head may be held under it, so that the map holds none of it
             // ([`Limits::reach_refuse`]): the look gives way that far, below. V1 played its moves from
             // a level head, and here one was laid over a look up at a face: the map stopped the arm
@@ -10732,10 +10754,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     limits.reach_refuse
                         && standing.is_some()
                         && stand >= 1.0
-                        && clip.frames.iter().any(|frame| *frame != [0; 5])
+                        && frames.iter().any(|frame| *frame != [0; 5])
                 })
                 .and_then(|map| {
-                    let rooms = clip.frames.iter().enumerate().filter_map(|(index, frame)| {
+                    let rooms = frames.iter().enumerate().filter_map(|(index, frame)| {
                         let back = back_up(index);
                         let arm = |joint: usize| {
                             f64::from(pose[3 + joint])
@@ -10761,6 +10783,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 crate::clips::Path::Straight => (frame, mm),
             };
             let at = Some((clip.name, frame.try_into().unwrap_or(u16::MAX), mm as f32));
+            if arm_share < 1.0 && mm <= cog::CLIP_MM {
+                eprintln!(
+                    "pai-body: step {} gesture {} plays with {:.0}% of its arm: with all of it the lamp would tip from here",
+                    report.steps,
+                    clip.name,
+                    arm_share * 100.0
+                );
+            }
             if mm > cog::CLIP_MM {
                 playing = None;
                 report.tipping.refused += 1;
@@ -10780,7 +10810,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             // Mood's sums on the same pose: counted, refusing nothing (#12611).
             let (ceiling, path) = (limits.clip_ceiling().unwrap_or(f32::MAX), clip.path());
-            if let Some(moving) = cog::worst_moving(pose, clip.frames, |frame| {
+            if let Some(moving) = cog::worst_moving(pose, frames, |frame| {
                 clip.step_within_us(frame, ceiling, path)
             }) {
                 let tipping = &mut report.tipping;
@@ -10803,7 +10833,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
             if let Some((frame, (joint, past))) =
-                clip.frames.iter().enumerate().find_map(|(index, offsets)| {
+                frames.iter().enumerate().find_map(|(index, offsets)| {
                     let at = |slot: usize| f32::from(pose[slot]) + f32::from(offsets[slot]);
                     cog::past_stops([at(2), at(3), at(4), at(1), at(0)]).map(|found| (index, found))
                 })
@@ -10818,7 +10848,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 ));
             }
             // The sweep's collision grid on the same pose: counted, refusing nothing.
-            let judged = clip.frames.iter().enumerate().map(|(index, offsets)| {
+            let judged = frames.iter().enumerate().map(|(index, offsets)| {
                 let at = |slot: usize| f32::from(pose[slot]) + f32::from(offsets[slot]);
                 (
                     index,
@@ -10901,7 +10931,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // from still over `EASE_OUT` (a smoothstep), the clip
                 // already taken up from where the hold carried it.
                 (None, Some(offsets)) if plays_on => {
-                    gesture_wanted = offsets;
+                    gesture_wanted = cog::with_arm(offsets, arm_share);
                     // Under `Limits::presence` (#7301) a shift's arm only
                     // sags toward its fold, by the level's size, and stays
                     // on its way between the fold and the stand.
@@ -12236,8 +12266,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     arm_goals = arm;
                     // The arm likewise: its way up or down is taken back to
                     // where the step stopped, so the rise or fold does not
-                    // run on without it and jump once the rule lets go.
-                    if !arm_rests && arm != arm_to {
+                    // run on without it and jump once the rule lets go. A lamp at
+                    // its height is on no way: its arm is off by the gesture it
+                    // plays, which says nothing of how high the lamp stands.
+                    if !arm_rests && arm != arm_to && stand_velocity != 0.0 {
                         stand = unsmooth(on_the_way(up, arm).0);
                         stand_velocity = 0.0;
                         home_now = home_with(home, standing, stand);
