@@ -35,6 +35,8 @@ pub struct Now {
     pub light: Option<pai_msgs::WorldLight>,
     /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
     pub waiting: Vec<Waiting>,
+    /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
+    pub meeting: Option<pai_msgs::SetupMeeting>,
 }
 
 /// An act that waits for the body, the voice or a skill's turn.
@@ -125,6 +127,7 @@ impl Now {
             hand,
             light: crate::light_of(world),
             waiting: Vec::new(),
+            meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
         }
     }
 
@@ -159,7 +162,7 @@ impl Now {
     /// In words, at `now_us`: a line for each that is known.
     pub fn words(&self, now_us: u64) -> String {
         let long = |since: u64| for_how_long(now_us.saturating_sub(since));
-        let mut text = String::new();
+        let mut text = self.meeting.as_ref().map(new_here).unwrap_or_default();
         if let Some(since) = self.here {
             text.push_str(&format!(
                 "Someone has been here with you for {}.\n",
@@ -251,6 +254,40 @@ impl Now {
         }
         text
     }
+}
+
+/// What a new lamp has not met yet, in words: only what is still open, and never what to do about
+/// it.
+fn new_here(met: &pai_msgs::SetupMeeting) -> String {
+    let mut text = String::new();
+    match (met.began_ms, met.ended_ms) {
+        (None, _) => text.push_str("You are new here: nobody has talked with you yet.\n"),
+        (Some(_), None) => {
+            text.push_str("You are new here: this is your first talk with anybody.\n")
+        }
+        (Some(_), Some(_)) => {}
+    }
+    let open: Vec<&str> = [
+        (met.seen_ms, "seen anybody well"),
+        (met.face_ms, "learned anybody's face"),
+        (met.petted_ms, "had your head touched"),
+        (met.called_ms, "been called by your name"),
+    ]
+    .into_iter()
+    .filter_map(|(at, what)| at.is_none().then_some(what))
+    .collect();
+    if let Some((last, others)) = open.split_last() {
+        let list = match others {
+            [] => (*last).to_owned(),
+            [one] => format!("{one} or {last}"),
+            _ => format!("{}, or {last}", others.join(", ")),
+        };
+        text.push_str(&format!("You have not yet {list}.\n"));
+    }
+    if met.updating {
+        text.push_str("You are being updated, and will start again when it is done.\n");
+    }
+    text
 }
 
 /// Whether the last face it saw has gone, and isn't only out of view for a moment as somebody looks

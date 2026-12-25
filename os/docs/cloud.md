@@ -265,7 +265,7 @@ lamp says so.
 | `system.reboot` | always (#2193, "A restart from the app" below): asked of setup's change helper, never done by `pai-cloud`; `success` with `{"restarting": true}` once the helper has taken it, before the lamp goes down, or `failure` with the helper's reason ("an update is being installed: try again once it is done"). The lamp's parts restart (`pai.target`), not the machine. `data` is not read. Without the switch, V1's "not on this lamp" |
 | `system.shutdown` | with `PAI_SHUTDOWN=on` (#3697, "The lamp turned off from the app" below): asked of setup's change helper, never done by `pai-cloud`; `success` with `{"shutting_down": true}` once the helper has taken it, before the lamp goes down, or `failure` with the helper's reason ("an update is being installed: try again once it is done"). `data` is not read. Once taken, asked again within 60 s (`lamp::YES_KEPT`) it is answered the same `success` and the helper is not asked again; after that the helper is asked again. Without the switch, V1's "not on this lamp" |
 | `timezone.set` (`{"timezone": "Asia/Ho_Chi_Minh"}`), `person.name.set` (`{"name"}`, `""` removes it), `device.rename` (`{"name"}`, 1 to 64 characters), `language.set` (`{"language": "en" \| "vi" \| "ja" \| "zh" \| "ko" \| "fr" \| "da" \| "es"}`, #4473, fr #8381, da #9703, es #10520) | with `PAI_SETTINGS_CHANGE=on` (#1959, "Changed after setup" below): V1's `starting` at once, then `success` with what was kept (`{"timezone"}`, `{"name"}` or `{"language"}`), or `failure` with why. Without the switch, V1's "not on this lamp" |
-| `control.set` (`{"on": true}` or `{"on": false}`, exactly that one field) | With `PAI_SETTINGS_CHANGE=on`, the app can close or reopen both network listeners. No request is needed at setup. The [shared transition](developer-kit-product.md) takes the updater lock and completes before success. Off closes Bridge, removes the local-agent choice and restarts Control with its network listener closed. Read `control.clients` → `listening` for Control's actual listener state. |
+| `control.set` (`{"on": true}` or `{"on": false}`, exactly that one field) | With `PAI_SETTINGS_CHANGE=on`, the app can close or reopen both network listeners. No request is needed at setup. The [shared transition](developer-kit-product.md) takes the updater lock and completes before success. Off closes Bridge, removes the local-agent choice and has Control shut its network listener, with no part of the robot restarted. Read `control.clients` → `listening` for Control's actual listener state. |
 | `control.set_agent` (`{"on": true}` or `{"on": false}`, exactly that one field; **no user is ever named**) | with `PAI_SETTINGS_CHANGE=on` (the owner's local agent switch, [control.md](control.md) "The local agent"): V1's `starting` at once, then `success` with `{"on": bool}` or `failure` with why; anything but one boolean `on` fails at once, "on must be true or false, and the only field". Root's change helper (`{"local_agent": bool}`, [setup.md](setup.md)) writes or removes pai-control's second drop-in with fixed text and restarts pai-control; on is refused with the helper's words while developer access is off ("turn developer access on first: the local agent's socket is the developer door's"). Listed in `system.info`'s `can` with the other settings kinds |
 | `monitor.set` (`{"on": bool, "request_id"?}`, no other field; its result says the `request_id` back in `data.request_id`, #7432), `monitor.get` (`{}`), `monitor.link` (`{"seal_to", "request_id"}`) | with `PAI_SETTINGS_CHANGE=on` (the owner's dev monitor, #5883, "The dev monitor" below): `monitor.set` as `control.set`, for pai-peek: `starting`, then `success` with `{"on": true}` once root's helper wrote pai-peek's drop-in (the page opens within moments, or once an update finishes), or with `{"on": false, "closed": true}` once pai-peek has stopped (`"closed": false` with a `note` if it would not stop); `monitor.get` answers `{"on": bool}` at once from the drop-in, with `since_unix_ms` and `off_at_unix_ms` while on, or `went_off_by_itself_unix_ms` once it turned itself off after its day (#7432); `monitor.link` answers a one-time link sealed to the app's key, `{"sealed": {"v", "enc", "ct"}, "until_unix_ms"}`, or why not ("the dev monitor is off on this lamp: turn it on first"). Without the switch, V1's "not on this lamp" |
 | `owner.place` (`{"lat", "lon", "name", "set_at"}`, `set_at` ISO 8601 UTC), `owner.place.clear` (`{}`) | with `PAI_OWNER_PLACE=on` beside `PAI_SETTINGS_CHANGE=on` (#4333, [owner-place.md](owner-place.md), "The owner's place" below): rounded here to about a kilometre and handed to root's helper as the names are; `starting` at once, then `success` with what was kept (`{"name", "lat", "lon", "set_at"}`) or `{"cleared": true}` (also when none was kept), or `failure` with why; a request that doesn't fit fails at once. `name` is an area name (sub-locality and locality from the phone's geocoder), never a street address; `lat`/`lon` is where the lamp stands, set by the person at setup or with Update now, never resent as the phone moves, rounded by the app to 2 decimals. Listed in `can` only with the switch. Without it, `owner.place` gets V1's "not on this lamp", and `owner.place.clear` is still taken, unlisted (#4356) |
@@ -870,7 +870,8 @@ the app's Update now takes a build that waits for a quiet moment at once.
   folder only its owner may write, at most 5 s old
   (`UpdateCheck::NOW_WITHIN`), each mark once (`update_now::Marks`). Any
   other `now` is a plain check, said in its journal with why.
-- **When.** Never during the setup walk (`onboarding/pending`'s `walk`):
+- **When.** Never during the setup walk (`onboarding/pending`'s `walk`, or
+  on a lamp that says `setup/meeting`, its first talk while it is on):
   the first update already runs before it (#6284), and the walk would be cut
   mid-step. Between rounds it starts one, not held to the check's minute; a
   round waiting for its quiet moment is taken over at its next look (once a
@@ -3146,7 +3147,9 @@ state folder (`STATE_DIRECTORY`); on in the product unit, the lead's call on
   kept through `redo_setup`, so a redo never sends it again, and wiped by a
   factory reset, so a new owner gets it. A lamp set up before it was dated
   has none and never sends it. pai-cloud reads the heartbeat's latest value
-  at most once a second on its tick (`crate::onboarding_done`).
+  at most once a second on its tick (`crate::onboarding_done`). On a lamp
+  that says `setup/meeting` (contract 0.212) `at` is its `ended_ms`: when
+  its first talk was over.
 - **Offline.** Sent only while connected and kept until the broker's ack,
   as a change's result is: lost with the connection, it is sent again on
   the next. Once acked, `at` is written to `$STATE_DIRECTORY/onboarding-done`,
@@ -3193,6 +3196,10 @@ As each step of the setup walk ends, the app is told, once. Sent with a state fo
   again. A new `walk_id`, a redo of the whole walk, starts it over. A redo of
   one step keeps the `walk_id`; the step's new end is a new `at`, sent
   again, and the app replaces that step's mark with it (Mobile on #5979).
+  On a lamp that says `setup/meeting` (contract 0.212) `walk_id` is its
+  `began_ms`, and the steps are its four facts: seen, face, petted and
+  called, each `done` when it came true, and `skipped` for one still open
+  when the talk was over. One that comes true later is sent again, `done`.
 - **Best effort** (the lead's rule on #5979). Tried once: one the client
   doesn't take is not tried again, and nothing waits for the broker's ack.
   An end first looked at more than 2 minutes after it (ended while offline)

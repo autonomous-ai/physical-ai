@@ -328,8 +328,8 @@ pub struct Attention {
     /// Who the name's first sign picked, and when: for [`RISING_US`] they
     /// alone are `called`, and then the line's caller above counts again.
     rising: Option<(String, u64)>,
-    /// The newest heard lines a call was taken from ([`Self::line_called`]).
-    lines_called: std::collections::VecDeque<String>,
+    /// The newest heard lines a call was taken from, and when it was ([`Self::line_called`]).
+    lines_called: std::collections::VecDeque<(String, Option<u64>)>,
     /// Who says the line heard now ([`Self::line_heard`]).
     speaker: Option<Speaker>,
     /// The newest line it was settled what it was: no look for it any more.
@@ -352,6 +352,8 @@ pub struct Attention {
     aimed_at_someone: bool,
     /// The face the last turn was asked for, and why ([`Self::ask`]).
     asked: Option<(String, Why)>,
+    /// When the call was heard that the last turn was for ([`Self::called`]), if it was for one.
+    call_turned_to: Option<u64>,
     /// Whether someone is at the lamp, as `world/state`'s `here` says it.
     here: Option<bool>,
     /// Someone came to an empty desk, and no turn has been asked since.
@@ -580,10 +582,10 @@ impl Attention {
     /// only kept as last seen, so a name heard over half a second into the
     /// line would find no face near its start.
     pub fn line_called(&mut self, line: &str, now_us: u64) {
-        if self.lines_called.iter().any(|called| called == line) {
+        if self.lines_called.iter().any(|(called, _)| called == line) {
             return;
         }
-        self.lines_called.push_back(line.to_owned());
+        self.lines_called.push_back((line.to_owned(), Some(now_us)));
         while self.lines_called.len() > LINES_CALLED_KEPT {
             self.lines_called.pop_front();
         }
@@ -593,7 +595,7 @@ impl Attention {
     /// A line called before this part began: not answered now, nor when it is
     /// told again.
     fn line_called_before(&mut self, line: &str) {
-        self.lines_called.push_back(line.to_owned());
+        self.lines_called.push_back((line.to_owned(), None));
     }
 
     /// Whether someone is at the lamp (`world/state`'s `here`, which keeps them
@@ -1009,6 +1011,13 @@ impl Attention {
             }
             return None;
         };
+        let call = (self.called.as_ref())
+            .filter(|(caller, _)| held.why == Why::Called && *caller == held.track)
+            .map(|(_, at)| *at);
+        // Lost from view since and found again, they were turned to for this call all the same.
+        if self.asked.is_none() && call.is_some() && call == self.call_turned_to {
+            self.asked = Some((held.track.clone(), Why::Called));
+        }
         // Turned to already: their coming asks no turn of its own.
         if self.asked.is_some() {
             self.came = false;
@@ -1045,6 +1054,10 @@ impl Attention {
         }
         // The name's first sign turned the head to them already, for this line.
         let heard_now = line_new && self.rising.is_none();
+        // The name's first sign asked it, or an older call of theirs: this call's turn is made.
+        if call.is_some() || new_person {
+            self.call_turned_to = call;
+        }
         if !new_person && !called_now && !heard_now {
             return None;
         }
@@ -1056,6 +1069,13 @@ impl Attention {
         } else {
             Why::Heard
         };
+        // A turn for a call names the line that called: `pai-act` knows by it what they were answered
+        // with already. The name's first sign has no line yet.
+        let called = (self.lines_called.iter())
+            .find(|(_, at)| at.is_some() && *at == call)
+            .filter(|_| why == Why::Called && self.rising.is_none())
+            .map(|(called, _)| called.clone());
+        let line = called.or(line);
         self.asked = Some((held.track.clone(), held.why));
         self.arrivals.remove(&held.track);
         self.came = false;

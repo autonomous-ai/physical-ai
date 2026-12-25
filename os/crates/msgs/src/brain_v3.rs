@@ -1591,5 +1591,6 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     topics.extend(crate::setup_language_topics());
     topics.extend(crate::setup_zone_topics());
     topics.extend(crate::setup_voice_topics());
+    topics.extend(crate::setup_meeting_topics());
     topics
 }

@@ -298,6 +298,8 @@ export declare const topics: {
   readonly services_linked_request: Topic<"services/linked/request", ServicesLinkedRequest>;
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   readonly setup_language: Topic<"setup/language", SetupLanguage>;
+  /** What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first updat… */
+  readonly setup_meeting: Topic<"setup/meeting", SetupMeeting>;
   /** The voice the lamp speaks in (`{voice: "Brian" \\| null, own?: "HeyGen"}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser… */
   readonly setup_voice: Topic<"setup/voice", SetupVoice>;
   /** The time zone a person gave the lamp (`{zone: "Asia/Ho_Chi_Minh" \\| null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f… */
@@ -1214,6 +1216,9 @@ export type ServicesLinkedRequest = { line: string };
 
 /** The owner's language as setup keeps it. */
 export type SetupLanguage = { language?: string | null };
+
+/** What the lamp has met since it was set up. */
+export type SetupMeeting = { began_ms?: number | null; ended_ms?: number | null; seen_ms?: number | null; face_ms?: number | null; petted_ms?: number | null; called_ms?: number | null; updating?: boolean };
 
 /** The voice the lamp speaks in. */
 export type SetupVoice = { voice?: string | null; own?: string | null };

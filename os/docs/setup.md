@@ -134,6 +134,7 @@ it; `tools/vision-session.sh`, #9325), tasks
 `/var/lib/pai-tasks/store` and their targets (`targets.json` beside it), the
 skills' state `/var/lib/pai-skills-state` (daily routine claims included),
 the pushed skills and the owner's yes to them `/var/lib/pai/skills-dev`, the
+acts added on the lamp `/var/lib/pai-acts`, the
 lasting light and volume limits `/var/lib/pai-output-caps`, schedule `/var/lib/pai-schedule/store`, voice sessions
 `/var/lib/pai/voice/sessions`, each reminder's clip,
 its words as sound, in
@@ -1049,6 +1050,17 @@ The time zone a person gave goes the same way, as `setup/zone`
 zone. It is `null` for the zone install wrote from the image's, which `zone.env`
 tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
 
+What a new lamp has met goes as `setup/meeting` (`pai_msgs::SetupMeeting`,
+contract 0.212). Setup writes `/var/lib/pai-setup/meeting.json`, with nothing
+met, just before its marker. `pai-setup meeting --config FILE --bus-root
+/run/pai-bus --enable` reads `pai-world`, keeps each fact there the first time it
+is true, says it, and ends after the last. A lamp with no such file was set up
+before it, and goes once by the voice's old walk
+(`/var/lib/pai/voice/onboarding/progress.json`): one left half done keeps what
+its done steps say, one that never began is as new, and for one that was over
+nothing is said. `pai-setup-meeting.service` runs it
+([brain-v3-first-talk.md](brain-v3-first-talk.md)).
+
 The voice the lamp speaks in goes with them, as `setup/voice`
 (`pai_msgs::SetupVoice`, contract 0.191): the one chosen, else the language's,
 or the person's own with its service in `own`. The change helper publishes it
@@ -1700,6 +1712,7 @@ readlink /etc/localtime
 | `/etc/lampOS/setup/auto-update-off` (the owner's Auto update turned off, `update.auto`, #8769, docs/updates.md) | absent; 644 root while Auto update is off in the app | wiped |
 | `/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf` (the owner's Loudness boost, `speaker_boost`) | absent; 644 root while Loudness boost is on | wiped |
 | `/etc/pai/setup/quiet-hours` (the owner's quiet hours from the app, `quiet.set`) | absent (off); 644 root, `HH:MM-HH:MM`, while on | wiped |
+| `/var/lib/pai-setup/meeting.json` (what a new lamp has met, contract 0.212) | written with nothing met, just before the marker; 644 root | wiped |
 | `/etc/wpa_supplicant/wpa_supplicant-wlan0.conf` | 600 root | wiped |
 
 Setup saves them in this order: the name, the zone, the language, the backend's link, the

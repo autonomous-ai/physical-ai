@@ -11,9 +11,9 @@ use pai_msgs::{
     CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged,
     Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light,
     LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
-    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupZone,
-    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskStatus, TasksProgress, TouchEvent,
-    TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting,
+    SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskStatus, TasksProgress,
+    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -111,6 +111,8 @@ pub enum Input {
     DoingNow,
     /// `setup/zone`: the time zone a person gave the lamp.
     Zone,
+    /// `setup/meeting`: what a new lamp has met.
+    Meeting,
     /// `schedule/next`: the timers and reminders still to come.
     Next,
     /// `tasks/progress`: the work started, how each piece stands and who asked for it.
@@ -139,7 +141,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 59] = [
+    pub const ALL: [Input; 60] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -189,6 +191,7 @@ impl Input {
         Input::Focus,
         Input::DoingNow,
         Input::Zone,
+        Input::Meeting,
         Input::Next,
         Input::Work,
         Input::Consent,
@@ -245,6 +248,7 @@ impl Input {
             Input::Mood => (ExpressionState::TOPIC, ExpressionState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
+            Input::Meeting => (SetupMeeting::TOPIC, SetupMeeting::TYPE),
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
             Input::Work => (TasksProgress::TOPIC, TasksProgress::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
@@ -543,6 +547,11 @@ pub fn feed(
         Input::Zone => message.parse::<SetupZone>().map(|v| {
             if v.check().is_ok() {
                 world.zone(v);
+            }
+        }),
+        Input::Meeting => message.parse::<SetupMeeting>().map(|v| {
+            if v.check().is_ok() {
+                world.meeting(v);
             }
         }),
         Input::Work => message.parse::<TasksProgress>().map(|v| {

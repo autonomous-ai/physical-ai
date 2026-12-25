@@ -759,6 +759,9 @@ impl ActRequest {
     /// An offer's arg: where this one piece of work goes ([`crate::GoesTo::place`]). Absent:
     /// `pai-tasks` chooses, by `work_goes_to`.
     pub const ON: &str = "on";
+    /// A task's arg that starts a skill on the robot at once, by its name: what a person asks for
+    /// needs no yes there (contract 0.188). The ask's words are what they said.
+    pub const SKILL: &str = "skill";
     /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
     /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
     pub const PERSON: &str = "person";
@@ -895,7 +898,13 @@ impl ActRequest {
                 ActionKind::Light,
                 ActionKind::Withdraw,
             ];
-            if !kinds.contains(&self.action.kind) {
+            // The `light` tool is a call, as the talk's is, with its end: without `seconds` it
+            // would be the person's own light. No other call is an agent's.
+            let light = self.action.kind == ActionKind::Call
+                && crate::ActionServer::of_setting(&self.action.what)
+                    == Some(crate::ActionServer::Light)
+                && self.action.args.contains_key("seconds");
+            if !light && !kinds.contains(&self.action.kind) {
                 return invalid("an agent moves, lights, and takes its own acts back".into());
             }
         }
@@ -972,13 +981,25 @@ impl ActRequest {
                     return invalid("where work goes is said when it is offered".into());
                 }
             }
+            if let Some(skill) = self.action.args.get(Self::SKILL) {
+                if !skill.as_str().is_some_and(crate::is_skill) {
+                    return invalid("args.skill is a skill's name".into());
+                }
+                let others = [Self::START, Self::ON];
+                if stop.is_some() || others.iter().any(|arg| self.action.args.contains_key(*arg)) {
+                    return invalid("a skill is started by itself".into());
+                }
+            }
             let person = self.action.args.get(Self::PERSON);
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {
                 return invalid("args.person is memory's id of a person".into());
             }
-            // Both are a person's line's: the thinking has neither.
-            if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
-                return invalid("only the talk stops work, or says who asks".into());
+            // All three are a person's line's: the thinking has none of them.
+            let skill = self.action.args.contains_key(Self::SKILL);
+            if (stop.is_some() || person.is_some() || skill) && self.from != ActFrom::Talk {
+                return invalid(
+                    "only the talk stops work, starts a skill, or says who asks".into(),
+                );
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());
