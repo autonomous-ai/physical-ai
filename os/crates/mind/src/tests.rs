@@ -3495,6 +3495,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         marked: 0,
+        begun: Vec::new(),
         sent_chars: 0,
         marks_out: None,
         forgot: false,
@@ -4993,6 +4994,14 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
             };
             assert_eq!((*verb, what.as_str()), ("skill", "find: Look for my keys."));
             assert_eq!(ask.cause.as_deref(), Some("line-1"));
+            // Told who does it, and with what, or it does it itself beside the agent.
+            let messages = &model.asked()[1].messages;
+            assert!(
+                messages.iter().any(|one| one["content"]
+                    .as_str()
+                    .is_some_and(|told| told.contains(crate::tasks::SKILL_BEGUN))),
+                "{messages:?}"
+            );
             // The bus takes the decision: one with a verb the contract hasn't is lost whole.
             let decision = kept.all().pop().unwrap();
             let run = Act::new("tasks", "run", Some("accepted".to_owned()));
@@ -8670,11 +8679,8 @@ async fn an_answer_just_given_is_told_before_the_voice_tells_its_line() {
 #[tokio::test]
 async fn an_answer_just_given_goes_with_the_other_last_lines() {
     let (mind, ..) = in_a_room(Room::default(), Some(Went::Did), Vec::new());
-    for (whole, minutes, told) in [(true, 5, 1), (true, 11, 0), (false, 11, 0)] {
-        // A computer started a moment ago has no time that long ago to say it at.
-        let Some(over_us) = crate::clock::now_us().checked_sub(minutes * 60_000_000) else {
-            continue;
-        };
+    for (whole, minutes, told) in [(true, 9, 1), (true, 11, 0), (false, 11, 0)] {
+        let over_us = crate::clock::now_us();
         *mind.just_said.lock().unwrap() = Some(crate::JustSaid {
             said_us: over_us.saturating_sub(4_000_000).max(1),
             began_us: over_us.saturating_sub(2_000_000).max(1),
@@ -8682,7 +8688,9 @@ async fn an_answer_just_given_goes_with_the_other_last_lines() {
             text: "On the shelf.".to_owned(),
             whole,
         });
-        let own = mind.last_lines(&[]).await;
+        // The clock goes on, not the computer's: one just started has no eleven minutes behind it.
+        let later = || over_us + minutes * 60_000_000;
+        let own = mind.last_lines_at(&[], later).await;
         assert_eq!(own.len(), told, "{minutes} min: {own:?}");
     }
 }
@@ -10025,6 +10033,36 @@ async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
     assert!(model.asked()[0].system.contains("square brackets"));
 }
 
+/// "[nod] Like this!" of the nod it has just called is that nod, not a second one. Another mark of
+/// it is one more, and so is the first when the call was refused, or was of another act.
+#[tokio::test]
+async fn the_first_mark_of_an_act_just_called_is_that_act() {
+    for (called, taken, left) in [
+        ("nod", true, vec!["nod", "warm"]),
+        ("nod", false, vec!["nod", "nod", "warm"]),
+        ("curious", true, vec!["nod", "nod", "warm"]),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(acts::ACT, json!({"name": called})),
+            Turn::says(&["[nod] Like this! [nod] And again! [warm]"]),
+        ]);
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let reply = match taken {
+            true => Ok(json!({"accepted": true})),
+            false => Err("busy".to_owned()),
+        };
+        let stage = Arc::new(stage.answering(BODY_MOVE, reply));
+        let heard = bare(&model, &stage).hear_aloud(line("l-1", "do it")).await;
+        assert!(heard.unwrap().decision.said);
+        assert_eq!(model.asked().len(), 2);
+        let asked: Vec<String> = asked_of_act(&stage).into_iter().map(|one| one.0).collect();
+        assert_eq!(asked, left, "{called} {taken}");
+    }
+}
+
 /// Senses with a library whose `whisper` says how the voice says its words.
 struct Voiced;
 
@@ -10075,6 +10113,31 @@ async fn an_acts_sound_goes_to_the_voice_with_its_mark() {
         .map(|(name, _)| name)
         .collect();
     assert_eq!(asked, ["whisper", "nod"]);
+}
+
+/// "[whisper] I have a secret" of the whisper it has just called: asked once, and still whispered.
+#[tokio::test]
+async fn a_whisper_just_called_and_marked_is_asked_once_and_still_whispered() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(acts::ACT, json!({"name": "whisper"})),
+        Turn::says(&["[whisper] I have a secret."]),
+    ]);
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let stage = Arc::new(stage.answering(BODY_MOVE, Ok(json!({"accepted": true}))));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), Arc::new(Voiced), kept, stage.clone());
+    mind.hear_aloud(line("l-1", "Tell me a secret"))
+        .await
+        .expect("answered");
+    let pieces = stage.pieces.lock().unwrap();
+    let voices: Vec<_> = (pieces.iter().flat_map(|(piece, _)| &piece.marks))
+        .map(|mark| mark.voice.as_deref())
+        .collect();
+    assert_eq!(voices, [Some("whispers")]);
+    assert_eq!(asked_of_act(&stage).len(), 0);
 }
 
 /// With no caller to say when a phrase begins, or no words at all, a marked move goes at once.

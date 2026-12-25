@@ -1372,6 +1372,7 @@ impl Mind {
             marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
             marked: 0,
+            begun: Vec::new(),
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
@@ -1769,6 +1770,19 @@ impl Mind {
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
         for mark in std::mem::take(&mut answer.waiting) {
             let Some(act) = mark.act() else { continue };
+            let voice = mark.voice(answer.marks.acts());
+            // The act this answer has just begun, named where its words speak of it: not asked
+            // again, and its words are still said its way.
+            let begun = match &mark {
+                marks::Marked::Act(name) => answer.begun.iter().position(|begun| begun == name),
+                _ => None,
+            };
+            if let Some(begun) = begun {
+                answer.begun.remove(begun);
+                if voice.is_none() {
+                    continue;
+                }
+            }
             if answer.marked as usize == pai_msgs::WordMark::MOST {
                 break;
             }
@@ -1780,7 +1794,7 @@ impl Mind {
                     out.push(pai_msgs::WordMark {
                         id: name.clone(),
                         at,
-                        voice: mark.voice(answer.marks.acts()),
+                        voice,
                     });
                 }
                 pai_msgs::ActPhrase {
@@ -1788,6 +1802,9 @@ impl Mind {
                     mark: name.clone(),
                 }
             });
+            if begun.is_some() {
+                continue;
+            }
             let id = format!("{}-{name}", answer.id);
             if let Some(request) = mark.request(id, &answer.cause_id, when) {
                 self.actors.request(&request);
@@ -2088,6 +2105,13 @@ impl Mind {
             results[at] = outcomes::told(results[at].take(), outcome.as_ref());
         }
         self.not_done(cause, calls, &results);
+        for (call, result) in calls.iter().zip(&results) {
+            if call.name == acts::ACT && result["ok"] == true {
+                answer
+                    .begun
+                    .extend(call.args["name"].as_str().map(str::to_owned));
+            }
+        }
         results
     }
 
@@ -2417,6 +2441,9 @@ impl Mind {
         let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
         let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());
         let told = match code {
+            None if call.name == tasks::START_SKILL => {
+                serde_json::json!({"ok": true, "state": "started", "now": tasks::SKILL_BEGUN})
+            }
             None => serde_json::json!({"ok": true}),
             Some(why) => serde_json::json!({"ok": false, "why": why}),
         };
@@ -2507,12 +2534,17 @@ impl Mind {
     /// The lamp's own last lines and the ones said to it, oldest first, but for `now`: the
     /// lines being answered, which the model is given by themselves.
     async fn last_lines(&self, now: &[String]) -> Vec<Own> {
+        self.last_lines_at(now, clock::now_us).await
+    }
+
+    /// [`Self::last_lines`] by `clock`, read once the senses have answered.
+    async fn last_lines_at(&self, now: &[String], clock: impl FnOnce() -> u64) -> Vec<Own> {
         let senses = self.senses.clone();
         let (mut said, forgot_us) =
             tokio::task::spawn_blocking(move || (senses.own_lines(), senses.forgot_us()))
                 .await
                 .unwrap_or_default();
-        let now_us = clock::now_us();
+        let now_us = clock();
         self.withhold_while_told(&said, now_us);
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
@@ -2728,6 +2760,10 @@ struct Answer {
     waiting: Vec<marks::Marked>,
     /// How many were asked.
     marked: u32,
+    /// The acts it called, begun or waiting their turn, that no mark has named yet: the first mark
+    /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
+    /// has just called.
+    begun: Vec<String>,
     /// How many characters went to the door.
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.
