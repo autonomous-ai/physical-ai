@@ -54,7 +54,7 @@ pub enum SaidFor<'a> {
     /// The person's line they answer, by its id.
     Line(&'a str),
     /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177), as a
-    /// talk whose end tells how much of it was heard (0.208).
+    /// talk whose end tells how much of it was heard (0.209).
     Due,
     /// The same in plain words, which the voice has rendered already: one line, said with no link.
     Ring,

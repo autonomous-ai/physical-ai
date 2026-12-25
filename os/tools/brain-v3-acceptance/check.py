@@ -653,7 +653,7 @@ def signals_as_said(messages, report):
 def talks_heard(messages, report):
     """A talk said in pieces (0.153) ends once, and its end says how much of it was heard: all of it when it was done, and no more than its words
     when it was cut. The pieces are asks, so no recording has them. `pai-act`'s own end of the talk it was asked for (`what: talk`) says the
-    same of the same words, whose `voice/line` names the voice's ask (0.208)."""
+    same of the same words, whose `voice/line` names the voice's ask (0.209)."""
     ends = [m for m in on(messages, "robot/outcome") if "heard" in m.payload and m.payload.get("what") != "talk"]
     if not ends:
         return

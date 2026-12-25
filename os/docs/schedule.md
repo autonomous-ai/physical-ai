@@ -1608,7 +1608,7 @@ Cut or never begun, it is still due and is asked again. Begun and cut, the
 model is told so with the very words that were heard, and its quiet then means that they
 have had it. Words nobody heard any of are said at the next ask as they were written. A newer
 line doesn't drop it: the voice says it in its first pause
-([0.208](contract/0.208.md)). While the lamp is
+([0.209](contract/0.209.md)). While the lamp is
 muted or its slide is shut it isn't asked, and stays due. The contract:
 [0.177](contract/0.177.md). Tests:
 `cargo test -p pai-mind --lib owed`.

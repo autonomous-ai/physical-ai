@@ -6577,7 +6577,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         }
     };
     assert_eq!(due.body["claim"]["priority"], "person");
-    // As a talk of one piece, so that its end tells how much was heard (0.208).
+    // As a talk of one piece, so that its end tells how much was heard (0.209).
     let piece: pai_msgs::TalkPiece = serde_json::from_value(due.body.clone()).unwrap();
     piece.check().unwrap();
     assert_eq!((&piece.talk[..], piece.n), ("d-1.ab-2-s1", 1));

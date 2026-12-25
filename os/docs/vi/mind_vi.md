@@ -172,7 +172,7 @@ chỉ cho kỹ năng tự nói khi có câu trả lời này, không bao giờ t
 nói nhận trong hạn được tính là đã nhận, còn lời nhận sau hạn thì bị dừng (`cancel`). Đèn không bao
 giờ chào hai lần.
 
-**Lời nhắc hay hẹn giờ đã đến hạn** (`owed.rs`; hợp đồng 0.177, 0.208) là một `talk` do chính bộ óc
+**Lời nhắc hay hẹn giờ đã đến hạn** (`owed.rs`; hợp đồng 0.177, 0.209) là một `talk` do chính bộ óc
 nhờ `pai-act`, ở mức ưu tiên của một người. Lời của nó đến giọng nói dưới dạng `talk` một mảnh, nên khi
 kết thúc biết được người ta đã nghe bao nhiêu (`heard`). Một câu mới hơn không bỏ nó đi: giọng nói nói
 nó ở quãng ngừng đầu tiên. Bị cắt ngang thì nó được nhờ lại, và mô hình được cho biết những từ nào đã

@@ -200,7 +200,7 @@ expires with the choice's deadline, so the voice never starts words asked too la
 a skill plain only on this answer, never on its own clock, so words the voice took by the deadline
 are taken, and any it took past it are stopped (`cancel`). The lamp never says a hello twice.
 
-**A due reminder or timer** (`owed.rs`; contract 0.177, 0.208) is a talk the mind itself asks
+**A due reminder or timer** (`owed.rs`; contract 0.177, 0.209) is a talk the mind itself asks
 `pai-act` for, at a person's rank. Its words go to the voice as a talk of one piece, so its end says
 how much of it was heard (`heard`). A newer line doesn't drop it: the voice says it in its first
 pause. Cut, it is asked again, and the model is told which words were heard. Words nobody heard any
