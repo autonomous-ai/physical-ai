@@ -2328,9 +2328,9 @@ degrees short of somebody who called from the side (#12964). What the side
 doesn't cut is the face's height, and a face that tall has a known width. So
 `Face::middle_across` (`pai-msgs`) takes the box's inner side and half that
 width, where a face so tall has no room left in the picture. The width by the
-height is 0.755, the middle one of 417 people's whole faces.
+height is 0.755, the middle one of 420 people's whole faces.
 
-Measured on 423 other people (HaGRID and COCO photos, each put 0 to 60% past
+Measured on 419 other people (HaGRID and COCO photos, each put 0 to 60% past
 either side of a 320 by 240 picture, at a tenth, a fifth and a third of its
 height, YuNet in float on a Mac, on no lamp), within 3 degrees of where the
 whole face's middle is:

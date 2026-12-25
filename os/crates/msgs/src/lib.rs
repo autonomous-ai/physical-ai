@@ -866,7 +866,7 @@ pub enum SpeakingState {
 }
 
 /// How wide a whole face's box is by its height, both as shares of the camera's 4 by 3 picture: 0.755 in pixels, the
-/// middle one of 417 people's whole faces as YuNet boxes them (eight in ten from 0.71 to 0.81; docs/eyes.md, "A face
+/// middle one of 420 people's whole faces as YuNet boxes them (eight in ten from 0.71 to 0.81; docs/eyes.md, "A face
 /// half out of the picture").
 pub const FACE_WIDE_BY_TALL: f32 = 0.755 * 3.0 / 4.0;
 
