@@ -1,0 +1,65 @@
+name: lampOS brain v3 plays
+
+# The act's sounds, played on a quiet machine from the virtual lamp one run built. On its own branch, never merged.
+on:
+  push:
+    branches: ['stage/plays-*']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: lampos-brain-v3-plays-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  play:
+    name: ${{ matrix.scene }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [act-sounds, act-sounds-stop, act-sounds-talk]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+          run-id: 51817140250
+          github-token: ${{ github.token }}
+      - name: unpack the virtual lamp
+        run: |
+          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
+          mkdir -m 700 -p "$HOME/.lampsim"
+          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
+            sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
+          fi
+          ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
+      - name: play it five times
+        env:
+          PAI_SIM_SPEAKER: silent
+          SCENE: ${{ matrix.scene }}
+        run: |
+          failed=0
+          for play in 1 2 3 4 5; do
+            echo "== play $play"
+            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py "$SCENE" --root "$HOME/.lampsim" --no-build || failed=$((failed + 1))
+          done
+          grep -h "act.four_sounds\|bob:" "$HOME"/.lampsim/*/beside.log || true
+          echo "$failed of 5 plays failed"; exit $((failed > 0))
+      - name: keep the logs and the recordings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plays-${{ matrix.scene }}
+          path: |
+            /home/runner/.lampsim/**/check.log
+            /home/runner/.lampsim/**/beside.log
+            /home/runner/.lampsim/**/rec.jsonl
+          include-hidden-files: true
+          retention-days: 7
