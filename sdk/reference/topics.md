@@ -1554,7 +1554,7 @@ Example values (made up from the type, not from a lamp):
 
 A block's header: sample rate, channels, sample format, the block's count. The samples follow it in the payload as they are (`Audio::block`), under the encoding `json+pcm`
 
-- **Published by:** The voice, only with `PAI_BUS=on` and `PAI_BUS_AUDIO=on` (`bus_out.rs`, `MicOut`); the capture worker itself never touches the bus
+- **Published by:** The ears, with `PAI_BUS_AUDIO=on` in their unit and the senses open (ears.md)
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
