@@ -173,7 +173,7 @@ class Report:
 
 def began(lamp, move, since):
     return [m for m in lamp.said("body/gesture", since)
-            if m.payload.get("name") == move and m.payload.get("state") == "began"]
+            if m.payload.get("name") in (move, "drawn") and m.payload.get("state") == "began"]
 
 
 def invitation(at, sender, since):
@@ -229,7 +229,7 @@ def agreed(a, b, report, move="nod"):
 def together(a, b, code, since, report, move="nod"):
     within = IN_MS / 1000 + WITHIN_S
     for lamp in (a, b):
-        lamp.wait("body/gesture", lambda p: p.get("name") == move and p.get("state") == "over", since, within)
+        lamp.wait("body/gesture", lambda p: p.get("name") in (move, "drawn") and p.get("state") == "over", since, within)
     moves = [began(lamp, move, since) for lamp in (a, b)]
     for lamp, seen in zip((a, b), moves):
         report.check(len(seen) == 1, f"{lamp.name} does it once", f"{len(seen)} times")
@@ -238,6 +238,9 @@ def together(a, b, code, since, report, move="nod"):
         report.check(apart <= TOGETHER_MS, "they start together: the gap between the two first movements", f"{apart:.0f} ms (at most {TOGETHER_MS})")
     for lamp in (a, b):
         report.check(plan(lamp, code, "over", since), f"{lamp.name}'s plan ends over")
+        # "drawn" names any act's move: the plan's own act is the one that ended done.
+        ends = [m.payload.get("outcome") for m in lamp.said("robot/outcome", since) if m.payload.get("ask") == f"{code}-move"]
+        report.check(ends == ["did"], f"{lamp.name}'s act of the plan ends done, once", str(ends))
 
 
 def join(a, b, report):
@@ -270,7 +273,7 @@ def stopped(a, b, report, who, during):
     told = who(a, b)
     if during:
         for lamp in (a, b):
-            report.check(lamp.wait("body/gesture", lambda p: p.get("name") == "nod" and p.get("state") == "began",
+            report.check(lamp.wait("body/gesture", lambda p: p.get("name") in ("nod", "drawn") and p.get("state") == "began",
                                    since, IN_MS / 1000 + WITHIN_S), f"{lamp.name} begins")
     said = now_us()
     told.hear("Hey Lamp, stop.")
@@ -280,7 +283,7 @@ def stopped(a, b, report, who, during):
     for lamp in (a, b):
         if during:
             ends = [m.payload.get("state") for m in lamp.said("body/gesture", since)
-                    if m.payload.get("name") == "nod" and m.payload.get("state") != "began"]
+                    if m.payload.get("name") in ("nod", "drawn") and m.payload.get("state") != "began"]
             report.check("over" not in ends, f"{lamp.name}'s move is cut", f"{ends} after the stop at {(said - since) // 1000} ms")
         else:
             report.check(not began(lamp, "nod", since), f"{lamp.name} doesn't move after the stop")
@@ -455,7 +458,7 @@ def dances(a, b, report):
     code = invited.payload.get("code")
     joins_of_itself(b, code)
     for lamp in (a, b):
-        if not report.check(lamp.wait("body/gesture", lambda p: p.get("name") == DANCE and p.get("state") == "began",
+        if not report.check(lamp.wait("body/gesture", lambda p: p.get("name") in (DANCE, "drawn") and p.get("state") == "began",
                                       since, IN_MS / 1000 + WITHIN_S), f"{lamp.name} begins the dance"):
             return None
     time.sleep(2)
@@ -471,12 +474,12 @@ def cut(a, b, report, who, what, how):
     told = who(a, b)
     at = now_us()
     how(told)
-    end = told.wait("body/gesture", lambda p: p.get("name") == DANCE and p.get("state") != "began", since, 16)
+    end = told.wait("body/gesture", lambda p: p.get("name") in (DANCE, "drawn") and p.get("state") != "began", since, 16)
     ok = bool(end) and end.payload.get("state") != "over"
     report.check(ok, f"{told.name}'s dance is cut by {what}",
                  f"{end.payload.get('state')} {(end.recv_us - at) / 1000:.0f} ms after" if end else "no end heard")
     other = b if told is a else a
-    theirs = other.wait("body/gesture", lambda p: p.get("name") == DANCE and p.get("state") != "began", since, 16)
+    theirs = other.wait("body/gesture", lambda p: p.get("name") in (DANCE, "drawn") and p.get("state") != "began", since, 16)
     print(f"  the other lamp, {other.name}: {theirs.payload.get('state') if theirs else 'no end heard'}")
 
 
