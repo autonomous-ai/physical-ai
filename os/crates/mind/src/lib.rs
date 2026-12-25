@@ -524,13 +524,26 @@ pub use pai_msgs::status::ago;
 
 /// The feeling the lamp holds, and since when, as the talker is told it. The stream isn't: told its
 /// own word it names it again, and a small sadness no longer ends (contract 0.116).
-pub fn feeling(felt: &pai_msgs::StepFelt, now_us: u64) -> String {
+fn feeling(world: &Value, now_us: u64) -> Option<String> {
+    let mood: pai_msgs::Mood = serde_json::from_value(world.pointer("/self/mood")?.clone()).ok()?;
+    mood.check().ok()?;
+    let Some(felt) = mood.felt_at(now_us) else {
+        return Some("You feel calm.".into());
+    };
     let name = pai_msgs::FeltKind::NAMED
         .iter()
         .find(|(kind, _)| *kind == felt.kind)
         .map_or("something", |(_, name)| name);
-    let since = ago(Duration::from_micros(now_us.saturating_sub(felt.since_us)));
-    format!("You feel {name}, since {since}.")
+    let since = felt.since_us.map_or_else(String::new, |start| {
+        let ago = ago(Duration::from_micros(now_us.saturating_sub(start)));
+        format!(", since {ago}")
+    });
+    let release = if felt.by_talk {
+        " If that has passed, end this reply with [feel calm]."
+    } else {
+        ""
+    };
+    Some(format!("You feel {name}{since}.{release}"))
 }
 
 /// The light that shows at rest, in `world/state`'s words for it (`self.light`). None when it
@@ -981,7 +994,12 @@ my desk. Is it raining?\"\n\
 pub fn now_note(world: &Value) -> String {
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
     let words = now::Now::of(world).words(now_us);
-    words.lines().map(|line| format!("\n{line}")).collect()
+    // Only the talk sees the name. The thinking shares Now::words, never this addition.
+    words
+        .lines()
+        .chain(feeling(world, now_us).as_deref())
+        .map(|line| format!("\n{line}"))
+        .collect()
 }
 
 /// With no face in view: the last one, and the last words and touch, each with how long ago
@@ -1158,8 +1176,8 @@ pub const SEES_NOTHING: &str = "What you see now: nothing clearly yet.";
 
 /// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
 /// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
-/// answered "Let me look", and nothing came: the main test lamp, 23 Dec). First the feeling it
-/// named: what the lamp says, and how it moves saying it, starts from how it feels.
+/// answered "Let me look", and nothing came: the main test lamp, 23 Dec). The held feeling comes
+/// separately from the world, since a line may have changed it after this step.
 /// Each part with how long before `now_us` it was so, never "now": a picture 40 s old was told as
 /// what it sees now (seam 4, 24 Dec).
 pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
@@ -1179,21 +1197,11 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
             since(at_us)
         )
     });
-    // The feeling alone: how strong it is ("happy, big") is for the body and the light.
-    let mood = step.answers.mood.split(',').next().unwrap_or_default();
-    let mood = mood.trim_matches(|c: char| !c.is_alphanumeric());
-    let feels = match &step.felt {
-        Some(felt) => Some(feeling(felt, now_us)),
-        None => (!mood.is_empty()).then(|| format!("You feel {}.", mood.to_lowercase())),
-    };
-    let parts: Vec<String> = feels
-        .into_iter()
-        .chain((!aware.is_empty()).then(|| format!("{}: {aware}", since(step.at_us))))
-        .chain([sees])
-        .collect();
-    // A feeling alone is no awareness: the newest step that had some stays.
-    let some = !aware.is_empty() || saw.is_some();
-    some.then(|| parts.join("\n"))
+    if aware.is_empty() {
+        saw.map(|_| sees)
+    } else {
+        Some(format!("{}: {aware}\n{sees}", since(step.at_us)))
+    }
 }
 
 /// A line and what was said to it, as memory keeps it (`memory/remember`'s `append`): with the
@@ -1280,6 +1288,7 @@ impl Mind {
         actors: Arc<dyn Actors>,
         tasks: Option<Arc<dyn Tasks>>,
     ) -> Arc<Self> {
+        pai_expression::gesture::prepare();
         let (publishing, queue) = std::sync::mpsc::channel::<Publish>();
         let _ = std::thread::Builder::new()
             .name("mind-decisions".into())
@@ -1560,6 +1569,7 @@ impl Mind {
             back_at: None,
             marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
+            feeling: None,
             marked: 0,
             begun: Vec::new(),
             sent_chars: 0,
@@ -1586,7 +1596,12 @@ impl Mind {
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
             let at = answer.sent_chars;
-            self.ask_marked(&mut answer, at);
+            self.ask_marked(&mut answer, at, false);
+            if answer.said
+                && let Some(mark) = &answer.feeling
+            {
+                self.ask_feeling(&answer.id, &answer.cause_id, mark);
+            }
         }
         // Timing and how it ended, for the journal: never the words.
         eprintln!(
@@ -1963,11 +1978,25 @@ impl Mind {
         true
     }
 
-    /// The marks waiting, asked of `pai-act`: with the phrase that begins `at` characters into the
-    /// answer, when it has words and its caller says when they begin; else at once.
-    fn ask_marked(&self, answer: &mut Answer, at: u32) {
-        for mark in std::mem::take(&mut answer.waiting) {
-            let Some(act) = mark.act() else { continue };
+    /// The last feeling of a spoken line stays with it. Small adds no move
+    /// of its own: the voice already has the gesture at its word.
+    fn ask_feeling(&self, id: &str, cause: &str, mark: &marks::Marked) {
+        if let Some(request) = mark.request(format!("{id}-feel"), cause, None) {
+            self.actors.request(&request);
+        }
+    }
+
+    /// The marks waiting, asked of pai-act at the phrase that begins at this
+    /// character. A trailing feeling has no word to move with.
+    fn ask_marked(&self, answer: &mut Answer, at: u32, worded: bool) {
+        let mut waiting = std::mem::take(&mut answer.waiting);
+        if let Some(mark) = marks::at_word(&mut waiting, answer.marks.acts(), worded) {
+            answer.feeling = Some(mark);
+        }
+        for mark in waiting {
+            if !mark.timed() {
+                continue;
+            }
             let voice = mark.voice(answer.marks.acts());
             // The act this answer has just begun, named where its words speak of it: not asked
             // again, and its words are still said its way.
@@ -1986,7 +2015,10 @@ impl Mind {
             }
             answer.marked += 1;
             let name = format!("m{}", answer.marked);
-            let out = answer.marks_out.as_ref().filter(|_| answer.said);
+            let out = answer
+                .marks_out
+                .as_ref()
+                .filter(|_| answer.said && mark.timed());
             let when = out.map(|out| {
                 if let Ok(mut out) = out.lock() {
                     out.push(pai_msgs::WordMark {
@@ -2006,7 +2038,7 @@ impl Mind {
             let id = format!("{}-{name}", answer.id);
             if let Some(request) = mark.request(id, &answer.cause_id, when) {
                 self.actors.request(&request);
-                answer.acts.push(act);
+                answer.acts.extend(mark.act());
             }
         }
     }
@@ -2041,7 +2073,7 @@ impl Mind {
         if visible {
             let space = text.chars().take_while(|c| c.is_whitespace()).count();
             let at = answer.sent_chars + u32::try_from(space).unwrap_or(0);
-            self.ask_marked(answer, at);
+            self.ask_marked(answer, at, true);
         }
         if begins {
             self.spoken.said(&answer.id);
@@ -2920,6 +2952,8 @@ struct Answer {
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
     waiting: Vec<marks::Marked>,
+    /// One feeling for the whole line. Its movement depends on what the line already asked.
+    feeling: Option<marks::Marked>,
     /// How many were asked.
     marked: u32,
     /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.

@@ -1772,7 +1772,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     }
     assert_eq!(
         told(),
-        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
@@ -1783,7 +1783,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(
         told(),
-        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     // One that was told of words the record may not have says so, with nothing in its awareness too:
     // the talk it asks comes after it (contract 0.124).
@@ -1806,7 +1806,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     .unwrap();
     assert_eq!(
         told(),
-        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
@@ -2985,6 +2985,35 @@ fn step_at(aware: &str, at_us: u64) -> Value {
 }
 
 #[test]
+fn the_talker_hears_what_the_lamp_holds_even_when_the_world_is_cut() {
+    let mut world = json!({
+        "at_ms": 14_000, "extra":"x".repeat(MOST_WORLD_BYTES),
+        "self":{"mood":{
+            "energy":0.3, "warmth":0.6, "breath":{"phase":0.2,"pace":1.0,"at_us":14_000_000},
+            "felt":{"by_talk":true,"kind":"sad","since_us":4_000_000,"until_us":94_000_000,"step":"line-1"}
+        }}
+    });
+    let told = |world: &Value| prompt(&library::todays(), Some(world), None, &[]);
+    let text = told(&world);
+    assert!(
+        text.contains(
+            "You feel sad, since 10 s ago. If that has passed, end this reply with [feel calm]."
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("line-1") && !text.contains("until_us"));
+    assert!(!now::Now::of(&world).words(14_000_000).contains("sad"));
+    world["self"]["mood"]["felt"]["by_talk"] = json!(false);
+    let thought = told(&world);
+    assert!(thought.contains("You feel sad, since 10 s ago."));
+    assert!(!thought.contains("If that has passed") && !thought.contains("by_talk"));
+    world["at_ms"] = json!(94_000);
+    assert!(told(&world).contains("You feel calm."));
+    world["self"]["mood"] = Value::Null;
+    assert!(!told(&world).contains("You feel "));
+}
+
+#[test]
 fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     let step = |aware: &str| -> pai_msgs::ThoughtStep {
         serde_json::from_value(step_at(aware, 10_000_000)).unwrap()
@@ -2992,7 +3021,7 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     let told = |step: &pai_msgs::ThoughtStep, now_us: u64| awareness(step, now_us);
     assert_eq!(
         told(&step("  Sam is back.  "), 14_000_000).as_deref(),
-        Some("You feel calm.\n4 s ago: Sam is back.\nWhat you see now: nothing clearly yet.")
+        Some("4 s ago: Sam is back.\nWhat you see now: nothing clearly yet.")
     );
     assert_eq!(told(&step("  "), 14_000_000), None);
     // What it saw goes with it, or alone, by when its picture was taken: the talker's only eyes.
@@ -3002,11 +3031,11 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     assert_eq!(
         told(&saw, 49_000_000).as_deref(),
         Some(
-            "You feel calm.\n39 s ago: Sam is back.\nWhat you saw 40 s ago, and all you saw (the \
+            "39 s ago: Sam is back.\nWhat you saw 40 s ago, and all you saw (the \
 rest you haven't seen yet): A vase of flowers on the desk."
         )
     );
-    // A feeling held says since when.
+    // A step may still remember a feeling which the talk has changed.
     let mut felt = step("Sam is back.");
     felt.felt = Some(pai_msgs::StepFelt {
         kind: pai_msgs::FeltKind::Happy,
@@ -3014,7 +3043,7 @@ rest you haven't seen yet): A vase of flowers on the desk."
     });
     let words = told(&felt, 14_000_000).unwrap();
     assert!(
-        words.starts_with("You feel happy, since 10 s ago.\n4 s ago: Sam"),
+        words.starts_with("4 s ago: Sam") && !words.contains("You feel"),
         "{words}"
     );
     // A step shown no picture has seen nothing itself: what the last picture showed is told, by
@@ -3030,7 +3059,7 @@ rest you haven't seen yet): A vase of flowers on the desk."
     assert_eq!(
         told(&saw, 49_000_000).as_deref(),
         Some(
-            "You feel calm.\nWhat you saw 40 s ago, and all you saw (the rest you haven't seen \
+            "What you saw 40 s ago, and all you saw (the rest you haven't seen \
 yet): A vase of flowers on the desk."
         )
     );
@@ -3757,6 +3786,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     );
     let (out, mut rx) = mpsc::channel(16);
     let mut answer = Answer {
+        feeling: None,
         out,
         said: false,
         acts: Vec::new(),
@@ -10571,6 +10601,195 @@ async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
     assert!(model.asked()[0].system.contains("square brackets"));
 }
 
+/// The test only lets the model write its feeling after the first words have left
+/// the talker. There is no timing threshold to pass on a fast machine.
+#[tokio::test]
+async fn the_first_words_do_not_wait_for_a_feeling() {
+    struct Open(Mutex<Option<mpsc::Receiver<model::Piece>>>);
+    impl model::Model for Open {
+        fn ask(&self, _: model::Ask) -> mpsc::Receiver<model::Piece> {
+            self.0.lock().unwrap().take().expect("one model call")
+        }
+    }
+    let (write, read) = mpsc::channel(4);
+    let stage = Arc::new(Stage::default());
+    let mind = Mind::new(
+        Arc::new(Open(Mutex::new(Some(read)))),
+        Arc::new(Aware(None)),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let (out, mut words) = mpsc::channel(4);
+    let hearing = tokio::spawn(async move { mind.hear(line("l-4", "I'm back"), out).await });
+    write
+        .send(model::Piece::Text("Welcome back!".into()))
+        .await
+        .unwrap();
+    assert_eq!(words.recv().await.unwrap(), "Welcome back!");
+    assert!(asked_of_act(&stage).is_empty());
+    write
+        .send(model::Piece::Text("[feel happy]".into()))
+        .await
+        .unwrap();
+    write.send(model::Piece::Done).await.unwrap();
+    assert_eq!(hearing.await.unwrap().ended, ended::WHOLE);
+    assert!(words.recv().await.is_none());
+    assert_eq!(asked_of_act(&stage), [("happy".into(), None)]);
+    let requests = stage.requests.lock().unwrap();
+    assert_eq!(
+        requests[0].action.strength().unwrap(),
+        pai_msgs::FeltStrength::Small
+    );
+}
+
+#[tokio::test]
+async fn two_pieces_of_good_news_each_get_their_gesture_on_the_word() {
+    let model = Scripted::new(vec![
+        Turn::says(&["[fe", "el happy] Yes! I knew it!"]),
+        Turn::says(&["[feel happy] Wonderful!"]),
+    ]);
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let mind = bare(&model, &stage);
+    for heard in [
+        line("l-1", "I got the job"),
+        Line {
+            start_us: 60_000_000,
+            ..line("l-2", "So did my friend")
+        },
+    ] {
+        let heard = mind.hear_aloud(heard).await.unwrap();
+        assert_eq!(heard.decision.acts.len(), 1);
+    }
+    let pieces = stage.pieces.lock().unwrap();
+    assert_eq!(
+        pieces
+            .iter()
+            .flat_map(|(piece, _)| piece.marks.clone())
+            .collect::<Vec<_>>(),
+        [word_mark("m1", 0), word_mark("m1", 0)]
+    );
+    assert!(
+        stage
+            .said
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(_, words)| !words.contains('['))
+    );
+    assert_eq!(
+        asked_of_act(&stage),
+        [
+            ("delight".into(), at_phrase("l-1", "m1")),
+            ("happy".into(), None),
+            ("delight".into(), at_phrase("l-2", "m1")),
+            ("happy".into(), None)
+        ]
+    );
+    let requests = stage.requests.lock().unwrap();
+    for pair in requests.chunks_exact(2) {
+        pair[0].check().unwrap();
+        pair[1].check().unwrap();
+        assert_eq!(pair[1].action.kind, pai_msgs::ActionKind::Feel);
+        assert_eq!(
+            pair[1].action.strength().unwrap(),
+            pai_msgs::FeltStrength::Small
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_self_started_line_moves_on_the_marked_word_and_holds_just_the_last_feeling() {
+    let model = Scripted::new(vec![Turn::says(&["Oh [feel sad] no! [feel calm]"])]);
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&model, &stage);
+    let asked = serde_json::from_value(json!({"id":"s-7-1","what":"tell them"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    let decision = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+    let s1 = format!("{}-s1", decision.id);
+    assert_eq!(
+        asked_of_act(&stage),
+        [
+            ("droop".into(), at_phrase(&s1, "m1")),
+            ("calm".into(), None)
+        ]
+    );
+    assert_eq!(decision.acts.len(), 1);
+}
+
+#[tokio::test]
+async fn the_reply_names_a_feeling_without_saying_it_or_repeating_its_move() {
+    let model = Scripted::new(vec![Turn::says(&[
+        "[droop] I'm so sorry. ",
+        "[fe",
+        "el sad]",
+    ])]);
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let heard = bare(&model, &stage)
+        .hear_aloud(line("l-1", "I lost a friend"))
+        .await
+        .unwrap();
+    assert_eq!(stage.said.lock().unwrap()[0].1.trim(), "I'm so sorry.");
+    let marks: Vec<_> = stage
+        .pieces
+        .lock()
+        .unwrap()
+        .iter()
+        .flat_map(|(piece, _)| piece.marks.clone())
+        .collect();
+    assert_eq!(marks, [word_mark("m1", 0)]);
+    assert_eq!(
+        asked_of_act(&stage),
+        [
+            ("droop".into(), at_phrase("l-1", "m1")),
+            ("sad".into(), None)
+        ]
+    );
+    let requests = stage.requests.lock().unwrap();
+    for request in requests.iter() {
+        request.check().unwrap();
+    }
+    assert_ne!(requests[0].id, requests[1].id);
+    assert_eq!(requests[1].cause.as_deref(), Some("l-1"));
+    assert_eq!(requests[1].action.kind, pai_msgs::ActionKind::Feel);
+    assert!(requests[1].action.args.is_empty());
+    assert_eq!(heard.decision.acts.len(), 1);
+    assert!(model.asked()[0].system.contains("[feel sad]"));
+}
+
+#[tokio::test]
+async fn a_feeling_in_the_lamps_own_line_survives_the_clause_split() {
+    let model = Scripted::new(vec![Turn::says(&["Hello [feel hap", "py] [nod] there!"])]);
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&model, &stage);
+    let asked = serde_json::from_value(json!({"id":"s-7-1","what":"welcome them"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    let decision = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+    let s1 = format!("{}-s1", decision.id);
+    assert_eq!(
+        *stage.said.lock().unwrap(),
+        [(s1.clone(), "Hello there!".to_owned())]
+    );
+    assert_eq!(
+        asked_of_act(&stage),
+        [("nod".into(), at_phrase(&s1, "m2")), ("happy".into(), None)]
+    );
+    let requests = stage.requests.lock().unwrap();
+    requests[1].check().unwrap();
+    assert_eq!(requests[1].action.kind, pai_msgs::ActionKind::Feel);
+    assert_eq!(
+        requests[1].action.strength().unwrap(),
+        pai_msgs::FeltStrength::Small
+    );
+    assert_eq!(requests[1].cause.as_ref(), Some(&decision.id));
+    assert_eq!(decision.acts.len(), 1);
+}
+
 /// "[nod] Like this!" of the nod it has just called is that nod, not a second one. Another mark of
 /// it is one more, and so is the first when the call was refused, or was of another act.
 #[tokio::test]
@@ -10683,7 +10902,7 @@ async fn a_whisper_just_called_and_marked_is_asked_once_and_still_whispered() {
 async fn a_marked_move_with_no_phrase_to_wait_for_goes_at_once() {
     let model = Scripted::new(vec![
         Turn::says(&["<nod> Sure."]),
-        Turn::says(&["<headshake>"]),
+        Turn::says(&["<headshake> [feel sad]"]),
     ]);
     let stage = Arc::new(Stage {
         says_end: Some(Went::Did),
@@ -10777,7 +10996,7 @@ async fn a_stage_direction_is_said_in_no_line() {
 /// a move left without words goes at once.
 #[tokio::test]
 async fn the_talker_may_leave_the_streams_remark_unsaid() {
-    let model = Scripted::new(vec![Turn::says(&["<nod> <quiet>"])]);
+    let model = Scripted::new(vec![Turn::says(&["<nod> [feel sad] <quiet>"])]);
     let stage = Arc::new(Stage::default());
     let mind = bare(&model, &stage);
     let asked = pai_msgs::MindTalk {
