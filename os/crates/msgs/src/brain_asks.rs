@@ -620,6 +620,9 @@ impl BodyMoveRequest {
     pub const FOLD: &str = "fold";
     /// Out of the way it sits at rest, and into another (contract 0.148).
     pub const SHIFT: &str = "shift";
+    /// The words a step may ask the body for in its own way, first in what it says ("glance at the
+    /// door"); `pai-act` reads them.
+    pub const WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"];
     /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
     /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
