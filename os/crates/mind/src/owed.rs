@@ -15,6 +15,7 @@
 //! - Whatever else is due is told with it, in one telling: `schedule/due` names the oldest alone, so
 //!   the rest are read from `pai-schedule` ([`Owed::also`]). Words said of several are kept for
 //!   each, and when its own turn comes the same question ([`HAD`]) says whether they have had it.
+//!   It is told what else those words were to tell, or one left out would pass for another like it.
 //! - While a person's line is under way it isn't asked: the line may ask of it, and is answered first.
 //! - Somebody's next line doesn't make it less due. Words written and not heard at all are said at
 //!   the next ask as they are.
@@ -29,6 +30,7 @@ use crate::model::Ask;
 use crate::{Mind, clock};
 use pai_msgs::{ActFrom, ActRequest, ActionKind, RobotOutcome, ScheduleDue, StepAction, Went};
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -46,12 +48,15 @@ sentence:";
 
 /// Have they had it, by the words they heard? A question of its own: asked to tell them and to keep
 /// quiet if they had, the model told them again (quiet 19 of 120, core-loop-m2 on #12831, 25 Dec).
-/// It says "maybe" cut short, as a telling of several is heard to its end and asked of too: told
-/// that every one was cut, the talk's model said no to 16 of 96 it had told, and so to 4 (25 Dec).
+/// It is told what else those words were to tell. Without that, the talk's model took one left out
+/// for told when another was like it ("the pasta" heard, "the pasta sauce" due): 43 of 85, and with
+/// it none (26 Dec).
 const HAD: &str = "A small lamp on a desk was asked to tell a person something when it is due. You \
-are given what is due and the lamp's words that they heard: maybe cut short, and maybe about other \
-things too. Would someone who heard only those words know what is due? The end of the sentence may \
-be missing; what counts is whether the thing itself came across. Answer with one word: yes or no.";
+are given what is due, what else is due with it, if anything, and the lamp's words that they heard: \
+maybe cut short, and maybe about other things too. Would someone who heard only those words know \
+that this one is due? Words that tell only of another one, however like it, don't tell this one. \
+The end of the sentence may be missing; what counts is whether the thing itself came across. Answer \
+with one word: yes or no.";
 
 /// The one that is due, as it is asked and said.
 pub(crate) struct Owed {
@@ -76,15 +81,15 @@ pub(crate) struct Owed {
     had: bool,
     /// The last line whose answer was made knowing it, until that answer is over.
     told_in: Option<String>,
-    /// Which others that answer was made knowing.
-    told_with: Vec<Occurrence>,
+    /// All that answer was made knowing, `pai-schedule`'s items.
+    told_with: Vec<Value>,
     /// Since when it waits for a line under way ([`Mind::owed_waits`]).
     waits_since: Option<Instant>,
     /// Its words as last given to the voice, and when the ask they were written for began.
     sent: String,
     sent_us: u64,
-    /// Which others its words were written for.
-    sent_with: Vec<Occurrence>,
+    /// All its words were written for, `pai-schedule`'s items.
+    sent_with: Vec<Value>,
     /// When the ask worded now began, before memory was read for it.
     begun_us: u64,
     /// What the model last wrote, marks and all, while nobody has heard any of it.
@@ -99,8 +104,8 @@ struct HeardOf {
     written_us: u64,
     words: String,
     cut: bool,
-    /// Which others they were written for.
-    with: Vec<Occurrence>,
+    /// All they were written for, `pai-schedule`'s items.
+    with: Vec<Value>,
 }
 
 /// An item of `pai-schedule` and which delivery of it.
@@ -172,6 +177,14 @@ fn plain(item: &Value) -> String {
 }
 
 impl Owed {
+    /// All that is due now, itself first.
+    fn all(&self) -> Vec<Value> {
+        std::iter::once(&self.item)
+            .chain(&self.also)
+            .cloned()
+            .collect()
+    }
+
     /// An ask of it ended so. Heard to its end, or stopped by a person, they have had it; so they
     /// have when the model, told that it was begun and cut, keeps quiet.
     fn ended(&mut self, end: &RobotOutcome) {
@@ -238,21 +251,35 @@ fn begun(times: u32) -> String {
     )
 }
 
-/// What [`HAD`] is asked of: `item`, and the words of it `heard`.
+/// What [`HAD`] is asked of: `item`, what else the words were to tell, and the words `heard`.
 fn had_of(item: &Value, heard: &[HeardOf]) -> String {
     let quoted = |words: &str| format!("\"{}\"", words.replace('"', "'"));
-    let kind = item["kind"].as_str().unwrap_or("reminder");
-    let what = match item["text"].as_str().unwrap_or_default().trim() {
-        "" => " that has no name".to_owned(),
-        text => format!(": {}", quoted(text)),
+    let named = |item: &Value| {
+        let kind = item["kind"].as_str().unwrap_or("reminder");
+        match item["text"].as_str().unwrap_or_default().trim() {
+            "" => format!("a {kind} that has no name"),
+            text => format!("a {kind}: {}", quoted(text)),
+        }
     };
-    let heard = heard.iter();
-    let heard = heard.map(|of| {
+    let others: BTreeMap<_, _> = heard
+        .iter()
+        .flat_map(|of| &of.with)
+        .filter(|one| occurrence(one) != occurrence(item))
+        .map(|one| (occurrence(one), named(one)))
+        .collect();
+    let others = others.into_values().collect::<Vec<_>>().join(", ");
+    let beside = if others.is_empty() {
+        String::new()
+    } else {
+        format!("\nDue as well, each a thing of its own: {others}")
+    };
+    let heard = heard.iter().map(|of| {
         let cut = if of.cut { " (cut short)" } else { "" };
         format!("{}{cut}", quoted(&of.words))
     });
     let heard = heard.collect::<Vec<_>>().join(", then ");
-    format!("What is due: a {kind}{what}\nHeard of the lamp's words: {heard}")
+    let what = named(item);
+    format!("What is due: {what}{beside}\nHeard of the lamp's words: {heard}")
 }
 
 /// How the world view's `self` says the asks that begin with `begins` went, the oldest first: what
@@ -291,13 +318,15 @@ impl Mind {
         owed.begun_us = clock::now_us();
         // The model's words need the voice's service; the plain ones are rendered already.
         if owed.plain || away {
-            owed.sent_with.clear();
+            owed.sent_with = vec![owed.item.clone()];
             return Some(Wording::Plain(plain(&owed.item)));
         }
-        // Words nobody heard are still good while they tell all that is due by now.
-        let with: Vec<Occurrence> = owed.also.iter().filter_map(occurrence).collect();
-        owed.written
-            .take_if(|_| with.iter().any(|one| !owed.sent_with.contains(one)));
+        // Words nobody heard are still good while they tell just what is due by now: one more, or one
+        // called off or put off since ("never mind the cat"), and they are written anew.
+        let with = owed.all();
+        let each = |of: &[Value]| of.iter().filter_map(occurrence).collect::<BTreeSet<_>>();
+        let same = each(&with) == each(&owed.sent_with);
+        owed.written.take_if(|_| !same);
         if let Some(written) = &owed.written {
             return Some(Wording::Again(written.clone()));
         }
@@ -414,7 +443,7 @@ impl Mind {
         let mut owed = self.owed.lock().ok()?;
         let owed = owed.as_mut().filter(|owed| !owed.said)?;
         owed.told_in = Some(line.to_owned());
-        owed.told_with = owed.also.iter().filter_map(occurrence).collect();
+        owed.told_with = owed.all();
         let each = std::iter::once(&owed.item).chain(&owed.also).map(|item| {
             let what = match item["kind"].as_str() {
                 Some("timer") => "a timer that is over",
@@ -480,7 +509,7 @@ impl Mind {
             // What was said of the one before it may have told this one too.
             let this = due.oldest.as_ref().map(|one| (one.id, one.delivery));
             let heard = owed.take().map(|before| before.heard).unwrap_or_default();
-            let told = |of: &HeardOf| this.is_some_and(|this| of.with.contains(&this));
+            let told = |of: &HeardOf| of.with.iter().any(|one| occurrence(one) == this);
             let mut one = Owed {
                 request: request(&begins),
                 begins,
@@ -886,7 +915,9 @@ mod tests {
             assert_eq!(
                 model.asked()[1].messages.last().unwrap()["content"],
                 format!(
-                    "What is due: a reminder: \"feed the cat\"\nHeard of the lamp's words: \"{says}\""
+                    "What is due: a reminder: \"feed the cat\"\n\
+                     Due as well, each a thing of its own: a reminder: \"call Ana\"\n\
+                     Heard of the lamp's words: \"{says}\""
                 )
             );
             let end = if had { Went::Dropped } else { Went::Did };
@@ -917,31 +948,32 @@ mod tests {
         assert_eq!(model.asked().len(), 2, "nothing to ask of it");
     }
 
-    /// Words kept for the next ask are written anew when another has fallen due since.
+    /// Words kept for the next ask are written anew when another has fallen due since, and when one
+    /// they tell of is due no longer: "never mind the cat", said before they were heard.
     #[tokio::test]
-    async fn kept_words_that_miss_one_are_written_anew() {
-        let (room, mind, model) = lamp(vec![
-            Turn::says(&["Time to call Ana."]).every(Duration::from_millis(200)),
-            Turn::says(&["Time to call Ana and to feed the cat."]),
-        ]);
-        mind.due(&several(4, 1));
-        let first = room.asked.lock().unwrap()[0].clone();
-        let (kept, ()) = tokio::join!(worded(&mind, &first), async {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            *room.line.lock().unwrap() = Some(turn("l-1", "speaking"));
-        });
-        let superseded = crate::moment::quiet::SUPERSEDED;
-        assert_eq!(kept.quiet.as_deref(), Some(superseded));
-        *room.end.lock().unwrap() = Some((Went::Dropped, Some(superseded)));
-        *room.line.lock().unwrap() = None;
-        mind.due(&several(4, 2));
-        let next = room.asked.lock().unwrap().last().unwrap().clone();
-        assert!(worded(&mind, &next).await.said);
-        assert_eq!(model.asked().len(), 2);
-        assert_eq!(
-            room.said.lock().unwrap()[..],
-            ["Time to call Ana and to feed the cat."]
-        );
+    async fn kept_words_that_tell_more_or_less_than_is_due_are_written_anew() {
+        let (both, ana) = ("Time to call Ana and to feed the cat.", "Time to call Ana.");
+        for (before, now, first_words, words) in [(1, 2, ana, both), (2, 1, both, ana)] {
+            let (room, mind, model) = lamp(vec![
+                Turn::says(&[first_words]).every(Duration::from_millis(200)),
+                Turn::says(&[words]),
+            ]);
+            mind.due(&several(4, before));
+            let first = room.asked.lock().unwrap()[0].clone();
+            let (kept, ()) = tokio::join!(worded(&mind, &first), async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                *room.line.lock().unwrap() = Some(turn("l-1", "speaking"));
+            });
+            let superseded = crate::moment::quiet::SUPERSEDED;
+            assert_eq!(kept.quiet.as_deref(), Some(superseded));
+            *room.end.lock().unwrap() = Some((Went::Dropped, Some(superseded)));
+            *room.line.lock().unwrap() = None;
+            mind.due(&several(4, now));
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(worded(&mind, &next).await.said);
+            assert_eq!(model.asked().len(), 2);
+            assert_eq!(room.said.lock().unwrap()[..], [words]);
+        }
     }
 
     /// A line said meanwhile is told of every one that is due.
