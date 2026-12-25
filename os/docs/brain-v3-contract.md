@@ -226,6 +226,7 @@ World's half of stage 1, seam 3 (#12464). The section above is Brain Loop's half
 | `seen.face_ms_ago` | how long ago a face was last in view; 0 while one is |
 | `seen.face_at` | `{x, y}`, where the nearest face's middle was, each 0 to 1 of the picture from the top left, as `attention/focus` gives `aim`; absent while one is in view |
 | `heard.called_ms_ago` | how long ago it last heard its name |
+| `heard.sudden` | the last minute's sudden sounds: `ms_ago`, `sounded_like` (the sound model's guesses, each with how sure) and `my_joints_deg_s`, how fast the lamp's own joints turned while it sounded (0.253) |
 | `heard.spoke_ms_ago` | as today |
 | `touch.ms_ago` | as today, but kept past 60 s |
 | `watching_s` | for how long `pai-world` has been watching, so an age that is absent soon after a start isn't read as "never" |

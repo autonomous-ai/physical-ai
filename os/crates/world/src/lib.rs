@@ -12,6 +12,7 @@ pub mod outcome;
 pub mod read;
 pub mod replay;
 mod signals;
+mod sudden;
 mod view;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
@@ -356,6 +357,7 @@ impl World {
             if scores.speech >= SPEECH_SCORE && *own_voice != OwnVoiceEvidence::Present {
                 self.speech_score_at = Some(at_us);
             }
+            self.grown.sudden.sound(sound);
             // Laughter and music too ([`view`]).
             let length = window.end_us.saturating_sub(window.start_us);
             let quiet = self.lamp_quiet_through(length, at_us);

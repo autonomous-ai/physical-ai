@@ -10,10 +10,11 @@ use pai_msgs::{
     ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
     CallVerdict, CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces,
     FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
-    Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
-    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting,
-    SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    JointState, Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState,
+    NameHeard, RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext,
+    SetupMeeting, SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn,
+    TaskStatus, TasksProgress, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -130,6 +131,8 @@ pub enum Input {
     Hand,
     /// Brain v3: `body/motors`, how the lamp's motors are, from the body alone (contract 0.144).
     Motors,
+    /// `body/joint_states`, how fast the lamp's own joints turn, from the body alone (0.253).
+    Joints,
     /// Brain v3: `mind/state`, what the mind says of itself (contract 0.152).
     Mind,
     /// Brain v3: `humans/gestures`, a hand raised to the lamp.
@@ -146,7 +149,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 62] = [
+    pub const ALL: [Input; 63] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -204,6 +207,8 @@ impl Input {
         Input::Consent,
         Input::Hand,
         Input::Motors,
+        // Before the sounds: what it did while one sounded.
+        Input::Joints,
         Input::Mind,
         Input::HandRaised,
         Input::Sudden,
@@ -241,6 +246,7 @@ impl Input {
         let (topic, type_name) = match self {
             Input::Posture => return (BodyPosture::TOPIC, None),
             Input::Motors => return (BodyMotors::TOPIC, None),
+            Input::Joints => (JointState::TOPIC, JointState::TYPE),
             Input::Mind => return (MindState::TOPIC, None),
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::HearingLine => return (HearingLine::TOPIC, None),
@@ -369,7 +375,7 @@ pub fn feed(
     // (`docs/bus.md`: a stamp is its writer's own clock), which says nothing
     // beside the others' times and `now_us`: theirs are taken as they come.
     let at = match input {
-        Input::Gesture | Input::Hand | Input::Motors | Input::Air => clock.now_us,
+        Input::Gesture | Input::Hand | Input::Motors | Input::Joints | Input::Air => clock.now_us,
         _ => message.header.at_us,
     };
     // The first state of a voice begun again: the one before it is gone,
@@ -496,12 +502,15 @@ pub fn feed(
         Input::Air => message.parse::<AirState>().map(|v| world.air(&v, at)),
         // The body alone says where a hand is, as pai-controls reads it
         // (`touch_runtime::pushed_now`): anyone else's is passed over.
-        Input::Hand | Input::Motors if message.header.source != BODY => {
+        Input::Hand | Input::Motors | Input::Joints if message.header.source != BODY => {
             counts.unreadable += 1;
             return;
         }
         Input::Hand => message.parse::<Hand>().map(|v| world.hand(&v, at)),
         Input::Motors => message.parse::<BodyMotors>().map(|v| world.motors(v, at)),
+        Input::Joints => message
+            .parse::<JointState>()
+            .map(|v| world.grown.sudden.joints(&v, at)),
         Input::Mind => message
             .parse::<MindState>()
             .map(|v| world.signals.mind(v, at)),
