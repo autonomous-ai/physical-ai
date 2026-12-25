@@ -1228,7 +1228,8 @@ mod tests {
     #[test]
     fn an_act_whose_move_came_up_short_was_seen() {
         let two = r#"
-            echo '{"id": "1", "action": {"kind": "body", "what": "nod"}}'; read end
+            echo '{"id": "1", "action": {"kind": "body", "what": "nod"}}'
+            read end; case "$end" in *begins*) read end;; esac
             echo '{"id": "2", "action": {"kind": "body", "what": "nod"}}'; read end
             echo '{"failed": "dropped: hand", "id": "2"}'"#;
         for (dir, plays, told) in [("e1", true, Went::Cut), ("e2", false, Went::Dropped)] {
