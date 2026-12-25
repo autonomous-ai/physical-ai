@@ -7050,12 +7050,20 @@ Với `pai-tasks serve --progress` (bật trong unit sản phẩm), pai-tasks gi
 trên bus các việc đã bắt đầu từ lúc đèn khởi động, đang làm hay đã xong
 (`TasksProgress`, hợp đồng 0.184). Với mỗi việc: số của nó (`id`), nó đang ra
 sao (`status`: `started`, `done`, `failed` hoặc `stopped`; `waits_for:
-person` khi nó đang hỏi điều gì), `line_us`, `cause` và `person`.
+person` khi nó đang hỏi điều gì), `line_us`, `cause`, `person`, `goal` và
+`note`.
 
 - **`line_us`** là lúc câu nói nhờ việc kết thúc, theo đồng hồ của bus
   (`pai_bus::monotonic_us`). Lệnh confirm nói điều đó (`line_us`, `person`,
   đều không bắt buộc); một thời điểm chưa tới bị từ chối `bad_request`. Nếu
   không nói, như từ app, đó là lúc việc được bắt đầu.
+- **`goal`** là việc để làm gì, bằng chính lời đã dùng để bắt đầu nó.
+  **`note`** là lời cuối của chính việc đó: điều nó hỏi khi đang chờ người,
+  kết quả khi đã xong hoặc hỏng. Việc bị người dừng thì không có. Mỗi cái dài
+  nhất 300 ký tự, bị cắt thì kết thúc bằng `…`; câu trả lời đầy đủ ở
+  `tasks/read`.
+- **Lệnh quên** (`forget_sessions`) xoá `person`, `goal` và `note` của các
+  việc nó giữ. Việc đang ra sao vẫn được báo, vì các hành động của nó cần.
 - **Trước khi giao.** Việc được báo ngay trong lượt bắt đầu nó, trước khi
   lệnh giao rời luồng của store, nên bên nhận một hành động của nó đã biết
   việc đó. Lần publish hỏng được thử lại ở lượt sau.
@@ -7065,7 +7073,7 @@ person` khi nó đang hỏi điều gì), `line_us`, `cause` và `person`.
 - **Được giữ.** Nó nằm trong store cùng với việc, nên pai-tasks khởi động
   lại sẽ báo lại. Việc của lần khởi động đèn trước bị bỏ ra: thời điểm của nó
   theo đồng hồ của lần đó.
-- Nó nói ai đã nhờ, nên ở lại trên đèn (`STAYS_ON_THE_LAMP`) và không kỹ
+- Nó nói ai đã nhờ và nhờ để làm gì, nên ở lại trên đèn (`STAYS_ON_THE_LAMP`) và không kỹ
   năng nào được đọc (`NEVER_READ`).
 
 ## Dữ liệu của brain trên bus (#10724, bước 1-2)
