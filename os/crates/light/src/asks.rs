@@ -675,10 +675,10 @@ mod tests {
     }
 
     /// A light that names a paired computer is taken only from pai-control's
-    /// service, as the kernel names it: another part's is refused and told
+    /// service and pai-act's, as the kernel names them: another part's is refused and told
     /// so, and leaves the computer's own light shown.
     #[test]
-    fn a_light_naming_a_paired_computer_is_taken_only_from_pai_controls_service() {
+    fn a_light_naming_a_paired_computer_is_not_taken_from_another_part() {
         let root = std::path::PathBuf::from(format!("/tmp/pl-sender-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -720,7 +720,10 @@ mod tests {
                 asked("control:c_9", "s-1", "red"),
                 Some("pai-skills.service"),
             ),
-            (asked("control:c_1", "s-2", "red"), Some("pai-act.service")),
+            (
+                asked("control:c_1", "s-2", "red"),
+                Some("pai-cloud.service"),
+            ),
             (asked("control:c_2", "h-1", "green"), None),
         ] {
             sender.publish_json(1, &request).unwrap();

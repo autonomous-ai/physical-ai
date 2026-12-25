@@ -710,7 +710,9 @@ impl Real {
         };
         let bus = self.bus.as_ref().ok_or(NO_RING)?;
         let reply = (self.places.act)(bus)
-            .and_then(|mut act| act.call(id, &json!(request), ANSWERED_WITHIN))
+            // A call of its own each time: a drag asks again under the one ask's id, and the bus
+            // answers a call id it has seen by itself.
+            .and_then(|mut act| act.call(&actions_call_id(), &json!(request), ANSWERED_WITHIN))
             .map_err(|_| NO_RING)?;
         let reply: ActAskReply =
             serde_json::from_value(reply).map_err(|_| "the lamp's light said nonsense")?;
@@ -1495,7 +1497,7 @@ mod tests {
         stem: &str,
         server: &'static [pai_bus::Writer],
     ) -> std::io::Result<pai_bus::service::Client> {
-        let named = move |_: &_| {
+        let named = move |_: Option<&pai_bus::service::Caller>| {
             Some(pai_bus::service::Caller {
                 pid: 1,
                 uid: 0,

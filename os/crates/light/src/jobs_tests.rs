@@ -355,7 +355,7 @@ fn a_whole_light_is_asked_for_as_it_is() {
     assert_eq!(asks, ask(light(true, "pink", 1), "My light is pink now."));
     assert_eq!(asked(&pink).unwrap().to, "pink");
     let same = job(&whole(json!(warm)), Some(warm.clone()), false);
-    assert_eq!(same, already("My light is already like that."));
+    assert_eq!(same, super::already("My light is already like that."));
     let dark = whole(json!(light(false, "warm", 2)));
     assert_eq!(asked(&dark).unwrap().to, "off");
     let mud = whole(json!({"on": true, "colour": "mud", "level": 1}));
