@@ -3935,25 +3935,28 @@ def scene_act_sounds(messages, report, args, requests):
 
 
 def scene_act_sounds_talk(messages, report, args, requests):
-    """He talks while an act makes its sounds, and is answered: none is said while he talks or over the answer, and the acts go on."""
+    """He talks, and not to the lamp: the act leaves out what it would say over him, and goes on. He calls it: the act and its sound end, and none is said over the answer."""
     sounds = act_sounds(messages, report)
-    asked = [m for m in heard_lines(messages) if "what are you doing" in m.payload["text"].lower()]
-    if not sounds or not need(report, asked, "he-talks", "his line into the acts"):
+    heard = heard_lines(messages)
+    talks = [m for m in heard if "rain today" in m.payload["text"].lower()]
+    calls = [m for m in heard if "what are you doing" in m.payload["text"].lower()]
+    if not sounds or not (need(report, talks, "he-talks", "his line that isn't for the lamp") and need(report, calls, "he-calls", "his line to the lamp")):
         return
-    answers = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.recv_us > asked[0].recv_us]
-    if not need(report, answers, "answered", "the answer to it"):
-        return
-    ended = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") == answers[0].payload.get("ask")]
-    if not need(report, ended, "answer-over", "the end of that answer"):
-        return
-    begun, over = answers[0].recv_us, ended[0].recv_us
-    inside = [m.payload["ask"] for m, line, _ in sounds if line and (begun < line.recv_us < over or line.recv_us < begun and m.recv_us > begun + LOOK_US)]
-    report.check(not inside, "not-over-the-answer", f"none sounded over the answer; left out: {left_out(sounds)}; cut: {sum(m.payload.get('outcome') == 'cut' for m, _, _ in sounds)}"
-                 if not inside else f"over the answer: {', '.join(inside)}")
+    talked, called = talks[0], calls[0]
+    over_him = [m for m, _, _ in sounds if m.payload.get("why") == "someone_talking" and m.n < called.n]
+    need(report, over_him, "left-out-as-he-talks", "a sound left out as he talked")
     ends = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "act.four_sounds"]
-    under = [m for m in ends if m.recv_us > begun]
-    report.check(bool(under) and all(m.payload.get("outcome") == "did" for m in ends), "acts-go-on",
-                 f"{len(ends)} acts were done, {len(under)} of them after the answer began" if under else "no act ended after the answer began")
+    between = [m for m in ends if talked.n < m.n < called.n]
+    report.check(bool(between) and all(m.payload.get("outcome") == "did" for m in between), "act-goes-on",
+                 f"{len(between)} act(s) ended after he talked and before he called: " + (", ".join(str(m.payload.get("outcome")) for m in between) or "none"))
+    answers = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.n > called.n]
+    if not need(report, answers, "answered", "the answer to his call"):
+        return
+    after = [m.payload["ask"] for m, line, _ in sounds if line and line.n > called.n]
+    report.check(not after, "none-over-the-answer", "no sound of the act was said after he called" if not after else f"said after he called: {', '.join(after)}")
+    ended = [m for m in ends if m.n > called.n]
+    report.check(len(ended) == 1 and ended[0].payload.get("outcome") == "cut", "act-ends-as-he-calls",
+                 f"the act under way ended {ended[0].payload.get('outcome')}, {ended[0].payload.get('why')}" if ended else "no act was under way as he called")
     sounds_begin(report, sounds, args)
 
 
