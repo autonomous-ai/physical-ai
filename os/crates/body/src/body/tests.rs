@@ -5822,6 +5822,19 @@ fn a_call_as_a_stops_hold_ends_keeps_the_head_on_them() {
 #[test]
 fn a_call_while_it_looks_elsewhere_as_asked_turns_to_them_at_once() {
     let s = Duration::from_secs;
+    // Each asked as `pai-act` gives it: ranked, in a turn of its own.
+    let claimed = |ticket: u64| {
+        Source::new("pai-act").map(|mut source| {
+            source.claim = Some(crate::moves::MoveTag {
+                ticket,
+                until_us: u64::MAX,
+                asked_at_us: None,
+                instead: crate::moves::Instead::Unsaid,
+                from: None,
+            });
+            source
+        })
+    };
     let (mut lamp, mut clock) = folded(s(34));
     for (servo, at) in lamp
         .servos
@@ -5846,10 +5859,15 @@ fn a_call_while_it_looks_elsewhere_as_asked_turns_to_them_at_once() {
     let mut yaws: Vec<(Duration, i32)> = Vec::new();
     // A lamp's own camera and reach, and someone to its left.
     let bearing = -116.0;
-    let report = run_alive(
+    let mut asks = 0;
+    let mut fates = Vec::new();
+    let report = run_told(
         &mut lamp,
         &mut clock,
-        gesture_limits(),
+        Limits {
+            arbitration: true,
+            ..gesture_limits()
+        },
         Some(HOME),
         Some(standing(100, 60)),
         Some(Looking::new([760, 555], [480, 120]).unwrap()),
@@ -5880,16 +5898,22 @@ fn a_call_while_it_looks_elsewhere_as_asked_turns_to_them_at_once() {
             } else {
                 None
             };
-            Asked {
-                seen,
-                seen_age: seen.map(|_| Duration::ZERO),
-                someone: Some(true),
-                gesture,
-                ..Asked::default()
-            }
+            asks += u64::from(gesture.is_some());
+            (
+                Asked {
+                    seen,
+                    seen_age: seen.map(|_| Duration::ZERO),
+                    someone: Some(true),
+                    gesture,
+                    ..Asked::default()
+                },
+                Priority::Skill,
+                gesture.and_then(|_| claimed(asks)),
+            )
         },
         |glimpse| {
             yaw_now.set(glimpse.positions[2]);
+            fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate));
             if glimpse.gesture_there && there.get().is_none() {
                 there.set(Some(seen_at.get()));
             }
@@ -5901,6 +5925,8 @@ fn a_call_while_it_looks_elsewhere_as_asked_turns_to_them_at_once() {
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let called = called.get().expect("the look to the right got there");
+    let dropped = fates.iter().any(|(_, why)| why.starts_with("dropped"));
+    assert!(!dropped, "{fates:?}");
     let at = |after: u64| {
         let at = called + Duration::from_millis(after);
         yaws.iter().find(|(now, _)| *now >= at).unwrap().1
