@@ -678,7 +678,8 @@ mod tests {
         lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
         let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
         assert_eq!((&end.outcome, end.undone.len()), (&Went::Did, 1), "{end:?}");
-        assert_eq!(end.undone[0].what, "move.fly");
+        // A name the lamp does not know is not said on.
+        assert_eq!(end.undone[0].what, "move");
         assert_eq!(end.undone[0].outcome, Went::Dropped);
     }
 
