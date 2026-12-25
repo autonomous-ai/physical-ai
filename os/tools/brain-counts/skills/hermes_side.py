@@ -255,17 +255,18 @@ class Hermes:
     def write(self):
         pages, others, tools, eager, server = self.wants
         os.makedirs(self.home)
-        shutil.copytree(pages, self.home + "/skills")
+        self.skills = self.folder + "/lamp/skills"  # as on the lamp: beside Hermes's home, and it can only read them
+        shutil.copytree(pages, self.skills)
         open(self.home + "/.no-bundled-skills", "w").close()  # Hermes's own word for: none of the 56 it comes with
         # The product's other skills are in its index too, by their own words: it picks among all of them.
         for skill in json.load(open(HERE + "/told.json"))["skills"] if others else ():
-            page = f"{self.home}/skills/{skill['name']}"
+            page = f"{self.skills}/{skill['name']}"
             if skill["name"] not in ("move", "pose") and not os.path.exists(page):  # the robot's own acts here, as on the other sides
                 os.makedirs(page)
                 with open(page + "/SKILL.md", "w") as file:
                     file.write(f"---\nname: {skill['name']}\ndescription: {json.dumps(skill['description'], ensure_ascii=False)}\n---\n\n{skill['page']}\n")
-        for name in os.listdir(self.home + "/skills"):
-            scripts = f"{self.home}/skills/{name}/scripts"
+        for name in os.listdir(self.skills):
+            scripts = f"{self.skills}/{name}/scripts"
             if os.path.isdir(scripts):
                 open(scripts + "/acts.url", "w").write(f"{self.body.acts_url} {self.clip_s}")
         python = os.path.join(os.path.dirname(self.program), "python")
@@ -274,7 +275,7 @@ class Hermes:
         with open(robot_python, "w") as file:
             file.write(f'#!/bin/sh\nPYTHONPATH="{self.sdk}" ROBOT="{self.body.target}" HOME="{self.folder}" exec "{python}" "$@"\n')
         os.chmod(robot_python, 0o755)
-        for folder, _, files in os.walk(self.home + "/skills"):
+        for folder, _, files in os.walk(self.skills):
             if "SKILL.md" in files:
                 with open(folder + "/SKILL.md") as file:
                     text = file.read()
@@ -286,7 +287,8 @@ class Hermes:
             "providers": {"lamp": {"base_url": self.door.url, "api_mode": "chat_completions", "key_env": "FIVE_DOOR", "default_model": MODEL}},
             "approvals": {"mode": "manual"},  # nobody says yes here, so a dangerous command is never run
             **({"tools": {"tool_search": {"enabled": "off"}}} if eager else {}),
-            "skills": {"index_desc_limit": INDEX},
+            "skills": {"index_desc_limit": INDEX, "external_dirs": [self.skills], "creation_nudge_interval": 0},
+            "memory": {"memory_enabled": False, "user_profile_enabled": False, "nudge_interval": 0},  # no look back at itself: it asks the model beside the work
             "platform_toolsets": {"api_server": list(tools)},
             # private: without it the SDK's server refuses `stop` and `set_pose` too. Nobody's words or face are in a pretend body.
             "mcp_servers": {} if "robot" not in tools else {"robot": {"command": python, "args": [server] if server else ["-c", SERVE.format(target=self.body.target)], "env": {"PYTHONPATH": self.sdk, "ROBOT": self.body.target, "HOME": self.folder}}},
@@ -300,7 +302,7 @@ class Hermes:
         user = os.path.expanduser("~")
         kept = {self.folder, self.sdk, os.path.dirname(os.path.dirname(self.program)), *os.environ.get("HERMES_READS", "").split(":")} - {""}
         kept = {os.path.realpath(p) for p in kept}
-        rules = ["(version 1)", "(allow default)", '(deny file-write*)', f'(allow file-write* (subpath "{self.folder}") (subpath "/dev"))',
+        rules = ["(version 1)", "(allow default)", '(deny file-write*)', f'(allow file-write* (subpath "{self.folder}") (subpath "/dev"))', f'(deny file-write* (subpath "{os.path.realpath(self.skills)}"))',
                  f'(deny file-read-data (subpath "{user}"))', *(f'(allow file-read-data (subpath "{p}"))' for p in sorted(kept)),
                  "(deny network-outbound)", '(allow network-outbound (remote ip "localhost:*"))', '(allow network-outbound (remote unix-socket))']
         return ["/usr/bin/sandbox-exec", "-p", "\n".join(rules), *argv]
@@ -371,6 +373,9 @@ class Hermes:
                 if line.startswith(b"data:"):
                     event = json.loads(line[5:])
                     each(event)
+                    if event.get("event") == "approval.request":  # nobody says yes here: refused at once, as pai-tasks does
+                        self.refused = getattr(self, "refused", 0) + 1
+                        self.http("POST", f"/v1/runs/{run}/approval", {"choice": "deny"})
                     if event.get("event") in ("run.completed", "run.failed", "run.cancelled"):
                         return event
         return {"event": "run.lost"}

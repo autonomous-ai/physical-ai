@@ -83,3 +83,6 @@ python3.12 sip.py                           # the thinking's route, at most 10 a
   asked side by side are one. So the dance here has no move twice; one tool that takes the whole list doesn't lose any.
 - **Hermes makes one call at a time to each tool server, over all its runs** (`_rpc_lock`, in 0.22.2 and 1.1.1), and a stopped run's call goes on
   in the server. So a stop has to reach the body itself, and a second run's act waits until the first one's call is over.
+- **Hermes is set up as on the lamp:** it can only read the skills, a command that needs a yes is refused at once, and it doesn't look back at
+  its own skills and memory after some turns. That look back asks the model beside the work and rewrote the pages under test
+  (found by core-loop-m2).
