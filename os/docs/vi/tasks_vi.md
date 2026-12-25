@@ -6179,7 +6179,9 @@ của builder đầu tiên trên #8240):
   đi cùng chính `new` (`--task`) thì được kiểm. Phiên được gọi tên, agent
   cloud, Devin (lời gõ sau) và OpenClaw (lời đầu được chứng minh riêng) giữ
   như trước. Dispatch ở `uncertain` với mã `start_checking`. Nó không quay
-  về `prepared` hay `queued`, và không bao giờ tự gửi lại.
+  về `prepared` hay `queued`, và không bao giờ tự gửi lại. Trong lúc đó
+  `tasks/progress` báo nó là `started`: việc có thể đang chạy ở đó, nên đèn
+  không nói là nó đã hỏng.
 - **Tìm trong 15 phút.** Ở vòng kế tiếp, rồi mỗi 30 giây
   (`START_LOOK_EVERY_MS`), worker Harness chạy một `harness ps --machine
   <id> --json` (`Cli::started`, `read_timeout`), không bao giờ trên đường
