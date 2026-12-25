@@ -1616,6 +1616,20 @@ Until Dec 24 the voice read `schedule/due` itself, with a ledger of what it
 had said (`PAI_SCHEDULE_SPEAK`, `PAI_SCHEDULE_DELIVERY_DIR`), and the
 Reminders skill asked for it. Both are gone.
 
+## What is still to come
+
+`schedule/next` (`pai_msgs/ScheduleNext` version 1, **Latest**, each second and at once on a
+change, good for 3 seconds; contract [0.189](contract/0.189.md)) is the list of the timers and
+reminders still to come, the soonest first: `{items[<=16]{id, kind, text, person, set_unix_ms,
+due_unix_ms, due_local, again}, more}`. `more` counts those past the sixteenth. One that is due
+has left it and is `schedule/due`'s. An empty list says that none is set; while the storage
+worker doesn't progress nothing is said, so no old list is taken for today's.
+
+It holds people's words, so it is in `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`.
+`pai-world` puts it in `world/state` as `self.timers`. On a scene's clock its times are the
+scene's, as its readers count on that clock. Test:
+`what_is_still_to_come_is_said_soonest_first_with_whose_it_is`.
+
 ## Task 6 service verification and handoff
 
 This section records the original Schedule service qualification, before the

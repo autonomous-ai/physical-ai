@@ -10,7 +10,7 @@ use pai_bus::{
     Bus, Publisher, StampClock,
     service::{Server, Writer},
 };
-use pai_msgs::{ClockStamp, Diagnostic, Level, ScheduleDue};
+use pai_msgs::{ClockStamp, Diagnostic, Level, ScheduleDue, ScheduleNext};
 use serde_json::Value;
 use std::{
     fs::{self, File, OpenOptions},
@@ -160,6 +160,7 @@ struct Report {
     updated: Instant,
     sample: ClockSample,
     due: ScheduleDue,
+    next: ScheduleNext,
     items: usize,
     /// Stored reminders this build can't read, kept and not sounded (#1680).
     unread: usize,
@@ -312,6 +313,7 @@ fn report<P: crate::engine::Persistence>(
     Ok(Report {
         updated: Instant::now(),
         due: engine.due(&sample, stamp(&sample, 0)?, true),
+        next: engine.next(),
         items: engine.counts(&sample).0,
         unread: engine.unread(),
         zone_fallback: engine
@@ -573,6 +575,31 @@ fn reply_deadline(accepted: Instant, request_deadline: Duration) -> Instant {
     accepted + request_deadline.max(CLIENT_DEADLINE)
 }
 
+/// `ahead` with its times on the scene's wall clock, `wall_ms`, for the minds that run on it: to the
+/// whole second, so the same list stays the same. The host's own without one.
+fn on_the_topics_clock(
+    mut ahead: ScheduleNext,
+    wall_ms: Option<u64>,
+    host_ms: i64,
+) -> ScheduleNext {
+    if let Some(wall_ms) = wall_ms.and_then(|ms| i64::try_from(ms).ok()) {
+        for item in &mut ahead.items {
+            let was_ms = item.due_unix_ms;
+            for at in [&mut item.set_unix_ms, &mut item.due_unix_ms] {
+                *at = (*at - host_ms + wall_ms + 500).div_euclid(1_000) * 1_000;
+            }
+            // The time of day moves as far as the due time did.
+            let moved = jiff::SignedDuration::from_millis(item.due_unix_ms - was_ms);
+            if let Ok(local) = item.due_local.parse::<jiff::civil::DateTime>()
+                && let Ok(local) = local.checked_add(moved)
+            {
+                item.due_local = local.strftime("%Y-%m-%dT%H:%M").to_string();
+            }
+        }
+    }
+    ahead
+}
+
 fn publish(out: &mut Publisher, at_us: u64, value: &impl serde::Serialize, errors: &mut u64) {
     if out.publish_json(at_us, value).is_err() {
         *errors = errors.saturating_add(1);
@@ -622,6 +649,11 @@ fn serve_bound<C: Clock>(
     };
     let mut due =
         topics.publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")?;
+    let mut next = topics.publisher_declared(
+        ScheduleNext::TOPIC,
+        &ScheduleNext::declaration(),
+        "schedule",
+    )?;
     let mut diagnostic =
         topics.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "schedule")?;
     let topics_clock = config.topics_clock.clone();
@@ -715,6 +747,12 @@ fn serve_bound<C: Clock>(
                     .as_ref()
                     .map_or(state.stamp.at_us, |clock| clock.now().0);
                 publish(&mut due, at_us, &state, &mut publish_errors);
+                // Said only while it is known: an old list would be told as today's.
+                if ready {
+                    let wall = topics_clock.as_ref().map(|clock| clock.now().1);
+                    let ahead = on_the_topics_clock(report.next, wall, report.sample.unix_ms);
+                    publish(&mut next, at_us, &ahead, &mut publish_errors);
+                }
                 // A folder that can't be listed says nothing rather than
                 // stopping the part.
                 let set_aside = crate::store::kept_aside(&config.dir).ok().flatten();

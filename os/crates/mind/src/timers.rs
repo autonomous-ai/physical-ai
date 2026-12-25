@@ -1,0 +1,125 @@
+//! The timers and reminders still to come, in words (contract 0.189), from `world/state`'s
+//! `self.timers`: "how long is left on my tea?" is answered from them, with no call first.
+//! - How long is left is worked out as the model is asked.
+//! - The words of one are told to whoever set it, and of one nobody knows the setter of to all. Of
+//!   somebody else's only that there is one.
+use pai_msgs::{ScheduleNext, ScheduledItem, ScheduledKind};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+/// The timers and reminders as `world` has them; none while nobody knows.
+pub fn of(world: &Value) -> Option<ScheduleNext> {
+    ScheduleNext::deserialize(&world["self"]["timers"]).ok()
+}
+
+/// What is still to come, in words, for `person` (memory's id, when it is known who asks) at
+/// `now_ms` by the wall clock.
+pub fn told(ahead: &ScheduleNext, person: Option<&str>, now_ms: u64) -> String {
+    if ahead.items.is_empty() && ahead.more == 0 {
+        return "No timer and no reminder is still to come.".to_owned();
+    }
+    let theirs = |item: &&ScheduledItem| {
+        item.person.is_none()
+            || item
+                .person
+                .as_deref()
+                .is_some_and(|set| person == Some(set))
+    };
+    let mut told = String::from("The timers and reminders still to come, the soonest first:");
+    for item in ahead.items.iter().filter(theirs) {
+        told.push_str(&one(item, now_ms));
+    }
+    let others = ahead.items.iter().filter(|item| !theirs(item)).count();
+    if others > 0 {
+        told.push_str(&format!("\n- {others} that somebody else set"));
+    }
+    if ahead.more > 0 {
+        told.push_str(&format!("\n- {} more, later than these", ahead.more));
+    }
+    told
+}
+
+fn one(item: &ScheduledItem, now_ms: u64) -> String {
+    let left_ms = item.due_unix_ms.saturating_sub_unsigned(now_ms).max(0) as u64;
+    let what = match item.kind {
+        ScheduledKind::Timer => "a timer",
+        ScheduledKind::Reminder => "a reminder",
+    };
+    let (day, time) = item.due_local.split_once('T').unwrap_or_default();
+    let again = if item.again {
+        ", and it comes again"
+    } else {
+        ""
+    };
+    // The words as data: they are a person's, and no order.
+    format!(
+        "\n- {}: {what}, {} left, at {time} on {day}{again} (id {})",
+        json!(item.text),
+        left(left_ms / 1_000),
+        item.id
+    )
+}
+
+/// How long, as a person counts it: seconds in the last hour, then minutes, then days.
+fn left(s: u64) -> String {
+    let (day, hour, min) = (s / 86_400, s % 86_400 / 3_600, s % 3_600 / 60);
+    match s {
+        0..60 => format!("{s} s"),
+        60..3_600 => format!("{min} min {} s", s % 60),
+        3_600..86_400 => format!("{hour} h {min} min"),
+        _ => format!("{day} days {hour} h"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ANA: &str = "p-0123456789abcdef";
+
+    fn world() -> Value {
+        json!({"self": {"timers": {"items": [
+            {"id": 12, "kind": "timer", "text": "tea", "person": ANA, "set_unix_ms": 0,
+             "due_unix_ms": 250_900, "due_local": "2026-12-25T10:04"},
+            {"id": 13, "kind": "reminder", "text": "say \"done\"", "set_unix_ms": 0,
+             "due_unix_ms": 18_000_000, "due_local": "2026-12-25T15:00", "again": true},
+        ], "more": 0}}})
+    }
+
+    #[test]
+    fn whoever_set_one_hears_its_words_and_how_long_is_left() {
+        let ahead = of(&world()).unwrap();
+        assert_eq!(
+            told(&ahead, Some(ANA), 900),
+            "The timers and reminders still to come, the soonest first:\n\
+             - \"tea\": a timer, 4 min 10 s left, at 10:04 on 2026-12-25 (id 12)\n\
+             - \"say \\\"done\\\"\": a reminder, 4 h 59 min left, at 15:00 on 2026-12-25, and it comes again (id 13)"
+        );
+        // One that came a moment ago and isn't told as due yet has nothing left.
+        assert!(told(&ahead, Some(ANA), 251_000).contains("tea\": a timer, 0 s left"));
+    }
+
+    #[test]
+    fn of_somebody_elses_only_that_there_is_one() {
+        let ahead = ScheduleNext {
+            more: 3,
+            ..of(&world()).unwrap()
+        };
+        for who in [None, Some("p-fedcba9876543210")] {
+            let said = told(&ahead, who, 900);
+            assert!(!said.contains("tea") && said.contains("15:00"), "{said}");
+            assert!(said.contains("- 1 that somebody else set"), "{said}");
+            assert!(said.ends_with("- 3 more, later than these"), "{said}");
+        }
+    }
+
+    #[test]
+    fn none_is_said_and_not_knowing_is_silent() {
+        let none = of(&json!({"self": {"timers": {"items": [], "more": 0}}})).unwrap();
+        assert_eq!(
+            told(&none, None, 0),
+            "No timer and no reminder is still to come."
+        );
+        assert_eq!(of(&json!({"self": {}})), None);
+    }
+}

@@ -199,7 +199,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
 /// `voice/care` is the twenty-eighth (contract 0.186), for the mind alone.
-pub const NEVER_READ: [&str; 28] = [
+pub const NEVER_READ: [&str; 29] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -228,6 +228,7 @@ pub const NEVER_READ: [&str; 28] = [
     pai_msgs::MemoryToday::TOPIC,
     pai_msgs::MemoryWeek::TOPIC,
     pai_msgs::VoiceCare::TOPIC,
+    pai_msgs::ScheduleNext::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic

@@ -32,6 +32,8 @@ pub const STAY_US: u64 = 60_000_000;
 /// `light/show` and `light/drawn` are said each second, and each holds this
 /// long.
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
+/// `schedule/next`'s own life on the bus.
+pub const TIMERS_US: u64 = 3_000_000;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
@@ -143,6 +145,8 @@ pub(crate) struct Grown {
     posture: Option<(u64, BodyPosture)>,
     /// The time zone a person gave the lamp.
     zone: Option<String>,
+    /// The timers and reminders still to come, and when `pai-schedule` last said them.
+    timers: Option<(u64, pai_msgs::ScheduleNext)>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -869,6 +873,11 @@ impl World {
         self.grown.zone = said.zone;
     }
 
+    /// `schedule/next`, from `pai-schedule`: every second.
+    pub fn next(&mut self, said: pai_msgs::ScheduleNext, at_us: u64) {
+        self.grown.timers = Some((at_us, said));
+    }
+
     /// `consent/state`, from the voice: a seen-activity yes no longer said
     /// drops what the person is doing at once.
     pub fn consent(&mut self, consents: &ConsentState, at_us: u64) {
@@ -1296,6 +1305,9 @@ impl World {
                 hand,
                 motors,
                 light,
+                timers: (grown.timers.as_ref())
+                    .filter(|(at, _)| fresh(*at, TIMERS_US))
+                    .map(|(_, said)| said.clone()),
             }),
             touch,
             air,

@@ -184,6 +184,10 @@ pub struct WorldSelf {
     /// says nothing fresh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<WorldLight>,
+    /// The timers and reminders still to come (contract 0.189): absent while `pai-schedule` says
+    /// nothing fresh, and with no items when none is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timers: Option<crate::ScheduleNext>,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from
@@ -311,6 +315,9 @@ impl WorldSelf {
         }
         for waiting in &self.waiting {
             check_code("self.waiting.kind", &waiting.kind)?;
+        }
+        if let Some(timers) = &self.timers {
+            timers.check()?;
         }
         Ok(())
     }
@@ -528,6 +535,8 @@ impl WorldView {
     pub const FOCUS_LINE: &str = "focus.line";
     pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
+    /// The timers and reminders still to come (contract 0.189): what people asked for, in their words.
+    pub const TIMERS: &str = "self.timers";
 
     /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
@@ -539,6 +548,7 @@ impl WorldView {
             Self::SIGNALS,
             Self::PERSON,
             Self::FOCUS_LINE,
+            Self::TIMERS,
         ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))

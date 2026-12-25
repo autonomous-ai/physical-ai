@@ -39,6 +39,7 @@ pub mod search;
 pub mod status;
 pub mod tasks;
 pub mod time;
+pub mod timers;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
@@ -869,12 +870,14 @@ const FULL_SHARE: u64 = 95;
 /// senses and the mind, the words and the memory it has in the talk itself (0.149), how warm each
 /// motor is, which waits for a count on the real model (0.144), and the id of the line in focus
 /// (0.179). Taken out before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 5] = [
+const NOT_TOLD: [&str; 6] = [
     "/signals",
     "/happened",
     "/memory",
     "/self/motors",
     "/focus/line",
+    // Told in words ([`timers`]).
+    "/self/timers",
 ];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a

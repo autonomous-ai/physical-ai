@@ -674,6 +674,60 @@ impl Senses for Timed {
     }
 }
 
+/// "How long is left on my tea?" is answered from the line's own call (contract 0.189): the timers
+/// still to come are told in it, so no list is asked for first. With the clock not set nothing is
+/// counted; whose they are and their raw list are never told.
+#[tokio::test]
+async fn the_timers_still_to_come_are_told_in_the_lines_own_call() {
+    struct Desk(Option<String>);
+    impl Senses for Desk {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            let due = crate::clock::wall_ms().unwrap() + 250_000;
+            world["self"]["timers"] = json!({"items": [
+                {"id": 12, "kind": "timer", "text": "tea", "set_unix_ms": 0, "due_unix_ms": due,
+                 "due_local": "2026-12-25T10:04"},
+                {"id": 13, "kind": "timer", "text": "a surprise", "person": "p-0123456789abcdef",
+                 "set_unix_ms": 0, "due_unix_ms": due, "due_local": "2026-12-25T10:04"},
+            ], "more": 0});
+            Some(world)
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn time(&self) -> Option<String> {
+            self.0.clone()
+        }
+    }
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    let set = crate::time::told(&zone, 1_797_769_920_000);
+    for (time, counted) in [
+        (Some(set), true),
+        (Some(crate::time::TOLD_UNSET.to_owned()), false),
+        (None, false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Four minutes."])]);
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        };
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Desk(time)),
+            Arc::new(Kept::default()),
+            Arc::new(stage),
+        );
+        hear(&mind, line("l-t", "How long is left on my tea?")).await;
+        let told = model.asked()[0].system.clone();
+        assert_eq!(told.contains("\"tea\": a timer, 4 min "), counted, "{told}");
+        assert_eq!(told.contains("- 1 that somebody else set"), counted);
+        assert!(!told.contains(crate::time::REMINDERS_FIRST));
+        for never in ["surprise", "p-0123456789abcdef", "due_unix_ms"] {
+            assert!(!told.contains(never), "{never}: {told}");
+        }
+    }
+}
+
 /// The eval's time case (`evals/mind/looking.toml`, 149: "What time is it?"): the mind's call
 /// carries the lamp's local time and date, exactly and as it is said, so the model answers from
 /// it with no round for a tool, as today's voice tells its second route.

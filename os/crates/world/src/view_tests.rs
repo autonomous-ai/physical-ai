@@ -3905,3 +3905,34 @@ fn a_reply_and_a_fixed_line_are_told_once() {
     let after = kinds(&mut run, T0 + 11 * S);
     assert_eq!(after[5..], [Outcome]);
 }
+
+/// `self.timers` (contract 0.189): as `pai-schedule` said them last, none set told as none, and
+/// nothing once it has been silent for longer than its word lasts.
+#[test]
+fn the_timers_still_to_come_are_in_the_view_while_the_schedule_says_them() {
+    let mut run = Replay::new();
+    let timers = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().timers;
+    assert_eq!(timers(&mut run, T0), None);
+    let none = json!({"items": [], "more": 0});
+    run.feed(Input::Next, "schedule", T0, none);
+    assert_eq!(timers(&mut run, T0 + S).unwrap().items, []);
+    let tea = |id: u64| {
+        json!({"items": [{"id": id, "kind": "timer", "text": "tea", "person": "p-0123456789abcdef",
+            "set_unix_ms": 1, "due_unix_ms": 240_000, "due_local": "2026-12-25T10:04"}], "more": 0})
+    };
+    run.feed(Input::Next, "schedule", T0 + 2 * S, tea(12));
+    // One without its number is not taken.
+    run.feed(Input::Next, "schedule", T0 + 2 * S, tea(0));
+    let view = run.world.view(T0 + 3 * S, false);
+    view.check().unwrap();
+    assert_eq!(
+        view.lamp.as_ref().unwrap().timers.as_ref().unwrap().items[0].id,
+        12
+    );
+    // They are people's words: no skill is given them.
+    let whole = serde_json::to_vec(&view).unwrap();
+    let left = pai_msgs::WorldView::for_skills("world/state", &whole);
+    let left: serde_json::Value = serde_json::from_slice(&left).unwrap();
+    assert_eq!(left["self"].get("timers"), None);
+    assert_eq!(timers(&mut run, T0 + 6 * S), None);
+}

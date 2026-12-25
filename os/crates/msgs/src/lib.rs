@@ -158,6 +158,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
     VoiceCare::TOPIC,
+    ScheduleNext::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -175,6 +176,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
+    (WorldView::TOPIC, WorldView::TIMERS),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -3740,6 +3742,7 @@ mod tests {
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
                 super::VoiceCare::TOPIC,
+                super::ScheduleNext::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3771,6 +3774,7 @@ mod tests {
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
                 ("world/state", "focus.line"),
+                ("world/state", "self.timers"),
             ]
         );
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
