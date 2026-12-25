@@ -1644,6 +1644,7 @@ def thought_skill_test():
         if asked:
             r.add(35.5, "voice/heard", {"text": "Hey Lamp, nod for me.", "finished": True})
             if nod:
+                r.add(36.0, "act/turns", {"id": "d-1-a1", "from": "talk", "kind": "body", "turn": "given", "why": None, "at_us": 36 * S})
                 r.outcome(38.0, "d-1-a1", "l1", who="body", what="move.nod", outcome=nod)
             r.add(45.2, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
             r.outcome(work_s, "s-1", "t-1", who="tasks", what="run", outcome=work)
