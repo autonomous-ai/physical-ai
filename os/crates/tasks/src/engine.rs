@@ -4786,7 +4786,7 @@ mod tests {
         assert_eq!(untrusted.code, "untrusted");
         let began = engine.handle(&ask, &clock(2), true).unwrap();
         let id = began["id"].as_u64().unwrap();
-        let told = engine.progress(&clock(2), &BTreeSet::new());
+        let told = engine.progress(&clock(2), &BTreeSet::new(), None);
         assert_eq!((told.tasks[0].id, told.tasks[0].line_us), (id, 7));
         if let Request::Skill { guard, .. } = &mut ask {
             guard.revision = 99;
