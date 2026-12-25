@@ -388,6 +388,19 @@ def step_test():
            "PASS aims-the-focus")
     expect("step: the focus said a step and a half after it fails", focus_at(0.95).run("line"), 1,
            "FAIL aims-the-focus: 1 aims")
+    def clock_skips(since_s=0.6, clock=None):
+        """The focus is told at 0.95 s, and nothing is received from the first aim until then."""
+        r = focus_at(0.95, clock)
+        for row in r.rows:
+            if 0.62 * S < row.get("recv_us", 0) < 0.95 * S:
+                row["recv_us"] = int(0.95 * S)
+            if row.get("header", {}).get("topic") == "attention/focus":
+                said = json.loads(base64.b64decode(row["payload_b64"]))
+                row["payload_b64"] = base64.b64encode(json.dumps({**said, "since_us": int(since_s * S)}).encode()).decode()
+        return r.run("line")
+    expect("step: the scene's clock skipped, and the focus tells that it stood by then, passes", clock_skips(), 0, "PASS aims-the-focus")
+    expect("step: the clock skipped, and the focus began after the aim, fails", clock_skips(0.95), 1, "FAIL aims-the-focus: 1 aims")
+    expect("step: a real clock doesn't skip, so the same fails", clock_skips(clock="9f0c-kernel-boot"), 1, "FAIL aims-the-focus: 1 aims")
     expect("step: on a real clock, with no steps, the focus a step after fails", focus_at(0.8, "9f0c-kernel-boot")
            .run("line"), 1, "FAIL aims-the-focus: 1 aims")
 

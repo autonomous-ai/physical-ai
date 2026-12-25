@@ -892,6 +892,17 @@ def aims_the_focus(messages, report, speed=1.0):
         return [f.payload.get("track") for f in focuses.found
                 if f.at_us <= at_us][-1:] + [f.payload.get("track") for f in focuses.found
                                              if at_us < f.at_us <= at_us + lag_us]
+    received = sorted({m.recv_us for m in messages}) if stepped else []
+
+    def stood_still(aim):
+        """On a slow machine the scene's clock skips a step, and the focus is said a step late. It counts for the aim before the skip
+        when it tells that it stood by then (`since_us`) and nothing at all was received between the two."""
+        after = next((f for f in focuses.found if f.recv_us > aim.recv_us), None)
+        if not received or after is None or (after.payload.get("since_us") or aim.at_us + 1) > aim.at_us:
+            return []
+        i = bisect.bisect_right(received, aim.recv_us)
+        return [after.payload.get("track")] if received[i:i + 1] == [after.recv_us] else []
+
     def read_from(aim):
         """The looks an aim may be from: pai-attention aims from the newest look it has read, and reads a look within
         the aim's bound (`aim-each-look`), so at ten times a look read a step late is aimed at the next step's stamp.
@@ -921,7 +932,7 @@ def aims_the_focus(messages, report, speed=1.0):
         if not looks_read:
             continue
         # The focus as it stood at the aim, or one said within the least gap after it (a step at least on a scene).
-        tracks = tracks_at(aim.at_us)
+        tracks = tracks_at(aim.at_us) + stood_still(aim)
         if not any(fits(aim, look, tracks) for look in looks_read):
             wrong.append(aim)
     report.check(not wrong, "aims-the-focus",
