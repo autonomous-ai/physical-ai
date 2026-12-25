@@ -1449,3 +1449,16 @@ fn an_answers_outcome_moves_no_end() {
     call.said("answer", 105 * S);
     assert_eq!(call.words_ended_us, Some(100 * S));
 }
+
+/// "Stop" said just after a hello or a remark is for it, and asks nothing: no question goes to the
+/// model, as just after an answer.
+#[test]
+fn a_stop_alone_just_after_a_hello_is_never_answered() {
+    let mut call = over_its_hello();
+    call.said("hello", 99 * S);
+    begun(&mut call, "l-1", 100 * S);
+    words(&mut call, "l-1", "Stop.", 101 * S);
+    let told = settled_of(&mut call, 101 * S);
+    assert_eq!((told.kind, told.called.open), (Some(CallKind::Stop), false));
+    assert!(call.to_ask().is_empty());
+}
