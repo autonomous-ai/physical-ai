@@ -32,6 +32,7 @@
     "/var/lib/pai-schedule/store",
     "/var/lib/pai-skills-state",
     "/var/lib/pai/skills-dev",
+    "/var/lib/pai-acts",
     "/var/lib/pai-output-caps",
     "/var/lib/pai-policy",
     "/var/lib/pai-cloud",

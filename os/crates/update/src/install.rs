@@ -298,6 +298,8 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "task-news",
     "onboarding",
     "dance",
+    // Done by the agent, by its page alone, with the robot's own tools (#12831).
+    "act-it-out",
     "bedtime-morning",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
@@ -547,6 +549,8 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("onboarding", "skill.toml"),
     skill_file!("onboarding", "SKILL.md"),
     skill_file!("dance", "skill.toml"),
+    skill_file!("act-it-out", "SKILL.md"),
+    skill_file!("act-it-out", "skill.toml"),
     skill_file!("dance", "SKILL.md"),
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),
@@ -619,7 +623,8 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
-    "50cafd65350718d709e65f3af4e06f92f09a169fa8978d1ac8cd2aceb00ab3be", // what a new lamp has met, /var/lib/pai-setup/meeting.json
+    "c562c7d18c8d3ac5732fa08300eb33802a7a5a74029d9fff87e0758b7d939c18", // what a new lamp has met, /var/lib/pai-setup/meeting.json
+    "cb95e6617bc64500dba654315f43bb94f657a216b36e2cf7c48dfae1dda03cac", // the acts somebody added on the lamp
     "7fae6c3c99fd97f3fd365b7a42cd0c16aab1066a03c14f1f16289f4452dcca5b", // the stream's descriptions of what it saw today, /var/lib/pai-thought
     "7791b1ec131bbfc1a34dec3b047fb3d004a5fb6c4d5e5ed72063cbefadabd643", // contract 0.19: a person's mute kept by the gate, /var/lib/pai-gate, wiped as the voice's
     "e58b9d1e819132883b31b43cd2c7a2ed4c28ae0882972de1122b577bdf3f8b78", // #10758: the reasoning agents' own model key, /etc/pai/voice/agents

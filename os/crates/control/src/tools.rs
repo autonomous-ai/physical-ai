@@ -14,12 +14,12 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_bus::{Bus, Subscriber, service::Calls};
 use pai_msgs::{
     ActAskReply, ActFrom, ActNow, ActRequest, ActionKind, BodyMoveRequest, RobotOutcome, RobotTool,
-    StepAction, ToolCaller, Went,
+    StepAction, TasksProgress, ToolCaller, Went, WorkStatus,
     camera_glimpse::{self, Glimpse},
 };
 use serde_json::{Map, Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io,
     sync::{
         Arc, Mutex,
@@ -46,6 +46,11 @@ const SEEN_SIDE: u32 = 800;
 /// How long the eyes have to make that picture: one that took longer is no
 /// picture of now.
 const SEE_WAIT: Duration = camera_glimpse::FRESH;
+/// Who says which work there is, and what is over (`tasks/progress`).
+const TASKS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-tasks.service", "pai")];
+/// One wait for the next word of the work, and how long a topic that can't be
+/// read is left before it is tried again.
+const LISTEN: Duration = Duration::from_secs(1);
 /// How often a wait looks up from one topic to the other.
 const LOOK: Duration = Duration::from_millis(20);
 /// What a tool call is told on a door given no bus.
@@ -66,6 +71,9 @@ pub struct Tools {
     /// The light each work asked for last, by its act's id: its call is over
     /// once it is lit, and the work's `stop` puts it out.
     lit: Arc<Mutex<BTreeMap<u64, Lit>>>,
+    /// The work that is over, as `pai-tasks` last said it: an agent that goes
+    /// on after it has no more of the robot, its eyes included.
+    over: Arc<Mutex<BTreeSet<u64>>>,
 }
 
 struct Lit {
@@ -94,8 +102,8 @@ enum Ended {
 }
 
 impl Tools {
-    pub fn new(bus: &Bus) -> Self {
-        Self::with_calls(
+    pub fn new(bus: &Bus) -> std::io::Result<Self> {
+        let tools = Self::with_calls(
             bus,
             Calls::new_private_from(
                 bus,
@@ -112,7 +120,40 @@ impl Tools {
                 SOURCE,
                 camera_glimpse::SERVER,
             ),
-        )
+        );
+        let mut work =
+            bus.subscribe_from(TasksProgress::TOPIC, SOURCE, TasksProgress::TYPE, TASKS)?;
+        let told = tools.clone();
+        std::thread::spawn(move || {
+            loop {
+                match work.recv(LISTEN) {
+                    Ok(Some(message)) => {
+                        if let Ok(work) = message.parse::<TasksProgress>() {
+                            told.work(&work);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("pai-control: tasks/progress can't be read: {error}");
+                        std::thread::sleep(LISTEN);
+                    }
+                }
+            }
+        });
+        Ok(tools)
+    }
+
+    /// All the work there is, each time any of it changes. Work that goes on
+    /// again, as when the person writes to its agent, is not over.
+    fn work(&self, said: &TasksProgress) {
+        if said.check().is_ok() {
+            let over = (said.tasks.iter()).filter(|work| work.status != WorkStatus::Started);
+            *self.over.lock().expect("over") = over.map(|work| work.id).collect();
+        }
+    }
+
+    fn is_over(&self, task: u64) -> bool {
+        self.over.lock().expect("over").contains(&task)
     }
 
     /// Asked with these calls (a test's, their servers named in the kernel's
@@ -125,6 +166,7 @@ impl Tools {
             eyes,
             open: Arc::default(),
             lit: Arc::default(),
+            over: Arc::default(),
         }
     }
 
@@ -138,6 +180,11 @@ impl Tools {
         // `pai-act` takes no agent's act without its work: a person's stop
         // holds it by when that work was asked for.
         let task = task.ok_or_else(|| Error::new(ErrorCode::BadRequest, NO_TASK))?;
+        // `pai-act`'s own word for it.
+        let over = || Ok(json!({"answer": failed("stopped")}));
+        if self.is_over(task) {
+            return over();
+        }
         let call = Going::new(&self.open, task);
         let answer = match name {
             "move" => self.moves(&call, args),
@@ -170,6 +217,10 @@ impl Tools {
             // In the list for an agent, and not carried by this door yet.
             _ => failed("away"),
         };
+        // No picture for work that ended while it was taken.
+        if answer.get("pictures").is_some() && self.is_over(task) {
+            return over();
+        }
         Ok(json!({"answer": answer}))
     }
 
@@ -1076,6 +1127,56 @@ mod tests {
         let asked = act.asked();
         let names: Vec<&str> = asked.iter().map(|ask| ask.action.what.as_str()).collect();
         assert_eq!(names, ["aim_desk", "look_at_face"]);
+    }
+
+    fn work(tasks: &[(u64, &str)]) -> TasksProgress {
+        let tasks: Vec<_> = (tasks.iter())
+            .map(|(id, status)| json!({"id": id, "status": status, "line_us": 1}))
+            .collect();
+        serde_json::from_value(json!({"store_id": "0".repeat(32), "tasks": tasks})).unwrap()
+    }
+
+    #[test]
+    fn work_that_is_over_has_no_more_of_the_robot_until_it_goes_on_again() {
+        let act = Act::new(Duration::ZERO, given, did);
+        let nod = json!({"moves": [{"name": "nod"}]});
+        for status in ["done", "failed", "stopped"] {
+            act.tools.work(&work(&[(7, status), (8, "started")]));
+            for (name, args) in [("move", &nod), ("see", &json!({})), ("stop", &json!({}))] {
+                assert_eq!(act.call(Some(7), name, args), failed("stopped"), "{name}");
+            }
+            assert_eq!(act.call(Some(8), "move", &nod)["ok"], true);
+        }
+        assert!(act.asked().iter().all(|ask| ask.task == Some(8)));
+        act.tools.work(&work(&[(7, "started"), (8, "started")]));
+        assert_eq!(act.call(Some(7), "move", &nod)["ok"], true);
+    }
+
+    #[test]
+    fn a_picture_taken_as_its_work_ended_is_not_given() {
+        let act = Act::new(Duration::ZERO, given, did);
+        let bus = Bus::new(&act.dir.0).unwrap();
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            camera_glimpse::SERVICE,
+            camera_glimpse::TYPE,
+            "eyes",
+            CONTROL,
+            named("pai-control.service"),
+        )
+        .unwrap();
+        let tools = act.tools.clone();
+        let eyes = std::thread::spawn(move || {
+            let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+            tools.work(&work(&[(7, "stopped")]));
+            let said = json!({"width": 800, "height": 600, "at_us": pai_bus::monotonic_us(),
+                "at_unix_ms": 1_766_000_000_000_u64});
+            server
+                .reply_attached(call, Ok(said), Some(b"late"))
+                .unwrap();
+        });
+        assert_eq!(act.call(Some(7), "see", &json!({})), failed("stopped"));
+        eyes.join().unwrap();
     }
 
     /// Where the head can't go, no picture is asked for.
