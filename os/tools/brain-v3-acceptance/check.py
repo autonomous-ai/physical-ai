@@ -4356,7 +4356,8 @@ def asked_not_said(messages, steps):
 
 def scene_seam_wish_left(messages, report, args, requests):
     """They ask the lamp something and the talk answers. The thinking wanted to answer that line too: its talk is asked of nobody, and its
-    next step is told its own words with why they weren't said. Told once: the step after that has nothing of it as news."""
+    next step is told its own words with why they weren't said. A later step still reads it, in what came before: told for one step alone,
+    the wish came back in the step after, 7 of 30, and 0 of 30 where it stayed (core-loop-m2, #12964 8067988522)."""
     line, wish = "what day is it", "tell them which day it is"
     steps = sorted((r for r in args.thought_requests or [] if r.get("scene_us")), key=lambda r: r["scene_us"])
     judged = next((i for i, r in enumerate(steps) if line in " ".join(texts(r, newest=True)) and "just now, somebody said" not in " ".join(texts(r))), None)
@@ -4367,9 +4368,12 @@ def scene_seam_wish_left(messages, report, args, requests):
     report.check(len(said) == 1, "answered-once", f"the day was said {len(said)} time(s)")
     asks = [m for m in on(messages, "act/request") if act_kind(m) == "talk" and m.payload.get("from") == "thought"]
     report.check(not asks, "left-to-the-talk", f"the thinking asked for {len(asks)} talk(s) of its own" if asks else "the thinking's own talk is asked of nobody")
-    told = [any(wish in text and re.search(re.escape(wish) + r"\"? \(not said, ", text) for text in texts(r, newest=True)) for r in after]
+    why = re.compile(re.escape(wish) + r"\"? \(not said, ")
+    told = [any(why.search(text) for text in texts(r, newest=n == 0)) for n, r in enumerate(after)]
     report.check(told[0], "told-why", "the next step is told its wish and why it wasn't said" if told[0] else "the next step isn't told why its wish wasn't said")
-    report.check(not any(told[1:]), "told-once", f"{sum(told[1:])} later step(s) are told it again as news" if any(told[1:]) else "no later step is told it as news")
+    # A failure once it stays in what the thinking reads of what came before.
+    report.say("PASS" if all(told[1:]) else "WARN", "stays-told", f"{told[1:].count(False)} of {len(told) - 1} later steps read nothing of it" if not all(told[1:])
+               else "every later step still reads it")
 
 
 def scene_seam_same_ask(messages, report, args, requests):
