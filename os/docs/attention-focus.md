@@ -199,10 +199,10 @@ newest waits: `pai-act` lets go an older turn to someone that has not begun
 (`withdrawn`), so they never line up:
 
 - **When:** once, each time the focus moves to another person who called,
-  came or speaks, or the person it holds calls the lamp. A call is over 15 s
-  after it with no conversation open; the same person's next call then asks
-  again, though they never left. One call asks one turn, also when their face is
-  lost and found meanwhile. A turn for a call names the line that called
+  came or speaks, or the person it holds calls the lamp. Each call asks one
+  turn, also while they still talk and when they never left, unless the name's
+  first sign asked it already. The same call asks no second one when their face
+  is lost and found meanwhile. A turn for a call names the line that called
   (`args.line`), once there is one.
 - **Once for each line heard to begin** (`why: "heard"`, with the line's id in
   `args.line`): from the person it holds too, and in an open conversation, so
