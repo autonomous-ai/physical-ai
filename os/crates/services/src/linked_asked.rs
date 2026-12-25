@@ -167,7 +167,7 @@ mod tests {
             &bus,
             ServicesLinkedRequest::SERVICE,
             ServicesLinkedRequest::STEM,
-            "pai-mind",
+            "mind",
         )
         .unwrap();
         thread::spawn(move || serve(&bus, &[Writer::same_user()], true, links));
