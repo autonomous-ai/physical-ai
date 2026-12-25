@@ -501,11 +501,12 @@ impl Tools {
     }
 
     /// Where the head points, in words, from the joints as the body said them last. None when that is
-    /// older than the picture by more than a picture may be old.
+    /// older than the picture by more than a picture may be old. By the time of day: the body counts
+    /// its `at_us` from its own start, and the eyes theirs from the lamp's.
     fn head_points(&self, seen: &Glimpse) -> Option<String> {
         let said = self.acts.bus().latest(JointState::TOPIC).ok()??;
-        let fresh = camera_glimpse::FRESH.as_micros() as u64;
-        if said.header.at_us.saturating_add(fresh) < seen.at_us {
+        let fresh = camera_glimpse::FRESH.as_millis() as u64;
+        if said.header.at_unix_ms.saturating_add(fresh) < seen.at_unix_ms {
             return None;
         }
         let joints: JointState = said.parse().ok()?;
@@ -1218,13 +1219,17 @@ pub(crate) mod tests {
             named("pai-control.service"),
         )
         .unwrap();
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as u64;
         let eyes = std::thread::spawn(move || {
-            let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
-            assert_eq!(call.body, json!({"longest": SEEN_SIDE}));
-            let said = json!({"width": 800, "height": 600, "at_us": pai_bus::monotonic_us(),
-                "at_unix_ms": 1_766_000_000_000_u64});
-            let picture: Option<&[u8]> = Some(b"a jpeg");
-            server.reply_attached(call, Ok(said), picture).unwrap();
+            // The second is taken long after the body said its joints last.
+            for at_unix_ms in [now, now + 10_000] {
+                let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+                assert_eq!(call.body, json!({"longest": SEEN_SIDE}));
+                let said = json!({"width": 800, "height": 600, "at_us": pai_bus::monotonic_us(),
+                    "at_unix_ms": at_unix_ms});
+                let picture: Option<&[u8]> = Some(b"a jpeg");
+                server.reply_attached(call, Ok(said), picture).unwrap();
+            }
             let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
             let none = camera_glimpse::NONE.to_owned();
             server.reply(call, Err(none)).unwrap();
@@ -1244,7 +1249,8 @@ pub(crate) mod tests {
         };
         bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
             .unwrap()
-            .publish_json(pai_bus::monotonic_us(), &joints)
+            // As the body stamps it: from its own start, a moment ago.
+            .publish_json(1, &joints)
             .unwrap();
         let seen = ask();
         assert_eq!(seen["pictures"], json!([STANDARD.encode(b"a jpeg")]));
@@ -1252,6 +1258,8 @@ pub(crate) mod tests {
         assert!(seen["result"]["seen_ms_ago"].as_u64().unwrap() < 5_000);
         let points = seen["result"]["head_points"].as_str().unwrap();
         assert!(points.contains(" degrees left, "), "{points}");
+        let points = &ask()["result"]["head_points"];
+        assert_eq!(*points, Value::Null, "the body has gone quiet");
         assert_eq!(ask(), failed("no_picture"), "the slide, or no yes");
         eyes.join().unwrap();
         assert!(act.asked().is_empty());
