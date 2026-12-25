@@ -1,0 +1,230 @@
+use super::*;
+use crate::stand_in::Sound;
+use pai_msgs::AnswerEnd;
+
+const S: u64 = 1_000_000;
+
+fn ask(id: &str) -> Ask {
+    Ask {
+        id: id.to_owned(),
+        cause: None,
+        source: Some("mind".to_owned()),
+        whose: ActFor::Own,
+        asked_us: S,
+        by_us: 5 * S,
+        waits: false,
+    }
+}
+
+fn waits(id: &str) -> Ask {
+    Ask {
+        waits: true,
+        ..ask(id)
+    }
+}
+
+fn line(talk: &str) -> TalkPiece {
+    piece(talk, 1, "Hi there.", Some(AnswerEnd::Whole))
+}
+
+fn piece(talk: &str, n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
+    TalkPiece {
+        talk: talk.to_owned(),
+        n,
+        text: text.to_owned(),
+        marks: Vec::new(),
+        ended,
+        why: None,
+        back_at: None,
+        withheld: None,
+    }
+}
+
+/// The desk with a service that answers at once and a speaker that plays a step of 20 ms at a time.
+struct Room {
+    desk: Desk,
+    speaker: Sound,
+    now: u64,
+    /// The asks that began and those that ended, in order, as `id: how why by`.
+    told: Vec<String>,
+}
+
+impl Room {
+    fn new() -> Self {
+        Self {
+            desk: Desk::default(),
+            speaker: Sound::default(),
+            now: 2 * S,
+            told: Vec::new(),
+        }
+    }
+
+    fn step(&mut self) {
+        self.now += 20_000;
+        let mut told = Vec::new();
+        if let Some(talk) = self.desk.sounding() {
+            while let Some((nth, words)) = talk.to_ask() {
+                talk.sound(nth, &vec![9; words.len() * 1_600]);
+                talk.sounded(nth);
+            }
+            let mut last = None;
+            while let Some(block) = talk.way.due().filter(|due| Some(due) != last.as_ref()) {
+                told.extend(self.speaker.comes(&block));
+                talk.way.taken(block.clone());
+                last = Some(block);
+            }
+        }
+        told.extend(self.speaker.plays());
+        for played in &told {
+            self.desk.played(played);
+        }
+        for tell in self.desk.tell(self.now) {
+            self.told.push(match tell {
+                Tell::Begun { ask, .. } => format!("{}: begun", ask.id),
+                Tell::Phrase { ask, mark, .. } => format!("{ask}: {mark}"),
+                Tell::Over(end) => format!(
+                    "{}: {:?} {} {} {}",
+                    end.ask.id,
+                    end.outcome,
+                    end.why.unwrap_or("-"),
+                    end.by.unwrap_or("-".to_owned()),
+                    end.heard
+                ),
+            });
+        }
+    }
+
+    fn steps(&mut self, n: usize) -> &[String] {
+        (0..n).for_each(|_| self.step());
+        &self.told
+    }
+}
+
+#[test]
+fn one_sounds_at_a_time_and_each_ends_once() {
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    // The same call again is the same ask.
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    assert_eq!(room.desk.ask(ask("b"), line("t-b")), Err("busy"));
+    room.desk.ask(waits("c"), line("t-c")).unwrap();
+    assert_eq!(
+        room.steps(200),
+        ["a: begun", "a: Did - - 8", "c: begun", "c: Did - - 8"]
+    );
+    assert_eq!(room.desk.sounds(), None);
+    assert_eq!(room.desk.more(piece("t-a", 2, "x", None)), Err("cut"));
+}
+
+#[test]
+fn an_end_names_who_ended_it_and_what_was_heard() {
+    let long = "One two three four five six seven eight nine ten.";
+    let stop = |said_us| GateStop {
+        id: "l-1".to_owned(),
+        by: StopBy::Said,
+        at_us: 3 * S,
+        said_us: Some(said_us),
+    };
+    let all = GateHold {
+        scopes: vec!["speak".to_owned()],
+        why: None,
+    };
+    type End = Box<dyn Fn(&mut Desk)>;
+    let ends: [(End, &str); 5] = [
+        (
+            Box::new(move |desk| desk.stop(&stop(2 * S))),
+            "stopped person",
+        ),
+        (
+            Box::new(|desk| desk.talked_over()),
+            "user_interrupted person",
+        ),
+        (
+            Box::new(move |desk| desk.hold(Some(all.clone()))),
+            "held pai-gate",
+        ),
+        (Box::new(|desk| assert!(desk.cancel("a"))), "cancelled mind"),
+        // A stop said before it was asked isn't for it.
+        (Box::new(move |desk| desk.stop(&stop(S / 2))), ""),
+    ];
+    for (end, by) in ends {
+        let mut room = Room::new();
+        room.desk
+            .ask(ask("a"), piece("t", 1, long, Some(AnswerEnd::Whole)))
+            .unwrap();
+        room.steps(60);
+        end(&mut room.desk);
+        // Ended already: who came first stands.
+        room.desk.cancel("a");
+        room.steps(400);
+        let expected = if by.is_empty() {
+            "a: Cut cancelled mind ".to_owned()
+        } else {
+            format!("a: Cut {by} ")
+        };
+        let last = room.told.last().unwrap();
+        assert!(last.starts_with(&expected), "{by}: {:?}", room.told);
+        assert_eq!(room.told.len(), 2);
+        let heard: usize = last.rsplit(' ').next().unwrap().parse().unwrap();
+        assert!((3..20).contains(&heard), "{heard}");
+    }
+}
+
+#[test]
+fn a_hold_keeps_the_lamps_own_and_never_a_persons() {
+    let mut room = Room::new();
+    let hold = |scope: &str| {
+        Some(GateHold {
+            scopes: vec![scope.to_owned()],
+            why: None,
+        })
+    };
+    room.desk.hold(hold("move"));
+    room.desk.ask(waits("a"), line("t-a")).unwrap();
+    room.desk.hold(hold("all"));
+    assert_eq!(room.desk.ask(waits("b"), line("t-b")), Err("held"));
+    let persons = Ask {
+        whose: ActFor::Person,
+        ..waits("c")
+    };
+    room.desk.ask(persons, line("t-c")).unwrap();
+    assert_eq!(
+        room.steps(100),
+        ["a: Dropped held pai-gate 0", "c: begun", "c: Did - - 8"]
+    );
+    room.desk.hold(None);
+    room.desk.ask(ask("d"), line("t-d")).unwrap();
+}
+
+/// One that waits, and one whose words never come, are over once their time is.
+#[test]
+fn an_ask_not_heard_by_its_time_is_over() {
+    let mut room = Room::new();
+    let written = |text| piece("t-a", 1, text, None);
+    room.desk
+        .ask(ask("a"), written("One two three four "))
+        .unwrap();
+    room.desk.ask(waits("b"), line("t-b")).unwrap();
+    room.steps(200);
+    assert_eq!(room.told, ["a: begun", "b: Dropped expired - 0"]);
+    room.desk
+        .more(piece("t-a", 2, "", Some(AnswerEnd::Failed)))
+        .unwrap();
+    assert_eq!(room.steps(20).last().unwrap(), "a: Failed unavailable - 15");
+    let mut silent = Room::new();
+    silent.desk.ask(ask("a"), written("One")).unwrap();
+    assert_eq!(silent.steps(200), ["a: Dropped expired - 0"]);
+}
+
+/// Nobody plays it: it is over, and the next begins.
+#[test]
+fn a_speaker_that_is_gone_ends_the_ask_and_not_the_desk() {
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    room.desk.sounding().unwrap().way.nobody();
+    room.desk.ask(waits("b"), line("t-b")).unwrap();
+    assert_eq!(
+        room.steps(60),
+        ["a: Failed unavailable - 0", "b: begun", "b: Did - - 8"]
+    );
+}

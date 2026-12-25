@@ -3348,6 +3348,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-memory",
  "pai-mind",
  "pai-model-standin",
  "pai-msgs",
@@ -3910,6 +3911,28 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "pai-speak"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "hound",
+ "pai-bus",
+ "pai-env",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-voice",
+ "reqwest",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "tokio",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]

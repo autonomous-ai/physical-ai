@@ -1,6 +1,6 @@
 //! An act of the library's under way ([`crate::acts`]): what its script asks goes to the parts inside the act's
 //! one turn, and the act has one end.
-use crate::{Act, Ended, acts, turns};
+use crate::{Act, Ended, SAY, acts, turns};
 use pai_msgs::{ActNow, ActProgress, ActRequest, ActionKind, Drawn, StepAction, Undone, Went};
 
 /// An act under way: its request, its script, and what it asked for.
@@ -14,7 +14,7 @@ pub(crate) struct Playing {
     names: Vec<String>,
     /// The asks whose end hasn't come, by their ids.
     open: Vec<(String, ActionKind)>,
-    /// The moves asked so far, by their ids, each with its name on `robot/outcome`.
+    /// The moves and the sounds asked so far, by their ids, each with its name on `robot/outcome`.
     asked: Vec<(String, String)>,
     /// Those that weren't done: a dance with its middle missing says so.
     undone: Vec<Undone>,
@@ -27,6 +27,8 @@ pub(crate) struct Playing {
     let_go: bool,
     /// Asks that begin with another one, by that one's id.
     with: Vec<(String, ActRequest)>,
+    /// Its sounds that gave way to what the voice says to a person, by their ids.
+    hushed: Vec<String>,
     /// Its light, asked again while the act goes on: the ring holds a claim no longer than
     /// [`pai_msgs::Claim::MOST_US`].
     light: Option<(ActRequest, u64)>,
@@ -58,7 +60,7 @@ impl Playing {
         }
     }
 
-    /// The move `id` ended so. The same one missed for the same reason is told once.
+    /// The move or the sound `id` ended so. The same one missed for the same reason is told once.
     fn not_done(&mut self, id: &str, went: &Went, why: Option<&str>) {
         let what = self.asked.iter().find(|(asked, _)| asked == id);
         let Some((_, what)) = what.filter(|(_, what)| *went != Went::Did && !what.is_empty())
@@ -107,9 +109,17 @@ impl Playing {
 
     /// Its moves under way.
     fn moves(&self) -> impl Iterator<Item = &String> {
-        let moves = self.open.iter();
-        let moves = moves.filter(|(_, kind)| *kind == ActionKind::Body);
-        moves.map(|(id, _)| id)
+        self.under_way(ActionKind::Body)
+    }
+
+    /// Its sounds under way, from the ask to the end.
+    fn sounds(&self) -> impl Iterator<Item = &String> {
+        self.under_way(ActionKind::Talk)
+    }
+
+    fn under_way(&self, of: ActionKind) -> impl Iterator<Item = &String> {
+        let asks = self.open.iter();
+        asks.filter(move |(_, kind)| *kind == of).map(|(id, _)| id)
     }
 }
 
@@ -202,6 +212,7 @@ impl Act {
                     did_some: false,
                     let_go: false,
                     with: Vec::new(),
+                    hushed: Vec::new(),
                     light: None,
                     lit: false,
                     done: false,
@@ -282,48 +293,100 @@ impl Act {
                     let with = with.map(|with| playing.id_of(&with));
                     match with {
                         Some(with) => playing.with.push((with, request)),
-                        None => self.step(&mut playing, request, gate, now_us),
+                        None => self.step(&mut playing, request, false, gate, now_us),
                     }
                 }
                 _ => {}
             }
         }
-        // What goes with a move goes as the body says that one plays, or once it is over. It may be asked
-        // before that move is.
+        // What goes with a move goes as the body says that one plays. It may be asked before that move is.
+        // Once the move is over its light still comes, and its sound comes too late.
         for (with, request) in std::mem::take(&mut playing.with) {
             let over = playing.asked.iter().any(|(id, _)| *id == with)
                 && !playing.moves().any(|id| *id == with);
             let waits = !over && gate.head_plays.as_ref() != Some(&with);
             if waits {
                 playing.with.push((with, request));
+            } else if over && request.action.kind == ActionKind::Talk {
+                self.left_out(&mut playing, &request, "late", now_us);
             } else {
-                self.step(&mut playing, request, gate, now_us);
+                self.step(&mut playing, request, true, gate, now_us);
             }
         }
         if let Some((light, since_us)) = playing.light.take() {
             if now_us.saturating_sub(since_us) >= pai_msgs::Claim::MOST_US / 2 {
-                self.step(&mut playing, light, gate, now_us);
+                self.step(&mut playing, light, false, gate, now_us);
             } else {
                 playing.light = Some((light, since_us));
             }
         }
-        if playing.done && playing.moves().next().is_none() {
+        self.hush_sounds(&mut playing);
+        if playing.done && playing.moves().chain(playing.sounds()).next().is_none() {
             self.act_over(playing, Went::Did, "", None, now_us);
         } else {
             self.playing = Some(playing);
         }
     }
 
+    /// Its sounds under way end once the voice says something to a person: nobody's answer waits for one.
+    fn hush_sounds(&mut self, playing: &mut Playing) {
+        if !self.turns.speaks_to_someone() {
+            return;
+        }
+        let gone: Vec<_> = (playing.sounds())
+            .filter(|id| !playing.hushed.contains(id))
+            .cloned()
+            .collect();
+        for of in gone {
+            self.parts.send(turns::Ask::Hush {
+                id: format!("hush-{of}"),
+                of: of.clone(),
+            });
+            playing.hushed.push(of);
+        }
+    }
+
+    /// A sound of the act's that isn't said: its script is told, and the act goes on.
+    fn left_out(&mut self, playing: &mut Playing, sound: &ActRequest, why: &str, now_us: u64) {
+        (self.note)(format!("act {}: a sound left out ({why})", sound.id));
+        if !playing.asked.iter().any(|(id, _)| *id == sound.id) {
+            playing.asked.push((sound.id.clone(), SAY.to_owned()));
+        }
+        playing.not_done(&sound.id, &Went::Dropped, Some(why));
+        let name = playing.name_of(&sound.id);
+        playing.ended(&name, Went::Dropped, Some(why), None);
+        let ended = Ended {
+            ask: sound.id.clone(),
+            cause: sound.cause.clone(),
+            who: pai_msgs::Actor::Voice,
+            what: SAY.to_owned(),
+        };
+        self.end(ended, Went::Dropped, why, now_us);
+    }
+
     /// One ask of the act's script: to its part, or refused, which its script is told as that ask's end.
+    /// `beside`: it goes with a move of the act's.
     fn step(
         &mut self,
         playing: &mut Playing,
         request: ActRequest,
+        beside: bool,
         gate: &turns::Gate,
         now_us: u64,
     ) {
-        let taken = self.turns.step(&playing.request, &request, gate, now_us);
+        let mut taken = self.turns.step(&playing.request, &request, gate, now_us);
         let (id, kind) = (request.id.clone(), request.action.kind);
+        if kind == ActionKind::Talk {
+            playing.asked.push((id.clone(), SAY.to_owned()));
+        }
+        match &mut taken {
+            turns::Taken::Given(turns::Ask::Sound { made, .. }) => *made = beside,
+            turns::Taken::Passed(why) if kind == ActionKind::Talk => {
+                self.left_out(playing, &request, why, now_us);
+                return;
+            }
+            _ => {}
+        }
         if kind == ActionKind::Body {
             let what = Ended::of(&request).map(|ended| ended.what);
             playing.asked.push((id.clone(), what.unwrap_or_default()));
@@ -364,6 +427,7 @@ impl Act {
         };
         let who = match kind {
             ActionKind::Light => pai_msgs::Actor::Light,
+            ActionKind::Talk => pai_msgs::Actor::Voice,
             _ => act.who,
         };
         let took_ms = now_us.saturating_sub(playing.begun_us) / 1_000;
@@ -407,6 +471,12 @@ impl Act {
                 });
             }
         }
+        for of in playing.sounds() {
+            self.parts.send(turns::Ask::Hush {
+                id: format!("hush-{of}"),
+                of: of.clone(),
+            });
+        }
         let shows_us = pai_ipc::monotonic_us();
         let prefix = format!("act-{}-", playing.begun_us);
         let (over, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lit)
@@ -418,9 +488,13 @@ impl Act {
         self.give_back(&id, over);
         (self.note)(format!("act {id}: over ({went:?} {why})"));
         if let Some(mut ended) = Ended::of(&playing.request) {
-            // One that asked for no move and lit the ring was the light's: nobody saw the lamp move.
-            if playing.lit && playing.asked.is_empty() {
+            // One that asked for no move and lit the ring was the light's: nobody saw the lamp move. One
+            // that only said something was the voice's.
+            let moved = playing.asked.iter().any(|(_, what)| what != SAY);
+            if playing.lit && !moved {
                 ended.who = pai_msgs::Actor::Light;
+            } else if !moved && !playing.asked.is_empty() {
+                ended.who = pai_msgs::Actor::Voice;
             }
             let mut end = ended.outcome(went, why, now_us);
             let took_us = playing
@@ -460,7 +534,7 @@ mod tests {
     use pai_msgs::{ActLibrary, ActSort, ActStatus, GateStop, RobotOutcome};
     use serde_json::{Value, json};
     use std::path::PathBuf;
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, mpsc};
     use std::time::{Duration, Instant};
 
     /// A lamp of the test's own: a library of one act, `script` in place of Python, and a body that
@@ -1214,5 +1288,181 @@ mod tests {
             assert!(from.elapsed() < Duration::from_secs(15), "never said again");
             lamp.turn();
         }
+    }
+
+    /// The voice's door on the lamp's bus: each sound asked, and each one stopped.
+    fn voice(lamp: &Lamp) -> mpsc::Receiver<(String, Value)> {
+        let bus = Bus::new(lamp.root.join("bus")).unwrap();
+        let mut door = pai_bus::action::Server::bind_private_for_test(
+            &bus,
+            "voice/say",
+            "pai_msgs/Say",
+            "voice",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let (told, heard) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut goals = Vec::new();
+            loop {
+                if let Ok(Some(goal)) = door.recv_goal(Duration::from_millis(5)) {
+                    let (ask, body) = (goal.call_id.clone(), goal.body.clone());
+                    goals.push((door.accept(goal).unwrap(), ask.clone()));
+                    if told.send((ask, body)).is_err() {
+                        return;
+                    }
+                }
+                if let Ok(Some(cancel)) = door.recv_cancel(Duration::ZERO) {
+                    let of = goals.iter().find(|(goal, _)| *goal == cancel.goal_id);
+                    let of = of.map(|(_, ask)| ask.clone()).unwrap_or_default();
+                    let cut = json!({"outcome": "dropped"});
+                    let over = pai_bus::action::Outcome::Cancelled;
+                    let _ = door.finish(&cancel.goal_id, over, &cut);
+                    let _ = told.send((of, Value::Null));
+                }
+            }
+        });
+        heard
+    }
+
+    impl Lamp {
+        /// What the voice's door hears next.
+        fn hears(
+            &mut self,
+            voice: &mpsc::Receiver<(String, Value)>,
+            what: &str,
+        ) -> (String, Value) {
+            let from = Instant::now();
+            loop {
+                if let Ok(heard) = voice.try_recv() {
+                    return heard;
+                }
+                assert!(from.elapsed() < Duration::from_secs(15), "never: {what}");
+                self.turn();
+            }
+        }
+
+        /// The voice's word that the sound `ask` ended so.
+        fn sounded(&mut self, ask: &str, went: Went, why: &str) {
+            let end = Ended {
+                ask: ask.to_owned(),
+                cause: Some("a1".into()),
+                who: pai_msgs::Actor::Voice,
+                what: SAY.into(),
+            };
+            let now = pai_ipc::monotonic_us();
+            self.act.tell_end(&end.outcome(went, why, now), now);
+        }
+
+        /// The voice answers a person's line now, or nobody.
+        fn answering(&mut self, line: Option<&str>) {
+            let now = pai_ipc::monotonic_us();
+            self.act.voice_at = now;
+            self.act.turns.answering(line.map(|line| (line, now)));
+        }
+    }
+
+    const MEOWS: &str = r#"
+        echo '{"id": "s2", "action": {"kind": "talk", "what": "[sleepy, soft] Mrrrow?"}, "with": "one"}'
+        echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+        echo '{"id": "s3", "action": {"kind": "talk", "what": "Prrrr."}}'
+        read a; read b; read c; echo '{"done": true}'"#;
+
+    /// A sound of the act's own goes to the voice with its tags: one beside a move as that move begins,
+    /// and only if it is made; the other now. It gives way to what the voice says to a person, and the
+    /// act goes on and says at its end what of it wasn't heard.
+    #[test]
+    fn an_acts_sound_begins_with_its_move_and_gives_way_to_an_answer() {
+        let mut lamp = Lamp::new("v1", MEOWS);
+        let voice = voice(&lamp);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        let (now, body) = lamp.hears(&voice, "the sound for now");
+        let of = |body: &Value| (body["text"].clone(), body["made_only"].clone());
+        assert_eq!(of(&body), (json!("Prrrr."), json!(false)));
+        assert_eq!(
+            (&body["act"], &body["exact"], &body["skill"], &body["cause"]),
+            (&json!(true), &json!(true), &json!("act"), &json!("a1"))
+        );
+        lamp.until("the move", |lamp| lamp.moves() == 1);
+        lamp.sounded(&now, Went::Did, "");
+        for _ in 0..20 {
+            lamp.turn();
+        }
+        assert!(voice.try_recv().is_err(), "before its move plays");
+        lamp.act.plays_at = Some((pai_ipc::monotonic_us(), Some(lamp.move_id(0))));
+        let (beside, body) = lamp.hears(&voice, "the sound beside the move");
+        assert_eq!(of(&body), (json!("[sleepy, soft] Mrrrow?"), json!(true)));
+        lamp.answering(Some("l1"));
+        assert_eq!(
+            lamp.hears(&voice, "its stop"),
+            (beside.clone(), Value::Null)
+        );
+        lamp.sounded(&beside, Went::Cut, "cancelled");
+        assert_eq!(lamp.end_of("a1"), []);
+        lamp.moved(0);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
+        let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
+        let undone: Vec<_> = (end.undone.iter())
+            .map(|missed| (missed.what.as_str(), missed.why.as_str()))
+            .collect();
+        assert_eq!(undone, [("say", "cancelled")]);
+        assert!(voice.try_recv().is_err(), "stopped once");
+    }
+
+    /// While the voice answers somebody an act's sound is left out, and so is one whose move is over:
+    /// each ends once, and the act is done.
+    #[test]
+    fn an_acts_sound_is_left_out_while_somebody_is_answered() {
+        let mut lamp = Lamp::new("v2", MEOWS);
+        let voice = voice(&lamp);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.answering(Some("l1"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("the move", |lamp| lamp.moves() == 1);
+        lamp.until("the sound left out", |lamp| {
+            lamp.ended.iter().any(|end| end.what == SAY)
+        });
+        lamp.moved(0);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
+        let sounds = lamp.ended.iter().filter(|end| end.what == SAY);
+        let sounds: Vec<_> = sounds
+            .map(|end| (end.outcome, end.why.as_deref(), end.cause.as_deref()))
+            .collect();
+        assert_eq!(
+            sounds,
+            [
+                (Went::Dropped, Some("busy"), Some("a1")),
+                (Went::Dropped, Some("late"), Some("a1"))
+            ]
+        );
+        assert!(voice.try_recv().is_err(), "asked of nobody");
+    }
+
+    /// A person's stop ends the act and its sound.
+    #[test]
+    fn a_stop_ends_an_acts_sound() {
+        let mut lamp = Lamp::new("v3", MEOWS);
+        let voice = voice(&lamp);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        let (sound, _) = lamp.hears(&voice, "its sound");
+        let stop = GateStop {
+            id: "p1".into(),
+            by: pai_msgs::StopBy::Touch,
+            at_us: pai_ipc::monotonic_us(),
+            said_us: None,
+        };
+        lamp.act.stop(&stop, stop.at_us);
+        assert_eq!(lamp.hears(&voice, "its stop"), (sound, Value::Null));
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Cut, Some("stopped".into()))]);
     }
 }

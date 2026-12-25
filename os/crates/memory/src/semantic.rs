@@ -39,8 +39,8 @@ pub const TOKENIZER_SHA256: &str = "PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256";
 /// The most a `semantic` request answers.
 pub const MOST_FOUND: usize = 20;
 
-/// A meaning search's backend. A person is always a known person's own
-/// scope: never the room's, a guest's or a rules scope.
+/// A meaning search's backend. A person is a known person's own scope or
+/// the room's (contract 0.239), never a rules scope.
 pub trait Semantic: Send {
     /// `local` or `cloud`, for the start line.
     fn name(&self) -> &'static str;
@@ -77,6 +77,31 @@ pub trait Semantic: Send {
         _within: std::time::Duration,
     ) -> Result<Option<Vec<(u64, f32)>>> {
         self.find(db, person, query, k, exchanges).map(Some)
+    }
+    /// [`Self::find`] in each of `scopes`, for one question: a backend that
+    /// reads it on the lamp reads it once.
+    fn find_in(
+        &mut self,
+        db: &Connection,
+        scopes: &[&Person],
+        query: &str,
+        k: usize,
+    ) -> Result<Vec<Vec<(u64, f32)>>> {
+        (scopes.iter())
+            .map(|scope| self.find(db, scope, query, k, true))
+            .collect()
+    }
+    /// The question's vector is begun beside whatever else is asked, for the
+    /// find of the same question that comes next.
+    fn begin(&mut self, _query: &str) {}
+    /// Ready to read when the backend has made what it was given, so that the
+    /// memory's loop comes to [`Self::idle`] then.
+    fn made(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        None
+    }
+    /// Nobody asks anything now: what isn't findable yet may be made so.
+    fn idle(&mut self, _db: &Connection, _scopes: &[Person]) -> Result<()> {
+        Ok(())
     }
 }
 
@@ -118,6 +143,11 @@ fn known(person: &Person) -> bool {
     pai_msgs::known::is_person_id(person.as_str())
 }
 
+/// Whose lines are found by meaning: a known person's own and the room's.
+fn findable(person: &Person) -> bool {
+    known(person) || person.as_str() == Person::EVERYONE
+}
+
 /// [`Days::add`](crate::days::Days)'s call: a known person's kept thing (or,
 /// with exchange indexing, an exchange's `heard`) is indexed in its own write. A failure never costs the keep: a local
 /// vector missing is made at the next find.
@@ -130,7 +160,7 @@ pub(crate) fn index(
 ) {
     if let Some(backend) = backend
         && !text.is_empty()
-        && known(person)
+        && findable(person)
     {
         let _ = backend.index(db, person, id, text);
     }
@@ -161,7 +191,7 @@ impl Days {
         query: &str,
         limit: usize,
     ) -> Result<Vec<(u64, f32)>> {
-        self.semantic_find_in(person, query, limit, false)
+        self.semantic_find_in(person, query, limit.min(MOST_FOUND), false)
     }
 
     /// [`Self::semantic_find`], with `exchanges` their own active exchanges
@@ -198,7 +228,6 @@ impl Days {
         if query.trim().is_empty() {
             return Err(Error::new("bad_request", "a semantic search needs a query"));
         }
-        let limit = limit.min(MOST_FOUND);
         let Some(backend) = self.semantic.as_mut() else {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         };
@@ -225,6 +254,63 @@ impl Days {
             }
         }
         Ok(Some(answer))
+    }
+
+    /// The lines of each of `scopes` closest in meaning to `query`, at most
+    /// `limit` in each, closest first: kept things and exchanges. None in any
+    /// while meaning search is off or can't answer: words and names still do.
+    pub(crate) fn meant_in(
+        &mut self,
+        scopes: &[&Person],
+        query: &str,
+        limit: usize,
+    ) -> Vec<Vec<u64>> {
+        let found = (self.semantic.as_mut())
+            .filter(|_| scopes.iter().all(|scope| findable(scope)))
+            .and_then(|backend| backend.find_in(&self.db, scopes, query, limit).ok());
+        found.map_or_else(
+            || vec![Vec::new(); scopes.len()],
+            |found| {
+                (found.into_iter())
+                    .map(|one| {
+                        (one.into_iter())
+                            .filter(|&(_, score)| score > 0.0)
+                            .map(|(id, _)| id)
+                            .collect()
+                    })
+                    .collect()
+            },
+        )
+    }
+
+    /// The question's meaning begun ([`Semantic::begin`]).
+    pub(crate) fn meaning_begins(&mut self, query: &str) {
+        if let Some(backend) = self.semantic.as_mut() {
+            backend.begin(query);
+        }
+    }
+
+    /// Ready to read when [`Self::semantic_idle`] has more to do ([`Semantic::made`]).
+    pub fn semantic_made(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        self.semantic.as_ref()?.made()
+    }
+
+    /// Nobody asks anything now: lines not findable by meaning yet, as those
+    /// from before the room's were, are made so ([`Semantic::idle`]).
+    pub fn semantic_idle(&mut self) -> Result<()> {
+        let Some(backend) = self.semantic.as_mut() else {
+            return Ok(());
+        };
+        let scopes: Vec<Person> = self
+            .db
+            .prepare("SELECT person FROM people ORDER BY person")?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .iter()
+            .filter_map(|person| Person::new(person))
+            .filter(findable)
+            .collect();
+        backend.idle(&self.db, &scopes)
     }
 
     /// Tells the backend the known people's kept things removed since the
@@ -270,6 +356,7 @@ mod tests {
         *,
     };
     use crate::store::{Kind, LocalTime, Options};
+    use serde_json::json;
     use std::{
         fs,
         sync::{Arc, Mutex},
@@ -322,6 +409,11 @@ mod tests {
         store
             .enable_semantic(Box::new(Local::new("fake", Box::new(fake))))
             .unwrap();
+    }
+
+    fn on_with_exchanges(store: &mut Days) {
+        let backend = Local::new("fake", Box::new(fake)).with_exchanges(true);
+        store.enable_semantic(Box::new(backend)).unwrap();
     }
 
     fn vectors(store: &Days) -> u64 {
@@ -421,7 +513,6 @@ mod tests {
             .unwrap();
         store.remember(&room, NOW, "the dessert is cake").unwrap();
         ready(&mut store);
-        assert_eq!(vectors(&store), 1, "the room's is never indexed");
         let mine = store.remember(&olivia(), NOW, "my car is blue").unwrap();
         ready(&mut store);
         let found = ids(store.semantic_find(&olivia(), "dessert", 5).unwrap());
@@ -1759,6 +1850,247 @@ mod tests {
         }
         assert!(panics.load(std::sync::atomic::Ordering::SeqCst) >= 2);
         assert_eq!(vectors(&store), 1, "no vector for the line that panics");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// An op as `memory/recall` and `memory/remember` hand it to the store.
+    fn op(store: &mut Days, ask: serde_json::Value) -> serde_json::Value {
+        let answer = crate::days_protocol::answer(store, ask.to_string().as_bytes(), NOW);
+        serde_json::from_str(&answer.line).unwrap()
+    }
+
+    /// Until every findable line has its vector, by the idle look alone.
+    fn caught_up(store: &mut Days) {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let left = |store: &Days| -> u64 {
+            let left = "SELECT count(*) FROM entries e WHERE NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid)";
+            store.db.query_row(left, [], |r| r.get(0)).unwrap()
+        };
+        while left(store) > 0 {
+            assert!(std::time::Instant::now() < until, "not caught up");
+            store.semantic_idle().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    const SAM: &str = "p-00000000000000aa";
+    const MIA: &str = "p-00000000000000bb";
+
+    /// Contract 0.239: what words find is there at once, whatever the model takes, and asking for
+    /// it begins the question's meaning: the ask that follows waits for that one and makes no other.
+    #[test]
+    fn a_slow_model_never_takes_what_words_found_with_it() {
+        use std::sync::{Arc, Mutex, mpsc};
+        let (go, gate) = mpsc::channel::<()>();
+        let questions = Arc::new(Mutex::new(0));
+        let counted = Arc::clone(&questions);
+        let embed = move |text: &str| {
+            if text == "a dish and a car" {
+                *counted.lock().unwrap() += 1;
+                gate.recv().unwrap();
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("slow-model");
+        for (heard, at) in [("the crab salad was lovely", 1), ("which car is it", 2)] {
+            let kept =
+                json!({"op": "append", "at_unix_ms": NOW + at, "heard": heard, "said": "Okay."});
+            assert_eq!(op(&mut store, kept)["ok"], true);
+        }
+        let backend = Local::new("slow", Box::new(embed)).with_exchanges(true);
+        store.enable_semantic(Box::new(backend)).unwrap();
+        caught_up(&mut store);
+        let ask = json!({"op": "recall", "query": "a dish and a car", "fused": true,
+            "with_room": true, "recall_v2": true, "stem": true});
+        let mut first = ask.clone();
+        first["words_first"] = json!(true);
+        let heard = |found: serde_json::Value| -> Vec<String> {
+            let entries = found["entries"].as_array().unwrap();
+            let heard = |entry: &serde_json::Value| entry["heard"].as_str().unwrap().to_owned();
+            entries.iter().map(heard).collect()
+        };
+        // Answered while the model is held, asked again too.
+        for _ in 0..2 {
+            assert_eq!(heard(op(&mut store, first.clone())), ["which car is it"]);
+        }
+        go.send(()).unwrap();
+        assert_eq!(heard(op(&mut store, ask)).len(), 2, "by meaning too");
+        assert_eq!(
+            *questions.lock().unwrap(),
+            1,
+            "the question went through the model once"
+        );
+        let alone = op(
+            &mut store,
+            json!({"op": "recall", "query": "car", "words_first": true}),
+        );
+        assert_eq!(alone["ok"], false);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Contract 0.239: whoever speaks is given their own lines and the room's in one list by time,
+    /// found by meaning too, each saying whose it is as far as memory knows. Another person's own is
+    /// never in it, also for nobody known. Lines from before the room's were indexed are caught up on.
+    #[test]
+    fn a_recall_with_the_room_finds_theirs_and_the_rooms_by_meaning_and_says_whose() {
+        let (mut store, dir) = open("with-room");
+        let room = |heard: &str, speaker: Option<&str>, at: u64| {
+            json!({"op": "append", "at_unix_ms": NOW + at, "heard": heard, "said": "Okay.",
+                   "speaker": speaker})
+        };
+        for ask in [
+            room("the crab salad was lovely", Some(SAM), 1),
+            room("I had cake for dinner", Some(MIA), 2),
+            room("nobody knows who made a meal", None, 3),
+            room(
+                "a guest was cooking",
+                Some(pai_msgs::known::GUEST_SPEAKER),
+                4,
+            ),
+            room("the car is blue", Some(SAM), 5),
+            json!({"op": "remember", "person": SAM, "at_unix_ms": NOW + 6, "text": "a dish with crab"}),
+            json!({"op": "remember", "person": MIA, "at_unix_ms": NOW + 7, "text": "a secret dinner"}),
+        ] {
+            let done = op(&mut store, ask);
+            assert_eq!(done["ok"], true, "{done}");
+        }
+        on_with_exchanges(&mut store);
+        caught_up(&mut store);
+        let mut find = |person: Option<&str>| -> Vec<(String, Option<String>)> {
+            let mut ask = json!({"op": "recall", "query": "which dish yesterday", "fused": true,
+                "with_room": true, "limit": 200, "max_bytes": 32768, "recall_v2": true,
+                "stem": true, "told_first": true});
+            if let Some(person) = person {
+                ask["person"] = json!(person);
+            }
+            let found = op(&mut store, ask);
+            assert_eq!(found["ok"], true, "{found}");
+            let entries = found["entries"].as_array().unwrap();
+            let mut numbers: Vec<u64> = entries.iter().map(|e| e["id"].as_u64().unwrap()).collect();
+            numbers.sort_unstable();
+            numbers.dedup();
+            assert_eq!(numbers.len(), entries.len(), "each has a number of its own");
+            (entries.iter())
+                .map(|entry| {
+                    let words = [&entry["heard"], &entry["text"]]
+                        .into_iter()
+                        .find_map(|w| w.as_str());
+                    let whose = entry["speaker"].as_str().map(str::to_owned);
+                    (words.unwrap().to_owned(), whose)
+                })
+                .collect()
+        };
+        let line = |words: &str, whose: Option<&str>| (words.to_owned(), whose.map(str::to_owned));
+        assert_eq!(
+            find(Some(SAM)),
+            [
+                line("the crab salad was lovely", Some("this")),
+                line("I had cake for dinner", Some("other")),
+                line("nobody knows who made a meal", None),
+                line("a guest was cooking", None),
+                line("a dish with crab", Some("this")),
+            ]
+        );
+        assert_eq!(
+            find(None),
+            [
+                line("the crab salad was lovely", Some("other")),
+                line("I had cake for dinner", Some("other")),
+                line("nobody knows who made a meal", None),
+                line("a guest was cooking", None),
+            ]
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Contract 0.239: a correction names a line by its number in the whole store, as each person's
+    /// ids are counted from 1 by themselves. What it doesn't fit is refused and nothing is written.
+    #[test]
+    fn a_correction_reaches_the_line_it_names_in_whosever_scope() {
+        let (mut store, dir) = open("correct");
+        for person in [json!(SAM), json!("everyone")] {
+            let kept = op(
+                &mut store,
+                json!({"op": "remember", "person": person, "at_unix_ms": NOW,
+                "text": format!("the name of {person} is Anna")}),
+            );
+            assert_eq!(kept["id"], 1, "the same id in each scope");
+        }
+        op(
+            &mut store,
+            json!({"op": "append", "at_unix_ms": NOW, "heard": "her name is Anna"}),
+        );
+        let ask = json!({"op": "recall", "person": SAM, "query": "name", "with_room": true});
+        let found = op(&mut store, ask.clone());
+        let entries = found["entries"].as_array().unwrap().clone();
+        assert_eq!(entries.len(), 3, "{found}");
+        let shown: Vec<_> = entries.iter().map(|entry| entry["id"].clone()).collect();
+        let correct = |number: &serde_json::Value, shown: &[serde_json::Value]| {
+            json!({"op": "correct", "at_unix_ms": NOW + 1, "text": "her name is Hannah",
+                   "replaces": number, "shown": shown, "speaker": SAM})
+        };
+        for entry in &entries {
+            let refused = op(&mut store, correct(&entry["id"], &[]));
+            assert_eq!(refused["reason"], "not_shown", "{refused}");
+            let done = op(&mut store, correct(&entry["id"], &shown));
+            if entry["kind"] == "kept" {
+                assert_eq!(
+                    (&done["ok"], &done["replaced"]),
+                    (&json!(true), &entry["id"])
+                );
+                let again = op(&mut store, correct(&entry["id"], &shown));
+                assert_eq!(again["reason"], "inactive", "{again}");
+            } else {
+                assert_eq!(done["reason"], "not_kept", "{done}");
+            }
+        }
+        let after = op(&mut store, ask);
+        let texts = after["entries"].as_array().unwrap().iter();
+        let texts: Vec<_> = texts.filter_map(|entry| entry["text"].as_str()).collect();
+        assert_eq!(texts, ["her name is Hannah", "her name is Hannah"]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Up to 200 lines, and never more than one message of the bus takes, also of words that take
+    /// more room written down than said. The other recalls keep their own most.
+    #[test]
+    fn a_recall_with_the_room_gives_as_many_as_one_message_takes() {
+        let (mut store, dir) = open("room-most");
+        // Hundreds of writes, none of which has to outlive a power cut.
+        store.db.execute_batch("PRAGMA synchronous=OFF").unwrap();
+        for n in 0..260 {
+            let heard = format!("dinner {n}");
+            op(
+                &mut store,
+                json!({"op": "append", "at_unix_ms": NOW + n, "heard": heard}),
+            );
+        }
+        let ask = |more: &str| {
+            json!({"op": "recall", "query": "dinner", "limit": 200, "max_bytes": 32768, "stem": true,
+                   more: true})
+        };
+        let count = |found: serde_json::Value| found["entries"].as_array().unwrap().len();
+        let found = op(&mut store, ask("with_room"));
+        assert_eq!(found["more"], true);
+        assert_eq!(count(found), 200);
+        assert_eq!(count(op(&mut store, ask("recall_v2"))), 50);
+        for n in 0..200 {
+            let heard = format!("supper {n} {}", "\"".repeat(200));
+            op(
+                &mut store,
+                json!({"op": "append", "at_unix_ms": NOW + 300 + n, "heard": heard}),
+            );
+        }
+        let mut ask = ask("with_room");
+        ask["query"] = json!("supper");
+        let found = op(&mut store, ask);
+        assert!(found.to_string().len() < pai_bus::MOST_BYTES);
+        assert_eq!(found["more"], true);
+        assert!(count(found) > 60);
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
