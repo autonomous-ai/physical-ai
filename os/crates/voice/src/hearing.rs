@@ -512,6 +512,7 @@ impl Hearing {
                 over_room_db: open.over_room_db,
                 heard_by: None,
                 early: false,
+                voice: None,
             }),
         });
     }
@@ -575,6 +576,7 @@ impl Hearing {
         if let Some(sound) = sound.as_mut() {
             sound.heard_by = heard_by;
             sound.early = take_early(waiting.request);
+            sound.voice = take_voice(waiting.request);
         }
         let care = take_care(waiting.request).unwrap_or_else(|| {
             let harm = crate::care_line::said_harm(words);
@@ -953,6 +955,30 @@ fn take_early(request: u64) -> bool {
     true
 }
 
+/// The number of the voice of each request's line ([`crate::voices_lately`]), until it is said
+/// final. Memory only.
+static VOICES: std::sync::Mutex<VecDeque<(u64, u64)>> = std::sync::Mutex::new(VecDeque::new());
+
+/// `request`'s line was said by the voice of that number: its final line says so in `sound.voice`.
+pub fn voice(request: u64, number: u64) {
+    let mut kept = VOICES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|(of, _)| *of != request);
+    kept.push_back((request, number));
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_voice(request: u64) -> Option<u64> {
+    let mut kept = VOICES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|(of, _)| *of == request)?;
+    kept.remove(at).map(|(_, number)| number)
+}
+
 /// The requests whose speech to text failed, until their line is said final.
 /// Memory only.
 static UNKNOWN: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
@@ -1261,6 +1287,7 @@ pub fn so_far(request: u64, text: &str) {
 pub fn begun(request: u64) {
     // Requests count from 1 again after a mute.
     take_early(request);
+    take_voice(request);
     take_unknown(request);
     take_care(request);
     take_cut_answer(request);

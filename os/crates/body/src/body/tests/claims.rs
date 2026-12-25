@@ -293,9 +293,9 @@ fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
 }
 
 /// Contract 0.194: who asked a move comes by `body/move` too, from `pai-act` alone, and counts as it
-/// did from the sender itself. Contract 0.194: a dance may be asked twice, as one move.
+/// did from the sender itself.
 #[test]
-fn an_ask_says_who_asked_it_and_if_a_dance_is_danced_twice() {
+fn an_ask_says_who_asked_it() {
     let ask = |more: Value| {
         let mut ask = json!({"claim": {
             "source": "pai-act", "priority": Priority::Skill,
@@ -336,13 +336,6 @@ fn an_ask_says_who_asked_it_and_if_a_dance_is_danced_twice() {
         !act.draw("not", "nod", &Value::Null, paired("skill"))
             .accepted
     );
-    let long = ask(json!({"twice": true, "level": 2}));
-    let reply = act.draw("long", "music_jazz", &Value::Null, long.clone());
-    assert!(reply.accepted, "{reply:?}");
-    let (clip, ..) = act.door.borrow().take().unwrap();
-    let both = crate::v1_moves::twice("music_jazz", Some(2)).unwrap();
-    assert!(std::ptr::eq(clip, both));
-    assert!(!act.draw("no", "nod", &Value::Null, long).accepted);
 }
 
 /// Each of the lamp's recordings, sent as an act will send it: its file's positions over the bus from
@@ -845,64 +838,6 @@ fn an_asked_idle_is_told_under_the_energy_level_and_the_bodys_own_shift_is_not()
         assert!(!idle::is_move(asked), "{level}");
         assert!(idle::is_move(crate::energy::livelier(&clips::IDLE, level)));
     }
-}
-
-/// A dance asked twice (contract 0.194) is one move to the end of its second: one ask, one `did`.
-#[test]
-fn a_dance_asked_twice_is_one_move_with_one_end() {
-    let mut f = Fixture::new("pai-act.service");
-    let claim = json!({"claim": {
-        "source": "skill:dance", "priority": Priority::Skill,
-        "clock_id": pai_bus::kernel_boot_id().unwrap(),
-        "until_us": pai_bus::monotonic_us() + 29_000_000}, "twice": true, "level": 1});
-    assert!(f.draw("long", "music_groove", &Value::Null, claim).accepted);
-    let (clip, priority, source) = f.door.borrow().take().unwrap();
-    let (mut lamp, mut clock) = folded(Duration::from_secs(45));
-    lamp.arm_moves = true;
-    lamp.overload_clears = 1;
-    let time = clock.time.clone();
-    let mut pending = Some(clip);
-    let mut steps = 0_u32;
-    let report = run_told(
-        &mut lamp,
-        &mut clock,
-        Limits {
-            energy: true,
-            ..gesture_limits()
-        },
-        Some(HOME),
-        Some(standing(100, 60)),
-        None,
-        || Some((Mood::Resting, 0)),
-        || {
-            let one = (time.get() >= Duration::from_secs(12))
-                .then(|| pending.take())
-                .flatten();
-            (
-                Asked {
-                    gesture: one,
-                    ..Asked::default()
-                },
-                priority,
-                one.map(|_| source),
-            )
-        },
-        |g| {
-            steps += u32::from(g.gesture == Some("music_groove"));
-            f.door.borrow_mut().step(g, &[]);
-        },
-    );
-    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!((report.gestures, report.blends.taken), (1, 0), "{report:?}");
-    let end = f.next();
-    assert_eq!(
-        (end.ask.as_str(), end.what.as_str()),
-        ("long", "move.music_groove")
-    );
-    assert_eq!((end.outcome, end.why), (Went::Did, None));
-    // 20 ms a step: longer than one dance (8 s), and as long as the clip or a little more.
-    let played = u64::from(steps) * 20_000;
-    assert!(played >= clip.duration_us() - 100_000, "{played}");
 }
 
 /// A curious move (piece Q) plays at the level its asker chose: the body

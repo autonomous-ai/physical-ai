@@ -647,6 +647,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                     over_room_db: None,
                     heard_by: None,
                     early: false,
+                    voice: None,
                 }),
                 cut_answer: cut_an_answer,
                 ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)

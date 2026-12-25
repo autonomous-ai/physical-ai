@@ -349,10 +349,6 @@ fn admitted(
     }
     let mut source = Source::new(&c.source).ok_or(REFUSED)?;
     let clip = match &ask.drawn {
-        // Of the body's own dances alone: a drawn move is sent as long as it is.
-        drawn if ask.twice => crate::v1_moves::twice(&ask.r#move, ask.level)
-            .filter(|_| drawn.is_none())
-            .ok_or(REFUSED)?,
         // A skill's own move, from the skill or passed on by `pai-act`.
         Some(drawn) => played(&ask.r#move, drawn, sent).map_err(|why| {
             eprintln!("pai-body: {}: {why}", moves::REFUSED);
@@ -1553,7 +1549,6 @@ mod person_tests {
             asked_at_us: None,
             said_us: None,
             instead: None,
-            twice: false,
             level: None,
             from: None,
         };

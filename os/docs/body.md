@@ -1873,8 +1873,8 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
   (0.8 times the pace, 1.25 times as long), `energy::longest_us`, and 3 s more. A longer clip holds
   a new energy level until it ends; a fill or a matched cue asked while it plays is dropped
   ("dropped: another gesture plays", as for any gesture: `--arbitration` is off in the product;
-  only a skill's ask on the way home of a move with `hand_over_at_ms` and a long dance's second
-  dance are laid over it instead, "A gesture laid over the one before it").
+  only a skill's ask on the way home of a move with `hand_over_at_ms` is laid over it instead,
+  "A gesture laid over the one before it").
   A fill (nod, acknowledge, curious, the called look) gives way to any other gesture asked while
   it plays: it ends and the asked one plays, so a dance a person asked for is never dropped for a
   fill (#8640); a fill never takes the body from another gesture, nor from one waiting for a fill
@@ -2866,11 +2866,7 @@ never grow), a shift at rest at 0.85 to 1 times its size and 0.7 to 1.25 times
 its pace. The journal says which for a clip asked for
 (`pai-body: nod plays variant 2`), and nothing for a shift. A move from a file
 plays as written, a skill's own `moves/NAME.json` too. A built-in clip a skill
-asks for by name varies like any other, except any of the five long dances
-(`dance_chill`, `dance_waltz`, `dance_groove`, `dance_hype`, `dance_jazz`):
-asked by a skill (a `skill:` source), it plays as recorded
-(`vary::as_recorded`), because where the second of two in a row is laid over
-the first was checked on the recordings.
+asks for by name varies like any other.
 
 Added on 2026-10-16 (the V1 moves judged on lamp-4ace, `docs/skills.md`, "V1's moves and emotions: what we take"):
 each is the most active stretch of its recording of the length given, begun at its stillest frame nearby, scaled
@@ -2956,10 +2952,9 @@ What the body does with the request:
   overload or a hand and lies where it slumped (until a mood or somebody
   in front of it stands it up), and one that may not stand. A gesture
   asked while another plays is dropped too, or, under `--arbitration on`,
-  weighed by who asks ("Who may ask over whom" below). The exceptions are two
-  asks laid over the one before it, not dropped: a skill's ask on the way home
-  of a move with `hand_over_at_ms`, and a long dance's second dance ("A
-  gesture laid over the one before it"); and pai-control's `replace` (a
+  weighed by who asks ("Who may ask over whom" below). The exceptions are a
+  skill's ask on the way home of a move with `hand_over_at_ms`, which is laid
+  over the one before it ("A gesture laid over the one before it"), and pai-control's `replace` (a
   paired computer's motion, docs/control.md): it
   ends a skill's or idle gesture playing, eased out, and plays after it, but,
   without the lease, never while someone is talking with the lamp (listening,
@@ -3151,8 +3146,7 @@ of `skill` or lower) is taken at once, with or without `replace`, and the
 first one's fate is `ended: handed on to the next motion`. A gesture asked at
 the conversation's level (the voice's) is never laid over one: it is dropped
 while one plays or ends it and waits for the ease, as before,
-and built-in clips have no hand-over point, with one exception: a long dance
-(below). The new clip plays from its own
+and built-in clips have no hand-over point. The new clip plays from its own
 first frame, laid over the pose and speed the lamp has (`src/blend.rs`): that
 pose fades to nothing over 2.4 s (a quintic that starts with its position and
 speed and ends still, so no goal jumps). Before it begins the sum of the two is
@@ -3185,23 +3179,6 @@ moved more than 20 counts under a blend the sum is looked at again; if it no
 longer fits the reach or the anti-tip share the gesture ends, eased out, said
 `ended early: the pose under it moved and it no longer fits`. A lease let go and sleep do not: a
 playing gesture, blended or not, plays to its end first.
-
-A dance asked twice in a row on the mood socket uses this, and is the one case laid over at the
-conversation's level. A skill's long dance no longer comes this way: `pai-act` plays it as an act. Both asks
-carry the skill's name (`"source":"skill:dance"`) and no `priority`,
-so a long dance plays on through talk as a short one does. The body keeps that
-name on one of the five dances even without `--arbitration on`. An ask for the
-dance that is playing, from the same skill at the same priority, is held until
-that dance's point (`blend::REPEAT_TAILS`, 1.0 to 1.5 s before its end) and then
-laid over the first as above; if the sum does not fit, the first eases out and
-the second plays after it. The look for that sum is begun while the second is
-held: on a hot lamp a look takes longer than the dance has left at its point.
-One that was quick (`blend::QUICK_LOOK_STEPS`) is made again at the point, from
-the pose the lamp has there. Because the map is asked only while the fade
-lasts, a dance that leaves the map by itself (hype, where its head dips most)
-still blends. The held one is dropped if the first is ended by anything else
-or the body takes another gesture. An ask the body drops (the voice's nod
-during its reply) leaves it waiting.
 
 ### Energy: gestures under the servo's speed, an S-curve follower (the energy level, #6893)
 
@@ -3401,9 +3378,7 @@ Any other priority, or any other field, is not read and is dropped as `not
 a mood or a gesture this body has`. Callers may stamp always; each body
 decides by its own switch: only with `--arbitration on` (off unless given)
 is who asks weighed, and off, `source` and `priority` (even `null`) are
-read and not weighed, so a stamped gesture plays as an unstamped one (except a
-`skill:` source on one of the five long dances, which the body keeps to know a
-dance's second: "A gesture laid over the one before it"); off,
+read and not weighed, so a stamped gesture plays as an unstamped one; off,
 `priority` is kept only for an unprompted gesture to give way (below).
 So the callers' stamping and every lamp's switch need not flip together.
 The sender's own ceiling applies either way: a stamped `priority` or `replace`
@@ -3431,9 +3406,8 @@ so they are the conversation's.
   its widest: the shoulder 1, 2, 2, 4 … 13 … 3, 2, 1 counts a step). Never
   more than the gesture's own step (24, 34, 26, 21 and 21 counts), the arm's
   through the same guarded write as every arm goal; the new one begins once
-  they are back at nothing, except the two asks laid over the one before it
-  (a skill's ask on the way home of a move with `hand_over_at_ms`, and a long
-  dance's second dance: "A gesture laid over the one before it"), which do not
+  they are back at nothing, except a skill's ask on the way home of a move with
+  `hand_over_at_ms` ("A gesture laid over the one before it"), which does not
   wait for the ease. Ended mid-swing, it carries on past the
   gesture's own farthest before it turns, as anything moving does: over
   every frame of every built-in clip, by up to 50 counts of the head's
@@ -3454,9 +3428,7 @@ so they are the conversation's.
   busy, person` (who holds it). Off, the newest, as before.
 - The same holds for one waiting for the lamp to stand: a gesture asked
   lower than the one waiting is dropped; one asked as high or higher takes
-  its place, as before. (A long dance's second dance does not wait in this
-  place: it waits in its own slot for the dance's point, "A gesture laid over
-  the one before it".)
+  its place, as before.
 - A shift at rest (`--idle`) never starts while a gesture plays or waits,
   as before, and any gesture asked ends one.
 - An unprompted gesture, asked at `skill` or `idle`, is an invitation: it
@@ -3497,8 +3469,7 @@ so they are the conversation's.
 The journal line says who asked, when the datagram said (`(asked by
 skill:stretch-break)`). Without the switch, a gesture asked while another
 plays is dropped whoever asks, as before, except a skill's ask on the way home
-of a move with `hand_over_at_ms` and a long dance's second dance, which are
-laid over the one playing ("A gesture laid over the one before it").
+of a move with `hand_over_at_ms`, which is laid over the one playing ("A gesture laid over the one before it").
 
 #### Held by pai-control: `--lease-socket` (#3504, phase 0)
 
@@ -3954,7 +3925,7 @@ four rows, "Without it" is what `off` leaves.
 | `--gaze-reach Y,P` | the farthest the gaze takes yaw and pitch; the yaw may be wider than `--reach`'s | 250,120 | 500, 200 |
 | `--look-at-name on` (default) | the lamp's name heard on the bus taken as being spoken to for two seconds, and with nobody in view one small glance once it stands (see "Turning to a call") | a call is not taken | on or off |
 | `--idle on` (default) | a standing lamp at rest shifts a little now and then | off | on or off |
-| `--arbitration on` | a gesture or a move may say who asks (`source`, `priority`), and one asked higher ends the one playing (see "Who may ask over whom") | as before: `source` and `priority` are ignored, and a gesture asked while another plays is dropped, except pai-control's `replace`, which ends one at `skill` or lower (see "Gestures"), (a) a skill's ask on the way home of a move with `hand_over_at_ms`, and (b) a long dance's second dance, known by the skill's `source` on a dance, both laid over the one playing (see "A gesture laid over the one before it") | on or off |
+| `--arbitration on` | a gesture or a move may say who asks (`source`, `priority`), and one asked higher ends the one playing (see "Who may ask over whom") | as before: `source` and `priority` are ignored, and a gesture asked while another plays is dropped, except pai-control's `replace`, which ends one at `skill` or lower (see "Gestures"), and a skill's ask on the way home of a move with `hand_over_at_ms`, laid over the one playing (see "A gesture laid over the one before it") | on or off |
 | `--lease-socket ABSOLUTE_PATH` | pai-control may hold the body for up to 30 s at a time, renewed, while the lamp's own life stands back (see "Held by pai-control") | no lease: nobody can ask the lamp's own life to stand back | a short absolute path |
 | `--lease-holder-uid N` | with `--lease-socket`: a caller running as user id N (above 0) may hold the body too, whatever its unit; for the virtual lamp only | only `pai-control.service` as `pai`, or root | a user id above 0, given once, and only with `--lease-socket` |
 | `--hold-from ABSOLUTE_FILE` | a test input, for tests on a lamp only: while the file's first word is `held`, the head's pitch is taken as held by a hand (see "Test input: --hold-from" under "Giving way to a hand") | off: only a joint that gave way is a hand. No product unit passes it | an absolute file; `held`, or anything else for no hand |
@@ -5267,11 +5238,7 @@ When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
 An ask from `pai-act` says who asked it (`from`, contract 0.194), which counts as the sender does on the
 mood socket and `body/request` (`claims::asker`): a computer's or an agent's move plays on while the lamp
-only thinks it heard a stop, and the height waits for a computer's to end. One of five dances may be asked `twice` (0.194):
-`v1_moves::twice` makes the long dance once, as one clip, with the second laid over the end of the first
-at the point of the mood socket's repeat (`blend::REPEAT_TAILS`). The first fades out under it for as long
-as V1's tip rule lets it at that level (`blend::TWICE_FADE_MS`, 0.6 to 2.4 s). `music_hype` at level 5 is
-danced once, 15.9 s: twice is longer than an ask can hold the body. It has one id and one outcome.
+only thinks it heard a stop, and the height waits for a computer's to end.
 The contract names are `nod`, `headshake`, `look_left`, `look_right`,
 `look_up`, `look_down`, `look_at_face`, `lean` (contract 0.39) and the curious moves below. `lean` is a
 small lean toward the person: the shoulder and the elbow take the posture the
