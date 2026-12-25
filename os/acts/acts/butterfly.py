@@ -5,58 +5,58 @@ from pai_act.flow import Flow, glow
 
 
 def wings(beat, pixel):
-    # Mirror the two wings. A bright edge travels out from the body and folds back in.
-    spread = (1 - math.cos(math.pi * beat)) / 2
-    distance = abs(pixel % 16 - 8)
-    edge = 1 + 6 * spread - distance
-    if edge < 0:
-        return (0.01, 0.03, 0.07)
-    if edge < 1:
-        return (1, 0.8, 0.16)
-    return (0.02, 0.6 + 0.38 * spread, 1)
+    # Two turquoise fans, mirrored across the ring, with a gold leading edge.
+    span = 3.5 + 3.5 * (1 - math.cos(beat * math.pi)) / 2
+    edge = span - abs(pixel % 16 - 7.5)
+    if edge < -0.5:
+        return (0.01, 0.02, 0.08)
+    if edge < 1.4:
+        return (1, 0.77, 0.08)
+    return (0, 0.89, 1)
 
 
 async def butterfly(robot, size=1.0, speed=1.0):
-    """Opens two blue wings, flutters up, drifts across and folds its wings on landing."""
+    """Flutters in a wide figure of eight, lands and folds two turquoise wings tipped with gold."""
     side = random.choice((-1, 1))
-    poised = {"turn": 11 * side, "tilt": -8 * side, "shoulder": -4, "elbow": -8, "nod": 4}
-    hover = {"shoulder": 15, "elbow": 24, "nod": 6, "turn": -12 * side, "tilt": 18 * side}
+    # Each loop climbs on the way out, banks at its widest point and swoops back low.
+    high = {"shoulder": 13, "elbow": 21, "nod": 5}
+    bank = {"shoulder": 8, "elbow": 0, "nod": -5}
+    low = {"shoulder": 5, "elbow": -20, "nod": -12}
+    perch = {"shoulder": 4, "elbow": -16, "nod": -10, "turn": 0, "tilt": 0}
     flight = Flow(
         body=[
-            (1.3, poised),
-            (1.9, poised),
-            (3, {"turn": 15 * side, "tilt": -17 * side, "shoulder": 6, "elbow": 9, "nod": 8}),
-            (4, {"turn": 7 * side, "tilt": 7 * side, "shoulder": 2, "elbow": 2, "nod": -2}),
-            (5, {"turn": 2 * side, "tilt": -8 * side, "shoulder": 12, "elbow": 19, "nod": 6}),
-            (6, {"turn": -6 * side, "tilt": 6 * side, "shoulder": 7, "elbow": 11, "nod": -2}),
-            (7, hover),
-            (8.3, {"turn": -18 * side, "tilt": 14 * side, "shoulder": 14, "elbow": 21, "nod": -2}),
-            (9.5, {"turn": -8 * side, "tilt": -8 * side, "shoulder": 8, "elbow": 10, "nod": -6}),
-            (11, {"turn": 5 * side, "tilt": 6 * side, "shoulder": 3, "elbow": -12, "nod": -10}),
-            (12.2, {"turn": 2 * side, "tilt": -4 * side, "shoulder": 1, "elbow": -13, "nod": -7}),
-            (13.6, {}),
+            (1.2, high | {"turn": 13 * side, "tilt": -14 * side}),
+            (2.4, bank | {"turn": 21 * side, "tilt": -19 * side}),
+            (3.6, low | {"turn": 14 * side, "tilt": -6 * side}),
+            (4.8, {"turn": 0, "tilt": 9 * side, "shoulder": 9, "elbow": 0, "nod": 1}),
+            (6, high | {"turn": -14 * side, "tilt": 18 * side, "elbow": 25}),
+            (7.2, bank | {"turn": -21 * side, "tilt": 19 * side}),
+            (8.4, low | {"turn": -14 * side, "tilt": 6 * side}),
+            (9.6, {"turn": -3 * side, "tilt": -7 * side, "shoulder": 8, "elbow": -5, "nod": 1}),
+            (10.8, perch),
+            (11.8, perch | {"tilt": 9 * side, "elbow": -11, "nod": -5}),
+            (12.8, perch),
+            (14.4, {}),
         ],
         light=[
             (0, glow("warm", 0.4)),
-            (0.2, wings, 0.6),
-            (7.2, lambda beat, pixel: wings(1, pixel), 0.25),
-            (8.2, wings, 0.7),
-            (11.3, lambda beat, pixel: wings(0, pixel), 0.9),
-            (12.3, glow("warm", 0.4), 1.4),
+            (0.2, lambda beat, pixel: wings(beat / 1.2, pixel), 0.6),
+            (8.6, lambda beat, pixel: wings(beat / 1.35, pixel), 0.4),
+            (13.5, glow("warm", 0.4), 0.9),
         ],
-        beat=max(0.42, random.uniform(0.49, 0.53) / speed),
-        size=size * random.uniform(0.95, 1.03),
+        beat=random.uniform(0.5, 0.525) / speed,
+        size=size * random.uniform(0.95, 1.01),
     )
     flying = flight.play(robot, "cyan")
     if hasattr(robot, "say"):
-        await flight.at(3.2)
+        await flight.at(1.4)
         if flying.done():
             return
         if side == 1:
-            robot.say("[whispers, quick and light] Flit, flit!")
+            robot.say("[airy, light and quick] Flit, flit, flutter!")
         else:
             robot.say("[airy whisper] Flutter, flutter!")
-        await flight.at(7.2)
+        await flight.at(6.2)
         if flying.done():
             return
         robot.say("[delighted, softly] Wheee!")
