@@ -545,33 +545,27 @@ for one step, now a bad read).
 
 ## What moves it
 
-The voice service names a mood and a voice level; the body decides the rest.
-`pai-voice serve` sends one datagram to the path in `PAI_BODY_MOOD_SOCKET`,
-when that is set, on every change of mood and otherwise every 40 ms:
+What the voice is doing, on `voice/state` (`resting`, `listening`, `thinking` or `speaking`, on a change and once a
+second), is the body's mood; the body decides the rest (`src/voice_in.rs`). The ring of light goes by the same word. So
+whether a line is for the lamp is judged once, in the voice: one that nobody called it with is said on neither, and the
+lamp's own motor, heard as a voice, ends nothing the body plays. Until 26 Dec the voice had a way of its own to the
+body, a datagram every 40 ms that said `listening` for every sound taken for a line: on lamp-dbda, with nobody near, 15
+of 48 of its moves were cut off by that (#12964).
+
+Taken from `pai-voice.service` as `root` alone. Three seconds without a word are a voice gone, and rest. How loud it
+speaks moves the head through Expression, which reads `voice/playout`. The datagram had three more things, and they
+went with it: the head came back to the person as the answer's first sound arrived, a few hundred milliseconds before
+it was heard; it turned to somebody who spoke over the lamp before their line was opened; and a skill still being made
+after a microphone stall kept the head thinking.
+
+A mood can also be sent, for a skill's reading or a pose held (`body/mood_command`, or the mood socket):
 
 ```json
 {"mood":"resting|listening|thinking|speaking|reading","level":0}
 ```
 
-`level` is the voice in play on the scale of the ring's face (see
-[ring-choreography.md](ring-choreography.md)): the person's while listening,
-the lamp's own while speaking. While the lamp has stopped speaking for someone
-who spoke over it (a duplex yield in force) the mood sent is `listening` with
-that person's level, so the head turns its attention to them at once and goes
-back to `speaking` if the reply resumes. And `speaking` is sent from the
-moment the answer's first audio arrives, a few hundred milliseconds before
-it is played, so that the head is back on the person when the first word
-comes and is not making its largest move while the lamp speaks.
-
-The head also settles when the talk around the lamp is not for it. After
-two turns in a row that the lamp did not answer, `listening` and `thinking`
-are no longer sent and the head stays at rest: a lamp beside two people
-talking to each other looks up at the first sentences and then leaves them
-to it. The ring still shows that it hears. The first answer the lamp does
-give brings the head back, from the moment that answer arrives, and so
-does half a minute without a turn. Nothing comes back, and a body that is absent,
-slow or stopped changes nothing in the voice service. A mood older than 1.5 s
-is rest. Anything that is not exactly that object is ignored.
+`level` is how loud the voice in play is, 0 to 255. Such a mood older than 1.5 s is rest. Anything that is not exactly
+that object is ignored.
 
 | Mood | Wanted pose, as offsets from where the head was found |
 | --- | --- |
@@ -1920,8 +1914,7 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
-The voice tells the body `{"quiet":true}` on the mood socket, a datagram of its own, as often as a mood
-(every 40 ms), while its care hold holds (always on, [second-voice.md](second-voice.md), "Words of
+The voice tells the body `{"quiet":true}` on the mood socket every 40 ms, while its care hold holds (always on, [second-voice.md](second-voice.md), "Words of
 self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{"quiet":false}` or for
 `MOOD_STALE` (1.5 s) after the last one, so a voice gone lets it go (`Asked::quiet`). While it holds:
 
@@ -2494,8 +2487,8 @@ mood socket, and says it again at least once every 1.5 s
   -0.5 keeps a -0.5 look exactly where plain reading is; a face at 0.5, or
   none, turns it the same 120 counts. Not run on a lamp.
 
-While a skill says `reading`, the voice's own moods on the same socket
-(`resting` between turns, sent every 40 ms) do not take the pose from it,
+While a skill says `reading`, the voice's own word (`voice/state`,
+`resting` between turns) does not take the pose from it,
 or the two would take turns at the head every step; once it is unsaid for
 1.5 s they count again. A paused lamp rests as before, reading or not.
 Of the moods that reach the body within one step, a `reading` counts
