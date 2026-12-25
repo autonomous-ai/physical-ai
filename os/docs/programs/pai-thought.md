@@ -27,7 +27,6 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `call/verdict` | kept | `pai-mind` |
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
 | `hearing/line` | event | `pai-voice` |
-| `learn/notes` | event | `pai-learn` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |

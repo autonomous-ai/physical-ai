@@ -188,8 +188,6 @@ export const topics = Object.freeze({
   humans_hands_wanted: new Topic("humans/hands/wanted"),
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   humans_posture: new Topic("humans/posture"),
-  /** What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` */
-  learn_notes: new Topic("learn/notes"),
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   light_command: new Topic("light/command"),
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */

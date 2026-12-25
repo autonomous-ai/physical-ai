@@ -303,7 +303,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
         }
         "product/pai-learn.service" => {
-            Some("fa3ba5950b043c5abb9ba933dd9f29374fad9677192ddc487282d076ae5fdb09")
+            Some("0459d8e4fdfcc65f6affddb087babf5bd914a25b2a39a7a660d549c03f6c23c3")
         }
         "product/pai-act.service" => {
             Some("497d623168fb585d41492733ac76df07377d2c272b734a3997d1186db6159e82")

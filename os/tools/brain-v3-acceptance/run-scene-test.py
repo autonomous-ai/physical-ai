@@ -160,7 +160,7 @@ class Table(unittest.TestCase):
         # a list copied here to go stale: read it, rather than guess at it again.
         kit_parts = slurp(os.path.join(runner.OS, "crates", "sim", "src", "kit_parts.rs"))
         started = set(re.findall(r'_PROGRAM: &str = "(pai-[a-z-]+)"', kit_parts))
-        self.assertIn("pai-learn", started)  # the source stays the ground truth; this just says it was read
+        self.assertIn("pai-act", started)  # the source stays the ground truth; this just says it was read
         started |= {"pai-sim", "pai-bus", "pai-body", "pai-control", "pai-skills", "lamp-bridge",
                     "pai-actions", "pai-update"}
         build, _ = runner.build_commands("/x/target/release")

@@ -102,10 +102,6 @@ const PARTS: &[(&str, &str)] = &[
         "pai-attention",
         include_str!("../../../deploy/product/pai-attention.service"),
     ),
-    (
-        "pai-learn",
-        include_str!("../../../deploy/product/pai-learn.service"),
-    ),
     // Brain v3's mind, in the product list since ruling 1 of 23 Dec 2026; the
     // virtual lamp starts it with `--brain`.
     (

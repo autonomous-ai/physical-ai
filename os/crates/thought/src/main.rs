@@ -8,9 +8,8 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, LearnNote, MemoryPages, Online, RobotOutcome,
-    SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind,
-    WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, Online, RobotOutcome, SaidLine,
+    SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -628,8 +627,6 @@ fn run(args: Args) -> Result<(), String> {
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
-    // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
-    let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -788,21 +785,6 @@ fn run(args: Args) -> Result<(), String> {
                     && outcome.check().is_ok()
                 {
                     outcome_told(&outcome, &run, now, &mut fresh);
-                }
-            }
-            for message in take(&mut notes) {
-                if let Ok(note) = message.parse::<LearnNote>()
-                    && note.check().is_ok()
-                {
-                    fresh.learned.push(stream::Learned {
-                        at_us: now,
-                        after: note.after.clone(),
-                        what: serde_json::to_value(note.what)
-                            .ok()
-                            .and_then(|what| what.as_str().map(str::to_owned))
-                            .unwrap_or_default(),
-                        within_ms: note.within_ms,
-                    });
                 }
             }
             for message in take(&mut said) {

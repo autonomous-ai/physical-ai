@@ -1464,18 +1464,14 @@ def look_stays_scene(stays=110, out=160, outcome="did", already=0):
     return r
 
 
-def learned_scene(lean="cut_in", nod="went_on", told=("your act: body lean (cut); they: cut in, 0.6 s after", "they: went on, 10.0 s after your act: body nod (did)"), lean_went="cut"):
-    """A laugh at 20 s, and the lean his call cuts; a look away at 40 s, and the nod he stays after. `lean` and `nod`: the
-    notes said of each, several by commas."""
+def learned_scene(lean_went="cut", told=("your act: move.lean (cut); they said to you: What's that?", "your act: move.nod (did)")):
+    """A laugh at 20 s, and the lean his call cuts; a look away at 40 s, and the nod he stays after."""
     r = Recording().world(5.0)
-    for at, kind, word, went, end, notes, noted_s in ((20.0, "laughed", "lean", lean_went, 21.8, lean, 22.0),
-                                                      (40.8, "facing_away", "nod", "did", 43.0, nod, 53.0)):
+    for at, kind, word, went, end in ((20.0, "laughed", "lean", lean_went, 21.8), (40.8, "facing_away", "nod", "did", 43.0)):
         r.add(at, "world/events", {"kind": kind, "at_us": int(at * S)})
         r.add(at + 0.8, "act/request", {"id": f"{word}-0", "cause": word, "from": "thought", "action": {"kind": "body", "what": word}})
         r.outcome(end, f"{word}-0", word, who="body", what=f"move.{word}", outcome=went)
-        for what in filter(None, notes.split(",")):
-            r.add(noted_s, "learn/notes", {"after": f"{word}-0", "what": what, "within_ms": 600}, source="learn")
-    r.files = {"thought.jsonl": stream_asked([ask(19.0, "a moment"), ask(23.0, told[0]), ask(54.0, " ".join(told))])}
+    r.files = {"thought.jsonl": stream_asked([ask(19.0, "a moment"), ask(23.0, told[0]), ask(54.0, told[1])])}
     return r
 
 
@@ -1499,12 +1495,11 @@ def living_heard_test():
 
 def learned_test():
     run = lambda r: r.run("thought-learned", "--thought-asked", "{dir}/thought.jsonl")
+    lean, nod = "your act: move.lean (cut)", "your act: move.nod (did)"
     expect("thought-learned: passes", run(learned_scene()), 0, "PASS nod-told")
-    expect("thought-learned: a cut move noted as gone on fails", run(learned_scene(lean="went_on")), 1, "FAIL lean-noted")
-    expect("thought-learned: a move noted twice fails", run(learned_scene(nod="went_on,left")), 1, "FAIL nod-noted")
-    expect("thought-learned: no note at all fails", run(learned_scene().without("learn/notes")), 1, "FAIL lean-noted")
-    expect("thought-learned: a note the stream is never told fails", run(learned_scene(told=("your act: body lean (cut); they: cut in, 0.6 s after", "they: went on, 10.0 s after one of your acts"))), 1,
-           "FAIL nod-told")
+    expect("thought-learned: an end the stream is never told fails", run(learned_scene(told=("What's that?", nod))), 1, "FAIL lean-told")
+    expect("thought-learned: his words over it never told fail", run(learned_scene(told=(lean, nod))), 1, "FAIL lean-then")
+    expect("thought-learned: a nod never told fails", run(learned_scene(told=(lean + " What's that?", ""))), 1, "FAIL nod-told")
     expect("thought-learned: a lean his call didn't cut fails", run(learned_scene(lean_went="did")), 1, "FAIL lean-ended")
 
 

@@ -11,7 +11,6 @@ each step:
     mind      pai-mind's decision (mind/decision)
     ask       the ask to an actor, from its outcome: when the actor began it
     outcome   how it went (robot/outcome)
-    learned   what pai-learn noted the person did after it (learn/notes)
 
     why.py RECORDING ID      the chain of ID: an impulse's, a line's, a mind
                              decision's or an outcome's ask id
@@ -33,7 +32,7 @@ import json
 import sys
 
 IMPULSE_TOPICS = ("skills/impulses", "mood/impulses")
-TOPICS = IMPULSE_TOPICS + ("hearing/line", "policy/decisions", "mind/decision", "robot/outcome", "learn/notes")
+TOPICS = IMPULSE_TOPICS + ("hearing/line", "policy/decisions", "mind/decision", "robot/outcome")
 FOLLOW_MOST = 8  # how many links back an id is followed to its root
 
 
@@ -178,11 +177,7 @@ class Recording:
             steps.append((max(at - took_us, 0), m.n, "ask", "%s to %s: %s (begun; read from its outcome)"
                           % (o["ask"], o.get("who"), o.get("what"))))
             steps.append((at, m.n, "outcome", describe_outcome(o)))
-            for note in on(self.messages, "learn/notes"):
-                if note.payload.get("after") == o["ask"]:
-                    steps.append((note.at_us, note.n, "learned", "%s, %s ms after"
-                                  % (note.payload.get("what"), note.payload.get("within_ms"))))
-        order = {"impulse": 0, "line": 0, "choice": 1, "mind": 2, "ask": 3, "outcome": 4, "learned": 5}
+        order = {"impulse": 0, "line": 0, "choice": 1, "mind": 2, "ask": 3, "outcome": 4}
         steps.sort(key=lambda s: (s[0], s[1], order[s[2]]))
         return steps
 
