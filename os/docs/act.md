@@ -372,9 +372,11 @@ before that.
   that is still running, or waits for its line's verdict, is passed over as
   `already_set`.
 - **A `call`** is a setting by its name, and goes to the part that serves it
-  (`pai_msgs::ActionServer::of_setting`): a light to `pai-light` on
-  `light/call`, any other to `pai-actions` on `actions/call`. `set_setting {name, value}` goes to the program
-  that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-actions`, the
+  (`pai_msgs::Actor::of_ask`): a light to `pai-light` on `light/call`, a
+  timer or a reminder to `pai-schedule` on `schedule/call`, any other to
+  `pai-actions` on `actions/call`. `remember_face` and `forget_face` go to `pai-eyes` on
+  `eyes/who`, the forget by memory's id of who said the line (contract 0.202). `set_setting {name, value}` goes to the program
+  that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice` on `volume/call`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
   `tasks/remote_default`. It

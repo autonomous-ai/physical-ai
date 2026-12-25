@@ -74,7 +74,7 @@ From the hardware: the camera.
 | `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-thought` |
 | `eyes/known` | no program |
 | `eyes/photo` | no program |
-| `eyes/who` | `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory`, `pai-mind` |
+| `eyes/who` | `pai-act`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory`, `pai-mind` |
 
 | It asks | Answered by |
 |---|---|
