@@ -16,7 +16,7 @@
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
-//! waits [`failed_wait`]. A step is a change when one of ten events of the world started it
+//! waits [`failed_wait`]. A step is a change when one of eleven events of the world started it
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
 //! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
 //! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
@@ -147,6 +147,8 @@ pub struct View {
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
+    /// Who is in view, and what is remembered of them ([`crate::who`]).
+    pub who: Vec<String>,
     /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
     pub kept: Vec<String>,
     /// When the oldest of those was chosen: none with none kept.
@@ -216,6 +218,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         voice: None,
         time: String::new(),
         due: Vec::new(),
+        who: Vec::new(),
         kept: Vec::new(),
         kept_since_us: None,
         world: state.clone(),
@@ -228,7 +231,7 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// Events told in the next moment that are never a change (all but the ten kinds that
+    /// Events told in the next moment that are never a change (all but the eleven kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
@@ -1628,6 +1631,10 @@ impl Stream {
             text.push_str(&format!("A routine due now, from their page: {routine}\n"));
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
+        for one in &view.who {
+            text.push_str(one);
+            text.push('\n');
+        }
         text.push_str(&view.now.words(now_us));
         text.push_str(&self.under_way(view, now_us));
         if let Some(eyes) = self.eyes(now_us) {

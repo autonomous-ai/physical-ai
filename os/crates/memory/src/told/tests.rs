@@ -274,3 +274,51 @@ fn about_keeps_the_routines_and_the_newest_within_its_bound() {
     // Nothing that is one long run of words is cut in its middle.
     assert_eq!(about("", &"word ".repeat(1_000)), "");
 }
+
+/// What a person and the lamp said last, for when they come back (contract 0.245): their own lines
+/// and the room's they were seen saying, nobody else's, and gone with a forget.
+#[test]
+fn a_persons_last_lines_are_told_and_never_somebody_elses() {
+    let mut lamp = Lamp::new("last");
+    let mut line = |lamp: &mut Lamp, at: u64, speaker: Option<&str>, heard: &str| {
+        let mut ask = json!({"op": "append", "person": "everyone", "at_unix_ms": at,
+            "heard": heard, "said": "I see."});
+        if let Some(speaker) = speaker {
+            ask["speaker"] = speaker.into();
+        }
+        lamp.ask(ask);
+    };
+    for n in 0..8 {
+        let heard = format!("line {n}");
+        line(&mut lamp, NOW - 60_000 + n * 1_000, Some(PERSON), &heard);
+    }
+    line(
+        &mut lamp,
+        NOW - 2_000,
+        Some("p-fedcba9876543210"),
+        "another's",
+    );
+    line(&mut lamp, NOW - 1_000, None, "nobody seen");
+    line(&mut lamp, NOW - 500, Some(PERSON), &"\u{1ea1}".repeat(200));
+    lamp.tell(NOW);
+    let last = lamp.person(PERSON).unwrap().last;
+    let heard: Vec<_> = last.iter().map(|line| line.heard.as_str()).collect();
+    assert_eq!(
+        heard,
+        [
+            "line 3",
+            "line 4",
+            "line 5",
+            "line 6",
+            "line 7",
+            &"\u{1ea1}".repeat(100)
+        ]
+    );
+    assert_eq!(
+        (last[0].at_unix_ms, last[0].said.as_str()),
+        (NOW - 57_000, "I see.")
+    );
+    lamp.ask(json!({"op": "forget_said", "speaker": PERSON}));
+    lamp.tell(NOW + 1);
+    assert!(lamp.person(PERSON).unwrap().last.is_empty());
+}

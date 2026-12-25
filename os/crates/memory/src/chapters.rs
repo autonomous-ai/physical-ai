@@ -513,8 +513,35 @@ impl Days {
                 .unwrap_or_default()
                 .to_owned(),
             week: self.newest_chapter(&person)?,
+            last: self.last_lines(&person)?,
         })
     }
+
+    /// The newest lines `person` said to the lamp and what it answered, oldest first, for their own
+    /// topic (`crate::told`): their own, and the room's they were seen saying (`speakers`). Not a
+    /// recall, so none is marked as used, as [`Self::newest_chapter`].
+    fn last_lines(&self, person: &Person) -> Result<Vec<pai_msgs::LastLine>> {
+        let mut newest = self.db.prepare(
+            "SELECT e.at_unix_ms,e.heard,e.said FROM entries e WHERE e.kind='exchange' AND e.active=1 AND (e.person=?1 OR (e.person=?2 AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker=?1))) ORDER BY e.at_unix_ms DESC,e.rid DESC LIMIT ?3",
+        )?;
+        let most = pai_msgs::memory_told::LAST_LINES as u64;
+        let rows = newest.query_map(params![person.as_str(), Person::EVERYONE, most], |r| {
+            Ok(pai_msgs::LastLine {
+                at_unix_ms: r.get(0)?,
+                heard: within(r.get(1)?),
+                said: within(r.get(2)?),
+            })
+        })?;
+        let mut last = rows.collect::<std::result::Result<Vec<_>, _>>()?;
+        last.reverse();
+        Ok(last)
+    }
+}
+
+/// `text`, or as much of its beginning as a line of [`pai_msgs::MemoryOfPerson::last`] holds.
+fn within(mut text: String) -> String {
+    text.truncate(text.floor_char_boundary(pai_msgs::memory_told::LAST_BYTES));
+    text
 }
 
 /// Expiry: weekly jobs past a day go (their chapters stay).

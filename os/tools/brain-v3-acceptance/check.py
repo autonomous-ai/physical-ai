@@ -49,7 +49,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
-SCENES += ("reminder-asked",)
+SCENES += ("reminder-asked", "come-back")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -4358,6 +4358,35 @@ def scene_mind_arrives(messages, report, args, requests):
     report.check(bool(told), "told-at-once", f"the thinking half was told {(request_us(told[0]) - came[0].at_us) / 1e6:.1f} s after they came in, during the answer"
                  if told else "the thinking half wasn't told who came in until the answer was over")
     then_says_so(messages, report, answer, asked, came[0], "hello")
+
+
+def scene_come_back(messages, report, args, requests):
+    """Somebody the eyes know comes back after an hour (contract 0.245): the thinking is told who, how long they were away and what
+    they said last, from its first request after they are known; beside a stranger, only that they came."""
+    knew = events(messages, "known")
+    if not need(report, knew, "known-each-stay", "`world/events` known"):
+        return
+    report.check(len(knew) == 2, "known-each-stay", f"known told {len(knew)} time(s) for two stays")
+    back = knew[-1].at_us
+    two = next((m.at_us for m in on(messages, "humans/faces/tracked") if len(m.payload.get("faces") or []) > 1), None)
+    if not need(report, [two] if two else [], "stranger-came", "a second face"):
+        return
+    alone = [r for r in args.thought_requests or [] if back <= request_us(r) < two]
+    beside = [r for r in args.thought_requests or [] if request_us(r) > two + 1_000_000]
+    if not (need(report, alone, "thinks-back", "a request after they came back") and need(report, beside, "thinks-beside", "a request with both there")):
+        return
+    report.check(request_us(alone[0]) - back < 1_500_000, "at-once", f"asked {(request_us(alone[0]) - back) / 1e6:.1f} s after they were known")
+    line = lambda r: "\n".join(t[t.index("in view ("):] for t in texts(r, newest=True) if "in view (" in t)
+    first = line(alone[0])
+    for name, words in (("told-who", "the person you live with"), ("told-away", "you had not seen them for 1 h"),
+                        ("told-last", "my driving test is tomorrow")):
+        report.check(words in first, name, f"the first request after they came back {'has' if words in first else 'lacks'} \"{words}\"")
+    leaks = [r for r in beside if "driving test is tomorrow" in line(r)]
+    report.check(not leaks, "not-beside-another", f"{len(leaks)} of {len(beside)} request(s) with a stranger there tell what they said last")
+    strange = sum("somebody whose face you have not recognised" in line(r) for r in beside)
+    report.check(strange == len(beside), "stranger-is-nobody", f"{strange} of {len(beside)} request(s) say the other is not known")
+    hello = [m for m in lines_of_its_own(messages) if m.at_us >= back]
+    report.check(len(hello) == 1, "one-hello", f"{len(hello)} line(s) said after they came back")
 
 
 def scene_mind_bang(messages, report, args, requests):

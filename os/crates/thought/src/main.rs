@@ -784,7 +784,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
-                    // Only ten kinds start a step (contract 0.47, 0.101, 0.106): the rest is told in the next
+                    // Only eleven kinds start a step (contract 0.47, 0.101, 0.106, 0.245): the rest is told in the next
                     // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
                     // otherwise start the next step at once), and not the `talking`, `paused`
                     // and `conversation` every line in a busy room brings.
@@ -1066,12 +1066,19 @@ fn run(args: Args) -> Result<(), String> {
                 }));
             }
             let saw_now = view.awake;
+            let mut clock = None;
             if let (Some(zone), Some(wall)) = (&zone, pai_mind::clock::wall_ms()) {
                 view.time = pai_thought::stream::time_told(wall, zone);
+                clock = Some((wall, zone));
                 if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {
                     view.due = pai_thought::day::due(&routines, minute, weekday);
                 }
             }
+            view.who = pai_thought::who::told(&view.world, clock, |person| {
+                let kept = bus.latest(&pai_msgs::person_topic(person)?).ok().flatten()?;
+                let kept = kept.parse::<pai_msgs::MemoryOfPerson>().ok()?;
+                kept.check().is_ok().then_some(kept)
+            });
             let said = stream.poll(now, &view, fresh);
             // Before the record, so a line's answer is there when its talk is weighed.
             for heard in stream.lines_answered() {

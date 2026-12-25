@@ -109,7 +109,10 @@ impl Changes {
                     continue;
                 }
             };
-            if was == value {
+            // Whom it recognised stays that one for as long as their face is told: the eyes in doubt
+            // for a moment, and sure again, is no second time.
+            let doubt = key.0 == Fact::Known && was == Value::Is(true);
+            if was == value || doubt {
                 self.waiting.remove(&key);
                 continue;
             }
@@ -177,7 +180,9 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
     for person in &view.people {
         let track = Some(person.track.clone());
         facts.insert((Fact::Face, track.clone()), Value::Is(true));
-        facts.insert((Fact::Known, track.clone()), Value::Is(person.known));
+        // Each of them, not the nearest alone: by the face the eyes matched.
+        let known = person.known || person.person.is_some();
+        facts.insert((Fact::Known, track.clone()), Value::Is(known));
         facts.insert((Fact::Facing, track.clone()), Value::Is(person.facing));
         facts.insert((Fact::Near, track), Value::Is(person.near));
     }

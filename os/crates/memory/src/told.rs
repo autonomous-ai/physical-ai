@@ -7,7 +7,7 @@ use crate::pages::{CLOCK_SET_UNIX_MS, Pages};
 use crate::server::Memory;
 use pai_bus::{Bus, Declaration, Publisher};
 use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES};
-use pai_msgs::{Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
+use pai_msgs::{Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -17,13 +17,15 @@ use std::path::Path;
 /// Memory's source on the bus.
 const SOURCE: &str = "memory";
 
-/// What the night wrote of a person, from the store ([`Memory::written_of`]).
+/// What the store has of a person for their topic: what the night wrote, and their last lines ([`Memory::written_of`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Written {
     /// Who they are, in a few sentences.
     pub summary: String,
     /// Their newest week.
     pub week: Option<Chapter>,
+    /// The newest lines between them and the lamp, oldest first.
+    pub last: Vec<LastLine>,
 }
 
 /// One topic and what was last said on it.
@@ -225,6 +227,8 @@ fn person(
     let known = MemoryOfPerson {
         about: about(&page, &written.summary),
         week: written.week,
+        last: written.last,
+        owner: name.is_some(),
         asked: asked(store, Some(id), now_unix_ms)?,
         ..MemoryOfPerson::default()
     };
