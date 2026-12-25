@@ -2911,7 +2911,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             // `pai-act` is gone, and nobody else can end what it began.
             let act_left = act_in.as_mut().is_some_and(|act| act.left());
             if act_left {
-                eprintln!("pai-body: pai-act is gone: what plays ends now");
+                let why = act_in.as_ref().map_or("", |act| act.why());
+                eprintln!("pai-body: pai-act is gone ({why}): what plays ends now");
             }
             // Admit at most one service ask per step. A busy socket must
             // neither starve the service nor lend its flags to a new ask.
