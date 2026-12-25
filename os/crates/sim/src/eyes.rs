@@ -485,10 +485,7 @@ mod tests {
             expired: false,
         };
         assert_eq!(permit(&message(br#"{"allowed":true}"#)), Some(true));
-        assert_eq!(
-            permit(&message(br#"{"allowed":false,"close_receipt":4}"#)),
-            Some(false)
-        );
+        assert_eq!(permit(&message(br#"{"allowed":false}"#)), Some(false));
         assert_eq!(
             permit(&message(br#"{"look_full":3}"#)),
             None,
@@ -723,13 +720,7 @@ mod tests {
             .unwrap();
         let mut say = |allowed| {
             client
-                .publish_json(
-                    pai_bus::monotonic_us(),
-                    &CameraPermit {
-                        allowed,
-                        close_receipt: None,
-                    },
-                )
+                .publish_json(pai_bus::monotonic_us(), &CameraPermit { allowed })
                 .unwrap();
         };
         say(true);
