@@ -14,7 +14,7 @@ export const topics = Object.freeze({
   account_state: new Topic("account/state"),
   /** `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. */
   act_ask_reply: new Topic("act/ask/reply"),
-  /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind` to `pai-act`: an `ActRequest` as on `act/request`, for an ask that answers a person. */
+  /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… */
   act_ask_request: new Topic("act/ask/request"),
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   act_now: new Topic("act/now"),
@@ -188,8 +188,6 @@ export const topics = Object.freeze({
   humans_hands_wanted: new Topic("humans/hands/wanted"),
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   humans_posture: new Topic("humans/posture"),
-  /** What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` */
-  learn_notes: new Topic("learn/notes"),
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   light_command: new Topic("light/command"),
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
@@ -240,7 +238,7 @@ export const topics = Object.freeze({
   mind_moment_request: new Topic("mind/moment/request"),
   /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``… */
   mind_state: new Topic("mind/state"),
-  /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. */
+  /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`… */
   mood_state: new Topic("mood/state"),
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   name_heard: new Topic("name/heard"),
@@ -298,6 +296,8 @@ export const topics = Object.freeze({
   selftest_speaker_request: new Topic("selftest/speaker/request"),
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   setup_language: new Topic("setup/language"),
+  /** The time zone a person gave the lamp (`{zone: "Asia/Ho_Chi_Minh" \\| null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f… */
+  setup_zone: new Topic("setup/zone"),
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
   skills_ask: new Topic("skills/ask"),
   /** The skills on the lamp changed: one was added, changed, removed, or turned on or off (contract 0.115): `run`, `n` and `at_us`. */
@@ -362,11 +362,11 @@ export const topics = Object.freeze({
   voice_link: new Topic("voice/link"),
   /** Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… */
   voice_mute: new Topic("voice/mute"),
-  /** Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. */
+  /** Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. */
   voice_now: new Topic("voice/now"),
   /** voice/permission */
   voice_permission: new Topic("voice/permission"),
-  /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),… */
+  /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),… */
   voice_phrase: new Topic("voice/phrase"),
   /** Committed speaker interval and its level, with cancellation identity */
   voice_playout: new Topic("voice/playout"),

@@ -17,7 +17,7 @@
 # and pai-tasks an agent; their pages say how. Works where Rust builds: macOS or Linux.
 set -eu
 
-BRAIN="pai-act pai-attention pai-body pai-call pai-expression pai-gate pai-learn pai-light pai-mind pai-posture pai-thought pai-world"
+BRAIN="pai-act pai-attention pai-body pai-expression pai-gate pai-light pai-mind pai-posture pai-thought pai-world"
 KIT="pai-actions pai-controls pai-memory pai-schedule pai-skills"
 BY_ITSELF="pai-search"
 
@@ -70,5 +70,7 @@ until [ -d "$bus" ]; do kill -0 $sim || exit 1; sleep 0.2; done
 sleep 2
 for program in $after; do
     "$lamp/alone/$program" --bus-root "$bus" & also="$also $!"
+    # Its name on the bus, as pai-sim gives its own: without it no caller of a private service takes its answer.
+    "$lamp/alone/pai-sim" units started "$bus" $! "$program"
 done
 wait $sim

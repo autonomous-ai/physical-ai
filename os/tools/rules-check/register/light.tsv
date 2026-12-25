@@ -1,0 +1,5 @@
+light/calls.rs CONFIRM_WAIT	plumbing	the longest an ask waits for the ring to say it shows the light; after it the asker is told it could not be confirmed
+light/jobs.rs MOST_SECONDS	plumbing	the longest time the light tool takes, a day; longer is a light that stays, which has its own way
+light/jobs.rs PATTERNS	plumbing	the names of the ways a light may move, as the model is offered them (LightPattern's kinds)
+light/jobs.rs WARMTH	plumbing	the names of the three warm-to-cool shades a step moves along when somebody asks for warmer or cooler
+light/jobs.rs WAYS	plumbing	the words the light tool takes beside the colours and levels, as the model is offered them

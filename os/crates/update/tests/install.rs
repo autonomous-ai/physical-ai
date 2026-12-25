@@ -1673,8 +1673,8 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // published at boot (pai-setup-language, #10709's A41); 39 since pai-mood
     // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
     // product by ruling 1 of 23 Dec 2026, and pai-act in pai-choice's place; 43 with
-    // pai-search, the mind's web look-ups.
-    assert_eq!(gated.len(), 43, "{gated:?}");
+    // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-mind.
+    assert_eq!(gated.len(), 42, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -2878,39 +2878,6 @@ fn the_product_never_sets_the_retired_task_approval_bypass() {
     }
 }
 
-/// #8708 with #8632: `PAI_OFFLINE_RINGS` is on in the product only in
-/// pai-voice, once. Its readers are the voice (`coordinator`, its speech
-/// cache) and the voice's Schedule consumer (`reminders::consumer`,
-/// `ring_clips`), a child that keeps pai-voice's environment; the second
-/// route's worker reads it in none of its own (it takes `CheckLink` either
-/// way). A later edit that drops it, sets it twice, or names it in another
-/// unit fails here.
-#[test]
-fn the_product_turns_offline_rings_on_only_in_lamp_voice() {
-    let name = pai_voice::offline_rings::ENVIRONMENT;
-    assert_eq!(name, "PAI_OFFLINE_RINGS");
-    let line = format!("Environment={name}=on");
-    let owners = ["pai-voice.service"];
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner} is not a product unit"
-        );
-    }
-}
-
 /// The product owner, 27 Nov 2026: "we just start with a simple 'hey lamp' +
 /// 20s renewing. then we'll slowly add one thing at a time and always make
 /// sure the quality is good." The product runs the one rule
@@ -3704,6 +3671,17 @@ fn a_made_skills_read_is_in_the_private_room_too() {
         section(skills, "Service").contains(&"Environment=PAI_PRIVATE_ROOM=on"),
         "pai-skills lacks PAI_PRIVATE_ROOM"
     );
+}
+
+/// `pai-act` sends the minds' reminder calls: they hear what the voice's do.
+#[test]
+fn the_minds_reminders_are_in_the_private_room_too() {
+    let act = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "pai-act.service")
+        .unwrap()
+        .1;
+    assert!(section(act, "Service").contains(&"Environment=PAI_PRIVATE_ROOM=on"));
 }
 
 /// Only faces of people at the desk count as people at the lamp
@@ -5037,16 +5015,14 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
             .iter()
             .any(|line| line.starts_with("Environment=PAI_SPEAK_FIRST="))
     );
-    // A due reminder and the news of a task waits up to 10 s for its skill's
-    // ask, then the voice says it itself: never both, never neither. Each
-    // set once, so no later line puts the voice's own timing back.
-    for switch in ["PAI_SCHEDULE_SPEAK", "PAI_TASK_NEWS"] {
-        let set: Vec<&str> = service
-            .iter()
-            .filter_map(|line| line.strip_prefix(&format!("Environment={switch}=")))
-            .collect();
-        assert_eq!(set, ["skill"], "{switch}");
-    }
+    // The news of a task waits up to 10 s for its skill's ask, then the voice
+    // says it itself: never both, never neither. Set once, so no later line
+    // puts the voice's own timing back.
+    let set: Vec<&str> = service
+        .iter()
+        .filter_map(|line| line.strip_prefix("Environment=PAI_TASK_NEWS="))
+        .collect();
+    assert_eq!(set, ["skill"]);
     let skills = fs::read_to_string(lamp.on("/etc/systemd/system/pai-skills.service")).unwrap();
     assert!(skills.contains("--say-socket /run/pai-say/say.sock"));
     assert!(skills.contains("--dir /var/lib/pai/skills"));
@@ -5123,7 +5099,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 22);
+    assert_eq!(installed.len(), 21);
     assert!(
         installed
             .iter()
@@ -5149,7 +5125,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 22);
+    assert_eq!(inventory.len(), 21);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -5173,7 +5149,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 22);
+    assert_eq!(live.len(), 21);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(

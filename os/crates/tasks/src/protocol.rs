@@ -29,6 +29,10 @@ pub enum Request {
     },
     GetTask {
         id: u64,
+        /// Memory's id of the person who asks: the task then says `theirs`, whether they are the
+        /// one who asked for it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
     },
     GetObservation {
         id: u64,
@@ -85,6 +89,10 @@ pub enum Request {
         /// The asker's claim, carried for the record. Absent, as before.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         claim: Option<pai_msgs::Claim>,
+        /// Memory's id of the known person who asked for the work (contract 0.185), kept with
+        /// it and answered to nobody: [`Self::GetTask`] says only whether it is theirs.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
     },
     Confirm {
         guard: Guard,

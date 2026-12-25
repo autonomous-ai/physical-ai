@@ -101,6 +101,7 @@ fn asked(
         piece: None,
         said_us: None,
         caller: None,
+        task: None,
     };
     let bad = || NotDone::NotAsked("bad_request".into());
     if !(args.is_object() || args.is_null()) || request.check().is_err() {

@@ -277,10 +277,8 @@ required integration limit, not a measured device result.
 `pai-schedule` owns a private, durable list of timers and reminders. It resolves
 times, retains due occurrences, and serves guarded local requests. The executable
 does nothing unless started with `--enable`. It does its seven tools itself; Voice declares and
-routes them only with `PAI_SCHEDULE_TOOLS=on`. Voice's separate `PAI_SCHEDULE_SPEAK=on` consumer (or `skill`;
-`reminders::speaks`) may speak due work under the final Voice owner. Both
-additions are off unless explicitly set; the product's units set both
-(`PAI_SCHEDULE_TOOLS=on` and `PAI_SCHEDULE_SPEAK=skill` in pai-voice's).
+routes them only with `PAI_SCHEDULE_TOOLS=on` (the product's unit sets it). `pai-mind` has a due one said
+([below](#how-a-due-one-is-said)).
 
 The product references were reviewed on 2026-10-14. Apple's
 [HomePod guide](https://support.apple.com/en-nz/guide/homepod/apd82db5cb0d/homepod)
@@ -505,12 +503,8 @@ lock throughout. It then commits an empty schema-1 state and writes one journal
 line naming the newer schema and retained file. The empty state **keeps the
 retained store's identity** and goes on from its revision (one past it) and its
 next id, read from the newer snapshot's top level (`store_id`, `revision`,
-`next_id`) where they are of this build's shape. The voice's delivery ledger
-is fenced to that identity, so it follows: a reminder set after the set-aside
-is said, and one in the retained store is gone to it as a cancelled one is
-(the reviewer's P2 on #1562). Where the identity can't be read, the empty state
-gets a fresh one, and the ledger then refuses new sound (`store_changed`), as
-for any changed store. A crash after the rename and before the empty state is
+`next_id`) where they are of this build's shape. Where the identity
+can't be read, the empty state gets a fresh one. A crash after the rename and before the empty state is
 committed leaves an empty store with the retained one beside it: the next
 start finds the store empty, reads the newest retained one (read-only), and
 carries its identity in the same way, with one journal line (the reviewer on
@@ -518,9 +512,8 @@ carries its identity in the same way, with one journal line (the reviewer on
 delivered, merged or silently deleted. A later restart uses the new store.
 Keep the retained database for an appropriate newer build; this build does
 not restore it. **Never put it back by hand once the lamp has taken new
-work:** the ledger would meet a revision that went back (`stale_revision`)
-and ids it already holds. Put it back only before any new work, or not at
-all.
+work:** its revision and ids would go back. Put it back only before any new
+work, or not at all.
 
 **Who is told about the retained reminders.** The journal says it once at
 start, and a crash between the rename and that line leaves none. So health
@@ -821,10 +814,10 @@ are now dropped, never said, above.) So:
 - **A late one waits to be noticed.** One said later than `SAID_LATE_MS`
   (10 min) after it was due, or late by an unknown amount, is kept as
   `waiting_for_answer` until someone answers a line after it, or
-  `NOTICE_GRACE_MS` (2 h) passes. "Answers" is any line heard after the
-  reminder was said: the voice sends `{"op":"noticed"}` (`Request::Noticed`,
-  unguarded: noticing twice is noticing once) once every reminder it said is
-  acknowledged, and each one waiting is marked noticed. With none waiting it
+  `NOTICE_GRACE_MS` (2 h) passes. "Answers" is any line with words said to the
+  lamp after the reminder came up: the mind sends `{"op":"noticed"}`
+  (`Request::Noticed`, unguarded: noticing twice is noticing once) once
+  nothing is due any more, and each one waiting is marked noticed. With none waiting it
   writes nothing. An older Schedule refuses it, and kept none to notice. One
   said on time is kept as said on time and waits for nothing; a repeat is not
   kept (it goes on to its next occurrence).
@@ -836,7 +829,7 @@ are now dropped, never said, above.) So:
   `pending_only`) has `said`: the record as the line may hear it, newest
   first, each with `due_local`, `due_day`, `said_local`, `said_day` (as
   `set_day` is told), `late_by_ms`, `on_time` and `waiting_for_answer`, as
-  many as fit the reply. `list`, `get` and the delivery ledger's reads are
+  many as fit the reply. `list` and `get` are
   unchanged. The app's `schedule.list` asks plain `list`
   (`Adapter::call_plain`), so **the app's owner view does not show the said
   record**: its contract is unchanged.
@@ -1112,8 +1105,7 @@ heard one word short (one word lost or misheard, never "reminders" or
 "my", never beside a word that changes the ask), after the gate's Mac
 volume 45 heard the 7-word line whole in about 17 of 60 plays (the
 reminders question, always on since its switch was removed). Every other line is the model's choice, which
-this text makes. The description as it was before is
-kept as `LIST_DESCRIBED_BEFORE`, for the probe's old arm. Both routes
+this text makes. Both routes
 declare the same catalog, so the Live route and the second route are told
 the same.
 
@@ -1161,8 +1153,7 @@ load with their set times. They come from a request of their own,
 `list_set` (`Request::ListSet`, the same arguments as `list`), whose items
 add `set_local` (RFC 9557) and `set_day`; with now's wall clock untrusted,
 the day is its date, never `today` on a guess. `list` and `get` are exactly
-as they were, because the delivery ledger reads their items strictly (an
-older voice would refuse a field it doesn't know). An older Schedule
+as they were (an older reader would refuse a field it doesn't know). An older Schedule
 service refuses `list_set` as `bad_request`; the adapter then asks the same
 `list` once (a read, nothing to repeat), and every other refusal is not
 asked again. Only Voice's `list_reminders` asks `list_set`: the app's
@@ -1175,8 +1166,7 @@ and `kept::each_kept_state_reads_with_its_items` (`crates/schedule/tests/it`),
 `an_item_without_a_readable_set_time_lists_with_it_unknown`,
 `an_older_schedule_is_listed_without_set_times` and
 `list_reminders_is_described_for_questions_about_reminders`
-(`crates/actions/tests/it/schedule.rs`). The wording is measured with
-`pai-voice probe-reminders` ([second-voice.md](second-voice.md)).
+(`crates/actions/tests/it/schedule.rs`).
 
 **Reminders already said are answered from the list too (29e7, 2 Nov).**
 `list_reminders` returns `said_recently` beside `items`: the line's said
@@ -1331,7 +1321,7 @@ dropping the field (its items then are no one's: the room's, heard on every line
   one's), and a set, cancel or snooze is unavailable. The voice, actions
   and schedule ship together.
 - **A due reminder is said as before**, to whoever is there: it is due, so
-  it is said. The delivery ledger's `list` and `get` are unchanged.
+  it is said. `list` and `get` are unchanged.
 - **No switch.** It narrows a person's reminders to their own line, and widens the ones with no setter to every line: one stored before setters existed (an owner's "take my pills" set on an older build), or one whose `person` an older build dropped when it rewrote the store, was the owner's line's only and is now the room's.
 
 A reminder set while nobody known is in view is the room's (the first
@@ -1617,9 +1607,6 @@ outbox ([memory-days.md](memory-days.md)), and no Schedule request is added.
 - **Bounds:** at most 32 reminders followed, oldest let go first, in
   memory only. Timers are not kept. A repeating reminder keeps its first
   ring's row: the memory keeps a `done` row as it is.
-- **Ids on the due request:** the coordinator adds the offer's Schedule id,
-  then its joined ones', to `ProviderInput::Reminder` only with this switch
-  on, so off the packet is as before.
 - **Forget:** a forget of everything, or about a thing the reminder's text
   matches, lets it go before its rows are sent, and the memory's forget
   clears the rows. The Schedule's items are never touched by it.
@@ -1629,817 +1616,27 @@ Tests: `the_creator_is_mapped`, `an_unknown_creator_gives_nothing`,
 `the_summary_is_the_text_in_one_short_line`, `the_followed_are_bounded`
 and `a_forget_lets_them_go` (`service_records/reminder_rows.rs`).
 
-## Optional Voice consumer
+## How a due one is said
 
-**Late ones are said together, once, at a pause (29e7, 2 Nov).** When the
-oldest due reminder is late by `SAID_LATE_MS` (10 min) or more, or by an
-unknown amount (`Offer::late_line`), the consumer joins the other pending
-ones as late to it, in the order they were due: at most `MAX_JOINED` (4)
-more and `JOINED_TEXT_BYTES` (240) bytes of text in all, as JSON, so the
-line's note fits one provider note. Each joined one has its own prepared
-attempt in the ledger; the offer carries them (`Offer::also`), the provider
-is asked to say them all together, once, in one short line ("While you were
-away: …", `reminder_policy::JOINED`), and the one completion proof
-completes each, each acknowledged on its own. A retirement retries each; an
-abandon offers each once more, and a second abandon of one holds it (below).
-A late timer is never joined to a reminder's line, on every route (#10683):
-the consumer keeps that rule itself, so on the Live and agent routes too a
-late timer and a late reminder come as two lines, the timer's next. A
-line a late timer leads still joins the late reminders after it.
-One the ledger already holds, or that can't be read or
-prepared, is said on its own, as before. A late line also waits for a pause
-in the talk (`TalkPause`): nobody's line heard for `TALK_PAUSE_US` (20 s),
-besides the lamp not answering and the room quiet as for any reminder, or
-`TALK_PAUSE_WAIT_US` (3 min) at most, then at the next quiet moment. A
-repeat (`Offer::again`: a line cut an attempt after some of its audio) waits
-for that pause too, on time or not, so it does not come back into the talk
-that cut it (#9784: scene D's water timer on Jade, 12 Dec, cut and back at
-the next 1 s quiet, cut again). A reminder said on time waits the first time
-for the talk's first pause, no line said and no speech heard for
-`ON_TIME_PAUSE_US` (5 s, the news's own `LONG_PAUSE_US`), the same
-`TALK_PAUSE_WAIT_US` at most (the PM, #11876, 23 Dec 04:04: what it owes
-you is always said, but not over you); a timer on time rings at once, a
-bell set for that moment. One on time joins nothing. Test:
-`an_on_time_one_waits_for_the_first_pause_and_is_said_then`
-(`reminders/tests.rs`). A line heard after a
-reminder was said is the person's answer: the voice tells the consumer
-(`ToWorker::Noticed`), which tells Schedule (`noticed`, above) once every
-completed one is acknowledged. Tests:
-`late_ones_are_offered_as_one_line_and_noticed_after_their_acks`,
-`an_on_time_one_joins_nothing` (`reminders/consumer/tests.rs`),
-`a_late_one_waits_for_a_pause_in_the_talk_and_no_longer_than_its_bound`
-(`reminders/tests.rs`) and `late_ones_joined_are_one_note_that_fits`
-(`provider_worker/reminder_policy.rs`).
+`schedule/due` says that one is due, by its id and delivery and never the
+person's words. `pai-mind` (`crates/mind/src/owed.rs`) reads the words from
+`schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
+remark; a person asked for it, so it ranks as theirs. The mind words it and
+the voice says it, as any talk. When the model has no words for it, or keeps quiet, the next
+ask is said in plain ones ("You have a reminder." or "Your timer is done.",
+and the person's text), from a clip the voice rendered while its speech
+service answered ([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
-Voice requires exact `PAI_SCHEDULE_SPEAK=on` (or `skill`, where a due
-reminder also waits up to 10 s for the Reminders skill to ask for it through
-the say service, then is said by Voice itself; the skill asks only while
-`voice/state` rests, so a reminder due during a talk is asked for when the
-talk ends, as Voice says it, #1667: [speaking-first.md](speaking-first.md#asked-by-another-part-the-say-service-939);
-with `PAI_REMINDER_WAITS_FOR_POLICY=on`, while the Policy's last answer to
-the skill's ask is a fresh `wait`, it waits for the skill's say up to 120 s,
-then is said by Voice at the next quiet second, [switches.md](switches.md))
-(both values give the provider worker its `--schedule-speak`, by one rule,
-`reminders::speaks`: until 17 Oct `skill` gave the worker none, so it
-refused every reminder and none was said, the reviewer on #1038)
-and an explicit absolute
-`PAI_SCHEDULE_DELIVERY_DIR` on persistent storage. Provision its parent for the
-Voice service user; the final directory/database are private 0700/0600. This is
-a separate tagged ledger, never Schedule's item database or an audio session
-directory. It retains no reminder text. A changed store identity, wrong ledger
-kind, or ambiguous storage failure refuses new sound. Never delete this ledger
-to clear an operational fault.
+The mind sends `ack` once it was heard to its end, or the person stopped it.
+Cut or never begun, it is still due and is asked again; begun and cut, the
+model is told so, and its quiet then means that they have had it. While the lamp is
+muted or its slide is shut it isn't asked, and stays due. The contract:
+[0.177](contract/0.177.md). Tests:
+`cargo test -p pai-mind --lib owed`.
 
-The saved delivery ledger reads harmless added fields at schema 1, including
-nested entries and proof metadata. Known fields and their proof bindings still
-validate; missing required fields, duplicate known fields and unknown `kind`
-or `op` values are refused with the stored bytes unchanged. Public Voice IPC
-types remain strict. An exact saved Ack request and its guard also remain
-strict: their fields must not be silently removed before retransmission. So a
-field added to `Request::Ack` or `Guard` without a bump would make an older
-build refuse the whole ledger, not set it aside; a test pins their saved keys.
-
-- **The rule for a change to the saved ledger:** these bump `SCHEMA` in
-  `delivery.rs`, in the same PR:
-  - a new enum value, a new required field, or a change to the exact Ack
-    request or its guard;
-  - a field that changes admission, completion or acknowledgement meaning;
-  - a field a newer build needs back after a rollback and a roll forward,
-    not just one it can do without: an older build ignores it, and it is
-    gone after that build's next save;
-  - a larger `MAX_STATE_BYTES`: an older build refuses a state over its own
-    bound before it reads `schema` (`DeliveryLedger::open` checks the size
-    first), so it can only set aside what it can read. A ledger over the
-    older build's bound is refused there, and its due reminders wait.
-
-  Any other added field needs nothing more; it disappears on the next save.
-
-**Stored as schema 2, only while an abandoned attempt's record is kept
-(#5219).** `RetirementBasis::Abandoned` is a new enum value, so `SCHEMA` is 2:
-this build reads schema 1 and 2 and writes 2 only while an entry's kept
-retirement is an abandoned one (`written_schema`), otherwise 1, which a build
-from before reads as it always did. The record goes when its entry is retired
-again on another basis or compacted once resolved, and the next save writes 1
-again. A build from before that meets a schema-2 ledger sets it aside, as
-below. **The rollback window:** the ledger stays at 2 from a reminder's first
-abandon until that entry is resolved or retired on another basis, and a `HELD`
-item keeps its abandoned record all that time, so a put-back to a build from
-before #5258 in that window takes the newer-schema path: what is still due is
-offered fresh, and a held or said but unacknowledged one may ring once more
-(#5258's reads). A ledger marked 1 that holds an abandoned record is refused. The kept
-fixture `delivery-2026-11-04.json` is one at schema 2. Test:
-`an_abandoned_attempts_record_is_written_as_schema_2_only_while_kept`
-(`tests/it/delivery_ledger.rs`).
-
-On a newer `schema`, the consumer closes and durably renames the whole database
-to `schedule.sqlite3.newer-<schema>-<unix-seconds>` under its existing directory
-lock, without replacing an earlier archive. It then commits an empty schema-1
-ledger, and after that commit writes one journal line naming that file. A crash
-after the rename and before that commit leaves the kept `newer-*` file with no
-journal line, and the next start begins empty, so the kept file is the record.
-A preservation failure refuses startup. No entry or completion proof from the
-newer ledger is interpreted.
-Current pending reminders can be offered again after the normal fresh Schedule
-observation, single-consumer claim and Voice admission checks. A reminder heard
-before rollback but not acknowledged in Schedule may therefore be heard twice;
-this follows the existing preference for a possible repeat over a lost reminder.
-Already acknowledged reminders are absent from Schedule and are not replayed
-from the preserved file. This work occurs at consumer startup; it adds no wait
-or I/O to Voice's audio path.
-
-One child, started by Voice's internal `schedule-consumer` entry, owns all Bus,
-Schedule socket and ledger work. It survives mute/unmute audio cycles. A fixed
-per-UID claim `lampos-schedule-consumer-<uid>.lock` lives in Voice's own runtime
-folder (`$RUNTIME_DIRECTORY`, `/run/pai-voice`: `RuntimeDirectory=pai-voice`,
-root's, 0700), never the world-writable `/run/lock`, so no other user can take
-its name first or put a link there. The folder is checked to be the service's
-alone (a folder, its owner, no group or other write); the claim is opened
-without following links, validated as private and locked without waiting. It
-is never unlinked. The
-child transfers the same locked descriptor over an inherited private datagram
-socket; Voice retains it even after child failure. This excludes a second
-cooperating consumer with a different ledger on the same host and UID. Different
-UIDs or hosts remain a deployment single-consumer constraint; Schedule has no
-remote claim API.
-
-Before accessing paths or taking the claim, the Linux child sets and reads back
-normal `SCHED_OTHER`, static priority 0 and nice 19. It must not inherit Voice's
-realtime audio priority. Failure leaves the optional consumer unavailable;
-the parent and audio workers keep their policies. Nice 19 deliberately gives
-storage work less CPU under load and may delay a reminder. macOS fixtures do
-not perform or qualify this Linux transition.
-
-The parent performs no ledger, Bus or Schedule filesystem/socket request on the
-urgent path. Its cooperative polling target is 2 ms, with bounded 4,096-byte
-datagrams and four protocol packets per poll. Process creation, OS scheduling,
-kernel calls and physical audio have no claimed hard deadline. A stalled child
-expires offers and cannot create a replacement worker. Optional failure leaves
-ordinary Voice running and reminders pending.
-
-The child checks one current Schedule publisher, the typed declaration, host
-boot, monotonic age at most three seconds, and source/typed sequence ordering.
-It fetches the exact pending occurrence and durably prepares its correlation
-before offering text. Offers last at most 750 ms from the observation preceding
-socket/storage work, bounded also by the original bus timestamp. Revalidation
-starts no sooner than 200 ms after the previous tick completes. Each tick shares
-a 250 ms socket request budget; storage and OS work can extend that interval,
-and slow storage cannot renew an old observation. Cancellation, snooze, changed store, lost freshness or a
-stalled consumer withdraws queued/current reminder audio through Voice's normal
-owner revocation. These are host targets and bounds, not measured acoustic stops.
-
-The core Reminders skill uses a bounded change trigger while Voice rests and
-Schedule is ready and enabled. It asks once on first eligibility, after a
-change to `(store_id, pending, oldest.id, oldest.delivery)`, or when eligibility
-returns after talk, disabled/not-ready state or source expiry. A held occurrence
-can keep the count positive across later work; no zero-to-positive edge is
-required. Ordinary one-second heartbeats, revision, timestamps and lateness do
-not repeat an unchanged held request. Several changes in one observation make
-one opportunity. Voice's fallback, admission and five-second delivery-attempt
-pacing remain unchanged; this is not an end-to-end timing guarantee.
-
-An opportunity is not a delivery or permission to look. Voice's durable consumer
-chooses the actual occurrence. Skills permits one executing reminder run,
-rejects additional runs as busy, and moves only after Voice returns `begun`.
-An unchanged held tuple produces one opportunity across sixty heartbeats, with
-no look or speech without that response. Voice caps source-ask
-eligibility at 20 seconds and expires before selecting. Socket reads use
-the existing 180-second per-read timeout; connect has no explicit
-deadline. Neither is an absolute execution-duration bound. Busy serialization
-still permits only one executing reminder run. The policy is the existing
-local reminder rule, with no model request. Pure skill replays count planned calls, not actual speech or
-motion; physical time-to-first-audio still requires the lamp replay.
-
-The child journals (stderr, so the voice's journal) one line,
-`pai-voice schedule-consumer: ...`, each time what it does with a due item
-changes, and never one per tick. At start it says `started`, then
-`due reminders available` at its first good read. Per item:
-`due, offered to the voice (attempt N[, late])` (each attempt is its own
-line, so a reminder deferred while people talk is said once per retry),
-`said, waiting to be acknowledged` (a completion kept from before),
-`withdrawn: <why>` or `not offered: <why>`, `said; its completion is kept, to
-be acknowledged`, `not completed: this attempt can no longer speak, to be
-offered again`, `not completed: given up before it was proven said, to be
-offered once more` (an abandon after some of its audio came, the first
-time), `not completed: given up before any of it was played, to be offered
-again (N of 5)` (an abandon before any of its audio came), `held: an attempt
-may have been heard and was never proven said, so it is not offered again`
-(an abandon after some audio, the second time, or an uncertain attempt this
-voice did not settle), `held: given up again before any of it was played,
-after every try allowed, so it is not offered again` (a sixth abandon before
-any audio), and `resolved (<resolution>), not offered`. When the due notice itself cannot be read or trusted it says
-`due reminders unavailable: <why>` once, and `due reminders available` once
-it can again. It remembers the last line of 64 items; past that, the item
-written longest ago is forgotten first. The parent says
-`pai-voice: Schedule consumer failed (<why>); due reminders wait for a
-restart` when the child is lost.
-
-How it is said: the provider is asked for one short natural sentence with the
-item's own words as data, never to count seconds, and not to call it a
-reminder or a timer unless its words do. Late by under three minutes it is
-said as on time (Schedule marks anything over one second `late`; a creature
-does not). Later, the delay is named once, plainly and with a short apology,
-in rounded words: `about 7 minutes`, `about 12 hours`, `about 3 days`
-(`provider_worker/reminder_policy.rs`). With no delay known it is never said
-as on time: it waits and is said as an overdue one is (below).
-
-A reminder due an hour or more ago (`reminders::OVERDUE_MS`), or due by an
-amount Schedule cannot give (no `late_by_ms` while the wall clock is not yet
-trusted, as in the first minute after a boot), is not told to an empty room.
-It begins only when someone is at the lamp, as for the news: the eyes'
-`eyes/near` says so, or something speech-long was heard within the last
-two minutes (a TV counts, as it does for the news). While it waits it holds
-no skill's ask. It is then said once, gently, as something asked for
-earlier ("You'd asked me to remind you to stretch, earlier."), with no delay
-named, and acknowledged as any other. While it waits the voice says once
-for each attempt (again after a withdraw and retry),
-`pai-voice: a reminder due over an hour ago, or by an unknown amount, waits for someone at the lamp`.
-The consumer offers its oldest due item first, so newer due work waits
-behind it until someone comes. A timer or reminder set by voice is not held
-by this: asking for it is speech, which opens the two-minute window, so the
-overdue one is said in the first quiet second after the lamp answers, and the
-new one is not behind it when it comes due. Only an item set without
-speaking (from an app, or an agent's `schedule` call) can wait behind an
-overdue one while nobody is seen or heard (Nine and the reviewer on #1103).
-
-**The model picks the moment (#10683).** On the second route a due
-reminder's turn is a moment, as a skill's own note is
-(`say::reminder_moment_turn`): the model reads the conversation and what it
-knows of the room now (`world_told`'s line in the same request: who is in
-view, whether people talk to each other or to it) and either says the
-reminder or calls `stay_quiet`, which only that turn and a moment's are
-offered. A timer is never a moment (`Asker::Reminder`'s `moment` is false
-for a line a timer leads, and a late timer is never joined to a reminder's
-line): it is said when due, as before, since a timer
-late means nothing. With none of its words out the turn ends unsaid: the
-skill's say is answered `unsaid` (`the brain chose to stay quiet`), and the
-attempt is dropped as a quiet abandon (`Abandon { quiet: true }`). The
-consumer never counts it toward a hold and passes that one item over
-(`not said: the model chose a later moment, passed over until the voice offers it again`),
-so a later due item is still offered meanwhile. The voice tells it to offer
-the item again (`ToWorker::QuietOver`) once something the model chose on
-has changed (`reminders::ChosenQuiet`, `coordinator::offer_quiet_one_again`),
-by events already kept, never a timer of its own. The choice is kept as the
-quiet `Abandon` goes out, so one settled while the privacy wait polls, before
-the voice loop looks, is still offered again (test
-`a_reminder_left_quiet_and_settled_in_the_privacy_wait_is_offered_again`).
-What changes it:
-
-- the talk's pause: no line for `TALK_PAUSE_US` (20 s) after the last one,
-  when that pause ends after the choice (so also when the talk had already
-  stopped as the model chose);
-- someone came to the lamp (`eyes/near`, a face there `THERE_FOR_US`);
-- the face there when it chose has stayed gone (`Presence::left_since`,
-  `LEFT_FOR_US`: a flicker is no leaving);
-- its last chance: `LAST_CHANCE_BEFORE_MS` (10 min, Schedule's
-  `SAID_LATE_MS`) before Schedule's cut for a reminder never said,
-  `REMINDER_TOO_LATE_MS` (two hours past due). Only when its lateness was
-  known and that moment had not passed when the model chose.
-
-Each change offers it once; the model may stay quiet again. It is not kept
-for ever: Schedule still drops a reminder never said two hours past due, or
-due on an earlier day in the lamp's zone, and the model's turn says so. An
-empty room with none of these changes keeps it until the cut. The journal
-says
-`pai-voice: the model chose to stay quiet on the reminder due: it is passed over until the talk pauses, someone comes or goes, or its last chance`
-and, when it is offered again,
-`pai-voice: the reminder the model stayed quiet on is offered to it again: the talk paused`
-(or `someone came to the lamp`, `the person at the lamp left`,
-`its last chance before Schedule drops it`). The agent route and the Live
-route ask the model no moment and say a reminder as before; only the rule
-above that a late timer never joins a reminder's line is the consumer's on
-every route.
-
-**Due while the microphones are off (#1545).** A muted lamp opens no
-session (`service_waiting_for_privacy`), so a reminder that comes due while
-the privacy switch is closed, or the lamp is muted or asleep, is not said
-then: saying it would open a session while the person has said "don't
-listen" (the first builder's call on #1545). It waits, still offered by the
-consumer, and the muted wait says it is owed. The journal says once for
-each attempt
-`pai-voice: a reminder is due while the microphones are off: it waits until they open`,
-the session's trace gets `reminder_owed_while_muted`, and the voice's
-health while it waits adds "a reminder is owed, to be said when they open"
-and `reminder` `owed` to why the microphones are off (`bus_out::OWED`).
-Only while the wait holds them closed (`Waiting::closed`: the switch, a
-mute, a hand, the restart guard, a switch that cannot be read): the same
-wait runs at every start of the voice while the switch is first read and
-once it has read open, and a reminder pending then is no mute's, so it gives
-no line that would later hold back the real one (the reviewer on #1551).
-When they open, it is the first turn the voice's loop may take, said as any
-late reminder is, and resolved `said`; one that waited an hour or more
-follows the one-hour rule above. A timer that waited more than 10 minutes, or
-a reminder more than 2 hours or past midnight, is no longer due when they
-open: Schedule dropped it (#5258, "Too late to mean anything" above).
-One cancelled meanwhile is withdrawn and
-never said, and the health stops saying it at once. On lamp-cb94 on 17
-October one came due 21 minutes into a mute, and nothing said it was owed.
-Tests:
-`coordinator::tests::reminders::a_reminder_due_while_muted_is_owed_once_and_no_turn_begins`,
-`on_unmute_the_owed_reminder_is_offered_to_the_first_turn`,
-`a_reminder_cancelled_while_muted_is_never_said`,
-`a_mute_past_an_hour_leaves_the_reminder_to_the_one_hour_rule` (Schedule's
-clock moved past an hour during the wait; the provider is given the
-lateness) and `a_reminder_pending_at_a_start_is_owed_to_no_mute`.
-
-Admission requires current microphone retention/privacy, ready provider, no
-reply, queued input, speaker receipt or draining/prospective utterance, and one
-second of fresh local silence. A promised camera look and the existing
-unanswered-name second look take their owed turn before a due reminder. The
-prepared reminder remains available afterward; waiting does not consume its
-offer or acknowledge delivery. Room classification changes nothing for a due
-reminder: Unknown, Busy and Quiet all permit the requested reminder at the
-next local silence with normal readiness. A change of room classification
-while the provider prepares or speaks it does not defer it. This follows
-[First's answer on #709](https://github.com/autonomous-ai/physical-ai/issues/709#issuecomment-6176285386):
-a timer set after restart must not wait for RoomTold's five-minute quiet
-classification. Actual input, privacy, output ownership and owed follow-ups
-still take precedence; a Busy classification does not mean someone currently
-owns the local input turn.
-
-Reminder text and current lateness are JSON-quoted data in a fixed spoken
-reminder instruction. Every tool call from that due request is denied before
-the tool desk, including Memory, Actions and any future tool. Ordinary written
-requests keep their old wire form and behavior. Reminder attempts do not invent
-heard/unanswered person evidence in RoomTold; actual output speech is still
-recorded there. A silent reminder also does not count toward renewing a
-provider session for unanswered speech. The existing short-sound rule remains:
-an unanswered sound is not talk, while an ordinary unanswered speech request
-still counts. A deferral is silent and leaves intake usable.
-Reminder completions stay out of automatic Memory journalling, including
-`PAI_MEMORY_DAYS=on`. The Days regression runs in an isolated process with
-the real Voice memory queue and a local socket peer: a kept-out reminder is
-followed by an ordinary exchange and a FIFO conversation-end barrier. The
-peer must receive only the ordinary exchange, with its snapshot provenance.
-This checks Voice's journal handoff; it does not call a real memory extractor
-or establish behavior on a lamp.
-Reminder output also cannot request a follow-up camera turn by beginning with
-"Let me look". A per-conversation turn watermark rejects delayed reminder
-transcripts as well as the current one; future ordinary turns keep their
-existing look policy.
-
-Only a successful provider terminal joined with ended input, empty PCM, no
-speaker work, no playback occurrence, no gaps/reset, and actual final
-provider-origin retirement produces a completion record. Multiple generations
-must all retire.
-
-**A play with gaps that mostly sounded counts as said** (#5258, #5219, the
-PM's yes on #5385). On lamp-e82d (stable 10226) a reminder played through
-with gaps in its playback (`audio_written_with_playback_gaps_unscored`) was
-given up as never proven said and said again, three times in three hours.
-Now a reply heard through (`Reply::heard_through`: settled, the provider's
-answer complete, every sample of its audio written, nobody else's turn, the
-microphones allowed) whose playback had gaps completes its reminder when its
-words were at least `MOSTLY_PLAYED_PERCENT` (80%) of what the speaker wrote
-for it: the samples handed to the speaker (`Reply::handed`) against those and
-the zeros the speaker filled into its delivery gaps (`Reply::gap_zeros`, from
-the gaps' accepted-zero receipts: a start's first block, then the rest at its
-end; a listening gap's zeros held at a sentence's end, #828, count only once
-they ran past its hold, as the gap itself does). Since a reply heard through
-wrote all its audio, only the gaps' silence can bring it under 80%. Under it
-the play is given up as before and offered once more. The voice says
-`pai-voice: the reminder played through N gap(s), its words W of T frames
-written: counted as said (#5258)`, and a skill's say on it is `spoken`. A cut,
-failed or reset play is unchanged. Tests
-(`coordinator/tests/reminders.rs`):
-`a_reminder_played_through_gaps_counts_as_said_from_80_percent_of_its_words`
-(1,200 frames of words: 300 zeros is 80%, said; 320 is 79%, offered once
-more), `reset_or_playback_gap_cannot_be_relabeled_whole_reminder_completion`
-and `a_listening_gaps_zeros_count_against_the_words_only_once_it_overran`. Zero audio, local failure notices, partial acceptance, first
-audio, cancelled tails and late callbacks cannot acknowledge. The receipt is
-the speaker's ALSA cursor evidence, not proof of acoustic fidelity or that a
-person heard it. A failed reminder does not play a local failure recording.
-
-When a new line reaches admission after that whole-output proof is already
-available, the reminder first takes the ordinary completion path. The pending
-line and its audio prefix stay in admission; completion updates their expected
-owner, and the next capture opportunity can admit the same line, including on
-a quiet frame. Only a currently owned, microphone-permitted reminder with
-qualified final-retirement evidence takes this path. Partial, failed, reset or
-otherwise unqualified delivery keeps the interruption path. No completion is
-inferred from the successor, first audio, or accepted-but-unretired PCM.
-This adds no timer, provider wait or ledger work to the coordinator. The
-target is one additional capture opportunity (normally a 10 ms frame), not a
-hardware or acoustic deadline. Privacy, lease and authority checks still run
-before completion; without fresh capture, the pending input retains its normal
-expiry rather than receiving new readiness evidence.
-
-A skill's `from: schedule` say reads that same local completion record after
-Voice tries the whole-reply join. It reports `spoken` only when the record is
-`Complete` and the existing whole-playback checks still pass. A playback-clock
-reset can invalidate the receipt without adding a playback gap; that case
-reports `dropped` with `reminder_completion_unconfirmed`, never `spoken` beside
-an abandoned reminder. Provider failures and playback gaps keep their existing
-failure reasons, except a play with gaps that counts as said (above), which
-is `spoken`. Ordinary says and skill sounds keep their existing checks.
-This read adds no I/O or wait to the audio loop, and does not claim the worker
-has already durably stored completion or acknowledged Schedule. The coordinator
-fixtures pair the actual say ticket with clean, partially accepted, reset, gap,
-failed, silent and privacy-revoked reminder turns; their PCM/cursor evidence is
-synthetic, not a listening test.
-
-Completion is durably stored before Ack. Exact Ack retries preserve the whole
-guard and request; a newer still-pending observation may durably rebase its CAS
-revision. Lost replies are checked against the actual receipt and exact current
-item. Absence or advancement resolves an occurrence as gone/superseded, never
-as a fabricated acknowledgement. Completed records recover after restart
-without replaying sound. At most 128 unresolved entries are retained; only
-proven resolved entries can be compacted, preserving a revision high-water mark.
-
-An offer withdrawn before admission or a provider deferral before any PCM may
-retry after explicit owner qualification, with at least five seconds between
-attempts. A positively admitted user interruption also permits retry before
-any qualified own audio generation has retired, including partly played audio
-whose generation is still unretired, but only after the coordinator revokes its exact
-owner, clears queued output and successfully publishes the replacement or
-revoked authority. The receipt is retained until that boundary; any failure
-still leaves the attempt held. An already failed provider or invalidated
-playback clock does not qualify. An existing own-retirement cursor keeps the
-attempt held even if no whole-provider completion arrived: those may already
-be its final words. Conservatively this also holds a later unfinished generation
-after an earlier one retired. It does not fabricate completion or Ack.
-The same occurrence is offered after the conversation when ordinary fresh
-capture, silence, readiness and the five-second attempt pace permit it. Words
-already heard may repeat; no time limit alone authorizes replay.
-
-**A single reminder cut after most of it played counts as said; cut earlier, it is
-said once more as a repeat** (06c1, 5 Nov 17:04, build 10343). Two reminders
-were said on time as separate lines; "Time to drink some water." (request
-256) was cut by a wordless cut-in (request 257) after 4 of its 5 words,
-1950 ms of it, retired as a fenced cut-in (`not completed: this attempt can no
-longer speak, to be offered again`) and said again as if new (request 258).
-Now, as a line cuts in on a reminder's reply (`take_interrupted_reminder`),
-a reply for one item whose provider answer was complete, with at least
-`CUT_HEARD_MIN_SAMPLES` (8,000) samples handed to the speaker, and those at
-least `MOSTLY_PLAYED_PERCENT` (80%) of its whole answer plus the zeros of its
-gaps (`Reply::mostly_heard_at_cut`), completes its receipt on the cut's own
-cursor (`Receipt::heard_before_the_cut`: its playback occurrence and the
-frames handed, the cut counting as the generation that ended it). The voice
-says `pai-voice: the reminder was cut after H of its W samples had played:
-counted as said, not offered again`, and the consumer acknowledges it as for
-any completion. A joined late-reminder line cannot use this partial-cut
-completion: the unplayed tail may contain an entire final reminder, and
-there are no per-item audio boundaries. Its receipt retains that the offer
-was joined and uses the existing bounded retry-or-held handling instead.
-With no prior eligible generation retirement, a successful owner fence
-produces qualified retirement. If a prior generation already retired, the
-receipt remains uncertain and its drop produces `Abandon`; that path also
-allows its existing bounded repeat before holding a further attempt.
-This can repeat earlier items that were heard; it never claims the whole
-batch was delivered from an aggregate percentage. A joined line played
-through completely still completes every item as before.
-Cut earlier, or cut a joined line, with a real share heard (`Reply::share_heard_at_cut`:
-a complete answer, at least `CUT_HEARD_MIN_SAMPLES` handed and at least
-`CUT_HEARD_SHARE_PERCENT` (50%) of the whole), the fenced `Retire` carries
-`heard_some`: the consumer offers it once more only (`not completed: this
-attempt can no longer speak, cut after some of it played: to be offered again
-once, said as a repeat`) and holds a second such cut, as for an abandon with
-audio (below). Any fenced retirement with a real share heard counts toward
-that hold, whatever cut it. A light cut, some audio but under that share (the
-lamp's own echo committing as a 0-word cut-in, #4938, or a cough's tail a few
-frames in, #5491), carries `light_cut` instead: never counted toward the hold,
-it is offered again as before, at most `LIGHT_CUT_RETRIES` (3) times for each
-item, then held (`held: cut early by a line each time it was offered, so it
-is not offered again`), so two early cuts never lose it silently (Heron's P2
-on #5509). Such a re-offer, and one after an abandon with audio,
-carries `Offer::again` (`due, offered to the voice (attempt N, said as a
-repeat)`), and the provider's note opens with `reminder_policy::AGAIN`: said
-once, as a repeat, beginning "Again:". A cut before any audio retries as
-before, not as a repeat. Tests:
-`a_reminder_cut_after_most_of_it_played_counts_as_said`,
-`a_reminder_cut_halfway_is_retired_as_heard_in_part` and
-`a_reminder_cut_early_is_a_light_cut` (`coordinator.rs`),
-`a_cut_joined_reminder_does_not_complete_its_unplayed_tail`
-(`coordinator/tests/reminders.rs`, real ledger plus single-item control),
-`a_cut_in_after_some_audio_offers_it_once_more_as_a_repeat_then_holds_it`,
-`light_cuts_never_count_toward_the_hold_and_are_capped` and `a_reminder_completed_at_its_cut_is_acknowledged_and_not_offered_again`
-(`reminders/consumer/tests.rs`), `one_said_again_after_a_cut_is_a_repeat`
-(`provider_worker/reminder_policy.rs`).
-
-**An abandoned attempt is offered once more (#5219).** When a reminder's
-reply ends with neither a completion nor a qualified retirement (failed,
-privacy-cancelled, cut by talk after a generation retired, or otherwise
-unqualified), its receipt's drop sends `ToWorker::Abandon` once the reply is
-gone. Until #5219 the consumer held such an item for as long as that voice
-ran: on stable 9980 (lamp-52e6) a one-minute timer that came due while
-someone talked was cut, held and never rang. Now the first abandon of an item
-retires its attempt with `RetirementBasis::Abandoned` into the same retry
-path a retirement takes: offered again under a new attempt and correlation,
-after the five-second pace, by the late-line rule (a late one joins others
-and waits for a pause in the talk). Each reminder joined to that line is
-treated the same way, each under its own attempt. A second abandon of the same
-item holds it, with the `held` line, so an attempt heard without proof is said
-twice at most; one said once more and never again is better than one never
-said. A play heard through gaps that wrote 80% or more of its words is no
-abandon: it counts as said (above). Neither a re-offer nor a held item
-outlives the cut-off for one too late to mean anything: Schedule drops it
-(10 min for a timer, 2 h or an earlier day for a reminder), and the attempt
-then finds the item gone.
-
-**A ring the person stopped is held (always on; its switch,
-`PAI_RING_STOP_ENDS_IT`, was removed on 11 Dec 2026).** "Stop"
-said over a timer's ring, the head or the button cuts the reply as talk does
-(`hand::cancel`), so its receipt drops as an abandon with audio and, under the
-rule above, it rang once more 5 s later (Seventh's P3 on #5258). The person
-heard it; a lamp told to stop that rings again isn't listening. Two paths
-hold it, each with its own line (`held: stopped by the
-person over its ring`), never offered again in that voice:
-- **The button, the head, or a stop-words route** (`hand::cancel`): the
-  coordinator marks the receipt (`Receipt::stopped_by_the_person`) with the
-  microphones on, and the abandon carries `stopped`, true only once some of
-  its audio came. The consumer holds the item at once.
-- **"Stop." said on a product lamp** (the Reviewer-lead's P2 on #5351): it is
-  a cut-in, which settles the ring as a fenced `Retire` for the 5 s retry,
-  before its words are known. When the second route then answers the line as
-  a stop (`PAI_SPOKEN_STOP_ENDS`, nothing said) it emits
-  `ProviderOutput::StopAnswered`. `Reminders::stop_said` sends
-  `ToWorker::RingStopped` for the ring last cut by a line (a fenced `Retire`
-  or an abandon with audio), if within `STOP_FOR_THE_CUT_US` (5 s), once. A
-  cut-in keeps the request of the line that cut it
-  (`Receipt::interrupted_after_owner_fenced`), and only that request's stop
-  holds the ring; a stop answered for another line holds nothing (Thirteen's
-  P3 on #5351, `only_the_cutting_lines_stop_holds_the_ring`). The
-  consumer takes that attempt, and those joined to it, off the retry and holds
-  them. One offered again already, or a stop for another attempt, changes
-  nothing. With nothing
-played a stop proves nothing heard, and the `no_audio` rule below applies. The
-field is sent only when true and read as false when absent. Like any held
-item, it stays pending in Schedule, so a later voice offers it again after a
-restart. A durable "dismissed" needs a Schedule resolution, not done here.
-Tests: `a_stop_over_the_ring_is_said_only_once_some_of_it_played`,
-`stopped_over_its_ring_it_is_held_at_once_and_never_rung_again`,
-`only_a_ring_cut_by_a_line_waits_for_its_stop`,
-`a_stop_said_for_the_line_that_cut_a_ring_is_sent_once_within_5_s`,
-`a_stop_for_the_ring_a_cut_in_retired_takes_it_off_the_retry`.
-
-`ToWorker::Abandon` carries `no_audio`: true when no audio of the reply ever
-came (`Receipt::audio`, called from `Reply::append_provider_audio` on the
-first non-empty provider PCM, was never called). Such an attempt was certainly
-not heard. A timer's ring is a model turn with a spoken turn's 3 s start bound
-(`BEGIN_WITHIN`); on lamp-9adf (build 10012, the same on 9980) a ring whose
-chat had not begun in 3 s ended `GaveUp` with no audio (the skill's say
-`dropped (no_audio_answer)`) and was held for good, since `ReminderDeferred`
-fires only before a turn begins. Now an abandon with `no_audio` retries the
-item without counting toward the once more: after the same pace, under a new
-attempt, at most `NO_AUDIO_RETRIES` (5) times per item; a sixth is held with
-its own line. An attempt that played some sound keeps the once-more rule,
-whatever came before. The field is sent only when true and read as false when
-absent, so a packet from a build before it is taken as possibly heard. The
-counts are kept in the consumer's memory, per item, for the items still
-waiting to be said. A voice restart forgets it, which changes nothing:
-a later voice offers every attempt an earlier one left again
-(`PreviousProcessExited`, below), held ones too. A completed or resolved item
-is never offered again: the ledger refuses a retry of one, and resolution
-drops it from the retry map. Tests:
-`abandoned_once_is_offered_again_after_the_pace_and_twice_is_held`,
-`joined_ones_in_an_abandoned_line_are_offered_once_more_then_held`,
-`an_abandoned_one_completed_or_resolved_is_never_offered_again`,
-`a_never_voiced_attempt_is_offered_again_without_using_the_once_more`,
-`never_voiced_attempts_are_offered_again_five_times_then_held`
-(`reminders/consumer/tests.rs`), `an_abandon_says_whether_any_audio_came`
-(`reminders/tests.rs`) and
-`no_audio_or_provider_failure_stays_pending_and_selects_no_failure_recording`
-(`coordinator/tests/reminders.rs`).
-
-At the relay's usage limit, for an English owner (#7642, V2's
-ruling A), every such chat turn is refused, so a ring would end with no
-audio five times and be held. Instead the second route rings a due timer
-with "Your timer is done." and a reminder with "You have a reminder.", from
-clips rendered at start ([second-voice.md](second-voice.md)), and the turn
-ends answered with that audio: the item is completed as said, rung once,
-neither held nor rung again. The consumer reads the item's `kind` from
-Schedule's `get` into `Offer::timer`, passed on as `ProviderInput::Reminder`'s
-`timer`; both are sent only when true and read as false when absent, so an
-older packet is a reminder's. A timer said with others as late takes the
-reminder's line. Tests: `an_offer_without_timer_is_a_reminders_and_sent_as_before`
-(`reminders/tests.rs`), and the three in `second_provider/tests/limit_local.rs`
-named for a due timer (the third pins that a run of plain 429s rings none:
-only the relay's `usage_limit` 429 does).
-
-With no link (`PAI_OFFLINE_RINGS`, #8632, off unless exactly `on`; on in
-the product's pai-voice since #8708's switch-on), a due
-timer or reminder rings on time. Before, a ring was only ever a model turn,
-and its gate needs a ready cloud session (`unasked_session`), so with the
-link down nothing passed it: on lamp-06c1 on 25 Nov a 4-minute timer set
-before a cut was silent for 409 s and rang 414 s late, 5 s after the link
-came back. With the switch, once the link has been down past its grace
-(`bus_out::LINK_GRACE_US`, 5 s) and no session is ready, a due item that
-passes every other gate of a reminder's (the lamp free, the room quiet, the
-microphones open, not paused, an overdue one only with
-someone here and after a pause in the talk) is rung from its clip as a turn
-of the lamp's own (`commit_offline_ring`, origin `offline_ring`): "Your
-timer is done." for a timer and "You have a reminder." for a reminder
-(`language::ring_words`, in the owner's language), warmed into the speech
-cache at start (`TtsCache::keeping_offline_rings`) and read, never
-rendered, as it rings (`TtsCache::ring_clip`: the owner's words, else the
-English). Nothing goes to the provider, and it waits for no skill's ask
-(`SKILL_WAITS_US`), since a skill's words need the model. The item's receipt
-rides the turn as a model ring's does: its first chunk handed to the
-speaker counts as its audio, its retirement as its generation, and played
-whole with the microphones open it is completed as said
-(`Reply::complete_reminder`), so the consumer acknowledges it and nothing
-about it is said again when the link returns. A reminder rung from the
-generic line is the exception (#8708, call 5, c7183858037): it is not the
-reminder told, so it is marked "rung, not told" and its words are told once
-the link is back (below). Cut before any of it
-sounded, it is `no_audio` and offered again; cut after, it keeps the
-once-more rule. With no clip kept (the cache never warmed, or no speech
-cache), the item waits for the link as before, said once per item in the
-journal. The proof's `provider_session` is the last session the link had
-(`CloudAvailability::last_session`); a voice that has never seen one waits
-for the link. Off, nothing changes. Tests:
-`a_due_ring_is_rung_from_its_clip_only_offline_past_the_grace_and_unpaused`
-(`offline_rings.rs`),
-`an_offline_ring_played_whole_completes_its_item_and_one_never_sounded_is_not_heard`
-(`coordinator/tests/reminders.rs`),
-`the_offline_rings_lines_are_warmed_only_with_the_switch_and_read_not_rendered`
-(`say/tts_cache.rs`) and
-`the_offline_rings_lines_have_their_words_in_each_language` (`language.rs`).
-A reminder rings in its own words (#8708, the first builder's yes on 26 Nov,
-c7196552760). The consumer child, the one process that already reads each
-reminder's text, renders each reminder (never a timer) with no current clip
-at a walk's end, on a thread of its own (`ring_clips::spawn`), never in its
-tick: `ring_clips::words`, the offline ring's reminder line
-(`language::ring_words`, "You have a reminder." in the owner's language)
-and its text, through the second route's speech service
-(`TtsCache::render_once`, the cache built with nothing warmed,
-`tts_cache::built_from_environment`). Its packets to the voice keep carrying
-ids and times only, never words: the pipe's test from #8687 stands
-unchanged. A clip is kept at `ring_clips::DIR`,
-`/var/lib/pai/voice/schedule-delivery/ring-clips/<store_id>-<id>.wav`
-(0700, inside the delivery folder, so a reset wipes it with it), with a
-sidecar `<store_id>-<id>.json` of its words' SHA-256 and the
-`voice|model|language` it was rendered in; a change in either renders it
-again. It is keyed by id, so a repeat or a snooze keeps it. At each walk's
-end (at most once a second) a clip whose id is no longer in Schedule goes
-(said, cancelled, an edit's old id, its person forgotten by `Forget`), and
-every clip of another `store_id`. A failed render is tried again after
-`WARM_EVERY` (60 s), then twice as long each time, at most
-`WARM_EVERY_MOST` (1 h). The folder holds at most `ring_clips::MOST_BYTES`,
-122,918,400 bytes (128 items × (a 20 s clip at 24 kHz, 16-bit, 960,044
-bytes, and a 256-byte sidecar)): past it nothing more is rendered, and the
-journal says so once. A render past 20 s is not kept.
-
-Offline, the voice reads the due item's clip by its id and checks it
-against the offer's text, which it is given when the item is due, and the
-voice it speaks in (`offline_rings::ring_for`, `Clips::own`): the clip
-plays, and late ones joined into one ring (`Offer::also`) play each clip in
-turn. A timer, or a reminder with any clip missing or stale, rings the
-generic line. A reminder rung from the generic line, played whole or mostly
-heard, is settled `ToWorker::RungOffline` (`Receipt::untold`), not
-completed: the consumer marks it "rung, not told" in its ledger
-(`DeliveryLedger::mark_rung_untold`, `delivery::SCHEMA` 3, written as 3
-only while an item is marked, so a build from before sets it aside as a
-newer build's and every other ledger reads as before) and offers it again
-with `Offer::rung_offline`. Such an offer is never rung offline again; once
-the link is back it rings as a model turn, in its words, once, and its
-completion clears the mark. The mark survives a restart. With no session
-seen yet, no clip is read, and an item found waiting is not read again on
-later passes (`offline_rings::OfflineRinger`, Twelve's P3 1 on #8687). A
-factory reset wipes the folder (`reset-plan-product.json`). Tests:
-`a_reminder_rings_offline_in_its_own_words_from_its_clip`
-(`offline_rings.rs`),
-`a_clip_is_rendered_once_while_online_and_again_when_text_or_voice_changes`,
-`the_clips_stop_rendering_at_their_bound_with_one_journal_line` and
-`a_sweep_keeps_only_the_live_ids_of_the_store` (`ring_clips.rs`),
-`a_clip_goes_when_its_id_leaves_schedule_or_the_store_changes` and
-`a_generic_ring_stays_rung_not_told_and_is_told_once_when_the_link_is_back`
-(`reminders/consumer/tests.rs`),
-`a_generic_offline_ring_played_whole_is_settled_rung_not_told`
-(`coordinator/tests/reminders.rs`), `rung_not_told_survives_a_restart`
-(pai-schedule's `tests/it/delivery_ledger.rs`) and
-`a_product_reset_leaves_no_ring_clips` (pai-setup's `tests/it/reset.rs`).
-
-The link is checked once before a ring (the first builder's call 2). On the
-second route as the only voice, the link read down only once a turn failed
-on the network, so a ring due in an outage nobody had spoken in was first
-tried as a model turn and rang late. With the switch the consumer child
-walks the store for the soonest item set and not yet due, a walk begun at
-most once a second (`UPCOMING_WALK_EVERY_US`) and one page (8 items) a tick, and tells the voice its id, delivery and due time on the
-monotonic clock (`FromWorker::Upcoming`), never its words, only when it
-changes and in the tick's `Idle` slot. From
-`offline_rings::PROBE_BEFORE_DUE_US` (10 s) before that due time, the
-coordinator sends the provider worker one `Control::CheckLink` for that
-item (`offline_rings::asks_link_check`); a full control socket
-(`WouldBlock`, the worker stuck in a slow call, #8204) leaves it unasked and
-the next pass asks again, never ending the voice (`ask_link_check`). So
-does a stall going on (the worker's renewals being skipped,
-`RenewalStall::skipped`): a check queued behind a stale renewal could end
-the second route's worker, so it is asked once a renewal is taken again
-(Twelve's P3 2 on #8687; with the passes' choices,
-`offline_ring_passes_read_no_disk_without_a_session_and_ask_no_check_in_a_stall`
-in `coordinator/renewal_stall_tests.rs`). The second route runs the check it
-already runs after a network fault (`second_provider::link::Watch::ask`,
-`Link::ask`: a bare connection to each service host, bounded at
-`PROBE_WITHIN`, 4 s), skipped while a check runs, while down, without
-targets, and within `LINK_CONFIRMED_WITHIN_US` (60 s) of a completed turn
-or a check that found a host. No host answering takes the link down
-(`ConnectTimeout`) by 6 s before due, so at the due time it is past its 5 s
-grace and the ring plays from its clip; once down, the existing 5 s
-re-checks run as before. Nothing is checked with no ring due, and nothing
-outside this once. The Live worker takes nothing from `CheckLink`; the
-session records `offline_ring_link_check`. Tests:
-`the_link_is_checked_once_ten_seconds_before_a_due_ring_and_never_with_none_due`
-and `a_ring_whose_check_reads_down_plays_from_its_clip_at_due`
-(`offline_rings.rs`),
-`a_check_before_a_ring_runs_once_and_not_within_a_minute_of_the_link_found`
-and `the_watch_skips_the_check_within_a_minute_of_a_turn_completed`
-(`second_provider/link.rs`), and
-`with_offline_rings_the_soonest_ring_not_yet_due_is_told_once_and_never_its_words`
-(`reminders/consumer/tests.rs`).
-
-Crash-uncertain attempts (no settlement ever sent) stay pending without
-re-speech while the voice that made them runs. Such an oldest entry does
-not starve other due work: a bounded page scan may select another pending
-item.
-
-Nor does one that cannot be offered now (#5498). Until then a failed offer
-of an unknown oldest ended the tick before the scan, and a failed one in the
-scan ended it too, so one bad item silenced every later reminder, and the
-later ones journaled nothing (lamp-52e6, 6 Nov: oldest id 35 refused with
-`stale_revision` every tick). Now the failure is journaled as
-`not offered: <why>` once per item and reason, the item is passed over for
-that tick, and the scan goes on to the next due one; it is tried again on
-later ticks, at most one Get per item per tick, over one page of 8. A
-refusal that is the ledger's own and not the item's, a fence ahead of the
-store (`stale_revision`, same `store_id`) or `store_changed`, still refuses
-every item: each is then journaled, so the cause shows, but none is said.
-Test:
-`an_unofferable_oldest_does_not_silence_later_items_and_each_failure_is_journaled`
-(`reminders/consumer/tests.rs`).
-
-**A fence ahead of the store (#5560; always on, its switch removed).**
-Without the re-fence a ledger fenced ahead of its store (a store put back
-to an older revision under the same `store_id`) refused every item as
-above, and a timer set then said "Timer set." and never rang. Now:
-
-- **Re-fence at start.** The consumer arms the ledger as it opens it
-  (`DeliveryLedger::refence_at_start`) and spends it on its first tick with
-  the bus's store revision (`refence_to`), or on the first item observed
-  below the fence (`prepare`), once; later in the same run an older revision
-  is `stale_revision` again. An entry observed at a revision the older store
-  never reached can never fit under it, so the re-fence lets it go
-  (`let_go_unfit`): one said (completed) is kept as acknowledged and never
-  said again; one never said may be offered again, as after a restart, and
-  leaves the consumer's retry. The journal says `schedule delivery: the
-  ledger's fence (N) was ahead of the store's revision (M); re-fenced to the
-  store, letting go of K entries it never held`, with no item text.
-- **An acknowledged item stays acknowledged.** Compaction (and a let-go of a
-  said entry) keeps the item as `acknowledged`: its key and its set's
-  request id, the newest 128, written only when not empty, read by older
-  builds as unknown metadata. The entry keeps the request id from the item's
-  Get (`request_id`, absent in entries from before). An acknowledged item put
-  back pending by the older store, same key and request id, is refused
-  (`acknowledged`) after the fence check, so an unarmed ledger refuses it as
-  `stale_revision` exactly as before. A new set the older store gives the
-  same key (it reuses ids after a restore) has its own random request id and
-  is admitted (the Reviewer-lead's probe on #5668); an entry from before,
-  with no request id, matches on the key alone.
-- **How it recovers.** At a start with the switch on, the re-fence always
-  happens (entries that don't fit are let go). A store put back while the
-  voice runs leaves the ledger unarmed; after a minute of refusing every
-  item (`REARM_US`) the consumer arms it again, and the next tick re-fences.
-  Until then the fallback below holds.
-- **Fallback: no timer set to never ring.** Each tick the consumer judges
-  whether an item at the bus's store revision would be refused for the
-  ledger's own fence (`DeliveryLedger::refuses`: not re-fenced, an entry
-  that doesn't fit, or `store_changed`). While it would, it rewrites
-  `cannot-ring` in the delivery directory each tick and journals the change
-  once each way; the consumer removes it at start, and a file older than
-  `reminders::CANNOT_RING_FRESH` (2 s) counts as absent, so one left by a
-  consumer that stopped blocks nothing for longer. `set_timer`,
-  `set_reminder` and `repeat_reminder` are then refused before they reach
-  the schedule (`tools::ask_schedule_for`), told `reminders::CANNOT_RING`
-  ("Nothing was set … Say you couldn't set it"), so
-  `second_provider::timer_line` gives no "Timer set." line. On the second
-  route such a refused call is no call of its kind for the claim check,
-  so a "Timer set." in the model's own words
-  after it is held and asked again, then said as the not-done line. The Live
-  route has no such check: there it rests on the refusal's words. Both
-  voice routes' workers get the switch and the directory (`process`,
-  `ledger_refence_worker_environment`).
-
-Tests: `a_voice_started_on_a_ledger_ahead_of_the_store_says_a_due_timer`,
-`a_ledger_that_cannot_ring_refuses_a_new_timer_and_says_it_is_not_set` and
-`a_ledger_refusing_for_a_minute_is_rearmed_and_rings_again`
-(`reminders/consumer/tests.rs`);
-`a_timer_claimed_after_a_set_the_ledger_refused_is_never_said`
-(`second_provider/tests/action_claim.rs`);
-`a_reopened_ledger_ahead_of_its_store_refences_but_never_readmits_an_acknowledged_item`,
-`a_new_timer_given_an_acknowledged_items_key_after_a_restore_is_admitted` and
-`a_refence_lets_go_of_an_entry_the_restored_store_never_held`
-(`crates/schedule/tests/it/delivery_ledger.rs`). Not run on a lamp.
-
-A voice started after them offers them again (the first builder, 2026-10-16:
-on lamp-4ace two reminders prepared by voices since restarted stayed pending
-for ever and were never said). When the consumer starts it holds the
-per-UID claim, which moves to the voice that started it and is released only
-when that voice exits, so every earlier voice and any sound it could make has
-ended. Each entry an earlier consumer session prepared and never completed is
-retired with `PreviousProcessExited` and offered as a new attempt; the
-journal says `prepared by an earlier voice and never said: to be offered
-again`. One that was heard without proof may be said twice; that is chosen
-over one never said. There is still no replay on elapsed time, a stale PID or
-a reopened ledger alone.
+Until Dec 24 the voice read `schedule/due` itself, with a ledger of what it
+had said (`PAI_SCHEDULE_SPEAK`, `PAI_SCHEDULE_DELIVERY_DIR`), and the
+Reminders skill asked for it. Both are gone.
 
 ## Task 6 service verification and handoff
 
@@ -2582,122 +1779,3 @@ interruption and completed-playout receipts, consumer crash deduplication, and
 timezone-database upgrade recovery were not established by those host tests.
 No reminder was claimed as heard from them. The current supported toolchain
 is the version pinned in `rust-toolchain.toml`.
-
-## Task 31 lamp qualification
-
-First installs the reviewed exact-head ARM64 artifact through the lamp's usual
-process. Keep both new switches absent for the first minute and check ordinary
-conversation, interruptions, privacy, light and volume. Then enable
-`PAI_SCHEDULE_TOOLS=on` in Voice, with its
-`PAI_SCHEDULE_SOCKET` pointing at the installed service. Voice also needs its
-existing `PAI_ACTIONS_DIR`, `PAI_SCHEDULE_SPEAK=on`, and an explicitly
-provisioned private persistent `PAI_SCHEDULE_DELIVERY_DIR`, separate from
-Schedule's store and from temporary audio sessions. Register that personal
-state with reset. Never delete the ledger to repair uncertain delivery.
-
-For the checked-in lamp-4ace Voice unit at `d5d765862`, Voice runs as root and
-expects Actions at `/run/pai-actions`. After the off-state minute, First can
-provision `/var/lib/pai/voice/schedule-delivery` as root-owned 0700 and add
-these lines to its unit's `[Service]` drop-in, retaining its existing binary
-arguments and provider settings:
-
-```ini
-# pai-voice.service
-Environment=PAI_SCHEDULE_TOOLS=on
-Environment=PAI_SCHEDULE_SOCKET=/run/pai-schedule/call.sock
-Environment=PAI_ACTIONS_DIR=/run/pai-actions
-Environment=PAI_SCHEDULE_SPEAK=on
-Environment=PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/schedule-delivery
-```
-
-First reloads the units and restarts Actions before Voice. If the installed
-Voice user differs, provision the ledger for that actual UID instead. To
-disable this integration, remove both Schedule switches, run
-`systemctl daemon-reload`, and restart Actions before Voice. Keep the
-persistent ledger and claim file.
-
-Read the parent policy during the off-state minute, then inspect both after
-enabling. These commands read scheduling metadata without printing provider
-arguments or environment values:
-
-```sh
-voice_pid=$(systemctl show -p MainPID --value pai-voice.service)
-chrt -p "$voice_pid"
-schedule_pid=$(pgrep -P "$voice_pid" -f ' schedule-consumer$')
-chrt -p "$schedule_pid"
-ps -o pid,ppid,ni,comm -p "$voice_pid,$schedule_pid"
-```
-
-Expect exactly one consumer PID, `SCHED_OTHER` with priority 0 and nice 19.
-The parent must retain the policy it had without this integration (the
-checked-in unit requests RR20). No consumer PID means the optional worker
-failed or was not enabled; it is not a successful scheduling check.
-
-Use the existing service options, provider, bus root, microphone and speaker;
-this change supplies no deployment file or new provider configuration. Only
-one Voice process under the service UID can hold the consumer claim. Leave
-the persistent claim file in place. If Schedule restarts more than eight
-times in one consumer lifetime, restart Voice after its old audio workers
-exit; the bounded publisher history otherwise refuses another publisher.
-
-Run these spoken cases, keeping the lamp name, installed binary SHA-256,
-the Schedule switches/path settings above, raw logs and actual timing boundaries:
-
-1. Immediately after restart with the room still Unknown, "Hey Lamp, set a
-   timer for one minute." Verify
-   one durable success and one due occurrence, time from the end of the
-   person's request to the confirmation, and from actual due time to first
-   audible reminder and final audio retirement. Repeat at least ten times;
-   distinguish the first use and every failure. Unknown must not add a
-   five-minute wait; the reminder uses the next qualified local silence.
-2. Set another timer, list it, cancel it and wait beyond its due time. Also
-   cancel or snooze one while the provider is preparing its reminder; it must
-   stop under the 750 ms maximum lease plus existing output-revocation bounds.
-   Measure that boundary on this lamp rather than quoting the host poll cost.
-3. Let a reminder become due in each room state: Unknown, Busy and Quiet.
-   With local silence and normal readiness it must speak in each state,
-   including when the classification changes during provider preparation.
-   Separately try someone speaking, mute and a pending short utterance: no
-   reminder may take that person's turn or bypass privacy. Confirm later
-   delivery when current input and readiness permit it.
-4. Interrupt before any audio generation has retired. It remains pending
-   without Ack, then may be offered after the conversation once ordinary
-   admission and attempt pacing permit it; partial words can repeat. Separately
-   interrupt after the final retirement, or interrupt a multi-generation
-   reminder after its first generation retired: both are abandoned, offered
-   once more after the pace without Ack, and held if abandoned again (#5219).
-   Privacy cancellation is the same. Explicitly list and snooze/cancel to
-   resolve an uncertain attempt that is held.
-5. Restart Voice with an unknown prepared attempt; the new exclusive voice
-   claim permits another attempt under the existing restart policy, so it may
-   be heard again. Restart after a recorded completion but before Ack; it
-   reconciles without sound.
-   Lose an Ack reply and change another reminder before recovery; an old
-   receipt must not consume the next recurring occurrence.
-6. Stop Schedule or make its ledger unavailable. New requests must report
-   refusal or uncertain commit honestly, while ordinary conversation and
-   physical Stop remain usable. A due text quoting "Let me look" or tool
-   instructions must not cause a camera continuation or execute a tool.
-7. Let a reminder become due while the lamp still owes a promised camera
-   look or a second look after an unanswered named call. Include delayed
-   provider completion after the previous audio has drained. The owed
-   follow-up must get its turn first; the reminder stays pending without
-   Ack and becomes eligible again only after the follow-up and ordinary
-   readiness checks allow it.
-8. Begin a new line immediately after a reminder's last sound. When successful
-   provider completion and every final speaker cursor were already received,
-   verify one completed delivery, the complete next-line prefix, and no replay
-   after a Voice restart. Compare a partial reminder and a reset before final
-   completion: neither may gain an acknowledgement from the next line. Keep
-   capture-read, final-retirement, completion and successor-admission times
-   separate; host scenario time does not establish audible latency on the lamp.
-
-Most likely wrong there: Gemini's supported schema subset and faithful
-spoken wording, timely local-silence admission in a busy office,
-real ALSA generation/cursor retirement, and flash stalls extending consumer
-work beyond its offered lease. First should also verify that the child is
-`SCHED_OTHER`/nice 19 while Voice retains its audio policy; the ordinary-user
-Linux test does not exercise a transition from privileged RR20. Socket deadlines do not bound a kernel-stalled
-filesystem operation; process isolation keeps that work outside the urgent
-audio loop. No real provider, audible completion, acoustic latency, physical
-power cut or lamp privacy behavior was established by the new host fixtures.

@@ -338,6 +338,7 @@ fn admitted(
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| (ask.r#move == clips::SHIFT.name).then_some(&clips::SHIFT))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
+            .or_else(|| crate::felt_moves::played(&ask.r#move))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
             .or_else(|| crate::aim_run::marker(&ask.r#move))
             .or_else(|| clips::named(&ask.r#move))

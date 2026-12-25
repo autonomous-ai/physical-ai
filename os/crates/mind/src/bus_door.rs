@@ -1,27 +1,17 @@
-//! The mind on the bus: what it reads (`world/state`, `memory/recall`), where its decisions go
-//! (`mind/decision`), and its own asks, `mind/hear` and `mind/words`.
-//!
-//! Both are private: the first carries the person's words, the second the lamp's. `mind/hear`
-//! takes a line and is answered at once; the voice then asks `mind/words` for the answer's words,
-//! again after each reply, and has them as the model writes them, as the chat door
-//! ([`crate::http`]) gives them. No topic carries a word of either.
-use crate::{DECISION_TOPIC, Decision, Decisions, HEAR_SERVICE, HEAR_TYPE, Line};
-use crate::{Mind, Senses, WORLD_TOPIC};
-use pai_bus::service::{Client, Request, Server, Writer};
+//! The mind on the bus: what it reads (`world/state`, `memory/recall`), and where its decisions go
+//! (`mind/decision`). No topic carries a word of the person's, or of the answer.
+use crate::{DECISION_TOPIC, Decision, Decisions};
+use crate::{Senses, WORLD_TOPIC};
+use pai_bus::service::{Client, Writer};
 use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
 use pai_msgs::memory_record::Withheld;
-use pai_msgs::{
-    AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, WordMark,
-};
-use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, oneshot};
 
 /// The name the mind publishes and asks under.
 pub const SOURCE: &str = "mind";
@@ -29,12 +19,6 @@ pub const SOURCE: &str = "mind";
 pub const VOICE: Writer = Writer::new("pai-voice.service", "root");
 /// Memory, the one server whose recall is taken.
 pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
-/// Who may ask `mind/hear`: the voice; off Linux (the simulator on a developer's machine) also
-/// the developer's own processes, as no kernel names a caller there.
-#[cfg(target_os = "linux")]
-pub const CALLERS: &[Writer] = &[VOICE];
-#[cfg(not(target_os = "linux"))]
-pub const CALLERS: &[Writer] = &[VOICE, Writer::same_user()];
 /// Memory's word that what it knows of the line's speaker is kept, recalled
 /// when the line opened (`docs/memory.md`, "Recall ahead of the turn").
 pub const AHEAD_TOPIC: &str = "memory/ahead";
@@ -103,6 +87,10 @@ pub struct BusSenses {
     page: Mutex<Option<Client>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
+    /// `tasks/targets`' client, made at the first question about the computer.
+    computers: Mutex<Option<Client>>,
+    /// What people let it look at (`consent/state`).
+    consents: Arc<Consents>,
     calls: AtomicU64,
     /// `skills/brief`'s client, and each skill's brief as it answered, kept until
     /// `skills/changed` says another count.
@@ -119,9 +107,10 @@ pub struct BusSenses {
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
     said: Arc<Mutex<SaidLately>>,
+    care: Arc<Mutex<Care>>,
 }
 
-/// `call/verdict`, from its one writer (`pai-call.service`), checked by the kernel on a lamp.
+/// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
@@ -133,7 +122,7 @@ pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subs
     )
 }
 
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-call.service`: typed only.
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-mind.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
@@ -204,6 +193,25 @@ fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(ActRequest::TOPIC, "mind", ActRequest::TYPE)
 }
 
+/// `gate/senses`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateSenses;
+    bus.subscribe_from(
+        GateSenses::TOPIC,
+        "mind",
+        GateSenses::TYPE,
+        GateSenses::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateSenses;
+    bus.subscribe_typed(GateSenses::TOPIC, "mind", GateSenses::TYPE)
+}
+
 /// Reads `verdicts` into `calls` for as long as anyone else holds it.
 fn keep_calls(verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     keep(verdicts, "mind-calls", calls, |calls, message| {
@@ -224,25 +232,65 @@ fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
+/// Reads `senses` into `calls`, as [`keep_calls`].
+fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+    keep(senses, "mind-senses", calls, |calls, message| {
+        if let Ok(senses) = message.parse::<pai_msgs::GateSenses>()
+            && senses.check().is_ok()
+        {
+            calls.keep_senses(&senses);
+        }
+    });
+}
+
+/// The person's yeses as `pai-voice` last said them, and when that came.
+type Consents = Mutex<Option<(Instant, pai_msgs::ConsentState)>>;
+
+/// `consent/state`, from its one writer (`pai-voice.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ConsentState;
+    let (topic, kind) = (ConsentState::TOPIC, ConsentState::TYPE);
+    bus.subscribe_from(topic, "mind", kind, ConsentState::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ConsentState;
+    bus.subscribe_typed(ConsentState::TOPIC, "mind", ConsentState::TYPE)
+}
+
+/// Reads `said` into `consents`, as [`keep_calls`].
+fn keep_consents(said: pai_bus::Subscriber, consents: Arc<Consents>) {
+    keep(said, "mind-consents", consents, |consents, message| {
+        if let Ok(now) = message.parse::<pai_msgs::ConsentState>()
+            && let Ok(mut consents) = consents.lock()
+        {
+            *consents = Some((Instant::now(), now));
+        }
+    });
+}
+
 /// Hands `take` each message of `topic` as it comes, on a thread of its own, for as long as anyone
-/// holds `calls`.
-fn keep(
+/// holds `held`.
+fn keep<T: Send + Sync + 'static>(
     mut topic: pai_bus::Subscriber,
     name: &str,
-    calls: Arc<crate::held::Calls>,
-    take: fn(&crate::held::Calls, &pai_bus::Message),
+    held: Arc<T>,
+    take: fn(&T, &pai_bus::Message),
 ) {
     const READ_EVERY: Duration = Duration::from_millis(500);
-    let calls = Arc::downgrade(&calls);
+    let held = Arc::downgrade(&held);
     let named = topic.topic().to_owned();
     let reading = std::thread::Builder::new()
         .name(name.into())
         .spawn(move || {
-            while calls.strong_count() > 0 {
+            while held.strong_count() > 0 {
                 match topic.recv(READ_EVERY) {
                     Ok(Some(message)) => {
-                        if let Some(calls) = calls.upgrade() {
-                            take(&calls, &message);
+                        if let Some(held) = held.upgrade() {
+                            take(&held, &message);
                         }
                     }
                     Ok(None) => {}
@@ -267,6 +315,8 @@ struct SaidLately {
     heard: Option<pai_bus::Subscriber>,
     /// The newest [`crate::LINES_KEPT`] of those with words, and when each was told.
     heard_kept: VecDeque<(u64, pai_msgs::HearingLine)>,
+    /// The newest [`crate::LINES_KEPT`] of those over with no words: what is known of the sound.
+    wordless: VecDeque<(u64, pai_msgs::HearingLine)>,
     /// When each of the newest lines was first told, by its id, with words or without.
     heard_at: VecDeque<(String, u64)>,
     /// Memory's forgets of one thing (contract 0.108): what it was isn't said, so all that was said
@@ -305,6 +355,7 @@ impl SaidLately {
                     .ok()
             }),
             heard_kept: VecDeque::new(),
+            wordless: VecDeque::new(),
             heard_at: VecDeque::new(),
             forgets_one,
             forgets,
@@ -319,6 +370,7 @@ impl SaidLately {
             lines,
             heard,
             heard_kept,
+            wordless,
             heard_at,
             forgets_one,
             forgets,
@@ -337,6 +389,8 @@ impl SaidLately {
                     }
                     if line.words.is_some() {
                         heard_kept.push_back((at_us, line));
+                    } else if line.r#final {
+                        wordless.push_back((at_us, line));
                     }
                 }
             }
@@ -372,11 +426,15 @@ impl SaidLately {
         // Each time, as a line said before a forget may be read after it.
         kept.retain(|line| line.of_us > *forgot_us);
         heard_kept.retain(|(at_us, _)| *at_us > *forgot_us);
+        wordless.retain(|(at_us, _)| *at_us > *forgot_us);
         while heard_at.len() > crate::LINES_KEPT {
             heard_at.pop_front();
         }
         while heard_kept.len() > crate::LINES_KEPT {
             heard_kept.pop_front();
+        }
+        while wordless.len() > crate::LINES_KEPT {
+            wordless.pop_front();
         }
         while kept.len() > crate::OWN_MOST {
             kept.pop_front();
@@ -404,6 +462,60 @@ fn keep_said(said: &Arc<Mutex<SaidLately>>) {
     if let Err(error) = reading {
         eprintln!("pai-mind: lines are read only as one is answered: {error}");
     }
+}
+
+/// `voice/care`, and the newest it said. Read as a line is answered, and by a thread of its own
+/// ([`keep_care`]): it is said each second, and a full queue loses the newest.
+struct Care {
+    told: Option<pai_bus::Subscriber>,
+    newest: Option<pai_msgs::VoiceCare>,
+}
+
+impl Care {
+    fn read(&mut self) {
+        let Some(told) = &mut self.told else { return };
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            if let Ok(care) = message.parse::<pai_msgs::VoiceCare>()
+                && care.check().is_ok()
+            {
+                self.newest = Some(care);
+            }
+        }
+    }
+}
+
+/// Reads `care` for as long as anyone else holds it.
+fn keep_care(care: &Arc<Mutex<Care>>) {
+    let care = Arc::downgrade(care);
+    let reading = std::thread::Builder::new()
+        .name("mind-care".into())
+        .spawn(move || {
+            while let Some(care) = care.upgrade() {
+                if let Ok(mut care) = care.lock() {
+                    care.read();
+                }
+                drop(care);
+                std::thread::sleep(pai_msgs::VoiceCare::EVERY);
+            }
+        });
+    if let Err(error) = reading {
+        eprintln!("pai-mind: the care line is read only as a line is answered: {error}");
+    }
+}
+
+/// `voice/care`, from its one writer, checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::VoiceCare;
+    let (topic, kind) = (VoiceCare::TOPIC, VoiceCare::TYPE);
+    bus.subscribe_from(topic, "mind", kind, VoiceCare::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::VoiceCare;
+    bus.subscribe_typed(VoiceCare::TOPIC, "mind", VoiceCare::TYPE)
 }
 
 /// `memory/forgot`, from memory alone, checked by the kernel on a lamp.
@@ -488,6 +600,21 @@ impl BusSenses {
         }
     }
 
+    fn caring(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Care>> {
+        let care = Arc::new(Mutex::new(Care { told, newest: None }));
+        keep_care(&care);
+        care
+    }
+
+    /// As [`Self::with_steps`], for `voice/care`.
+    #[cfg(test)]
+    pub(crate) fn with_care(self, told: pai_bus::Subscriber) -> Self {
+        Self {
+            care: Self::caring(Some(told)),
+            ..self
+        }
+    }
+
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {
@@ -511,14 +638,31 @@ impl BusSenses {
             Ok(stops) => keep_stops(stops, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a press to stop is not known: {error}"),
         }
+        match subscribe_senses(&bus) {
+            Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
+            Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
+        }
+        let consents = Arc::default();
+        match subscribe_consents(&bus) {
+            Ok(said) => keep_consents(said, Arc::clone(&consents)),
+            Err(error) => eprintln!("pai-mind: whether it may look is not known: {error}"),
+        }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_said(&said);
+        let told = subscribe_care(&bus);
+        if let Err(error) = &told {
+            eprintln!("pai-mind: the voice's care line is not read: {error}");
+        }
+        let care = Self::caring(told.ok());
         Self {
             said,
+            care,
             bus,
             recall: Mutex::new(None),
             page: Mutex::new(None),
             search: Mutex::new(None),
+            computers: Mutex::new(None),
+            consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
             skills_mark: keep_skills_mark(&asks),
@@ -559,6 +703,33 @@ impl BusSenses {
             Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
         };
         client
+    }
+
+    /// [`crate::status::COMPUTERS`]' client: replies taken only from `pai-tasks`' unit.
+    fn computers_client(&self) -> io::Result<Client> {
+        use crate::status::{COMPUTERS, COMPUTERS_TYPE, TASKS};
+        #[cfg(target_os = "linux")]
+        let client =
+            Client::new_private_from(&self.asks, COMPUTERS, COMPUTERS_TYPE, SOURCE, &[TASKS]);
+        // Off Linux no reply's sender is named, and a named server's reply is never taken.
+        #[cfg(not(target_os = "linux"))]
+        let client = {
+            let _ = TASKS;
+            Client::new_private(&self.asks, COMPUTERS, COMPUTERS_TYPE, SOURCE)
+        };
+        client
+    }
+
+    /// The value `topic` keeps, while it is in date.
+    fn kept<T: serde::de::DeserializeOwned>(&self, topic: &str) -> Option<T> {
+        let message = self.bus.latest(topic).ok()??;
+        (!message.expired).then(|| message.parse().ok())?
+    }
+
+    fn consents(&self) -> Option<pai_msgs::ConsentState> {
+        let held = self.consents.lock().ok()?;
+        let (at, said) = held.as_ref()?;
+        (at.elapsed() < pai_msgs::ConsentState::LASTS).then(|| said.clone())
     }
 
     fn client(&self) -> io::Result<Client> {
@@ -718,6 +889,13 @@ impl BusSenses {
 }
 
 impl Senses for BusSenses {
+    fn open(&self) -> bool {
+        use pai_msgs::GateSenses;
+        let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
+        gate.filter(|said| !said.expired)
+            .and_then(|said| said.parse::<GateSenses>().ok())
+            .is_some_and(|gate| gate.open)
+    }
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }
@@ -726,11 +904,22 @@ impl Senses for BusSenses {
         let turn = message.parse::<pai_msgs::HearingTurn>().ok()?;
         turn.check().is_ok().then_some((turn, message.expired))
     }
+    fn answering_now(&self) -> Option<String> {
+        use pai_msgs::VoiceNow;
+        let message = self.bus.latest(VoiceNow::TOPIC).ok()??;
+        let now = message.parse::<VoiceNow>().ok()?;
+        let age = self.bus.now().monotonic_us.saturating_sub(now.at_us);
+        let good = Duration::from_micros(age) <= VoiceNow::GOOD_FOR;
+        now.answers.filter(|_| good)
+    }
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()
     }
     fn stopped_us(&self) -> u64 {
         self.judged.stopped_us()
+    }
+    fn shut_us(&self) -> u64 {
+        self.judged.shut_us()
     }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
         let mut held = self.verdicts.lock().ok()?;
@@ -756,6 +945,12 @@ impl Senses for BusSenses {
             return None;
         }
         message.json().ok()
+    }
+
+    fn care(&self) -> Option<pai_msgs::VoiceCare> {
+        let mut care = self.care.lock().ok()?;
+        care.read();
+        care.newest.clone()
     }
 
     /// Asked anew at every line, so a forget is gone from the very next one.
@@ -790,6 +985,7 @@ impl Senses for BusSenses {
             .map(|line| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
                 theirs: false,
+                face: None,
                 text: line.text.clone(),
                 cut: line.cut,
             })
@@ -805,6 +1001,15 @@ impl Senses for BusSenses {
         said.read();
         let mut heard = said.heard_kept.iter().rev();
         heard
+            .find(|(_, heard)| heard.line == line)
+            .map(|(_, heard)| heard.clone())
+    }
+
+    fn heard_sound(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+        let mut said = self.said.lock().ok()?;
+        said.read();
+        let mut wordless = said.wordless.iter().rev();
+        wordless
             .find(|(_, heard)| heard.line == line)
             .map(|(_, heard)| heard.clone())
     }
@@ -898,6 +1103,40 @@ impl Senses for BusSenses {
         )
         .unwrap_or(Err(search::why::UNAVAILABLE))
     }
+
+    fn status(&self, of: &str) -> Value {
+        use crate::status::{self, why};
+        match of {
+            status::REPORTS => {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+                status::reports(
+                    self.kept(pai_msgs::ReportsState::TOPIC).as_ref(),
+                    now.map_or(0, |since| since.as_secs()),
+                )
+            }
+            status::SETTINGS => status::settings(
+                self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
+                self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
+                self.open(),
+                self.consents().as_ref(),
+            ),
+            status::COMPUTER => lent(
+                &self.computers,
+                || self.computers_client(),
+                |client| match client.call(&crate::new_id("status"), &json!({}), status::WITHIN) {
+                    Ok(answer) => status::computer(&answer),
+                    Err(error) => status::none(match error.kind() {
+                        io::ErrorKind::NotConnected => why::AWAY,
+                        io::ErrorKind::TimedOut => why::LATE,
+                        _ => why::FAILED,
+                    }),
+                },
+            )
+            .unwrap_or_else(|| status::none(why::AWAY)),
+            _ => status::none(why::UNKNOWN),
+        }
+    }
+
     fn brief(&self, skill: &str) -> Option<String> {
         let Ok(mut held) = self.briefs.lock() else {
             return None;
@@ -1061,332 +1300,6 @@ impl Decisions for BusDecisions {
             decision.quiet.as_deref().unwrap_or("-")
         );
     }
-}
-
-/// The wait for an ask with no answer open, and with one: its words go out within this of being
-/// written.
-const REST: Duration = Duration::from_millis(20);
-const REST_ANSWERING: Duration = Duration::from_millis(5);
-/// The most bytes of words in one reply, well inside a bus message once written as JSON. One
-/// piece always goes, whatever its size.
-const REPLY_WORDS: usize = 8_000;
-/// How long an ended answer is kept for an ask made again (a reply lost on the way).
-const KEPT: Duration = Duration::from_secs(10);
-
-/// What an answer's task tells the door.
-enum News {
-    Piece(String),
-    /// And, on the model's usage limit, when that ends if it said.
-    Ended(AnswerEnd, Option<Option<i64>>),
-}
-
-/// `mind/words` held until there are words, or until `until`.
-struct Held {
-    request: Request,
-    from: usize,
-    until: Instant,
-}
-
-/// The answer to one line, kept until the voice has it. Dropping it stops the answer: its task
-/// waits on `_stop`'s other end.
-struct Open {
-    /// Which answer, for its task's news: a line id may come again.
-    serial: u64,
-    line: String,
-    pieces: Vec<String>,
-    /// Where its marked phrases begin, each put here before the words it stands before.
-    marks: crate::WordMarks,
-    ended: Option<(AnswerEnd, Instant)>,
-    /// It failed on the model's usage limit, which ends then, if that is known.
-    limit: Option<Option<i64>>,
-    held: Option<Held>,
-    /// When the caller last had a reply about this line: its taking, then each `mind/words`.
-    replied: Instant,
-    _stop: oneshot::Sender<()>,
-}
-
-fn chars(pieces: &[String]) -> u32 {
-    let all: usize = pieces.iter().map(|piece| piece.chars().count()).sum();
-    u32::try_from(all).unwrap_or(u32::MAX)
-}
-
-impl Open {
-    /// What an ask from `from` is told now; none while there is nothing to tell.
-    fn told(&self, from: usize) -> Option<MindWordsReply> {
-        let mut bytes = 0;
-        let words: Vec<String> = self.pieces[from..]
-            .iter()
-            .enumerate()
-            .take_while(|(nth, piece)| {
-                bytes += piece.len();
-                *nth == 0 || bytes <= REPLY_WORDS
-            })
-            .map(|(_, piece)| piece.clone())
-            .collect();
-        let last = from + words.len() == self.pieces.len();
-        let ended = self.ended.filter(|_| last).map(|(end, _)| end);
-        if words.is_empty() && ended.is_none() {
-            return None;
-        }
-        // Those that begin in these words, so an ask made again gives the same ones; with the end,
-        // those after the last word too.
-        let begin = chars(&self.pieces[..from]);
-        let end = begin.saturating_add(chars(&words));
-        let here = |mark: &&WordMark| {
-            mark.at >= begin && (mark.at < end || ended.is_some() && mark.at == end)
-        };
-        let marks = self
-            .marks
-            .lock()
-            .map(|marks| marks.iter().filter(here).cloned().collect())
-            .unwrap_or_default();
-        let limit = self.limit.filter(|_| ended.is_some());
-        Some(MindWordsReply {
-            words,
-            marks,
-            ended,
-            why: limit.map(|_| MindWordsReply::USAGE_LIMIT.to_owned()),
-            back_at: limit.flatten(),
-        })
-    }
-
-    /// The caller has gone: it asks for the words no more, or never did.
-    fn left(&self, now: Instant) -> bool {
-        let gone = Duration::from_millis(MindWordsRequest::GONE_MS.into());
-        self.ended.is_none() && self.held.is_none() && now.duration_since(self.replied) >= gone
-    }
-
-    fn over(&self, now: Instant) -> bool {
-        self.ended
-            .is_some_and(|(_, at)| now.duration_since(at) >= KEPT)
-    }
-}
-
-/// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.
-fn end_of(ended: &str) -> AnswerEnd {
-    match ended {
-        crate::ended::WHOLE | crate::quiet::NO_WORDS => AnswerEnd::Whole,
-        crate::quiet::CUT | crate::quiet::SUPERSEDED => AnswerEnd::Cut,
-        _ => AnswerEnd::Failed,
-    }
-}
-
-/// One reply; a caller gone before it is its own loss: the door, and the chat door beside it, go
-/// on. Nothing is kept for a call made again: each has an id of its own, and these are words.
-fn reply(server: &mut Server, name: &str, request: Request, outcome: Result<Value, String>) {
-    if let Err(error) = server.reply(request, outcome) {
-        eprintln!("pai-mind: {name}: a reply not delivered: {}", error.kind());
-    }
-    server.forget_kept();
-}
-
-fn said(reply: &impl Serialize) -> Result<Value, String> {
-    serde_json::to_value(reply).map_err(|_| "not_json".to_owned())
-}
-
-/// The next ask there is, within `wait`.
-fn next(server: &mut Server, name: &str, wait: Duration) -> Option<Request> {
-    server.recv(wait).unwrap_or_else(|error| {
-        eprintln!("pai-mind: {name}: a request not read: {}", error.kind());
-        std::thread::sleep(Duration::from_millis(100));
-        None
-    })
-}
-
-/// Serves `mind/hear` and `mind/words` until `stop` is set: each line is answered by the same
-/// handler as the chat door, on `runtime`. Fails only when a service can't be bound. Blocking: run
-/// it on a thread of its own.
-pub fn serve_hear(
-    bus: &Bus,
-    mind: Arc<Mind>,
-    runtime: tokio::runtime::Handle,
-    stop: &AtomicBool,
-) -> io::Result<()> {
-    let hear = Server::bind_private(bus, HEAR_SERVICE, HEAR_TYPE, SOURCE, CALLERS)?;
-    let words = Server::bind_private(
-        bus,
-        MindWordsRequest::SERVICE,
-        MindWordsRequest::STEM,
-        SOURCE,
-        CALLERS,
-    )?;
-    serve_on(hear, words, mind, runtime, stop);
-    Ok(())
-}
-
-/// [`serve_hear`] on services already bound: the tests' seam, since the kernel names a test's
-/// caller by the runner's own service.
-pub fn serve_on(
-    mut hear: Server,
-    mut words: Server,
-    mind: Arc<Mind>,
-    runtime: tokio::runtime::Handle,
-    stop: &AtomicBool,
-) {
-    let (news_tx, news_rx) = std::sync::mpsc::channel::<(u64, News)>();
-    let mut answers: Vec<Open> = Vec::new();
-    let mut serial = 0;
-    while !stop.load(Ordering::SeqCst) {
-        while let Ok((of, news)) = news_rx.try_recv() {
-            // An answer stopped meanwhile is told to nobody.
-            if let Some(open) = answers.iter_mut().find(|open| open.serial == of) {
-                match news {
-                    News::Piece(piece) => open.pieces.push(piece),
-                    News::Ended(end, limit) => {
-                        open.ended = Some((end, Instant::now()));
-                        open.limit = limit;
-                    }
-                }
-            }
-        }
-        let now = Instant::now();
-        for open in &mut answers {
-            let Some(held) = &open.held else { continue };
-            let told = open.told(held.from).or_else(|| {
-                (now >= held.until).then(|| MindWordsReply {
-                    words: Vec::new(),
-                    marks: Vec::new(),
-                    ended: None,
-                    why: None,
-                    back_at: None,
-                })
-            });
-            if let Some(told) = told
-                && let Some(held) = open.held.take()
-            {
-                let name = MindWordsRequest::SERVICE;
-                reply(&mut words, name, held.request, said(&told));
-                open.replied = now;
-            }
-        }
-        answers.retain(|open| !open.left(now) && !open.over(now));
-
-        let rest = if answers.iter().any(|open| open.ended.is_none()) {
-            REST_ANSWERING
-        } else {
-            REST
-        };
-        let wait = if answers.is_empty() {
-            Duration::ZERO
-        } else {
-            rest
-        };
-        let asked = next(&mut words, MindWordsRequest::SERVICE, wait);
-        // Every line handed over before that ask is taken before it, so a stop close behind its
-        // line finds it. With an answer open the wait was for its words.
-        let mut wait = if answers.is_empty() && asked.is_none() {
-            rest
-        } else {
-            Duration::ZERO
-        };
-        while let Some(request) = next(&mut hear, HEAR_SERVICE, wait) {
-            wait = Duration::ZERO;
-            let Some(line) = take_line(&mut hear, request) else {
-                continue;
-            };
-            // The same line handed over again has more words, or other ones: its last answer stops.
-            answers.retain(|open| open.line != line.line);
-            serial += 1;
-            let (stop_tx, stop_rx) = oneshot::channel();
-            let marks = crate::WordMarks::default();
-            answers.push(Open {
-                serial,
-                line: line.line.clone(),
-                pieces: Vec::new(),
-                marks: marks.clone(),
-                ended: None,
-                limit: None,
-                held: None,
-                replied: Instant::now(),
-                _stop: stop_tx,
-            });
-            let news = news_tx.clone();
-            runtime.spawn(answer(mind.clone(), line, marks, serial, news, stop_rx));
-        }
-        if let Some(request) = asked {
-            take_words(&mut words, request, &mut answers);
-        }
-    }
-}
-
-/// One `mind/hear`: the line, its caller told at once that it is taken, or refused.
-fn take_line(server: &mut Server, request: Request) -> Option<Line> {
-    let asked = serde_json::from_value::<MindHearRequest>(request.body.clone()).ok();
-    let Some(asked) = asked.filter(|asked| asked.check().is_ok()) else {
-        reply(server, HEAR_SERVICE, request, Err("bad_request".into()));
-        return None;
-    };
-    let taken = MindHearReply {
-        accepted: true,
-        why: None,
-    };
-    reply(server, HEAR_SERVICE, request, said(&taken));
-    Some(Line::from(asked))
-}
-
-/// One line's answer, its pieces told as they come. Stopped (its [`Open`] dropped), it closes the
-/// handler's way out, which ends the model's stream and asks no act after that.
-async fn answer(
-    mind: Arc<Mind>,
-    line: Line,
-    marks: crate::WordMarks,
-    serial: u64,
-    news: std::sync::mpsc::Sender<(u64, News)>,
-    mut stop: oneshot::Receiver<()>,
-) {
-    let (tx, mut rx) = mpsc::channel::<String>(16);
-    let handler = tokio::spawn(async move { mind.hear_marked(line, tx, Some(marks)).await });
-    loop {
-        let piece = tokio::select! {
-            piece = rx.recv() => piece,
-            _ = &mut stop => return,
-        };
-        let Some(piece) = piece else { break };
-        let _ = news.send((serial, News::Piece(piece)));
-    }
-    let (end, limit) = match handler.await {
-        Ok(heard) => (
-            end_of(heard.ended),
-            (heard.ended == crate::quiet::USAGE_LIMIT).then_some(heard.back_at),
-        ),
-        Err(_) => (AnswerEnd::Failed, None),
-    };
-    let _ = news.send((serial, News::Ended(end, limit)));
-}
-
-/// One `mind/words`: held for the words, a stop, or refused. Held even when there are words: the
-/// next look, at once, tells them.
-fn take_words(server: &mut Server, request: Request, answers: &mut Vec<Open>) {
-    let name = MindWordsRequest::SERVICE;
-    let asked = match serde_json::from_value::<MindWordsRequest>(request.body.clone()) {
-        Ok(asked) if asked.check().is_ok() => asked,
-        _ => return reply(server, name, request, Err("bad_request".into())),
-    };
-    let Some(at) = answers.iter().position(|open| open.line == asked.line) else {
-        return reply(server, name, request, Err(MindWordsRequest::UNKNOWN.into()));
-    };
-    if asked.stop {
-        let stopped = answers.swap_remove(at);
-        let told = MindWordsReply {
-            words: Vec::new(),
-            marks: Vec::new(),
-            ended: Some(stopped.ended.map_or(AnswerEnd::Cut, |(end, _)| end)),
-            why: None,
-            back_at: None,
-        };
-        return reply(server, name, request, said(&told));
-    }
-    let open = &mut answers[at];
-    let from = asked.from as usize;
-    if from > open.pieces.len() {
-        return reply(server, name, request, Err("bad_request".into()));
-    }
-    // An ask still held is one its caller gave up on: dropped, unanswered.
-    open.held = Some(Held {
-        request,
-        from,
-        until: Instant::now() + Duration::from_millis(MindWordsRequest::HOLD_MS.into()),
-    });
 }
 
 #[cfg(test)]

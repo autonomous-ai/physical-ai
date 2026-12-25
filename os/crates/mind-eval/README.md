@@ -16,7 +16,7 @@ thread = [{ role = "user", text = "Hey Lamp, what is the capital of France?" },
           { role = "assistant", text = "Paris." }]
 needs = []                   # what an arm must be able to do; one that cannot leaves the case unscored
 [case.moment]                # the world view's part that matters; any key you need, none is refused
-called = "window"            # mind/hear's called.why: name | window | touch | computer
+called = "window"            # called.why: name | window | touch | computer
 since_answer_s = 8
 [case.good]                  # what a good answer does; leave out what you do not check
 reply = "answers"            # answers | silent | asks

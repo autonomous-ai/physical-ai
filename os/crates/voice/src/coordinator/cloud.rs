@@ -46,13 +46,6 @@ impl CloudAvailability {
             .map(|link| link.session)
     }
 
-    /// The last session the link had, ready or not: a ring played from its
-    /// clip with no link is proved under it (`PAI_OFFLINE_RINGS`, #8632).
-    /// None before any link was seen.
-    pub(super) fn last_session(&self) -> Option<u64> {
-        self.latest.map(|link| link.session)
-    }
-
     pub(super) fn available(&self) -> bool {
         self.ready_session().is_some()
     }
@@ -181,8 +174,6 @@ impl CloudRequest {
             | ProviderInput::Onboarding { .. }
             | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
-            | ProviderInput::LookHeld { .. }
-            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::End { .. }
                 if self.start_submitted && !self.input_end_submitted =>
@@ -190,9 +181,7 @@ impl CloudRequest {
                 Ok(())
             }
             // A whole request in writing is its own start and end.
-            ProviderInput::Written { session, .. }
-            | ProviderInput::Talk { session, .. }
-            | ProviderInput::Reminder { session, .. }
+            ProviderInput::Written { session, .. } | ProviderInput::Talk { session, .. }
                 if !self.start_submitted && *session == self.session =>
             {
                 Ok(())
@@ -222,13 +211,9 @@ impl CloudRequest {
             | ProviderInput::Onboarding { .. }
             | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
-            | ProviderInput::LookHeld { .. }
-            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. } => {}
-            ProviderInput::Written { .. }
-            | ProviderInput::Talk { .. }
-            | ProviderInput::Reminder { .. } => {
+            ProviderInput::Written { .. } | ProviderInput::Talk { .. } => {
                 self.start_submitted = true;
                 self.input_end_submitted = true;
             }
@@ -576,12 +561,10 @@ mod tests {
             .plan_output(at, turn, OutputKind::Speech, None)
             .unwrap();
         let reply = super::super::Reply {
-            reminder: None,
             say: None,
             news: Vec::new(),
             news_not_heard: None,
             down_line_said: false,
-            make_waiting: false,
             stayed_quiet: false,
             owner: turn,
             cloud: CloudRequest::new(1).unwrap(),
@@ -594,7 +577,6 @@ mod tests {
             input_sequence: 0,
             setup_input: None,
             had_audio: false,
-            unspoken_lead: 0,
             voice_level: 0,
             told_stop: None,
             final_chunk: None,

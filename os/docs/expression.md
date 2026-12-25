@@ -250,27 +250,33 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 
 | Felt | Head, in radians (minus is up) | Comes in over |
 |---|---:|---:|
-| `excited` | −0.1 | 1.5 s |
-| `surprised` | −0.1 | 0.6 s |
-| `happy`, `amused`, `playful` | −0.085 | 1.5 s |
-| `curious`, `confused` | 0 | |
-| `shy` | 0.085 | 1.5 s |
-| `sad` | 0.095 | 3 s |
-| `scared` | 0.11 | 0.6 s |
+| `curious` | 0 | 1.5 s |
+| `excited` | −0.100 | 0.6 s |
+| `happy` | −0.080 | 0.8 s |
+| `amused` | −0.079 | 1.1 s |
+| `playful` | −0.079 | 1.1 s |
+| `surprised` | 0.125 | 0.8 s |
+| `scared` | 0.125 | 0.8 s |
+| `shy` | 0.125 | 3.6 s |
+| `sad` | 0.087 | 3.6 s |
 | `sleepy` | 0.125 | 4.5 s |
+| `confused` | 0 | 1.5 s |
 
-All of it is `feeling::look`. A feeling changes the lamp's height and nothing else here: no sway, tilt or
-bounce of its own (the PM's 23:07 on #12464, 23 Dec, with the product owner). The breath goes on under it,
-as deep as ever.
+No feeling has a line of its own: `feeling::look` reads the dials (`mood/state`'s `felt.dials`,
+[mood.md](mood.md)), and the table is what the eleven names come to. **Height** is `Dials::height`: the
+energy, but low for a feeling that pulls away. **Speed** is the energy. A height under 0.0785, which the
+servos don't always follow, is shown at that. It changes the lamp's height and nothing else here: no sway,
+tilt or bounce of its own (the PM's 23:07 on #12464, 23 Dec, with the product owner). The breath goes on
+under it, as deep as ever.
 
 - **Standing at its full height the head has no room to lift** (Builder 4's finding on #12464, 23 Dec), so
   there a glad lamp looks as a calm one here. Lowering always shows.
-- It comes in eased, and goes over 2 s when the hold ends. A new feeling starts only
-  once the old one has gone, so the head is never happy and sad at once.
+- It comes in eased, and goes over 2 s when the hold ends. Another feeling
+  takes the head from where it is, with no way back to rest between them.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
   work and not cut in. Thinking, a held turn or sleep give the head back over 2 s.
 - **While the lamp speaks a feeling comes in, and none goes.** Joy named as a happy answer begins shows
-  with the words, in the same slow move as at rest (the PM's 20:15 on #12464, 23 Dec: the body stays
+  with the words, in one move of 1.5 s or slower, whatever its energy (the PM's 20:15 on #12464, 23 Dec: the body stays
   still while it talks). Once in, the head keeps it until the words end, even when the feeling ends or
   another is named meanwhile (`curious` and `confused` hold no height, so they make way at once, at rest too): on the main test lamp its own movement cut two of its own answers (the
   PM's finding on #11876, 20 Dec), and a feeling going at the first word moved the head for the first
@@ -297,6 +303,35 @@ coming in and never going while it speaks) and `alive_engine::what_the_lamp_feel
 `the_feeling_holds_the_head_still_while_the_lamp_speaks` and
 `a_feeling_named_while_the_lamp_speaks_shows_with_its_words`, through the planner beside the same lamp
 feeling nothing.
+
+
+### The move a feeling makes
+
+A `medium` or a `big` feeling (`strength` of `mood/state`'s `felt`) makes one move as it
+begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` one makes none.
+
+- **Which, at `big`:** one of v1's recorded gestures, the one nearest to the feeling's dials
+  (`gesture::nearest`) that wasn't the last one played. A gesture's warmth and direction are
+  authored, its energy is how fast the recording goes. Where nearly everyone who watched one took
+  it for another feeling it sits at that feeling: `happy_wiggle` is excited's, `laugh` amused's,
+  `excited` and `playful` playful's and happy's, and `sad` sleepy's. Sadness, surprise, joy and fright
+  have one drawn for each (`droop`, `startle`, `delight` and `cower`, contract 0.164: `gesture::OURS`): v1's
+  for joy was read as a machine's, the others' as something else.
+- **Which, at `medium`:** one of the body's moves of the head, the nearest
+  (`gesture::OF_THE_HEAD`, all authored): `look_up` for happy and excited (the arm makes the
+  height: under a face it looks up at, the head has no room left for a `perk_up`), `lean` for
+  curious (a `peek` was read as a flinch), `bob` for amused and playful, `tilt` for confused,
+  `look_down` for sad and sleepy. Surprised, scared and shy have a move each (`recoil`, `shrink`
+  and `hide`, contract 0.164), told apart by how they go: a jolt and then still, away at once
+  with a quick look back, and slowly aside. On a lamp whose roll has no reach, only the lift of
+  `tilt` shows. The curious moves (`curious::NAMES`) are asked at the `level` of the feeling's
+  energy, 0 to 1 over the body's 1 to 5; the others have one size.
+- **When:** once for each feeling (`since_us`), as the head may first begin to show it at
+  rest. Begun under the lamp's words, it waits for their end. After a restart nothing is
+  played again.
+- **How:** asked of `pai-act` on `act/request` (`from: expression`, `cause` the step that
+  named the feeling), at the lowest rank. A move the person, the talker or the stream asked
+  for goes first, and one that comes meanwhile cuts it. Passed over, it isn't asked again.
 
 ## Optional idle layer, sleep and waking
 

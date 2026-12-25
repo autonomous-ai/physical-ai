@@ -48,7 +48,6 @@ def rewrite(path, line):
                 and "#" in left and right.startswith(("/docs/install.md", "/docs/updates.md"))):
             return OLD
         if (name in {"skills/faq/SKILL.md", "skills/faq/knowledge.md",
-                     "skills/reminders/SKILL.md", "skills/reminders/skill.toml",
                      "skills/task-news/SKILL.md", "skills/welcome-back/SKILL.md"}
                 and right.startswith(("/docs/", "/skills/"))):
             return OLD
@@ -81,8 +80,7 @@ def rewrite(path, line):
                 return OLD
             if path.as_posix().endswith("/audio/tests/it/notice.rs") and left.endswith("../../../"):
                 return OLD
-            if (right.startswith('/"') and
-                    ("USER_AGENT" in left or path.as_posix().endswith("/weather-skill/src/lib.rs"))):
+            if right.startswith('/"') and "USER_AGENT" in left:
                 return OLD
             if left.endswith(('replace("/', 'sub("/')) and right.startswith('/"'):
                 return OLD

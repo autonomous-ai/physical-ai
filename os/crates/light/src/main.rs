@@ -1,11 +1,12 @@
 //! pai-light: reads `light/command` and `light/request` and says which light
 //! the ring shows at rest on `light/show`, when it changes and once a second,
 //! on `light/outranked` whose light is not shown, and on `robot/outcome` how
-//! each ask with an `id` ended (`docs/light.md`). It draws nothing. It runs
+//! each ask with an `id` ended (`docs/light.md`). It answers `light/call`,
+//! what a person asks of the light by name. It draws nothing. It runs
 //! until SIGTERM or SIGINT, and then says that it stops on purpose.
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
-use pai_light::{Asks, SOURCE, SceneClock};
+use pai_light::{Asks, Calls, SOURCE, SceneClock};
 use pai_msgs::{Diagnostic, Level};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -18,7 +19,7 @@ const HEALTH_NAME: &str = "light";
 const USAGE: &str = "usage: pai-light [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --clock-file  with --boot-id: the virtual lamp's scene clock, which robot/outcome\n\
-                alone follows; every claim on a light stays on the host's";
+                and a stop alone follow; every claim on a light stays on the host's";
 /// It looks at least this often with nothing asked: a value the bus only
 /// keeps wakes nobody.
 const LOOK_AT_LEAST: Duration = Duration::from_millis(250);
@@ -36,6 +37,7 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
         Some(scene) => Asks::on_scene(&bus, boot, scene)?,
         None => Asks::on(&bus, boot)?,
     };
+    let mut calls = Calls::on(&bus, scene.as_ref())?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), SOURCE)?;
     eprintln!("pai-light: started, light/show said on change and once a second");
@@ -43,6 +45,11 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
     let mut trouble_said = 0;
     while !stop.load(Ordering::Relaxed) {
         let now_us = monotonic_us();
+        calls.look(now_us);
+        if let Some(lit) = calls.for_a_while() {
+            asks.light_for(lit, now_us);
+        }
+        // After it: a light just asked for by name is settled in this look.
         asks.look(now_us);
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {
             let counts = asks.counts;
@@ -58,6 +65,7 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
             }
             .with("commands", counts.commands)
             .with("requests", counts.requests)
+            .with("answered", calls.answered)
             .with("unreadable", counts.unreadable)
             .with("unsaid", counts.unsaid)
             .with("not_theirs", counts.not_theirs);
@@ -66,10 +74,11 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
             said_at = Some(now_us);
         }
         // Until something is asked, or due. A signal ends the wait early.
-        let rest = asks.rest(monotonic_us()).min(LOOK_AT_LEAST);
+        let now_us = monotonic_us();
+        let rest = asks.rest(now_us).min(calls.rest(now_us)).min(LOOK_AT_LEAST);
         let rest = u16::try_from(rest.as_micros().div_ceil(1_000)).unwrap_or(u16::MAX);
-        let mut sockets = asks
-            .sockets()
+        let [commands, asked, reached, stops] = asks.sockets();
+        let mut sockets = [commands, asked, reached, stops, calls.socket()]
             .map(|socket| PollFd::new(socket, PollFlags::POLLIN));
         let _ = poll(&mut sockets, PollTimeout::from(rest));
     }

@@ -1741,18 +1741,6 @@ fn worker_command(
             role,
             var(crate::remember::asked::ENVIRONMENT).as_deref(),
         ))
-        .envs(schedule_asked_worker_environment(
-            role,
-            var(crate::tools::schedule_asked::ENVIRONMENT).as_deref(),
-        ))
-        .envs(reminders_asked_worker_environment(
-            role,
-            var(crate::tools::reminders_asked::ENVIRONMENT).as_deref(),
-        ))
-        .envs(skill_asked_worker_environment(
-            role,
-            var(crate::tools::skill_asked::ENVIRONMENT).as_deref(),
-        ))
         .envs(skill_named_worker_environment(
             role,
             var(crate::skill_named::ENVIRONMENT).as_deref(),
@@ -1760,14 +1748,6 @@ fn worker_command(
         .envs(told_when_asked_worker_environment(
             role,
             var(crate::told_when_asked::ENVIRONMENT).as_deref(),
-        ))
-        .envs(app_triggers_worker_environment(
-            role,
-            var(crate::app_triggers::ENVIRONMENT).as_deref(),
-        ))
-        .envs(make_skill_asked_worker_environment(
-            role,
-            var(crate::tools::make_skill_asked::ENVIRONMENT).as_deref(),
         ))
         .envs(memory_observe_worker_environment(
             role,
@@ -1974,11 +1954,6 @@ fn worker_command(
         .envs(noticing_by_default_worker_environment(
             role,
             var(pai_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
-        ))
-        .envs(ledger_refence_worker_environment(
-            role,
-            var(crate::reminders::REFENCE_VARIABLE).as_deref(),
-            var(crate::reminders::LEDGER_VARIABLE).as_deref(),
         ))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -2496,32 +2471,6 @@ fn private_room_worker_environment(
         .then_some((crate::person::PRIVATE_ROOM_ENVIRONMENT, "on"))
 }
 
-// The setup walk's file (`PAI_ONBOARDING`, `PAI_ONBOARDING_FILE`), to the
-// second route alone: a held setup face save it drops or takes posts the
-// walk's let-go there (`second_provider::let_the_walk_go`). Cleared like
-// every other switch, it never reached the worker, so on lamp-52e6 the step
-// waited out the whole hold after a drop (Fifth's row 6 on 10441, #5139).
-// Only as the walk itself reads it: the exact `on` and an absolute path.
-// The ledger's re-fence (#5560): both routes run `set_timer`, which is not set
-// while the consumer keeps its cannot-ring file (`reminders::cannot_ring`).
-// The exact `on`, and the delivery directory, each as given; the worker
-// refuses a set only with both.
-fn ledger_refence_worker_environment(
-    role: &str,
-    switch: Option<&std::ffi::OsStr>,
-    directory: Option<&std::ffi::OsStr>,
-) -> Vec<(&'static str, std::ffi::OsString)> {
-    if !matches!(role, "provider" | "second") {
-        return Vec::new();
-    }
-    let switch = switch
-        .filter(|switch| *switch == "on")
-        .map(|_| (crate::reminders::REFENCE_VARIABLE, "on".into()));
-    let directory =
-        directory.map(|directory| (crate::reminders::LEDGER_VARIABLE, directory.to_owned()));
-    switch.into_iter().chain(directory).collect()
-}
-
 fn onboarding_worker_environment(
     role: &str,
     switch: Option<&std::ffi::OsStr>,
@@ -2667,39 +2616,6 @@ fn memory_keep_asked_worker_environment(
         .then_some((crate::remember::asked::ENVIRONMENT, "on"))
 }
 
-// A plain ask for a timer or a reminder calls the function that sets it
-// (`tools::schedule_asked`), passed the same narrow way: the exact `on`, to
-// the second route, whose chat can be made to call a function.
-fn schedule_asked_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::tools::schedule_asked::ENVIRONMENT, "on"))
-}
-
-// A plain question about the person's reminders calls list_reminders
-// (`tools::reminders_asked`), passed the same narrow way: the exact `on`, to
-// the second route, whose chat can be made to call a function.
-fn reminders_asked_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::tools::reminders_asked::ENVIRONMENT, "on"))
-}
-
-// A plain ask for a light scene or a light show, or a plain question about
-// the lamp itself, calls its skill (`tools::skill_asked`), passed the same narrow way: the exact `on`, to the
-// second route, whose chat can be made to call a function.
-fn skill_asked_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::tools::skill_asked::ENVIRONMENT, "on"))
-}
-
 // A plain ask for an installed skill by its name calls it in round 1, in
 // code (`skill_named`, #6772), passed the same narrow way: the exact `on`,
 // to the second route alone.
@@ -2721,27 +2637,6 @@ fn told_when_asked_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::told_when_asked::ENVIRONMENT, "on"))
-}
-
-// Only the second route inherits an exact `on` for the old switch.
-// The worker keeps its name as the log label for `start_app` (#7415).
-fn app_triggers_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::app_triggers::ENVIRONMENT, "on"))
-}
-
-// A plain ask to make a skill calls make_skill (`tools::make_skill_asked`,
-// #6835), passed the same narrow way: the exact `on`, to the second route,
-// whose chat can be made to call a function.
-fn make_skill_asked_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::tools::make_skill_asked::ENVIRONMENT, "on"))
 }
 
 // The clock's switch (#830), passed the same narrow way: the exact `on`, to
@@ -3002,37 +2897,8 @@ fn second_route_worker_environment(
         crate::stop_words::KEYTERM_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
         pai_schedule::tools::ASKS_HOW_LONG_SWITCH,
-        // A claimed action no call made is never said as it is (#5215).
-        crate::action_claim::ENVIRONMENT,
-        // And one worded its own way (#5215).
-        crate::action_claim::WORDED_ENVIRONMENT,
-        // A made skill with code not on is never said to be on (#7270).
-        crate::made_not_on::ENVIRONMENT,
-        // And a light act told as under way (#7285).
-        crate::action_claim::DOING_ENVIRONMENT,
-        // And a made skill said removed, off or on (#7683).
-        crate::action_claim::SKILL_ENVIRONMENT,
-        // A keep claimed anywhere in a reply, read whole (#7878).
-        crate::remember::WHOLE_ENVIRONMENT,
-        // And a wellbeing nudge said stopped, snoozed or off (#7878).
-        crate::action_claim::NUDGE_ENVIRONMENT,
-        // A live figure said with no lookup behind it (#7605).
-        crate::live_fact::ENVIRONMENT,
-        crate::live_fact::SEEN_ENVIRONMENT,
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
-        // A plain due reminder said as a fixed line (#9784).
-        // An empty answer to a line said by name asked again (#3704).
-        // A wordless cut-in that ended the answer asks a short question.
-        crate::cut_in_wordless::ENVIRONMENT,
-        // A cut-in's prompt journaled, a debug switch (#6218).
-        crate::cut_in_prompt_log::ENVIRONMENT,
-        // An ask cut by a line let out that only declines is answered (#5961).
-        crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
         crate::remember::HITS_ENVIRONMENT,
-        // A don't-know about the person recalls their kept things first (C57).
-        crate::dont_know::ENVIRONMENT,
-        // That recall's bound, a number of ms or `hits` the worker reads.
-        crate::dont_know::WITHIN_MS_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
         crate::remember::doubted::UNDOES_ENVIRONMENT,
         // An unsure line is not kept, and nothing is asked (#7739).
@@ -3041,7 +2907,6 @@ fn second_route_worker_environment(
         crate::remember::guest::ENVIRONMENT,
         // A remember that kept nothing gives its line back to the journal.
         crate::tools::REFUSED_KEEP_ENVIRONMENT,
-        crate::second_provider::SKILL_LOOK_ENVIRONMENT,
         // A skill made by this worker's own chat (Fourteen's proposal on #4710),
         // the only maker since 3 Nov.
         crate::made_skill::ENVIRONMENT,
@@ -3058,9 +2923,6 @@ fn second_route_worker_environment(
         crate::make_skill_agent::GUIDE_ENVIRONMENT,
         // With the make on the one run path (#7245).
         crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
-        // A make while another is made waits its turn (#7679).
-        // A standing trigger ask forced to make_skill (#10046).
-        crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
         // Every make straight to that agent (#7245).
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
         // A web watch on OpenClaw made the middle form's watch (#9798).
@@ -3088,24 +2950,6 @@ fn second_route_worker_environment(
         // Read by the second worker for the reply's owner-by-default (#3884).
         crate::person::BY_DEFAULT_ENVIRONMENT,
         crate::remember::FORGET_ASKED_ENVIRONMENT,
-        // A look is told what was asked and told of it, and kept with its
-        // question in the asker's scope.
-        crate::look_told::TOLD_ENVIRONMENT,
-        crate::look_told::KEPT_ENVIRONMENT,
-        crate::look_told::ABOUT_ENVIRONMENT,
-        crate::look_told::ODD_WORDS_ENVIRONMENT,
-        // Nothing after "Let me look." is said before the picture.
-        crate::look_first::ENVIRONMENT,
-        crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
-        crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
-        crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
-        crate::look_told::CANT_TELL_ENVIRONMENT,
-        crate::look_asked::ENVIRONMENT,
-        // A forced look's phrase is said as its round is asked.
-        crate::look_at_once::ENVIRONMENT,
-        // A picture round says it is still looking at 5 s and waits to 12 s.
-        crate::second_provider::LOOK_WAITS_ENVIRONMENT,
-        crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         crate::speaking_faces::ENVIRONMENT,
         crate::speaking_faces::EYES_ENVIRONMENT,
         crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
@@ -3152,9 +2996,6 @@ fn second_route_worker_environment(
         crate::care_line::ENVIRONMENT,
         crate::care_line::REGION_ENVIRONMENT,
         crate::care_line::FILE_ENVIRONMENT,
-        // Each turn told the light as `light/state` says it now (lamp-52e6,
-        // 4 Nov: "what colour is the light?" guessed "White").
-        crate::light_told::ENVIRONMENT,
         // A photo from the owner's app carried to their next line (#7659).
         crate::attachments::ENVIRONMENT,
     ]
@@ -3288,34 +3129,6 @@ mod tests {
         }
     }
 
-    /// The ledger's re-fence (#5560) reaches both routes, the switch only as
-    /// the exact `on`, with the delivery directory; no other worker gets
-    /// either.
-    #[test]
-    fn the_ledger_refence_reaches_both_routes_with_its_directory_only_when_on() {
-        use std::ffi::OsStr;
-        let dir = Some(OsStr::new("/var/lib/pai-voice/delivery"));
-        let given = (
-            "PAI_SCHEDULE_DELIVERY_DIR",
-            "/var/lib/pai-voice/delivery".into(),
-        );
-        for role in ["provider", "second"] {
-            assert_eq!(
-                ledger_refence_worker_environment(role, Some(OsStr::new("on")), dir),
-                vec![("PAI_LEDGER_REFENCE", "on".into()), given.clone()]
-            );
-            for off in [None, Some("ON"), Some("1"), Some("")] {
-                assert_eq!(
-                    ledger_refence_worker_environment(role, off.map(OsStr::new), dir),
-                    vec![given.clone()]
-                );
-            }
-        }
-        assert!(
-            ledger_refence_worker_environment("capture", Some(OsStr::new("on")), dir).is_empty()
-        );
-    }
-
     /// lamp-52e6, 27 Oct 17:16:43 (#3697): Controls stopped under a running
     /// voice; the wait's new privacy worker ended at once, its sockets gone
     /// before its exit could be read, and the voice's connect found `No
@@ -3378,25 +3191,10 @@ mod tests {
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
             pai_schedule::tools::ASKS_HOW_LONG_SWITCH,
-            crate::action_claim::ENVIRONMENT,
-            crate::action_claim::WORDED_ENVIRONMENT,
-            crate::made_not_on::ENVIRONMENT,
-            crate::action_claim::DOING_ENVIRONMENT,
-            crate::action_claim::SKILL_ENVIRONMENT,
-            crate::remember::WHOLE_ENVIRONMENT,
-            crate::action_claim::NUDGE_ENVIRONMENT,
-            crate::live_fact::ENVIRONMENT,
-            crate::live_fact::SEEN_ENVIRONMENT,
-            crate::cut_in_wordless::ENVIRONMENT,
-            crate::cut_in_prompt_log::ENVIRONMENT,
-            crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
-            crate::dont_know::ENVIRONMENT,
-            crate::dont_know::WITHIN_MS_ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
             crate::remember::guest::ENVIRONMENT,
             crate::tools::REFUSED_KEEP_ENVIRONMENT,
-            crate::second_provider::SKILL_LOOK_ENVIRONMENT,
             crate::made_skill::ENVIRONMENT,
             crate::skill_recurring::ENVIRONMENT,
             crate::skill_named::SPEECH_ENVIRONMENT,
@@ -3404,7 +3202,6 @@ mod tests {
             crate::make_skill_agent::ENVIRONMENT,
             crate::make_skill_agent::GUIDE_ENVIRONMENT,
             crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
-            crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
             crate::make_no_cannot::ENVIRONMENT,
             crate::make_core_offer::ENVIRONMENT,
             crate::skill_recurring::STANDING_ENVIRONMENT,
@@ -3425,19 +3222,6 @@ mod tests {
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
             crate::person::BY_DEFAULT_ENVIRONMENT,
-            crate::look_told::TOLD_ENVIRONMENT,
-            crate::look_told::KEPT_ENVIRONMENT,
-            crate::look_told::ABOUT_ENVIRONMENT,
-            crate::look_told::ODD_WORDS_ENVIRONMENT,
-            crate::look_first::ENVIRONMENT,
-            crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
-            crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
-            crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
-            crate::look_told::CANT_TELL_ENVIRONMENT,
-            crate::look_asked::ENVIRONMENT,
-            crate::look_at_once::ENVIRONMENT,
-            crate::second_provider::LOOK_WAITS_ENVIRONMENT,
-            crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::speaking_faces::ENVIRONMENT,
             crate::speaking_faces::EYES_ENVIRONMENT,
             crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
@@ -3453,7 +3237,6 @@ mod tests {
             crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
             crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
             crate::known_faces::FACE_STICKY_ENVIRONMENT,
-            crate::light_told::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
         ] {
             let var = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
@@ -3986,27 +3769,6 @@ mod tests {
                         "PAI_MEMORY_KEEP_ASKED",
                         ["second"].as_slice(),
                     ),
-                    // A plain ask for a timer or a reminder calls the
-                    // schedule: the second route alone.
-                    (
-                        schedule_asked_worker_environment,
-                        "PAI_SCHEDULE_ASKED",
-                        ["second"].as_slice(),
-                    ),
-                    // A plain question about the person's reminders calls
-                    // list_reminders: the second route alone.
-                    (
-                        reminders_asked_worker_environment,
-                        "PAI_REMINDERS_ASKED",
-                        ["second"].as_slice(),
-                    ),
-                    // A plain ask for a light scene or a light show calls
-                    // its skill: the second route alone.
-                    (
-                        skill_asked_worker_environment,
-                        "PAI_SKILL_ASKED",
-                        ["second"].as_slice(),
-                    ),
                     // A plain ask for a skill by its name calls it in code:
                     // the second route alone.
                     (
@@ -4019,20 +3781,6 @@ mod tests {
                     (
                         told_when_asked_worker_environment,
                         "PAI_TOLD_WHEN_ASKED",
-                        ["second"].as_slice(),
-                    ),
-                    // A final line that is a running app's trigger told to
-                    // it: the second route alone (#7415 piece 6).
-                    (
-                        app_triggers_worker_environment,
-                        "PAI_APP_TRIGGERS",
-                        ["second"].as_slice(),
-                    ),
-                    // A plain ask to make a skill calls make_skill: the
-                    // second route alone (#6835).
-                    (
-                        make_skill_asked_worker_environment,
-                        "PAI_MAKE_SKILL_ASKED",
                         ["second"].as_slice(),
                     ),
                     // The observation pass, the route with a model (#1693 (2)).
@@ -4301,13 +4049,8 @@ mod tests {
                     crate::remember::needs_face::ENVIRONMENT,
                     crate::remember::JOURNAL_RESUMES_ENVIRONMENT,
                     crate::remember::asked::ENVIRONMENT,
-                    crate::tools::schedule_asked::ENVIRONMENT,
-                    crate::tools::reminders_asked::ENVIRONMENT,
-                    crate::tools::skill_asked::ENVIRONMENT,
                     crate::skill_named::ENVIRONMENT,
                     crate::told_when_asked::ENVIRONMENT,
-                    crate::app_triggers::ENVIRONMENT,
-                    crate::tools::make_skill_asked::ENVIRONMENT,
                     crate::remember::THREADS_ENVIRONMENT,
                     crate::remember::EVENTS_ENVIRONMENT,
                     crate::remember::OBSERVE_ENVIRONMENT,
@@ -4340,9 +4083,7 @@ mod tests {
                     crate::remember::dates::NEXT_WEEK_ENVIRONMENT,
                     pai_msgs::known::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
-                    crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
-                    crate::light_told::ENVIRONMENT,
                     crate::services_told::ENVIRONMENT,
                     crate::at_desk::ENVIRONMENT,
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
@@ -4360,14 +4101,10 @@ mod tests {
                 .contains(&name)
                 {
                     "on"
-                } else if name == crate::reminders::LEDGER_VARIABLE {
-                    "/var/lib/pai/voice/delivery"
                 } else if name == crate::capture_cores::ENVIRONMENT {
                     "6-7"
                 } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
                     "4096"
-                } else if name == crate::dont_know::WITHIN_MS_ENVIRONMENT {
-                    "400"
                 } else if name == crate::person::ENVIRONMENT {
                     "/etc/pai/person/name"
                 } else if name == crate::language::FILE_ENVIRONMENT {
@@ -4379,7 +4116,7 @@ mod tests {
                 } else if name == crate::second_config::CREDENTIALS_ENV {
                     "/run/credentials/pai-voice.service"
                 } else if name == crate::second_config::AGENT_URL_ENV {
-                    "bus:mind/hear"
+                    "bus:voice/say"
                 } else if name == crate::second_config::SPEECH_BASE_URL_ENV
                     || name == crate::second_config::LISTENING_BASE_URL_ENV
                 {
@@ -4397,25 +4134,11 @@ mod tests {
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == pai_schedule::tools::ASKS_HOW_LONG_SWITCH
-                    || name == crate::action_claim::ENVIRONMENT
-                    || name == crate::action_claim::WORDED_ENVIRONMENT
-                    || name == crate::made_not_on::ENVIRONMENT
-                    || name == crate::action_claim::DOING_ENVIRONMENT
-                    || name == crate::action_claim::SKILL_ENVIRONMENT
-                    || name == crate::remember::WHOLE_ENVIRONMENT
-                    || name == crate::action_claim::NUDGE_ENVIRONMENT
-                    || name == crate::live_fact::ENVIRONMENT
-                    || name == crate::live_fact::SEEN_ENVIRONMENT
-                    || name == crate::cut_in_wordless::ENVIRONMENT
-                    || name == crate::cut_in_prompt_log::ENVIRONMENT
-                    || name == crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
-                    || name == crate::dont_know::ENVIRONMENT
                     || name == crate::remember::doubted::UNDOES_ENVIRONMENT
                     || name == crate::remember::doubted::UNSURE_ENVIRONMENT
                     || name == crate::remember::guest::ENVIRONMENT
                     || name == crate::tools::REFUSED_KEEP_ENVIRONMENT
-                    || name == crate::second_provider::SKILL_LOOK_ENVIRONMENT
                     || name == crate::made_skill::ENVIRONMENT
                     || name == crate::skill_recurring::ENVIRONMENT
                     || name == crate::skill_named::SPEECH_ENVIRONMENT
@@ -4423,7 +4146,6 @@ mod tests {
                     || name == crate::make_skill_agent::ENVIRONMENT
                     || name == crate::make_skill_agent::GUIDE_ENVIRONMENT
                     || name == crate::make_skill_agent::ONE_PATH_ENVIRONMENT
-                    || name == crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
                     || name == crate::make_skill_local::WEB_JUDGED_ENVIRONMENT
@@ -4447,19 +4169,6 @@ mod tests {
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
                     || name == crate::person::BY_DEFAULT_ENVIRONMENT
-                    || name == crate::look_told::TOLD_ENVIRONMENT
-                    || name == crate::look_told::KEPT_ENVIRONMENT
-                    || name == crate::look_told::ABOUT_ENVIRONMENT
-                    || name == crate::look_told::ODD_WORDS_ENVIRONMENT
-                    || name == crate::look_first::ENVIRONMENT
-                    || name == crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT
-                    || name == crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT
-                    || name == crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT
-                    || name == crate::look_told::CANT_TELL_ENVIRONMENT
-                    || name == crate::look_asked::ENVIRONMENT
-                    || name == crate::look_at_once::ENVIRONMENT
-                    || name == crate::second_provider::LOOK_WAITS_ENVIRONMENT
-                    || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::speaking_faces::ENVIRONMENT
                     || name == crate::speaking_faces::EYES_ENVIRONMENT
                     || name == crate::speaking_faces::READ_LOOKS_ENVIRONMENT
@@ -4528,7 +4237,6 @@ mod tests {
                     "PAI_FACES_AT_DESK_ONLY=on",
                     "PAI_FACE_STICKY=on",
                     "PAI_KERNEL_CLOCK=on",
-                    "PAI_LEDGER_REFENCE=on",
                     "PAI_MEMORY_DAYS=on",
                     "PAI_MEMORY_EVENTS=on",
                     "PAI_MEMORY_JOURNAL_RESUMES=on",
@@ -4549,7 +4257,6 @@ mod tests {
                     "PAI_MEMORY_WEEKLY_CHAPTERS=on",
                     "PAI_PERSON_NAME=/etc/pai/person/name",
                     "PAI_PERSON_NAME_OWNER_ONLY=on",
-                    "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
                     "PAI_SERVICES_TOLD=on",
                     "PAI_TASKS_TOLD=/var/lib/pai/voice/tasks-told",
                     "PAI_TOLD_DATES=on",
@@ -4559,19 +4266,12 @@ mod tests {
                 "second",
                 vec![
                     "CREDENTIALS_DIRECTORY=/run/credentials/pai-voice.service",
-                    "PAI_ACTION_CLAIM_CHECKED=on",
-                    "PAI_ACTION_CLAIM_DOING=on",
-                    "PAI_ACTION_CLAIM_WORDED=on",
-                    "PAI_APP_TRIGGERS=on",
                     "PAI_ATTACHMENTS=on",
                     "PAI_CARE_LINE=on",
                     "PAI_CARE_LINES_FILE=/etc/pai/voice/care-lines.json",
                     "PAI_CARE_REGION=VN",
                     "PAI_CHOSEN_VOICE=on",
                     "PAI_CONVERSATION_SUMMARY=on",
-                    "PAI_CUT_ASK_ANSWERED=on",
-                    "PAI_CUT_IN_PROMPT_LOG=on",
-                    "PAI_CUT_IN_WORDLESS_ASKS=on",
                     "PAI_DESK_OWNER_HOLD=on",
                     "PAI_EYES_SPEAKING=on",
                     "PAI_FACES_AT_DESK_ONLY=on",
@@ -4585,29 +4285,11 @@ mod tests {
                     "PAI_FORGET_ASKED=off",
                     "PAI_JOIN_CUT_WORDS=on",
                     "PAI_JOIN_SAME_VOICE=on",
-                    "PAI_KEEP_CLAIM_WHOLE=on",
                     "PAI_KEEP_QUIETLY=on",
                     "PAI_KEEP_QUIETLY_ONE_FACE=on",
                     "PAI_KERNEL_CLOCK=on",
                     "PAI_LAMP_LINES_OWNER=on",
                     "PAI_LANGUAGE_FILE=/etc/pai/setup/language",
-                    "PAI_LEDGER_REFENCE=on",
-                    "PAI_LIGHT_TOLD=on",
-                    "PAI_LIVE_FACT_CHECKED=on",
-                    "PAI_LOOK_ANSWER_OUTLASTS=on",
-                    "PAI_LOOK_ASKED_ABOUT=on",
-                    "PAI_LOOK_ASKED_FORCED=on",
-                    "PAI_LOOK_BEFORE_WORDS=on",
-                    "PAI_LOOK_CARRIES_STILL=on",
-                    "PAI_LOOK_FIGURES_SEEN=on",
-                    "PAI_LOOK_KEPT_WITH_ASK=on",
-                    "PAI_LOOK_ODD_WORDS=on",
-                    "PAI_LOOK_OUTLASTS_WORDLESS=on",
-                    "PAI_LOOK_SAYS_AT_ONCE=on",
-                    "PAI_LOOK_SAYS_CANT_TELL=on",
-                    "PAI_LOOK_TOLD=on",
-                    "PAI_LOOK_WAITS_LONGER=on",
-                    "PAI_MADE_NOT_ON_TOLD=on",
                     "PAI_MAKE_AGENT_FIRST=on",
                     "PAI_MAKE_AGENT_GUIDE=on",
                     "PAI_MAKE_AGENT_ONE_PATH=on",
@@ -4615,15 +4297,12 @@ mod tests {
                     "PAI_MAKE_NO_CANNOT=on",
                     "PAI_MAKE_SKILL=on",
                     "PAI_MAKE_SKILL_AGENT=on",
-                    "PAI_MAKE_SKILL_ASKED=on",
                     "PAI_MAKE_STANDING_TOLD=on",
                     "PAI_MAKE_WATCH_ON_OPENCLAW=on",
                     "PAI_MAKE_WEB_JUDGED=on",
                     "PAI_MEMORY_ABOUT_ME_TOLD=on",
                     "PAI_MEMORY_DAYS=on",
                     "PAI_MEMORY_DONE_YES_AGAIN=on",
-                    "PAI_MEMORY_DONT_KNOW_RECALLS=on",
-                    "PAI_MEMORY_DONT_KNOW_WITHIN_MS=400",
                     "PAI_MEMORY_DOUBT_UNDOES=on",
                     "PAI_MEMORY_EVENTS=on",
                     "PAI_MEMORY_EXCHANGE_WAIT=on",
@@ -4661,8 +4340,6 @@ mod tests {
                     "PAI_NAME_WORDS_BARS=on",
                     "PAI_NAME_WORDS_SHADOW=on",
                     "PAI_NEXT_WEEKDAY_NEXT_WEEK=on",
-                    "PAI_NOT_FOR_ME_WORDS=on",
-                    "PAI_NUDGE_CLAIM_CHECKED=on",
                     "PAI_ONE_AS_LAMP=on",
                     "PAI_ONE_FACE_REMINDERS=on",
                     "PAI_OWNER_PLACE=on",
@@ -4673,17 +4350,13 @@ mod tests {
                     "PAI_PERSON_NAME_OWNER_ONLY=on",
                     "PAI_REFUSED_KEEP_KEEPS_EXCHANGE=on",
                     "PAI_REGION_FILE=/var/lib/pai-cloud/region",
-                    "PAI_REMINDERS_ASKED=on",
                     "PAI_SAID_TO_ME=on",
                     "PAI_SAID_TO_ME_NAME_IN_LINE=on",
-                    "PAI_SCHEDULE_ASKED=on",
-                    "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
-                    "PAI_SECOND_AGENT_URL=bus:mind/hear",
+                    "PAI_SECOND_AGENT_URL=bus:voice/say",
                     "PAI_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "PAI_SECOND_MEMORY_HITS=on",
                     "PAI_SECOND_NAME_CARRIES=on",
                     "PAI_SECOND_OWN_ECHO=on",
-                    "PAI_SECOND_SKILL_LOOK=on",
                     "PAI_SECOND_SPEAKING_FACE=on",
                     "PAI_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
                     "PAI_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",
@@ -4703,14 +4376,11 @@ mod tests {
                     "PAI_SESSION_PERSON=on",
                     "PAI_SHORT_LINE_TEXT=on",
                     "PAI_SIMPLE_CALL=on",
-                    "PAI_SKILL_ASKED=on",
                     "PAI_SKILL_ASK_SPEECH=on",
-                    "PAI_SKILL_CLAIM_CHECKED=on",
                     "PAI_SKILL_KEYTERM=on",
                     "PAI_SKILL_NAMED=on",
                     "PAI_SKILL_RECURRING_TOLD=on",
                     "PAI_SPEAKING_READ_LOOKS=on",
-                    "PAI_STANDING_MAKE_ASKED=on",
                     "PAI_STOP_WORDS_KEYTERM=on",
                     "PAI_TASKS_AFTER_NEWS=on",
                     "PAI_TASKS_BEHIND=on",

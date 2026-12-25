@@ -1,0 +1,276 @@
+use super::*;
+use pai_bus::{caller::Caller, service::Client};
+use serde_json::{Value, json};
+use std::{
+    os::unix::fs::MetadataExt,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+
+fn light(colour: &str, level: u8) -> Light {
+    Light::new(true, colour, level).unwrap()
+}
+
+/// `light/call` with its asker named as `pai-act`, and the ring's own word.
+struct Rig {
+    calls: Calls,
+    ring: Publisher,
+    ends: Subscriber,
+    bus: Bus,
+    _root: tempfile::TempDir,
+}
+
+impl Rig {
+    fn new() -> Self {
+        Self::after(None)
+    }
+
+    /// The part started after the ring had said `shown`, if it had.
+    fn after(shown: Option<Light>) -> Self {
+        let root = tempfile::Builder::new()
+            .prefix("lc-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let act = Caller {
+            pid: std::process::id(),
+            uid: std::fs::metadata(root.path()).unwrap().uid(),
+            unit: Some("pai-act.service".into()),
+        };
+        let allowed = [Writer::same_user()];
+        let server =
+            Server::bind_private_for_test(&bus, SERVICE, TYPE, SOURCE, &allowed, act).unwrap();
+        let mut ring = bus
+            .publisher_declared(STATE, &Light::declaration(), "voice")
+            .unwrap();
+        if let Some(shown) = shown {
+            ring.publish_json(1, &shown).unwrap();
+        }
+        let calls = Calls::with(&bus, None, server).unwrap();
+        let ends = bus
+            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
+            .unwrap();
+        Self {
+            calls,
+            ring,
+            ends,
+            bus,
+            _root: root,
+        }
+    }
+
+    /// Ask for the light `to` on a thread of its own; its answer comes on the channel.
+    fn ask(&self, id: &str, to: &str) -> mpsc::Receiver<Value> {
+        self.call(id, jobs::LIGHT, json!({ "to": to }))
+    }
+
+    fn call(&self, id: &str, name: &str, args: Value) -> mpsc::Receiver<Value> {
+        let (told, answer) = mpsc::channel();
+        let mut client = Client::new_private(&self.bus, SERVICE, TYPE, "act").unwrap();
+        let body = json!({"op": "call", "name": name, "args": args, "id": id, "cause": "line-1",
+            "claim": {"priority": "conversation"}, "said_us": 7});
+        let id = id.to_owned();
+        std::thread::spawn(move || {
+            let _ = told.send(client.call(&id, &body, Duration::from_secs(5)).unwrap());
+        });
+        answer
+    }
+
+    /// Look until `done` says so, each look at the time it is made.
+    fn until<T>(&mut self, mut done: impl FnMut(&mut Self, bool) -> Option<T>) -> T {
+        let started = Instant::now();
+        loop {
+            let asked = self.calls.look(pai_bus::monotonic_us());
+            if let Some(done) = done(self, asked) {
+                return done;
+            }
+            assert!(started.elapsed() < Duration::from_secs(5), "never came");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn wanted(&self) -> Light {
+        self.bus
+            .latest(Light::TOPICS[0])
+            .unwrap()
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+
+    fn end(&mut self) -> RobotOutcome {
+        let message = self.ends.recv(Duration::from_secs(2)).unwrap().unwrap();
+        message.parse().unwrap()
+    }
+}
+
+/// "Done." is said only once the ring shows the light, and no look waits for it.
+#[test]
+fn done_is_answered_once_the_ring_shows_it_and_the_loop_never_waits() {
+    let mut rig = Rig::new();
+    rig.ring.publish_json(1, &light("warm", 2)).unwrap();
+    let answer = rig.ask("ask-1", "blue");
+    rig.until(|_, asked| asked.then_some(()));
+    assert_eq!(rig.wanted(), light("blue", 2));
+    let started = Instant::now();
+    assert!(!rig.calls.look(pai_bus::monotonic_us()));
+    assert!(started.elapsed() < Duration::from_millis(100));
+    assert!(answer.try_recv().is_err(), "nothing shows it yet");
+    // Another light the ring says first is not the one asked for.
+    rig.ring.publish_json(2, &light("warm", 2)).unwrap();
+    assert!(!rig.calls.look(pai_bus::monotonic_us()));
+    assert!(answer.try_recv().is_err());
+
+    rig.ring.publish_json(3, &light("blue", 2)).unwrap();
+    let told = rig.until(|_, _| answer.try_recv().ok());
+    assert_eq!(told["ok"], true);
+    assert_eq!(told["result"]["result"], "My light is blue now.");
+    assert_eq!(told["result"]["say"], "Done.");
+    assert_eq!(told["result"]["light"], json!(light("blue", 2)));
+    let end = rig.end();
+    assert_eq!(
+        (
+            end.ask.as_str(),
+            end.cause.as_deref(),
+            end.who,
+            end.what.as_str(),
+            end.outcome
+        ),
+        (
+            "ask-1",
+            Some("line-1"),
+            Actor::Light,
+            "light.blue",
+            Went::Did
+        )
+    );
+}
+
+/// The ring's word is enough by itself. The bus stores a value a moment after it
+/// has sent it, so the look the word wakes finds the light before it stored:
+/// the answer doesn't wait for the next look, and the next step goes on from
+/// the new light.
+#[test]
+fn the_rings_word_is_taken_before_the_bus_has_stored_it() {
+    let mut rig = Rig::new();
+    rig.ring.publish_json(1, &light("pink", 2)).unwrap();
+    let first = rig.ask("ask-1", "brighter");
+    rig.until(|_, asked| asked.then_some(()));
+    let stored = rig.bus.root().join(STATE).join("latest");
+    let before = std::fs::read(&stored).unwrap();
+    rig.ring.publish_json(2, &light("pink", 3)).unwrap();
+    std::fs::write(&stored, before).unwrap();
+    let kept: Light = rig.bus.latest(STATE).unwrap().unwrap().parse().unwrap();
+    assert_eq!(kept, light("pink", 2), "stored as before the word");
+
+    rig.calls.look(pai_bus::monotonic_us());
+    let told = first.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert_eq!(
+        told["result"]["result"],
+        "My light is a step brighter, at level 3 of 5."
+    );
+    let _second = rig.ask("ask-2", "brighter");
+    rig.until(|_, asked| asked.then_some(()));
+    assert_eq!(rig.wanted(), light("pink", 4));
+}
+
+/// A part that starts after the ring spoke knows its light at the first look: a
+/// step asked at once goes on from it.
+#[test]
+fn the_light_said_before_the_start_is_known_at_the_first_look() {
+    let mut rig = Rig::after(Some(light("pink", 2)));
+    let _answer = rig.ask("ask-1", "brighter");
+    rig.until(|_, asked| asked.then_some(()));
+    assert_eq!(rig.wanted(), light("pink", 3));
+}
+
+/// Two steps asked at once are two steps: the second is worked out from the
+/// light the first left.
+#[test]
+fn a_second_ask_waits_for_the_first_and_goes_on_from_it() {
+    let mut rig = Rig::new();
+    rig.ring.publish_json(1, &light("pink", 2)).unwrap();
+    let first = rig.ask("ask-1", "brighter");
+    rig.until(|_, asked| asked.then_some(()));
+    let second = rig.ask("ask-2", "brighter");
+    std::thread::sleep(Duration::from_millis(20));
+    assert!(!rig.calls.look(pai_bus::monotonic_us()));
+    assert_eq!(rig.wanted(), light("pink", 3));
+    rig.ring.publish_json(2, &light("pink", 3)).unwrap();
+    rig.until(|rig, asked| {
+        if asked {
+            let wanted = rig.wanted();
+            rig.ring.publish_json(3, &wanted).unwrap();
+        }
+        (rig.wanted() == light("pink", 4)).then_some(())
+    });
+    assert_eq!(
+        first.recv_timeout(Duration::from_secs(2)).unwrap()["ok"],
+        true
+    );
+    let told = rig.until(|_, _| second.try_recv().ok());
+    assert_eq!(
+        told["result"]["result"],
+        "My light is a step brighter, at level 4 of 5."
+    );
+}
+
+/// A ring that takes an ask and never shows it is said so, once its time is up.
+#[test]
+fn a_light_never_shown_is_told_as_not_confirmed() {
+    let mut rig = Rig::new();
+    rig.ring.publish_json(1, &light("warm", 2)).unwrap();
+    let answer = rig.ask("ask-1", "off");
+    rig.until(|_, asked| asked.then_some(()));
+    let now_us = pai_bus::monotonic_us();
+    assert!(rig.calls.rest(now_us) <= CONFIRM_WAIT);
+    rig.calls.look(now_us + CONFIRM_WAIT.as_micros() as u64);
+    let told = answer.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert_eq!(told, json!({"ok": false, "error": jobs::UNCONFIRMED}));
+    assert_eq!(rig.end().outcome, Went::Failed);
+}
+
+/// Nothing to change is answered at once; a name that is not the light's is no
+/// act of its own.
+#[test]
+fn what_changes_nothing_is_answered_at_once_and_another_name_is_dropped() {
+    let mut rig = Rig::new();
+    rig.ring.publish_json(1, &light("warm", 2)).unwrap();
+    let answer = rig.ask("ask-1", "on");
+    let told = rig.until(|_, _| answer.try_recv().ok());
+    assert_eq!(told["result"]["say"], "It already is.");
+    assert_eq!(rig.end().outcome, Went::Did);
+    let answer = rig.call("ask-2", "volume_up", json!({}));
+    let told = rig.until(|_, _| answer.try_recv().ok());
+    assert_eq!(told["ok"], false);
+    let end = rig.end();
+    assert_eq!((end.what.as_str(), end.outcome), ("light", Went::Dropped));
+    assert!(
+        rig.bus.latest(Light::TOPICS[0]).unwrap().is_none(),
+        "nothing was asked"
+    );
+}
+
+/// A light for a while is answered as it begins, is no change of the person's own light, and its
+/// end is not told here.
+#[test]
+fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
+    let mut rig = Rig::new();
+    rig.ring.publish_json(1, &light("warm", 2)).unwrap();
+    let args = json!({"to": "blue", "seconds": 10, "pattern": "breathe"});
+    let answer = rig.call("ask-1", jobs::LIGHT, args);
+    let told = rig.until(|_, _| answer.try_recv().ok());
+    assert_eq!(told["ok"], true);
+    assert_eq!(told["result"]["light"], json!(light("warm", 2)));
+    let lit = rig.calls.for_a_while().unwrap();
+    assert_eq!((lit.id.as_str(), lit.seconds), ("ask-1", 10));
+    assert_eq!(lit.light, light("blue", 2));
+    assert!(lit.pattern.is_some());
+    assert_eq!(
+        (lit.priority, lit.said_us),
+        (Priority::Conversation, Some(7))
+    );
+    assert_eq!(rig.calls.for_a_while(), None);
+    assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
+    assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
+}

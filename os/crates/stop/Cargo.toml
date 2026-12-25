@@ -7,7 +7,7 @@ publish.workspace = true
 
 # The part that hears "stop", "wait" and "hold on" (docs/stop-word.md): the
 # stop model on what the microphone hears, said on stop/heard. It decides
-# nothing: pai-call does. With it gone the lamp still stops, by the words.
+# nothing: pai-mind does. With it gone the lamp still stops, by the words.
 [[bin]]
 name = "pai-stop"
 path = "src/main.rs"

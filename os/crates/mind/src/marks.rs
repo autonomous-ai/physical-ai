@@ -76,6 +76,7 @@ impl Marked {
             piece: None,
             said_us: None,
             caller: None,
+            task: None,
         })
     }
 }

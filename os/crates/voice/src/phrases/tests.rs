@@ -435,6 +435,43 @@ fn a_talks_ask_is_known_after_it_is_closed_for_its_line() {
     assert_eq!(phrases.talk("h-1"), None);
 }
 
+/// The mind goes on from this number, so a talk cut inside a piece was heard
+/// to the last word played there: told to the piece's start, those words are
+/// said twice.
+#[test]
+fn a_talk_cut_inside_a_piece_was_heard_to_the_last_word_played() {
+    for (over, played_ms, heard) in [
+        (true, 1_000, "Onecame."),
+        (true, 1_500, "Onecame.Twocame"),
+        (true, 2_000, "Onecame.Twocameatnight."),
+        // Its sound is still coming, so what has come of it is not all of it.
+        (false, 1_600, "Onecame.Twocame"),
+    ] {
+        let phrases = Phrases::default();
+        phrases.talk_opened("h-1", false, Some("a-1"));
+        answering(&phrases, 7, "h-1");
+        phrases.piece(7, Some("One came."));
+        phrases.samples(7, SECOND);
+        phrases.piece_over(7);
+        phrases.piece(7, Some(" Two came at night."));
+        phrases.samples(7, if over { SECOND } else { SECOND * 6 / 10 });
+        if over {
+            phrases.piece_over(7);
+        }
+        phrases.answering(Some(7));
+        let (playing, now) = at(played_ms);
+        phrases.tick(Some(7), playing, now);
+        phrases.ended(7, PhrasesEnd::Cut, now);
+        let end = phrases.talk("h-1").unwrap().ended.unwrap();
+        let heard = u32::try_from(heard.len()).unwrap();
+        assert_eq!(
+            (end.how, end.heard),
+            (PhrasesEnd::Cut, heard),
+            "{played_ms}"
+        );
+    }
+}
+
 #[test]
 fn a_talk_cut_unheard_and_then_said_in_another_lines_place_is_not_over() {
     let phrases = Phrases::default();

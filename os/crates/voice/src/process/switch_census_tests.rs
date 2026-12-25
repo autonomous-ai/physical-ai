@@ -23,7 +23,6 @@ const WORKER_SIDE: &[&str] = &[
     "second_provider",
     "second_config.rs",
     "provider_worker.rs",
-    "provider_worker",
     "tools.rs",
     "tools",
     "remember.rs",
@@ -81,10 +80,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "the coordinator's, given as an argument",
     ),
     (
-        "PAI_SCHEDULE_SPEAK",
-        "the coordinator's, given as an argument",
-    ),
-    (
         "PAI_EYES_WHO_SOCKET",
         "the coordinator's, given as an argument",
     ),
@@ -123,16 +118,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
     (
         "PAI_VOICE_SECOND_CONFIG",
         "the coordinator's, read for its settings",
-    ),
-    // `worker::RouteFlags::from_values`, read by `coordinator::second` and
-    // given to the second worker as arguments.
-    (
-        "PAI_SECOND_CHAT",
-        "the coordinator's route flag, an argument",
-    ),
-    (
-        "PAI_SECOND_SEARCH",
-        "the coordinator's route flag, an argument",
     ),
     // `pai_msgs::known`, on the worker side for its wire names: pai-eyes
     // alone reads this one, as it starts (#10152).

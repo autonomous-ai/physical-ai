@@ -1,24 +1,30 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
-//! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
+//! default 127.0.0.1:18454) or as `call/verdict` settles it; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
 //! in `--own-keys` (`pai_mind::own`). Without settings it runs, and
 //! every line fails at once, saying so. It acts through the actors' asks; the settings it may
 //! change are those `pai-actions`' catalog names. On a lamp only the voice's service hands it a
 //! line; `--login-callers` opens the door to a caller in no service too, for a test on a host
 //! systemd runs (`pai_mind::caller::login_callers`).
+//!
+//! On a thread of its own it judges whether each line was for the lamp, and whether it was a stop
+//! (`docs/call.md`). It asks the stream's model about a line no name and no hand called; without one it
+//! still hears its name and a stop. It runs until SIGTERM or SIGINT.
 use pai_mind::acts::BusActors;
-use pai_mind::bus_door::{self, BusDecisions, BusSenses};
+use pai_mind::bus_door::{BusDecisions, BusSenses};
+use pai_mind::call::run::Asking;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::own::OwnFirst;
-use pai_mind::{Mind, http};
+use pai_mind::{Mind, door, http, route};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+  --models      the owner's door (/etc/pai/models): the stream's model, asked whom a line was said to\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
                 (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 
@@ -29,6 +35,8 @@ struct Args {
     second_config: Option<PathBuf>,
     /// The key in place of the file the settings name (the unit's credential on a lamp).
     key_file: Option<PathBuf>,
+    /// The owner's door: which model is asked whom a line was said to (`pai_mind::door`).
+    models: PathBuf,
     /// The folder of the person's own keys (docs/own-keys.md): on a lamp, the unit's credentials.
     own_keys: Option<PathBuf>,
     /// `pai-skills`' folder, whose `tools.json` lists the installed skills.
@@ -43,6 +51,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
     let mut key_file = None;
+    let mut models = PathBuf::from(door::OWNER);
     let mut own_keys = None;
     let mut skills = PathBuf::from(pai_mind::acts::SKILLS_FOLDER);
     let (mut clock_file, mut boot_id) = (None, None);
@@ -54,6 +63,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
             "--key-file" => key_file = Some(PathBuf::from(value()?)),
+            "--models" => models = PathBuf::from(value()?),
             "--own-keys" => own_keys = Some(PathBuf::from(value()?)),
             "--skills-dir" => skills = PathBuf::from(value()?),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
@@ -86,6 +96,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         listen,
         second_config,
         key_file,
+        models,
         own_keys,
         skills,
         clock,
@@ -115,15 +126,27 @@ fn run(args: Args) -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(|error| format!("runtime: {error}"))?;
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
+        signal_hook::flag::register(signal, Arc::clone(&stop))
+            .map_err(|error| format!("signal {signal}: {error}"))?;
+    }
+    let chat = args.second_config.as_deref().map(|path| {
+        ChatModel::from_config_keyed(path, args.key_file.as_deref())
+            .map_err(|error| error.to_string())
+    });
     let mut warmed = None;
-    let model: Arc<dyn Model> = match &args.second_config {
-        Some(path) => {
-            let chat = ChatModel::from_config_keyed(path, args.key_file.as_deref())
-                .map_err(|error| error.to_string())?;
+    let model: Arc<dyn Model> = match chat {
+        Some(Ok(chat)) => {
             eprintln!("pai-mind: the fast model is {}", chat.told());
             let first = OwnFirst::new(args.own_keys.clone(), chat.clone());
             warmed = Some((chat, first.clone()));
             Arc::new(first)
+        }
+        // A lamp with no key still stops when it is told to.
+        Some(Err(why)) => {
+            eprintln!("pai-mind: it judges every line and can't answer one: {why}");
+            Arc::new(Unset)
         }
         None => {
             eprintln!("pai-mind: no --second-config: every line fails at once");
@@ -173,6 +196,18 @@ fn run(args: Args) -> Result<(), String> {
         Ok(record) => mind.recording(record),
         Err(error) => eprintln!("pai-mind: the day's record isn't kept: {error}"),
     }
+    let asking = match asked_model(&args) {
+        Ok(model) => Some(Asking {
+            model,
+            runtime: runtime.handle().clone(),
+            talk: Some(Arc::clone(&mind)),
+        }),
+        Err(why) => {
+            eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");
+            None
+        }
+    };
+    let judging = judge(bus.clone(), asking, stop)?;
     if let Some((chat, first)) = warmed {
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
@@ -190,19 +225,12 @@ fn run(args: Args) -> Result<(), String> {
         }
         runtime.spawn(warm_ahead(bus.clone(), first));
     }
-    let listener = runtime
-        .block_on(tokio::net::TcpListener::bind(args.listen))
-        .map_err(|error| format!("listen on {}: {error}", args.listen))?;
-    let login_callers = pai_mind::caller::login_callers(args.login_callers);
-    eprintln!(
-        "pai-mind: the chat door on {}, mind/hear on the bus; {}",
+    // On its own: the judge, which hears a stop, runs here too.
+    runtime.spawn(chat_door(
         args.listen,
-        if login_callers {
-            "a caller in no service is taken too"
-        } else {
-            "the voice's service only"
-        }
-    );
+        Arc::clone(&mind),
+        pai_mind::caller::login_callers(args.login_callers),
+    ));
     {
         let (mind, handle, asks) = (mind.clone(), runtime.handle().clone(), asks.clone());
         std::thread::Builder::new()
@@ -215,38 +243,130 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("mind/moment thread: {error}"))?;
     }
-    {
-        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+    // Each ends the program when it stops, so that it is started again and no line goes unheard.
+    let notes = {
+        let (mind, handle, asks) = (mind.clone(), runtime.handle().clone(), asks.clone());
         std::thread::Builder::new()
-            .name("mind-for-me".into())
+            .name("mind-notes".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                if let Err(error) = pai_mind::aloud::serve(&bus, mind, handle, &stop) {
-                    eprintln!("pai-mind: a line the stream took is not answered: {error}");
+                pai_mind::aloud::serve_notes(&asks, mind, handle, &stop)
+            })
+            .map_err(|error| format!("mind/hear thread: {error}"))?
+    };
+    let harm = {
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-harm".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                pai_mind::aloud::serve_harm(&bus, mind, handle, &stop)
+            })
+            .map_err(|error| format!("hearing/line thread: {error}"))?
+    };
+    {
+        let (mind, bus) = (mind.clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-due".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::owed::serve(&bus, &mind, &stop) {
+                    eprintln!("pai-mind: what is due is not said: {error}");
                 }
             })
-            .map_err(|error| format!("call/verdict thread: {error}"))?;
+            .map_err(|error| format!("schedule/due thread: {error}"))?;
     }
     let hear = {
-        let (mind, handle) = (mind.clone(), runtime.handle().clone());
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
         std::thread::Builder::new()
             .name("mind-hear".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                bus_door::serve_hear(&asks, mind, handle, &stop)
+                pai_mind::aloud::serve(&bus, mind, handle, &stop)
             })
-            .map_err(|error| format!("mind/hear thread: {error}"))?
+            .map_err(|error| format!("call/verdict thread: {error}"))?
     };
-    runtime.block_on(async {
+    let ended = runtime.block_on(async {
         tokio::select! {
-            served = http::serve(listener, mind, login_callers) => served.map_err(|error| format!("chat door: {error}")),
-            ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
-                Ok(Ok(Ok(()))) => Ok(()),
-                Ok(Ok(Err(error))) => Err(format!("mind/hear: {error}")),
-                _ => Err("mind/hear stopped".to_owned()),
+            judged = judging => match judged {
+                Ok(judged) => judged.map_err(|error| format!("call/verdict: {error}")),
+                Err(_) => Err("call/verdict: it panicked".to_owned()),
             },
+            ended = over("call/verdict", hear) => ended,
+            ended = over("hearing/line", harm) => ended,
+            ended = over("mind/hear", notes) => ended,
         }
-    })
+    });
+    // Dropped, it would wait for `mind/hear`'s thread, which never ends: the program would stay,
+    // answering nobody, and systemd would start no other.
+    runtime.shutdown_background();
+    ended
+}
+
+/// The chat door, for the eval and a developer's machine. Without it the program goes on: it still
+/// judges every line, and answers those the voice hands it on the bus.
+async fn chat_door(listen: SocketAddr, mind: Arc<Mind>, login_callers: bool) {
+    let ended = match tokio::net::TcpListener::bind(listen).await {
+        Ok(listener) => {
+            eprintln!(
+                "pai-mind: the chat door on {listen}, mind/hear on the bus; {}",
+                if login_callers {
+                    "a caller in no service is taken too"
+                } else {
+                    "the voice's service only"
+                }
+            );
+            http::serve(listener, mind, login_callers).await
+        }
+        Err(error) => Err(error),
+    };
+    if let Err(error) = ended {
+        eprintln!("pai-mind: no chat door on {listen}: {error}; mind/hear on the bus goes on");
+    }
+}
+
+/// The model asked whom a line was said to: the stream's own, by its line in the door, at
+/// temperature 0, as it was counted (`pai_mind::for_me`).
+fn asked_model(args: &Args) -> Result<Arc<dyn Model>, String> {
+    let settings = args.second_config.as_deref().ok_or("no --second-config")?;
+    let (line, from) = door::line(door::PROGRAM, &args.models)?
+        .ok_or_else(|| format!("no line for {} in the door", door::PROGRAM))?;
+    let (chat, path) = route::chat(settings, args.key_file.as_deref(), &line)
+        .map_err(|error| error.to_string())?;
+    eprintln!(
+        "pai-mind: {} on {path} is asked whom a line was said to ({from})",
+        chat.told()
+    );
+    Ok(Arc::new(chat.at_temperature(0.0)))
+}
+
+/// Starts the judge (`docs/call.md`) on a thread of its own, and gives how it ended, once it has:
+/// at `stop`, or with an error.
+fn judge(
+    bus: pai_bus::Bus,
+    asking: Option<Asking>,
+    stop: Arc<AtomicBool>,
+) -> Result<tokio::sync::oneshot::Receiver<std::io::Result<()>>, String> {
+    let (ended, how) = tokio::sync::oneshot::channel();
+    std::thread::Builder::new()
+        .name("mind-call".into())
+        .spawn(move || {
+            let _ = ended.send(pai_mind::call::run::serve(&bus, asking.as_ref(), &stop));
+        })
+        .map_err(|error| format!("call/verdict thread: {error}"))?;
+    Ok(how)
+}
+
+/// The reader of `topic` is over: with its error, or as one that broke.
+async fn over(
+    topic: &str,
+    reader: std::thread::JoinHandle<std::io::Result<()>>,
+) -> Result<(), String> {
+    match tokio::task::spawn_blocking(move || reader.join()).await {
+        Ok(Ok(Ok(()))) => Ok(()),
+        Ok(Ok(Err(error))) => Err(format!("{topic}: {error}")),
+        _ => Err(format!("{topic} stopped")),
+    }
 }
 
 /// Says how the person's own model is, once a second while they have one, for the lamp's health

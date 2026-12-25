@@ -37,8 +37,6 @@ struct Test {
     answered: mpsc::Receiver<Answer>,
     /// The news the last turn ended with as heard (#1390).
     heard: Vec<String>,
-    /// The skill of the say the last turn answered `spoken` (#8773).
-    spoken: Option<String>,
 }
 
 impl Test {
@@ -79,7 +77,6 @@ impl Test {
             &mut reply,
             &mut queue,
             written,
-            false,
             "skill_says",
             1,
             PlayoutStart::default(),
@@ -90,7 +87,7 @@ impl Test {
         reply.as_mut().unwrap().say = Some(ticket);
         let turn = reply.as_ref().unwrap().owner;
         assert!(matches!(queue.front(), Some(ProviderInput::Written {
-            request, session: 1, text, look: false, ..
+            request, session: 1, text, ..
         }) if *request == turn.turn() && text == written));
         let mut cloud = CloudAvailability::default();
         cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
@@ -124,7 +121,6 @@ impl Test {
             cursor: 0,
             answered,
             heard: Vec::new(),
-            spoken: None,
         }
     }
 
@@ -261,61 +257,11 @@ impl Test {
         self.speaker
             .publish_speaker_snapshot(self.snapshot)
             .unwrap();
-        self.spoken = current.answer_say(&self.pending, self.snapshot);
+        current.answer_say(&self.pending, self.snapshot);
         self.heard = current.heard_news(&self.pending, self.snapshot);
         self.reply = None;
         true
     }
-}
-
-/// #8773 (`PAI_AIR_FACTS` with `PAI_SKILL_SAY_WAITS`): a say answered
-/// `spoken` names its skill as its turn ends; the Stuffy air skill's tells
-/// the provider workers the air's note is told, with both switches on, and
-/// no other skill's does, nor one cut short. With either switch off it tells
-/// nothing: `PAI_AIR_FACTS` alone, on in the product, is today's.
-#[test]
-fn only_the_stuffy_air_skills_line_said_whole_tells_the_air_told() {
-    for (skill, tells) in [
-        (crate::air_told::SKILL, true),
-        ("posture", false),
-        ("reminders", false),
-    ] {
-        let mut test = Test::writing_for(skill, "Suggest a window.");
-        let first = test.generation(17);
-        test.provider_complete();
-        test.accept(&first, 240);
-        test.retire(&first);
-        assert!(test.finish_if_settled());
-        assert_eq!(test.answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-        assert_eq!(test.spoken.as_deref(), Some(skill));
-        assert_eq!(
-            tells_air_said(true, true, test.spoken.as_deref()),
-            tells,
-            "{skill}"
-        );
-        for (air_facts, skill_say_waits) in [(true, false), (false, true), (false, false)] {
-            assert!(
-                !tells_air_said(air_facts, skill_say_waits, test.spoken.as_deref()),
-                "{skill}: {air_facts} {skill_say_waits}"
-            );
-        }
-    }
-    let mut cut = Test::writing_for(crate::air_told::SKILL, "Suggest a window.");
-    let first = cut.generation(17);
-    cut.accept(&first, 120);
-    cancel_reply(
-        &mut cut.owner,
-        &mut cut.reply,
-        &mut cut.trace,
-        "user_interrupted",
-    )
-    .unwrap();
-    assert!(matches!(
-        cut.answered.try_recv(),
-        Ok(Answer::Done(Outcome::Dropped(_)))
-    ));
-    assert_eq!(cut.spoken, None, "cut short: nothing to tell");
-    assert!(!tells_air_said(true, true, None));
 }
 
 /// Two generations, each accepted and retired, then the provider's
@@ -551,41 +497,6 @@ fn a_moment_the_model_left_unsaid_by_its_call_is_unsaid() {
     );
 }
 
-/// #10683: a due reminder the model stayed quiet on, none of it played,
-/// ends `unsaid` for its skill and is dropped as a quiet abandon, which the
-/// consumer offers again uncounted.
-#[test]
-fn a_reminder_the_model_stayed_quiet_on_is_unsaid_and_a_quiet_abandon() {
-    let mut test = Test::new();
-    let current = test.reply.as_mut().unwrap();
-    let request = current.owner.turn();
-    let (receipt, probe) =
-        crate::reminders::receipt_for_test(current.owner, test.snapshot.microphone_generation(), 1);
-    current.reminder = Some(receipt);
-    let quiet = ProviderOutput::StayedQuiet { request };
-    observe_provider_output(&mut test.cloud, &mut test.reply, &quiet).unwrap();
-    test.provider_complete();
-    assert!(test.finish_if_settled());
-    assert_eq!(
-        test.answered.try_recv(),
-        Ok(Answer::Done(Outcome::Unsaid(
-            crate::say::STAYED_QUIET.into()
-        )))
-    );
-    assert!(
-        matches!(
-            probe.settlement(),
-            Some(crate::reminders::ToWorker::Abandon {
-                no_audio: true,
-                quiet: true,
-                ..
-            })
-        ),
-        "{:?}",
-        probe.settlement()
-    );
-}
-
 /// The news a turn told: two tasks told together, as `tell_together` gives
 /// them, put on the turn by the news branch's own `news_on` (the reviewer
 /// on #1425: with that a no-op, no harness would ever close).
@@ -741,13 +652,12 @@ fn news_not_heard_whole_is_never_handed_on() {
     assert_eq!(begun_keys(), NEWS);
 }
 
-/// #939, (c): with the switch, a due reminder or news waits for a skill's
-/// ask, at most `SKILL_WAITS_US` from when it was first held: taken with
-/// the ask's ticket when one is there, said by the voice once it has
-/// waited, and at once without the switch. Another one due begins its own
-/// wait; an ask for the other source is not taken.
+/// #939, (c): with the switch, news waits for a skill's ask, at most
+/// `SKILL_WAITS_US` from when it was first held: taken with the ask's
+/// ticket when one is there, said by the voice once it has waited, and at
+/// once without the switch. Other news begins its own wait.
 #[test]
-fn a_due_reminder_or_news_waits_for_a_skill_at_most_its_time() {
+fn news_waits_for_a_skill_at_most_its_time() {
     use crate::say::{SKILL_WAITS_US, Says, Source};
     let mut held = None;
     let mut idle = Says::idle_for_test();
@@ -755,9 +665,9 @@ fn a_due_reminder_or_news_waits_for_a_skill_at_most_its_time() {
     assert!(matches!(
         for_skill(
             Some(&mut idle),
-            Source::Schedule,
+            Source::Tasks,
             false,
-            "s/1/1",
+            "t/1",
             None,
             &mut held,
             0
@@ -767,68 +677,44 @@ fn a_due_reminder_or_news_waits_for_a_skill_at_most_its_time() {
     // With no say service nothing can ask: said at once, switch or not
     // (Fourth on #1038).
     assert!(matches!(
-        for_skill(None, Source::Schedule, true, "s/1/1", None, &mut held, 0),
+        for_skill(None, Source::Tasks, true, "t/1", None, &mut held, 0),
         Some(None)
     ));
     assert_eq!(held, None);
     // With it and nobody asking: held, and said by the voice at 10 s.
     let mut wait = |key: &str, at: u64, held: &mut Option<(String, u64)>| {
-        for_skill(Some(&mut idle), Source::Schedule, true, key, None, held, at)
+        for_skill(Some(&mut idle), Source::Tasks, true, key, None, held, at)
     };
-    assert!(wait("s/1/1", 1_000, &mut held).is_none());
-    assert!(wait("s/1/1", SKILL_WAITS_US, &mut held).is_none());
-    // Another reminder due begins its own wait.
-    assert!(wait("s/2/1", SKILL_WAITS_US + 5, &mut held).is_none());
+    assert!(wait("t/1", 1_000, &mut held).is_none());
+    assert!(wait("t/1", SKILL_WAITS_US, &mut held).is_none());
+    // Other news begins its own wait.
+    assert!(wait("t/2", SKILL_WAITS_US + 5, &mut held).is_none());
     assert!(matches!(
-        wait("s/2/1", 2 * SKILL_WAITS_US + 5, &mut held),
+        wait("t/2", 2 * SKILL_WAITS_US + 5, &mut held),
         Some(None)
     ));
     assert_eq!(held, None);
-    // Without the switch, a skill that asked is still told: its ask is
+    // A skill that asked is told, with the switch and without: its ask is
     // taken, and it moves with the words (Fourth on #1038).
-    let (mut says, answered) = Says::asking_for_test(Source::Schedule, "reminders", 60_000_000);
-    let ticket = for_skill(
-        Some(&mut says),
-        Source::Schedule,
-        false,
-        "s/3/1",
-        None,
-        &mut held,
-        2_000,
-    )
-    .flatten()
-    .expect("the skill's ticket, switch off");
-    ticket.answer(Outcome::Spoken);
-    assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-    // A skill asked for news: a reminder does not take it; news does.
-    let (mut says, answered) = Says::asking_for_test(Source::Tasks, "task-news", 60_000_000);
-    assert!(
-        for_skill(
+    for switch in [false, true] {
+        let (mut says, answered) = Says::asking_for_test(Source::Tasks, "task-news", 60_000_000);
+        let ticket = for_skill(
             Some(&mut says),
-            Source::Schedule,
-            true,
-            "s/4/1",
+            Source::Tasks,
+            switch,
+            "t/7",
             None,
             &mut held,
-            2_000
+            2_000,
         )
-        .is_none()
-    );
-    let taken = for_skill(
-        Some(&mut says),
-        Source::Tasks,
-        true,
-        "t/7",
-        None,
-        &mut held,
-        2_000,
-    );
-    let ticket = taken.flatten().expect("the skill's ticket");
-    assert_eq!(ticket.skill(), "task-news");
-    assert_eq!(held, None);
-    ticket.answer(Outcome::Spoken);
-    assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-    assert_eq!(says.waiting(), 0);
+        .flatten()
+        .expect("the skill's ticket");
+        assert_eq!(ticket.skill(), "task-news");
+        assert_eq!(held, None);
+        ticket.answer(Outcome::Spoken);
+        assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
+        assert_eq!(says.waiting(), 0);
+    }
 }
 
 /// The reviewer on #1042: news of task 9 is first in line, and the Task
@@ -875,8 +761,8 @@ fn news_takes_only_an_ask_for_its_own_task() {
 /// when someone is back, the skill's ask is long gone: the voice tells it
 /// at once, not 10 s later still. Had 3 s before it can be told, it waits
 /// out the rest of the 10 s, from when it was had however often it is held
-/// again, and the skill's ask is taken when it comes. A reminder, nothing
-/// had for it, waits all 10 s from when it can be said.
+/// again, and the skill's ask is taken when it comes. News nothing was had
+/// for waits all 10 s from when it can be said.
 #[test]
 fn news_waits_for_its_skill_from_when_the_voice_had_it() {
     use crate::say::{SKILL_WAITS_US, Says, Source};
@@ -928,24 +814,24 @@ fn news_waits_for_its_skill_from_when_the_voice_had_it() {
         .expect("11's ask, for 11's news");
     ticket.answer(Outcome::Spoken);
     assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-    // Nothing had: held from when it can be said, as a reminder is.
-    hold_from(&mut held, "s/1/1", None);
+    // Nothing had: held from when it can be said.
+    hold_from(&mut held, "t/1", None);
     assert_eq!(held, None);
-    let reminder = |held: &mut Option<(String, u64)>, now_us| {
+    let unknown = |held: &mut Option<(String, u64)>, now_us| {
         for_skill(
             Some(&mut Says::idle_for_test()),
-            Source::Schedule,
+            Source::Tasks,
             true,
-            "s/1/1",
+            "t/1",
             None,
             held,
             now_us,
         )
     };
-    assert!(reminder(&mut held, had + 30_000_000).is_none());
-    assert!(reminder(&mut held, had + 30_000_000 + SKILL_WAITS_US - 1).is_none());
+    assert!(unknown(&mut held, had + 30_000_000).is_none());
+    assert!(unknown(&mut held, had + 30_000_000 + SKILL_WAITS_US - 1).is_none());
     assert!(matches!(
-        reminder(&mut held, had + 30_000_000 + SKILL_WAITS_US),
+        unknown(&mut held, had + 30_000_000 + SKILL_WAITS_US),
         Some(None)
     ));
 }
@@ -1015,8 +901,6 @@ fn sound_now(
             submission_draining: false,
             heard_quiet: true,
             heard_pause: true,
-            reply_owed: false,
-            reminder_waiting: false,
             since_turn_us: crate::say::QUIET_US,
         },
         says,
@@ -1316,7 +1200,7 @@ fn an_exact_line_waits_for_the_person_then_is_played_to_spoken() {
 /// model's own last words ("I'm preparing to fold") with no call. Once
 /// spoken, the line is the lamp's own in the next chat request's history.
 #[test]
-fn an_exact_skill_line_said_is_in_the_next_chat_requests_history() {
+fn an_exact_skill_line_said_is_kept_in_the_thread() {
     let line = "My arm is folded. Shall I turn myself off now? Say yes, and I will.";
     let (mut says, answered) = crate::say::Says::words_for_test(
         "unplug",
@@ -1373,14 +1257,15 @@ fn an_exact_skill_line_said_is_in_the_next_chat_requests_history() {
     // looked for among the room's history, not as the whole of it.
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     current.answer_say(&pending, snapshot);
-    let (_, history) = crate::second_provider::worker::thread_and_history(0, None, None, None);
     assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-    assert!(
-        history.contains(&crate::second_provider::net::Message::assistant(line)),
-        "{history:?}"
+    let kept = crate::thread::THREAD.lock().unwrap().recent_for(
+        None,
+        std::time::Instant::now(),
+        std::time::Duration::from_secs(600),
+        12,
     );
+    assert!(kept.iter().any(|said| said.lamp == line), "{kept:?}");
 }
-
 /// Waits up to 2 s for `what`.
 fn until(what: impl Fn() -> bool) {
     for _ in 0..400 {
@@ -1737,10 +1622,9 @@ fn a_run_made_in_the_worker_lets_its_failure_answer_the_conversation() {
     assert!(answered.try_recv().is_err(), "still waiting");
     // The worker's side: the run's own answer to the model, as `made_run`
     // makes it, told the coordinator over the worker's channel.
-    let told = json!({crate::made_run::RUN: skill, "ran": true, "says": false});
     let output = ProviderOutput::MadeRunNow {
         request: 40,
-        skill: crate::made_run::ran_of(&told).unwrap(),
+        skill: skill.into(),
     };
     let wire = serde_json::to_string(&output).unwrap();
     let ProviderOutput::MadeRunNow {
@@ -1882,10 +1766,6 @@ fn the_minds_own_line_is_said_within_a_conversation() {
             crate::say::SoundNow {
                 speaking: true,
                 playing: true,
-                ..talking
-            },
-            crate::say::SoundNow {
-                reply_owed: true,
                 ..talking
             },
         ] {
@@ -2045,7 +1925,6 @@ fn a_skill_sound_is_refused_while_a_reply_or_a_candidate_is_open() {
         &mut reply,
         &mut queue,
         "Remind them to call the bank.",
-        false,
         "skill_says",
         1,
         PlayoutStart::default(),
@@ -2157,7 +2036,6 @@ fn the_shutdowns_last_words_play_where_another_sound_is_refused() {
         &mut reply,
         &mut VecDeque::new(),
         "Remind them to call the bank.",
-        false,
         "skill_says",
         1,
         PlayoutStart::default(),
@@ -2776,7 +2654,6 @@ fn only_a_tasks_news_turn_is_queued_marked_as_news() {
             &mut reply,
             &mut queue,
             "(Nobody has spoken. News from work you handed over.)",
-            false,
             basis,
             1,
             PlayoutStart::default(),

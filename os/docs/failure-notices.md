@@ -196,7 +196,7 @@ call on #8235, 22 November). No time limit is added and no words are new:
 | Cause | Line | From |
 |---|---|---|
 | No internet (`provider_unavailable`) | "Sorry, I can't reach the internet right now. I'll be back soon." | the release's file, as before |
-| The internet up, the service alone down (`voice_service_unreachable`) | "Sorry, my thoughts are slow just now. Ask me again in a moment." (`second_provider::DOWN_LINE`, what a turn the service fails says) | the speech cache, warmed at start in the lamp's voice on an English lamp too (`TtsCache::keeping_outage_lines`), in the owner's language when kept; recorded under `voice_service_unreachable` with `wav_sha256` `speech-cache:<key>`. Not kept yet, the release's service line, as before |
+| The internet up, the service alone down (`voice_service_unreachable`) | "Sorry, my thoughts are slow just now. Ask me again in a moment." (`second_provider::DOWN_LINE`, the outage's line) | the speech cache, warmed at start in the lamp's voice on an English lamp too (`TtsCache::keeping_outage_lines`), in the owner's language when kept; recorded under `voice_service_unreachable` with `wav_sha256` `speech-cache:<key>`. Not kept yet, the release's service line, as before |
 
 A turn still says one failure line at most (#4332). A sound let through still
 gets nothing.
@@ -207,13 +207,9 @@ stays local. The coordinator uses the same recent playback signal for
 `voice/state` and the ring as for any other speech. This does not send the
 offline turn to the provider or authorize any action.
 
-**A timer's or reminder's ring offline is no failure line (#8632, #8708,
-`PAI_OFFLINE_RINGS=on`).** A due one rings from its clip as a turn of the
-lamp's own, a reminder in its own words when its clip was rendered while
-online ([schedule.md](schedule.md), "With no link"). A reminder that rang
-with the generic "You have a reminder." instead is said in its words once
-the link is back, as a model ring when the lamp is free; that is the
-reminder told, not a line of this table.
+**A timer or reminder said offline is no failure line (#8632, #8708).** A due
+one is said in plain words from its clip
+([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
 **Back online.** When the link is ready again after an outage in which the
 line was said, "I'm back online." (`back_online`) is owed for 60 s
@@ -433,24 +429,16 @@ another playback occurrence under the same owner, never another model request.
 Its attempted latch is set before transport dispatch. A failed or ambiguous
 send is not retried. No worker or cue queue is added.
 
-One failure line a turn (#4332). The second route can play its slow
-line or its usage-limit line. During local backoff a direct request that
-local actions cannot answer gets the cached limit line again (#10573).
-This includes a refused local action. In English, a
-successful light or volume ask gets its own short line and the lamp reads
-the time from its clock. The route sends `DownLineSaid` after the audio
-and before `TurnFailed`, so the coordinator skips `turn_lost`. It also
-sends this signal for suppressed repeats such as room conversation.
-Before, on
+One failure line a turn (#4332). When the mind's model is at its usage limit,
+the second route says its usage-limit line itself
+([second-voice.md](second-voice.md), "When the mind can't answer"). It sends
+`DownLineSaid` after the audio and before `TurnFailed`, so the coordinator
+skips `turn_lost`. Before, on
 lamp-e82d, a 503 said the slow line and, 1.83 s after `provider_turn_failed`
 and right after `speech_queue_drained`, `turn_lost` too. Only that line is
 the key, not whether the turn had audio: a turn that played part of its
 answer and then failed mid-sentence still says `turn_lost`, since nothing
-told the person it broke, and so does a turn with nothing played. The route also
-sends `DownLineSaid` after "Sorry, I can't answer just now."
-(`DOWN_LINE_CANNOT`) on each eligible spoken refusal. A due timer or reminder rung at the usage limit in English
-("Your timer is done.", "You have a reminder.",
-#7642) is no failure: its turn ends answered, so no notice is selected.
+told the person it broke, and so does a turn with nothing played.
 
 `failure_notice_selected`, `failure_notice_attempted`,
 `failure_notice_first_write` and `failure_notice_final_sample_retired` describe

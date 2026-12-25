@@ -12,7 +12,7 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 
 ## What it never does
 
-- It doesn't say a reminder aloud: `pai-skills` runs it and `pai-voice` speaks. This program makes no sound.
+- It doesn't say a reminder aloud: `pai-mind` asks for it and `pai-voice` speaks. This program makes no sound.
 - It doesn't understand "in ten minutes": `pai-mind` turns the words into a number or a time.
 - It doesn't choose a good moment for the lamp's own ideas: `pai-thought` does.
 
@@ -28,8 +28,8 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
-| `schedule/due` | – | `pai-skills`, `pai-thought`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-thought`, `pai-voice`, `pai-world` |
 
 ## Asks
 

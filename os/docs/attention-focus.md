@@ -15,7 +15,8 @@ no aim of their own.
 | `signals.body` | the surest body in view, for someone whose face is out of the picture |
 | `signals.name`, not yet `sure` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with when it began; one over 1.5 s old is no call |
 | `signals.turn` | a line as it begins, before any word of it is known (contract 0.142) |
-| `signals.verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
+| `signals.verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-mind` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
+| `here` | whether someone is at the lamp, held a minute past the last sight or sound of them: who has come, and who was here all along |
 | `conversation_open`, `self.doing` | whether a conversation is open, and whether the lamp speaks now |
 | `signals.mind.attends` | what the stream attends to (0.152): a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line with their mouth seen to speak, a talk opens or the stream comes back to a person. They stay the focus (0.143) |
 
@@ -36,6 +37,9 @@ The focus goes to the face with the best reason, in this order:
    face in view whose mouth is speaking, else the one looking at the lamp,
    else the largest. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.
+   A call nobody was seen to make waits as long for its caller: whose face comes
+   into view meanwhile made it, and is turned to. Not somebody far off who neither
+   speaks nor looks at the lamp.
    **The name rising** (its first sign, about half a second
    before the line is heard called) picks the caller the same way, as it is
    read, and holds them for 2 s alone, whether a conversation is open or not:
@@ -48,23 +52,28 @@ The focus goes to the face with the best reason, in this order:
    the one looking at the lamp, of two the larger. Someone only in view is not
    taken, since the voice may be another's, out of the picture. A mouth seen
    moving later in the line corrects one picked for looking. It lasts until
-   it is settled what the line was, for the lamp or not, or the line turns out
-   to have no words. Picked for looking alone is a guess, since a sound of the
+   it is settled that the line was not for the lamp, or the line turns out to
+   have no words. One for the lamp lasts to its end, or until it is settled when
+   that comes later: its name settles a line before the rest of it is said. Picked for looking alone is a guess, since a sound of the
    room begins a line too: while the stream attends to a thing or to nothing,
    it takes nobody, and only a moving mouth does.
 3. **`speaking`**: a face whose mouth the eyes judge speaking.
 4. **`facing`**: a face looking at the lamp.
-5. **`arrived`**: the newest face to come into view.
+5. **`arrived`**: the newest face to come into view, of those `people` says are
+   `near`. Passers-by far off take no focus by being new.
 
 Of two faces with the same reason, the larger wins.
 
 **It holds.** The focus moves to another face only when that face has a better
 reason than the focused face has now, or when the focused face has been out
-of view for 1 s. Some face in view is always the newest, so the focused face
-either has a reason now or gives the focus up: `why` is always the reason it
-has now, never one that has lapsed (a call 15 s old with no conversation is
-said as what the face is now). A face that follows an earlier track (`follows`, the
-eyes' refound face) keeps that track's focus and call.
+of view for 1 s. The focused face either has a reason now or gives the focus up:
+`why` is always the reason it has now, never one that has lapsed (a call 15 s old
+with no conversation is said as what the face is now). One far off who neither
+looks nor speaks has none, so nobody is the focus then; while the lamp speaks,
+they are held until it is done. Each face is known by whose it is: the `track` of the one
+of `people` whose `ids` have it, and since when they have been here. Where the world
+lists none, a face that follows an earlier one (`follows`, the eyes' refound face) keeps
+that one's focus and call.
 
 **While the lamp speaks, only a call moves the focus from a face still in
 view.** The lamp makes no move of its own over its own words (#11876, finding
@@ -85,7 +94,7 @@ once a second.
 
 | Field | What it is |
 |---|---|
-| `track` | The eyes' passing face id, or `null` when nobody is the focus. Never a name |
+| `track` | Whose face it is, as `people[].track` in `world/state` has it (the eyes' passing id where the world lists none), or `null` when nobody is the focus. Never a name |
 | `why` | `called`, `heard`, `speaking`, `facing` or `arrived`; `null` with no face |
 | `line` | The line that face says now, as `signals.turn` names it, whatever the `why`: one who called is still heard at each line of the talk. Absent when they say none |
 | `since_us` | Since when this face is the focus, or nobody is |
@@ -197,11 +206,23 @@ newest waits: `pai-act` lets go an older turn to someone that has not begun
   `args.line`): from the person it holds too, and in an open conversation, so
   they see they were heard before any word is known. Not when the name's first
   sign has just turned the head to them.
-- **Never for `facing`:** someone simply sitting there is no turn, so a nod
-  while they talk still plays.
-- **Not again** while the same person is held for the same reason. With
-  nobody in view the last ask is forgotten, so someone who comes back is
-  turned to again.
+- **Someone who comes to an empty desk, once** (`why: "arrived"`): `here` goes
+  from nobody to someone, and their face is in view, also when they look at the
+  lamp already. If the eyes have the face first, the look is asked as `here`
+  says so; if they were heard first, as their face comes into view. `here` not
+  known is no coming.
+- **Not for a face that is back** while `here` has someone all along: a person
+  at the desk who reads, whose face the camera loses for more than a second,
+  is not met again each time they look up. The same beside somebody else: the
+  world keeps their `track` when the eyes find the face under another id.
+- **Someone new beside those who are here, once** (`why: "arrived"`): a track
+  that `people` says is `near` for the first time since somebody came, beside
+  another who was near before. A face far off is nobody who came: the test
+  lamp's office had 407 new ones beside others in half an hour (24 Dec).
+- **Never for `facing` alone:** someone simply sitting there is no turn, so a
+  nod while they talk still plays.
+- **Not again** while the same person is held for the same reason. Someone who
+  left, a minute or more, and comes back is turned to again.
 - **Its id** is `attention-<boot>-<at_us>-<n>`: the first 8 letters and digits
   of the kernel's boot id (the scene's with `--clock-file`), when it asks, and
   a count since it started. The time keeps it unique when `pai-attention`

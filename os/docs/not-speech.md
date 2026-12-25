@@ -455,8 +455,7 @@ ones are `ASK_AGAIN_NOTE`'s case (above).
 **Removed in Brain v3.** Neither route tells the cut-in note now.
 `PAI_CUT_IN_TOLD` was read through the simple call (`PAI_SIMPLE_CALL=on`,
 the product's), which held it off, and its switch, its flag and both
-routes' paths are gone. The note's words stay in `crate::cut_in_told` for
-`pai-voice probe-cut-in`. What follows is how it worked.
+routes' paths are gone, its words too. What follows is how it worked.
 
 With `PAI_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`),
 the request that committed a spoken cut-in over the
@@ -545,7 +544,7 @@ one is chosen) and kept in the thread as the lamp's:
   answered). So is a stop said again within 20 s, the lamp having said nothing
   since (`spoken_stop::said_again`): it was answered as a follow-up. When a caller hold would
   suppress a stop over playback, a bare stop word or pair (`wait_words::only_a_stop`, including "Quiet."
-  and "Hold on.") also ends the reply. A line `pai-call` judged a pause is no stop: it goes to the mind
+  and "Hold on.") also ends the reply. A line `pai-mind` judged a pause is no stop: it goes to the mind
   with nothing said back ([mind.md](mind.md), "A pause holds the answer"). The coordinator cuts playback
   before the caller check. `StopAnswered` lets it retire a reminder
   ring cut by this request and cancel a voice-started run. The window is
@@ -553,7 +552,7 @@ one is chosen) and kept in the thread as the lamp's:
   last words played out went to the model, or was held as a word of the
   room's (`Heeding::began_just_after`). A stop that names the agent's work
   goes to the model instead, but only while the model can stop it:
-  with the tasks part set up, `stop_agent_task` is always offered (tasks.md, "Stop that
+  with the tasks part set up, the talk has `stop_agent_task` (tasks.md, "Stop that
   task"), and work this voice handed over may still be going
   (`agent_tasks::work_handed`, kept in memory, so the check reads nothing).
   Such a stop names the work (`spoken_stop::names_agent_work`): "the",
@@ -655,9 +654,9 @@ one is chosen) and kept in the thread as the lamp's:
   is the mind's to go on with, whether or not it is still being written or
   sent (the main test lamp, 22 Dec 00:09, 23 Dec 23:31 and 24 Dec 00:03: two
   of the three were stories, cut in their middle, whose rest was never
-  said). The voice asks the mind with no words and how much of the answer
-  was heard (`mind/hear`'s `cut`, contract 0.110; `kept_round::cut_in_part`),
-  and its model chooses: the rest of it, a short question, or nothing
+  said). The sound's line goes out final with no words, and the talk's
+  `robot/outcome` has how much of the answer was heard (contract 0.153);
+  the mind starts on its verdict, and its model chooses: the rest of it, a short question, or nothing
   (mind.md). What it writes is an answer as any: cut in its turn by a line
   with no words, the mind is asked again, told of that one. The journal: "a
   line with no words cut request N's answer from the agent: the agent is
@@ -732,10 +731,10 @@ one is chosen) and kept in the thread as the lamp's:
   said"). Other interim words allow the usual repeat question. The model
   never receives them as a completed request.
 - **Words on the way, on the agent's route** (hear-m2 on #12831, 24 Dec: 13
-  lines `pai-call` had said were for the lamp lost their words here): when
+  lines `pai-mind` had said were for the lamp lost their words here): when
   the final is empty, the words speech to text had on the way are the line's
   own, over the lamp's voice or in the clear. They are told on
-  `hearing/line` as any line's, `pai-call` says who they were for (contract
+  `hearing/line` as any line's, `pai-mind` says who they were for (contract
   0.114), and the voice does as it says. A segment's last result stands in
   the place of its earlier ones. The journal: "its final words came back
   empty; its N words on the way are told as its own". The two bullets

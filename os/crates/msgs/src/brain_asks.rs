@@ -1,5 +1,5 @@
 //! Brain v3's asks (`docs/brain-v3-contract.md`, "Services"): `mind/hear`,
-//! `mind/words`, `mind/moment`, `skills/run` and `body/move`, each a bus service
+//! `mind/moment`, `skills/run` and `body/move`, each a bus service
 //! (`docs/bus-services.md`) with the type stem [`MindHearRequest::STEM`]
 //! and so on: a `<stem>Request` on `<name>/request` and a `<stem>Reply` on
 //! `<name>/reply`, both version 1 events, as `pai_bus::service` declares
@@ -11,8 +11,7 @@
 //! `person`, its source and until when on which clock. The actor that takes
 //! it ends it with exactly one `robot/outcome` whose `ask` is that id.
 use crate::brain_v3::{
-    Called, Fact, Opening, PersonSlot, check_code, check_face, check_facts, check_id, check_name,
-    check_skill, is_code,
+    Fact, Opening, check_code, check_facts, check_id, check_name, check_skill, is_code,
 };
 use crate::{Claim, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
@@ -55,117 +54,26 @@ fn service_declaration(type_name: &str) -> Declaration {
     Declaration::new(type_name, 1, Kind::Event)
 }
 
-/// A person's line, handed to the mind (`mind/hear`, asked by `pai-voice`,
-/// served by `pai-mind`). The only ask with a person's words: a private
-/// service (`Server::bind_private`, `Client::new_private`), so no observer
-/// sees a request. Accepted or busy within 100 ms; the caller then takes the
-/// answer's words as they are written, by [`MindWordsRequest`].
+/// A note the lamp or one of its programs wrote for the talker to word (`mind/hear`, asked by
+/// `pai-voice`, served by `pai-mind`): an app's `voice/say` to be worded, a task's news, a write
+/// read back for a yes. Nobody said it, so it is on no `hearing/line`; a person's line never comes
+/// here (contract 0.153). Private, as it carries words. Its answer is a talk whose `answers_line`
+/// is `line`. The one thing said here of a person's line is its second reading (`again`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindHearRequest {
-    /// The line's id, as `hearing/line` carries it.
+    /// The note's id, the voice's own; with `again`, the heard line's.
     pub line: String,
-    /// What the person said. Empty only with `cut`: a sound cut that answer and no words came of
-    /// it, and the mind says what is said now, if anything (contract 0.110).
+    /// Empty only with `again`.
     pub words: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub who: Option<PersonSlot>,
-    /// The eyes' own id of the face `who` is, as `hearing/line`'s `face` (contract 0.140).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub face: Option<String>,
-    pub called: Called,
-    pub start_us: u64,
-    /// The mind's answer that was cut last, and how much of it was heard, so
-    /// the mind can go on with it. Absent when none was, or from a voice
-    /// before it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cut: Option<CutHeard>,
-    /// The lines called before this one and never asked, as this one began over them, oldest
-    /// first: each a line of its own (contract 0.117).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub earlier: Vec<EarlierLine>,
-    /// The voice makes this a care turn: this line or one in `earlier` says a person might harm
-    /// themselves, or asks who to call after one. The mind journals neither its words nor its
-    /// answer (contract 0.121).
+    /// It belongs to a care turn: the mind journals neither it nor its answer (contract 0.121).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
-    /// What `pai-call` settled of the line beside its call (contract 0.122): for the mind, which
-    /// judges by the words whether it was a stop. Absent when nobody settled it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub was: Option<LineWas>,
-    /// Its words are those speech to text had while the line was being said, as
-    /// `hearing/line`'s `sound.early` has it (contract 0.133).
+    /// Not a note: the second reading of a person's line is over (the speech split, whose final
+    /// `hearing/line` says `sound.heard_by` `parakeet`). `words` are the better ones, or none when it
+    /// brought none, or none was made. Said once for each such line, however its turn ends: the mind
+    /// answers the line then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub early: bool,
-}
-
-/// What a line was said over, and when it ended ([`MindHearRequest::was`]), as its settled
-/// `call/verdict` says.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LineWas {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub over: Vec<crate::OverWhat>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub stop_sound: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ended_us: Option<u64>,
-}
-
-impl From<&crate::CallVerdict> for LineWas {
-    fn from(settled: &crate::CallVerdict) -> Self {
-        Self {
-            over: settled.over.clone(),
-            stop_sound: settled.stop_sound,
-            ended_us: settled.ended_us,
-        }
-    }
-}
-
-/// A line asked beside a newer one ([`MindHearRequest::earlier`]).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EarlierLine {
-    pub line: String,
-    pub words: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub who: Option<PersonSlot>,
-    /// As [`MindHearRequest::face`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub face: Option<String>,
-    pub called: Called,
-    pub start_us: u64,
-    /// As [`MindHearRequest::early`].
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub early: bool,
-}
-
-impl EarlierLine {
-    fn check(&self) -> Result<(), Invalid> {
-        check_id("earlier.line", &self.line)?;
-        if self.words.trim().is_empty() || self.words.len() > MindHearRequest::WORDS_MOST {
-            return invalid(format!(
-                "earlier.words: 1 to {} bytes",
-                MindHearRequest::WORDS_MOST
-            ));
-        }
-        self.called.check()?;
-        check_face(self.face.as_deref(), self.who)?;
-        if self.start_us == 0 {
-            return invalid("earlier.start_us is 0".into());
-        }
-        Ok(())
-    }
-}
-
-/// How much of a cut answer was heard ([`MindHearRequest::cut`]).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CutHeard {
-    /// The line it answered.
-    pub line: String,
-    /// The characters of it played to their end, spaces left out.
-    pub heard: u32,
-    /// None of it was played at all, as the line came first (0.131). `heard` 0 without it is an
-    /// answer cut in its first words.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unheard: bool,
+    pub again: bool,
 }
 
 impl MindHearRequest {
@@ -174,10 +82,7 @@ impl MindHearRequest {
     pub const SERVICE: &str = "mind/hear";
     pub const STEM: &str = "pai_msgs/MindHear";
     pub const TOPIC: &str = "mind/hear/request";
-    /// It carries a person's words.
     pub const PRIVATE: bool = true;
-    /// Accepted or busy within this.
-    pub const ANSWER_MS: u32 = 100;
     /// The most bytes of words.
     pub const WORDS_MOST: usize = 4_000;
 
@@ -187,30 +92,15 @@ impl MindHearRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
-        if (self.words.trim().is_empty() && self.cut.is_none())
-            || self.words.len() > Self::WORDS_MOST
-        {
+        let none = self.words.trim().is_empty() && !self.again;
+        if none || self.words.len() > Self::WORDS_MOST {
             return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
-        }
-        self.called.check()?;
-        check_face(self.face.as_deref(), self.who)?;
-        if self.start_us == 0 {
-            return invalid("start_us is 0".into());
-        }
-        if let Some(cut) = &self.cut {
-            check_id("cut.line", &cut.line)?;
-        }
-        for earlier in &self.earlier {
-            earlier.check()?;
-            if earlier.line == self.line {
-                return invalid("an earlier line is not this one".into());
-            }
         }
         Ok(())
     }
 }
 
-/// The mind's answer to a line: taken, or `busy`.
+/// The mind has the note, and says it by a talk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindHearReply {
     pub accepted: bool,
@@ -222,7 +112,6 @@ impl MindHearReply {
     pub const TYPE: &str = "pai_msgs/MindHearReply";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mind/hear/reply";
-    pub const BUSY: &str = "busy";
 
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)
@@ -233,95 +122,16 @@ impl MindHearReply {
     }
 }
 
-/// How the mind's answer to a line ended.
+/// How a talk's words ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AnswerEnd {
     /// All of it went out; with no words, the mind chose to say nothing.
     Whole,
-    /// A newer line, or the caller, stopped it.
+    /// A newer line, or who asked for it, stopped it.
     Cut,
     /// The model failed or its words broke off.
     Failed,
-}
-
-/// The words of the mind's answer to a line it took (`mind/words`, asked by
-/// `pai-voice`, served by `pai-mind`): those after the first `from` pieces.
-/// Asked again after each reply until one says how the answer ended, so the
-/// words come back as they are written and no topic ever carries them: a
-/// private service, as `mind/hear` is.
-///
-/// The mind replies at once when it has more words or the answer has ended,
-/// else within [`Self::HOLD_MS`] with none. `stop` ends the answer (the lamp
-/// was talked over, told to stop, or touched). A caller that asks nothing for
-/// [`Self::GONE_MS`], from the line's taking on, has stopped it too. A line
-/// the mind is not answering is refused with [`Self::UNKNOWN`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MindWordsRequest {
-    /// The line's id, as its `mind/hear` had it.
-    pub line: String,
-    /// How many pieces the caller has: an ask made again gives the same ones.
-    pub from: u32,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub stop: bool,
-}
-
-impl MindWordsRequest {
-    pub const TYPE: &str = "pai_msgs/MindWordsRequest";
-    pub const VERSION: u32 = 1;
-    pub const SERVICE: &str = "mind/words";
-    pub const STEM: &str = "pai_msgs/MindWords";
-    pub const TOPIC: &str = "mind/words/request";
-    /// Its answer is the lamp's words to a person.
-    pub const PRIVATE: bool = true;
-    /// The longest an ask is held for words not written yet.
-    pub const HOLD_MS: u32 = 500;
-    /// A caller silent this long, from the line's taking on, is gone.
-    pub const GONE_MS: u32 = 3_000;
-    /// The refusal for a line the mind is not answering.
-    pub const UNKNOWN: &str = "unknown_line";
-
-    pub fn declaration() -> Declaration {
-        service_declaration(Self::TYPE)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        check_id("line", &self.line)
-    }
-}
-
-/// The next words, in order, each piece as the model wrote it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MindWordsReply {
-    pub words: Vec<String>,
-    /// The phrases something goes with, apart from the words: never in them,
-    /// so the voice can't say one. The voice tells when each plays
-    /// (`voice/phrase`, under the line's id).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub marks: Vec<crate::WordMark>,
-    /// Given with the last of the words, and not before.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ended: Option<AnswerEnd>,
-    /// Why it `failed`, when the caller can say something of it
-    /// ([`MindWordsReply::USAGE_LIMIT`]); absent for any other failure.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub why: Option<String>,
-    /// When the model answers again, in seconds since 1970 UTC, if its
-    /// service said.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub back_at: Option<i64>,
-}
-
-impl MindWordsReply {
-    /// The model's service has given all it gives until `back_at`.
-    pub const USAGE_LIMIT: &str = "usage_limit";
-    pub const TYPE: &str = "pai_msgs/MindWordsReply";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "mind/words/reply";
-
-    pub fn declaration() -> Declaration {
-        service_declaration(Self::TYPE)
-    }
 }
 
 /// One piece of a talk, as the words are written: what a `voice/say` carries beside its line's own
@@ -344,15 +154,19 @@ pub struct TalkPiece {
     /// for a talk cancels its ask.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<AnswerEnd>,
-    /// As [`MindWordsReply::why`].
+    /// Why it `failed`, when the voice can say something of it
+    /// ([`TalkPiece::USAGE_LIMIT`]); absent for any other failure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// As [`MindWordsReply::back_at`].
+    /// When the model answers again, in seconds since 1970 UTC, if its
+    /// service said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub back_at: Option<i64>,
 }
 
 impl TalkPiece {
+    /// The model's service has given all it gives until `back_at`.
+    pub const USAGE_LIMIT: &str = "usage_limit";
     /// The most bytes one piece's words have, as any `voice/say`'s.
     pub const MOST_BYTES: usize = 900;
 
@@ -403,7 +217,7 @@ pub struct MindTalk {
     pub id: String,
     /// What to say, as the stream wrote it ("greet him").
     pub what: String,
-    /// The person's line it answers, asked only when `pai-call` said that
+    /// The person's line it answers, asked only when `pai-mind` said that
     /// line was for the lamp; none for the lamp's own line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
@@ -759,7 +573,7 @@ impl BodyMoveRequest {
     /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
     /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
     /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
-    pub const NAMED: [&str; 46] = [
+    pub const NAMED: [&str; 53] = [
         Self::STAND,
         Self::FOLD,
         Self::SHIFT,
@@ -813,6 +627,19 @@ impl BodyMoveRequest {
         "aim_wall",
         "aim_left",
         "aim_right",
+        Self::FELT[0],
+        Self::FELT[1],
+        Self::FELT[2],
+        Self::FELT[3],
+        Self::FELT[4],
+        Self::FELT[5],
+        Self::FELT[6],
+    ];
+    /// What a surprise, a fright, shyness, a deep sadness, a great surprise, a great joy and a terror each do by themselves (contract 0.164), drawn for one
+    /// feeling each and asked by `pai-expression`. No model is offered them: it names the
+    /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.
+    pub const FELT: [&str; 7] = [
+        "recoil", "shrink", "hide", "droop", "startle", "delight", "cower",
     ];
 
     pub fn declaration() -> Declaration {
@@ -1038,8 +865,6 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (MindHearRequest::TOPIC, MindHearRequest::declaration()),
         (MindHearReply::TOPIC, MindHearReply::declaration()),
-        (MindWordsRequest::TOPIC, MindWordsRequest::declaration()),
-        (MindWordsReply::TOPIC, MindWordsReply::declaration()),
         (MindMomentRequest::TOPIC, MindMomentRequest::declaration()),
         (MindMomentReply::TOPIC, MindMomentReply::declaration()),
         (SkillsRunRequest::TOPIC, SkillsRunRequest::declaration()),

@@ -6,9 +6,7 @@
 //! Every run a trigger starts with its question raises one, but the four
 //! that ask their actor directly ([`direct`]: a reflex, a look or a change
 //! made for nobody, a warning) and what nobody weighs (an add-on, the
-//! lamp's own sleep). Four have an impulse of their own shape: Reminders,
-//! whose due reminder is **owed** (kept until it is said, with plain words
-//! for when the mind is late); Welcome back, whose hello is a **moment** (it
+//! lamp's own sleep). Three have an impulse of their own shape: Welcome back, whose hello is a **moment** (it
 //! lives as long as its say would, a minute); Music sway, whose sway is the
 //! lamp's **own** idea with no words; and the four seen reactions (Seen
 //! drink, eat, tired and celebrate), whose remarks are **own** with words,
@@ -22,9 +20,8 @@
 //!
 //! This module holds the impulses and says what each is; the program
 //! publishes them, answers `skills/run` and says the plain words. Ids,
-//! names, numbers and states only go on the topic: a reminder's own words
-//! are read from Schedule only when they are said, into the framing
-//! [`PLAIN_REMINDER`] carries.
+//! names, numbers and states only go on the topic. A reminder that is due is none of these: the
+//! talk says it (`pai-mind`, `docs/contract/0.177.md`).
 use crate::{Call, Run};
 use pai_msgs::{RobotOutcome, Undone, Went};
 use serde::Serialize;
@@ -37,7 +34,6 @@ pub const TYPE: &str = "pai_msgs/Impulses";
 /// How often the impulses are said again while any is raised.
 pub const RENEW_US: u64 = 1_000_000;
 /// The skills that raise impulses in place of running on their own.
-pub const REMINDERS: &str = "reminders";
 pub const WELCOME_BACK: &str = "welcome-back";
 pub const MUSIC_SWAY: &str = "music-sway";
 pub const SEEN_DRINK: &str = "seen-drink";
@@ -57,7 +53,7 @@ pub fn seen_of(skill: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-/// A due reminder is owed for as long as Schedule keeps it: two hours.
+/// Words only the skill has are owed for two hours.
 pub const OWED_FOR_US: u64 = 2 * 3_600 * 1_000_000;
 /// The hello lives as long as its say would (`expires = "60s"`).
 pub const MOMENT_FOR_US: u64 = 60 * 1_000_000;
@@ -186,19 +182,19 @@ pub fn dropped_outcome(
 
 /// Whether a run `skill`'s trigger made still starts by itself once the stream picks when
 /// a skill runs (the Dec 22 design): a warning (Smoky air), which nobody's moment may hold
-/// back, and a reminder the person set, said when it's due. Every other trigger starts
+/// back. Every other trigger starts
 /// nothing: the stream asks by `skills/run`.
 pub fn keeps_own_clock(skill: &str) -> bool {
-    skill == REMINDERS || direct(skill).is_some_and(|direct| direct.warning)
+    direct(skill).is_some_and(|direct| direct.warning)
 }
 
-/// Whether `skill`'s impulse has a shape of its own (Reminders, Welcome
+/// Whether `skill`'s impulse has a shape of its own (Welcome
 /// back, Music sway, the seen reactions). Once the stream picks when a skill
-/// runs, none is raised in the program, and `skills/run` runs each by name
-/// but Reminders ([`keeps_own_clock`]). Every other skill that starts something by
+/// runs, none is raised in the program, and `skills/run` runs each by name.
+/// Every other skill that starts something by
 /// itself raises one too, shaped by [`speech`].
 pub fn raises(skill: &str) -> bool {
-    skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY || seen_of(skill).is_some()
+    skill == WELCOME_BACK || skill == MUSIC_SWAY || seen_of(skill).is_some()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -217,10 +213,7 @@ pub struct Impulse {
     pub kind: Kind,
     pub words: bool,
     /// The skill has a plain way to say it if the mind is late (contract
-    /// 0.3: a bool, the impulse carries no words). A reminder's plain way is
-    /// the skill's own run, its look and `from = "schedule"`: the voice says
-    /// it, with its own words, and tells Schedule, so a reminder has one
-    /// speaker however it comes due.
+    /// 0.3: a bool, the impulse carries no words).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub plain: bool,
     /// The contract's person slot; not known here yet.
@@ -230,52 +223,13 @@ pub struct Impulse {
     pub facts: Map<String, Value>,
 }
 
-/// The reminder an owed impulse is for, as Schedule names it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Due {
-    pub store_id: String,
-    pub id: u64,
-    pub delivery: u64,
-}
-
-impl Due {
-    /// The oldest due reminder in a `schedule/due` value, if one is offered.
-    pub fn oldest(schedule: &Value) -> Option<Due> {
-        let oldest = &schedule["oldest"];
-        Some(Due {
-            store_id: schedule["store_id"].as_str()?.to_owned(),
-            id: oldest["id"].as_u64()?,
-            delivery: oldest["delivery"].as_u64()?,
-        })
-    }
-}
-
-/// Whether the due reminder `due` was already started, kept in `said`: a reminder the person
-/// set is said once for each delivery Schedule offers, however often its trigger fires again
-/// (the voice back at rest while it is still pending). One Schedule has moved past is
-/// forgotten, and at most 64 are kept. The voice owns a reminder's delivery and re-rings one
-/// late by a new delivery, so a start counts as said.
-pub fn said_again(said: &mut Vec<Due>, due: &Due) -> bool {
-    said.retain(|kept| kept.store_id == due.store_id && kept.id >= due.id);
-    if said.contains(due) {
-        return true;
-    }
-    said.push(due.clone());
-    if said.len() > 64 {
-        said.remove(0);
-    }
-    false
-}
-
-/// One impulse held: what is said of it, the run it lets through, and for
-/// a reminder, which one.
+/// One impulse held: what is said of it, and the run it lets through.
 #[derive(Debug)]
 pub struct Raised {
     pub impulse: Impulse,
     /// Taken when the run is let through; an owed impulse stays raised
     /// until it is said.
     pub run: Option<Run>,
-    pub due: Option<Due>,
     /// The hello's person, as the memory knows them (never on a topic): the
     /// hello once an hour to each person.
     pub greets: Option<String>,
@@ -293,9 +247,6 @@ pub const SOMEONE: &str = "someone";
 pub struct Impulses {
     held: BTreeMap<String, Raised>,
     count: u64,
-    /// The reminders said, so a renewed `schedule/due` raises none again
-    /// before Schedule moves on.
-    said: Vec<Due>,
     /// When each person was last greeted, as the memory knows them.
     greeted: std::collections::HashMap<String, u64>,
     /// Hellos let through and not yet said, by impulse: whom each greets.
@@ -323,21 +274,14 @@ impl Impulses {
 
     /// A run of a skill that raises impulses, made by its trigger at
     /// `now_us`: an impulse in its place, taking the place of that skill's
-    /// last. `schedule` is `schedule/due`'s newest value, for a reminder.
-    /// None if nothing is raised (a reminder already said).
-    pub fn raise(&mut self, run: Run, now_us: u64, schedule: Option<&Value>) -> Option<String> {
-        self.raise_for(run, now_us, schedule, None)
+    /// last. None if nothing is raised.
+    pub fn raise(&mut self, run: Run, now_us: u64) -> Option<String> {
+        self.raise_for(run, now_us, None)
     }
 
     /// [`Self::raise`], with the person a hello is for as the memory knows
     /// them: one greeted within the hour gets no hello.
-    pub fn raise_for(
-        &mut self,
-        run: Run,
-        now_us: u64,
-        schedule: Option<&Value>,
-        greets: Option<String>,
-    ) -> Option<String> {
+    pub fn raise_for(&mut self, run: Run, now_us: u64, greets: Option<String>) -> Option<String> {
         let skill = run.skill.clone();
         // A hello to a face not known greets `SOMEONE`, so its hour holds.
         let greets = skill_greets(&skill).then(|| greets.unwrap_or_else(|| SOMEONE.to_owned()));
@@ -351,19 +295,12 @@ impl Impulses {
             return None;
         }
         let mut words = true;
-        let (kind, plain, until_us, due, facts, person) = if skill == MUSIC_SWAY {
+        let (kind, plain, until_us, facts, person) = if skill == MUSIC_SWAY {
             // A small sway, no words: the choice asks the skill itself
             // (`skills/run`), only to someone settled at the desk and
             // never into talk. No plain words: nothing is owed.
             words = false;
-            (
-                Kind::Own,
-                false,
-                now_us + SWAY_FOR_US,
-                None,
-                Map::new(),
-                None,
-            )
+            (Kind::Own, false, now_us + SWAY_FOR_US, Map::new(), None)
         } else if let Some(seen) = seen_of(&skill) {
             // One light line about what was seen at the desk: the lamp's own
             // idea, with words, so the choice asks the mind to word it at an
@@ -379,48 +316,7 @@ impl Impulses {
             };
             let mut facts = Map::new();
             facts.insert("seen".into(), json!(seen));
-            (Kind::Own, false, now_us + SEEN_FOR_US, None, facts, None)
-        } else if skill == REMINDERS {
-            let due = schedule.and_then(Due::oldest);
-            if due.as_ref().is_some_and(|due| self.said.contains(due)) {
-                return None;
-            }
-            // The same reminder raised again (a renewed queue): kept as it is.
-            if let Some(held) = self.held.get(&skill)
-                && held.due.is_some()
-                && held.due == due
-            {
-                return Some(held.impulse.id.clone());
-            }
-            let oldest = schedule.map(|value| &value["oldest"]);
-            let mut facts = Map::new();
-            facts.insert(
-                "pending".into(),
-                json!(
-                    schedule
-                        .and_then(|value| value["pending"].as_u64())
-                        .unwrap_or(0)
-                ),
-            );
-            facts.insert(
-                "late".into(),
-                json!(
-                    oldest
-                        .and_then(|value| value["late"].as_bool())
-                        .unwrap_or(false)
-                ),
-            );
-            if let Some(late_by) = oldest.and_then(|value| value["late_by_ms"].as_u64()) {
-                facts.insert("late_by_s".into(), json!(late_by / 1_000));
-            }
-            (
-                Kind::Owed,
-                due.is_some(),
-                now_us + OWED_FOR_US,
-                due,
-                facts,
-                None,
-            )
+            (Kind::Own, false, now_us + SEEN_FOR_US, facts, None)
         } else if run
             .ask
             .as_ref()
@@ -451,7 +347,7 @@ impl Impulses {
                 OWN_FOR_US
             });
             let until_us = now_us + lives_us;
-            (kind, plain, until_us, None, Map::new(), None)
+            (kind, plain, until_us, Map::new(), None)
         } else {
             let question = run.ask.as_ref();
             let mut facts = Map::new();
@@ -465,14 +361,7 @@ impl Impulses {
             // The hello has a plain way: Welcome back's own hello, which the
             // choice runs once when the mind is late or leaves it (contract
             // 0.8), as the lamp says it today.
-            (
-                Kind::Moment,
-                true,
-                now_us + MOMENT_FOR_US,
-                None,
-                facts,
-                person,
-            )
+            (Kind::Moment, true, now_us + MOMENT_FOR_US, facts, person)
         };
         self.count += 1;
         let id = format!("{skill}-{}-{}", self.tag, self.count);
@@ -492,7 +381,6 @@ impl Impulses {
                     facts,
                 },
                 run: Some(run),
-                due,
                 greets,
             },
         );
@@ -525,23 +413,14 @@ impl Impulses {
         run
     }
 
-    /// The impulse `id` was said: it is let go, and its reminder is not
-    /// raised again.
+    /// The impulse `id` was said: it is let go.
     pub fn said(&mut self, id: &str, now_us: u64) {
         if let Some(person) = self.greeting.remove(id) {
             self.greeted.insert(person, now_us);
         }
         if let Some(key) = self.key_of(id) {
-            if let Some(raised) = self.held.remove(&key) {
-                if let Some(person) = raised.greets {
-                    self.greeted.insert(person, now_us);
-                }
-                if let Some(due) = raised.due {
-                    self.said.push(due);
-                    if self.said.len() > 64 {
-                        self.said.remove(0);
-                    }
-                }
+            if let Some(person) = self.held.remove(&key).and_then(|raised| raised.greets) {
+                self.greeted.insert(person, now_us);
             }
             self.changed = true;
         }
@@ -571,19 +450,11 @@ impl Impulses {
         }
     }
 
-    /// Past their time: let go. Also an owed reminder Schedule no longer
-    /// offers as its oldest (said another way, or cut by Schedule).
-    pub fn expire(&mut self, now_us: u64, schedule: Option<&Value>) {
-        let offered = schedule.and_then(Due::oldest);
+    /// Past their time: let go.
+    pub fn expire(&mut self, now_us: u64) {
         let before = self.held.len();
-        self.held.retain(|_, raised| {
-            raised.impulse.until_us > now_us && (raised.due.is_none() || raised.due == offered)
-        });
-        // Schedule moved past a reminder said: forget it.
-        if let Some(offered) = &offered {
-            self.said
-                .retain(|due| due.store_id == offered.store_id && due.id >= offered.id);
-        }
+        self.held
+            .retain(|_, raised| raised.impulse.until_us > now_us);
         if self.held.len() != before {
             self.changed = true;
         }
@@ -774,29 +645,6 @@ mod tests {
 
     const S: u64 = 1_000_000;
 
-    fn due(id: u64, delivery: u64) -> Value {
-        json!({"store_id": "0123456789abcdef0123456789abcdef", "revision": 3, "enabled": true,
-               "ready": true, "pending": 1, "waiting_for_clock": 0,
-               "oldest": {"id": id, "delivery": delivery, "due_unix_ms": 0, "late": false}})
-    }
-
-    /// A due reminder is started once per delivery; a new delivery, or the next reminder, is
-    /// started; one Schedule moved past is forgotten.
-    #[test]
-    fn a_due_reminder_is_started_once_per_delivery() {
-        let mut said = Vec::new();
-        let first = Due::oldest(&due(7, 1)).unwrap();
-        assert!(!said_again(&mut said, &first));
-        assert!(said_again(&mut said, &first));
-        assert!(!said_again(&mut said, &Due::oldest(&due(7, 2)).unwrap()));
-        assert!(!said_again(&mut said, &Due::oldest(&due(8, 1)).unwrap()));
-        assert!(said.iter().all(|kept| kept.id >= 8), "{said:?}");
-    }
-
-    fn reminder_run() -> Run {
-        Run::made(REMINDERS, vec![], vec![Call::Say("x".into())])
-    }
-
     fn hello_run() -> Run {
         let mut run = Run::made(WELCOME_BACK, vec![], vec![Call::Say("hello".into())]);
         run.ask =
@@ -805,67 +653,9 @@ mod tests {
     }
 
     #[test]
-    fn a_due_reminder_is_owed_with_plain_words_and_no_text_of_its_own() {
-        let mut impulses = Impulses::new();
-        let schedule = due(7, 1);
-        let id = impulses
-            .raise(reminder_run(), 10 * S, Some(&schedule))
-            .unwrap();
-        let message = impulses.due_message(10 * S).unwrap();
-        let impulse = &message["impulses"][0];
-        assert_eq!(impulse["id"], id);
-        assert_eq!(impulse["kind"], "owed");
-        assert_eq!(impulse["words"], true);
-        assert_eq!(impulse["plain"], true);
-        assert_eq!(impulse["until_us"], 10 * S + OWED_FOR_US);
-        assert_eq!(impulse["facts"]["pending"], 1);
-        // Renewed each second, not between.
-        assert!(impulses.due_message(10 * S + 500_000).is_none());
-        assert!(impulses.due_message(11 * S).is_some());
-        // The same reminder raised again keeps its impulse.
-        assert_eq!(
-            impulses.raise(reminder_run(), 12 * S, Some(&schedule)),
-            Some(id.clone())
-        );
-        // Let through without its plain words, it stays until said.
-        assert!(impulses.take_run(&id).is_some());
-        assert!(impulses.get(&id).is_some());
-        impulses.said(&id, 13 * S);
-        assert!(impulses.get(&id).is_none());
-        assert_eq!(impulses.due_message(13 * S).unwrap()["impulses"], json!([]));
-        // Said: Schedule's same reminder raises nothing again.
-        assert!(
-            impulses
-                .raise(reminder_run(), 14 * S, Some(&schedule))
-                .is_none()
-        );
-        // Its next delivery (a snooze) is owed anew.
-        assert!(
-            impulses
-                .raise(reminder_run(), 15 * S, Some(&due(7, 2)))
-                .is_some()
-        );
-    }
-
-    #[test]
-    fn a_reminder_schedule_no_longer_offers_is_let_go() {
-        let mut impulses = Impulses::new();
-        let id = impulses
-            .raise(reminder_run(), 10 * S, Some(&due(7, 1)))
-            .unwrap();
-        impulses.expire(11 * S, Some(&due(7, 1)));
-        assert!(impulses.get(&id).is_some());
-        impulses.expire(
-            12 * S,
-            Some(&json!({"store_id": "0123456789abcdef0123456789abcdef", "pending": 0})),
-        );
-        assert!(impulses.get(&id).is_none());
-    }
-
-    #[test]
     fn the_hello_is_a_moment_for_a_minute_with_its_facts() {
         let mut impulses = Impulses::new();
-        let id = impulses.raise(hello_run(), 10 * S, None).unwrap();
+        let id = impulses.raise(hello_run(), 10 * S).unwrap();
         let raised = impulses.get(&id).unwrap();
         assert_eq!(raised.impulse.kind, Kind::Moment);
         assert!(
@@ -876,14 +666,14 @@ mod tests {
         assert_eq!(impulses.moments(), [(WELCOME_BACK.to_owned(), id.clone())]);
         // Its id carries the process's start, and fits a contract id.
         let tagged = Impulses::tagged("18f2a3b4c5d-1f2")
-            .raise(hello_run(), S, None)
+            .raise(hello_run(), S)
             .unwrap();
         assert_eq!(tagged, "welcome-back-18f2a3b4c5d-1f2-1");
         assert!(format!("say-{tagged}").len() <= 64);
-        impulses.expire(10 * S + MOMENT_FOR_US, None);
+        impulses.expire(10 * S + MOMENT_FOR_US);
         assert!(impulses.get(&id).is_none());
         // Let through, a moment is over.
-        let id = impulses.raise(hello_run(), 100 * S, None).unwrap();
+        let id = impulses.raise(hello_run(), 100 * S).unwrap();
         assert!(impulses.take_run(&id).is_some());
         assert!(impulses.get(&id).is_none());
     }
@@ -921,7 +711,7 @@ mod tests {
         let mut impulses = Impulses::tagged("t1");
         let mut run = Run::made(SEEN_DRINK, vec![], vec![]);
         run.ask = Some(json!({"policy": "nudge", "skill": SEEN_DRINK}));
-        let id = impulses.raise(run, 10 * S, None).unwrap();
+        let id = impulses.raise(run, 10 * S).unwrap();
         let message = impulses.due_message(10 * S).unwrap();
         let impulse = &message["impulses"][0];
         assert_eq!(impulse["id"], id);
@@ -936,9 +726,9 @@ mod tests {
         assert!(impulses.take_run(&id).is_some());
         assert!(impulses.get(&id).is_none());
         let late = impulses
-            .raise(Run::made(SEEN_DRINK, vec![], vec![]), 100 * S, None)
+            .raise(Run::made(SEEN_DRINK, vec![], vec![]), 100 * S)
             .unwrap();
-        impulses.expire(100 * S + SEEN_FOR_US, None);
+        impulses.expire(100 * S + SEEN_FOR_US);
         assert!(impulses.get(&late).is_none());
     }
 
@@ -947,7 +737,7 @@ mod tests {
     fn eating_seen_is_raised_as_a_drink_is_with_its_own_fact() {
         let mut impulses = Impulses::tagged("t1");
         let id = impulses
-            .raise(Run::made(SEEN_EAT, vec![], vec![]), 10 * S, None)
+            .raise(Run::made(SEEN_EAT, vec![], vec![]), 10 * S)
             .unwrap();
         let raised = impulses.get(&id).unwrap();
         assert_eq!(raised.impulse.kind, Kind::Own);
@@ -968,7 +758,7 @@ mod tests {
         for (from, seen) in [(Some(0), "yawn"), (Some(1), "stretch"), (None, "tired")] {
             let mut run = Run::made(SEEN_TIRED, vec![], vec![]);
             run.from = from.map(|index| (index, None));
-            let id = impulses.raise(run, 10 * S, None).unwrap();
+            let id = impulses.raise(run, 10 * S).unwrap();
             assert_eq!(impulses.get(&id).unwrap().impulse.facts["seen"], seen);
         }
     }
@@ -982,7 +772,6 @@ mod tests {
             assert!(!raises(skill), "{skill}");
         }
         assert_eq!(direct(MUSIC_SWAY), None);
-        assert_eq!(direct(REMINDERS), None);
         let watch = direct(WATCH_YOU_LEAVE).unwrap();
         assert_eq!((watch.what, watch.priority), ("move", "skill"));
         assert_eq!(direct(LAUGH_GLANCE).unwrap().what, "look");
@@ -1094,30 +883,25 @@ mod tests {
         let mut impulses = Impulses::new();
         let ana = Some("p-0123456789abcdef".to_owned());
         let id = impulses
-            .raise_for(hello_run(), 10 * S, None, ana.clone())
+            .raise_for(hello_run(), 10 * S, ana.clone())
             .unwrap();
         assert!(impulses.take_run(&id).is_some());
         impulses.said(&id, 12 * S);
         // Within the hour: no hello for the same person, one for another.
         assert!(
             impulses
-                .raise_for(hello_run(), 600 * S, None, ana.clone())
+                .raise_for(hello_run(), 600 * S, ana.clone())
                 .is_none()
         );
         assert!(
             impulses
-                .raise_for(
-                    hello_run(),
-                    600 * S,
-                    None,
-                    Some("p-fedcba9876543210".into())
-                )
+                .raise_for(hello_run(), 600 * S, Some("p-fedcba9876543210".into()))
                 .is_some()
         );
         // An hour on, again.
         assert!(
             impulses
-                .raise_for(hello_run(), 12 * S + HELLO_EVERY_US, None, ana)
+                .raise_for(hello_run(), 12 * S + HELLO_EVERY_US, ana)
                 .is_some()
         );
     }
@@ -1125,7 +909,7 @@ mod tests {
     #[test]
     fn the_hello_has_a_plain_way_and_the_door_takes_it() {
         let mut impulses = Impulses::new();
-        let id = impulses.raise(hello_run(), 10 * S, None).unwrap();
+        let id = impulses.raise(hello_run(), 10 * S).unwrap();
         let raised = impulses.get(&id).unwrap();
         assert!(raised.impulse.plain);
         assert_eq!(
@@ -1147,34 +931,25 @@ mod tests {
     #[test]
     fn a_hello_to_a_face_not_known_goes_once_an_hour_too() {
         let mut impulses = Impulses::new();
-        let id = impulses.raise_for(hello_run(), 10 * S, None, None).unwrap();
+        let id = impulses.raise_for(hello_run(), 10 * S, None).unwrap();
         assert!(impulses.take_run(&id).is_some());
         impulses.said(&id, 12 * S);
         // Another face not known within the hour: no hello.
-        assert!(
-            impulses
-                .raise_for(hello_run(), 600 * S, None, None)
-                .is_none()
-        );
+        assert!(impulses.raise_for(hello_run(), 600 * S, None).is_none());
         // A person the memory knows is still greeted.
         assert!(
             impulses
-                .raise_for(
-                    hello_run(),
-                    600 * S,
-                    None,
-                    Some("p-0123456789abcdef".into())
-                )
+                .raise_for(hello_run(), 600 * S, Some("p-0123456789abcdef".into()))
                 .is_some()
         );
         // An hour on, a face not known is greeted again.
         let mut impulses = Impulses::new();
-        let id = impulses.raise_for(hello_run(), 10 * S, None, None).unwrap();
+        let id = impulses.raise_for(hello_run(), 10 * S, None).unwrap();
         assert!(impulses.take_run(&id).is_some());
         impulses.said(&id, 12 * S);
         assert!(
             impulses
-                .raise_for(hello_run(), 12 * S + HELLO_EVERY_US, None, None)
+                .raise_for(hello_run(), 12 * S + HELLO_EVERY_US, None)
                 .is_some()
         );
     }
@@ -1184,17 +959,16 @@ mod tests {
         let mut impulses = Impulses::new();
         let ana = Some("p-0123456789abcdef".to_owned());
         let id = impulses
-            .raise_for(hello_run(), 10 * S, None, ana.clone())
+            .raise_for(hello_run(), 10 * S, ana.clone())
             .unwrap();
         assert!(impulses.take_run(&id).is_some());
         impulses.forget_greeting(&id);
         impulses.said(&id, 12 * S);
-        assert!(impulses.raise_for(hello_run(), 20 * S, None, ana).is_some());
+        assert!(impulses.raise_for(hello_run(), 20 * S, ana).is_some());
     }
 
     #[test]
     fn only_the_skills_moved_to_impulses_raise() {
-        assert!(raises("reminders"));
         assert!(raises("welcome-back"));
         assert!(raises("music-sway"));
         assert!(raises("seen-drink"));
@@ -1212,7 +986,7 @@ mod tests {
     fn the_sway_is_the_lamps_own_idea_with_no_words_for_a_minute() {
         let mut impulses = Impulses::tagged("t1");
         let sway = || Run::made(MUSIC_SWAY, vec![], vec![]);
-        let id = impulses.raise(sway(), 10 * S, None).unwrap();
+        let id = impulses.raise(sway(), 10 * S).unwrap();
         let message = impulses.due_message(10 * S).unwrap();
         let impulse = &message["impulses"][0];
         assert_eq!(impulse["id"], id);
@@ -1227,15 +1001,15 @@ mod tests {
         // Not a moment: the program doesn't withdraw it as the hello's is.
         assert!(impulses.moments().is_empty());
         // Raised again, it takes the place of the last.
-        let again = impulses.raise(sway(), 11 * S, None).unwrap();
+        let again = impulses.raise(sway(), 11 * S).unwrap();
         assert_ne!(again, id);
         assert!(impulses.get(&id).is_none());
         // Let through once, it is over.
         assert!(impulses.take_run(&again).is_some());
         assert!(impulses.get(&again).is_none());
         // Never let through, it lapses after its minute.
-        let late = impulses.raise(sway(), 100 * S, None).unwrap();
-        impulses.expire(100 * S + SWAY_FOR_US, None);
+        let late = impulses.raise(sway(), 100 * S).unwrap();
+        impulses.expire(100 * S + SWAY_FOR_US);
         assert!(impulses.get(&late).is_none());
     }
 
@@ -1287,7 +1061,7 @@ mod tests {
     fn a_nudge_with_a_note_is_the_lamps_own_idea_with_words_for_three_minutes() {
         let mut impulses = Impulses::tagged("t1");
         let run = nudge("sit-back", vec![Call::Look, Call::Say("sit back".into())]);
-        let id = impulses.raise(run, 10 * S, None).unwrap();
+        let id = impulses.raise(run, 10 * S).unwrap();
         assert!(id.starts_with("sit-back-t1-"), "{id}");
         let message = impulses.due_message(10 * S).unwrap();
         let impulse = &message["impulses"][0];
@@ -1305,10 +1079,9 @@ mod tests {
             .raise(
                 nudge("sit-back", vec![Call::Say("sit back".into())]),
                 100 * S,
-                None,
             )
             .unwrap();
-        impulses.expire(100 * S + OWN_FOR_US, None);
+        impulses.expire(100 * S + OWN_FOR_US);
         assert!(impulses.get(&late).is_none());
     }
 
@@ -1316,7 +1089,7 @@ mod tests {
     fn a_nudge_with_no_words_is_the_lamps_own_idea_without_words() {
         let mut impulses = Impulses::tagged("t1");
         impulses
-            .raise(nudge("feelings", vec![Call::Look]), 10 * S, None)
+            .raise(nudge("feelings", vec![Call::Look]), 10 * S)
             .unwrap();
         let message = impulses.due_message(10 * S).unwrap();
         let impulse = &message["impulses"][0];
@@ -1332,7 +1105,7 @@ mod tests {
     fn the_skills_own_words_are_owed_with_a_plain_way_for_as_long_as_they_wait() {
         let mut impulses = Impulses::tagged("t1");
         let pat = impulses
-            .raise(nudge("head-pat", vec![words(true, 3_000)]), 10 * S, None)
+            .raise(nudge("head-pat", vec![words(true, 3_000)]), 10 * S)
             .unwrap();
         let message = impulses.due_message(10 * S).unwrap();
         let impulse = &message["impulses"][0];
@@ -1351,7 +1124,6 @@ mod tests {
             .raise(
                 nudge("task-news", vec![Call::SayFrom(crate::Source::Tasks, None)]),
                 20 * S,
-                None,
             )
             .unwrap();
         assert_eq!(
@@ -1363,8 +1135,8 @@ mod tests {
     #[test]
     fn the_topic_is_the_contracts_impulses() {
         let mut impulses = Impulses::tagged("t1");
-        impulses.raise(reminder_run(), 10 * S, Some(&due(7, 1)));
-        impulses.raise(hello_run(), 11 * S, None);
+        impulses.raise(Run::made(MUSIC_SWAY, vec![], vec![Call::Look]), 10 * S);
+        impulses.raise(hello_run(), 11 * S);
         let message = impulses.message();
         let read: pai_msgs::Impulses = serde_json::from_value(message).unwrap();
         read.check().unwrap();

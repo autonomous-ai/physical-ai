@@ -135,10 +135,10 @@ it; `tools/vision-session.sh`, #9325), tasks
 skills' state `/var/lib/pai-skills-state` (daily routine claims included),
 the pushed skills and the owner's yes to them `/var/lib/pai/skills-dev`, the
 lasting light and volume limits `/var/lib/pai-output-caps`, schedule `/var/lib/pai-schedule/store`, voice sessions
-`/var/lib/pai/voice/sessions`, reminder delivery
-`/var/lib/pai/voice/schedule-delivery`, with each reminder's offline clip,
-its words as sound, inside it at `schedule-delivery/ring-clips`
-(`PAI_OFFLINE_RINGS`, #8708; no plan path of its own, #7771), the
+`/var/lib/pai/voice/sessions`, each reminder's clip,
+its words as sound, in
+`/var/lib/pai/voice/schedule-delivery/ring-clips` (#8708; the plan wipes
+`schedule-delivery`, #7771), the
 conversation thread
 `/run/pai-voice/thread.json`, the voice's first-output log
 `/var/lib/pai/voice/first-output`, what the voice has told of tasks
@@ -1042,6 +1042,11 @@ restart waits. `pai-setup-language.service`, a one-shot in `pai.target`,
 publishes it again at each start of the lamp, because `/run/pai-bus` starts
 empty at boot (`pai-setup language --config FILE --bus-root /run/pai-bus
 --enable`; without `--enable` it only prints the value).
+
+The time zone a person gave goes the same way, as `setup/zone`
+(`pai_msgs::SetupZone`, contract 0.190): at the same times, and after each new
+zone. It is `null` for the zone install wrote from the image's, which `zone.env`
+tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
 
 The value has no lifespan and nothing renews it, since setup has no resident
 program. It stays until the next publish. `pai-skills` reads it for the

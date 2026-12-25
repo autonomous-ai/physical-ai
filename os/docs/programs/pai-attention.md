@@ -12,7 +12,7 @@ One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking
 
 - It does not move the servos. That is `pai-body`.
 - It does not decide who gets the head when two programs want it. That is `pai-act`.
-- It does not judge whether the lamp was called. That is `pai-call`; the name's first sign comes from `pai-name`.
+- It does not judge whether the lamp was called. That is `pai-mind`; the name's first sign comes from `pai-name`.
 - It does not know who a face is. `pai-eyes` recognises people; the focus carries only a passing face id, never a name.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -27,7 +27,7 @@ One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-mind`, `pai-skills`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-voice` |
 | `attention/focus` | kept | `pai-world` |
 | `body/gaze_command` | kept | `pai-body` |
 

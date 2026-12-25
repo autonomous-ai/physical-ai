@@ -1,6 +1,5 @@
 //! Private, durable timers and reminders. Schedule never opens an output device.
 pub mod client;
-pub mod delivery;
 pub mod door;
 pub mod engine;
 pub mod protocol;
