@@ -444,6 +444,77 @@ async fn a_visitors_last_line_is_not_theirs_who_is_taken_for_them() {
     assert!(mind.unnamed.lock().unwrap().is_empty());
 }
 
+/// Two lines are one person's by the very face, or by the name of one who went and came back. Never
+/// because somebody sat down where another had just left, whom `people[].ids` take for them, nor
+/// because the eyes began again and gave an id anew.
+#[test]
+fn who_said_an_earlier_line_is_told_by_the_very_face_or_the_name() {
+    const ANA: &str = "p-00000000000000aa";
+    let one = |ids: &[&str], n: u64, own: &str, person: Option<&str>| json!({"track": ids[0], "ids": ids, "person": person, "face": {"n": n, "ids": [own]}});
+    let world = |people: &[Value]| json!({"people": people});
+    let ben = one(&["f1"], 1, "f1", None);
+    // (the world as the earlier line came and its face; now, and the face; one person's)
+    for (then, theirs, now, face, same) in [
+        // Ana sits down where Ben just left, whom nobody knows; or has his id after a new start.
+        (
+            ben.clone(),
+            "f1",
+            vec![one(&["f1", "f3"], 2, "f3", Some(ANA))],
+            "f3",
+            None,
+        ),
+        (
+            ben.clone(),
+            "f1",
+            vec![one(&["f1"], 2, "f1", Some(ANA))],
+            "f1",
+            None,
+        ),
+        // Both there.
+        (
+            ben.clone(),
+            "f1",
+            vec![ben.clone(), one(&["f2"], 2, "f2", None)],
+            "f2",
+            Some(false),
+        ),
+        // Ana went and came back; and another whom the eyes know came in her place.
+        (
+            one(&["f1"], 1, "f1", Some(ANA)),
+            "f1",
+            vec![one(&["f5"], 5, "f5", Some(ANA))],
+            "f5",
+            Some(true),
+        ),
+        (
+            one(&["f1"], 1, "f1", Some(ANA)),
+            "f1",
+            vec![one(&["f1", "f5"], 5, "f5", Some("p-00000000000000bb"))],
+            "f5",
+            Some(false),
+        ),
+        // The same face, known only now.
+        (
+            ben.clone(),
+            "f1",
+            vec![one(&["f1"], 1, "f1", Some(ANA))],
+            "f1",
+            Some(true),
+        ),
+    ] {
+        let earlier = Sayer::seen(Some(theirs), Some(&world(&[then])));
+        let now = world(&now);
+        let speaks = Sayer::seen(Some(face), Some(&now));
+        assert_eq!(earlier.is(&speaks, Some(&now)), same, "{theirs} {now}");
+    }
+    // Ben's last line, answered once Ana is taken for him: not somebody whose face it knows.
+    let now = world(&[one(&["f1", "f3"], 2, "f3", Some(ANA))]);
+    assert_eq!(
+        who_note("l-1", Some("f1"), None, Some(&now)),
+        "\n\nYou saw who said this line."
+    );
+}
+
 /// Contract 0.239: once the eyes know a face, the lines it said before are told to memory as that
 /// person's, once, before their next is written. Another face's lines aren't, nor those of a face
 /// the eyes no longer hold, nor any from before a forget.
@@ -1975,7 +2046,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     }
     assert_eq!(
         told(),
-        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you have noticed with your eyes by yourself so far: nothing yet."
     );
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
@@ -1986,7 +2057,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(
         told(),
-        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you have noticed with your eyes by yourself so far: nothing yet."
     );
     // One that was told of words the record may not have says so, with nothing in its awareness too:
     // the talk it asks comes after it (contract 0.124).
@@ -2009,7 +2080,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     .unwrap();
     assert_eq!(
         told(),
-        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you have noticed with your eyes by yourself so far: nothing yet."
     );
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
@@ -2853,7 +2924,7 @@ impl Senses for Aware {
         vec![Own {
             ago: Duration::from_secs(5),
             theirs: false,
-            face: None,
+            by: Sayer::default(),
             text: "What kind?".to_owned(),
             cut: false,
             as_is: false,
@@ -2902,7 +2973,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
     assert_eq!(senses.own_lines(), []);
-    assert_eq!(own_lines_note(&[], None, None), "");
+    assert_eq!(own_lines_note(&[], &Sayer::default(), None), "");
     let mut voice = bus
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
         .unwrap();
@@ -2913,7 +2984,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     };
     say("What \"kind\"?", false, 130);
     say("Oh, a long one", true, 0);
-    let told = own_lines_note(&senses.own_lines(), None, None);
+    let told = own_lines_note(&senses.own_lines(), &Sayer::default(), None);
     assert_eq!(
         told,
         "\n\nWhat was said in the last 10 minutes, oldest first:\n\
@@ -2974,7 +3045,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
             over.then(|| Own {
                 ago: Duration::ZERO,
                 theirs: false,
-                face: None,
+                by: Sayer::default(),
                 text: "Once a fox found a lamp.".to_owned(),
                 cut: false,
                 as_is: false,
@@ -3228,7 +3299,9 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     let told = |step: &pai_msgs::ThoughtStep, now_us: u64| awareness(step, now_us);
     assert_eq!(
         told(&step("  Sam is back.  "), 14_000_000).as_deref(),
-        Some("4 s ago: Sam is back.\nWhat you see now: nothing clearly yet.")
+        Some(
+            "4 s ago: Sam is back.\nWhat you have noticed with your eyes by yourself so far: nothing yet."
+        )
     );
     assert_eq!(told(&step("  "), 14_000_000), None);
     // What it saw goes with it, or alone, by when its picture was taken: the talker's only eyes.
@@ -5734,7 +5807,7 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
             over.then(|| Own {
                 ago: Duration::from_secs(1),
                 theirs: false,
-                face: None,
+                by: Sayer::default(),
                 text: "Type 1 2 3 4, 5 6 7 8.".to_owned(),
                 cut: false,
                 as_is: false,
@@ -9484,7 +9557,7 @@ impl Senses for Room {
         let said = Own {
             ago: Duration::ZERO,
             theirs: false,
-            face: None,
+            by: Sayer::default(),
             text: "Three o'clock.".to_owned(),
             cut: false,
             as_is: false,
@@ -11974,8 +12047,8 @@ async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
         (None, None, "ago, someone: "),
     ] {
         let mut world = standing();
-        world["people"] =
-            json!([{"track": "f1", "ids": ["f1", "f4"]}, {"track": "f2", "ids": ["f2"]}]);
+        world["people"] = json!([{"track": "f1", "ids": ["f1", "f4"], "face": {"n": 1, "ids": ["f1", "f4"]}},
+                {"track": "f2", "ids": ["f2"], "face": {"n": 2, "ids": ["f2"]}}]);
         let model = Scripted::new(vec![Turn::says(&["Eight degrees."])]);
         let senses = Given {
             world: Some(world),
@@ -12063,9 +12136,10 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
     ] {
         let mut world = standing();
         world["people"] = json!([
-            {"track": "f1", "ids": ["f1", "f4"], "known": true},
-            {"track": "f2", "ids": ["f2"], "known": false},
-            {"track": "f3", "ids": ["f3"], "known": false, "person": "p-0123456789abcdef"},
+            {"track": "f1", "ids": ["f1", "f4"], "known": true, "face": {"n": 1, "ids": ["f1", "f4"]}},
+            {"track": "f2", "ids": ["f2"], "known": false, "face": {"n": 2, "ids": ["f2"]}},
+            {"track": "f3", "ids": ["f3"], "known": false, "person": "p-0123456789abcdef",
+                "face": {"n": 3, "ids": ["f3"]}},
         ]);
         if why == Window {
             world["people"] = json!([{"track": "f2", "ids": ["f2"], "known": false}]);
@@ -12130,8 +12204,8 @@ async fn an_answered_line_is_told_as_anothers_only_by_the_faces() {
         (None, Some("f1"), they),
     ] {
         let mut world = standing();
-        world["people"] =
-            json!([{"track": "f1", "ids": ["f1", "f4"]}, {"track": "f2", "ids": ["f2"]}]);
+        world["people"] = json!([{"track": "f1", "ids": ["f1", "f4"], "face": {"n": 1, "ids": ["f1", "f4"]}},
+                {"track": "f2", "ids": ["f2"], "face": {"n": 2, "ids": ["f2"]}}]);
         let model = Scripted::new(vec![Turn::says(&["Nice."]), Turn::says(&["Hello."])]);
         let senses = Given {
             world: Some(world),
@@ -12377,10 +12451,12 @@ async fn a_talk_begun_before_the_line_was_over_is_its_answer() {
 /// own memory it hasn't read (Reviewer 1, #12964, 26 Dec). Somebody else coming in changes nothing.
 #[tokio::test]
 async fn a_talk_begun_for_somebody_not_known_yet_is_not_the_answer_to_who_they_are() {
-    let not_known = json!({"track": "f1", "ids": ["f1"], "known": false});
-    let known =
-        json!({"track": "f1", "ids": ["f1"], "known": true, "person": "p-0123456789abcdef"});
-    let other = json!({"track": "f2", "ids": ["f2"], "known": false});
+    let not_known = json!({"track": "f1", "ids": ["f1"], "known": false,
+        "face": {"n": 1, "ids": ["f1"]}});
+    let known = json!({"track": "f1", "ids": ["f1"], "known": true, "person": "p-0123456789abcdef",
+            "face": {"n": 1, "ids": ["f1"]}});
+    let other = json!({"track": "f2", "ids": ["f2"], "known": false,
+        "face": {"n": 2, "ids": ["f2"]}});
     for (at_the_pause, over, asks) in [
         (vec![&not_known], vec![&known], 2),
         (vec![&known], vec![&not_known], 2),
@@ -12535,8 +12611,7 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
             mind.lines.lock().unwrap().push_back(crate::LineKept {
                 id: "h-1.2-2".to_owned(),
                 words: "in the kitchen".to_owned(),
-                face: None,
-                face_n: None,
+                by: Sayer::default(),
                 misnamed: false,
                 at_us: crate::clock::now_us(),
             });
