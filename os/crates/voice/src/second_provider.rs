@@ -7032,6 +7032,14 @@ async fn spoken(
         }
         finished => finished,
     };
+    // A line that cuts in is Nova's; where Nova couldn't open, Parakeet heard it, which misses a
+    // faint "stop". So none found by it alone is not known to be none.
+    if keep_sound
+        && finished.as_ref().is_ok_and(|words| words.trim().is_empty())
+        && kept_round::cut_in_part(&shared, request).is_some()
+    {
+        crate::hearing::words_unknown(request);
+    }
     // Told as none when the turn is over ([`WordsOwed`]): not a line with none.
     if finished.is_err() {
         crate::hearing::words_unknown(request);

@@ -372,10 +372,10 @@ impl Call {
         line.judged &= line.called.is_some() || line.asked.is_some();
         let Some(words) = heard.words.as_deref() else {
             line.wordless = true;
-            // Speech to text read the sound and there was no word in it, so no stop either: a click
-            // cut an answer that never went on (the test lamp, 25 Dec 19:06). Where it failed, what
-            // the model heard stands.
-            if line.unsure && !heard.words_unknown {
+            // It cut an answer and there was no word in it, so no stop either: after a click the
+            // answer never went on (the test lamp, 25 Dec 19:06). Where that is not known, what the
+            // model heard stands.
+            if line.unsure && heard.cut_answer && !heard.words_unknown {
                 self.was_no_stop(index);
             }
             return;

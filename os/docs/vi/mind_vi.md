@@ -95,9 +95,10 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   cắt những từ đầu. Câu trả lời trọn vẹn kết thúc bằng `[DONE]` (kể cả câu chỉ hành động, không có
   lời); câu bị cắt thì không; câu không nói gì và không làm gì nhận 502.
   Khi không lấy được cổng, hoặc hỏng về sau, nhật ký ghi lại và chương trình vẫn chạy tiếp mà không có cửa này.
-- **Lệnh dừng chỉ mô hình nghe tiếng dừng nhận ra, trong một âm thanh mà nhận dạng giọng nói không thấy từ nào,**
+- **Lệnh dừng chỉ mô hình nghe tiếng dừng nhận ra, trong một âm thanh đã cắt câu trả lời (`cut_answer`) mà không có từ nào,**
   thì không phải lệnh dừng (một tiếng lách cách): hết tạm dừng, câu đó được chốt là không dừng cũng không tạm dừng, và
-  câu trả lời bị nó cắt được nói tiếp như sau mọi âm thanh như vậy. Nếu nhận dạng giọng nói bị lỗi (`words_unknown`) thì vẫn tạm dừng.
+  câu trả lời được nói tiếp như sau mọi âm thanh như vậy. Nếu không đọc được âm thanh, hoặc chỉ có bộ
+  nhận dạng hay bỏ sót tiếng "stop" nhỏ đọc được (`words_unknown`), thì vẫn tạm dừng.
 - **Câu trả lời** đi ra qua **`act/ask`** từng đoạn, mỗi câu trả lời là một lời nói (`talk`, hợp đồng
   0.153, 0.160), và `pai-act` chuyển từng đoạn cho giọng nói: bộ óc tự bắt đầu khi `pai-mind` chốt câu đó là nói với đèn, với lời mà `hearing/line` có. Mỗi
   đoạn là những gì viết thêm từ đoạn trước, nhiều nhất 900 byte, đoạn cuối có `ended`. Giọng nói nói

@@ -8391,6 +8391,8 @@ route's spoken turn:
   before it is settled), Nova takes the line over: it is opened then, gets the kept sound at once
   and the rest as it comes, and its words are the line's (`heard_by: nova`). Nothing is read
   again. With no words from Nova within 2.5 s of the line's end, Parakeet's answer.
+- **A sound that cut an answer and in which Parakeet found no word,** as Nova could not be opened for it, is told
+  with `words_unknown`: Parakeet misses a faint "stop", so the answer is not taken up again over it.
 - **A Parakeet line that is answered and was not taken over was called only once it was over.** Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
   with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
   late, Parakeet's words answer, so the line is never held up or dropped. It is read in one

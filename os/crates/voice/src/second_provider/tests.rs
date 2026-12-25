@@ -5384,6 +5384,46 @@ async fn only_the_sound_that_cut_the_minds_answer_says_so() {
     assert_eq!(script.asked.lock().unwrap().len(), 2);
 }
 
+/// Under the split a sound that cuts the mind's answer is Nova's, and with no words of Nova's it
+/// has none. Heard by Parakeet alone, which misses a faint "stop", its words are not known.
+#[tokio::test]
+async fn under_the_split_only_nova_says_a_sound_that_cut_an_answer_had_no_words() {
+    use crate::second_config::SttModel;
+    for (at, down) in [(0, vec![]), (1, vec![SttModel::Nova])] {
+        let unknown = !down.is_empty();
+        let script = Arc::new(Script {
+            splits: true,
+            down,
+            chats: Mutex::new(
+                [
+                    vec![
+                        text("Once upon a time. The keeper lit the lamp."),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            heard: Mutex::new([Ok("Tell me a story.".to_owned())].into()),
+            ..Script::default()
+        });
+        let (mut engine, _) = scripted(script.clone());
+        // Numbers no other test here has: what a line is told is kept by them.
+        let (story, cut) = (78_120 + 2 * at, 78_121 + 2 * at);
+        engine.submit(start(story));
+        engine.submit(audio(story, 1));
+        engine.submit(end(story));
+        turn(&mut engine).await;
+        let first = first_piece_sent(&mut engine, story).await;
+        engine.submit(start_cutting(cut, story, first + 1));
+        engine.submit(audio(cut, 1));
+        engine.submit(end(cut));
+        assert_eq!(said_by(&mut engine, cut).await.concat(), "");
+        assert!(crate::hearing::take_cut_answer(cut), "{unknown}");
+        assert_eq!(crate::hearing::take_unknown(cut), unknown);
+    }
+}
+
 /// Under the split a spare socket never makes a room line a conversation's: with one asked for,
 /// room lines one after the other are each Parakeet's, and Nova is never opened.
 #[tokio::test]
