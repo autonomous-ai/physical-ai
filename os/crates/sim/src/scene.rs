@@ -873,13 +873,8 @@ impl Camera {
     }
 
     fn say(&mut self, allowed: bool, now_us: u64) -> io::Result<()> {
-        self.permit.publish_json(
-            now_us,
-            &pai_msgs::CameraPermit {
-                allowed,
-                close_receipt: None,
-            },
-        )?;
+        self.permit
+            .publish_json(now_us, &pai_msgs::CameraPermit { allowed })?;
         self.said = Some((now_us, allowed));
         Ok(())
     }
