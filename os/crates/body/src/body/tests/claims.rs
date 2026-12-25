@@ -293,7 +293,7 @@ fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
 }
 
 /// Contract 0.194: who asked a move comes by `body/move` too, from `pai-act` alone, and counts as it
-/// did from the sender itself. Contract 0.195: a dance may be asked twice, as one move.
+/// did from the sender itself. Contract 0.194: a dance may be asked twice, as one move.
 #[test]
 fn an_ask_says_who_asked_it_and_if_a_dance_is_danced_twice() {
     let ask = |more: Value| {
@@ -485,7 +485,7 @@ fn an_asked_idle_is_told_under_the_energy_level_and_the_bodys_own_shift_is_not()
     }
 }
 
-/// A dance asked twice (contract 0.195) is one move to the end of its second: one ask, one `did`.
+/// A dance asked twice (contract 0.194) is one move to the end of its second: one ask, one `did`.
 #[test]
 fn a_dance_asked_twice_is_one_move_with_one_end() {
     let mut f = Fixture::new("pai-act.service");

@@ -520,7 +520,7 @@ mod tests {
         })
     }
 
-    /// A dance asked twice (contract 0.195): the first fades out under the second for as long as
+    /// A dance asked twice (contract 0.194): the first fades out under the second for as long as
     /// [`crate::blend::TWICE_FADE_MS`] says, the longest in fifths of a second that keeps every frame
     /// inside the gesture's reach and V1's tip rule, as every built-in clip is held to it, and no
     /// joint over a quarter quicker than in the dance itself. Prints each

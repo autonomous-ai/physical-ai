@@ -5231,7 +5231,7 @@ When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
 An ask from `pai-act` says who asked it (`from`, contract 0.194), which counts as the sender does on the
 mood socket and `body/request` (`claims::asker`): a computer's or an agent's move plays on while the lamp
-only thinks it heard a stop, and the height waits for a computer's to end. One of five dances may be asked `twice` (0.195):
+only thinks it heard a stop, and the height waits for a computer's to end. One of five dances may be asked `twice` (0.194):
 `v1_moves::twice` makes the long dance once, as one clip, with the second laid over the end of the first
 at the point of the mood socket's repeat (`blend::REPEAT_TAILS`). The first fades out under it for as long
 as V1's tip rule lets it at that level (`blend::TWICE_FADE_MS`, 0.6 to 2.4 s). `music_hype` at level 5 is
