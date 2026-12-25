@@ -34,20 +34,25 @@ COLOURS: dict[str, Colour] = {  # as pai_msgs' Light::TINTS
     "cyan": (0.0, 0.90, 1.0), "purple": (0.62, 0.0, 1.0), "orange": (1.0, 0.34, 0.0), "pink": (1.0, 0.22, 0.42),
     "white": (1.0, 0.88, 0.72), "warm": (1.0, 0.55, 0.0), "off": (0.0, 0.0, 0.0),
 }  # fmt: skip
-# Counts from standing that every lamp takes, one without a reach map of its own too (pai-body's GESTURE_REACH).
+# Counts from standing that each joint alone may go on every lamp, one without a reach map of its own too (pai-body's
+# GESTURE_REACH). Together they must also keep the lamp's weight over its foot: BACK_MM and FORWARD_MM.
 FARTHEST = {"nod": 198, "turn": 245, "shoulder": 355, "elbow": 355}
 FARTHEST_ROLL = 465  # the head's roll and the base's turn together
 FASTEST = {"nod": 850, "tilt": 1000, "turn": 900, "shoulder": 740, "elbow": 740}  # counts a second
+# The body refuses a whole move ("it would tip") once the lamp's weight is 22 mm off the base's axis. Each lamp stands a
+# little its own way, so these leave room for the three standing poses we know.
+BACK_MM, FORWARD_MM = 18.5, 20.0
+LOOKS = (-10.0, 0.0, 10.0)  # where the head may already look when an act begins
 # How many beats after the hips each joint follows: the move runs through the body, and the head comes last.
 FOLLOWS = {"turn": 0.0, "shoulder": 0.08, "elbow": 0.16, "nod": 0.26, "tilt": 0.3}
 # Where the arm really takes the head, measured on the 3D lamp: bend them as ``LEAN | {"tilt": 10}``.
 TALL = {"shoulder": 23, "elbow": 30, "nod": 0}  # at its full height, looking level
 CHIN_UP = {"shoulder": 14, "elbow": 30, "nod": 17}  # high, its face to the sky
-LEAN = {"shoulder": 22, "elbow": -4, "nod": 17}  # 9 cm toward the person, looking at them
-PECK = {"shoulder": 22, "elbow": -29, "nod": -17}  # forward and down, its nose to the table
+LEAN = {"shoulder": 21, "elbow": 0, "nod": 17}  # 7 cm toward the person, looking at them
+PECK = {"shoulder": 17, "elbow": -30, "nod": -17}  # forward and down, its nose to the table
 CURL = {"shoulder": 0, "elbow": -30, "nod": -17}  # its head down over its own foot
 COIL = {"shoulder": -28, "elbow": -30, "nod": 0}  # small and low, looking level
-REAR = {"shoulder": -26, "elbow": 4, "nod": -17}  # drawn back 9 cm, watching
+REAR = {"shoulder": -24, "elbow": -4, "nod": -17}  # drawn back 7 cm, watching
 SWINGS = {"sway": 0.0, "throw": 0.6, "dip": 0.0, "side": 1.0}
 """What a shape may have beside its joints, each going smoothly to its next:
 
@@ -62,7 +67,7 @@ class Flow:
     ``light``: (beat, paint) or (beat, paint, beats it takes to come), a paint being one of those below.
 
     ``follow``: how far the body trails the hips, 1 as an animal's, 0 all at once. Where ``size`` takes a joint too far
-    its whole way is made smaller. A swing too quick for the motors gets smaller and keeps its beat; shapes too far
+    its whole way is made smaller, and where the lamp would tip, the arm's whole way. A swing too quick for the motors gets smaller and keeps its beat; shapes too far
     apart for their beats make all of it take longer, the light too."""
 
     def __init__(
@@ -124,7 +129,7 @@ class Flow:
 
     def play(self, robot: Any, colour: str = "warm") -> asyncio.Task[None]:
         """The move, and its light beside it. ``colour`` is the light's name for whoever asks what it shows."""
-        self._going = robot.draw(self.poses, self.step_ms)
+        self._robot, self._going = robot, robot.draw(self.poses, self.step_ms)
         self._began = asyncio.get_running_loop().time()
         if self.light:
             pictures = min(MOST_PICTURES - 1, math.floor(self.seconds / 0.04))
@@ -134,12 +139,15 @@ class Flow:
         return self._going
 
     async def at(self, beat: float) -> None:
-        """Until that beat. A move cut before it ends the act here."""
+        """Until that beat. A move cut, dropped or failed before it ends the act here."""
         left = self._began + beat * self.beat - asyncio.get_running_loop().time()
         if left > 0:
             await asyncio.wait({self._going}, timeout=left)
         if self._going.done():
             self._going.result()
+            missed = getattr(self._robot, "_missed", None)
+            if missed is not None and missed.ident == self._going.get_name():
+                raise missed  # no move to go beside: nothing more is said or shown
 
     def ring(self, beat: float) -> list[tuple[int, int, int]]:
         """The 32 pixels at a beat: each paint comes over the one before it."""
@@ -281,4 +289,24 @@ def _within_reach(poses: list[dict[str, float]]) -> list[dict[str, float]]:
         room = FARTHEST_ROLL / COUNTS - abs(pose["turn"]) * share["turn"]
         if abs(pose["tilt"]) > room:
             share["tilt"] = min(share["tilt"], room / abs(pose["tilt"]))
-    return [{joint: degrees * share[joint] for joint, degrees in pose.items()} for pose in poses]
+    poses = [{joint: degrees * share[joint] for joint, degrees in pose.items()} for pose in poses]
+
+    def with_arm(kept: float) -> list[dict[str, float]]:
+        return [pose | {"shoulder": pose["shoulder"] * kept, "elbow": pose["elbow"] * kept} for pose in poses]
+
+    def stands(kept: float) -> bool:
+        ways = [weight_mm(pose) for pose in with_arm(kept)]
+        return min(way[0] for way in ways) >= -BACK_MM and max(way[1] for way in ways) <= FORWARD_MM
+
+    return with_arm(next((n / 64 for n in range(64, 0, -1) if stands(n / 64)), 0.0))
+
+
+def weight_mm(pose: dict[str, float]) -> tuple[float, float]:
+    """How far forward of its base's axis a shape takes the lamp's weight (behind it is under 0), the least and the most
+    over LOOKS: pai-body's own sum (``cog.rs``) as the three links it comes to, the same to 0.1 mm."""
+    lower = math.radians(pose.get("shoulder", 0.0))
+    upper = lower - math.radians(pose.get("elbow", 0.0))
+    arm = 31.20 * math.sin(lower) - 13.42 * math.cos(lower) + 10.01 * math.sin(upper) + 11.41 * math.cos(upper)
+    heads = [upper - math.radians(pose.get("nod", 0.0) + look) for look in LOOKS]
+    ways = [arm + 5.76 * math.sin(head) + 3.57 * math.cos(head) for head in heads]
+    return min(ways), max(ways)

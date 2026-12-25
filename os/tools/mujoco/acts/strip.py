@@ -30,7 +30,22 @@ PATTERN_MS = {"breathe": (4000, 12000, 6000), "candle": (1000, 4000, 1500), "pul
 REST = ("warm", {"level": 2}, None)
 MOST_FLASHES = 3  # a second
 FASTEST = (900, 1300, 1000, 800, 800)  # counts a second: nod, tilt, turn, shoulder, elbow (pai-body's moves.rs)
+MOST_OFF_MM = 22  # the body refuses the whole move once its weight goes further off the base's axis (pai-body's cog.rs)
 MOST_BEHIND = 120  # counts: the body lets a move go once a joint of the head stays 150 behind
+
+
+def tips(frames):
+    """The furthest the lamp's weight goes off its axis, by the body's own model: from the three ways of standing we know, with the look 10 degrees down and up too."""
+    import numpy as np
+    global LEAN
+    sys.path[:0] = [str(HERE.parents[1] / "reach")] * (LEAN is None)
+    from body import Lean
+    from lamp_model import STAND
+    LEAN = LEAN or Lean()
+    f = np.array(frames, float); f = np.concatenate([f, *(f[:-1] + (f[1:] - f[:-1]) * k for k in (.25, .5, .75))])
+    return max(LEAN.off_axis_mm(np.array(stand) + f[:, [2, 3, 4, 1, 0]] + [0, 0, 0, 0, look]).max() for look in (-114, 0, 114)
+               for stand in (STAND, (2048, 2657, 2602, 2048, 1772), (2023, 2558, 2503, 2053, 1820)))  # rest.rs, lean.md
+LEAN = None
 
 
 def behind(goals, step_ms, acceleration=5000, speed=1000):
@@ -117,6 +132,7 @@ class Played:
                 fast = max((abs(b[j] - a[j]) / step for a, b in zip(frames, frames[1:])), default=0)
                 if fast > FASTEST[j] + 2 / step: out.append(f"{joint} goes {fast * 360 / 4096:.0f} degrees a second, at most {FASTEST[j] * 360 / 4096:.0f}")
                 if j < 3 and (late := behind([f[j] for f in frames], round(step * 1000))) > MOST_BEHIND: out.append(f"{joint}'s motor falls {late:.0f} counts behind, at most {MOST_BEHIND}: slower, or smaller")
+            if (off := tips(frames)) > MOST_OFF_MM: out.append(f"it would tip: its weight goes {off:.1f} mm off its axis, at most {MOST_OFF_MM}. Shoulder and elbow the same way, or less of both")
             if max(a + b for a, b in zip(counts[1], counts[2])) > 470: out.append("tilt and turn together go over 41 degrees")
         for at, colour, args, drawn in self.lights:
             if colour not in TINTS: out.append(f"no colour {colour!r}: {', '.join(TINTS)}")

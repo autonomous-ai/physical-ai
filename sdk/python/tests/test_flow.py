@@ -7,7 +7,8 @@ import pytest
 
 from pai_act import flow, motion
 from pai_act.flow import Flow
-from test_acts import fits_every_lamp, taken_by_the_body
+from pai_act.robot import End, NotDone, Robot
+from test_acts import LAMP, fits_every_lamp, taken_by_the_body
 
 LOW = {"shoulder": -26, "elbow": -30, "nod": -14}
 HIGH = {"shoulder": 20, "elbow": 30, "nod": 12, "sway": 12, "dip": 4}
@@ -23,6 +24,39 @@ def test_every_lamp_takes_it_at_any_size_and_tempo(size, beat):
     one = Flow([(2, LOW), (3, LOW), (5, HIGH), (9, HIGH), (12, {})], beat=beat, size=size)
     taken_by_the_body(frames(one), one.step_ms)
     fits_every_lamp(frames(one))
+
+
+@pytest.mark.parametrize("tips", [{"shoulder": -22, "elbow": 31}, {"shoulder": -26, "elbow": 30, "nod": 12}, {"shoulder": 24, "elbow": -30, "nod": -17}])
+def test_where_the_lamp_would_tip_the_arm_goes_less_far(tips):
+    one = Flow([(3, tips), (5, tips), (8, {})])
+    ways = [flow.weight_mm(pose) for pose in one.poses]
+    assert min(ways)[0] >= -flow.BACK_MM and max(way[1] for way in ways) <= flow.FORWARD_MM
+    assert max(abs(way) for way in flow.weight_mm(tips)) > flow.BACK_MM
+
+
+def test_the_weight_is_the_bodys_own_sum(monkeypatch):
+    monkeypatch.setattr(flow, "LOOKS", (0.0,))
+    for (shoulder, elbow, nod), mm in {(-22, 31, 0): -27.69, (-26, 30, 12): -31.66, (24, -30, -17): 21.84, (-26, -30, -14): -8.51}.items():
+        assert flow.weight_mm({"shoulder": shoulder, "elbow": elbow, "nod": nod})[0] == pytest.approx(mm, abs=0.1)  # cog::off_axis_mm
+
+
+@pytest.mark.parametrize("end", ["failed", "dropped", "cut"])
+def test_nothing_more_is_said_once_the_move_is_not_made(end):
+    said, asks = [], []
+    robot = Robot(motion.Library(LAMP), asks.append)
+
+    async def act():
+        one = Flow([(3, LOW), (6, {})], [(0, flow.glow("warm"))])
+        one.play(robot)
+        await asyncio.sleep(0)
+        robot.ended("1", End(end, "no"))
+        for beat in (1, 2, 3):
+            await one.at(beat)
+            said.append(beat)
+
+    with pytest.raises(NotDone):
+        asyncio.run(act())
+    assert said == []
 
 
 def test_two_shapes_alike_are_a_stillness_and_one_between_two_others_is_passed_through():
