@@ -163,7 +163,7 @@ claim}`, and answers its asker with what comes back
   not shown within a claim's 30 s is dropped. `pai-light` renews its claim, a
   newer one takes its place, and the person's own light ends it. So does a
   person's stop (`act/request` from `pai-gate`, read here itself) said after
-  they asked for it (`said_us`, which `pai-act` sends along): `cut`, `stopped`.
+  they asked for it (`said_us`, which `pai-act` sends along): `cut`, `stop`, by `person`.
 - **Without `seconds` it is refused to the thinking** (`not_theirs`, by
   `pai-act`): the light that stays is a person's.
 - **The answer has the light now** (`result.light`: `{on, colour, level}`),

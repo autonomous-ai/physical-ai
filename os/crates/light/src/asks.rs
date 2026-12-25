@@ -432,6 +432,7 @@ mod tests {
     use pai_msgs::{StopBy, Went};
 
     const S: u64 = 1_000_000;
+    const GATE_AS_ROOT: &[Writer] = &[Writer::new("pai-gate.service", "root")];
 
     /// What a person does while a light for a while is held, and at which second.
     enum Then {
@@ -458,7 +459,6 @@ mod tests {
         let mut app = bus
             .publisher_declared(Light::TOPICS[0], &Light::declaration(), "cloud")
             .unwrap();
-        let gate_as_root: &[Writer] = &[Writer::new("pai-gate.service", "root")];
         let gate = || Caller {
             unit: Some("pai-gate.service".into()),
             uid: 0,
@@ -469,7 +469,7 @@ mod tests {
                 ActRequest::TOPIC,
                 "stops",
                 ActRequest::TYPE,
-                gate_as_root,
+                GATE_AS_ROOT,
                 Box::new(move |_| Some(gate())),
             )
             .unwrap();
@@ -558,8 +558,8 @@ mod tests {
             assert_eq!(last, 9);
             let [end] = &ends[..] else { panic!("{ends:?}") };
             assert_eq!(
-                (end.outcome, end.why.as_deref()),
-                (Went::Cut, Some("stopped"))
+                (end.outcome, end.why.as_deref(), end.by.as_deref()),
+                (Went::Cut, Some("stop"), Some("person"))
             );
         }
         let (last, _) = a_while("since", 70, 2, Then::Stop(10, 9, Some(9)));

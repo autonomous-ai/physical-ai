@@ -303,27 +303,27 @@ impl Requests {
     pub fn stopped(&mut self, now_us: u64, mut tell: impl FnMut(End)) {
         self.ends(now_us, &mut tell);
         for mut held in std::mem::take(&mut self.held) {
-            self.cut_short(&mut held);
+            self.cut_short(&mut held, "stopped", None);
         }
         self.ends.drain(..).for_each(tell);
     }
 
-    /// The ask `id` is stopped: its light goes, and its end is told with the next.
+    /// A person stops the ask `id`: its light goes, and its end is told with the next.
     pub fn stop(&mut self, id: &str) {
         let is = |held: &Held| held.request.id.as_deref() == Some(id);
         if let Some(at) = self.held.iter().position(is) {
             let mut held = self.held.swap_remove(at);
-            self.cut_short(&mut held);
+            self.cut_short(&mut held, "stop", Some(LightOutranked::PERSON.to_owned()));
         }
     }
 
-    fn cut_short(&mut self, held: &mut Held) {
+    fn cut_short(&mut self, held: &mut Held, why: &'static str, by: Option<String>) {
         let went = if held.reached {
             Went::Cut
         } else {
             Went::Dropped
         };
-        self.say(held, went, Some("stopped"), None);
+        self.say(held, went, Some(why), by);
     }
 
     /// An ask whose light lapsed or was given back.
