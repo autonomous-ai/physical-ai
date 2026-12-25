@@ -118,7 +118,11 @@ impl Looked {
             .collect();
         let again = if self.reached() {
             format!(
-                " If what they asked isn't in it, you can look again with other words: call {}.",
+                " They still wait for an answer if what they asked isn't in it, if it is too old \
+                 to hold now, or if the pages disagree. Then you look again with other words, and \
+                 tell them what comes in another turn: call {}. They asked already, so you don't \
+                 ask whether to. When other words brought no more, say what you have and how old \
+                 it is.",
                 search::NAME
             )
         } else {
