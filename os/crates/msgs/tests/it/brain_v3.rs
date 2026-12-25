@@ -2946,6 +2946,8 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         ("pai-control.service", ActFrom::Agent, true),
         ("pai-control.service", ActFrom::Talk, false),
         ("pai-tasks.service", ActFrom::Agent, true),
+        ("pai-skills.service", ActFrom::Skill, true),
+        ("pai-skills.service", ActFrom::Talk, false),
     ] {
         assert_eq!(may(Some(unit), from), asks, "{unit} {from:?}");
     }

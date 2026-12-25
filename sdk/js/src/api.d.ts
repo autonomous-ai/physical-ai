@@ -490,7 +490,7 @@ export type ActionOutcome = "done" | "refused" | "failed";
 export type ActionReason = "bad_request" | "unknown_operation" | "not_allowed" | "unavailable" | "busy" | "expired" | "interrupted" | "conflict" | "limit" | "io" | "internal" | "uncertain";
 
 /** The boundary which answered, not necessarily the final actuator. */
-export type ActionServer = "actions" | "body_mood" | "body_gaze" | "tasks" | "say" | "control" | "controls" | "voice";
+export type ActionServer = "actions" | "light" | "body_mood" | "body_gaze" | "tasks" | "say" | "control" | "controls" | "voice";
 
 /** What the face at the desk shows, against this sitting's baseline. */
 export type Activity = "away" | "at_desk" | "leaning_in" | "head_down";

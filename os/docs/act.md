@@ -110,7 +110,7 @@ light and a paired computer's moves go as before.
   before, as it does today. One that doesn't is passed over as `busy`, unless
   a person asked for it.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
-  and `pai-control` and `pai-tasks` for an agent alone), with an `act/request` as its body, and is answered: `given` once its
+  `pai-skills` for a step of a run, such as a light the person keeps, and `pai-control` and `pai-tasks` for an agent alone), with an `act/request` as its body, and is answered: `given` once its
   part took it, with the part's `next` and `result` as they came; `waits`, with
   the act it is `behind`; or `refused` with `why`, always a code: the
   part's own, or for a call that failed `not_there`, `no_answer`,
@@ -298,6 +298,10 @@ light and a paired computer's moves go as before.
   next steps may ask the timer again: one with the label of a timer of its own
   that is still running, or waits for its line's verdict, is passed over as
   `already_set`.
+- **A `call`** is a setting by its name, and goes to the part that serves it
+  (`pai_msgs::ActionServer::of_setting`): a light to `pai-light` on
+  `light/call`, any other to `pai-actions` on `actions/call`. It takes no turn.
+  The part's answer is the asker's.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`
   alone), once by its id. It moves nothing and says nothing aloud, so it waits
   for no turn and no verdict, and no stop or hold keeps it off its page. One

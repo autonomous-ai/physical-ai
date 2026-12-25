@@ -4065,7 +4065,7 @@ Fields of `ActionCoverage` (`crates/msgs/src/action_evidence.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `version` | integer | — | — |
-| `server` | one of `actions`, `body_mood`, `body_gaze`, `tasks`, `say`, `control`, `controls`, `voice` | — | — |
+| `server` | string, see [`ActionServer`](#type-actionserver) | — | — |
 | `producer_boot` | string | — | — |
 | `capabilities` | list of one of `volume`, `button_gestures`, `head_gestures`, `strip_gestures`, `privacy_slide`, `playback_stop`, `speech_context`, `microphone_mute` | — | — |
 | `start_us` | integer | µs | — |
@@ -4114,7 +4114,7 @@ Fields of `ActionDone` (`crates/msgs/src/action_done.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `server` | one of `actions`, `body_mood`, `body_gaze`, `tasks`, `say`, `control`, `controls`, `voice` | — | — |
+| `server` | string, see [`ActionServer`](#type-actionserver) | — | — |
 | `caller` | string, see [`ActionCaller`](#type-actioncaller) | — | — |
 | `operation` | string | — | Selected from the server's fixed operation vocabulary, never copied from an unknown operation supplied by a caller. |
 | `outcome` | one of `done`, `refused`, `failed` | — | — |
@@ -7870,6 +7870,24 @@ Fixed codes only: neither an error's Display nor a refusal's words go here.
 | `io` | — |
 | `internal` | — |
 | `uncertain` | — |
+
+<a id="type-actionserver"></a>
+
+### `ActionServer`
+
+The boundary which answered, not necessarily the final actuator.
+
+| Value | Meaning |
+|---|---|
+| `actions` | — |
+| `light` | The lamp's own light, by its one tool (`light/call`). |
+| `body_mood` | — |
+| `body_gaze` | — |
+| `tasks` | — |
+| `say` | — |
+| `control` | — |
+| `controls` | Physical input observations only; never a fabricated socket receipt. |
+| `voice` | Playback-owner observations only; never a fabricated socket receipt. |
 
 <a id="type-aim"></a>
 
