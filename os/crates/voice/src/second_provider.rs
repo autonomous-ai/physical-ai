@@ -4252,6 +4252,9 @@ enum KeptLine {
     Fixed(&'static str),
     /// The care line (`PAI_CARE_LINE`).
     Care,
+    /// One of the speech cache's ([`Services::speech_cache_lines`]), in the
+    /// owner's words: played from its file, no clip of it here.
+    SpeechCache(&'static str),
 }
 
 /// One of the route's fixed answers to `request` (`english`, said in the
@@ -4722,6 +4725,7 @@ impl Shared {
             KeptLine::Cues => CUE_WORDS.map(str::to_owned).to_vec(),
             KeptLine::Down(english) | KeptLine::Fixed(english) => vec![fixed(english)],
             KeptLine::Care => self.care.iter().map(|care| care.line()).collect(),
+            KeptLine::SpeechCache(words) => vec![words.to_owned()],
         };
         let mut made = false;
         for words in words {
@@ -4763,6 +4767,7 @@ impl Shared {
                     care.keep_clip(&line, clip);
                 }
             }
+            KeptLine::SpeechCache(_) => {}
         }
     }
 }
@@ -8674,6 +8679,8 @@ impl Engine {
         if shared.down.is_some() {
             lines.extend(DOWN_LINES.map(KeptLine::Down));
         }
+        let speech_cache = shared.services.speech_cache_lines();
+        lines.extend(speech_cache.into_iter().map(KeptLine::SpeechCache));
         lines.extend(self.fixed_lines().into_iter().map(KeptLine::Fixed));
         tokio::spawn(async move {
             let mut made = Vec::new();
@@ -18587,6 +18594,9 @@ impl Services for LettingGo {
     }
     fn make_ahead(&self, text: String) -> BoxFuture<'static, Result<bool, String>> {
         self.0.make_ahead(text)
+    }
+    fn speech_cache_lines(&self) -> Vec<&'static str> {
+        self.0.speech_cache_lines()
     }
     fn spoken(&self, request: u64) {
         self.0.spoken(request);

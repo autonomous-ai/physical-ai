@@ -28051,12 +28051,17 @@ impl Services for MadeAhead {
             Ok(new)
         })
     }
+
+    fn speech_cache_lines(&self) -> Vec<&'static str> {
+        vec![crate::say::tts_cache::WARM[0]]
+    }
 }
 
 /// The lines said ahead are there at once in the lamp's voice, and each
 /// clip is replaced once it is made in the answers' voice; a line that fails
 /// ends the pass, which goes on from there at the next line, and once every
-/// line is made none is asked again.
+/// line is made none is asked again. The speech cache's fixed lines are made
+/// with them, by this process alone.
 #[tokio::test]
 async fn the_lines_said_ahead_become_the_answers_voice_once_made() {
     let services = MadeAhead::default();
@@ -28091,6 +28096,8 @@ async fn the_lines_said_ahead_become_the_answers_voice_once_made() {
     engine.make_lines_ahead();
     settled(true).await;
     let all = made.lock().unwrap().len();
+    let speech_cache = crate::say::tts_cache::WARM[0].to_owned();
+    assert!(made.lock().unwrap().contains(&speech_cache));
     engine.make_lines_ahead();
     tokio::task::yield_now().await;
     assert_eq!(made.lock().unwrap().len(), all, "none is made twice");
