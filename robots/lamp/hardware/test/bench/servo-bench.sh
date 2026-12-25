@@ -8,6 +8,7 @@
 #   servo-bench.sh ID IP stop    the arm folds and lets go, the loop ends, its logs are copied here
 #   servo-bench.sh ID IP watch   says each new state; ends when the loop has ended, has a problem or is not reached for 15 min
 #   servo-bench.sh ID IP pull    copies the logs here, the loop goes on
+#   servo-bench.sh ID IP send    the last run's result to the Device Tests API, if it is not there yet (a run sends its own)
 ID=${1:?ID}; IP=${2:?IP}; MIN=${3:-25}; D=$(cd "$(dirname "$0")" && pwd); T=$D/../tools
 O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=8"
 on() { "$D/sshpass" -p orangepi ssh $O orangepi@"$IP" "$@"; }
@@ -19,6 +20,18 @@ B=/var/lib/lamp-test/servo-bench; R=~/.factory-lamp/records/lamp-$ID/servo-bench
 # one program at a time on the servo wire: whatever of these is on (the same as remote/start.sh asks) ends a start here
 free() { local u; u=$(on "for u in $*; do systemctl is-active -q \$u && echo \$u; done"); [ -z "$u" ] || { echo "lamp-$ID: $(echo $u) is on already, nothing started"; exit 1; }; }
 pull() { on "cd $B && tar cz --exclude=trace.csv ." | tar xz -C "$R" 2>/dev/null; echo "logs: $R ($(tail -n +2 "$R/blocks.csv" 2>/dev/null | awk -F, '$3==1' | wc -l | tr -d ' ') blocks summed up)"; }
+# One finished run to the Device Tests API, as every factory run is (the hardware lead, 25 Dec). Once: its answer stays in the run's
+# folder here as api-sent. Not one that was stopped by hand: it says nothing about the lamp.
+send() {   # the run's folder
+  local d=$R/$1 r p o s e; [ -s "$d/run.log" ] && [ ! -e "$d/api-sent" ] || return 0
+  r=$(sed -n 's/^RECORD SERVO_STRESS=//p' "$d/run.log" | tail -1); case $r in ""|*"stopped (SIG"*) return 0 ;; esac
+  o=fail; case $r in PASS*) o=pass ;; esac; grep -q '^RECORD SERVO_STRESS_CPU_RESULT=FAIL' "$d/run.log" && o=fail
+  p=$(mktemp); sed -n -E 's/^RECORD //p; /^(HAT|SERVO_CAL|SERVO_FIRMWARE|SERVO_MAX_ACCEL)=/p' "$d/run.log" |
+    jq -Rn --arg w "servo benchmark, not a factory run: servo-bench/$1" '[inputs | capture("^(?<key>[A-Z][A-Z0-9_]*)=(?<value>.*)$")?] | from_entries + {WHERE: $w}' > "$p"
+  s=$(date -j -f %Y%m%d-%H%M%S "$1" +%s 2>/dev/null || date -d "${1:0:8} ${1:9:2}:${1:11:2}:${1:13:2}" +%s); e=$(stat -f %m "$d/run.log" 2>/dev/null || stat -c %Y "$d/run.log")
+  r=$(DEVICE_TESTS_MAC=lamp-$ID DEVICE_TESTS_BUILD=$(sed -n 's/^lampOS \[\([0-9]*\)\].*/\1/p' "$d/run.log" | head -1) DEVICE_TESTS_ENDED=$e bash "$T/device-tests.sh" check servo-stress $o "$p" "$s"); rm -f "$p"; echo "$r"
+  case $r in DEVICE_TESTS_SENT=no*|DEVICE_TESTS_SENT=FAIL*|"") echo "NOT in the API: servo-bench.sh $ID $IP send sends it again" ;; *) echo "$r" > "$d/api-sent" ;; esac
+}
 # Whether this lamp is marked as one that never ships: in its own record, or by its board in this Mac's list (as reset-lamp.sh asks).
 internal() {
   root "grep -q '^INTERNAL_USE=.' /var/lib/lamp-test/factory.env" 2>/dev/null && return 0
@@ -46,6 +59,7 @@ stop)
   root "touch $B/stop"; on 'pgrep -f "python3 /home/orangepi/servo-stress.py" >/dev/null' && root 'pkill -TERM -f "python3 /home/orangepi/servo-stress.py"'
   for i in $(seq 40); do s=$(on "cat $B/loop-status"); case $s in ENDED*|PROBLEM*) break ;; esac; sleep 3; done; echo "$s"; pull; exit ;;
 pull) pull; exit ;;
+send) pull; send "$(on "readlink $B/last" | xargs basename)"; bash "$D/save.sh" "$ID" "$IP"; exit ;;
 watch)
   last=; miss=0
   while :; do
@@ -66,4 +80,4 @@ while [ "$(date +%s)" -lt $end ]; do
   [ "$s" != "$last" ] && { echo "$(date +%T) $(tr '\n' ' ' <<<"$s" | cut -c1-420)"; last=$s; }
   grep -q -E '^(DONE|STOPPED)' <<<"$s" && break
 done
-on 'cd /var/lib/lamp-test/servo-bench && tar cz "$(readlink last | xargs basename)"' | tar xz -C "$R" && echo "logs: $R/$(ls -t "$R" | head -1)"
+on 'cd /var/lib/lamp-test/servo-bench && tar cz "$(readlink last | xargs basename)"' | tar xz -C "$R" && { l=$(on "readlink $B/last" | xargs basename); echo "logs: $R/$l"; send "$l"; bash "$D/save.sh" "$ID" "$IP"; }

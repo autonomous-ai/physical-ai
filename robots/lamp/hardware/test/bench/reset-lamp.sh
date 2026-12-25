@@ -15,10 +15,10 @@ known=${END0:-$(sed -n 's/^MAC_END0=//p' "${STATE:-$HOME/.factory-lamp}/records/
 # board, as a new card has no record: one line each, its end0 address first. any, the lead's word for a reset, goes on.
 IL=${STATE:-$HOME/.factory-lamp}/lists/internal-lamps.txt
 if [ "$MODE" != any ] && [ -n "$e" ] && w=$(grep -m1 -i "^$e " "$IL" 2>/dev/null); then echo "lamp-$ID not reset: it is on this Mac's list of internal lamps, which never ship ($w)"; exit 1; fi
-python3 "$D/../tools/results.py" save "$ID" "$IP"
-# 2: the backend gets them later. 3, no record on the lamp, is refused in every mode: a lamp with nothing
-# saved is never reset, the lead's order (any) included
-case $? in 0|2) ;; 3) echo "lamp-$ID not reset: it has no test record to save"; exit 1;; *) echo "lamp-$ID not reset: its test results are not saved on this Mac"; exit 1;; esac
+bash "$D/save.sh" "$ID" "$IP"
+# The lamp, this Mac and the API must all have them (the hardware lead, 25 Dec: MUST; until then the API could get them later). 3, no
+# record on the lamp, is refused in every mode: a lamp with nothing saved is never reset, the lead's order (any) included
+case $? in 0) ;; 3) echo "lamp-$ID not reset: it has no test record to save"; exit 1;; *) echo "lamp-$ID not reset: its test results are not on this Mac and in the API, both"; exit 1;; esac
 out=$({ echo "GUARD_B64=$G NAMES_B64=$N"; cat "$D/remote/reset.sh"; } | sshpass -p orangepi ssh $O orangepi@$IP "bash -s -- $ID $MODE" 2>/dev/null)
 IFS='|' read -r _ k why <<<"$(grep '^RESET|' <<<"$out" | tail -1)"
 [ "$k" = started ] || { echo "lamp-$ID not reset: ${why:-no answer from $IP}"; exit 1; }

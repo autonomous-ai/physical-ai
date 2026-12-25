@@ -20,4 +20,4 @@ done
 on "cd $B && tar cz \"\$(basename \"\$(readlink last)\")\"" | tar xz -C "$R" && L=$R/$(ls -t "$R" | head -1)
 echo; awk -F, 'BEGIN {split("base yaw,shoulder,elbow,wrist roll,head pitch",N,","); printf "%-24s %14s %8s   %s\n","servo moving alone","degrees a s","drops","where"}
   NR>1 {split($7,a," "); w=""; for (i in a) w=w (w?", ":"") a[i] "°"; printf "%-24s %14.0f %8s   %s\n", N[$1] " (" $1 ")", $2*360/4096, ($4+$6) "/" ($3+$5), w}' "$L/result.csv"
-echo; echo "$st"; echo "logs: $L"
+echo; echo "$st"; echo "logs: $L"; bash "$D/save.sh" "$ID" "$IP"

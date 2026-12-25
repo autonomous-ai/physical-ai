@@ -9,7 +9,10 @@ ID=$1; HOW=${2:-full}; H=${BENCH_HOME:-/home/orangepi}; R=${BENCH_DIR:-/var/lib/
 [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
 D=$R/$(date +%Y%m%d-%H%M%S); mkdir -p "$D"; ln -sfn "$D" "$R/last"; exec > "$D/test.log" 2>&1
 say() { echo "$(date +%H:%M:%S) $*"; }
-end() { say "$*"; echo "$*" > "$R/status"; chmod -R a+rX "$R"; exit "${rc:-0}"; }
+end() {   # a verdict goes into the lamp's factory record too: the lamp, the Mac and the API all have it (bench/save.sh)
+  case $* in GOOD*|LOOSE*) REC=${BENCH_REC:-/var/lib/lamp-test/factory.env}; touch "$REC"; sed -i -E '/^WIRE_TEST(_AT)?=/d' "$REC"
+    { echo "WIRE_TEST=$*"; echo "WIRE_TEST_AT=$(date '+%F %T %z') ($HOW, $(basename "$D"))"; } >> "$REC" ;; esac
+  say "$*"; echo "$*" > "$R/status"; chmod -R a+rX "$R"; exit "${rc:-0}"; }
 echo "RUNNING" > "$R/status"; chmod a+rx "$R" "$D"; rc=1
 for f in journal self migration-active; do [ -e "$UPD/$f.json" ] && end "STOPPED: a lampOS update is under way ($f.json)"; done
 systemctl is-active -q lamp-product-migration.service && end "STOPPED: the rename is under way"

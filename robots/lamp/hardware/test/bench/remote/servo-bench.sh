@@ -25,4 +25,12 @@ say "RUNNING $MIN min$([ $ALL = 1 ] && echo ", all five at once at $SPEED counts
 SERVO_STRESS_CPU=${CPU:-1} SERVO_STRESS_RING=${CPU:-1} SERVO_STRESS_ALL=$ALL SERVO_STRESS_SPEED=$SPEED SERVO_STRESS_ACCEL=$ACCEL SERVO_STRESS_TALL=$TALL SERVO_STRESS_STILL=$STILL SERVO_STRESS_FULL=1,4,5 SERVO_STRESS_CSV=$D/trace.csv BODY_V2=yes python3 $H/servo-stress.py "$MIN"; rc=$?
 tail -400 /var/lib/lamp-test/servo-stress.log > "$D/servo-stress.log"
 chmod -R a+rX /var/lib/lamp-test/servo-bench
+# The result belongs to the lamp, whoever ran it: into its factory record too, which goes with every later factory run (the hardware
+# lead, 25 Dec: b3dd had passed here in the morning, and nothing of it was in its record).
+r=$(sed -n 's/^RECORD SERVO_STRESS=//p' "$D/run.log" | tail -1); REC=${BENCH_REC:-/var/lib/lamp-test/factory.env}
+if [ -n "$r" ]; then
+  touch "$REC"; sed -i -E '/^BENCH_STRESS(_CPU|_AT)?=/d' "$REC"
+  { echo "BENCH_STRESS=$r"; echo "BENCH_STRESS_CPU=$(sed -n 's/^RECORD SERVO_STRESS_CPU_RESULT=//p' "$D/run.log" | tail -1)"
+    echo "BENCH_STRESS_AT=$(date '+%F %T %z') ($MIN min, $([ $ALL = 1 ] && echo "all five at once" || echo "one after another"), $(basename "$D"))"; } >> "$REC"
+fi
 say "DONE exit $rc: $(grep -m1 'RECORD SERVO_STRESS=' "$D/run.log" | tail -1 | cut -c1-300)"
