@@ -328,8 +328,8 @@ before that.
     light goes as the phrase sounds;
   - it waits (`waits`) without holding its device, and its turn and the holds
     are weighed as it goes, at the talker's rank (4);
-  - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, 2 s at
-    most): a laugh or a shy look stands on the first words. The answer's next one takes its place there
+  - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, until
+    2 s after the body began it): a laugh or a shy look stands on the first words. The answer's next one takes its place there
     (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
   - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
     thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). A gesture belongs to
@@ -356,7 +356,8 @@ before that.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or its
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
-  10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that.
+  10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that;
+  a move's counts from when the body plays it (`body/now`), as a folded lamp stands up first.
 - **An act no part will tell the end of ends here** (contract 0.115), so the
   mind that asked is told: one `robot/outcome` under the act's id.
   - Passed over: `dropped`, with the `why` of `act/turns`. A `seen` one was
