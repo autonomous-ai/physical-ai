@@ -4544,7 +4544,10 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
     // No skill with a tool: no tools file.
     clock.started();
     assert!(!tools.join("tools.json").exists());
-    skill_with(&root.join("skills"), "tutor", TUTOR);
+    // Publish the complete folder in one rename, like a real installation.
+    // A partially written SKILL.md now has a visible load failure of its own.
+    let tutor = skill_with(&root.join("staged"), "tutor", TUTOR);
+    fs::rename(tutor, root.join("skills/tutor")).unwrap();
     clock.skip(RELOAD);
     let file = loop {
         if let Ok(text) = fs::read_to_string(tools.join("tools.json")) {
