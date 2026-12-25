@@ -12059,7 +12059,12 @@ async fn a_line_that_ends_a_wish_takes_it_back_with_nothing_called() {
         (Turn::says(&["no"]), "yes", false),
         (Turn::says(&["Perhaps"]), "no", false),
         (Turn::says(&[]), "no", false),
-        (Turn::says(&["yes"]), "yes", true),
+        // Still being answered as the forget is said.
+        (
+            Turn::says(&["y", "es"]).every(Duration::from_millis(300)),
+            "yes",
+            true,
+        ),
     ] {
         let ends = theirs.pieces.concat().starts_with(['Y', 'y']);
         let model = Scripted::new(vec![Turn::says(&["Gladly!"]), theirs, Turn::says(&[rooms])]);
@@ -12077,14 +12082,14 @@ async fn a_line_that_ends_a_wish_takes_it_back_with_nothing_called() {
         );
         let (decision, out) = hear(&mind, from("7", "you can talk to me again")).await;
         assert_eq!((out.concat().as_str(), decision.acts.len()), ("Gladly!", 0));
-        senses.left.store(forgets, Ordering::SeqCst);
         let until = std::time::Instant::now() + Duration::from_secs(5);
         let asks = if forgets { 2 } else { 3 };
         while model.asked().len() < asks {
             assert!(std::time::Instant::now() < until, "never asked");
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        senses.left.store(forgets, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(if forgets { 900 } else { 50 })).await;
         let question = &model.asked()[1];
         assert_eq!(question.messages[0]["content"], crate::remembered::OVER);
         assert_eq!(
