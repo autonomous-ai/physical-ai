@@ -161,7 +161,9 @@ impl Lamp {
 
     /// Its voices' services, the first to speak first.
     fn speaking_at(services: Vec<String>) -> Self {
-        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        // A socket's path is short, and a Mac's own folder for such files is not.
+        let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
+        let dir = tempfile::tempdir_in(short.unwrap_or("/tmp".into())).unwrap();
         let bus = Bus::new(dir.path()).unwrap();
         let over = Arc::<AtomicBool>::default();
         let (heard, sound) = speaker(&bus, over.clone());
@@ -406,7 +408,8 @@ fn a_stop_ends_it() {
     lamp.soon(|heard| heard.contains(&2));
     let speaks = |message: Message| message.parse::<VoiceState>().unwrap().state;
     let within = Duration::from_secs(2);
-    while lamp.states.recv(within).unwrap().map(speaks) != Some(Voice::Speaking) {}
+    let mut states = std::iter::from_fn(|| lamp.states.recv(within).unwrap().map(speaks));
+    assert!(states.any(|state| state == Voice::Speaking));
     let declared = ActRequest::declaration();
     let mut gate = lamp
         .bus
