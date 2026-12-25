@@ -3,7 +3,6 @@
 #[path = "../../../test-support/repo_file.rs"]
 mod repo_file;
 
-#[path = "../../src/act_stand_in.rs"]
 #[allow(dead_code)] // The library's own tests use the rest.
 mod act_stand_in;
 mod addon;

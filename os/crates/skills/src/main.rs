@@ -9752,6 +9752,7 @@ fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde
 
 #[cfg(test)]
 #[allow(dead_code)] // The library's own tests use the rest.
+#[path = "../tests/it/act_stand_in.rs"]
 mod act_stand_in;
 
 #[cfg(test)]

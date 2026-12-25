@@ -33,6 +33,7 @@ macro_rules! eprintln {
 
 #[cfg(test)]
 #[allow(dead_code)] // The program's own tests use the rest.
+#[path = "../tests/it/act_stand_in.rs"]
 mod act_stand_in;
 pub mod actions;
 pub mod acts;
