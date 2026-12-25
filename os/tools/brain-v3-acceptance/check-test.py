@@ -2567,7 +2567,7 @@ def made_computer_test():
             r.world(3, tasks_running=1)
         line(10, case["answer"], 2, "cancel" if mode == "declined" else "run")
         if mode != "declined" or run_no:
-            job = dict(id=1, goal=work, ask="d2-a1", cause=cause)
+            job = dict(id=1, goal=work, cause=cause)
             r.add(10.5, "tasks/progress", {"tasks": [dict(job, status="started")]})
             r.world(11, tasks_running=1)
             if mode.startswith("stop"):

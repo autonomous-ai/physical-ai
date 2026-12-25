@@ -4674,15 +4674,17 @@ def scene_made_computer(messages, report, args, requests):
                     and re.fullmatch(re.escape(yes["id"]) + r"-a\d+", runs[0].payload.get("ask") or "")):
                 observed = [(m.n, m.payload.get("outcome"), m.payload.get("ask"), m.payload.get("cause")) for m in runs]
                 wrong.append(f"expected one {outcome} tied to the yes, got {observed}")
+            if mode == "stop-late" and runs and decisions and decisions[-1].n >= runs[0].n:
+                wrong.append("the unconfirmed stop came after the job ended")
             final = "done" if mode == "confirmed" else "stopped"
             if not progress or not runs:
                 wrong.append("missing job progress or outcome")
             else:
                 # Repeated snapshots should show one job, with one change of state.
                 first, job = progress[0]
-                run = runs[0].payload
-                identity = (job.get("id"), case["work"], run.get("ask"), yes.get("cause_id"))
-                jobs = {(t.get("id"), t.get("goal"), t.get("ask"), t.get("cause")) for _, t in progress}
+                # TaskWork.ask is for skills. This job carries the confirming line as its cause.
+                identity = (job.get("id"), case["work"], yes.get("cause_id"))
+                jobs = {(t.get("id"), t.get("goal"), t.get("cause")) for _, t in progress}
                 changes = []
                 for m, task in progress:
                     status = task.get("status")
