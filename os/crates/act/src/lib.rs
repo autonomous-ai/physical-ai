@@ -1293,6 +1293,7 @@ impl Act {
         while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
             if let Ok(outcome) = message.parse::<pai_msgs::RobotOutcome>() {
                 self.turns.stood(&outcome, now_us);
+                self.turns.refused(&outcome);
                 next.extend(
                     self.turns
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
