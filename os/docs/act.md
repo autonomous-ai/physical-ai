@@ -225,6 +225,8 @@ before that.
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and a move of the
   thinking's behind it.
+  The first move of an act a person asked for waits too when the look begins after the act had
+  its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
   `voice/now` names its line (contract 0.120). It is told, never asked. Meanwhile
   an answer the stream asks for waits, and so does the lamp's own remark.
