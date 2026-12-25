@@ -7011,6 +7011,40 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
     }
 }
 
+/// A sound like a stop over the answer is told once: beside the words it cut, where some were, and
+/// else beside the line. Told in both places, a question was taken for a stop (26 Dec).
+#[tokio::test]
+async fn a_sound_like_a_stop_is_told_in_one_place() {
+    for cut in [true, false] {
+        let (mind, model, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["It's ten."]),
+            ],
+            Stage::default(),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let over = Line {
+            cut: cut.then(|| CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+                unheard: false,
+            }),
+            was: Some(LineWas {
+                over: vec![pai_msgs::OverWhat::Words],
+                stop_sound: true,
+                ended_us: Some(77),
+            }),
+            ..line("l-2", "what time is it")
+        };
+        hear(&mind, over).await;
+        let system = &model.asked()[1].system;
+        assert_eq!(system.matches("somebody saying stop").count(), 1, "{cut}");
+        assert_eq!(system.contains("was cut off by a sound like"), cut);
+        assert!(system.contains("Your own voice lay over theirs, so their words may be written"));
+    }
+}
+
 /// A line that cuts the answer, whatever its words, is answered knowing what of it was heard and
 /// what was not, once: "Fine." had the same story begun again from the top (25 Dec).
 #[tokio::test]

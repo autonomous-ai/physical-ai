@@ -201,8 +201,10 @@ impl Line {
 }
 
 /// What the lamp was at as `line` was said, as the model is told it: the facts a stop is judged
-/// with, beside the words. Nothing for a line said to a still and silent lamp.
-fn over_note(line: &Line) -> String {
+/// with, beside the words. `told`: that its sound was like a stop is told beside the words it cut
+/// ([`held::Cut::tells_the_sound`]), and not here again. Nothing for a line said to a still and silent
+/// lamp.
+fn over_note(line: &Line, told: bool) -> String {
     let Some(was) = &line.was else {
         return String::new();
     };
@@ -219,6 +221,9 @@ fn over_note(line: &Line) -> String {
     // Under the lamp's own sound the words come out wrong: of 16 stops heard over a story on the test
     // lamp, 5 were written as something else and answered (hear-m2, 26 Dec).
     let sound = match (was.stop_sound, over(pai_msgs::OverWhat::Words)) {
+        (true, true) if told => {
+            " Your own voice lay over theirs, so their words may be written wrong."
+        }
         (true, true) => {
             " The sound itself was like somebody saying stop, so you went still. Your own voice lay \
              over theirs, so their words may be written wrong."

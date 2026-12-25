@@ -98,6 +98,11 @@ impl Held {
             Self::Cut(cut) => cut.told(line.was.as_ref()),
         }
     }
+
+    /// [`Cut::tells_the_sound`].
+    fn tells_the_sound(&self, line: &Line) -> bool {
+        matches!(self, Self::Cut(cut) if cut.tells_the_sound(line.was.as_ref()))
+    }
 }
 
 /// Whose line it is, as far as its answer goes by it: memory's id of them, and what the model is told
@@ -428,7 +433,8 @@ impl Mind {
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&earlier_note(line, world, clock::now_us()));
-        system.push_str(&over_note(line));
+        let told = left.held.as_ref().is_some_and(|held| held.tells_the_sound(line));
+        system.push_str(&over_note(line, told));
         system.push_str(name_note(line));
         system.push_str(early_note(line));
         system.push_str(care);

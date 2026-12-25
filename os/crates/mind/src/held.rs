@@ -509,12 +509,16 @@ impl Cut {
     pub fn told(&self, line: Option<&LineWas>) -> String {
         match self {
             Self::Paused(note) => note.clone(),
-            Self::Off { was, began } => {
-                let by_stop = line
-                    .is_some_and(|line| line.stop_sound && line.over.contains(&OverWhat::Words));
-                cut_off(was, began.elapsed(), by_stop)
-            }
+            Self::Off { was, began } => cut_off(was, began.elapsed(), self.tells_the_sound(line)),
         }
+    }
+
+    /// Whether what is told of it holds that the sound over the lamp's words was like a stop. Then
+    /// nothing else says so too: told twice, the model took a real question over its words for a stop
+    /// 9 times of 20, and once told, 1 of 20 (hear-m2, 26 Dec).
+    pub fn tells_the_sound(&self, line: Option<&LineWas>) -> bool {
+        matches!(self, Self::Off { .. })
+            && line.is_some_and(|line| line.stop_sound && line.over.contains(&OverWhat::Words))
     }
 }
 
