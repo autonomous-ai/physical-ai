@@ -781,6 +781,56 @@ async fn the_timers_still_to_come_are_told_in_the_lines_own_call() {
     }
 }
 
+/// "How is that research going?" is answered from the line's own call (contract 0.184): the words of
+/// the work reach whoever asked for it, as they say the line, and nobody else (core-loop-m2's count,
+/// c8056807691: told whose it was, the model gave a stranger the present 30 times of 30).
+#[tokio::test]
+async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
+    struct Desk(bool);
+    impl Senses for Desk {
+        fn private_room(&self) -> bool {
+            self.0
+        }
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = json!([
+                {"track": "7", "ids": ["7"], "known": true, "person": "p-0123456789abcdef"},
+                {"track": "8", "ids": ["8"], "known": false}]);
+            world["self"]["tasks"] = json!([{"id": 41, "status": "started", "line_us": 0,
+                "cause": "l-1", "person": "p-0123456789abcdef", "goal": "a present for Sam"}]);
+            Some(world)
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    for (face, private, hears) in [
+        (Some("7"), false, true),
+        (Some("8"), false, false),
+        (None, false, false),
+        (Some("8"), true, true),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Still looking."])]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Desk(private)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+        );
+        let mut said = line("l-w", "How is it going?");
+        said.face = face.map(str::to_owned);
+        hear(&mind, said).await;
+        let told = model.asked()[0].system.clone();
+        assert!(told.contains("(number 41)"), "{told}");
+        assert_eq!(
+            told.contains("a present for Sam"),
+            hears,
+            "{face:?}: {told}"
+        );
+        assert!(!told.contains("p-0123456789abcdef") && !told.contains("\"tasks\""));
+    }
+}
+
 /// The eval's time case (`evals/mind/looking.toml`, 149: "What time is it?"): the mind's call
 /// carries the lamp's local time and date, exactly and as it is said, so the model answers from
 /// it with no round for a tool, as today's voice tells its second route.
