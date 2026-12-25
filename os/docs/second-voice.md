@@ -1143,11 +1143,13 @@ order is kept. A written turn is the same from the chat on.
      detector. **`yes`**: the line ends with the next block (`basis: "words_finished"`). **`no`**: it
      stays open, however sure the sound is; the mind asks itself again while they stay quiet, and
      may still say yes. **`not_known`**: the sound decides, as before.
+     A `no` or `yes` that comes after a `not_known` still counts.
   4. Speech makes an answer about the pause before it say nothing.
+  5. Answered `no` to the last, a line is over at the longest one may be, as today (120 s).
 
   Every pause taken gets an answer. The worker says `not_known` itself when the line has no words,
-  speech to text doesn't answer in as long as it is given for a line's end, `pai-mind` doesn't run,
-  or stops or starts anew before it answers, or the hearing didn't say the words after all
+  speech to text doesn't answer in as long as it is given for a line's end, the bus lists no
+  `pai-mind`, or no longer the one that was asked (it stopped, crashed or began anew), or the hearing didn't say the words after all
   (`pause_judged::nobody_asked`); the coordinator, when the line's session is gone or its
   end was sent already. All in `pause_judged.rs`, but for the detector's part (`activity.rs`).
 

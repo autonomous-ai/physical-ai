@@ -1675,8 +1675,9 @@ async fn a_pause_in_an_open_line_is_always_answered() {
             ..Script::default()
         });
         let (engine, _) = scripted(script.clone());
-        let answers = Arc::new(PauseAnswers::default());
-        answers.judge_is(runs.then_some("mind-1"));
+        let answers = Arc::new(PauseAnswers::new(move || {
+            Some(runs.then(|| (1, "mind-1".to_owned())).into_iter().collect())
+        }));
         let told: Arc<Mutex<Vec<(String, Option<u64>)>>> = Arc::default();
         let (so_far, mind) = (told.clone(), answers.clone());
         let mut engine = engine

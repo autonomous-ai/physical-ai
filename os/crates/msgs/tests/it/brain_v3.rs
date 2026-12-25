@@ -675,6 +675,10 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
         "start_us": 5, "words": "What time", "until_us": 9});
     assert_eq!(open(line.clone()).check(), Ok(()));
     assert_eq!(open(line.clone()).until_us, Some(9));
+    // A short line can be noticed after its last word.
+    let mut short = line.clone();
+    short["until_us"] = json!(4);
+    assert_eq!(open(short).check(), Ok(()));
     for (key, value) in [
         ("final", json!(true)),
         ("words", Value::Null),

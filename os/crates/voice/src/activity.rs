@@ -169,16 +169,6 @@ pub struct ObservedAudio {
     pub samples: CaptureBlock,
 }
 
-/// A pause whose words are being judged: whether the person has finished is
-/// `pai-mind`'s to say (`call/pause`).
-#[derive(Clone, Copy, Debug)]
-struct AskedPause {
-    /// When the last speech before it was read.
-    until_us: u64,
-    /// They have finished: the line ends with the next block.
-    finished: bool,
-}
-
 #[derive(Debug)]
 pub enum Activity {
     Quiet,
@@ -273,8 +263,10 @@ pub struct TurnDetector {
     /// It has no words so far, listened to up to this moment, and an answer
     /// waits to be said ([`Self::answer_ready`]).
     answer_ready: Option<u64>,
-    /// The pause the mind is asked about ([`Self::ask_of_pause`]).
-    asked: Option<AskedPause>,
+    /// The words of the pause it is in are being judged: whether they have
+    /// finished is `pai-mind`'s to say (`call/pause`, [`Self::ask_of_pause`]).
+    /// By its answer so far they have, and the line ends with the next block.
+    asked: Option<bool>,
     /// When its newest speech-like block was read.
     last_speech_us: u64,
     /// An end that was due while they did, held for [`UNFINISHED_WAIT_BLOCKS`]
@@ -511,33 +503,23 @@ impl TurnDetector {
     /// ([`Self::pause_judged`]), and speech makes it another pause.
     pub fn ask_of_pause(&mut self, until_us: u64) {
         if self.in_pause_after(until_us) {
-            self.asked = Some(AskedPause {
-                until_us,
-                finished: false,
-            });
+            self.asked = Some(false);
         }
     }
 
     /// The answer about the pause after `until_us`. Finished, the utterance
-    /// ends with its next block; not finished, it goes on, and a later answer
-    /// about the same pause may still end it. Nobody can say: the sound decides,
-    /// as without the question. An answer about any other pause says nothing.
+    /// ends with its next block; not finished, it goes on. Nobody can say: the
+    /// sound decides, as without the question. A later answer about the same
+    /// pause takes the place of each. One about any other pause says nothing.
     pub fn pause_judged(&mut self, until_us: u64, finished: pai_msgs::Finished) {
         if !self.in_pause_after(until_us) {
             return;
         }
-        let Some(asked) = self
-            .asked
-            .as_mut()
-            .filter(|asked| asked.until_us == until_us)
-        else {
-            return;
+        self.asked = match finished {
+            pai_msgs::Finished::Yes => Some(true),
+            pai_msgs::Finished::No => Some(false),
+            pai_msgs::Finished::NotKnown => None,
         };
-        match finished {
-            pai_msgs::Finished::Yes => asked.finished = true,
-            pai_msgs::Finished::No => asked.finished = false,
-            pai_msgs::Finished::NotKnown => self.asked = None,
-        }
     }
 
     /// Nobody can answer about the pause any more: the sound decides.
@@ -810,7 +792,7 @@ impl TurnDetector {
             decision = match self.asked {
                 // The words are being judged, and they tell better than the
                 // sound and its waits (hear-m2 on #12964, 25 Dec).
-                Some(asked) => asked.finished.then(|| {
+                Some(finished) => finished.then(|| {
                     self.cancel_confirmation();
                     EndpointDecision {
                         basis: "words_finished",
@@ -2470,6 +2452,13 @@ mod tests {
                 .words_end(Some(crate::unfinished_words::Trailing::Joining));
             asking.detector.pause_judged(1_000_000, Yes);
             assert_eq!(asking.run(0.0, 1), (None, Some("words_finished")));
+
+            // Nobody can say yet, and then somebody can: that counts.
+            let mut asking = Asking::new(probability);
+            asking.run(0.0, 21);
+            asking.detector.pause_judged(1_000_000, NotKnown);
+            asking.detector.pause_judged(1_000_000, No);
+            assert_eq!(asking.run(0.0, 200), (None, None));
 
             // Nobody can say: as today, from where the pause is.
             let mut asking = Asking::new(probability);

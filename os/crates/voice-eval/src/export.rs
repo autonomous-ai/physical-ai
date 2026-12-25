@@ -769,6 +769,7 @@ const BUS_TOPICS: &[&str] = &[
     "brain/events",
     "brain/reply",
     "brain/turn",
+    "call/pause",
     "call/verdict",
     "camera/decoded",
     "camera/image",

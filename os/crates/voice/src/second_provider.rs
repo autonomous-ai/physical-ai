@@ -118,7 +118,7 @@ pub mod same_caller;
 mod services;
 pub(crate) mod sounds;
 mod stage_clocks;
-mod talks;
+pub(crate) mod talks;
 mod usage_limit;
 pub mod wordless_call;
 pub mod worker;

@@ -9,7 +9,7 @@
 //! `pai-mind`, nobody knows, and the sound decides.
 use crate::second_provider::net;
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{CallPause, Diagnostic, Finished};
+use pai_msgs::{CallPause, Finished};
 use std::{
     collections::VecDeque,
     io,
@@ -21,13 +21,11 @@ use tokio::{sync::watch, time::Instant};
 
 /// The reader's name on the bus.
 const SUBSCRIBER: &str = "voice_pause";
-/// `pai-mind`'s name on `diagnostics` for its judge, said while it runs.
-const HEALTH_NAME: &str = "call";
 /// Lines whose newest answer is kept: one is open at a time.
 const KEPT: usize = 8;
-/// The most the reader's thread waits for one message before it looks whether
-/// anyone still wants them.
-const LOOK_EVERY: Duration = Duration::from_millis(100);
+/// How often a line that waits looks whether its mind still runs, and the
+/// reader's thread whether anyone still wants the answers.
+const LOOK_EVERY: Duration = Duration::from_millis(250);
 
 /// The newest pause, by its request, whose words never went out on
 /// `hearing/line`.
@@ -40,23 +38,15 @@ pub(crate) fn nobody_asked(request: u64, until_us: u64) {
     UNASKED.send_replace(Some((request, until_us)));
 }
 
-/// `pai-mind`'s answers about the pauses, and whether it runs.
+/// The minds running now, by process and start; none when that can't be told.
+type Minds = Option<Vec<(u32, String)>>;
+
+/// `pai-mind`'s answers about the pauses, and which of it run.
 pub struct PauseAnswers {
     /// Each line's newest, newest last.
     kept: Mutex<VecDeque<CallPause>>,
-    /// The judge that runs, by its publisher's start.
-    judge: Mutex<Option<String>>,
     came: watch::Sender<()>,
-}
-
-impl Default for PauseAnswers {
-    fn default() -> Self {
-        Self {
-            kept: Mutex::default(),
-            judge: Mutex::default(),
-            came: watch::Sender::new(()),
-        }
-    }
+    minds: Box<dyn Fn() -> Minds + Send + Sync>,
 }
 
 fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -64,6 +54,14 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl PauseAnswers {
+    pub fn new(minds: impl Fn() -> Minds + Send + Sync + 'static) -> Self {
+        Self {
+            kept: Mutex::default(),
+            came: watch::Sender::new(()),
+            minds: Box::new(minds),
+        }
+    }
+
     pub fn take(&self, answer: CallPause) {
         {
             let mut kept = held(&self.kept);
@@ -76,50 +74,46 @@ impl PauseAnswers {
         self.came.send_replace(());
     }
 
-    /// The judge that runs now; none once it said it stops.
-    pub fn judge_is(&self, run: Option<&str>) {
-        let mut judge = held(&self.judge);
-        if judge.as_deref() != run {
-            *judge = run.map(str::to_owned);
-            drop(judge);
-            self.came.send_replace(());
-        }
+    /// Who can be asked now; nobody when no mind is known to run.
+    fn minds(&self) -> Vec<(u32, String)> {
+        (self.minds)().unwrap_or_default()
     }
 
-    fn judge(&self) -> Option<String> {
-        held(&self.judge).clone()
-    }
-
-    /// What `judge` says of the pause after `until_us` in the open line
-    /// `request`, once that isn't `told`. Not known when it no longer runs: the
-    /// next one was never asked; nor when the words weren't said to anybody.
+    /// The answer to the pause after `until_us` in the open line `request`,
+    /// once it isn't `told`. Not known when none of the minds `asked` runs any
+    /// more, as one begun since was never asked, and when the words weren't said
+    /// to anybody.
     async fn of(
         &self,
         request: u64,
         until_us: u64,
-        judge: &str,
+        asked: &[(u32, String)],
         told: Option<Finished>,
     ) -> Finished {
         let mut came = self.came.subscribe();
         let mut unasked = UNASKED.subscribe();
         loop {
-            let nobody = *unasked.borrow_and_update() == Some((request, until_us));
-            if nobody || self.judge().as_deref() != Some(judge) {
-                return Finished::NotKnown;
-            }
-            if let Some(line) = crate::hearing::opened_line(request)
-                && let Some(finished) = held(&self.kept)
-                    .iter()
-                    .find(|answer| answer.line == line && answer.until_us == until_us)
-                    .map(|answer| answer.finished)
-                && told != Some(finished)
-            {
+            let nobody = *unasked.borrow_and_update() == Some((request, until_us))
+                || (self.minds)().is_some_and(|now| !now.iter().any(|one| asked.contains(one)));
+            let finished = if nobody {
+                Some(Finished::NotKnown)
+            } else {
+                crate::hearing::opened_line(request).and_then(|line| {
+                    held(&self.kept)
+                        .iter()
+                        .find(|answer| answer.line == line && answer.until_us == until_us)
+                        .map(|answer| answer.finished)
+                })
+            };
+            if let Some(finished) = finished.filter(|_| finished != told) {
                 return finished;
             }
-            // Never an error: the senders outlive this.
+            // Never an error: the senders outlive this. The bus lists what
+            // runs, and tells no end.
             tokio::select! {
                 _ = came.changed() => {}
                 _ = unasked.changed() => {}
+                () = tokio::time::sleep(LOOK_EVERY) => {}
             }
         }
     }
@@ -128,8 +122,8 @@ impl PauseAnswers {
 enum Stage {
     /// Speech to text is asked for all words up to it, by then.
     Words(Instant),
-    /// `hearing/line` said them, this judge is asked, and this was last told.
-    Asked(String, Option<Finished>),
+    /// `hearing/line` said them, these minds are asked, and this was last told.
+    Asked(Vec<(u32, String)>, Option<Finished>),
 }
 
 /// The pause one open line is in, from its words to the answer.
@@ -158,7 +152,10 @@ impl OpenPause {
     /// The line came into the pause after `until_us`; `words`: all of them are
     /// asked for and will be told. Whether an answer will come of it.
     pub fn begins(&mut self, until_us: u64, words: bool) -> bool {
-        let judged = self.answers.as_ref().is_some_and(|a| a.judge().is_some());
+        let judged = self
+            .answers
+            .as_ref()
+            .is_some_and(|answers| !answers.minds().is_empty());
         // As long as a line's end waits for the same answer of speech to text.
         self.pause =
             (words && judged).then(|| (until_us, Stage::Words(Instant::now() + net::FINALIZE)));
@@ -183,12 +180,12 @@ impl OpenPause {
     /// Its words are on `hearing/line`, or it had none (`told`). Whether an
     /// answer will come of it.
     pub fn words_told(&mut self, told: bool) -> bool {
-        let judge = self.answers.as_ref().and_then(|answers| answers.judge());
+        let minds = self.answers.as_ref().map(|answers| answers.minds());
         self.pause = self
             .pause
             .take()
-            .zip(judge.filter(|_| told))
-            .map(|((until_us, _), judge)| (until_us, Stage::Asked(judge, None)));
+            .zip(minds.filter(|minds| told && !minds.is_empty()))
+            .map(|((until_us, _), minds)| (until_us, Stage::Asked(minds, None)));
         self.pause.is_some()
     }
 
@@ -199,8 +196,8 @@ impl OpenPause {
             return std::future::pending().await;
         };
         let finished = match (stage, &self.answers) {
-            (Stage::Asked(judge, told), Some(answers)) => {
-                answers.of(request, *until_us, judge, *told).await
+            (Stage::Asked(minds, told), Some(answers)) => {
+                answers.of(request, *until_us, minds, *told).await
             }
             (Stage::Words(by), _) => {
                 tokio::time::sleep_until(*by).await;
@@ -211,44 +208,43 @@ impl OpenPause {
         (*until_us, finished)
     }
 
-    /// `finished` was told on. More may follow, unless nobody knows.
+    /// `finished` was told on. Once asked, more may follow: a mind that has no
+    /// answer yet says so at once.
     pub fn told(&mut self, finished: Finished) {
         match &mut self.pause {
-            Some((_, Stage::Asked(_, told))) if finished != Finished::NotKnown => {
-                *told = Some(finished);
-            }
+            Some((_, Stage::Asked(_, told))) => *told = Some(finished),
             pause => *pause = None,
         }
     }
 }
 
-/// `call/pause` and the judge's health, kept by a thread of their own from the
-/// bus at `root`. While the bus can't be read no judge is known, so the sound
-/// decides. An error only when `root` is no bus or no thread starts.
+/// `call/pause`, kept by a thread of its own from the bus at `root`. An error
+/// only when `root` is no bus or no thread starts.
 pub fn start(root: &Path) -> io::Result<Arc<PauseAnswers>> {
-    let bus = Bus::new(root)?;
-    let answers = Arc::new(PauseAnswers::default());
+    let (bus, minds) = (Bus::new(root)?, Bus::new(root)?);
+    let answers = Arc::new(PauseAnswers::new(move || {
+        crate::second_provider::talks::minds(&minds)
+    }));
     let kept = Arc::downgrade(&answers);
     std::thread::Builder::new()
         .name("pai-voice-pause".into())
         .spawn(move || {
             let mut told = false;
-            let (mut pauses, mut health) = loop {
+            // Until the lines that read them are gone.
+            let mut pauses = loop {
                 match listen(&bus) {
-                    Ok(both) => break both,
-                    Err(error) => {
-                        if !told {
-                            eprintln!("pai-voice second: call/pause can't be read, so the sound ends the lines: {error}");
-                            told = true;
-                        }
+                    Ok(pauses) => break pauses,
+                    Err(error) if !told => {
+                        eprintln!("pai-voice second: call/pause can't be read yet: {error}");
+                        told = true;
                     }
+                    Err(_) => {}
                 }
                 if kept.strong_count() == 0 {
                     return;
                 }
                 std::thread::sleep(LOOK_EVERY);
             };
-            // Until the lines that read them are gone.
             while let Some(answers) = kept.upgrade() {
                 if let Ok(Some(message)) = pauses.recv(LOOK_EVERY)
                     && let Ok(answer) = message.parse::<CallPause>()
@@ -256,34 +252,23 @@ pub fn start(root: &Path) -> io::Result<Arc<PauseAnswers>> {
                 {
                     answers.take(answer);
                 }
-                while let Ok(Some(message)) = health.recv(Duration::ZERO) {
-                    if !message.expired
-                        && let Ok(said) = message.parse::<Diagnostic>()
-                        && said.name == HEALTH_NAME
-                    {
-                        let run = message.header.boot.as_str();
-                        answers.judge_is((!said.is_stopping()).then_some(run));
-                    }
-                }
             }
         })?;
     Ok(answers)
 }
 
-/// The answers, from `pai-mind` alone, and its health, on `bus`.
-fn listen(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
+/// The answers, from `pai-mind` alone, on `bus`.
+fn listen(bus: &Bus) -> io::Result<Subscriber> {
     #[cfg(all(target_os = "linux", not(test)))]
-    let pauses = bus.subscribe_from(
+    return bus.subscribe_from(
         CallPause::TOPIC,
         SUBSCRIBER,
         CallPause::TYPE,
         CallPause::WRITERS,
-    )?;
+    );
     // Off Linux no sender is named, and a test on Linux is no `pai-mind`.
     #[cfg(not(all(target_os = "linux", not(test))))]
-    let pauses = bus.subscribe_typed(CallPause::TOPIC, SUBSCRIBER, CallPause::TYPE)?;
-    let health = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
-    Ok((pauses, health))
+    bus.subscribe_typed(CallPause::TOPIC, SUBSCRIBER, CallPause::TYPE)
 }
 
 #[cfg(test)]
