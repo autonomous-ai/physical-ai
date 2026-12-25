@@ -685,6 +685,18 @@ enum Extra {
         #[serde(default)]
         limit: Option<u64>,
     },
+    /// Everybody who said something, with where their newest `back` lines
+    /// begin (`Days::said_by`), for `pai-learn`'s lists.
+    SaidBy { back: u64 },
+    /// What one person said, or the room's, wherever it stands
+    /// (`Days::said_after`).
+    SaidAfter {
+        #[serde(default)]
+        person: Who,
+        after: u64,
+        #[serde(default)]
+        limit: Option<u64>,
+    },
     /// #9388: a known person's own kept things by meaning
     /// (`Days::semantic_find`), with `PAI_MEMORY_SEMANTIC=on` only; off,
     /// an unknown op as before.
@@ -2064,6 +2076,22 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 store.exchanges_after(&one(person)?, after, limit.unwrap_or(20))?;
             json!({"ok":true,"exchanges":exchanges,"more":more})
         }
+        Extra::SaidBy { back } => {
+            let said: serde_json::Map<String, Value> = store
+                .said_by(back)?
+                .into_iter()
+                .map(|(who, after)| (who, json!(after)))
+                .collect();
+            json!({"ok":true,"said":said})
+        }
+        Extra::SaidAfter {
+            person,
+            after,
+            limit,
+        } => {
+            let (exchanges, more) = store.said_after(&one(person)?, after, limit.unwrap_or(20))?;
+            json!({"ok":true,"exchanges":exchanges,"more":more})
+        }
         Extra::Semantic {
             person,
             query,
@@ -2205,6 +2233,8 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             pai_msgs::MEMORY_HISTORY_UNSENT_DONE_OP,
             crate::history_store::ISSUED_OP,
             "exchanges_after",
+            "said_by",
+            "said_after",
             "correct",
         ];
         const OLD: &[&str] = &[

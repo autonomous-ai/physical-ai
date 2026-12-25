@@ -1156,18 +1156,14 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
     let mut remember = client(&bus, Operation::Remember);
     let mut page = client(&bus, Operation::Page);
     let new = recall
-        .call(
-            "a1",
-            &json!({"op":"exchanges_after","after":0,"limit":10}),
-            WAIT,
-        )
+        .call("a1", &json!({"op":"said_after","after":0,"limit":10}), WAIT)
         .unwrap();
     let exchanges = new["exchanges"].as_array().unwrap();
     assert_eq!(exchanges.len(), 2, "{new}");
     assert_eq!(exchanges[0]["heard"], "I'm Sam");
     let after = exchanges[0]["id"].as_u64().unwrap();
     let newer = recall
-        .call("a2", &json!({"op":"exchanges_after","after":after}), WAIT)
+        .call("a2", &json!({"op":"said_after","after":after}), WAIT)
         .unwrap();
     assert_eq!(newer["exchanges"].as_array().unwrap().len(), 1);
     // Its list, written whole and read back.
@@ -1190,10 +1186,8 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         learned["text"],
         "# What the lamp has learned\n\n- The person is called Sam.\n- Has a dog called Biscuit.\n"
     );
-    let issued = recall
-        .call("i1", &json!({"op":"history_issued"}), WAIT)
-        .unwrap();
-    assert_eq!(issued["issued"]["everyone"], exchanges[1]["id"], "{issued}");
+    let said = recall.call("i1", &json!({"op":"said_by","back":1}), WAIT);
+    assert_eq!(said.unwrap()["said"]["everyone"], after);
     // One person's list is their own, beside the room's.
     let theirs = json!({"op":"learned","from":from,"person":PERSON,"list":["Plays chess."]});
     assert!(remember.call("t1", &theirs, WAIT).is_ok());
