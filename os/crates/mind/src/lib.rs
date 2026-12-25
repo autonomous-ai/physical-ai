@@ -2428,6 +2428,9 @@ impl Mind {
         let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
         let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());
         let told = match code {
+            None if call.name == tasks::START_SKILL => {
+                serde_json::json!({"ok": true, "state": "started", "now": tasks::SKILL_BEGUN})
+            }
             None => serde_json::json!({"ok": true}),
             Some(why) => serde_json::json!({"ok": false, "why": why}),
         };

@@ -4994,6 +4994,14 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
             };
             assert_eq!((*verb, what.as_str()), ("skill", "find: Look for my keys."));
             assert_eq!(ask.cause.as_deref(), Some("line-1"));
+            // Told who does it, and with what, or it does it itself beside the agent.
+            let messages = &model.asked()[1].messages;
+            assert!(
+                messages.iter().any(|one| one["content"]
+                    .as_str()
+                    .is_some_and(|told| told.contains(crate::tasks::SKILL_BEGUN))),
+                "{messages:?}"
+            );
             // The bus takes the decision: one with a verb the contract hasn't is lost whole.
             let decision = kept.all().pop().unwrap();
             let run = Act::new("tasks", "run", Some("accepted".to_owned()));
