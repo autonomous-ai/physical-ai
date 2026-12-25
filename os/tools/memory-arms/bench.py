@@ -122,7 +122,9 @@ def count(kept, forgets, loading, unable, lines):
         "of_them_changed_facts": f"{sum(q in held for q in changed)} of {len(changed)}", "only_the_old_value_found": len(stale),
         "a_source_line_found": f"{sum(bool(set(q['ids']) & set(q['evidence'])) for q in sourced)} of {len(sourced)}",
         "forgotten_words_found": len(leaked), "ask_ms_median": round(statistics.median(ms), 1), "ask_ms_p95": round(ms[int(len(ms) * 0.95)], 1),
-        "characters_found_median": round(statistics.median(size)), "load_s": round(loading, 1), "lines": len(lines), "cannot": unable}
+        "characters_found_median": round(statistics.median(size)), "load_s": round(loading, 1), "lines": len(lines),
+        "asked_inside_a_talk": sum(order[q["after"]] + 1 < len(lines) and lines[order[q["after"]] + 1]["talk"] == lines[order[q["after"]]]["talk"] for q in kept),
+        "cannot": unable}
 
 
 def main():

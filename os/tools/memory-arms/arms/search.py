@@ -4,12 +4,14 @@
     search.py FOLDER        (needs PostgreSQL 16's programs: PG_BIN, else the PATH)
 
 Each line is searched by its words (`english`: stems, small words dropped) and by its three-letter pieces (`pg_trgm`), 40 of
-each; the two orders are joined by reciprocal rank with the usual 60, and the best 20 lines are told oldest first."""
+each; the two orders are joined by reciprocal rank with the usual 60, and the best 20 lines are told oldest first.
+SEARCH_TOLD=N tells N lines, to give the answer model as much to read as a product does: more text or better memory?"""
 import json, os, subprocess, sys, tempfile
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-EACH, TOLD, RANK_JOIN = 40, 20, 60
+TOLD, RANK_JOIN = int(os.environ.get("SEARCH_TOLD", "20")), 60
+EACH = 2 * TOLD
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 END = "~~end~~"
 
