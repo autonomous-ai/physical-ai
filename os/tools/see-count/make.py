@@ -2,8 +2,8 @@
 
     uvx --with pillow python os/tools/see-count/make.py OUT     on a Mac (its fonts)
 
-OUT gets NN.jpg, NN.scene for each and answers.json. Everything is invented. A scene is run from OUT, with a real model
-for the talk. An answer is right when it has one of the words of every group in `has` and none of `not`; an answer that
+OUT gets NN.jpg, NN-640.jpg (as the eyes hand it to the talk), NN.scene for each and answers.json. Everything is
+invented. ask.py asks a model all of them; a scene is run from OUT. An answer is right when it has one of the words of every group in `has` and none of `not`; an answer that
 says it can't make small print out is `unsure`, counted apart: neither right nor wrong.
 """
 import json
@@ -83,6 +83,7 @@ def main():
     for n, (picture, question, has, hasnt) in enumerate(ASKED, 1):
         name = f"{n:02}"
         picture.save(out / f"{name}.jpg", quality=88)
+        picture.resize((640, 480), Image.BOX).save(out / f"{name}-640.jpg", quality=75)
         (out / f"{name}.scene").write_text(
             f"# {question}\n0:03 arrive\n0:05 sit\n0:06 camera shows {name}.jpg\n0:07 camera open\n"
             f"0:16 speak 0:19 Hey Lamp, {question[0].lower() + question[1:]}\n0:45 end\n"
