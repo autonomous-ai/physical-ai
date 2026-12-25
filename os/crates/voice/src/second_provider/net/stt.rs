@@ -23,7 +23,7 @@ mod sent_level;
 use sent_level::SentLevel;
 pub use sent_level::{arguments as sent_floor_arguments, take as take_sent_floor};
 
-const MODEL: &str = "nova-3-general";
+pub(super) const MODEL: &str = "nova-3-general";
 const DEEPGRAM: &str = "wss://api.deepgram.com/v1/listen";
 /// Deepgram closes a socket that hears nothing for 10 s.
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
@@ -338,12 +338,15 @@ pub(crate) fn confidence(text: &str) -> Option<f32> {
 }
 
 /// How far speech to text has listened, by one result of a line still open.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Listened {
     /// Where in the audio the result ends, in seconds.
     pub through: f64,
     /// Where its last word begins; none for a result with no words.
     pub word_at: Option<f64>,
+    /// Its words, when it is final: they won't change. None for an interim
+    /// result or one with no words.
+    pub settled: Option<String>,
 }
 
 /// Where the last word of a `Results` message begins, in seconds: the end of
@@ -1463,6 +1466,8 @@ where
                         let _ = listened.send(Listened {
                             through: words.end,
                             word_at: last_word_at(&text),
+                            settled: (words.is_final && !words.transcript.is_empty())
+                                .then(|| words.transcript.clone()),
                         });
                         if !words.transcript.is_empty() {
                             let _ = words_at.set(Instant::now());

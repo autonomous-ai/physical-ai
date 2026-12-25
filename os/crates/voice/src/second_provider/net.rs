@@ -14,6 +14,7 @@ mod phonon_tts;
 pub(crate) mod race;
 pub mod routes;
 mod stt;
+mod stt_upload;
 mod tts;
 mod watch;
 
@@ -24,6 +25,7 @@ pub use phonon_tts::PhononTts;
 pub use stt::{
     Listened, Replies, SttStream, check as stt_check, sent_floor_arguments, take_sent_floor,
 };
+pub use stt_upload::Upload;
 #[cfg(test)]
 pub(crate) use tts::{
     OWN_VOICE_LOST_LINE, SocketShape, own_voice_lost_line, socket_end, socket_opening,

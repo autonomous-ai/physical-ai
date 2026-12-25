@@ -26,6 +26,8 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/progress` (the design's; not seen in the code) | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-voice` |
+| `act/turns` | event | `pai-act` |
 | `actions/done` | – | – |
 | `air/state` | – | `pai-air` |
 | `attention/focus` | kept | `pai-attention` |
@@ -43,6 +45,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `controls/touch_state` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |
 | `ears/sudden` | – | `pai-ears` |
+| `expression/state` | kept | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
@@ -51,7 +54,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
-| `light/command` | kept | `pai-actions`, `pai-cloud`, `pai-light` |
+| `light/command` | kept | `pai-actions`, `pai-light` |
 | `light/drawn` | – | – |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
@@ -61,19 +64,20 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
 | `mind/state` | kept | `pai-thought` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-mind` |
-| `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice` |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/state` | – | `pai-voice` |
 | `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
+| `schedule/next` | – | `pai-schedule` |
 | `setup/zone` | – | `pai-setup` |
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
+| `tasks/progress` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
@@ -90,10 +94,10 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-thought`; not yet: `pai-skills` |
-| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought` |
+| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-control`, `pai-expression`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought` |
 
 ## Its code and tests
 
@@ -101,7 +105,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-world`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `idle-shift`, `mind-both-know`, `posture`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-stop`, `thought-knock`, `thought-laugh`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `idle-shift`, `mind-both-know`, `posture`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `skill-look`, `skill-start-stop`, `sleep-muted`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-laugh`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

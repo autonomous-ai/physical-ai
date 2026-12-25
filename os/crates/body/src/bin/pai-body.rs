@@ -1444,8 +1444,7 @@ fn heard(
 /// The same, and who asked for a gesture or a move. A caller may always
 /// say so (`source`, `priority`); only under `--arbitration on` is it
 /// weighed, so callers and bodies need not switch together. Off, `source`
-/// is ignored, except a `skill:` source on one of the five long dances
-/// (`blend::repeats`), which the body keeps to know a dance's second; and
+/// is ignored, and
 /// `priority` is kept only so that a skill's or idle gesture still ends
 /// when a conversation begins or a hand comes. Any other field is refused
 /// either way.
@@ -1490,15 +1489,7 @@ fn heard_command(
         }
     };
     if let Some((clip, asker)) = gesture_asked(datagram, moves) {
-        // A dance keeps the skill that names itself on it, arbitration or
-        // not: a long dance's second is known by it (`blend::REPEAT_TAILS`).
-        let dancer = pai_body::blend::repeats(clip.name)
-            && asker
-                .source
-                .as_deref()
-                .is_some_and(|source| source.starts_with("skill:"));
-        let asker = if dancer { asker } else { weighed(asker) };
-        return (Heard::Gesture(clip), asker, "gesture");
+        return (Heard::Gesture(clip), weighed(asker), "gesture");
     }
     match sent.take_asked(datagram) {
         Some((Ok(clip), asker)) => (Heard::Gesture(clip), weighed(asker), "move"),
@@ -2004,10 +1995,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             None
         }
     };
-    // What the lamp feels (`mood/state`), for its breath.
+    // What the lamp feels (`world/state`'s `self.mood`), for its breath.
     let mut felt_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {
-            // On a scene, `mood/state` is stamped on its clock and judged by it.
+            // On a scene, `world/state` is stamped on its clock and judged by it.
             let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
             eprintln!("pai-body: what the lamp feels is read, for its breath");
             Some(pai_body::felt_in::FeltIn::on(bus).on_scene(on_scene))
@@ -2985,16 +2976,24 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 ));
                 wins
             });
-            let replace = gesture_replace.take() && gesture.is_some() && claimed.is_none();
-            let lively = gesture_lively.take() && gesture.is_some() && claimed.is_none();
-            // No program asks at the claims' door (`claims::CALLERS`).
-            let program = gesture_program.take() && gesture.is_some() && claimed.is_none();
-            let app = gesture_app.take() && gesture.is_some() && claimed.is_none();
+            let replaces = gesture_replace.take();
+            let by_socket = gesture.is_some() && claimed.is_none();
+            // At the claims' door `pai-act` says who asked (contract 0.194), for the ask that plays.
+            let by_act = pai_body::claims::asker(claimed.map(|(_, _, source)| source));
+            let replace = (replaces && by_socket) || by_act.replace;
+            let lively = gesture_lively.take() && by_socket;
+            let program = (gesture_program.take() && by_socket) || by_act.program;
+            let app = (gesture_app.take() && by_socket) || by_act.app;
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
             let held_still = hold_in
                 .as_mut()
                 .is_some_and(|hold| hold.holds(now_us, |said| eprintln!("pai-body: {said}")));
+            if gesture.is_some_and(|clip| clip.name == pai_msgs::BodyMoveRequest::STAND)
+                && let Some(stand) = stand_asked.as_mut()
+            {
+                stand.look_now();
+            }
             let aimed: Option<pai_body::targets::Aimed> = eyes();
             let asked = pai_body::body::Asked {
                 deadlines,
@@ -3098,8 +3097,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 ..asked
             };
             // The name the kept gesture's asker gave, under arbitration
-            // only (`heard_asked` keeps none without it, but a long dance's
-            // `skill:` one), to tell an asker
+            // only (`heard_asked` keeps none without it), to tell an asker
             // that lost the body and to whom (#940).
             let source = asked.gesture.and_then(|clip| {
                 asked_by
@@ -5121,40 +5119,6 @@ mod tests {
         }
     }
 
-    /// A long dance through the product's own intake: no `--arbitration`,
-    /// and the datagram `pai-skills` sends without `PAI_BODY_REQUESTS`
-    /// (its test `a_long_dance_sends_its_second_dance_when_the_first_begins`
-    /// pins the same bytes). The body holds a repeat by its source, so the
-    /// source has to come through, and with no priority of its own.
-    #[test]
-    fn a_long_dances_skill_is_known_without_arbitration() {
-        let moves = pai_body::moves::Loaded::default();
-        let mut sent = pai_body::moves::Sent::default();
-        let mut heard =
-            |datagram: &str| heard_asked(datagram.as_bytes(), &moves, &mut sent, false).1;
-        for (dance, _) in pai_body::blend::REPEAT_TAILS {
-            let asker = heard(&format!(
-                r#"{{"gesture":"{dance}","source":"skill:dance"}}"#
-            ));
-            assert_eq!(asker.source.as_deref(), Some("skill:dance"), "{dance}");
-            assert_eq!(
-                asker.priority(),
-                pai_body::moves::Priority::Conversation,
-                "{dance}"
-            );
-        }
-        // Only a skill's name, and only on a dance.
-        assert_eq!(
-            heard(r#"{"gesture":"dance_hype","source":"voice"}"#).source,
-            None
-        );
-        assert_eq!(heard(r#"{"gesture":"dance_hype"}"#).source, None);
-        assert_eq!(
-            heard(r#"{"gesture":"nod","source":"skill:dance"}"#).source,
-            None
-        );
-    }
-
     /// `"lively": true` (an energy level's own start, #6893) is read on a
     /// gesture and on a move, with or without arbitration; absent, false.
     #[test]
@@ -5228,12 +5192,12 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         };
-        // The first is kept, each change leaves one of 251 frames and the
-        // name, and none is taken past 4 MiB of them.
+        // Each one kept holds its 251 frames and its name, and none is taken
+        // past 32 MiB of them.
         let left = 251 * 10 + "sway".len();
-        assert_eq!(n, 1 + pai_body::moves::MOST_REPLACED_BYTES / left);
+        assert_eq!(n, pai_body::moves::MOST_SENT_BYTES / left);
         assert_eq!(name.as_deref(), Some("sway"));
-        assert!(why.contains("4096 KB"), "{why}");
+        assert!(why.contains("32768 KB"), "{why}");
         assert_eq!(
             asker,
             Asker {

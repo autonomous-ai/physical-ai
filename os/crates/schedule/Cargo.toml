@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# A test's door to a stand-in Schedule (`door::Door::to_a_stand_in`).
+test-seam = []
+
 [dependencies]
 pai-env = { path = "../pai-env" }
 pai-ipc = { path = "../ipc" }

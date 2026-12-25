@@ -84,8 +84,7 @@ pub fn for_a_person(unit: Option<&str>, root: bool, priority: Option<&str>) -> b
     }
 }
 
-/// The output an act is on: the light's, else the lamp's sound (its volume,
-/// and the timers and reminders that ring).
+/// The output an act is on: the light's, else the lamp's sound (its volume).
 fn output_of(operation: &str) -> Output {
     if operation.starts_with("light_") {
         Output::Light
@@ -153,7 +152,7 @@ mod tests {
     fn a_persons_ask_is_never_held() {
         for scope in SCOPES {
             let hold = hold(scope);
-            for operation in ["light_on", "volume_up", "set_timer"] {
+            for operation in ["light_on", "volume_up"] {
                 for unit in PERSONS {
                     assert!(
                         !holds(&hold, operation, Some(unit), false, None),
@@ -187,7 +186,7 @@ mod tests {
     #[test]
     fn a_runs_asks_are_not_weighed_again() {
         for scope in SCOPES {
-            for operation in ["light_on", "light_off", "volume_up", "set_timer"] {
+            for operation in ["light_on", "light_off", "volume_up"] {
                 assert!(!holds(&hold(scope), operation, Some(SKILLS), false, None));
                 // The choice's go, carried by the mind, and by it alone.
                 let go = Some("skill");

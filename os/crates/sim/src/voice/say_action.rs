@@ -20,7 +20,7 @@
 //! runs as its developer, so the door lets in that user, and a claim is held
 //! to what the voice takes from the mind (`person` only with a cause).
 
-use super::{State, locked, tell, utter};
+use super::{State, locked, tell, tell_worded, utter};
 use crate::phonon_say::Phonon;
 use pai_bus::{
     Bus, Publisher,
@@ -28,12 +28,13 @@ use pai_bus::{
     service::Writer,
 };
 use pai_msgs::{
-    Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, Priority, RobotOutcome, Speech,
-    TalkPiece, VoiceNow, VoicePhrase, Went,
+    Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, HearingTurn, Priority, RobotOutcome,
+    SaidLine, Speech, TalkPiece, TurnState, VoiceNow, VoicePhrase, Went,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    cell::Cell,
     io,
     sync::{
         Arc, Mutex,
@@ -54,6 +55,8 @@ const INTERRUPTED: &str = "user_interrupted";
 /// How long a called line waits for its talk before the stand-in takes the
 /// mind for gone.
 const ANSWER_WAIT: Duration = Duration::from_secs(20);
+/// The most a line that somebody cut waits for theirs to be over.
+const LINE_OPEN_MOST: Duration = Duration::from_secs(20);
 /// How long the door waits for a goal before it looks at its cancels and
 /// ends again.
 const POLL: Duration = Duration::from_millis(20);
@@ -186,6 +189,8 @@ struct Talk {
     /// The heard line it answers, or its own name for a remark.
     line: String,
     remark: bool,
+    /// The latest it may begin, on the host's clock.
+    start_by: Option<u64>,
     /// The number its next piece has.
     next: u32,
     words: crate::brain::Answer,
@@ -245,8 +250,11 @@ fn speak(
     };
     // The mind's own line, which answers nobody, waits while anyone is heard (`exact_answers` in
     // `crates/voice/src/say.rs`), for as long as it may begin.
+    // What a person asked to be told of, as a due reminder, starts in a pause of the talk
+    // (`starts_in_a_pause`, there).
     let own = body["skill"] == "mind" && !body["answers_line"].is_string();
-    let ready = || !own || late() || !someone_talks(&voices.bus);
+    let quiet = its_moment(ask, voices);
+    let ready = || !own || late() || quiet();
     let Some(_turn) = its_turn(&turn, cancelled, ready) else {
         return not_begun("cancelled", None);
     };
@@ -255,9 +263,13 @@ fn speak(
     }
     let at_us = voices.bus.now().monotonic_us;
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
+    let stopped = uttered(body, cancelled, voices, &mut || {});
+    let over_us = voices.bus.now().monotonic_us;
+    let ask = ask.map(|ask| ask.id.as_str());
+    tell_worded(&voices.lines, body, ask, over_us, stopped.is_some());
     Ended {
         begun: true,
-        stopped: uttered(body, cancelled, voices, &mut || {}),
+        stopped,
         heard: None,
     }
 }
@@ -268,6 +280,36 @@ fn not_begun(why: &'static str, heard: Option<u32>) -> Ended {
         stopped: Some(why),
         heard,
     }
+}
+
+/// The pause the real voice starts its words for a person in (`ANSWER_PAUSE_US` in
+/// `crates/voice/src/say.rs`).
+const ANSWER_PAUSE: Duration = Duration::from_millis(300);
+
+/// Whether words that answer no line may begin now: nobody is heard, or they are for a person
+/// ([`speak`]) and who talks has paused.
+fn its_moment(ask: Option<&Ask>, voices: &Voices) -> impl Fn() -> bool {
+    let for_person = (ask.and_then(|ask| ask.claim.as_ref()))
+        .is_some_and(|claim| claim.priority == pai_msgs::Priority::Person);
+    let spoke = Cell::new(Instant::now());
+    move || {
+        if a_face_speaks(&voices.bus) {
+            spoke.set(Instant::now());
+        }
+        !someone_talks(&voices.bus) || (for_person && spoke.get().elapsed() >= ANSWER_PAUSE)
+    }
+}
+
+/// Whether the eyes' newest look has a face that speaks.
+fn a_face_speaks(bus: &Bus) -> bool {
+    let speaks = |face: &pai_msgs::Face| {
+        face.speaking
+            .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
+    };
+    (bus.latest(pai_msgs::Faces::TOPIC).ok().flatten())
+        .filter(|look| !look.expired)
+        .and_then(|look| look.parse::<pai_msgs::Faces>().ok())
+        .is_some_and(|look| look.faces.iter().any(speaks))
 }
 
 /// Whether someone is talking, as `world/state` says now; no fresh view is nobody.
@@ -309,7 +351,7 @@ fn uttered(
     voices: &Voices,
     begun: &mut dyn FnMut(),
 ) -> Option<&'static str> {
-    locked(&voices.state).begin(cancelled);
+    locked(&voices.state).begin(body, cancelled);
     begun();
     utter(body, cancelled, voices.phonon.as_deref());
     let by_a_person = locked(&voices.state).end();
@@ -320,9 +362,10 @@ fn uttered(
     }
 }
 
-/// Says a talk whose last piece is in, once its turn comes. Its time to
+/// Says a talk whose last piece is in, once its turn comes. An answer's time to
 /// start is not judged here: the real voice begins with the first piece,
-/// which came in time.
+/// which came in time. A remark waits for its moment as an exact line does
+/// ([`speak`]), until it is too late to begin.
 fn speak_talk(
     talk: &Talk,
     ask: Option<&Ask>,
@@ -341,9 +384,15 @@ fn speak_talk(
         };
     }
     let turn = Arc::clone(&locked(&voices.state).turn);
-    let Some(_turn) = its_turn(&turn, cancelled, || true) else {
+    let late = || (talk.start_by).is_some_and(|by| pai_ipc::monotonic_us() >= by);
+    let quiet = its_moment(ask, voices);
+    let ready = || !talk.remark || late() || quiet();
+    let Some(_turn) = its_turn(&turn, cancelled, ready) else {
         return not_begun("cancelled", Some(0));
     };
+    if talk.remark && late() {
+        return not_begun("expired", Some(0));
+    }
     let mut topics = locked(&voices.talks);
     topics.request += 1;
     let TalkTopics {
@@ -364,7 +413,11 @@ fn speak_talk(
         bus: &voices.bus,
         said,
         lines: &mut |at_us, line| {
-            let _ = locked(&voices.lines).publish_json(at_us, line);
+            if line.cut && locked(&voices.state).spoken_over {
+                told_once_they_are_done(voices, line.clone(), at_us);
+            } else {
+                let _ = locked(&voices.lines).publish_json(at_us, line);
+            }
         },
         phrases,
     };
@@ -380,10 +433,34 @@ fn speak_talk(
     }
 }
 
+/// Tells `line`, which somebody cut at `cut_us` by beginning to speak, once theirs is over: the real
+/// voice tells the end of a talk at once, and its `voice/line` only then (3.6 s late on the test
+/// lamp, 25 Dec 07:19).
+fn told_once_they_are_done(voices: &Voices, line: SaidLine, cut_us: u64) {
+    let (bus, lines) = (voices.bus.clone(), Arc::clone(&voices.lines));
+    let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, "sim_say", HearingTurn::TYPE);
+    thread::spawn(move || {
+        let by = Instant::now() + LINE_OPEN_MOST;
+        while let Ok(turns) = &mut turns
+            && Instant::now() < by
+        {
+            let turn = turns.recv(by.saturating_duration_since(Instant::now()));
+            let Ok(turn) = turn else {
+                break;
+            };
+            let turn = turn.and_then(|turn| turn.parse::<HearingTurn>().ok());
+            if turn.is_some_and(|turn| turn.state == TurnState::Ended && turn.since_us >= cut_us) {
+                break;
+            }
+        }
+        let _ = locked(&lines).publish_json(bus.now().monotonic_us, &line);
+    });
+}
+
 /// The door's own: its outcomes' publisher, on the bus's clock.
 struct Door {
     server: Server,
-    outcomes: Publisher,
+    outcomes: pai_ipc::act_ends::ActEnds,
     bus: Bus,
 }
 
@@ -412,7 +489,7 @@ impl Door {
             heard,
         };
         debug_assert!(value.check().is_ok(), "{value:?}");
-        if self.outcomes.publish_json(at_us, &value).is_err() {
+        if self.outcomes.tell(at_us, &value).is_err() {
             eprintln!("pai-sim: the stand-in voice's robot/outcome was not said");
         }
     }
@@ -507,8 +584,7 @@ fn serve_on(
     state: Arc<Mutex<State>>,
     phonon: Option<Arc<Phonon>>,
 ) -> io::Result<()> {
-    let mut outcomes =
-        bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")?;
+    let mut outcomes = pai_ipc::act_ends::ActEnds::on(bus, "voice")?;
     if bus.this_boot() == Some(crate::scene::BOOT_ID) {
         outcomes.stamp_monotonic_clock();
     }
@@ -622,6 +698,7 @@ fn take(
             id: piece.talk.clone(),
             line: line.to_owned(),
             remark,
+            start_by: body["start_before_us"].as_u64(),
             next: 1,
             ..Talk::default()
         };

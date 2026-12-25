@@ -66,6 +66,7 @@ pai-apps = { path = "../apps" }
 # voice, the actions part and the skills' own code (tests/functions.rs).
 pai-voice = { path = "../voice" }
 pai-actions = { path = "../actions" }
+pai-volume = { path = "../volume" }
 pai-skills = { path = "../skills" }
 pai-gemini = { path = "../gemini" }
 # Controls' own check of the pins and settings install leaves (#1798).

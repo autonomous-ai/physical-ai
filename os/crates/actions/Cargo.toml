@@ -27,7 +27,6 @@ getrandom = "0.4"
 [dev-dependencies]
 pai-bus = { path = "../bus", features = ["test-seam"] }
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
-sha2.workspace = true
 tempfile = "3"
 
 [lints]

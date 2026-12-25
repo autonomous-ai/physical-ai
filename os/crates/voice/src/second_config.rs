@@ -73,8 +73,8 @@ struct Raw {
     /// absent: [`DEEPSEEK_MODEL`].
     #[serde(default)]
     deepseek_model: Option<String>,
-    /// Where `PAI_SECOND_CHAT=deepseek` and `PAI_SECOND_SEARCH=deepseek`
-    /// go instead of DeepSeek's own API: the Autonomous relay (#1934), with
+    /// Where `PAI_SECOND_CHAT=deepseek`
+    /// goes instead of DeepSeek's own API: the Autonomous relay (#1934), with
     /// the relay's credential (`llm_credential_file`) in place of the unit's
     /// `deepseek.key`. Absent: DeepSeek's own, as before.
     #[serde(default)]

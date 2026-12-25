@@ -13,6 +13,7 @@ pub mod reset;
 pub mod scan;
 pub mod serve;
 pub mod shutdown;
+pub mod voice_topic;
 pub mod wake;
 pub mod wifi;
 pub mod wifi_change;

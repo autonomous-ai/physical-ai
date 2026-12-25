@@ -337,11 +337,35 @@ fn the_one_tool_offers_what_the_light_takes() {
     for to in offered {
         let stays = Asked {
             to: to.clone(),
+            whole: None,
             seconds: None,
             pattern: None,
         };
         assert_eq!(asked(&json!({ "to": to })), Some(stays));
     }
+}
+
+/// Colour and level at once, as the app sets it: whole and alone, and what is no light is refused.
+#[test]
+fn a_whole_light_is_asked_for_as_it_is() {
+    let warm = light(true, "warm", 2);
+    let whole = |light: Value| json!({ "light": light });
+    let pink = whole(json!(light(true, "pink", 1)));
+    let asks = job(&pink, Some(warm.clone()), false);
+    assert_eq!(asks, ask(light(true, "pink", 1), "My light is pink now."));
+    assert_eq!(asked(&pink).unwrap().to, "pink");
+    let same = job(&whole(json!(warm)), Some(warm.clone()), false);
+    assert_eq!(same, super::already("My light is already like that."));
+    let dark = whole(json!(light(false, "warm", 2)));
+    assert_eq!(asked(&dark).unwrap().to, "off");
+    let mud = whole(json!({"on": true, "colour": "mud", "level": 1}));
+    assert_eq!(asked(&mud), None);
+    assert_eq!(
+        asked(&whole(json!({"on": true, "colour": "pink", "level": 9}))),
+        None
+    );
+    let with_time = json!({"light": light(true, "pink", 1), "seconds": 10});
+    assert_eq!(asked(&with_time), None, "it stays");
 }
 
 /// For a while: asked for though it is so already, said with its time, and moving only where that
@@ -368,7 +392,22 @@ fn a_light_for_a_while_says_how_long_and_moves_only_where_it_is_seen() {
             "{said}"
         );
     }
-    assert!(pattern(PatternKind::Breathe, &warm).is_some());
-    assert!(pattern(PatternKind::Candle, &warm).is_none(), "too low");
-    assert!(pattern(PatternKind::Breathe, &light(false, "warm", 2)).is_none());
+}
+
+/// A light asked to move is seen to move: too low for it, it is raised to where it can be, and no
+/// further. A light that is off is not one to move.
+#[test]
+fn a_pattern_brings_the_light_it_is_seen_in() {
+    for (kind, had, has) in [
+        (PatternKind::Breathe, 1, 2),
+        (PatternKind::Pulse, 1, 2),
+        (PatternKind::Candle, 1, 3),
+        (PatternKind::Candle, 2, 3),
+        (PatternKind::Candle, 5, 5),
+        (PatternKind::Breathe, 4, 4),
+    ] {
+        let (moves, lit) = pattern(kind, light(true, "red", had)).unwrap();
+        assert_eq!((moves.kind, lit), (kind, light(true, "red", has)), "{had}");
+        assert!(pattern(kind, light(false, "red", had)).is_none());
+    }
 }

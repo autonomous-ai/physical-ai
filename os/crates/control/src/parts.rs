@@ -1,19 +1,15 @@
 //! Each action routed to the part of the lamp that already does it
 //! (docs/control.md, "Routing"), held to that part's own limits:
 //!
-//! - `gesture` and `move` → the body's mood socket, as pai-skills sends
-//!   them (`pai_skills::body_ask`), at `skill` priority with the source
-//!   `control:<client>`. The body plays them with its own move check, reach,
-//!   speed and anti-tip limits, or drops them with why in its journal.
-//!   Each carries `"replace": true`: a computer's new motion interrupts the
-//!   one playing (another computer's, a skill's, the lamp's own), which the
-//!   body ends at once and eases out of from where it is, under its own
-//!   caps, before the new one plays. The person's own use, or the lamp's
-//!   conversation, is never interrupted: the body refuses with why "the
-//!   person is using the lamp".
-//! - `light` → a `light/request` on the bus at `skill` priority, lapsing at
-//!   its `for_ms` unless asked again, the ring's own night caps on top.
-//!   `stop` gives the light back at once.
+//! - `gesture` and `move` → `pai-act` (`act/ask`, `from: computer`) with the
+//!   source `control:<client>`, a `move` as the drawing it is. It gives them
+//!   their turn: a computer's new motion interrupts the one playing (another
+//!   computer's, a skill's, the lamp's own), but not what a person asked for
+//!   or the lamp's conversation (`busy`). The body plays them with its own
+//!   move check, reach, speed and anti-tip limits. How each went comes later
+//!   as a `done`.
+//! - `light` → `pai-act` too, lapsing at its `for_ms` unless asked again, the
+//!   ring's own night caps on top. `stop` gives the light back at once.
 //! - `say` → the voice's say socket as written words (`text`), through its
 //!   quiet, privacy, pause and busy gates. Its outcome comes later as a
 //!   `done` event: spoken, dropped, expired or refused, with why. The
@@ -43,8 +39,8 @@
 //!   head lifts it in the voice, told to the computer as a `done`.
 //!   A `stop` ends neither a computer's turn (`turn.end` does) nor its
 //!   mute (`listen.set true` does).
-//! - `express` → the `feelings` skill's own move for it, sent whole on the
-//!   mood socket as `move` is, and its light as `light` is
+//! - `express` → the `feelings` skill's own move for it, sent whole as
+//!   `move` is, and its light as `light` is
 //!   (`crate::feelings`). With no light to show (off, not known, or at its
 //!   dimmest with no warmth to add) the move goes alone, and the answer says
 //!   why.
@@ -68,17 +64,22 @@
 //! with the Store's packaging). State and events from the
 //! bus come in their own piece.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::Shutdown;
-use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc::channel};
 use std::time::Duration;
 
-use pai_msgs::{Claim, Light, LightPattern, LightRequest, PatternKind, Priority};
+use pai_ipc::act_ask::{self, NotDone};
+use pai_msgs::{
+    ActFrom, ActRequest, ActionKind, Drawn, DrawnMove, DrawnPath, Light, LightPattern, PatternKind,
+    Went,
+};
 use serde_json::{Value, json};
 
+use crate::acts::{self, Acts, Lane};
 use crate::feelings;
 use crate::protocol::{
     Angles, Error, ErrorCode, LookAt, LookTarget, Op, Pattern, StateKind, VolumeStep,
@@ -153,25 +154,10 @@ impl Media {
     }
 }
 
-/// Something a light request can be published on: the bus, or a test's
-/// list.
-pub trait LightOut: Send {
-    /// Publishes it: how many subscribers took it.
-    fn publish(&mut self, request: &LightRequest) -> std::io::Result<usize>;
-}
-
-impl LightOut for pai_bus::Publisher {
-    fn publish(&mut self, request: &LightRequest) -> std::io::Result<usize> {
-        Ok(self
-            .publish_json(pai_ipc::monotonic_us(), request)?
-            .delivered)
-    }
-}
-
 /// How long the pairing cue's light request holds: the pulse's one way
 /// around ([`LightPattern::PULSE_DEFAULT_MS`]) and a half second more, then
 /// the ring shows the person's light as before.
-pub const PAIR_CUE_HOLD_US: u64 = (LightPattern::PULSE_DEFAULT_MS as u64 + 500) * 1_000;
+pub const PAIR_CUE_HOLD_MS: u32 = LightPattern::PULSE_DEFAULT_MS + 500;
 
 /// The most characters of a run's first finished say kept for its end
 /// (`said_first`, #8180): what a make's try is told it said.
@@ -193,8 +179,11 @@ pub fn said_first(text: &str) -> String {
     }
 }
 
-/// The name a computer's `move` is given to the body, and said back on
-/// `body/gesture`.
+/// The field a `done` for one connection carries inside the door, taken
+/// off by the server before it is sent (`Shared::send_to`).
+pub const CONNECTION: &str = "_connection";
+
+/// The name a computer's `move` is asked by.
 pub const MOVE_NAME: &str = "control";
 
 /// `look` at `name`: out of this release, the lamp having no direction of a
@@ -204,20 +193,18 @@ pub const NOT_IN_THIS_RELEASE: &str =
 
 /// The lamp's parts, as `pai-control` reaches them.
 pub struct Lamp {
-    pub body: Option<PathBuf>,
-    pub light: Option<Box<dyn LightOut>>,
     pub say: Option<PathBuf>,
-    /// The boot's id, which a light request's clock names.
-    pub clock_id: String,
     pub events: Events,
     /// Where a `look` goes: the body's lease socket, through the door's
     /// hold of it (`--lease-socket`).
     looks: Option<crate::body_lease::Looks>,
-    /// Each client's light still asked for, to give back at its `stop`.
-    lights: HashMap<String, (Light, u64)>,
+    /// Where a motion and a light go: `pai-act`; none without the bus.
+    asks: Option<Asks>,
+    /// Each client's light still asked for, by its act's id and when it
+    /// ends: asked again under that id, and given back at its `stop`.
+    lights: HashMap<String, (String, u64)>,
     /// What the bus says, for `get` (docs/control.md, "Events").
     watch: Option<Arc<std::sync::Mutex<crate::watch::Watch>>>,
-    datagram: Option<UnixDatagram>,
     /// The boot's monotonic clock (`CLOCK_MONOTONIC`), the one a claim's
     /// `until_us` is read against: not the door's own, which starts with
     /// pai-control (the Reviewer-lead's P2 on #3805).
@@ -226,16 +213,17 @@ pub struct Lamp {
     /// told to it on the lease socket (`crate::body_lease`); none without
     /// one.
     follow: Option<crate::body_lease::Follower>,
-    /// pai-actions' `actions/call` on the bus ([`actions_calls`]), where the
-    /// speaker's volume is the person's own: the same as the voice and the
-    /// app set.
-    actions: Option<pai_bus::service::Calls>,
+    /// The bus the speaker's volume is asked on: a change is the person's own,
+    /// the same as the voice and the app set.
+    volume: Option<PathBuf>,
     /// The camera, read from `camera/image` (`--camera-image-folder`); none
     /// without it.
     camera: Option<crate::camera::Camera>,
     /// The lamp's NPU service, for `pose` (`crate::npu`);
     /// none, and `pose` is told it is off.
     npu: Option<crate::npu::Npu>,
+    /// The robot's tools, for `tool.call` (`crate::tools`).
+    tools: Option<crate::tools::Tools>,
     /// Where the computers' own clips are kept (`crate::sounds`), which the
     /// voice plays from; none, and `sound` is the hum only.
     clips: Option<PathBuf>,
@@ -254,9 +242,6 @@ pub struct Lamp {
     microphone: Option<crate::microphone::Microphone>,
     /// The speaker, through the voice and the bus; none without both.
     speaker: Option<Arc<crate::speaker::Speaker>>,
-    /// Each computer's motion handed to the body and not yet told, when
-    /// the body's `body/gesture` is read (#4209, `crate::motion_done`).
-    motions: Option<Arc<Mutex<crate::motion_done::Motions>>>,
     /// The connection the request in hand came on (`Parts::asking`), for a
     /// motion's `done`.
     asking: Option<u64>,
@@ -336,40 +321,27 @@ struct Mute {
 }
 
 impl Lamp {
-    pub fn new(
-        body: Option<PathBuf>,
-        light: Option<Box<dyn LightOut>>,
-        say: Option<PathBuf>,
-        clock_id: String,
-        events: Events,
-    ) -> Self {
+    pub fn new(say: Option<PathBuf>, events: Events) -> Self {
         Self {
-            body,
-            light,
             say,
-            clock_id,
             events,
+            asks: None,
             lights: HashMap::new(),
             looks: None,
             watch: None,
-            // Never blocking under the door's lock: a full mood queue is
-            // the body busy, said (the Reviewer-lead's P3 on #3805).
-            datagram: UnixDatagram::unbound()
-                .and_then(|socket| socket.set_nonblocking(true).map(|()| socket))
-                .ok(),
             clock: pai_ipc::monotonic_us,
             follow: None,
             camera: None,
             npu: None,
+            tools: None,
             clips: None,
             voice: Arc::default(),
-            actions: None,
+            volume: None,
             says: Says::default(),
             said: Arc::default(),
             next_say: 0,
             microphone: None,
             speaker: None,
-            motions: None,
             asking: None,
             asking_app: None,
             agent_tasks: None,
@@ -419,72 +391,71 @@ impl Lamp {
         self
     }
 
-    /// Each `gesture`, `move` and feeling's move told with a `done` once
-    /// the body says on `body/gesture` (read through `gestures`) what
-    /// became of it: `finished`, `cut_short` or `dropped` with the body's
-    /// why (#4209). A thread of its own reads it and checks every second
-    /// for a motion the body never began or never said the end of.
-    pub fn telling_motions(mut self, mut gestures: pai_bus::Subscriber) -> Self {
-        let motions: Arc<Mutex<crate::motion_done::Motions>> = Arc::default();
-        let kept = motions.clone();
-        let events = self.events.clone();
-        let clock = self.clock;
-        std::thread::spawn(move || {
-            loop {
-                let told = match gestures.recv(std::time::Duration::from_secs(1)) {
-                    Ok(Some(message)) => match message.json() {
-                        Ok(payload) => kept.lock().expect("motions").said(&payload, clock()),
-                        Err(_) => continue,
-                    },
-                    Ok(None) => kept.lock().expect("motions").lapse(clock()),
-                    Err(_) => {
-                        std::thread::sleep(std::time::Duration::from_millis(200));
-                        kept.lock().expect("motions").lapse(clock())
-                    }
-                };
-                for (client, done) in told {
-                    events(&client, done);
-                }
-            }
+    /// Motions and lights through `acts`.
+    pub fn acting(mut self, acts: &Acts) -> Self {
+        self.asks = Some(Asks {
+            motions: Lane::new(acts),
+            lights: Lane::new(acts),
         });
-        self.motions = Some(motions);
         self
     }
 
-    /// `client`'s request `re`, a motion named `name`, `ask` sent to the
-    /// body as a replace: kept for its `done` **before** it is sent, so the
-    /// body's `began` can never come first and be missed (Second's on
-    /// #5835), with its datagram's mark, which the body tells a refusal by
-    /// (#8999), and taken back if the body didn't take it.
-    fn motion_sending(
-        &mut self,
+    /// `client`'s request `re`, a motion named `name`, asked of `pai-act`:
+    /// its `done` says how it went, also when it got no turn.
+    fn motion(
+        &self,
         client: &str,
         re: u64,
         name: &str,
-        mut ask: Value,
+        drawn: Option<DrawnMove>,
     ) -> Result<Value, Error> {
-        ask["replace"] = json!(true);
-        ask["source"] = json!(source(client));
-        ask["priority"] = json!(Priority::Skill);
-        let datagram = ask.to_string();
-        if let Some(motions) = &self.motions {
-            let told = {
-                let mut motions = motions.lock().expect("motions");
-                let told = motions.sent(client, self.asking, re, name, (self.clock)());
-                motions.marked(client, re, pai_body::moves::mark(datagram.as_bytes()));
-                told
+        let asks = self.asks.as_ref().ok_or_else(|| not_here("the body"))?;
+        let args = BTreeMap::from([(ActRequest::SOURCE.to_owned(), json!(source(client)))]);
+        let ask = ActRequest {
+            drawn: drawn.map(Drawn::Move),
+            ..acts::request(
+                &acts::new_id(),
+                ActFrom::Computer,
+                ActionKind::Body,
+                name,
+                args,
+            )
+        };
+        ask.check()
+            .map_err(|invalid| Error::new(ErrorCode::Refused, invalid.0))?;
+        let (events, client, connection) = (self.events.clone(), client.to_owned(), self.asking);
+        let taken = asks.motions.ask(move |acts| {
+            let tell = move |how: &str, why: Option<&str>| {
+                events(&client, motion_done(connection, re, how, why));
             };
-            for (client, done) in told {
-                (self.events)(&client, done);
+            // Before the ask, so that a quick end is never missed.
+            let mut ends = match acts.ends() {
+                Ok(ends) => ends,
+                Err(error) => {
+                    eprintln!("pai-control: robot/outcome not read: {error}");
+                    return tell("dropped", Some("away"));
+                }
+            };
+            match acts.ask(&ask) {
+                Ok(reply) if reply.turn != "refused" => {
+                    std::thread::spawn(move || match ends.wait(&ask.id) {
+                        Ok(end) => match end.outcome {
+                            Went::Did => tell("finished", None),
+                            Went::Dropped => tell("dropped", end.why.as_deref()),
+                            Went::Cut | Went::Failed => tell("cut_short", end.why.as_deref()),
+                        },
+                        Err(why) => tell("cut_short", Some(why)),
+                    });
+                }
+                Ok(reply) => tell("dropped", reply.why.as_deref()),
+                Err(why) => tell("dropped", Some(&why)),
             }
+        });
+        if taken {
+            Ok(json!({"to": "body"}))
+        } else {
+            Err(full("the body"))
         }
-        let sent = self.to_body(datagram.as_bytes());
-        if sent.is_err()
-            && let Some(motions) = &self.motions
-        {
-            motions.lock().expect("motions").withdraw(client, re);
-        }
-        sent
     }
 
     /// The computers' own clips, kept under `folder` (the door's
@@ -532,6 +503,12 @@ impl Lamp {
         self
     }
 
+    /// `tool.call` through the robot's own programs on the bus.
+    pub fn with_tools(mut self, tools: crate::tools::Tools) -> Self {
+        self.tools = Some(tools);
+        self
+    }
+
     /// `pose` through pai-npu's `npu/app` on the bus.
     pub fn posing(mut self, npu: crate::npu::Npu) -> Self {
         self.npu = Some(npu);
@@ -565,26 +542,25 @@ impl Lamp {
         })))
     }
 
-    /// The `volume` op through pai-actions' `actions/call`, asked with
-    /// `calls` ([`actions_calls`]; a test's own names the server).
-    pub fn volume_through(mut self, calls: pai_bus::service::Calls) -> Self {
-        self.actions = Some(calls);
+    /// The `volume` op, asked of the action layer (`act/ask`) on the bus at `root`.
+    pub fn volume_through(mut self, root: PathBuf) -> Self {
+        self.volume = Some(root);
         self
     }
 
-    /// One `volume` op: pai-actions' app calls (`volume_to`, `volume_step`,
-    /// `volume_muted`), which answer in numbers and change the volume as the
-    /// voice and the app do, ceiling and floor included. The answer is the
+    /// One `volume` op: `volume_to`, `volume_step` or `volume_muted`, which
+    /// answer in numbers and change the volume as the voice and the app do,
+    /// ceiling and floor included. The answer is the
     /// level it left, `{level, muted}`; `volume.changed` follows from
     /// `speaker/volume`. A few tens of milliseconds on a lamp (one `amixer`
-    /// write and its readback), bounded by [`ACTIONS_WAIT`].
+    /// write and its readback), bounded by [`VOLUME_WAIT`].
     fn volume(
         &self,
         to: Option<u8>,
         step: Option<VolumeStep>,
         mute: Option<bool>,
     ) -> Result<Value, Error> {
-        let Some(calls) = self.actions.as_ref() else {
+        let Some(root) = self.volume.as_deref() else {
             return Err(not_here("the speaker's volume"));
         };
         let (name, args) = match (to, step, mute) {
@@ -594,7 +570,19 @@ impl Lamp {
             (_, _, Some(muted)) => ("volume_muted", json!({"muted": muted})),
             _ => return Err(Error::new(ErrorCode::BadRequest, "one of to, step or mute")),
         };
-        let answer = actions_call(calls, name, args).map_err(|why| {
+        let answer = act_ask::call(
+            root,
+            "control",
+            pai_msgs::ActFrom::App,
+            None,
+            (name, &args),
+            VOLUME_WAIT,
+        )
+        .map_err(|not| {
+            let why = match not {
+                NotDone::Said(why) | NotDone::NotAsked(why) => why,
+                NotDone::Unknown => "no answer says whether it changed".to_owned(),
+            };
             Error::new(ErrorCode::Refused, format!("the speaker's volume: {why}"))
         })?;
         volume_of(&answer).ok_or_else(|| {
@@ -677,21 +665,6 @@ impl Lamp {
         self
     }
 
-    fn to_body(&self, datagram: &[u8]) -> Result<Value, Error> {
-        let (Some(path), Some(socket)) = (&self.body, &self.datagram) else {
-            return Err(not_here("the body"));
-        };
-        socket.send_to(datagram, path).map_err(|error| {
-            let why = if error.kind() == std::io::ErrorKind::WouldBlock {
-                "the body is busy: its queue is full".to_owned()
-            } else {
-                format!("the body did not take it: {error}")
-            };
-            Error::new(ErrorCode::Refused, why)
-        })?;
-        Ok(json!({"to": "body"}))
-    }
-
     /// A computer's own colour or pixels (`rgb`, `pixels`), at `brightness`
     /// (0 to 100 of the ring's own ceiling): drawn as given at rest, under
     /// the same claim and priority as a named light, with the nearest named
@@ -703,17 +676,21 @@ impl Lamp {
         brightness: u8,
         fade_ms: Option<u32>,
         for_ms: u32,
-    ) -> Result<Value, Error> {
+    ) -> Result<Reply, Error> {
         let share = f32::from(brightness.min(100)) / 100.0;
         let pixels: Vec<[u8; 3]> = given
             .iter()
             .map(|pixel| pixel.map(|channel| (f32::from(channel) * share).round() as u8))
             .collect();
-        let light = nearest_light(&pixels);
-        let until_us = (self.clock)() + u64::from(for_ms) * 1_000;
-        self.publish_ring(client, light.clone(), None, fade_ms, Some(pixels), until_us)?;
-        self.lights.insert(client.to_owned(), (light, until_us));
-        Ok(json!({"to": "ring", "pixels": given.len()}))
+        let shown = Shown {
+            light: nearest_light(&pixels),
+            pattern: None,
+            fade_ms,
+            pixels: Some(pixels),
+            for_ms,
+        };
+        let answer = json!({"to": "ring", "pixels": given.len()});
+        self.ring(client, shown, answer)
     }
 
     fn light(
@@ -724,7 +701,7 @@ impl Lamp {
         pattern: Option<Pattern>,
         fade_ms: Option<u32>,
         for_ms: u32,
-    ) -> Result<Value, Error> {
+    ) -> Result<Reply, Error> {
         let pattern = pattern.map(|pattern| {
             let kind = match pattern {
                 Pattern::Breathe => PatternKind::Breathe,
@@ -747,15 +724,17 @@ impl Lamp {
             colour: colour.to_owned(),
             level,
         };
-        let until_us = (self.clock)() + u64::from(for_ms) * 1_000;
-        self.publish_ring(client, light.clone(), pattern, fade_ms, None, until_us)?;
-        self.lights.insert(client.to_owned(), (light, until_us));
-        Ok(json!({"to": "ring"}))
+        let shown = Shown {
+            light,
+            pattern,
+            fade_ms,
+            pixels: None,
+            for_ms,
+        };
+        self.ring(client, shown, json!({"to": "ring"}))
     }
 
-    /// Sends a motion to the body marked to replace the one playing: the
-    /// body ends that and eases out of it, unless the person is using the
-    /// lamp, which it refuses with why.
+    /// A feeling's move and its light, each asked as any other is.
     fn express(
         &mut self,
         client: &str,
@@ -772,22 +751,30 @@ impl Lamp {
         {
             Some(scaled) => {
                 answer["move"] = json!(scaled.name);
-                let name = scaled.name.clone();
-                self.motion_sending(client, re, &name, json!({"move": scaled}))?;
+                let drawn = DrawnMove {
+                    step_ms: scaled.step_ms,
+                    frames: scaled.frames,
+                    hand_over_at_ms: scaled.hand_over_at_ms,
+                    path: DrawnPath::Smooth,
+                };
+                self.motion(client, re, &scaled.name, Some(drawn))?;
             }
             None => answer["move"] = Value::Null,
         }
         let now = self.state(StateKind::Light);
         match feeling.light(&now) {
             Ok((light, pattern)) => {
-                let until_us = (self.clock)() + u64::from(feeling.lasting_ms) * 1_000;
-                match self.ask_ring(client, light.clone(), pattern, until_us) {
-                    Ok(()) => {
-                        self.lights.insert(client.to_owned(), (light, until_us));
-                        answer["light"] = json!(true);
-                    }
-                    Err(error) => answer["light"] = json!(error.why),
-                }
+                let shown = Shown {
+                    light,
+                    pattern,
+                    fade_ms: None,
+                    pixels: None,
+                    for_ms: feeling.lasting_ms,
+                };
+                answer["light"] = match self.light_asked(client, shown, |_| {}) {
+                    Ok(()) => json!(true),
+                    Err(error) => json!(error.why),
+                };
             }
             Err(why) => answer["light"] = json!(why),
         }
@@ -916,65 +903,65 @@ impl Lamp {
         Ok(json!({"to": "body"}))
     }
 
-    fn ask_ring(
-        &mut self,
-        client: &str,
-        light: Light,
-        pattern: Option<LightPattern>,
-        until_us: u64,
-    ) -> Result<(), Error> {
-        self.publish_ring(client, light, pattern, None, None, until_us)
+    /// `client`'s light asked of `pai-act`, and `answer` once it has its turn.
+    fn ring(&mut self, client: &str, shown: Shown, answer: Value) -> Result<Reply, Error> {
+        let (told, came) = channel();
+        self.light_asked(client, shown, move |refused| {
+            let _ = told.send(refused);
+        })?;
+        Ok(Reply::Later(Box::new(move || match came.recv() {
+            Ok(None) => Ok(answer),
+            Ok(Some(why)) => Err(Error::new(
+                ErrorCode::Refused,
+                format!("the ring did not take it: {why}"),
+            )),
+            Err(_) => Err(not_here("the ring")),
+        })))
     }
 
-    fn publish_ring(
+    /// `client`'s light asked of `pai-act`, its last one asked again while
+    /// that is on, so the ring changes one light and ends none. `told` why it
+    /// got no turn, or nothing.
+    fn light_asked(
         &mut self,
         client: &str,
-        light: Light,
-        pattern: Option<LightPattern>,
-        fade_ms: Option<u32>,
-        pixels: Option<Vec<[u8; 3]>>,
-        until_us: u64,
+        shown: Shown,
+        told: impl FnOnce(Option<String>) + Send + 'static,
     ) -> Result<(), Error> {
-        let Some(out) = self.light.as_mut() else {
-            return Err(not_here("the ring"));
-        };
-        let request = LightRequest {
-            claim: Claim {
-                source: source(client),
-                priority: Priority::Skill,
-                clock_id: self.clock_id.clone(),
-                until_us,
-            },
-            light,
-            pattern,
-            fade_ms,
-            pixels,
-            id: None,
-            cause: None,
-        };
-        match out.publish(&request) {
-            Ok(0) => Err(Error::new(
-                ErrorCode::Refused,
-                "the ring took no light request (PAI_LIGHT_REQUESTS off?)",
-            )),
-            Ok(_) => {
-                // Its own pixels are kept to be shown as `shows.pixels` while it
-                // holds them; any other light from it (or its stop) ends that.
-                if let Some(watch) = &self.watch
-                    && let Ok(mut watch) = watch.lock()
-                {
-                    match &request.pixels {
-                        Some(pixels) => watch.hold_pixels(client, &request.light, pixels, until_us),
-                        None => watch.release_pixels(client),
-                    }
+        let asks = self.asks.as_ref().ok_or_else(|| not_here("the ring"))?;
+        let now_us = (self.clock)();
+        let on = self.lights.get(client);
+        let on = on.filter(|(_, until_us)| *until_us > now_us);
+        let id = on.map_or_else(acts::new_id, |(id, _)| id.clone());
+        let until_us = now_us + u64::from(shown.for_ms) * 1_000;
+        let ask = light_ask(&id, &source(client), &shown);
+        ask.check()
+            .map_err(|invalid| Error::new(ErrorCode::Refused, invalid.0))?;
+        let (watch, asker) = (self.watch.clone(), client.to_owned());
+        let taken = asks.lights.ask(move |acts| {
+            let refused = match acts.ask(&ask) {
+                Ok(reply) if reply.turn != "refused" => None,
+                Ok(reply) => Some(reply.why.unwrap_or_else(|| "refused".to_owned())),
+                Err(why) => Some(why),
+            };
+            // Its own pixels are kept to be shown as `shows.pixels` while it
+            // holds them; any other light from it (or its stop) ends that.
+            if refused.is_none()
+                && let Some(watch) = &watch
+                && let Ok(mut watch) = watch.lock()
+            {
+                match &shown.pixels {
+                    Some(pixels) => watch.hold_pixels(&asker, &shown.light, pixels, until_us),
+                    None => watch.release_pixels(&asker),
                 }
-                Ok(())
             }
-            Err(error) => Err(Error::new(
-                ErrorCode::Refused,
-                format!("the ring did not take it: {error}"),
-            )),
+            told(refused);
+        });
+        if !taken {
+            return Err(full("the ring"));
         }
+        self.lights.insert(client.to_owned(), (id, until_us));
+        Ok(())
     }
 
     /// `say`: the computer's words exactly as sent, rendered straight
@@ -1571,70 +1558,71 @@ fn nearest_light(pixels: &[[u8; 3]]) -> Light {
     }
 }
 
+/// Where a computer's motions and lights are asked, each in its order.
+struct Asks {
+    motions: Lane,
+    lights: Lane,
+}
+
+/// A light as it is asked.
+struct Shown {
+    light: Light,
+    pattern: Option<LightPattern>,
+    fade_ms: Option<u32>,
+    pixels: Option<Vec<[u8; 3]>>,
+    for_ms: u32,
+}
+
+fn light_ask(id: &str, source: &str, shown: &Shown) -> ActRequest {
+    let mut args = BTreeMap::from([
+        (ActRequest::SOURCE.to_owned(), json!(source)),
+        ("level".to_owned(), json!(shown.light.level)),
+        ("lasts_ms".to_owned(), json!(shown.for_ms)),
+    ]);
+    let more = [
+        ("pattern", shown.pattern.map(|pattern| json!(pattern))),
+        ("fade_ms", shown.fade_ms.map(|fade_ms| json!(fade_ms))),
+        ("pixels", shown.pixels.as_ref().map(|pixels| json!(pixels))),
+    ];
+    for (name, value) in more {
+        args.extend(value.map(|value| (name.to_owned(), value)));
+    }
+    let what = if shown.light.on {
+        &shown.light.colour
+    } else {
+        "off"
+    };
+    acts::request(id, ActFrom::Computer, ActionKind::Light, what, args)
+}
+
+/// A motion's end, for the connection that asked it alone.
+fn motion_done(connection: Option<u64>, re: u64, how: &str, why: Option<&str>) -> Value {
+    let mut done = json!({"ev": "done", "re": re, "how": how});
+    if let Some(why) = why {
+        done["why"] = json!(why);
+    }
+    if let Some(connection) = connection {
+        done[CONNECTION] = json!(connection);
+    }
+    done
+}
+
+fn full(part: &str) -> Error {
+    Error::new(
+        ErrorCode::Refused,
+        format!("{part} is busy: its queue is full"),
+    )
+}
+
 fn source(client: &str) -> String {
     format!("control:{client}")
 }
 
-/// How long a call to pai-actions may take, asking and the answer: an
+/// How long a `volume` op may take, asking and the answer: an
 /// `amixer` write and its readback are tens of milliseconds.
-pub const ACTIONS_WAIT: Duration = Duration::from_millis(1_500);
+pub const VOLUME_WAIT: Duration = Duration::from_secs(2);
 
-/// `pai-actions`' private service on the bus, which admits
-/// `pai-control.service`: the same call and answer as its socket's line.
-pub const ACTIONS_SERVICE: &str = "actions/call";
-pub const ACTIONS_TYPE: &str = "pai_msgs/ActionsCall";
-/// The only server `actions/call`'s answers are taken from: pai-actions'
-/// unit, which runs as `pai`. Its socket lived in its own folder; on the bus
-/// any part of the bus's group could answer otherwise.
-pub const ACTIONS_SERVER: &[pai_bus::Writer] =
-    &[pai_bus::Writer::new("pai-actions.service", "pai")];
-
-/// The product's `actions/call` callers on `bus`: private, sending only to
-/// a service socket pai-actions' user owns and taking answers only from
-/// [`ACTIONS_SERVER`]. Nothing is made until the first call.
-pub fn actions_calls(bus: &pai_bus::Bus) -> pai_bus::service::Calls {
-    pai_bus::service::Calls::new_private_from(
-        bus,
-        ACTIONS_SERVICE,
-        ACTIONS_TYPE,
-        "control",
-        ACTIONS_SERVER,
-    )
-}
-
-/// One call on pai-actions' `actions/call`, its answer when `ok`, or why
-/// not. Each call has an id no other call has, this process's or an
-/// earlier one's with the same pid: pai-actions keeps its last answers by
-/// caller and id, and a reused id would be given the old answer.
-fn actions_call(calls: &pai_bus::service::Calls, name: &str, args: Value) -> Result<Value, String> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static CALLS: AtomicU64 = AtomicU64::new(0);
-    static STARTED: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
-    let started = STARTED.get_or_init(|| {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos())
-    });
-    let id = format!(
-        "volume.{}.{started}.{}",
-        std::process::id(),
-        CALLS.fetch_add(1, Ordering::Relaxed)
-    );
-    let call = json!({"op": "call", "name": name, "args": args});
-    let (answer, _) = calls
-        .call_attached(&id, &call, None, 0, ACTIONS_WAIT)
-        .map_err(|error| match error.kind() {
-            std::io::ErrorKind::TimedOut => "pai-actions did not answer".to_owned(),
-            _ => "pai-actions is not running".to_owned(),
-        })?;
-    if answer["ok"] == true {
-        Ok(answer)
-    } else {
-        Err(answer["error"].as_str().unwrap_or("not done").to_owned())
-    }
-}
-
-/// `{level, muted}` from pai-actions' `{"level": {"volume", "raw", ...}}`:
+/// `{level, muted}` from a volume call's `{"level": {"volume", "raw", ...}}`:
 /// muted is a raw level of nothing.
 fn volume_of(answer: &Value) -> Option<Value> {
     let level = answer["level"]["volume"]
@@ -1661,52 +1649,23 @@ fn waits_for(what: &str) -> Error {
 impl Parts for Lamp {
     fn act(&mut self, client: &str, re: u64, op: &Op, _now_us: u64) -> Result<Value, Error> {
         match op {
-            Op::Gesture { name } => self.motion_sending(client, re, name, json!({"gesture": name})),
+            Op::Gesture { name } => self.motion(client, re, name, None),
             Op::Move { step_ms, frames } => {
-                let ask =
-                    json!({"move": {"name": MOVE_NAME, "step_ms": step_ms, "frames": frames}});
-                self.motion_sending(client, re, MOVE_NAME, ask)
-            }
-            Op::Light {
-                colour: Some(colour),
-                level,
-                pattern,
-                fade_ms,
-                for_ms,
-                ..
-            } => self.light(
-                client,
-                colour,
-                level.unwrap_or(1),
-                *pattern,
-                *fade_ms,
-                *for_ms,
-            ),
-            Op::Light {
-                rgb,
-                pixels,
-                brightness,
-                fade_ms,
-                for_ms,
-                ..
-            } => {
-                let given: Vec<[u8; 3]> = match (rgb, pixels) {
-                    (Some(rgb), _) => vec![
-                        crate::protocol::hex_rgb(rgb).unwrap_or_default();
-                        pai_msgs::LightRequest::PIXELS
-                    ],
-                    (_, Some(pixels)) => pixels
-                        .iter()
-                        .map(|pixel| crate::protocol::hex_rgb(pixel).unwrap_or_default())
-                        .collect(),
-                    _ => {
-                        return Err(Error::new(
-                            ErrorCode::BadRequest,
-                            "one of colour, rgb or pixels",
-                        ));
+                let far = |_| Error::new(ErrorCode::Refused, "a count no joint has");
+                let frames = frames.iter().map(|frame| {
+                    let mut counts = [0; 5];
+                    for (count, asked) in counts.iter_mut().zip(frame) {
+                        *count = i16::try_from(*asked).map_err(far)?;
                     }
+                    Ok(counts)
+                });
+                let drawn = DrawnMove {
+                    step_ms: u16::try_from(*step_ms).map_err(far)?,
+                    frames: frames.collect::<Result<_, Error>>()?,
+                    hand_over_at_ms: None,
+                    path: DrawnPath::Smooth,
                 };
-                self.own_light(client, given, brightness.unwrap_or(100), *fade_ms, *for_ms)
+                self.motion(client, re, MOVE_NAME, Some(drawn))
             }
             Op::Say { text, rephrase } => self.say(client, re, text, rephrase.unwrap_or(false)),
             Op::Volume { to, step, mute } => self.volume(*to, *step, *mute),
@@ -1765,6 +1724,16 @@ impl Parts for Lamp {
             Op::TurnEnd {} => self.turn_end(client),
             Op::ListenSet { on } => self.listen(client, re, *on),
             Op::Pose { jpeg } => self.pose(client, jpeg),
+            Op::ToolCall { name, args, task } => {
+                let tools = self
+                    .tools
+                    .clone()
+                    .ok_or_else(|| Error::new(ErrorCode::Off, crate::tools::OFF))?;
+                let (task, name, args) = (*task, name.clone(), Value::Object(args.clone()));
+                Ok(Reply::Later(Box::new(move || {
+                    tools.call(task, &name, &args)
+                })))
+            }
             // Up to five round trips to pai-tasks: run off the door's and
             // the parts' locks, its answer to the asking connection (Seventh's
             // P2 on #9130), so no other computer waits on it. The grant, the
@@ -1779,6 +1748,47 @@ impl Parts for Lamp {
                 // keeps it from starting (the Reviewer's P2 on #9130).
                 let (ticket, text) = (tasks.ticket(client), text.clone());
                 Ok(Reply::Later(Box::new(move || tasks.start(&ticket, &text))))
+            }
+            Op::Light {
+                colour: Some(colour),
+                level,
+                pattern,
+                fade_ms,
+                for_ms,
+                ..
+            } => self.light(
+                client,
+                colour,
+                level.unwrap_or(1),
+                *pattern,
+                *fade_ms,
+                *for_ms,
+            ),
+            Op::Light {
+                rgb,
+                pixels,
+                brightness,
+                fade_ms,
+                for_ms,
+                ..
+            } => {
+                let given: Vec<[u8; 3]> = match (rgb, pixels) {
+                    (Some(rgb), _) => vec![
+                        crate::protocol::hex_rgb(rgb).unwrap_or_default();
+                        pai_msgs::LightRequest::PIXELS
+                    ],
+                    (_, Some(pixels)) => pixels
+                        .iter()
+                        .map(|pixel| crate::protocol::hex_rgb(pixel).unwrap_or_default())
+                        .collect(),
+                    _ => {
+                        return Err(Error::new(
+                            ErrorCode::BadRequest,
+                            "one of colour, rgb or pixels",
+                        ));
+                    }
+                };
+                self.own_light(client, given, brightness.unwrap_or(100), *fade_ms, *for_ms)
             }
             _ => self.act(client, re, op, now_us).map(Reply::Now),
         }
@@ -1798,9 +1808,6 @@ impl Parts for Lamp {
     fn gone(&mut self, client: &str, now_us: u64) {
         self.agent_taken(client);
         self.stop(client, now_us);
-        if let Some(motions) = &self.motions {
-            motions.lock().expect("motions").gone(client);
-        }
         let (held, turns) = {
             let mut voice = self.voice.lock().expect("voice");
             (voice.mutes.remove(client), voice.turns.remove(client))
@@ -1817,7 +1824,7 @@ impl Parts for Lamp {
     }
 
     fn motion_done(&self) -> bool {
-        self.motions.is_some()
+        self.asks.is_some()
     }
 
     fn asking(&mut self, connection: Option<u64>) {
@@ -1914,16 +1921,10 @@ impl Parts for Lamp {
         else {
             return;
         };
-        let Some(out) = self.light.as_mut() else {
+        let Some(asks) = &self.asks else {
             return;
         };
-        let request = LightRequest {
-            claim: Claim {
-                source: source("pairing"),
-                priority: Priority::Skill,
-                clock_id: self.clock_id.clone(),
-                until_us: (self.clock)() + PAIR_CUE_HOLD_US,
-            },
+        let shown = Shown {
             light,
             // The ring's own "something came": one soft arc once around, then
             // the person's light as it was (a request that lapses).
@@ -1934,16 +1935,18 @@ impl Parts for Lamp {
             }),
             fade_ms: None,
             pixels: None,
-            id: None,
-            cause: None,
+            for_ms: PAIR_CUE_HOLD_MS,
         };
-        // A ring that takes nothing (no light requests here) or an error is
-        // no one's business: the cue is a courtesy, never a reason to fail.
-        if matches!(out.publish(&request), Ok(delivered) if delivered > 0) {
-            eprintln!(
-                "pai-control: pairing cue: a pulse asked of the ring (a new computer was let in)"
-            );
-        }
+        let ask = light_ask(&acts::new_id(), &source("pairing"), &shown);
+        // One that isn't taken is no one's business: the cue is a courtesy,
+        // never a reason to fail.
+        asks.lights.ask(move |acts| {
+            if matches!(acts.ask(&ask), Ok(reply) if reply.turn != "refused") {
+                eprintln!(
+                    "pai-control: pairing cue: a pulse asked of the ring (a new computer was let in)"
+                );
+            }
+        });
     }
 
     fn media_end(&mut self, client: &str, media: Media) {
@@ -1984,10 +1987,19 @@ impl Parts for Lamp {
         }
         // The light given back now: the same light, lapsing at once.
         let now_us = (self.clock)();
-        if let Some((light, until_us)) = self.lights.remove(client)
+        if let Some((id, until_us)) = self.lights.remove(client)
             && until_us > now_us
+            && let Some(asks) = &self.asks
         {
-            let _ = self.ask_ring(client, light, None, now_us);
+            if let Some(Ok(mut watch)) = self.watch.as_ref().map(|watch| watch.lock()) {
+                watch.release_pixels(client);
+            }
+            let args = BTreeMap::from([(ActRequest::SOURCE.to_owned(), json!(source(client)))]);
+            let (from, kind) = (ActFrom::Computer, ActionKind::Withdraw);
+            let back = acts::request(&acts::new_id(), from, kind, &id, args);
+            if !asks.lights.ask(move |acts| drop(acts.ask(&back))) {
+                eprintln!("pai-control: a light not given back before its end: pai-act is busy");
+            }
         }
         // Its own says cancelled, each on the connection that asked it, and
         // no other client's: one still connecting cancels itself when it
@@ -2002,15 +2014,42 @@ impl Parts for Lamp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::tests::{Act, did, given};
 
-    #[derive(Clone, Default)]
-    struct Ring(Arc<Mutex<Vec<LightRequest>>>);
+    /// A lamp whose asks go to a pretend `pai-act` that gives each its turn,
+    /// and what its computers are told.
+    fn with_acts(
+        turn: fn(&ActRequest) -> Value,
+        ends: fn(&ActRequest) -> (&'static str, Option<&'static str>),
+    ) -> (Lamp, Act, std::sync::mpsc::Receiver<(String, Value)>) {
+        let act = Act::new(Duration::from_millis(20), turn, ends);
+        let (tell, told) = channel();
+        let events: Events = Arc::new(move |client: &str, event| {
+            let _ = tell.send((client.to_owned(), event));
+        });
+        let lamp = Lamp::new(None, events)
+            .acting(&act.acts)
+            .with_clock(booted_61s_ago);
+        (lamp, act, told)
+    }
 
-    impl LightOut for Ring {
-        fn publish(&mut self, request: &LightRequest) -> std::io::Result<usize> {
-            self.0.lock().unwrap().push(request.clone());
-            Ok(1)
+    /// The answer to one op, waited for.
+    fn answer(lamp: &mut Lamp, client: &str, re: u64, op: &Op) -> Result<Value, Error> {
+        match lamp.reply(client, re, op, 0)? {
+            Reply::Now(answer) => Ok(answer),
+            Reply::Later(run) => run(),
         }
+    }
+
+    /// The first `n` asks, once `pai-act` has them.
+    fn asked(act: &Act, n: usize) -> Vec<ActRequest> {
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while act.asked().len() < n && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let asked = act.asked();
+        assert_eq!(asked.len(), n, "{asked:?}");
+        asked
     }
 
     fn dir(name: &str) -> PathBuf {
@@ -2029,27 +2068,92 @@ mod tests {
         Arc::new(|_, _| {})
     }
 
+    /// A gesture, a move and a feeling's move are asked of `pai-act` as a
+    /// computer's, in the order they came, and each is told its end where it
+    /// was asked.
     #[test]
-    fn a_gesture_and_a_move_go_to_the_body_at_skill_priority_as_this_part() {
-        let dir = dir("body");
-        let path = dir.join("mood.sock");
-        let body = UnixDatagram::bind(&path).unwrap();
-        let mut lamp = Lamp::new(Some(path), None, None, "boot".into(), quiet());
-        lamp.act("c_1", 1, &op(r#"{"id":1,"op":"gesture","name":"nod"}"#), 0)
-            .unwrap();
-        let mut buffer = [0u8; 4096];
-        let length = body.recv(&mut buffer).unwrap();
+    fn a_computers_motions_are_asked_of_the_action_layer_and_told_their_end() {
+        let (mut lamp, act, told) = with_acts(given, did);
+        lamp.asking(Some(9));
+        let to_body = json!({"to": "body"});
+        assert_eq!(answer(&mut lamp, "c_1", 1, &op(NOD)).unwrap(), to_body);
+        lamp.asking(None);
+        assert_eq!(answer(&mut lamp, "c_2", 3, &op(WALK)).unwrap(), to_body);
+        let glad = op(r#"{"id":4,"op":"express","feeling":"glad"}"#);
+        answer(&mut lamp, "c_1", 4, &glad).unwrap();
+        let asked = asked(&act, 3);
+        for (ask, (what, whose)) in asked.iter().zip([
+            ("nod", "control:c_1"),
+            ("control", "control:c_2"),
+            ("glad-lift", "control:c_1"),
+        ]) {
+            assert_eq!(
+                (ask.from, ask.action.kind),
+                (ActFrom::Computer, ActionKind::Body)
+            );
+            assert_eq!(
+                (ask.action.what.as_str(), ask.source()),
+                (what, Some(whose))
+            );
+        }
+        let drawn = |ask: &ActRequest| match &ask.drawn {
+            Some(Drawn::Move(drawn)) => Some((drawn.step_ms, drawn.frames.clone())),
+            _ => None,
+        };
+        assert_eq!(drawn(&asked[0]), None);
+        assert_eq!(drawn(&asked[1]).unwrap().1[1], [20, 0, 30, 0, 0]);
+        let written = crate::feelings::named("glad").unwrap().written();
         assert_eq!(
-            serde_json::from_slice::<Value>(&buffer[..length]).unwrap(),
-            json!({"gesture": "nod", "replace": true, "source": "control:c_1", "priority": "skill"})
+            drawn(&asked[2]),
+            Some((written.step_ms, written.frames.clone()))
         );
-        lamp.act("c_1", 2, &op(r#"{"id":2,"op":"move","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]]}"#), 10_000_000).unwrap();
-        let length = body.recv(&mut buffer).unwrap();
-        let sent: Value = serde_json::from_slice(&buffer[..length]).unwrap();
-        assert_eq!(sent["move"]["frames"][1], json!([20, 0, 30, 0, 0]));
-        assert_eq!(sent["priority"], "skill");
-        assert_eq!(sent["replace"], json!(true));
-        let _ = std::fs::remove_dir_all(&dir);
+        let mut ends: Vec<_> = (0..3)
+            .map(|_| told.recv_timeout(Duration::from_secs(5)).unwrap())
+            .collect();
+        ends.sort_by_key(|(_, done)| done["re"].as_u64());
+        let done = |re: u64| json!({"ev": "done", "re": re, "how": "finished"});
+        let mut first = done(1);
+        first[CONNECTION] = json!(9);
+        assert_eq!(
+            ends,
+            [
+                ("c_1".to_owned(), first),
+                ("c_2".to_owned(), done(3)),
+                ("c_1".to_owned(), done(4))
+            ]
+        );
+    }
+
+    /// One that gets no turn, one cut while it played and one the body lets go
+    /// each say why, and a count no joint has is refused at once.
+    #[test]
+    fn a_motion_that_does_not_come_off_says_why() {
+        let busy = |ask: &ActRequest| match ask.action.what.as_str() {
+            "nod" => json!({"turn": "refused", "why": "busy"}),
+            _ => given(ask),
+        };
+        let ends = |ask: &ActRequest| match ask.action.what.as_str() {
+            "shy" => ("dropped", Some("held")),
+            _ => ("cut", Some("replaced")),
+        };
+        let (mut lamp, _act, told) = with_acts(busy, ends);
+        for (name, how, why) in [
+            ("nod", "dropped", "busy"),
+            ("shy", "dropped", "held"),
+            ("bob", "cut_short", "replaced"),
+        ] {
+            let ask = op(&json!({"id": 5, "op": "gesture", "name": name}).to_string());
+            answer(&mut lamp, "c_1", 5, &ask).unwrap();
+            assert_eq!(
+                told.recv_timeout(Duration::from_secs(5)).unwrap().1,
+                json!({"ev": "done", "re": 5, "how": how, "why": why})
+            );
+        }
+        let far = Op::Move {
+            step_ms: 500,
+            frames: vec![[0; 5], [70_000, 0, 0, 0, 0], [0; 5]],
+        };
+        assert!(answer(&mut lamp, "c_1", 6, &far).is_err());
     }
 
     /// The pairing cue (#7471): one light request, the ring's own "something
@@ -2060,20 +2164,17 @@ mod tests {
     /// known, or the ring shows another light.
     #[test]
     fn a_pairing_cue_is_one_pulse_in_the_persons_light_and_none_when_it_is_out_of_place() {
-        let ring = Ring::default();
+        let (lamp, act, _told) = with_acts(given, did);
         let watch = Arc::new(Mutex::new(crate::watch::Watch::new()));
-        let mut lamp = Lamp::new(
-            None,
-            Some(Box::new(ring.clone())),
-            None,
-            "boot".into(),
-            quiet(),
-        )
-        .with_clock(booted_61s_ago)
-        .watching(watch.clone());
+        let mut lamp = lamp.watching(watch.clone());
+        // Asked in order, so what a cue asks is there before a light's answer.
+        let lone = |act: &Act| {
+            std::thread::sleep(Duration::from_millis(50));
+            act.asked().len() == 1
+        };
         // No light known: nothing is asked.
         lamp.pair_cue();
-        assert!(ring.0.lock().unwrap().is_empty());
+        assert!(act.asked().is_empty());
         let take = |topic: &str, payload: Value| {
             watch.lock().unwrap().take(topic, &payload, 1_000_000);
         };
@@ -2083,42 +2184,22 @@ mod tests {
             json!({"on": true, "colour": "warm", "level": 1}),
         );
         lamp.pair_cue();
-        assert!(ring.0.lock().unwrap().is_empty(), "a dim room gets no cue");
+        assert!(act.asked().is_empty(), "a dim room gets no cue");
         take(
             "light/state",
             json!({"on": true, "colour": "warm", "level": 2}),
         );
         lamp.pair_cue();
-        let asked = ring.0.lock().unwrap().clone();
-        assert_eq!(asked.len(), 1, "exactly one request");
-        let request = &asked[0];
-        assert_eq!(request.claim.priority, Priority::Skill);
-        assert_eq!(request.claim.source, "control:pairing");
-        assert_eq!(request.claim.clock_id, "boot");
-        assert_eq!(request.claim.until_us, booted_61s_ago() + PAIR_CUE_HOLD_US);
-        assert_eq!(PAIR_CUE_HOLD_US, 4_500_000);
+        let request = asked(&act, 1).remove(0);
+        assert_eq!(request.source(), Some("control:pairing"));
         // The person's own warm at their own level, not a colour of ours.
+        assert_eq!(request.action.what, "warm");
         assert_eq!(
-            (
-                request.light.colour.as_str(),
-                request.light.level,
-                request.light.on
-            ),
-            ("warm", 2, true)
+            json!(request.action.args),
+            json!({"source": "control:pairing", "level": 2, "lasts_ms": 4_500,
+                "pattern": {"kind": "pulse", "period_ms": 4_000, "low": 1}})
         );
-        let pattern = request.pattern.unwrap();
-        assert_eq!(
-            (pattern.kind, pattern.period_ms),
-            (PatternKind::Pulse, 4_000)
-        );
-        assert!(
-            pattern.check(request.light.level).is_ok(),
-            "a pattern the ring takes"
-        );
-        assert!(request.claim.check().is_ok());
-        assert_eq!((request.fade_ms, &request.pixels), (None, &None));
         // Each way a cue would be out of place: asked of nothing.
-        ring.0.lock().unwrap().clear();
         for (topic, on, off) in [
             (
                 "voice/privacy",
@@ -2143,7 +2224,7 @@ mod tests {
         ] {
             take(topic, on);
             lamp.pair_cue();
-            assert!(ring.0.lock().unwrap().is_empty(), "{topic}: no request");
+            assert!(lone(&act), "{topic}: no request");
             take(topic, off);
         }
         take(
@@ -2151,7 +2232,7 @@ mod tests {
             json!({"on": false, "colour": "warm", "level": 3}),
         );
         lamp.pair_cue();
-        assert!(ring.0.lock().unwrap().is_empty(), "the light is off");
+        assert!(lone(&act), "the light is off");
         take(
             "light/state",
             json!({"on": true, "colour": "warm", "level": 3}),
@@ -2161,375 +2242,182 @@ mod tests {
             json!({"on": true, "colour": "red", "level": 5}),
         );
         lamp.pair_cue();
-        assert!(
-            ring.0.lock().unwrap().is_empty(),
-            "the ring shows another light"
-        );
+        assert!(lone(&act), "the ring shows another light");
     }
 
-    /// A ring that takes no light request (nothing subscribed) or fails is no
-    /// reason for the cue to do anything but give up.
+    /// A light `pai-act` refuses is refused with its why, and a cue it refuses,
+    /// or with no way to it at all, is nobody's business.
     #[test]
-    fn a_ring_that_takes_nothing_or_no_ring_leaves_the_cue_a_no_op() {
-        struct Deaf;
-        impl LightOut for Deaf {
-            fn publish(&mut self, _: &LightRequest) -> std::io::Result<usize> {
-                Err(std::io::Error::other("no ring"))
-            }
-        }
+    fn a_light_with_no_turn_is_refused_and_a_cue_is_not_told() {
+        let no = |_: &ActRequest| json!({"turn": "refused", "why": "busy"});
+        let (lamp, act, _told) = with_acts(no, did);
         let watch = Arc::new(Mutex::new(crate::watch::Watch::new()));
-        watch.lock().unwrap().take(
-            "light/state",
-            &json!({"on": true, "colour": "warm", "level": 3}),
-            1,
-        );
-        let mut lamp = Lamp::new(None, Some(Box::new(Deaf)), None, "boot".into(), quiet())
-            .with_clock(booted_61s_ago)
-            .watching(watch.clone());
+        let light = json!({"on": true, "colour": "warm", "level": 3});
+        watch.lock().unwrap().take("light/state", &light, 1);
+        let mut lamp = lamp.watching(watch.clone());
         lamp.pair_cue();
-        let mut none = Lamp::new(None, None, None, "boot".into(), quiet())
-            .with_clock(booted_61s_ago)
-            .watching(watch);
+        asked(&act, 1);
+        let warm = op(r#"{"id":2,"op":"light","colour":"warm","level":2,"for_ms":1000}"#);
+        let error = answer(&mut lamp, "c_1", 2, &warm).unwrap_err();
+        assert_eq!(error.why, "the ring did not take it: busy");
+        let mut none = Lamp::new(None, quiet()).watching(watch);
         none.pair_cue();
+        assert!(answer(&mut none, "c_1", 2, &warm).is_err());
     }
 
-    /// `express` is the feelings skill's own move on the mood socket and
-    /// its light on the ring: glad's lift, breathing from the person's warm
-    /// 3 down to 2 for 12 s; smaller below strength 0.5; with no light
-    /// known, the move alone, said.
+    /// `express` is the feelings skill's own move and its light on the ring:
+    /// glad's lift, breathing from the person's warm 3 down to 2 for 12 s;
+    /// smaller below strength 0.5; with no light known, the move alone, said.
     #[test]
     fn express_is_the_feelings_skills_move_and_light() {
-        let dir = dir("express");
-        let path = dir.join("mood.sock");
-        let body = UnixDatagram::bind(&path).unwrap();
-        let ring = Ring::default();
+        let (lamp, act, _told) = with_acts(given, did);
         let watch = Arc::new(Mutex::new(crate::watch::Watch::new()));
-        let mut lamp = Lamp::new(
-            Some(path),
-            Some(Box::new(ring.clone())),
-            None,
-            "boot".into(),
-            quiet(),
-        )
-        .with_clock(booted_61s_ago)
-        .watching(watch.clone());
+        let mut lamp = lamp.watching(watch.clone());
         let glad = r#"{"id":1,"op":"express","feeling":"glad"}"#;
         // No light state yet: the move goes alone, and the answer says why.
         assert_eq!(
-            lamp.act("c_1", 1, &op(glad), 0).unwrap(),
+            answer(&mut lamp, "c_1", 1, &op(glad)).unwrap(),
             json!({"to": "body", "move": "glad-lift", "light": "the light shown is not known"})
         );
-        let mut buffer = [0u8; 16 * 1024];
-        let length = body.recv(&mut buffer).unwrap();
-        let sent: Value = serde_json::from_slice(&buffer[..length]).unwrap();
+        let light = json!({"on": true, "colour": "warm", "level": 3});
+        watch.lock().unwrap().take("light/state", &light, 0);
+        let small = r#"{"id":2,"op":"express","feeling":"glad","strength":0.25}"#;
         assert_eq!(
-            sent["move"],
-            json!(crate::feelings::named("glad").unwrap().written())
-        );
-        assert_eq!(
-            (&sent["source"], &sent["priority"]),
-            (&json!("control:c_1"), &json!("skill"))
-        );
-        assert!(ring.0.lock().unwrap().is_empty());
-        watch.lock().unwrap().take(
-            "light/state",
-            &json!({"on": true, "colour": "warm", "level": 3}),
-            0,
-        );
-        assert_eq!(
-            lamp.act(
-                "c_1",
-                2,
-                &op(r#"{"id":2,"op":"express","feeling":"glad","strength":0.25}"#),
-                60_000_000
-            )
-            .unwrap(),
+            answer(&mut lamp, "c_1", 2, &op(small)).unwrap(),
             json!({"to": "body", "move": "glad-lift-50", "light": true})
         );
-        let length = body.recv(&mut buffer).unwrap();
-        let sent: Value = serde_json::from_slice(&buffer[..length]).unwrap();
-        let written = crate::feelings::named("glad").unwrap().written();
-        let peak = |frames: &Value| {
-            frames
-                .as_array()
-                .unwrap()
-                .iter()
-                .flat_map(|frame| {
-                    frame
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|count| count.as_i64().unwrap().abs())
-                })
-                .max()
-                .unwrap()
-        };
-        assert!(peak(&sent["move"]["frames"]) < peak(&json!(written.frames)));
-        let asked = ring.0.lock().unwrap();
-        assert_eq!(asked[0].claim.until_us, 61_000_000 + 12_000_000);
-        assert_eq!(
-            asked[0].light,
-            Light {
-                on: true,
-                colour: "warm".into(),
-                level: 3
+        let asked = asked(&act, 3);
+        let peak = |ask: &ActRequest| match &ask.drawn {
+            Some(Drawn::Move(drawn)) => {
+                let counts = drawn.frames.iter().flatten();
+                counts.map(|count| count.abs()).max()
             }
-        );
+            _ => None,
+        };
+        let moves: Vec<_> = asked.iter().filter_map(peak).collect();
+        assert!(moves.len() == 2 && moves[1] < moves[0], "{moves:?}");
+        let lit = asked
+            .iter()
+            .find(|ask| ask.action.kind == ActionKind::Light)
+            .unwrap();
+        assert_eq!(lit.action.what, "warm");
         assert_eq!(
-            asked[0].pattern,
-            Some(LightPattern {
-                kind: PatternKind::Breathe,
-                period_ms: 6_000,
-                low: 2
-            })
+            json!(lit.action.args),
+            json!({"source": "control:c_1", "level": 3, "lasts_ms": 12_000,
+                "pattern": {"kind": "breathe", "period_ms": 6_000, "low": 2}})
         );
-        drop(asked);
         // A feeling the skill doesn't have.
-        assert_eq!(
-            lamp.act(
-                "c_1",
-                3,
-                &op(r#"{"id":3,"op":"express","feeling":"cross"}"#),
-                0
-            )
-            .unwrap_err()
-            .code,
-            ErrorCode::BadRequest
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A lamp with a mood socket the test reads, and the socket.
-    fn with_body(name: &str) -> (Lamp, UnixDatagram, PathBuf) {
-        let dir = dir(name);
-        let path = dir.join("mood.sock");
-        let body = UnixDatagram::bind(&path).unwrap();
-        body.set_nonblocking(true).unwrap();
-        (
-            Lamp::new(Some(path), None, None, "boot".into(), quiet()),
-            body,
-            dir,
-        )
+        let cross = op(r#"{"id":3,"op":"express","feeling":"cross"}"#);
+        let error = answer(&mut lamp, "c_1", 3, &cross).unwrap_err();
+        assert_eq!(error.code, ErrorCode::BadRequest);
     }
 
     const NOD: &str = r#"{"id":1,"op":"gesture","name":"nod"}"#;
 
-    fn asks(body: &UnixDatagram) -> Vec<Value> {
-        let mut buffer = [0u8; 16 * 1024];
-        std::iter::from_fn(|| {
-            let length = body.recv(&mut buffer).ok()?;
-            Some(serde_json::from_slice(&buffer[..length]).unwrap())
-        })
-        .collect()
-    }
-
-    /// A computer's new motion interrupts the one playing: two gestures
-    /// 100 ms apart, from one computer or two, are both sent, each marked
-    /// to replace; so are a move and an express move asked over them. The
-    /// body decides (it refuses while the person is using the lamp).
-    #[test]
-    fn a_new_motion_is_sent_marked_to_replace_the_one_playing() {
-        let (mut lamp, body, dir) = with_body("replace");
-        lamp.act("c_1", 1, &op(NOD), 1_000_000).unwrap();
-        lamp.act("c_2", 2, &op(NOD), 1_100_000).unwrap();
-        let walk = op(
-            r#"{"id":3,"op":"move","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]]}"#,
-        );
-        lamp.act("c_1", 3, &walk, 1_200_000).unwrap();
-        lamp.act(
-            "c_1",
-            4,
-            &op(r#"{"id":4,"op":"express","feeling":"glad"}"#),
-            1_300_000,
-        )
-        .unwrap();
-        let sent = asks(&body);
-        assert_eq!(sent.len(), 4, "{sent:?}");
-        assert_eq!(
-            sent[1],
-            json!({"gesture": "nod", "replace": true, "source": "control:c_2", "priority": "skill"})
-        );
-        assert!(sent.iter().all(|ask| ask["replace"] == true), "{sent:?}");
-        assert!(sent[2]["move"].is_object() && sent[3]["move"].is_object());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+    const WALK: &str = r#"{"id":3,"op":"move","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]]}"#;
 
     /// 61 s since boot.
     fn booted_61s_ago() -> u64 {
         61_000_000
     }
 
-    /// The Reviewer-lead's P2 on #3805: the door started a minute after
-    /// boot, so its own clock reads 1 s; the claim is on the boot's clock,
-    /// the one the ring reads.
+    /// A light is asked for as long as its `for_ms`, again under its own id
+    /// while it is on, and its computer's `stop` takes it back, once.
     #[test]
-    fn a_light_is_a_request_that_lapses_and_stop_gives_it_back() {
-        let ring = Ring::default();
-        let mut lamp = Lamp::new(
-            None,
-            Some(Box::new(ring.clone())),
-            None,
-            "boot-1".into(),
-            quiet(),
-        )
-        .with_clock(booted_61s_ago);
-        lamp.act("c_1", 1, &op(r#"{"id":1,"op":"light","colour":"warm","level":3,"pattern":"breathe","for_ms":10000}"#), 1_000_000).unwrap();
-        {
-            let asked = ring.0.lock().unwrap();
-            assert_eq!(
-                asked[0].claim,
-                Claim {
-                    source: "control:c_1".into(),
-                    priority: Priority::Skill,
-                    clock_id: "boot-1".into(),
-                    until_us: 71_000_000
-                }
-            );
-            assert_eq!(
-                asked[0].light,
-                Light {
-                    on: true,
-                    colour: "warm".into(),
-                    level: 3
-                }
-            );
-            assert_eq!(
-                asked[0].pattern.map(|p| (p.kind, p.period_ms)),
-                Some((PatternKind::Breathe, 6_000))
-            );
-        }
+    fn a_light_lapses_is_renewed_under_its_id_and_stop_takes_it_back() {
+        let (mut lamp, act, _told) = with_acts(given, did);
+        let breathe =
+            r#"{"id":1,"op":"light","colour":"warm","level":3,"pattern":"breathe","for_ms":10000}"#;
+        let to_ring = json!({"to": "ring"});
+        assert_eq!(answer(&mut lamp, "c_1", 1, &op(breathe)).unwrap(), to_ring);
         // A candle at level 2 is the ring's own refusal, said.
-        let error = lamp.act("c_1", 2, &op(r#"{"id":2,"op":"light","colour":"warm","level":2,"pattern":"candle","for_ms":1000}"#), 0).unwrap_err();
+        let candle =
+            r#"{"id":2,"op":"light","colour":"warm","level":2,"pattern":"candle","for_ms":1000}"#;
+        let error = answer(&mut lamp, "c_1", 2, &op(candle)).unwrap_err();
         assert_eq!(error.code, ErrorCode::Refused);
         assert!(error.why.contains("level 3"), "{}", error.why);
-        lamp.stop("c_1", 2_000_000);
-        let asked = ring.0.lock().unwrap();
-        assert_eq!(asked.len(), 2);
-        assert_eq!(asked[1].claim.until_us, 61_000_000);
+        let blue = r#"{"id":3,"op":"light","colour":"blue","level":2,"for_ms":10000}"#;
+        answer(&mut lamp, "c_1", 3, &op(blue)).unwrap();
+        answer(&mut lamp, "c_2", 3, &op(blue)).unwrap();
+        lamp.stop("c_1", 0);
+        lamp.stop("c_1", 0);
+        answer(&mut lamp, "c_1", 4, &op(blue)).unwrap();
+        let asked = asked(&act, 5);
+        assert_eq!(
+            json!(asked[0].action),
+            json!({"kind": "light", "what": "warm", "args": {"source": "control:c_1",
+                "level": 3, "lasts_ms": 10_000,
+                "pattern": {"kind": "breathe", "period_ms": 6_000, "low": 1}}})
+        );
+        assert_eq!(asked[1].id, asked[0].id, "one light, changed");
+        assert_ne!(asked[2].id, asked[0].id, "another computer's own");
+        assert_eq!(asked[3].action.kind, ActionKind::Withdraw);
+        assert_eq!(asked[3].action.what, asked[0].id);
+        assert_eq!(asked[3].source(), Some("control:c_1"));
+        assert_ne!(asked[4].id, asked[0].id, "a new one after its stop");
     }
 
     /// "The ring, pixel by pixel": a computer's own colour or pixels go to
-    /// the ring as given, at their brightness, under the same claim as a
-    /// named light, with the nearest named light beside them for a ring
-    /// that draws none.
+    /// the ring as given, at their brightness, with the nearest named light
+    /// beside them for a ring that draws none, off when every one is black.
     #[test]
     fn a_computers_own_pixels_go_to_the_ring_at_their_brightness() {
-        let ring = Ring::default();
-        let mut lamp = Lamp::new(
-            None,
-            Some(Box::new(ring.clone())),
-            None,
-            "boot".into(),
-            quiet(),
-        )
-        .with_clock(booted_61s_ago);
+        let (mut lamp, act, _told) = with_acts(given, did);
         let mut pixels = vec!["#000000"; 32];
+        let off = json!({"id": 1, "op": "light", "pixels": pixels, "for_ms": 1000});
+        answer(&mut lamp, "c_1", 1, &op(&off.to_string())).unwrap();
         pixels[0] = "#ff0000";
         pixels[1] = "#00ff80";
         let frame =
             json!({"id": 1, "op": "light", "pixels": pixels, "brightness": 50, "for_ms": 3000});
         assert_eq!(
-            lamp.act("c_1", 1, &op(&frame.to_string()), 0).unwrap(),
+            answer(&mut lamp, "c_1", 1, &op(&frame.to_string())).unwrap(),
             json!({"to": "ring", "pixels": 32})
         );
         let rgb = r##"{"id":2,"op":"light","rgb":"#2040ff","fade_ms":2000,"for_ms":1000}"##;
-        lamp.act("c_1", 2, &op(rgb), 0).unwrap();
-        let asked = ring.0.lock().unwrap();
-        let first = &asked[0];
-        let drawn = first.pixels.as_ref().unwrap();
+        answer(&mut lamp, "c_1", 2, &op(rgb)).unwrap();
+        let asked = asked(&act, 3);
+        assert_eq!(asked[0].action.what, "off");
+        let args = &asked[1].action.args;
+        assert_eq!(args["lasts_ms"], 3_000);
+        assert_eq!(args["pixels"].as_array().unwrap().len(), 32);
         assert_eq!(
-            (drawn.len(), drawn[0], drawn[1], drawn[2]),
-            (32, [128, 0, 0], [0, 128, 64], [0, 0, 0])
+            (&args["pixels"][0], &args["pixels"][1], &args["pixels"][2]),
+            (&json!([128, 0, 0]), &json!([0, 128, 64]), &json!([0, 0, 0]))
         );
-        assert_eq!(first.claim.priority, Priority::Skill);
-        assert_eq!(first.claim.until_us, 64_000_000);
-        assert!(first.pattern.is_none() && first.check().is_ok());
         // Red and teal, half bright: their mean is near white, at level 3,
         // on a ring without pixels.
         assert_eq!(
-            (
-                first.light.on,
-                first.light.colour.as_str(),
-                first.light.level
-            ),
-            (true, "white", 3)
+            (asked[1].action.what.as_str(), &args["level"]),
+            ("white", &json!(3))
         );
-        assert_eq!(nearest_light(&[[200, 10, 0]; 32]).colour, "red");
-        let second = &asked[1];
-        assert_eq!(
-            second.pixels.as_ref().unwrap(),
-            &vec![[0x20, 0x40, 0xff]; 32]
-        );
-        assert_eq!(
-            (second.fade_ms, second.light.colour.as_str()),
-            (Some(2000), "blue")
-        );
+        assert_eq!(asked[2].action.args["fade_ms"], 2_000);
+        assert_eq!(asked[2].action.args["pixels"][31], json!([32, 64, 255]));
     }
 
-    /// pai-actions' call socket answering `calls` the way it does: each
-    /// asked line is kept, and the level moves as the voice's own steps do.
-    /// A bus with a stand-in pai-actions answering `calls` calls on
-    /// `actions/call` from pai-control with `answer`, the callers that ask
-    /// it (each answer named as pai-actions' own in the kernel's place,
-    /// both units root's here: `pai` has no uid on a Mac), and the bodies
-    /// it took.
-    fn actions(
+    /// A bus with a stand-in action layer giving `calls` asks what `answer`
+    /// makes of their action, and the bodies it took.
+    fn acting(
         calls: usize,
         mut answer: impl FnMut(&Value) -> Value + Send + 'static,
-    ) -> (
-        crate::npu::tests::Dir,
-        pai_bus::service::Calls,
-        std::thread::JoinHandle<Vec<Value>>,
-    ) {
-        use pai_bus::service::{Caller, Server, Writer};
-        const ACTIONS: &[Writer] = &[Writer::new("pai-actions.service", "root")];
-        const CONTROL: &[Writer] = &[Writer::new("pai-control.service", "root")];
-        let named = |unit: &str| Caller {
-            pid: 1,
-            uid: 0,
-            unit: Some(unit.into()),
-        };
+    ) -> (crate::npu::tests::Dir, std::thread::JoinHandle<Vec<Value>>) {
         let dir = crate::npu::tests::Dir::new();
-        let bus = pai_bus::Bus::new(&dir.0).unwrap();
-        let mut server = Server::bind_private_for_test(
-            &bus,
-            ACTIONS_SERVICE,
-            ACTIONS_TYPE,
-            "actions",
-            CONTROL,
-            named("pai-control.service"),
-        )
-        .unwrap();
-        let serving = std::thread::spawn(move || {
-            let mut asked = Vec::new();
-            for _ in 0..calls {
-                let call = loop {
-                    if let Some(call) = server.recv(Duration::from_secs(5)).unwrap() {
-                        break call;
-                    }
-                };
-                let said = answer(&call.body);
-                asked.push(call.body.clone());
-                server.reply(call, Ok(said)).unwrap();
-            }
-            asked
-        });
-        let calls = pai_bus::service::Calls::new_private_from_naming(
-            &bus,
-            ACTIONS_SERVICE,
-            ACTIONS_TYPE,
-            "control",
-            ACTIONS,
-            Arc::new(move || Box::new(move |_| Some(named("pai-actions.service")))),
+        pai_bus::Bus::new(&dir.0).unwrap();
+        let serving = pai_ipc::private_call::fake_server(
+            &dir.0,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-control.service",
+            calls,
+            move |body| Some(answer(&body["action"])),
         );
-        (dir, calls, serving)
+        (dir, serving)
     }
 
-    /// pai-actions' volume, as its executive answers the app's calls.
+    /// The volume, as the voice answers the app's calls.
     fn volume_level() -> impl FnMut(&Value) -> Value + Send + 'static {
         let (mut level, mut before) = (50u64, 50u64);
         move |call: &Value| {
-            match (call["name"].as_str().unwrap(), &call["args"]) {
+            match (call["what"].as_str().unwrap(), &call["args"]) {
                 ("volume_to", args) => level = args["volume"].as_u64().unwrap(),
                 ("volume_step", args) if args["step"] == "up" => level = (level + 20).min(100),
                 ("volume_step", _) => level = level.saturating_sub(20).max(10),
@@ -2537,7 +2425,8 @@ mod tests {
                 ("volume_muted", _) => level = before,
                 _ => {}
             }
-            json!({"ok": true, "level": {"volume": level, "raw": level, "max_volume": 100}})
+            json!({"turn": "given",
+                "result": {"level": {"volume": level, "raw": level, "max_volume": 100}}})
         }
     }
 
@@ -2548,7 +2437,7 @@ mod tests {
     #[test]
     fn a_pose_goes_to_the_npu_service_and_never_while_private() {
         let pose = op(r#"{"id":1,"op":"pose","jpeg":"AAAA"}"#);
-        let mut off = Lamp::new(None, None, None, "boot".into(), quiet());
+        let mut off = Lamp::new(None, quiet());
         assert_eq!(
             off.reply("c_1", 1, &pose, 0).unwrap_err().code,
             ErrorCode::Off
@@ -2557,16 +2446,14 @@ mod tests {
             json!({"ok":true,"pose":null,"width":640,"height":480,"model":"m","ms":{"total":12.5}}),
             json!({"ok":false,"code":"preparing","why":"the pose model is being fetched","retry_ms":2000}),
         ]);
-        let unwatched = Lamp::new(None, None, None, "boot".into(), quiet()).posing(npu.clone());
+        let unwatched = Lamp::new(None, quiet()).posing(npu.clone());
         let mut unwatched = unwatched;
         assert_eq!(
             unwatched.reply("c_1", 1, &pose, 0).unwrap_err().code,
             ErrorCode::Private
         );
         let watch = Arc::new(Mutex::new(crate::watch::Watch::new()));
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet())
-            .watching(watch.clone())
-            .posing(npu);
+        let mut lamp = Lamp::new(None, quiet()).watching(watch.clone()).posing(npu);
         let later = |reply: Result<Reply, Error>| match reply.unwrap() {
             Reply::Later(run) => run(),
             Reply::Now(now) => panic!("answered at once: {now}"),
@@ -2596,9 +2483,9 @@ mod tests {
     }
 
     #[test]
-    fn the_volume_op_sets_steps_and_mutes_through_lamp_actions_app_calls() {
-        let (_dir, calls, serving) = actions(4, volume_level());
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet()).volume_through(calls);
+    fn the_volume_op_sets_steps_and_mutes_through_the_action_layer() {
+        let (dir, serving) = acting(4, volume_level());
+        let mut lamp = Lamp::new(None, quiet()).volume_through(dir.0.clone());
         let mut ask = |frame: &str| lamp.act("c_1", 1, &op(frame), 0).unwrap();
         assert_eq!(
             ask(r#"{"id":1,"op":"volume","to":35}"#),
@@ -2620,7 +2507,7 @@ mod tests {
         assert_eq!(
             asked
                 .iter()
-                .map(|call| (call["name"].clone(), call["args"].clone()))
+                .map(|ask| (ask["action"]["what"].clone(), ask["action"]["args"].clone()))
                 .collect::<Vec<_>>(),
             [
                 (json!("volume_to"), json!({"volume": 35})),
@@ -2632,45 +2519,21 @@ mod tests {
     }
 
     #[test]
-    fn every_pixel_black_is_the_light_off_and_a_named_light_is_as_before() {
-        let ring = Ring::default();
-        let mut lamp = Lamp::new(
-            None,
-            Some(Box::new(ring.clone())),
-            None,
-            "boot".into(),
-            quiet(),
-        )
-        .with_clock(booted_61s_ago);
-        let off = json!({"id": 1, "op": "light", "pixels": vec!["#000000"; 32], "for_ms": 1000});
-        lamp.act("c_1", 1, &op(&off.to_string()), 0).unwrap();
-        let named = r#"{"id":2,"op":"light","colour":"warm","level":2,"for_ms":1000}"#;
-        lamp.act("c_1", 2, &op(named), 0).unwrap();
-        let asked = ring.0.lock().unwrap();
-        assert!(!asked[0].light.on && asked[0].check().is_ok());
-        assert_eq!(asked[1].pixels, None);
-        assert_eq!(
-            (asked[1].light.colour.as_str(), asked[1].light.level),
-            ("warm", 2)
-        );
-    }
-
-    #[test]
-    fn a_volume_without_lamp_actions_or_refused_by_it_says_why() {
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet());
+    fn a_volume_with_no_bus_or_refused_says_why() {
+        let mut lamp = Lamp::new(None, quiet());
         let error = lamp
             .act("c_1", 1, &op(r#"{"id":1,"op":"volume","to":10}"#), 0)
             .unwrap_err();
         assert!(error.why.contains("not reachable"), "{}", error.why);
-        let (_dir, calls, actions) = actions(
-            1,
-            |_| json!({"ok": false, "error": "this lamp has no volume control"}),
-        );
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet()).volume_through(calls);
+        let (dir, acts) = acting(1, |_| {
+            json!({"turn": "refused", "why": "unavailable",
+                "result": {"error": "this lamp has no volume control"}})
+        });
+        let mut lamp = Lamp::new(None, quiet()).volume_through(dir.0.clone());
         let error = lamp
             .act("c_1", 1, &op(r#"{"id":1,"op":"volume","step":"down"}"#), 0)
             .unwrap_err();
-        actions.join().unwrap();
+        acts.join().unwrap();
         assert_eq!(error.code, ErrorCode::Refused);
         assert!(error.why.contains("no volume control"), "{}", error.why);
     }
@@ -2693,7 +2556,7 @@ mod tests {
             writeln!(out, r#"{{"outcome":"spoken"}}"#).unwrap();
             serde_json::from_str::<Value>(&line).unwrap()
         });
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let mut lamp = Lamp::new(Some(path), events);
         assert_eq!(
             lamp.act(
                 "c_1",
@@ -2763,7 +2626,7 @@ mod tests {
                 writeln!(out, "{answer}").unwrap();
             }
         });
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let mut lamp = Lamp::new(Some(path), events);
         let wait_for = |n: usize| {
             for _ in 0..500 {
                 if told.lock().unwrap().len() >= n {
@@ -2820,7 +2683,7 @@ mod tests {
             }
             asked
         });
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let mut lamp = Lamp::new(Some(path), events);
         lamp.act(
             "c_1",
             14,
@@ -2870,7 +2733,7 @@ mod tests {
             }
             asked
         });
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), quiet());
+        let mut lamp = Lamp::new(Some(path), quiet());
         lamp.asking_app(Some(("gym-coach", "Gym Coach")));
         lamp.act(
             "coach",
@@ -2918,7 +2781,7 @@ mod tests {
         let sink = told.clone();
         let events: Events =
             Arc::new(move |client, event| sink.lock().unwrap().push((client.to_owned(), event)));
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let mut lamp = Lamp::new(Some(path), events);
         lamp.act("c_1", 1, &op(r#"{"id":1,"op":"say","text":"Mine."}"#), 0)
             .unwrap();
         lamp.act("c_2", 2, &op(r#"{"id":2,"op":"say","text":"Theirs."}"#), 0)
@@ -2999,13 +2862,12 @@ mod tests {
     #[test]
     fn a_look_at_the_hand_follows_it_until_another_look_or_a_stop() {
         let at_hand = op(r#"{"id":1,"op":"look","at":"hand"}"#);
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet());
+        let mut lamp = Lamp::new(None, quiet());
         let error = lamp.act("c_1", 1, &at_hand, 0).unwrap_err();
         assert!(error.why.contains("lease socket"), "{}", error.why);
         let follow = crate::body_lease::Follower::default();
         let following = || follow.lock().unwrap().clone();
-        let mut lamp =
-            Lamp::new(None, None, None, "boot".into(), quiet()).following(follow.clone());
+        let mut lamp = Lamp::new(None, quiet()).following(follow.clone());
         assert_eq!(
             lamp.act("c_1", 1, &at_hand, 0).unwrap(),
             json!({"to": "body", "follow": "hand"})
@@ -3019,7 +2881,7 @@ mod tests {
         assert!(lamp.act("c_1", 2, &ahead, 0).is_err());
         assert_eq!(following().as_deref(), Some("c_1"), "a refused look");
         let (looks, _looked) = tokio::sync::mpsc::unbounded_channel();
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet())
+        let mut lamp = Lamp::new(None, quiet())
             .following(follow.clone())
             .looking(looks);
         lamp.act("c_1", 2, &at_hand, 0).unwrap();
@@ -3040,7 +2902,7 @@ mod tests {
     #[test]
     fn a_look_goes_on_the_bodys_lease_as_its_line() {
         let (looks, mut looked) = tokio::sync::mpsc::unbounded_channel();
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet()).looking(looks);
+        let mut lamp = Lamp::new(None, quiet()).looking(looks);
         assert_eq!(
             lamp.act(
                 "c_1",
@@ -3092,7 +2954,7 @@ mod tests {
             writeln!(out, r#"{{"outcome":"spoken"}}"#).unwrap();
             serde_json::from_str::<Value>(&line).unwrap()
         });
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let mut lamp = Lamp::new(Some(path), events);
         assert_eq!(
             lamp.act("c_1", 14, &op(r#"{"id":14,"op":"sound","name":"hum"}"#), 0)
                 .unwrap(),
@@ -3138,21 +3000,14 @@ mod tests {
             writeln!(&stream, r#"{{"outcome":"spoken"}}"#).unwrap();
             serde_json::from_str::<Value>(&line).unwrap()
         });
-        let mut none = Lamp::new(
-            None,
-            None,
-            Some(path.clone()),
-            "boot".into(),
-            events.clone(),
-        );
+        let mut none = Lamp::new(Some(path.clone()), events.clone());
         assert_eq!(
             none.act("c_1", 1, &op(r#"{"id":1,"op":"sound","name":"chime"}"#), 0)
                 .unwrap_err()
                 .why,
             crate::session::SOUNDS_OFF
         );
-        let mut lamp =
-            Lamp::new(None, None, Some(path), "boot".into(), events).with_clips(clips.clone());
+        let mut lamp = Lamp::new(Some(path), events).with_clips(clips.clone());
         assert!(
             lamp.act("c_2", 1, &op(r#"{"id":1,"op":"sound","name":"chime"}"#), 0)
                 .unwrap_err()
@@ -3183,7 +3038,7 @@ mod tests {
     fn joints_yaw_and_pitch_go_as_the_holders_look() {
         let (looks, mut looked) = tokio::sync::mpsc::unbounded_channel();
         let watch = Arc::new(std::sync::Mutex::new(crate::watch::Watch::new()));
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet())
+        let mut lamp = Lamp::new(None, quiet())
             .watching(watch.clone())
             .looking(looks);
         let joints = |frame: &str| op(frame);
@@ -3294,7 +3149,7 @@ mod tests {
 
     #[test]
     fn what_is_not_routed_yet_says_what_it_waits_for() {
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet());
+        let mut lamp = Lamp::new(None, quiet());
         for (frame, waits) in [
             (
                 r#"{"id":1,"op":"look","at":"ahead"}"#,
@@ -3357,13 +3212,7 @@ mod tests {
         let sink = told.clone();
         let events: Events =
             Arc::new(move |client, event| sink.lock().unwrap().push((client.to_owned(), event)));
-        let mut lamp = Lamp::new(
-            None,
-            None,
-            Some(dir.join("none.sock")),
-            "boot".into(),
-            events,
-        );
+        let mut lamp = Lamp::new(Some(dir.join("none.sock")), events);
         let said = lamp.act("c_1", 3, &op(r#"{"id":3,"op":"say","text":"Hi."}"#), 0);
         assert_eq!(said.unwrap(), json!({"to": "voice"}));
         for _ in 0..200 {
@@ -3454,7 +3303,7 @@ mod tests {
         let path = dir.join("say.sock");
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let (events, told) = kept();
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let mut lamp = Lamp::new(Some(path), events);
         let end = op(r#"{"id":4,"op":"turn.end"}"#);
         // No turn of its own: refused, the voice not asked.
         let refused = lamp.reply("c_1", 4, &end, 0).unwrap_err();
@@ -3572,7 +3421,7 @@ mod tests {
         let path = dir.join("say.sock");
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let (events, told) = kept();
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let mut lamp = Lamp::new(Some(path), events);
         let start = |re: u64| op(&format!(r#"{{"id":{re},"op":"turn.start"}}"#));
         // The first turn: no earlier one to name.
         lamp.act("c_1", 3, &start(3), 0).unwrap();
@@ -3690,7 +3539,7 @@ mod tests {
         let path = dir.join("say.sock");
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let (events, told) = kept();
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let mut lamp = Lamp::new(Some(path), events);
         let off = op(r#"{"id":5,"op":"listen.set","on":false}"#);
         let on = op(r#"{"id":6,"op":"listen.set","on":true}"#);
         let closed = |stream: &UnixStream| {
@@ -3797,7 +3646,7 @@ mod tests {
         let path = dir.join("say.sock");
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let (events, told) = kept();
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let mut lamp = Lamp::new(Some(path), events);
         let off = op(r#"{"id":5,"op":"listen.set","on":false}"#);
         let taking = later(lamp.reply("c_1", 5, &off, 0));
         let (held, line) = accepted(&listener);
@@ -3845,7 +3694,7 @@ mod tests {
         let path = dir.join("say.sock");
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let (events, _told) = kept();
-        let mut lamp = Lamp::new(None, None, Some(path), "boot".into(), events);
+        let mut lamp = Lamp::new(Some(path), events);
         let start = op(r#"{"id":3,"op":"turn.start"}"#);
         let open_for = |stream: &UnixStream, within: Duration| {
             stream.set_read_timeout(Some(within)).unwrap();

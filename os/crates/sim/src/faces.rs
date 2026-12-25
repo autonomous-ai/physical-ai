@@ -5,9 +5,6 @@
 //! - the faces: the eyes' YuNet detector (CPU, pure Rust ONNX), passing ids, yaw and `facing` from the five marks, as `humans/faces/tracked`
 //!   says them on a lamp (`pai_eyes::bus_out::message`, the same function);
 //! - `mouth` (the default, with the faces): Face Mesh V2 on the largest face, whose inner lips the speaking judge reads (`speaking` on each face);
-//! - `seems`: Blendshape V2 on the near face's mesh, said on `humans/seems` at most every 2 s, as the eyes do. Off unless asked for: it reads a person's
-//!   expression, which a lamp reads only on its owner's yes (consent/face-expressions.json); here the yes is the developer's own flag.
-//!
 //! - `who` (never by default, and not implied by any other word): the eyes' SFace recogniser and print store, and the eyes on the run's bus (`eyes/who`, `eyes/known`), so that the real
 //!   voice's `remember_my_face` and `forget_my_face` work (who_here.rs). It is the one word that keeps anything about a person, so it is its own.
 //!
@@ -17,7 +14,6 @@
 use crate::models;
 use crate::who_here::{Recognition, Seen};
 use pai_eyes::{
-    blendshapes,
     bus_out::{self, Ids},
     faces::{Detector, Face as Found},
     mesh::{self, Mesh},
@@ -25,7 +21,7 @@ use pai_eyes::{
     speaking::Mouths,
     who::{Recogniser, align},
 };
-use pai_msgs::{Faces, HumanSeems};
+use pai_msgs::Faces;
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -41,35 +37,30 @@ const LOOK_EVERY: Duration = Duration::from_millis(200);
 /// A look is good for this long, as the eyes' own list (`bus_out::LASTS`): older says nothing about who is there now.
 const LASTS: Duration = bus_out::LASTS;
 
-/// What `--faces[=LIST]` asked for: the detector always, and `mouth` (default), `seems`.
+/// What `--faces[=LIST]` asked for: the detector always, and `mouth` (default), `who`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Switches {
     pub mouth: bool,
-    pub seems: bool,
     /// Recognition: prints are kept, on the developer's own computer, only with this word.
     pub who: bool,
 }
 
 impl Switches {
-    /// From the flag's value (`--faces` is `None`): a comma list of `mouth` and `seems`; anything else is refused by name.
+    /// From the flag's value (`--faces` is `None`): a comma list of `mouth` and `who`; anything else is refused by name.
+    /// `seems`, from before the read of how a face seems was taken out (24 Dec 2026), is `mouth`, which it always read too; main.rs says so.
     pub fn parse(list: Option<&str>) -> Result<Switches, String> {
         let mut switches = Switches {
             mouth: list.is_none(),
-            seems: false,
             who: false,
         };
         for word in list.into_iter().flat_map(|list| list.split(',')) {
             match word.trim() {
-                "mouth" => switches.mouth = true,
-                // The expression read takes the mesh's points.
-                "seems" => (switches.seems, switches.mouth) = (true, true),
+                "mouth" | "seems" => switches.mouth = true,
                 // Prints are kept only for those who asked the lamp to remember them (who_here.rs).
                 "who" => switches.who = true,
                 "detect" | "" => {}
                 other => {
-                    return Err(format!(
-                        "--faces takes mouth, seems and who, not \"{other}\""
-                    ));
+                    return Err(format!("--faces takes mouth and who, not \"{other}\""));
                 }
             }
         }
@@ -91,9 +82,6 @@ pub struct Looked {
     pub faces: Faces,
     /// The largest face's height as a share of the picture's, for `eyes/near`; 0 with no face.
     pub near: f32,
-    /// The newest expression read and its number (0 before the first), so that a read said once is not said again: a look is five a second, a read at most one in two.
-    pub seems: Option<HumanSeems>,
-    pub seq: u64,
     at: Instant,
 }
 
@@ -107,14 +95,9 @@ impl Looked {
 struct Worker {
     detector: Detector,
     mesh: Option<Mesh>,
-    reader: Option<blendshapes::Reader>,
     ids: Ids,
     /// Recognition, with `who`: the recogniser and what the voice asks of it.
     who: Option<(Recogniser, Recognition)>,
-    seems_at: Option<Instant>,
-    /// The newest read, and how many there have been.
-    read: Option<HumanSeems>,
-    reads: u64,
 }
 
 impl Worker {
@@ -133,14 +116,6 @@ impl Worker {
         } else {
             None
         };
-        let reader = if switches.seems {
-            Some(
-                blendshapes::Reader::load(&models::ensure(folder, models::BLENDSHAPES)?)
-                    .map_err(|error| format!("the blendshape reader: {error}"))?,
-            )
-        } else {
-            None
-        };
         let who = match who_dir.filter(|_| switches.who) {
             Some((dir, bus_root)) => Some((
                 Recogniser::load(&models::ensure(folder, models::SFACE)?)
@@ -155,12 +130,8 @@ impl Worker {
         Ok(Worker {
             detector,
             mesh,
-            reader,
             ids,
             who,
-            seems_at: None,
-            read: None,
-            reads: 0,
         })
     }
 
@@ -188,20 +159,6 @@ impl Worker {
             // A mesh that fails on a look is no read for that look, not the end of the faces.
             if let Ok(Some(landmarks)) = mesh.landmarks(&picture, &found[index]) {
                 opens[index] = mesh::mouth_open(&landmarks);
-                if let Some(reader) = &self.reader
-                    && self
-                        .seems_at
-                        .is_none_or(|at| at.elapsed() >= HumanSeems::EVERY)
-                {
-                    let read = mesh::eye_line(&found[index])
-                        .and_then(|eye_line| blendshapes::points(&landmarks, eye_line))
-                        .and_then(|points| reader.read(&points).ok());
-                    if read.is_some() {
-                        self.read = read;
-                        self.reads += 1;
-                        self.seems_at = Some(Instant::now());
-                    }
-                }
             }
         }
         if let Some((recogniser, recognition)) = self.who.as_mut() {
@@ -223,16 +180,9 @@ impl Worker {
         }
         let faces = bus_out::message(&found, &opens, picture.filled, &mut self.ids, now_us);
         let near = largest.map_or(0.0, |index| near_share(&found[index], picture.filled.1));
-        // No face near, no expression: a read older than the message's own life is not said.
-        let fresh = self
-            .seems_at
-            .is_some_and(|at| at.elapsed() <= HumanSeems::LASTS);
-        let seems = (largest.is_some() && fresh).then_some(self.read).flatten();
         Ok(Looked {
             faces,
             near,
-            seems,
-            seq: self.reads,
             at: Instant::now(),
         })
     }
@@ -368,29 +318,21 @@ mod tests {
             Switches::parse(None).unwrap(),
             Switches {
                 mouth: true,
-                seems: false,
                 who: false
             }
         );
-        assert_eq!(
-            Switches::parse(Some("seems")).unwrap(),
-            Switches {
-                mouth: true,
-                seems: true,
-                who: false
-            }
-        );
+        // The older word is the mouths alone.
+        assert_eq!(Switches::parse(Some("seems")), Switches::parse(None));
         assert_eq!(
             Switches::parse(Some("detect")).unwrap(),
             Switches {
                 mouth: false,
-                seems: false,
                 who: false
             }
         );
         // Recognition is its own word: no other implies it, and it implies none.
         let who = Switches::parse(Some("who")).unwrap();
-        assert!(who.who && !who.mouth && !who.seems);
+        assert!(who.who && !who.mouth);
         assert!(!Switches::parse(Some("mouth,seems")).unwrap().who);
         assert!(Switches::parse(Some("names")).is_err());
     }

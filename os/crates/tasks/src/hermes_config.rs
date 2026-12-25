@@ -23,8 +23,10 @@
 //!   turn's words begin;
 //! - `auxiliary.title_generation` off: a session's name is one more ask of
 //!   the model, written late and made from the person's words;
-//! - `plugins.enabled` with [`PLUGIN`], written beside it: it tells the
-//!   robot's tools which task a call is for;
+//! - `mcp_servers.robot` ([`robot_entry`]), the robot's own tools, and
+//!   `plugins.enabled` with [`PLUGIN`], written beside it: it tells them
+//!   which task a call is for; `tools.tool_search` off, so that the model
+//!   sees each of them at once;
 //! - `approvals.mode` = `manual`: Hermes asks before a dangerous command;
 //! - [`SKILLS_DIR`] in `skills.external_dirs`: Hermes reads the lamp's own
 //!   skills where they are, read-only, never copied into `HERMES_HOME`;
@@ -81,6 +83,8 @@ use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+
+use pai_agent_gateway::hermes::PICTURES;
 
 /// The custom provider's name in `providers:`.
 pub const PROVIDER: &str = "lamp";
@@ -215,6 +219,9 @@ const MEMORY_OFF: &[(&str, &str)] = &[
 /// write brings a session already deleted back, named after the person's
 /// words.
 const NO_TITLES: &[(&str, &str)] = &[("title_generation", "{enabled: false}")];
+/// The robot's own tools in `mcp_servers`: Hermes names each
+/// `mcp__robot__<tool>`, as [`PLUGIN`] knows them.
+const ROBOT: &str = "robot";
 /// The lamp's plugin in Hermes (`plugins/<name>`): Hermes keeps one server
 /// of tools for all its sessions and tells it nothing of whose a call is,
 /// so its hook puts the task's number, from the session's id
@@ -787,7 +794,6 @@ pub fn merge_config_for(
         "creation_nudge_interval",
         Some(&["creation_nudge_interval: 0".to_owned()]),
     )?;
-    add_to_list(&mut parts, "plugins", "enabled", PLUGIN)?;
     // One of these it can't merge (flow style, an anchor) keeps the rest.
     for (top, lines, left) in [
         ("memory", MEMORY_OFF, "keep a memory of its own"),
@@ -831,14 +837,47 @@ pub fn merge_config_for(
         // the keyless pool; the rest of `web:` is kept.
         set_child(&mut parts, "web", "search_backend", None)?;
     }
-    let mut out = String::new();
-    for part in &parts {
-        for line in &part.lines {
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    Ok(out)
+    Ok(whole(&parts))
+}
+
+fn whole(parts: &[Part]) -> String {
+    let lines = parts.iter().flat_map(|part| &part.lines);
+    lines.flat_map(|line| [line, "\n"]).collect()
+}
+
+/// `config.yaml`'s `text` with the robot's own tools for the agent
+/// ([`robot_entry`]) and [`PLUGIN`], which tells them whose a call is. The
+/// gateway's alone: a make's own Hermes ([`merge_config_for`]) has no work's
+/// number, so no tool would answer it.
+fn with_robot(text: &str) -> Result<String, Refused> {
+    let mut parts = parts(text)?;
+    add_to_list(&mut parts, "plugins", "enabled", PLUGIN)?;
+    set_child(&mut parts, "mcp_servers", ROBOT, Some(&robot_entry()))?;
+    // Each tool is shown to the model as itself: left alone, Hermes keeps a
+    // server's tools back for the model to search for first.
+    let shown = [
+        "tool_search:".to_owned(),
+        format!("  enabled: {}", quoted("off")),
+    ];
+    set_child(&mut parts, "tools", "tool_search", Some(&shown))?;
+    Ok(whole(&parts))
+}
+
+/// The server of the robot's tools (`pai.agent_tools`, in the SDK
+/// lamp-update puts on the lamp), which Hermes starts once for all its work.
+fn robot_entry() -> Vec<String> {
+    vec![
+        format!("{ROBOT}:"),
+        format!("  command: {}", quoted("/usr/bin/python3")),
+        "  args:".to_owned(),
+        format!("  - {}", quoted("-m")),
+        format!("  - {}", quoted("pai.agent_tools")),
+        "  env:".to_owned(),
+        format!(
+            "    PYTHONPATH: {}",
+            quoted(crate::skill_task::SDK_PYTHONPATH)
+        ),
+    ]
 }
 
 /// What `mcp_servers` is in the file, for the lamp's entry.
@@ -1077,6 +1116,12 @@ pub fn write_for(
         .filter(|search| token_is_plain(search))
         .map(|search| search_url(port, search));
     let merged_config = merge_config_for(&config, port, agent_services, search.is_some())
+        .and_then(|merged| {
+            with_robot(&merged).or_else(|Refused(why)| {
+                eprintln!("[pai-tasks] Hermes doesn't get the robot's tools: {why}");
+                Ok(merged)
+            })
+        })
         .map_err(io::Error::other)?;
     let merged_env = merge_env(&env, token, search.as_deref())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the token is not plain"))?;
@@ -1104,10 +1149,10 @@ pub fn write_for(
 }
 
 /// What Hermes kept of the person under `hermes_home`, gone (the owner's
-/// "forget everything"): its own memory deleted and its logs emptied (the
-/// gateway holds them open, so they aren't deleted). Whether there was any.
-/// Both are off now ([`merge_config`]); this is from before that. No link is
-/// followed. Its conversations are [`crate::direct::Direct::forget`]'s.
+/// "forget everything"): its own memory and its [`PICTURES`] deleted, and
+/// its logs emptied (the gateway holds them open, so they aren't deleted).
+/// Whether there was any. Memory and logs are off now ([`merge_config`]);
+/// those are from before that. No link is followed. Its conversations are [`crate::direct::Direct::forget`]'s.
 pub fn forget(hermes_home: &Path) -> io::Result<bool> {
     let missing = |error: io::Error| match error.kind() {
         io::ErrorKind::NotFound => Ok(()),
@@ -1117,6 +1162,9 @@ pub fn forget(hermes_home: &Path) -> io::Result<bool> {
     match fs::remove_dir_all(hermes_home.join("memories")) {
         Ok(()) => any = true,
         Err(error) => missing(error)?,
+    }
+    for folder in PICTURES {
+        any |= empty(hermes_home, folder)?;
     }
     let logs = hermes_home.join("logs");
     match fs::symlink_metadata(&logs) {
@@ -1137,6 +1185,35 @@ pub fn forget(hermes_home: &Path) -> io::Result<bool> {
         match emptied {
             Ok(()) => any = true,
             Err(error) => missing(error)?,
+        }
+    }
+    Ok(any)
+}
+
+/// The files in `folder` of `home` deleted, itself kept; whether there was
+/// any. A link on the way there is no folder of Hermes's, and one in it is
+/// deleted, not followed.
+fn empty(home: &Path, folder: &str) -> io::Result<bool> {
+    let mut place = home.to_path_buf();
+    for part in folder.split('/') {
+        place.push(part);
+        match fs::symlink_metadata(&place) {
+            Ok(found) if found.is_dir() => {}
+            Ok(_) => return Ok(false),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error),
+        }
+    }
+    let mut any = false;
+    for entry in fs::read_dir(&place)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            continue;
+        }
+        match fs::remove_file(entry.path()) {
+            Ok(()) => any = true,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
         }
     }
     Ok(any)
@@ -1561,10 +1638,16 @@ custom_providers:
         assert!(write().config_changed, "the gateway reads it at its start");
         assert_eq!(fs::read_to_string(&file).unwrap(), PLUGIN_PY);
         let config = fs::read_to_string(home.path().join("config.yaml")).unwrap();
-        for item in ["  - theirs\n", "  - \"lamp-task\"\n"] {
+        for item in [
+            "  - theirs\n",
+            "  - \"lamp-task\"\n",
+            "\n  robot:\n    command: \"/usr/bin/python3\"\n",
+            "\ntools:\n  tool_search:\n    enabled: \"off\"\n",
+        ] {
             assert!(config.contains(item), "{config}");
         }
         assert!(PLUGIN_PY.contains(pai_agent_gateway::hermes::WORK_SESSION));
+        assert!(PLUGIN_PY.contains(&format!("mcp__{ROBOT}__")));
     }
 
     #[test]
@@ -1600,6 +1683,32 @@ custom_providers:
         assert!(forget(&home).unwrap());
         assert_eq!(fs::read(other.join("kept")).unwrap(), b"mine");
         assert!(!forget(&home).unwrap(), "nothing left");
+    }
+
+    /// Hermes writes each picture a tool gives it to a file, so what the robot
+    /// saw for its agent goes with "forget everything" too.
+    #[test]
+    fn forgetting_takes_the_pictures_its_tools_gave_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().join(".hermes");
+        let other = folder.path().join("other");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("kept.jpg"), "mine").unwrap();
+        for place in PICTURES {
+            let place = home.join(place);
+            fs::create_dir_all(&place).unwrap();
+            fs::write(place.join("img_1.jpg"), "the room").unwrap();
+            std::os::unix::fs::symlink(other.join("kept.jpg"), place.join("link.jpg")).unwrap();
+            assert!(forget(&home).unwrap());
+            assert_eq!(fs::read_dir(&place).unwrap().count(), 0, "{place:?}");
+            assert!(!forget(&home).unwrap(), "nothing left");
+        }
+        fs::remove_dir_all(home.join("cache")).unwrap();
+        fs::create_dir(other.join("images")).unwrap();
+        fs::write(other.join("images/kept.jpg"), "mine").unwrap();
+        std::os::unix::fs::symlink(&other, home.join("cache")).unwrap();
+        assert!(!forget(&home).unwrap());
+        assert!(other.join("images/kept.jpg").exists() && other.join("kept.jpg").exists());
     }
 
     #[test]
@@ -2213,7 +2322,7 @@ skills:
         assert!(!env.contains(SEARCH_ENV), "{env}");
         assert!(!config.contains("search_backend"), "{config}");
         assert!(
-            config.ends_with("web:\n  extract_backend: \"exa\"\n  keyless_fallback: true\n  keyless_rescue: true\n"),
+            config.contains("\nweb:\n  extract_backend: \"exa\"\n  keyless_fallback: true\n  keyless_rescue: true\n"),
             "{config}"
         );
         let still = write_for(home.path(), 7741, TOKEN, false, None).unwrap();

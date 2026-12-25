@@ -1,18 +1,17 @@
-//! The lamp's one breath, from its inner state, for the eye at rest (#1670,
-//! `docs/creature.md` "Its inner state": "mood shows only as pace and
-//! warmth"). The mood (`mood/state`, from `pai-thought`) keeps the breath, its
-//! phase and its pace: a little quicker with energy, the slowest asleep, and the plain 5.2 s when calm and awake. The ring's resting
-//! breath and Expression's head (`alive.rs`) both take their phase from it
-//! ([`pai_msgs::MoodState::breath_in`]), so the lamp breathes as one; with
-//! no fresh mood both breathe the plain breath on the boot clock, as before.
+//! The lamp's one breath and what it feels, for the ring at rest (#1670, `docs/creature.md` "Its
+//! inner state": "mood shows only as pace and warmth"). `pai-expression` holds both and `pai-world`
+//! says them as `world/state`'s `self.mood`: the breath is a little quicker with energy, and the
+//! plain 5.2 s when calm. The ring's resting breath and Expression's head (`alive.rs`) take their
+//! phase from the one breath ([`pai_msgs::MoodBreath::phase_at`]), so the lamp breathes as one; with
+//! no fresh world the ring breathes the plain breath on the boot clock.
 //! Listening, thinking, speaking and muted are fixed and never take it.
 //!
 //! It only shapes the face; it never decides whether the ring may show
 //! anything. As with the
 //! head's hand ([`crate::ring_head`]), the bus is read by a thread of its
 //! own, never by the ring's loop.
-use pai_bus::{Bus, Message};
-use pai_msgs::{Dials, MOOD_STATE_TTL_US, MoodState};
+use pai_bus::Bus;
+use pai_msgs::{Dials, Felt, Mood, WorldState};
 use std::{
     io,
     path::Path,
@@ -24,18 +23,13 @@ use std::{
     time::Duration,
 };
 
-/// Mood says its state every second and on each meaningful change, and a
-/// state lasts 2.5 s; this looks four times a second.
+/// The world says a feeling as it changes; this looks four times a second.
 const LOOK_EVERY_US: u64 = 250_000;
-
-/// How long after its stamp a state still says the breath.
-pub const LASTS_US: u64 = MOOD_STATE_TTL_US;
 
 #[derive(Default)]
 struct Found {
-    /// The last state Mood said, whole: the ring moves its breath on to its
-    /// own now.
-    state: Mutex<Option<Message>>,
+    /// The mood of the last fresh world: the ring moves its breath on to its own now.
+    mood: Mutex<Option<Mood>>,
     stop: AtomicBool,
 }
 
@@ -43,12 +37,12 @@ pub struct RingMood {
     found: Arc<Found>,
     /// The pace last said in the journal (`pai_msgs::MoodTaken`).
     said: pai_msgs::MoodTaken,
-    /// What the lamp feels, from the state the last tick took.
+    /// What the lamp feels, from the mood the last tick took.
     felt: Option<Dials>,
 }
 
 impl RingMood {
-    /// Mood's state on the bus under `root`, read by a thread of its own
+    /// The mood on the bus under `root`, read by a thread of its own
     /// from now on.
     pub fn on(root: &Path) -> io::Result<Self> {
         Self::over(Bus::new(root)?)
@@ -64,9 +58,10 @@ impl RingMood {
             .spawn(move || {
                 while !reading.stop.load(Ordering::Acquire) {
                     // A bus that cannot be read is no mood.
-                    let state = bus.latest(MoodState::TOPIC).ok().flatten();
-                    if let Ok(mut slot) = reading.state.lock() {
-                        *slot = state;
+                    let world = bus.latest(WorldState::TOPIC).ok().flatten();
+                    let mood = world.as_ref().and_then(Mood::in_world);
+                    if let Ok(mut slot) = reading.mood.lock() {
+                        *slot = mood;
                     }
                     thread::sleep(Duration::from_micros(LOOK_EVERY_US));
                 }
@@ -80,22 +75,16 @@ impl RingMood {
 
     /// Call from the ring's loop with its clock: the breath's phase and pace
     /// now, or `None` for the plain breath. It reads no bus and never waits.
-    /// A state before its stamp, past its 2.5 s, from anyone but Mood or not
-    /// valid is no mood, whatever the thread last found.
     pub fn tick(&mut self, now_us: u64) -> Option<(f64, f32)> {
-        let state = {
-            let found = self.found.state.lock().ok()?;
-            found
-                .as_ref()
-                .and_then(|message| MoodState::fresh_in(message, now_us))
+        let (breath, felt) = {
+            let found = self.found.mood.lock().ok()?;
+            let mood = found.as_ref();
+            (
+                mood.map(|mood| (mood.breath.phase_at(now_us), mood.breath.pace)),
+                mood.and_then(|mood| mood.felt_at(now_us)).map(Felt::dials),
+            )
         };
-        self.felt = state
-            .as_ref()
-            .filter(|state| !state.asleep)
-            .and_then(|state| state.felt.clone())
-            .filter(|felt| now_us < felt.until_us)
-            .map(|felt| felt.dials());
-        let breath = state.and_then(|state| state.breath_at(now_us));
+        self.felt = felt;
         if let Some(line) = taken_line(&mut self.said, breath, now_us) {
             eprintln!("{line}");
         }
@@ -110,8 +99,8 @@ impl RingMood {
     }
 }
 
-/// The journal's line when the ring takes Mood's pace: only for a fresh
-/// state, so with Mood off it says nothing (`pai_msgs::MoodTaken`).
+/// The journal's line when the ring takes the feeling's pace: only for a fresh
+/// one, so without it it says nothing (`pai_msgs::MoodTaken`).
 fn taken_line(
     said: &mut pai_msgs::MoodTaken,
     breath: Option<(f64, f32)>,
@@ -122,7 +111,7 @@ fn taken_line(
         return None;
     };
     said.due(pace, now_us)
-        .then(|| format!("pai-voice ring: the ring breathes with Mood: pace {pace:.2}"))
+        .then(|| format!("pai-voice ring: the ring breathes with the feeling: pace {pace:.2}"))
 }
 
 impl Drop for RingMood {
@@ -136,29 +125,14 @@ impl Drop for RingMood {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::{
-        ClockStamp, Familiarity, MOOD_BREATH_US, MOOD_PACE_QUICKEST, MOOD_PACE_SLOWEST, MoodBreath,
-        mood_pace,
-    };
+    use pai_msgs::{FeltKind, MOOD_BREATH_US, MOOD_PACE_QUICKEST};
+    use serde_json::{Value, json};
 
-    fn stamped(phase: f32, pace: f32, at_us: u64, sequence: u64) -> MoodState {
-        MoodState {
-            stamp: ClockStamp {
-                clock_id: "boot".into(),
-                at_us,
-                sequence,
-            },
-            session_id: "s".into(),
-            awake: 0.7,
-            energy: 0.3,
-            warmth: 0.6,
-            asleep: false,
-            attention: None,
-            familiarity: Familiarity::Unknown,
-            familiar: None,
-            felt: None,
-            breath: Some(MoodBreath { phase, pace }),
-        }
+    fn world(pace: f32, at_us: u64, felt: Value) -> Value {
+        json!({"self": {"mood": {
+            "energy": 0.3, "warmth": 0.6,
+            "breath": {"phase": 0.25, "pace": pace, "at_us": at_us}, "felt": felt,
+        }}})
     }
 
     /// The ring's line says the pace it took, first and on a change, and
@@ -171,7 +145,7 @@ mod tests {
         }
         assert_eq!(
             taken_line(&mut said, Some((0.4, 0.81)), 1).as_deref(),
-            Some("pai-voice ring: the ring breathes with Mood: pace 0.81")
+            Some("pai-voice ring: the ring breathes with the feeling: pace 0.81")
         );
         assert_eq!(taken_line(&mut said, Some((0.5, 0.81)), 120_000_000), None);
         assert!(taken_line(&mut said, Some((0.5, 1.1)), 120_000_000).is_some());
@@ -180,50 +154,6 @@ mod tests {
         // Mood gone, then back at the same pace: said again after a minute.
         assert_eq!(taken_line(&mut said, None, 200_000_000), None);
         assert!(taken_line(&mut said, Some((0.5, 1.1)), 200_000_001).is_some());
-    }
-
-    #[test]
-    fn calm_and_awake_is_the_plain_pace_and_every_pace_stays_small() {
-        // Day and evening, calm: exactly the breath there was before.
-        assert_eq!(mood_pace(0.70, 0.30, false), 1.0);
-        assert_eq!(mood_pace(0.40, 0.30, false), 1.0);
-        // A bang's energy: quicker, never past the quickest.
-        assert_eq!(mood_pace(0.85, 0.70, false), MOOD_PACE_QUICKEST);
-        assert!((mood_pace(0.85, 0.50, false) - 1.125).abs() < 1e-6);
-        // Dozing: slower as awake falls; asleep the slowest.
-        assert!((mood_pace(0.20, 0.30, false) - 0.85).abs() < 1e-6);
-        assert_eq!(mood_pace(0.0, 0.30, false), MOOD_PACE_SLOWEST);
-        assert_eq!(mood_pace(0.0, 0.30, true), MOOD_PACE_SLOWEST);
-        for awake in 0..=20 {
-            for energy in 0..=20 {
-                let pace = mood_pace(awake as f32 / 20.0, energy as f32 / 20.0, false);
-                assert!((MOOD_PACE_SLOWEST..=MOOD_PACE_QUICKEST).contains(&pace));
-            }
-        }
-    }
-
-    /// #1670: the moves' liveliness takes the same two terms as the pace: 0
-    /// calm and awake, up to 0.5 with energy, down to -0.5 dozing, and -0.5
-    /// asleep.
-    #[test]
-    fn the_liveliness_agrees_with_the_pace() {
-        use pai_msgs::mood_liveliness;
-        assert_eq!(mood_liveliness(0.70, 0.30, false), 0.0);
-        assert_eq!(mood_liveliness(0.85, 0.70, false), 0.5);
-        assert_eq!(mood_liveliness(0.0, 0.30, false), -0.5);
-        assert_eq!(mood_liveliness(0.0, 0.30, true), -0.5);
-        for awake in 0..=20 {
-            for energy in 0..=20 {
-                let (awake, energy) = (awake as f32 / 20.0, energy as f32 / 20.0);
-                let (lively, pace) = (
-                    mood_liveliness(awake, energy, false),
-                    mood_pace(awake, energy, false),
-                );
-                // Livelier exactly where the breath is quicker.
-                assert_eq!(lively > 0.0, pace > 1.0, "{awake} {energy}");
-                assert_eq!(lively < 0.0, pace < 1.0, "{awake} {energy}");
-            }
-        }
     }
 
     /// What `read` gives once the thread has found it, within two seconds.
@@ -243,45 +173,53 @@ mod tests {
     }
 
     #[test]
-    fn the_breath_is_read_from_moods_fresh_valid_state_and_moved_on_to_now() {
+    fn the_breath_and_the_feeling_are_the_fresh_worlds_moved_on_to_now() {
         let root = std::path::PathBuf::from(format!("/tmp/lrm-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let mut mood = RingMood::on(&root).unwrap();
         // Nothing said yet: the plain breath.
         assert_eq!(mood.tick(pai_ipc::monotonic_us()), None);
-        let mut said = bus
-            .publisher_declared(
-                MoodState::TOPIC,
-                &MoodState::declaration(),
-                MoodState::SOURCE,
-            )
-            .unwrap();
+        let said_by = |source: &str| {
+            let declared = WorldState::declaration();
+            let mut out = bus
+                .publisher_declared(WorldState::TOPIC, &declared, source)
+                .unwrap();
+            // As `pai-world` does: how old it is, is judged by the lamp's own clock.
+            out.stamp_monotonic_clock();
+            out
+        };
+        let mut said = said_by(WorldState::SOURCE);
         let at = pai_ipc::monotonic_us();
-        said.publish_json(1, &stamped(0.25, MOOD_PACE_QUICKEST, at, 1))
+        let sad = json!({"kind": "sad", "until_us": at + 60_000_000});
+        said.publish_json(at, &world(MOOD_PACE_QUICKEST, at, sad))
             .unwrap();
         soon(true, || mood.tick(at).is_some());
-        // At its stamp, the phase it said; a second on, moved on at its pace;
-        // before its stamp or past its 2.5 s, no mood.
+        // As it was said, the phase it said; a second on, moved on at its pace.
         assert_eq!(mood.tick(at), Some((0.25, MOOD_PACE_QUICKEST)));
+        assert_eq!(mood.felt(), Some(FeltKind::Sad.dials()));
         let (later, _) = mood.tick(at + 1_000_000).unwrap();
         let moved = 1_000_000.0 / MOOD_BREATH_US as f64 * f64::from(MOOD_PACE_QUICKEST);
         assert!((later - (0.25 + moved)).abs() < 1e-6, "{later}");
-        assert_eq!(mood.tick(at - 1), None);
-        assert!(mood.tick(at + LASTS_US - 1).is_some());
-        assert_eq!(mood.tick(at + LASTS_US), None);
+        // The feeling ends by its own time; the breath goes on.
+        assert!(mood.tick(at + 60_000_000).is_some());
+        assert_eq!(mood.felt(), None);
         // A breath out of its bounds is no mood.
         let at = pai_ipc::monotonic_us();
-        said.publish_json(2, &stamped(0.25, 3.0, at, 2)).unwrap();
+        said.publish_json(at, &world(3.0, at, Value::Null)).unwrap();
         soon(None, || mood.tick(at));
-        // Not from anyone but Mood.
-        let mut other = bus
-            .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "replay")
-            .unwrap();
-        let at = pai_ipc::monotonic_us();
-        other.publish_json(3, &stamped(0.25, 1.0, at, 3)).unwrap();
-        soon(None, || mood.tick(at));
-        drop((said, other));
+        // Not from anyone but the world, nor from one gone quiet.
+        for (source, ago) in [("replay", 0), (WorldState::SOURCE, 60_000_000)] {
+            let now = pai_ipc::monotonic_us();
+            said.publish_json(now, &world(1.0, now, Value::Null))
+                .unwrap();
+            soon(true, || mood.tick(now).is_some());
+            said_by(source)
+                .publish_json(now.saturating_sub(ago), &world(1.0, now, Value::Null))
+                .unwrap();
+            soon(None, || mood.tick(now));
+        }
+        drop(said);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

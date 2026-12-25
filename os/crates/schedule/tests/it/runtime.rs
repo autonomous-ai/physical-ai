@@ -1,5 +1,5 @@
 use pai_bus::Bus;
-use pai_msgs::{Diagnostic, Level, ScheduleDue};
+use pai_msgs::{Diagnostic, Level, ScheduleDue, ScheduleNext};
 use pai_schedule::{
     runtime::{Clock, Config, SystemClock, serve},
     time::ClockSample,
@@ -319,6 +319,107 @@ fn bus_recovery_is_from_durable_pending_work_not_just_the_latest_file() {
     assert!(!bytes.contains("Private reminder words"));
     let another = receive_due(&bus, |d| d.pending == 1);
     assert_eq!(another.oldest.unwrap().id, 1);
+}
+/// A reminder set before the update, by pai-actions' own request, is still there after it, under
+/// the same id, to the tools pai-schedule now answers itself; it comes due once and, said, not again.
+#[test]
+fn a_reminder_set_by_the_old_way_is_kept_and_rings_once_through_the_new() {
+    let mut s = Running::new();
+    let old = s.set(60);
+    s.stop();
+    s.advance(1_000);
+    s.start();
+    let tool = |name: &str, args: Value| s.ask(json!({"op": "call", "name": name, "args": args}));
+    let listed = tool("list_reminders", json!({}));
+    let items = listed["result"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{listed}");
+    assert_eq!(items[0]["id"], old["id"]);
+    // A new one leaves the old one as it is.
+    let set = tool("set_timer", json!({"text": "Tea", "seconds": 600}));
+    assert_eq!(set["result"]["status"], "committed", "{set}");
+    assert_ne!(set["result"]["id"], old["id"]);
+    s.advance(61_000);
+    let bus = Bus::new(&s.config.bus_root).unwrap();
+    let due = receive_due(&bus, |due| due.pending == 1).oldest.unwrap();
+    assert_eq!((json!(due.id), due.delivery), (old["id"].clone(), 1));
+    let said = json!({"op":"ack","guard":s.guard(),"id":due.id,"delivery":due.delivery});
+    assert_eq!(s.ask(said)["ok"], true);
+    receive_due(&bus, |due| due.pending == 0);
+    s.stop();
+    s.start();
+    s.advance(120_000);
+    let bus = Bus::new(&s.config.bus_root).unwrap();
+    assert!(receive_due(&bus, |_| true).oldest.is_none(), "rang once");
+}
+/// A developer's program's own request, carried by an act: done as on the schedule's socket, its
+/// guard and all, and answered with the store's own reply whole; so is a tool's call with its
+/// caller. A read, a change in a change, a request no store takes, or one with a caller beside it, is
+/// refused and changes nothing.
+#[test]
+fn a_programs_own_request_is_done_as_an_act_with_the_stores_own_reply() {
+    let s = Running::new();
+    let act = |request: &Value| {
+        s.ask(
+            json!({"op": "call", "name": "schedule_change", "args": request, "id": "k1",
+            "cause": "k1", "claim": {"priority": 2, "for_us": 1}}),
+        )
+    };
+    let set = json!({"op": "set", "guard": s.guard(), "text": "Tea",
+        "when": {"kind": "after", "seconds": 600}});
+    let done = act(&set);
+    assert_eq!(done["ok"], true, "{done}");
+    let first = done["result"].clone();
+    assert_eq!(first["ok"], true, "{done}");
+    // Sent again as it was, on the socket: the same receipt, not a second timer.
+    assert_eq!(s.ask(set.clone()), first);
+    assert_eq!(act(&set)["result"], first);
+    // Out of date: refused in the store's own words, as on the socket.
+    let mut late = set.clone();
+    late["guard"]["request_id"] = json!("another");
+    let refused = act(&late);
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(refused["result"], s.ask(late), "{refused}");
+    assert_eq!(refused["code"], refused["result"]["error"]);
+    let guard = s.guard();
+    for other in [
+        json!({"op": "status"}),
+        json!({"op": "list", "after": 0, "limit": 5}),
+        json!({"op": "call", "name": "list_reminders", "args": {}}),
+        json!({"op": "call", "name": "schedule_change", "args": {"op": "cancel",
+            "guard": guard, "id": first["id"]}}),
+        json!({"op": "cancel", "id": first["id"]}),
+        json!({}),
+    ] {
+        let refused = act(&other);
+        assert_eq!(
+            refused["result"]["error"], "bad_request",
+            "{other}: {refused}"
+        );
+    }
+    let beside = s.ask(
+        json!({"op": "call", "name": "schedule_change", "caller": {},
+        "args": {"op": "cancel", "guard": s.guard(), "id": first["id"]}}),
+    );
+    assert_eq!(beside["code"], "bad_request", "{beside}");
+    assert_eq!(s.ask(json!({"op": "status"}))["items"], 1);
+    let cancelled = act(&json!({"op": "cancel", "guard": s.guard(), "id": first["id"]}));
+    assert_eq!(cancelled["result"]["cancelled"], true, "{cancelled}");
+    assert_eq!(s.ask(json!({"op": "status"}))["items"], 0);
+    let tool = json!({"op": "call", "name": "set_timer", "id": "p1", "cause": "p1",
+        "caller": {}, "args": {"text": "Tea", "seconds": 600}});
+    let set = act(&tool);
+    assert_eq!(
+        (&set["ok"], &set["result"]["ok"]),
+        (&json!(true), &json!(true)),
+        "{set}"
+    );
+    assert_eq!(set["result"]["result"]["status"], "committed", "{set}");
+    let mut wrong = tool;
+    wrong["args"] = json!({"text": "Tea"});
+    let refused = act(&wrong);
+    assert_eq!(refused["result"], s.ask(wrong), "{refused}");
+    assert_eq!(refused["code"], refused["result"]["code"], "{refused}");
+    assert_eq!(s.ask(json!({"op": "status"}))["items"], 1);
 }
 #[test]
 fn cancellation_and_ack_update_the_retained_notice() {
@@ -886,6 +987,54 @@ fn on_the_host_s_clock_schedule_due_is_never_fresh_for_a_scene_s_reader() {
                 message.expired,
                 "a host-stamped schedule/due was fresh on a scene's clock"
             );
+        }
+    }
+}
+
+/// `schedule/next` (contract 0.189) from the running program: a new one is in it at once, and its
+/// times are the scene's on a scene's clock, for the minds that count on it.
+#[test]
+fn what_is_still_to_come_is_published_on_the_clock_its_readers_count_on() {
+    for scene in [false, true] {
+        let s = match scene {
+            false => Running::new(),
+            true => Running::on_scene_clock(scene_clock_file),
+        };
+        let host = Bus::new(&s.config.bus_root).unwrap();
+        let bus = match scene {
+            false => host,
+            true => scene_bus(&s.config.bus_root, &s.root.path().join("scene-clock")),
+        };
+        let mut next = bus
+            .subscribe_typed(ScheduleNext::TOPIC, "schedule_test", ScheduleNext::TYPE)
+            .unwrap();
+        s.set(600);
+        let start = Instant::now();
+        let ahead = loop {
+            if let Some(message) = next.recv(Duration::from_millis(50)).unwrap() {
+                let ahead: ScheduleNext = message.parse().unwrap();
+                ahead.check().unwrap();
+                if !ahead.items.is_empty() {
+                    break ahead;
+                }
+            }
+            assert!(start.elapsed() < Duration::from_secs(4), "none came");
+        };
+        let item = &ahead.items[0];
+        assert_eq!(item.text, "Private reminder words");
+        assert_eq!(item.due_unix_ms - item.set_unix_ms, 600_000);
+        let read = item.due_local.parse::<jiff::civil::DateTime>().unwrap();
+        let read_ms = read.to_zoned(jiff::tz::TimeZone::UTC).unwrap().timestamp();
+        let apart = item.due_unix_ms - read_ms.as_millisecond();
+        assert!((0..60_000).contains(&apart), "{scene}: {item:?}");
+        if scene {
+            let wall = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64
+                + SCENE_WALL_AHEAD_MS as i64;
+            let left = item.due_unix_ms - wall;
+            assert!((590_000..=601_000).contains(&left), "{left}");
         }
     }
 }

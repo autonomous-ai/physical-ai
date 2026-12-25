@@ -15,8 +15,6 @@ const SCHEDULE: &[(&str, &str)] = &[];
 /// pai-expression.service's switches, less `LEFT_OUT`.
 #[cfg(test)]
 const EXPRESSION: &[(&str, &str)] = &[];
-/// pai-actions.service's switches for timers, reminders and short answers, given to the pai-actions beside the kit.
-const ACTIONS_SCHEDULE: &[(&str, &str)] = &[("PAI_SCHEDULE_TOOLS", "on")];
 /// The units' switches a desktop lamp does not set, as the container does not: unplugging is set on four parts
 /// together.
 #[cfg(test)]
@@ -132,7 +130,7 @@ pub const GATE_PROGRAM: &str = "pai-gate";
 
 /// The real pai-gate on the lamp's bus, as the product unit starts it (`--bus-root`, and `--state-dir`: `state`, the
 /// lamp's own folder for a person's mute, as `/var/lib/pai-gate` is on a lamp), when its binary is in `bin`;
-/// otherwise the line that says the lamp runs without it. It reads `controls/state` and `mood/state` and says
+/// otherwise the line that says the lamp runs without it. It reads `controls/state` and says
 /// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller. A real voice takes
 /// `gate/senses` only from it, by the parts' table's row pai-sim writes as it starts it (`units.rs`).
 pub fn gate(bin: &Path, bus_root: &Path, state: &Path) -> Result<Part, String> {
@@ -233,7 +231,7 @@ pub fn judge(bin: &Path, bus_root: &Path, listen: SocketAddr) -> Result<Part, St
             "--listen",
             &listen.to_string(),
         ]),
-        env: &[],
+        env: crate::brain::MIND_ENVIRONMENT,
     })
 }
 
@@ -251,10 +249,20 @@ pub fn act(bin: &Path, bus_root: &Path) -> Result<Part, String> {
             "no {ACT_PROGRAM} beside pai-sim: the stream's acts reach no part"
         ));
     }
+    // The library beside the bus; a file put in the second folder's `acts` is an act of this lamp's at once. No
+    // systemd starts an act here, so pai-act does.
+    let beside = |name: &str| bus_root.with_file_name(name).display().to_string();
     Ok(Part {
         name: ACT_PROGRAM,
         program,
-        args: words(&["--bus-root", &bus_root.display().to_string()]),
+        args: words(&[
+            "--bus-root",
+            &bus_root.display().to_string(),
+            "--acts-in",
+            &beside("pai-acts"),
+            "--acts",
+            &beside("pai-acts-added"),
+        ]),
         env: &[("PAI_PRIVATE_ROOM", "on")],
     })
 }
@@ -358,22 +366,6 @@ pub fn parts(
     Ok((parts, missing))
 }
 
-/// What pai-actions beside the kit is also given when pai-schedule runs there: the unit's switches and the socket.
-pub fn actions_environment(bin: &Path, dir: &Path) -> Vec<(String, String)> {
-    if !bin.join(SCHEDULE_PROGRAM).is_file() {
-        return Vec::new();
-    }
-    let mut env: Vec<(String, String)> = ACTIONS_SCHEDULE
-        .iter()
-        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-        .collect();
-    env.push((
-        "PAI_SCHEDULE_SOCKET".to_owned(),
-        dir.join(crate::SCHEDULE_SOCKET).display().to_string(),
-    ));
-    env
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,10 +407,6 @@ mod tests {
                 );
             }
         }
-        let actions = switches(include_str!("../../../deploy/product/pai-actions.service"));
-        for switch in ACTIONS_SCHEDULE {
-            assert!(actions.contains(switch), "{switch:?} differs from the unit");
-        }
         let body = switches(include_str!("../../../deploy/product/pai-body.service"));
         assert!(body.contains(&BODY));
     }
@@ -429,7 +417,6 @@ mod tests {
         let (none, missing) = parts(&dir, &dir.join("bus"), &dir, "boot", true).unwrap();
         assert!(none.is_empty());
         assert_eq!(missing.len(), 2, "{missing:?}");
-        assert!(actions_environment(&dir, &dir).is_empty());
 
         for name in ["pai-schedule", "pai-controls"] {
             std::fs::write(dir.join(name), "#!/bin/sh\n").unwrap();
@@ -441,11 +428,6 @@ mod tests {
         );
         assert!(missing.is_empty());
         assert!(dir.join("schedule/store").is_dir());
-        assert!(
-            actions_environment(&dir, &dir)
-                .iter()
-                .any(|(name, value)| name == "PAI_SCHEDULE_SOCKET" && value.ends_with("call.sock"))
-        );
         // `--controls` or a real voice already runs one.
         let (without, _) = parts(&dir, &dir.join("bus"), &dir, "boot", false).unwrap();
         assert_eq!(without.len(), 1);
@@ -656,6 +638,12 @@ mod tests {
             part.args,
             ["--bus-root", bus.as_str(), "--listen", "127.0.0.1:18455"]
         );
+        let unit = include_str!("../../../deploy/product/pai-mind.service");
+        assert_eq!(
+            switches(unit),
+            part.env,
+            "pai-mind's unit has another switch now: give it to the part"
+        );
         let source = include_str!("../../mind/src/main.rs");
         assert!(source.contains("\"--listen\""));
         std::fs::remove_dir_all(&dir).unwrap();
@@ -671,7 +659,9 @@ mod tests {
         let part = act(&dir, &dir.join("bus")).unwrap();
         assert_eq!(part.program, dir.join("pai-act"));
         let bus = dir.join("bus").display().to_string();
-        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        assert_eq!(part.args[..2], ["--bus-root", bus.as_str()]);
+        let more: Vec<_> = part.args[2..].iter().step_by(2).collect();
+        assert_eq!(more, ["--acts-in", "--acts"]);
         assert_eq!(part.env, [("PAI_PRIVATE_ROOM", "on")]);
         let unit = include_str!("../../../deploy/product/pai-act.service");
         let start = unit
@@ -679,7 +669,9 @@ mod tests {
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
         assert!(
-            start.ends_with("pai-act --bus-root /run/pai-bus"),
+            start.ends_with(
+                "pai-act --bus-root /run/pai-bus --acts-in /run/pai-acts --acts /var/lib/pai-acts --acts-socket /run/pai-act-run/run.sock"
+            ),
             "the unit starts pai-act otherwise now: {start}"
         );
         assert_eq!(

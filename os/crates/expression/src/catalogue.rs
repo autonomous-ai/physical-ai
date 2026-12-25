@@ -310,10 +310,9 @@ pub struct Timing {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// What counts as a face here.
 pub struct GazeRules {
     pub minimum_confidence: f32,
-    /// A room judged busy inhibits fresh unsolicited gaze/nods/sway.
-    pub quiet_only: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

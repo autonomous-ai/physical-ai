@@ -1,0 +1,2 @@
+cloud/lamp.rs ANSWERED_WITHIN	plumbing	how long the app's ask waits for its answer, in place of SHOWN_WITHIN; decides nothing about the light
+cloud/lamp.rs VOLUME_WAIT	plumbing	how long the app waits for the answer to a change of the volume

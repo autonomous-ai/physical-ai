@@ -1350,14 +1350,14 @@ sau:
 
    Bước `remind` (`pai-skills`, `remind`, #6066; bảng bước trong
    [skills.md](../skills.md), `do.remind`): `{ at = "HH:MM", words = "..." }`
-   đặt một lời nhắc qua `set_reminder` của phần actions (lần `HH:MM` địa
+   đặt một lời nhắc qua `set_reminder` của lịch (lần `HH:MM` địa
    phương kế tiếp), hoặc `{ in = D, words = "..." }` đặt một hẹn giờ qua
    `set_timer` (D tính từ lần chạy, từ `1m` đến `24h`), hoặc `{ every = D,
    words = "..." }` đặt một lời nhắc lặp qua `repeat_reminder` với
    `every = "interval"` (#7245: D là số phút tròn, từ `15m` đến `24h`, theo
    `MIN_EVERY_MINUTES` và `MAX_EVERY_MINUTES` của lịch; nói mỗi D cho đến khi
    huỷ bằng giọng nói), cùng lời gọi giọng nói
-   dùng khi có người hỏi, với `PAI_SCHEDULE_TOOLS=on` trong `pai-actions`.
+   dùng khi có người hỏi.
    Cần tên hàm đó trong `[permissions] actions`, kiểm tra lúc nạp và lại lúc
    gọi. `words` là chữ cố định của kỹ năng, không bao giờ do mô hình viết lúc
    chạy, cùng giới hạn của câu nói trong kỹ năng tự tạo như #6066 đặt: tối đa 120 ký tự (không tăng theo 300 của say ở #7245: lịch giữ chữ của lời nhắc trong tối đa 300 byte, `pai_schedule::engine::MAX_TEXT_BYTES`, cũng được kiểm tra ở đây, `remind::MOST_WORDS_BYTES`, nên chữ mà lịch sẽ từ chối thì kỹ năng bị từ chối ngay lúc nạp), một
@@ -1370,14 +1370,9 @@ sau:
    đã đặt mà chưa nói thì không đặt mới; danh sách không đọc trọn được thì không
    đặt gì. Đọc lại là của lịch: journal ghi `set, due HH:MM` chỉ khi câu trả
    lời là `committed`, không bao giờ ghi lời nhắc. Lời gọi không nêu người gọi,
-   nên lời nhắc là của phòng: nói với ai đang ở bên đèn khi đến giờ. Việc đọc
-   danh sách và việc đặt đi trên dịch vụ riêng `actions/call` của bus khi
-   đèn chạy pai-skills như `pai-skills.service`, nếu không thì qua socket của
-   phần actions, như bước `light` (#10709). Trên bus, lời gọi lỗi được ghi
-   bằng lỗi của bus (`timed out`, `not allowed`, hoặc `not connected` khi không
-   có socket dịch vụ),
-   và câu trả lời có thể dài tới 60.000 byte của một tin nhắn bus
-   (`pai_bus::MOST_BYTES`), còn trên socket thì đọc tối đa 8.193 byte. Nó không
+   nên lời nhắc là của phòng: nói với ai đang ở bên đèn khi đến giờ. Danh sách
+   được hỏi trên `schedule/call`, còn việc đặt trên `act/ask`, `from: skill`
+   (`pai_schedule::door`; hợp đồng 0.173). Nó không
    đọc bộ nhớ và không ghi gì ngoài mục trong lịch. Agent tạo kỹ năng (#7245)
    chỉ được dạy `every` của bước này trong `guide.md`, `format.md` và ví dụ
    `water-breaks`; `in` hay `at` một lần vẫn là của Schedule, không bao giờ
@@ -8507,8 +8502,8 @@ thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chín
 năng bị chúng kích sẽ bị chính lượt chạy của mình kích), các biên nhận của
 những gì lượt chạy của kỹ năng tạo ra (`brain/calls`: lúc kỹ năng bắt đầu và
 các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`),
-`brain/config` (cấu hình của bộ não theo các file của nó), `humans/seems` (khuôn mặt gần trông thế nào, chỉ đọc trên đèn
-cho Mood, #1671), `humans/doing_now` (người ở bàn đang làm gì, do mắt của
+`brain/config` (cấu hình của bộ não theo các file của nó), `humans/seems` (khuôn mặt gần trông thế nào; từ ngày
+24/12/2026 không còn phần nào gửi ra nữa, #1671), `humans/doing_now` (người ở bàn đang làm gì, do mắt của
 chính đèn đọc, ở lại trên đèn, #10529), `world/doing` (cùng loại đó, do thế giới
 của Brain v3 chuyển riêng cho mind, contract 0.5), `voice/level` (người đang
 nói to đến đâu, lấy từ micro của họ, chỉ dành cho vòng đèn, contract 0.23) và
@@ -8868,15 +8863,15 @@ tại của người ở bàn, lấy từ `sitting_s` của `room/activity`, ch�
 14:12. Tell it only if asked, rounded.)". Nhờ vậy câu hỏi tiếp theo sau lời
 nhắc ("tôi ngồi đây bao lâu rồi?") khớp với lời nhắc thay vì đoán; luồng hội
 thoại của giọng nói giữ ghi chú viết cùng câu trả lời (300 byte đầu, nên chỗ
-trống đặt ở đầu). Hàm `desk_time` của giọng nói đi cùng công tắc này
-([second-voice.md](../second-voice.md)).
+trống đặt ở đầu). `pai-mind` biết lần ngồi từ `world/state`
+([0.170](../contract/0.170.md)), không cần công tắc nào.
 
 - **Kỹ năng nào có.** Bất kỳ kỹ năng nào có `{sitting}` trong ghi chú trần:
   kỹ năng tự chọn bằng cách viết nó vào, code không có danh sách kỹ năng nào.
   Chỉ được điền cho kỹ năng lõi có `room/activity` trong `[permissions]
   topics`, từ giá trị mới nhất của chủ đề đó còn hạn và đang có lần ngồi; ở
   kỹ năng khác thì bị bỏ đi. Không kỹ năng mặc định nào dùng `{sitting}`.
-  Giọng nói vẫn có thể đọc thời gian ngồi qua `desk_time`.
+  `pai-mind` vẫn biết thời gian ngồi từ `world/state`.
 - **Nói gì.** Số phút nguyên, và khi biết giờ địa phương (`Engine::clock`),
   giờ bắt đầu lần ngồi; không bao giờ là nhãn trạng thái của mắt, và chỉ lần
   ngồi hiện tại, mà mắt bắt đầu lại khi người khác ngồi xuống.
@@ -8967,6 +8962,8 @@ Reminders, Welcome back, Music sway và bốn phản ứng khi thấy (Seen drin
 - **Seen drink** là ý **own** của đèn **có lời**: bộ chọn nhờ mind nói thành lời vào lúc thích hợp (`mind/moment`), còn kỹ năng chỉ quay về phía khuôn mặt (`args.say = false`). Dữ kiện duy nhất của nó là thứ đã thấy (`seen: drink`), không có con số, và không có lời thường (không nợ gì: mind chậm thì im lặng). Nó sống ba phút (`SEEN_FOR_US`, đúng `wait = "3m"` của kỹ năng). Thời gian nghỉ của nó và giờ, ngày của nhóm wellbeing được tính khi điều kiện kích hoạt đúng, như trước, và chỉ được trả lại khi câu nói không bao giờ bắt đầu. Hiện nguồn dữ liệu của nó đang tắt trên đèn sản phẩm (`install::NOT_PRODUCT_SKILLS`).
 - **Seen eat** (`seen-eat`) được nêu giống như Seen drink, với dữ kiện `seen: eat` (`impulses::seen_of`, một bảng chung cho các phản ứng khi thấy). **Seen tired** (`seen-tired`) cũng vậy, với dữ kiện là điều kiện kích hoạt đã xảy ra: `seen: yawn` hoặc `seen: stretch` (`tired` chỉ khi không biết), để mind nói đúng điều đã thấy. Và **Seen celebrate** (`seen-celebrate`), với dữ kiện `seen: celebrate`.
 - **`skills/brief`** (riêng tư, chỉ `pai-mind` hỏi; contract 0.7): `{skill}` trả về `{brief}`, dòng `brief` trong manifest của kỹ năng như đang nạp, hoặc `{"brief": null}` nếu kỹ năng không có. Mỗi `brief` là một dòng từ 1 đến 300 byte, không ký tự điều khiển; dài hơn thì kỹ năng không nạp được. Bốn phản ứng khi thấy có `brief`, cùng quy tắc với `say` của chúng. Nhật ký chỉ ghi tên kỹ năng, không bao giờ ghi nội dung `brief`.
+- **Kỹ năng chỉ là một trang** (`page = true` trong `skill.toml`, contract 0.200): agent của đèn làm nó theo `SKILL.md`, bằng các công cụ của chính robot. Nó không có trigger, hàm hay bước nào; bên cạnh đó `skill.toml` chỉ có `format`, `enabled`, `needs`, `kind`, `version` và `permissions`, và dưới phần đầu của `SKILL.md` phải có nội dung, nếu không thì nó không được nạp. `skills/brief` đánh dấu nó (`page: true`), `skills/open` mở nó, `skills/run` trả lời `not_runnable`. Với `[permissions] camera = true`, nó chờ chủ đồng ý cho dùng camera ([skill-format.md](../skill-format.md)).
+- **`skills/open`** (riêng tư, chỉ `pai-tasks` hỏi: `pai-tasks.service` với người dùng pai, và người dùng của chính pai-skills như với `skills/brief`; contract 0.188; `opened.rs`): `{skill}` trả về `{page, folder}`, toàn bộ `SKILL.md` như lúc này và đường dẫn tuyệt đối tới thư mục của kỹ năng, khi lần chạy bắt đầu. Từ chối bằng một mã: `no_skill` (hiện không được nạp), `skill_off` (đang tắt hoặc tạm hoãn), `camera_not_allowed` (kỹ năng có nhìn, mà chủ chưa đồng ý cho dùng camera), `unreadable`, `bad_request`, hoặc `busy`.
 - **Bốn kỹ năng không bao giờ nêu xung lực mà hỏi thẳng bộ phận thực hiện** (contract 0.7, `impulses::direct`): Laugh glance (phản xạ, `look`), Watch you leave (`move`) và Light out (`light`), những việc làm khi không có ai, và Smoky air, một lời cảnh báo (`say`, mức ưu tiên `safety`, đúng nguyên văn của nó). Mỗi lần chạy do điều kiện kích hoạt tạo ra có id riêng và kết thúc bằng một `robot/outcome` mà `ask` và `cause` là id đó. `gate/hold` được đọc một lần, ở nơi mọi lần chạy của đèn bắt đầu (`start()`, `pai_skills::gate::holds`, quy tắc duy nhất của gate trong pai-skills): nó giữ bốn việc này như mọi lần chạy của đèn, lời cảnh báo thì không bao giờ. Việc bị giữ được báo một lần, `dropped`, `held`, `by` `pai-gate`, dưới id riêng của nó. Id của nó chờ cho tới khi lần chạy bắt đầu, lúc đó mới mở: lần chạy Policy giữ lại hay không bao giờ bắt đầu thì không để lại gì. Mỗi lần một việc: nếu một trong bốn kích hoạt khi lần chạy trước còn mở thì không chạy, `dropped`, `under_way`. **Mỗi việc một kết quả:** lần chạy mà phía xung lực đã báo (một `skills/run` được cho đi, hoặc một trong bốn) không báo thêm `robot/outcome` riêng cho các việc của nó; một việc trực tiếp bị từ chối lúc bắt đầu thì được kết thúc ở đó, `dropped`. Lần chạy bị giữ thì không làm và kết thúc ngay, `dropped`, `gate_holds`. **Mỗi yêu cầu `skills/run` một kết quả:** yêu cầu bị từ chối, vì bất cứ lý do gì, được báo ngay trên `robot/outcome`, `dropped`, dưới id và `cause` của chính yêu cầu (không có `cause` thì là xung lực nó thuộc về), `what` là `run`, `why` là mã từ chối (`refused` nếu không phải mã) và `by` là `pai-gate` khi gate giữ nó (`ImpulseSide::told_refused`; hợp đồng: "an ask that cannot be taken reports `dropped`").
 - **Mọi kỹ năng khác** được định hình theo điều lần chạy của nó sẽ nói (`impulses::speech`), không bao giờ theo một danh sách tên. Không có lời (một cử động, ánh sáng, âm thanh): **own**, `words: false`, nên bộ chọn hỏi chính kỹ năng. Một ghi chú để giọng nói diễn đạt (`do.say` là một chuỗi, hoặc `note` của một bảng say): **own**, `words: true`, không có lời thường, nên mind nói nó thành lời vào lúc thích hợp; ghi chú đó là brief của kỹ năng cho mind (`skills/brief`) khi manifest không có `brief` và ghi chú là một dòng tối đa 300 byte. Lời chỉ kỹ năng có (`text` của một bảng say, lời từ một nguồn như Schedule, Tasks hay onboarding, một lần đọc dịch vụ, tin tức của một task agent): **owed**, `words: true`, `plain: true`, nên mind không bao giờ diễn đạt lại chúng và bộ chọn chạy kỹ năng bằng lời thường vào bất kỳ lúc yên lặng nào, không bao giờ chen khi có người đang nói với đèn. Nó sống bằng `expires` của bảng say, nếu không có thì ba phút với own (`OWN_FOR_US`) và hai giờ với owed.
 - Lời chào đi mỗi giờ một lần cho mỗi người, giữ ở đây theo id của bộ nhớ cho khuôn mặt trước đèn (không bao giờ trên một topic). Mọi khuôn mặt mà bộ nhớ không biết dùng chung một người (`SOMEONE`, như cổng cũ), nên lời chào cho người lạ cũng chỉ mỗi giờ một lần, không phải mỗi lần có người đến.

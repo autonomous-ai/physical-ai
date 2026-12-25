@@ -31,6 +31,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/library` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
@@ -49,7 +50,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
@@ -58,6 +59,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `thought/step` | event | `pai-thought` |
 | `voice/care` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
+| `voice/link` | – | `pai-voice` |
 | `voice/now` | – | `pai-voice` |
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-voice` |
@@ -94,6 +96,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `memory/remember` | `pai-memory` |
 | `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
+| `services/linked` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 | `tasks/prepare` (not yet) | `pai-tasks` |
 | `tasks/run` (not yet) | `pai-tasks` |
@@ -107,7 +110,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 - **On a lamp:** `os/deploy/product/pai-mind.service`
 - **Tests:** beside the code and in `os/crates/mind/tests/call.rs`, `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `task-stop`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `cut-then-go-on`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 
@@ -173,7 +176,7 @@ os/tools/program-pages/alone.sh pai-mind pai-world
 
 ```sh
 pai-bus --root BUS tap thought/step     # each step's record
-pai-bus --root BUS tap mood/state       # the feeling, and awake: every second
+pai-bus --root BUS tap expression/state # `mood`: what it feels, as it is shown
 ```
 
 The model here is scripted, and by default it answers that nothing happens. To see actions, start with a script, then make someone leave and come back:

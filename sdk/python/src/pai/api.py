@@ -20,6 +20,8 @@ class topics:
     """The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,…"""
     act_now = Topic("act/now")
     """What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next…"""
+    act_progress = Topic("act/progress")
+    """How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`…"""
     act_turns = Topic("act/turns")
     """What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a…"""
     actions_coverage = Topic("actions/coverage")
@@ -57,7 +59,7 @@ class topics:
     body_gaze_command = Topic("body/gaze_command")
     """body/gaze_command"""
     body_gesture = Topic("body/gesture")
-    """What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`…"""
+    """What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a…"""
     body_hand = Topic("body/hand")
     """Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th…"""
     body_joint_states = Topic("body/joint_states")
@@ -73,7 +75,7 @@ class topics:
     body_move_reply = Topic("body/move/reply")
     """`accepted`, or not with a `why`."""
     body_move_request = Topic("body/move/request")
-    """The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`…"""
+    """The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` for a move sent whole (`DrawnMove`: `step_ms`, `frames`, `hand_over_`…"""
     body_now = Topic("body/now")
     """What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th…"""
     body_posture = Topic("body/posture")
@@ -81,7 +83,7 @@ class topics:
     body_request = Topic("body/request")
     """body/request"""
     body_stand_asked = Topic("body/stand_asked")
-    """The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up."""
+    """The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is ma…"""
     body_unplug_cancel = Topic("body/unplug_cancel")
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     body_unplug_request = Topic("body/unplug_request")
@@ -151,7 +153,7 @@ class topics:
     expression_sleep_claim = Topic("expression/sleep_claim")
     """Said and read by no program since Mood says when the lamp sleeps (alive.md); to be taken out"""
     expression_state = Topic("expression/state")
-    """Planned behaviors, shadow/enabled status, missing facts and warnings"""
+    """Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md)."""
     expression_unplug_state = Topic("expression/unplug_state")
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     eyes_camera_closed = Topic("eyes/camera_closed")
@@ -240,8 +242,6 @@ class topics:
     """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own…"""
     mind_state = Topic("mind/state")
     """What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``…"""
-    mood_state = Topic("mood/state")
-    """The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`…"""
     name_heard = Topic("name/heard")
     """The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began."""
     name_near = Topic("name/near")
@@ -301,8 +301,14 @@ class topics:
     """The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md)"""
     selftest_speaker_request = Topic("selftest/speaker/request")
     """pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md)"""
+    services_linked_reply = Topic("services/linked/reply")
+    """`{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again."""
+    services_linked_request = Topic("services/linked/request")
+    """A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}`"""
     setup_language = Topic("setup/language")
     """The owner's language as setup keeps it (`{language: 'en' | 'vi' | 'ja' | 'zh' | 'ko' | 'fr' | 'da' | 'es' | null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`…"""
+    setup_voice = Topic("setup/voice")
+    """The voice the lamp speaks in (`{voice: 'Brian' | null, own?: 'HeyGen'}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser…"""
     setup_zone = Topic("setup/zone")
     """The time zone a person gave the lamp (`{zone: 'Asia/Ho_Chi_Minh' | null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f…"""
     skills_ask = Topic("skills/ask")
@@ -330,7 +336,7 @@ class topics:
     speaker_audio = Topic("speaker/audio")
     """A computer's sound for the lamp's speaker (`speaker.stream`, control.md 'The speaker'): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms."""
     speaker_state = Topic("speaker/state")
-    """The mixer's owning Actions process reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants n…"""
+    """The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran…"""
     speaker_volume = Topic("speaker/volume")
     """The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0."""
     speaker1_play = Topic("speaker1/play")
@@ -383,6 +389,10 @@ class topics:
     """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hi`…"""
     voice_said = Topic("voice/said")
     """Text, whether it is finished, and the locale and the request's number if known."""
+    voice_set_reply = Topic("voice/set/reply")
+    """What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice."""
+    voice_set_request = Topic("voice/set/request")
+    """A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice`"""
     voice_sound = Topic("voice/sound")
     """Optional committed playout interval belonging to one matching audio generation"""
     voice_state = Topic("voice/state")
@@ -407,7 +417,7 @@ class topics:
 
 class services:
     actions_call = Service("actions/call")
-    """Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes."""
+    """Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes."""
     actions_tools = Service("actions/tools")
     """The executive's functions now, from its `tools.json`."""
     apps_deploy = Service("apps/deploy")

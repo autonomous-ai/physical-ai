@@ -24,6 +24,7 @@ pub mod door;
 pub mod for_me;
 pub mod held;
 pub mod http;
+pub mod library;
 pub mod marks;
 pub mod model;
 pub mod moment;
@@ -39,6 +40,8 @@ pub mod search;
 pub mod status;
 pub mod tasks;
 pub mod time;
+pub mod timers;
+pub mod work;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
@@ -150,6 +153,11 @@ impl Line {
         self.why == Some(pai_msgs::CalledWhy::Computer)
     }
 
+    /// Whether words of it came.
+    fn worded(&self) -> bool {
+        !self.words.trim().is_empty()
+    }
+
     /// When it was asked: as it ended, or, where nobody said when that was, as it began.
     fn said_us(&self) -> u64 {
         let ended = self.was.as_ref().and_then(|was| was.ended_us);
@@ -212,6 +220,12 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
             None => "someone",
         };
         let ago = Duration::from_micros(now_us.saturating_sub(earlier.start_us)).as_secs();
+        if earlier.words.trim().is_empty() {
+            text.push_str(&format!(
+                "\n- {ago} s ago, {who} called you, and no words of it came to you"
+            ));
+            continue;
+        }
         text.push_str(&format!(
             "\n- {ago} s ago, {who}: \"{}\"{}",
             earlier.words.replace('"', "'").replace(['\n', '\r'], " "),
@@ -413,6 +427,26 @@ pub struct Own {
     pub text: String,
     /// Cut short: `text` is what was written, not all of what was said.
     pub cut: bool,
+    /// `text` is told as it is, not as words said: a call that wasn't done, or words whose end
+    /// nobody told.
+    pub as_is: bool,
+}
+
+impl Own {
+    /// The lamp said it.
+    fn lamps(&self) -> bool {
+        !self.theirs && !self.as_is
+    }
+}
+
+/// An answer the mind gave the voice, over by all it knows.
+struct JustSaid {
+    /// When its words began to be written, on [`clock::now_us`]'s clock.
+    began_us: u64,
+    over_us: u64,
+    text: String,
+    /// Heard to its end; else nobody told how it ended.
+    whole: bool,
 }
 
 /// A line heard lately: its id, its words, the face the eyes saw saying it, and when it came.
@@ -430,14 +464,7 @@ pub const OWN_KEEPS: Duration = Duration::from_secs(600);
 pub const OWN_MOST: usize = 12;
 pub const OWN_CHARS: usize = 300;
 
-/// How long ago, in words, as both models are told it.
-pub fn ago(since: Duration) -> String {
-    match since.as_secs() {
-        s @ 0..60 => format!("{s} s ago"),
-        s @ 60..3_600 => format!("{} min ago", s / 60),
-        s => format!("{} h ago", s / 3_600),
-    }
-}
+pub use pai_msgs::status::ago;
 
 /// The feeling the lamp holds, and since when, as the talker is told it. The stream isn't: told its
 /// own word it names it again, and a small sadness no longer ends (contract 0.116).
@@ -503,6 +530,10 @@ pub fn own_lines_note(lines: &[Own], now: Option<&str>, world: Option<&Value>) -
     let mut text = String::from("\n\nWhat was said in the last 10 minutes, oldest first:");
     for line in lines {
         let ago = ago(line.ago);
+        if line.as_is {
+            text.push_str(&format!("\n- {ago}, {}", line.text));
+            continue;
+        }
         let words: String = line.text.chars().take(OWN_CHARS).collect();
         text.push_str(&format!(
             "\n- {ago}, {}: \"{}\"{}",
@@ -535,10 +566,27 @@ pub trait Senses: Send + Sync + 'static {
     fn learned(&self) -> Vec<String> {
         Vec::new()
     }
+    /// The acts the lamp can do ([`library`]): none by default, or before `pai-act` has said them.
+    fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
+        #[cfg(test)]
+        return library::todays();
+        #[cfg(not(test))]
+        Arc::default()
+    }
     /// Whether `gate/senses` is open now: shut, muted or unheard, the lamp says nothing. Open by
     /// default.
     fn open(&self) -> bool {
         true
+    }
+    /// Whether the voice says that the service it speaks with can't be reached now (`voice/link`,
+    /// kept): not while nobody says so.
+    fn voice_away(&self) -> bool {
+        false
+    }
+    /// Whether the lamp is a private room, where each line hears and changes every reminder
+    /// (`PAI_PRIVATE_ROOM`): no by default.
+    fn private_room(&self) -> bool {
+        false
     }
     /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
@@ -554,6 +602,11 @@ pub trait Senses: Send + Sync + 'static {
     fn brief(&self, _skill: &str) -> Option<String> {
         None
     }
+    /// The skills the agent does by their page (`skills/brief`, contract 0.200): none by default,
+    /// or while `pai-skills` doesn't answer.
+    fn paged(&self) -> Vec<tasks::Paged> {
+        Vec::new()
+    }
     /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
@@ -562,6 +615,11 @@ pub trait Senses: Send + Sync + 'static {
     /// What is set up of one of [`status::OF`], as the model is told it ([`status`]): away by
     /// default.
     fn status(&self, _of: &str) -> Value {
+        status::none(status::why::AWAY)
+    }
+    /// Which accounts are linked, asked for the person's line `line` ([`status::ACCOUNTS`]): away by
+    /// default. Blocking, as [`Senses::status`].
+    fn accounts(&self, _line: &str) -> Value {
         status::none(status::why::AWAY)
     }
     /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
@@ -761,6 +819,8 @@ pub struct Mind {
     /// The words of the last answer to a line, and when it began: the voice tells a line of the
     /// lamp's only once it is over ([`Self::saying_note`]).
     saying: std::sync::Mutex<Option<(u64, String)>>,
+    /// The last answer said by the mind's own asks, until the voice has told its line.
+    just_said: std::sync::Mutex<Option<JustSaid>>,
     line_ended: tokio::sync::Notify,
     /// The day's record (`record`), once it is kept.
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
@@ -806,10 +866,10 @@ functions does, you call it, and a few words go with it.\n",
 - They ask what time it is. You: \"Ten past twelve.\"\n\
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
 my desk. Is it raining?\"\n\
-- They ask for a happy wiggle. You call move with happy_wiggle, and: \"Like this!\"\n\
+- They ask for a happy wiggle. You call act with happy_wiggle, and: \"Like this!\"\n\
 - They ask you to stand up straight. You call set_pose with normal, and: \"Okay, up I go!\"\n\
 - You asked your body for something and it came back as not done. You: \"Hm, that didn't work.\"\n\
-- They ask how you look when you're curious. You call move with curious, and: \"Hm, what's that?\""
+- They ask how you look when you're curious. You call act with curious, and: \"Hm, what's that?\""
 );
 
 /// What the world view says of the moment that a model can't read from its numbers, as the
@@ -857,14 +917,21 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// What `world/state` carries for other programs, and the talker is not told: the signals of the
 /// senses and the mind, the words and the memory it has in the talk itself (0.149), how warm each
 /// motor is, which waits for a count on the real model (0.144), and the id of the line in focus
-/// (0.179); and what [`now_note`] says in words, whose times are a clock's count. Taken out before
-/// the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 11] = [
+/// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
+/// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
+/// before the cut, so that they push nothing else out of it.
+const NOT_TOLD: [&str; 15] = [
     "/signals",
     "/happened",
     "/memory",
     "/self/motors",
+    "/self/mood/breath",
+    "/self/mood/felt",
     "/focus/line",
+    // Told in words ([`timers`]).
+    "/self/timers",
+    // Told in words, and what it is about to whoever asked for it alone ([`work`]).
+    "/self/tasks",
     "/here/since_us",
     "/turn",
     "/self/doing",
@@ -896,9 +963,14 @@ fn told_world(world: &Value) -> Value {
 
 /// The system message for one line: the persona, the moment, the lamp's local time and date, and
 /// what memory recalled.
-pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) -> String {
+pub fn prompt(
+    acts: &pai_msgs::ActLibrary,
+    world: Option<&Value>,
+    time: Option<&str>,
+    recalled: &[String],
+) -> String {
     let mut text = String::from(PERSONA);
-    text.push_str(&marks::note());
+    text.push_str(&marks::note(acts));
     match world {
         Some(world) => {
             let mut json = told_world(world).to_string();
@@ -1091,6 +1163,7 @@ impl Mind {
             lines: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
             saying: std::sync::Mutex::default(),
+            just_said: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
@@ -1264,8 +1337,8 @@ impl Mind {
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
-        // A sound with no words asks nothing of its own.
-        if !line.words.trim().is_empty() {
+        // A sound with no words asks nothing of its own, unless the lamp was called by it.
+        if line.worded() || line.why.is_some() {
             self.held
                 .answering(&line.line, &line.all_words(), clock::now_us());
         }
@@ -1293,7 +1366,7 @@ impl Mind {
             stopped: None,
             text: String::new(),
             back_at: None,
-            marks: marks::Marks::default(),
+            marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
             marked: 0,
             sent_chars: 0,
@@ -1305,8 +1378,9 @@ impl Mind {
                 line.care,
             ),
         };
-        // No words, of a sound that cut an answer: the model says what is said now.
-        let wordless = line.words.trim().is_empty();
+        // No words, of a sound that cut an answer: the model says what is said now. A person who
+        // called the lamp, and whose words didn't come, is answered as any line is.
+        let wordless = !line.worded() && line.why.is_none();
         let ended = if wordless && line.cut.is_none() {
             quiet::NO_WORDS
         } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
@@ -1537,7 +1611,7 @@ impl Mind {
             return quiet::NO_WORDS;
         };
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
-        let mut system = prompt(world.as_ref(), None, &[]);
+        let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
         system.push_str(&own_lines_note(&own, line.face.as_deref(), world.as_ref()));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
@@ -1705,7 +1779,7 @@ impl Mind {
                         at,
                     });
                 }
-                pai_msgs::ActWhen {
+                pai_msgs::ActPhrase {
                     of: answer.cause_id.clone(),
                     mark: name.clone(),
                 }
@@ -1915,7 +1989,8 @@ impl Mind {
             let promised = answer.stopped.is_some()
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
-            let not_asked = if line.is_note() && call.name == acts::FORGET {
+            let persons = acts::is_a_persons(&call.name);
+            let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)
@@ -1949,7 +2024,7 @@ impl Mind {
             if let Some(tasks) = &self.tasks
                 && matches!(
                     call.name.as_str(),
-                    tasks::START_TASK | tasks::CONFIRM_TASK | tasks::STOP_TASK
+                    tasks::START_TASK | tasks::START_SKILL | tasks::CONFIRM_TASK | tasks::STOP_TASK
                 )
             {
                 let ask = format!("{id}-a{}", at + 1);
@@ -1973,10 +2048,7 @@ impl Mind {
                 Ok((act, result)) => {
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
-                    if act.is_some()
-                        && result["ok"] == true
-                        && pai_actions::server::has_outcome(&calls[at].name)
-                    {
+                    if act.is_some() && result["ok"] == true && has_outcome(&calls[at].name) {
                         // With nothing heard yet, the end of a motion, or of a skill whose note
                         // is there to be worded, is not waited for: silence.
                         let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
@@ -2021,7 +2093,8 @@ impl Mind {
         for (call, result) in calls.iter().zip(results) {
             if result["ok"] == false {
                 let why = result["why"].as_str().unwrap_or("failed");
-                self.held.not_done(line, &call.id, why);
+                self.held
+                    .not_done(line, &call.id, why, result["error"].as_str());
             }
         }
     }
@@ -2129,6 +2202,7 @@ impl Mind {
             cause: Some(cause.to_owned()),
             // The lamp's own idea: nobody asked for it.
             person: None,
+            on: None,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Conversation,
@@ -2179,10 +2253,11 @@ impl Mind {
     ) -> (Option<Act>, Value) {
         let person = person_of(line, self.senses.world().as_ref());
         let (now, clock_id) = self.actors.clock();
-        let ask = TaskAsk {
+        let mut ask = TaskAsk {
             id,
             cause: Some(line.line.clone()),
             person: person.clone(),
+            on: None,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Person,
@@ -2237,7 +2312,17 @@ impl Mind {
             };
             return (Some(Act::new("tasks", "stop", Some(setting))), told);
         }
-        let (verb, outcome) = if call.name == tasks::START_TASK {
+        let (verb, outcome) = if call.name == tasks::START_SKILL {
+            let given = |key: &str| {
+                let said = call.args[key].as_str().map(str::trim);
+                said.filter(|said| !said.is_empty()).map(str::to_owned)
+            };
+            let (Some(skill), Some(task)) = (given("skill"), given("task")) else {
+                return (None, serde_json::json!({"ok": false, "why": "no_task"}));
+            };
+            let started = blocking(move || tasks.skill(&ask, &skill, &task)).await;
+            ("run", started)
+        } else if call.name == tasks::START_TASK {
             let Some(task) = call.args["task"]
                 .as_str()
                 .map(str::trim)
@@ -2246,6 +2331,14 @@ impl Mind {
             else {
                 return (None, serde_json::json!({"ok": false, "why": "no_task"}));
             };
+            // A place that is none is said back, never left out: the work would go elsewhere.
+            if let Some(on) = call.args["on"].as_str().filter(|on| !on.trim().is_empty()) {
+                ask.on = pai_msgs::GoesTo::place(on);
+                if ask.on.is_none() {
+                    let told = serde_json::json!({"ok": false, "why": "no_such_computer"});
+                    return (None, told);
+                }
+            }
             // Any offer before it is let go.
             let mut generation = 0;
             if let Ok(mut offer) = self.offer.lock() {
@@ -2333,6 +2426,13 @@ impl Mind {
             .unwrap_or_default()
     }
 
+    async fn paged(&self) -> Vec<tasks::Paged> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.paged())
+            .await
+            .unwrap_or_default()
+    }
+
     async fn settings(&self) -> Vec<Value> {
         let actors = self.actors.clone();
         tokio::task::spawn_blocking(move || actors.settings())
@@ -2413,6 +2513,32 @@ impl Mind {
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
+        if let Ok(mut just_said) = self.just_said.lock() {
+            just_said.take_if(|said| said.began_us <= forgot_us);
+            // The voice tells the line of a talk after its end, and the end may be lost: asked in
+            // between, the model knew nothing of the answer it had just given, and gave it again
+            // (the main test lamp, 25 Dec 14:03:31).
+            // It goes with the other last lines too, when nobody looked while its line was told.
+            just_said.take_if(|just| {
+                let since = Duration::from_micros(now_us.saturating_sub(just.began_us));
+                let over = Duration::from_micros(now_us.saturating_sub(just.over_us));
+                over >= OWN_KEEPS || said.iter().any(|line| line.lamps() && line.ago < since)
+            });
+            said.extend(just_said.as_ref().map(|just| Own {
+                ago: Duration::from_micros(now_us.saturating_sub(just.over_us)),
+                theirs: false,
+                face: None,
+                text: if just.whole {
+                    just.text.clone()
+                } else {
+                    let words: String = just.text.chars().take(OWN_CHARS).collect();
+                    let words = words.replace('"', "'").replace(['\n', '\r'], " ");
+                    format!("you were saying: \"{words}\" (nobody told you yet how much was heard)")
+                },
+                cut: false,
+                as_is: !just.whole,
+            }));
+        }
         self.held.forget(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|kept| kept.at_us > forgot_us);
@@ -2426,11 +2552,13 @@ impl Mind {
                         face: kept.face.clone(),
                         text: kept.words.trim().to_owned(),
                         cut: false,
+                        as_is: false,
                     })
                     .filter(|line| line.ago < OWN_KEEPS),
             );
         }
         self.held.forget_asked(forgot_us);
+        said.extend(self.held.not_done_yet(now));
         said.sort_by_key(|line| std::cmp::Reverse(line.ago));
         said
     }
@@ -2454,7 +2582,7 @@ impl Mind {
         let (began_us, text) = saying.filter(|(_, text)| !text.is_empty())?;
         let since = Duration::from_micros(clock::now_us().saturating_sub(began_us));
         let lasts = Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
-        let over = since > lasts || own.iter().any(|line| !line.theirs && line.ago < since);
+        let over = since > lasts || own.iter().any(|line| line.lamps() && line.ago < since);
         (!over).then_some(text)
     }
 
@@ -2517,8 +2645,14 @@ impl Mind {
         else {
             return status::none(status::why::UNKNOWN);
         };
-        let senses = self.senses.clone();
-        let read = tokio::task::spawn_blocking(move || senses.status(of));
+        let (senses, asked_in) = (self.senses.clone(), line.line.clone());
+        // Nobody asked in a program's note, so there is nobody to tell of their accounts.
+        let nobodys = line.is_note();
+        let read = tokio::task::spawn_blocking(move || match of {
+            status::ACCOUNTS if nobodys => status::none(status::why::NOT_THEIRS),
+            status::ACCOUNTS => senses.accounts(&asked_in),
+            _ => senses.status(of),
+        });
         let answer = read
             .await
             .unwrap_or_else(|_| status::none(status::why::FAILED));
@@ -2665,6 +2799,11 @@ struct Round {
     /// Its end. Its acts are asked only now, so words said before them never make the model's
     /// time read as the acts'.
     done: Option<Duration>,
+}
+
+/// Whether a function's act ends with a `robot/outcome`: one that only reads has none.
+fn has_outcome(name: &str) -> bool {
+    !pai_schedule::tools::is_tool(name) || pai_schedule::tools::changes(name)
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.

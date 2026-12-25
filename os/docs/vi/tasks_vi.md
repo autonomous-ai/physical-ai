@@ -40,6 +40,17 @@ khoản của bên gọi. Nội dung JSON giống yêu cầu trên socket. Có t
    `tasks/cancel` rút đề xuất. `tasks/stop` cũng dùng được với việc bắt
    đầu qua socket.
 
+**Một kỹ năng trên robot chạy ngay** (hợp đồng 0.188): cùng yêu cầu đó với
+`{skill, words, cause?, claim?, line_us?, person?}`, không đề xuất và không
+`guard`, cho tác tử của chính đèn. `words` là điều người dùng nói và điều công
+việc cần biết. `call_id` là mã của yêu cầu, nên hỏi hai lần vẫn là một lượt
+chạy. Việc giữ tên kỹ năng và lời nói; khi lượt chạy bắt đầu, pai-tasks hỏi
+pai-skills về kỹ năng (`skills/open`, riêng tư, chỉ cho pai-tasks: `{skill}`
+trả `{page, folder}`) rồi đưa trang cho tác tử, lời nói đứng sau, nên tác tử
+không phải tự mở trang. Kỹ năng không được chạy thì kết thúc `failed`, không
+giao gì, lý do nằm trong `code` của việc (`skills_away` khi pai-skills không
+trả lời).
+
 Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Brain v3,
 #11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
 cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`
@@ -86,7 +97,7 @@ nhập vẫn dùng socket.
 
 Mỗi ngày một lần, `pai-tasks` tìm thói quen của chủ đèn trong các trang ký ức của họ và ghi lại thành mục `## Routines` trên trang của họ, để phần mở đầu của dòng suy nghĩ đọc (`night_routines`; PM lúc 08:37 và 14:03 trên #12464). Thói quen là một sự thật, không bao giờ là luật.
 
-- **Khi nào:** không thấy và không nghe ai trong 15 phút theo `world/state`, hoặc `mood/state` báo đèn vừa ngủ (không bao giờ báo khi giấc ngủ đang tạm gác), và lần dọn trước đã cách ít nhất 20 giờ (`night-routines.last` trong kho, nên khởi động lại không chạy hai lần). Đêm đọc hoặc hỏi mô hình thất bại thì thử lại ở lần sau khi không có ai.
+- **Khi nào:** không thấy và không nghe ai trong 15 phút theo `world/state`, và lần dọn trước đã cách ít nhất 20 giờ (`night-routines.last` trong kho, nên khởi động lại không chạy hai lần). Đêm đọc hoặc hỏi mô hình thất bại thì thử lại ở lần sau khi không có ai.
 - **Đọc gì:** trang của chủ đèn và trang của 14 ngày gần nhất, qua phần đọc của `memory/routines` (`{who, days}`), mà `pai-memory` chỉ cho unit này.
 - **Hỏi gì:** mô hình, qua bộ chuyển tiếp của pai-cloud với token của nó, như bộ chấm việc theo dõi (`think`): các thói quen thấy từ 3 ngày trở lên, mỗi cái một dòng `- HH:MM DAYS: what`, tối đa 8, không tên, không sức khỏe, tiền bạc hay người khác.
 - **Nếu có lệnh quên giữa chừng:** câu trả lời của phần đọc mang số lần quên của memory, và lần ghi gửi lại số đó; memory từ chối lần ghi (`forgotten`) nếu người đó hoặc mọi người đã bị quên trong lúc hỏi mô hình, nên không có gì rút ra từ trang đã quên được ghi lại.
@@ -3804,6 +3815,12 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   trước lúc giao cho tới khi xóa xong: phiên bị bỏ lại do rớt hay khởi động
   lại được xóa ở một lần nhìn sau, cách nhau tối đa 30 s khi rảnh, và cuộc
   trò chuyện duy nhất mà bản trước giữ cũng vậy.
+- **Tool của chính robot.** Cài đặt của Hermes có một server `robot`
+  (`/usr/bin/python3 -m pai.agent_tools`, từ SDK mà lamp-update đặt ở
+  `/usr/local/lib/pai/sdk-python`), khởi động một lần cho mọi việc. Mô hình
+  thấy ngay từng tool (`tools.tool_search` là `off`): nếu để mặc định, Hermes
+  giấu tool của server và bắt mô hình phải tìm trước. Hermes riêng của một
+  make không có cả hai: lượt chạy của nó không có số của việc.
 - **Lời gọi tool là của việc nào.** Hermes giữ một server tool cho mọi phiên
   và không nói cho nó biết lời gọi là của ai. Vì vậy pai-tasks ghi một plugin
   nhỏ vào Hermes (`plugins/lamp-task`, bật trong `plugins.enabled`): hook của
@@ -6162,7 +6179,9 @@ của builder đầu tiên trên #8240):
   đi cùng chính `new` (`--task`) thì được kiểm. Phiên được gọi tên, agent
   cloud, Devin (lời gõ sau) và OpenClaw (lời đầu được chứng minh riêng) giữ
   như trước. Dispatch ở `uncertain` với mã `start_checking`. Nó không quay
-  về `prepared` hay `queued`, và không bao giờ tự gửi lại.
+  về `prepared` hay `queued`, và không bao giờ tự gửi lại. Trong lúc đó
+  `tasks/progress` báo nó là `started`: việc có thể đang chạy ở đó, nên đèn
+  không nói là nó đã hỏng.
 - **Tìm trong 15 phút.** Ở vòng kế tiếp, rồi mỗi 30 giây
   (`START_LOOK_EVERY_MS`), worker Harness chạy một `harness ps --machine
   <id> --json` (`Cli::started`, `read_timeout`), không bao giờ trên đường
@@ -6755,11 +6774,12 @@ dấu không ghi được thì trả lời `forget_failed`. Cuộc trò
 chuyện được giữ của mỗi agent trực tiếp được kết thúc và xóa
 (`Direct::forget`): ngay lập tức khi không có lượt nào đang chạy, nếu không
 thì sau lượt đó và trước lượt kế tiếp; trên Hermes phiên riêng của mỗi tác vụ
-mất đi khi nó kết thúc. Lần nào gateway từ chối thì được thử
+mất đi khi nó kết thúc, cùng các bức ảnh mà công cụ đưa cho nó. Lần nào gateway từ chối thì được thử
 lại và không giữ tác vụ nào; pai-tasks khởi động lại trước khi xong thì mất
 lần đó của OpenClaw. Những gì Hermes đã giữ về người dùng trước khi việc này bị tắt,
-`memories/` của chính nó và lời trong log, cũng bị xóa
-(`hermes_config::forget`); không xóa được thì câu trả lời là
+`memories/` của chính nó và lời trong log, cũng bị xóa, cùng các bức ảnh mà
+công cụ đưa cho nó, kể cả ảnh từ camera của robot, được nó giữ thành tệp trong
+`image_cache/` một ngày (`hermes_config::forget`); không xóa được thì câu trả lời là
 `forget_failed`. Một tác vụ giao sau đó có
 bản ghi của nó. Giọng nói cũng buông việc nó giao gần nhất (`HANDED`), dù
 tasks part trả lời thế nào, nên không có ghi chú việc-còn-mở nào và không có "mất sau khi
@@ -7026,6 +7046,38 @@ Fixture `crates/tasks/tests/fixtures/openclaw-session-research.jsonl` có
 mỗi dòng là một `event_json`, mọi chữ đều là chữ bịa ra. Test nạp nó vào một
 database SQLite có các bảng của OpenClaw. Đây là bản tạm (placeholder) cho
 tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
+
+## Ai đã nhờ việc này (`tasks/progress`)
+
+Với `pai-tasks serve --progress` (bật trong unit sản phẩm), pai-tasks giữ
+trên bus các việc đã bắt đầu từ lúc đèn khởi động, đang làm hay đã xong
+(`TasksProgress`, hợp đồng 0.184). Với mỗi việc: số của nó (`id`), nó đang ra
+sao (`status`: `started`, `done`, `failed` hoặc `stopped`; `waits_for:
+person` khi nó đang hỏi điều gì), `line_us`, `cause`, `person`, `goal` và
+`note`.
+
+- **`line_us`** là lúc câu nói nhờ việc kết thúc, theo đồng hồ của bus
+  (`pai_bus::monotonic_us`). Lệnh confirm nói điều đó (`line_us`, `person`,
+  đều không bắt buộc); một thời điểm chưa tới bị từ chối `bad_request`. Nếu
+  không nói, như từ app, đó là lúc việc được bắt đầu.
+- **`goal`** là việc để làm gì, bằng chính lời đã dùng để bắt đầu nó.
+  **`note`** là lời cuối của chính việc đó: điều nó hỏi khi đang chờ người,
+  kết quả khi đã xong hoặc hỏng. Việc bị người dừng thì không có. Mỗi cái dài
+  nhất 300 ký tự, bị cắt thì kết thúc bằng `…`; câu trả lời đầy đủ ở
+  `tasks/read`.
+- **Lệnh quên** (`forget_sessions`) xoá `person`, `goal` và `note` của các
+  việc nó giữ. Việc đang ra sao vẫn được báo, vì các hành động của nó cần.
+- **Trước khi giao.** Việc được báo ngay trong lượt bắt đầu nó, trước khi
+  lệnh giao rời luồng của store, nên bên nhận một hành động của nó đã biết
+  việc đó. Lần publish hỏng được thử lại ở lượt sau.
+- **Khi có người dừng** một việc đang làm, `stopped` được nói ngay lúc được
+  yêu cầu, không đợi engine kết thúc lượt chạy: từ đó không hành động nào
+  của nó còn giữ robot.
+- **Được giữ.** Nó nằm trong store cùng với việc, nên pai-tasks khởi động
+  lại sẽ báo lại. Việc của lần khởi động đèn trước bị bỏ ra: thời điểm của nó
+  theo đồng hồ của lần đó.
+- Nó nói ai đã nhờ và nhờ để làm gì, nên ở lại trên đèn (`STAYS_ON_THE_LAMP`) và không kỹ
+  năng nào được đọc (`NEVER_READ`).
 
 ## Dữ liệu của brain trên bus (#10724, bước 1-2)
 

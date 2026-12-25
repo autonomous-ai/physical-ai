@@ -1763,6 +1763,7 @@ pub fn serve(
     if files.bus_root.is_some() {
         engine = engine
             .telling_every_line(Arc::new(crate::hearing::words))
+            .telling_words_so_far(Arc::new(crate::hearing::so_far))
             .telling_each_start(Arc::new(crate::hearing::begun));
     }
     // The owner's app-paired computers' daily notes counts (C157,
@@ -5776,6 +5777,7 @@ impl Heeding {
         if let Some(voices) = self.kept_voices() {
             voices.forget_the_caller();
         }
+        crate::voices_lately::forget();
         // The lines' speaking faces too, for a join (`Self::same_speaker`),
         // and how the room was.
         self.spoke.clear();
@@ -8197,13 +8199,9 @@ fn save(file: Option<&Path>) {
 /// opens its own as its sound begins, by the lamp's own voice-activity
 /// detection, and closes it at its end, so a quiet room holds nothing open
 /// (the PM's 13:16 on #12464). The line's sound waits while it opens, and
-/// none is lost. Nor under the speech split, where a line's model is chosen as
-/// it begins. Nova through the relay, and Deepgram's own address, keep one, as
-/// before.
+/// none is lost. Under the speech split, Nova's alone, once the lamp speaks. Nova
+/// through the relay, and Deepgram's own address, keep one, as before.
 fn keeps_a_listener(config: &crate::second_config::SecondConfig) -> bool {
-    if config.stt_model == crate::second_config::SttModel::Split {
-        return false;
-    }
     let parakeet = config.stt_model == crate::second_config::SttModel::Parakeet
         && matches!(config.stt, crate::second_config::Stt::Autonomous { .. });
     if parakeet {
@@ -13657,8 +13655,8 @@ mod tests {
     /// `PAI_NAME_IN_PASSING=ignored`, `--spoken-to`,
     /// `PAI_NAME_SECOND_SIGN`, `PAI_NAME_STAYS_IN_ITS_LINE` and
     /// `PAI_BUSY_ENDS_SOONER`; no voice model, no `PAI_NAME_OR_FOLLOW_UP`. The engine's switches
-    /// (`PAI_SECOND_NAME_CARRIES`, the call taking the next line,
-    /// `PAI_NOT_FOR_ME_WORDS`) are not on this path.
+    /// (`PAI_SECOND_NAME_CARRIES`, the call taking the next line)
+    /// are not on this path.
     fn remark_scene(scene: Scene, lines: &[SceneLine]) -> Vec<Option<&'static str>> {
         remark_scene_with_privacy(scene, lines, None)
     }

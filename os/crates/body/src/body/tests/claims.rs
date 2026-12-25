@@ -6,7 +6,9 @@ use pai_bus::{
     Bus as TestBus, Writer,
     service::{Caller, Client, Server},
 };
-use pai_msgs::{Actor, BodyMoveReply, BodyMoveRequest as Request, RobotOutcome, Went};
+use pai_msgs::{
+    ActProgress, ActStatus, Actor, BodyMoveReply, BodyMoveRequest as Request, RobotOutcome, Went,
+};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
@@ -236,6 +238,22 @@ fn a_look_up_is_made_by_the_arm() {
 #[test]
 fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
     let mut f = Fixture::new("pai-act.service");
+    let (topic, kind) = (ActProgress::TOPIC, ActProgress::TYPE);
+    let mut progress = f
+        ._cleanup
+        .0
+        .subscribe_typed(topic, "progress", kind)
+        .unwrap();
+    let mut told = |wait| -> Option<ActProgress> {
+        let message = progress.recv(Duration::from_millis(wait)).unwrap()?;
+        let act: ActProgress = message.parse().unwrap();
+        act.check().unwrap();
+        assert_eq!(
+            (act.id.as_str(), act.what.as_str()),
+            ("lean-1", "move.lean")
+        );
+        Some(act)
+    };
     let boot = pai_bus::kernel_boot_id().unwrap();
     let until = pai_bus::monotonic_us() + 10_000_000;
     let at = |step, gesture, source| crate::body::Glimpse {
@@ -267,6 +285,14 @@ fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
         (done.ask.as_str(), done.what.as_str(), done.outcome),
         ("lean-1", "move.lean", Went::Did)
     );
+    // Told to have started once, as it began to play, then its one end.
+    let (started, done) = (told(2_000).unwrap(), told(2_000).unwrap());
+    assert_eq!(
+        (started.status, done.status),
+        (ActStatus::Started, ActStatus::Done)
+    );
+    assert!(started.at_us <= done.at_us && started.took_ms <= done.took_ms);
+    assert!(told(40).is_none());
     // The look takes over the lean's way back, and plays to its end.
     assert!(f.ask("look-1", "look_right", Priority::Conversation, boot, until));
     let (_, _, look) = f.door.borrow().take().unwrap();
@@ -290,6 +316,402 @@ fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
             .unwrap()
             .is_none()
     );
+}
+
+/// Contract 0.194: who asked a move comes by `body/move` too, from `pai-act` alone, and counts as it
+/// did from the sender itself.
+#[test]
+fn an_ask_says_who_asked_it() {
+    let ask = |more: Value| {
+        let mut ask = json!({"claim": {
+            "source": "pai-act", "priority": Priority::Skill,
+            "clock_id": pai_bus::kernel_boot_id().unwrap(),
+            "until_us": pai_bus::monotonic_us() + 5_000_000}});
+        for (key, value) in more.as_object().unwrap() {
+            ask[key] = value.clone();
+        }
+        ask
+    };
+    let mut act = Fixture::new("pai-act.service");
+    // Each as (a program's, the height waits).
+    for (id, more, told) in [
+        ("plain", json!({}), (false, false)),
+        ("thought", json!({"from": "thought"}), (false, false)),
+        ("skill", json!({"from": "skill"}), (false, false)),
+        ("computer", json!({"from": "computer"}), (true, true)),
+        ("agent", json!({"from": "agent"}), (true, false)),
+    ] {
+        let reply = act.draw(id, "nod", &Value::Null, ask(more));
+        assert!(reply.accepted, "{id}: {reply:?}");
+        let (_, _, source) = act.door.borrow().take().unwrap();
+        let asker = crate::claims::asker(Some(source));
+        assert_eq!((asker.program, asker.app), told, "{id}");
+        assert!(!asker.replace, "{id}");
+    }
+    // A paired computer's comes under its own name, which nobody else's may say.
+    let paired = |from: &str| {
+        let mut paired = ask(json!({"from": from}));
+        paired["claim"]["source"] = json!("control:c_1");
+        paired
+    };
+    let reply = act.draw("paired", "nod", &Value::Null, paired("computer"));
+    assert!(reply.accepted, "{reply:?}");
+    let (_, _, source) = act.door.borrow().take().unwrap();
+    assert!(crate::claims::asker(Some(source)).replace);
+    assert!(
+        !act.draw("not", "nod", &Value::Null, paired("skill"))
+            .accepted
+    );
+}
+
+/// Each of the lamp's recordings, sent as an act will send it: its file's positions over the bus from
+/// `pai-act`, taken frame for frame and said done at its end.
+#[test]
+fn every_recording_goes_through_the_door_as_an_act_sends_it() {
+    let mut act = Fixture::new("pai-act.service");
+    let ask = json!({"claim": {
+        "source": "pai-act", "priority": Priority::Skill,
+        "clock_id": pai_bus::kernel_boot_id().unwrap(),
+        "until_us": pai_bus::monotonic_us() + 25_000_000}});
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../acts/recordings");
+    let mut names: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 28);
+    for file in names {
+        let file: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        let name = format!("act-{}", file["name"].as_str().unwrap().replace('_', "-"));
+        let drawn =
+            json!({"step_ms": file["step_ms"], "frames": file["frames"], "path": "straight"});
+        let reply = act.draw(&name, &name, &drawn, ask.clone());
+        assert!(reply.accepted, "{name}: {reply:?}");
+        let (clip, _, source) = act.door.borrow().take().unwrap();
+        assert_eq!(json!(clip.frames), file["frames"], "{name}");
+        // As recorded: not along the smooth path of a move somebody drew.
+        assert_eq!(clip.path(), clips::Path::Straight, "{name}");
+        let at = |step, gesture, finished| crate::body::Glimpse {
+            step,
+            gesture,
+            gesture_source: gesture.and(Some(source)),
+            gesture_finished: finished,
+            ..Default::default()
+        };
+        let mut door = act.door.borrow_mut();
+        door.step(&at(1, Some(clip.name), false), &[]);
+        door.step(&at(2, None, true), &[]);
+        drop(door);
+        let end = act.next();
+        assert_eq!((end.ask, end.outcome), (name, Went::Did));
+    }
+}
+
+/// A look is said done as it is there (`Glimpse::gesture_there`), and `body/now` goes on naming its
+/// ask while it holds; its own end is not said again.
+#[test]
+fn a_look_is_said_done_once_there_and_still_plays_under_its_ask() {
+    use pai_msgs::BodyNow;
+    let mut f = Fixture::new("pai-act.service");
+    let mut now = f
+        ._cleanup
+        .0
+        .subscribe_typed(BodyNow::TOPIC, "act", BodyNow::TYPE)
+        .unwrap();
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 20_000_000;
+    assert!(f.ask("look-1", "aim_left", Priority::Conversation, boot, until));
+    let (_, _, look) = f.door.borrow().take().unwrap();
+    let at = |there| Glimpse {
+        gesture: Some("aim_left"),
+        gesture_source: Some(look),
+        gesture_asked: true,
+        gesture_there: there,
+        ..Default::default()
+    };
+    f.door.borrow_mut().step(&at(false), &[]);
+    let early = f.outcomes.recv(Duration::from_millis(40)).unwrap();
+    assert!(early.is_none(), "said before it was there");
+    f.door.borrow_mut().step(&at(true), &[]);
+    let done = f.next();
+    assert_eq!(
+        (done.ask.as_str(), done.what.as_str(), done.outcome),
+        ("look-1", "move.aim_left", Went::Did)
+    );
+    // Said again each second: every word after the end, while it holds, still names it.
+    let mut held = 0;
+    while held < 2 {
+        let message = now.recv(Duration::from_secs(3)).unwrap().expect("body/now");
+        let said: BodyNow = message.parse().unwrap();
+        if message.header.at_us > done.at_us {
+            assert_eq!(said.ask.as_deref(), Some("look-1"), "{said:?}");
+            held += 1;
+        }
+    }
+    f.door.borrow_mut().step(
+        &Glimpse {
+            gesture_finished: true,
+            ..Default::default()
+        },
+        &[],
+    );
+    let message = now.recv(Duration::from_secs(3)).unwrap().expect("body/now");
+    assert_eq!(message.parse::<BodyNow>().unwrap().ask, None);
+    let again = f.outcomes.recv(Duration::from_millis(60)).unwrap();
+    assert!(again.is_none(), "its end is said twice");
+}
+
+/// One step of [`looks`]: when, what plays, whether it is there, the head's and base's goals, and
+/// the arm's own (its lead taken off).
+struct Looked {
+    at: Duration,
+    plays: Option<&'static str>,
+    there: bool,
+    goals: [u16; 3],
+    arm: [f32; 2],
+    /// The head's pitch, where its look has it and where its motor is.
+    pitch: [u16; 2],
+    /// Where the arm's motors are.
+    arm_at: [u16; 2],
+}
+
+/// The whole-arm looks of `asks` in `pai-act`'s turns, each asked once the one before it was said
+/// done, through the door and the motor loop, on a lamp whose servos' ranges are read. Talking, so
+/// that the lamp leans as it does then.
+fn looks(asks: &[(Duration, &'static str)]) -> (BodyReport, Vec<Looked>, Vec<RobotOutcome>) {
+    let looked = looks_lifting(asks, None);
+    assert_eq!(looked.0.stop, Stop::Cancelled, "{:?}", looked.0);
+    looked
+}
+
+/// The same, of a lamp with a joint that lifts no faster than so many counts a second, against its
+/// weight.
+fn looks_lifting(
+    asks: &[(Duration, &'static str)],
+    lifts: Option<(usize, f32)>,
+) -> (BodyReport, Vec<Looked>, Vec<RobotOutcome>) {
+    let mut f = Fixture::new("pai-act.service");
+    let mut due = std::collections::VecDeque::new();
+    for (at, name) in asks {
+        let ask = json!({"instead": null, "drawn": null, "claim": {
+            "source": "mind", "priority": Priority::Conversation,
+            "clock_id": pai_bus::kernel_boot_id().unwrap(),
+            "until_us": pai_bus::monotonic_us() + 25_000_000}});
+        let reply = f.draw(name, name, &Value::Null, ask);
+        assert!(reply.accepted, "{name}: {reply:?}");
+        due.push_back((*at, f.door.borrow().take().unwrap()));
+    }
+    let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+    for (servo, range) in lamp.servos.iter_mut().zip(PAI_75C9_RANGES) {
+        servo.range = range;
+    }
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.climb = lifts;
+    let limits = Limits {
+        own_ranges: true,
+        app_reach: true,
+        ..Limits::folded_with(Tuning {
+            reach: [150, 15, 1, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap()
+    };
+    let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+    let mut seen = Vec::new();
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Speaking, 60)),
+        || {
+            let next = due.front().is_some_and(|(at, _)| time.get() >= *at);
+            let (gesture, by, source) = match next.then(|| due.pop_front()).flatten() {
+                Some((_, (clip, by, source))) => (Some(clip), by, Some(source)),
+                None => (None, Priority::Conversation, None),
+            };
+            let asked = Asked {
+                gesture,
+                deadlines: f.door.borrow().deadlines(),
+                ..Asked::default()
+            };
+            (asked, by, source)
+        },
+        |g| {
+            seen.push(Looked {
+                at: seen_at.get(),
+                plays: g.gesture,
+                there: g.gesture_there,
+                goals: g.goals,
+                arm: std::array::from_fn(|index| f32::from(g.arm_goals[index]) - g.arm_led[index]),
+                pitch: [g.goals[0], g.positions[0]],
+                arm_at: g.arm_positions,
+            });
+            f.door.borrow_mut().step(g, &[]);
+        },
+    );
+    let ends = asks.iter().map(|_| f.next()).collect();
+    let more = f.outcomes.recv(Duration::from_millis(60)).unwrap();
+    assert!(more.is_none(), "an end is said twice");
+    (report, seen, ends)
+}
+
+/// Peter-actor's HOLD on #12831 (8054368243): a look was said done as its goals were there, with a
+/// slowly lifting head still 32 to 87 counts below them. It is done once the head is there, however
+/// slowly it lifts, and before the look is over.
+#[test]
+fn a_look_is_said_done_only_once_a_slow_head_is_there() {
+    let within = crate::lease::REST_SLACK;
+    for (name, _) in crate::aim::MOVES {
+        for lifts in [None, Some(60.0), Some(30.0)] {
+            let slow = lifts.map(|most| (PITCH, most));
+            let (report, seen, ends) = looks_lifting(&[(Duration::from_secs(12), name)], slow);
+            assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+            assert_eq!((ends[0].outcome, &ends[0].why), (Went::Did, &None));
+            let from = seen.iter().position(|step| step.there);
+            let from = from.unwrap_or_else(|| panic!("{name}, {lifts:?}: never there"));
+            let holds = seen[from..]
+                .iter()
+                .take_while(|step| step.there)
+                .collect::<Vec<_>>();
+            let off = |step: &Looked| step.pitch[0].abs_diff(step.pitch[1]);
+            let (first, last) = (holds[0], holds[holds.len() - 1]);
+            eprintln!(
+                "slow head: {name}, lifts {lifts:?}: there {:?}, {} counts off, holds {:?}",
+                first.at,
+                off(first),
+                last.at - first.at
+            );
+            assert!(off(first) <= within, "{name}, {lifts:?}: {:?}", first.pitch);
+            assert!(
+                holds
+                    .iter()
+                    .all(|step| step.pitch[1].abs_diff(first.pitch[1]) <= within),
+                "{name}, {lifts:?}: the head goes on after it is said there"
+            );
+            // Time for a picture in the hold, but for a head that needs nearly all of it to come up.
+            let left = last.at - first.at;
+            assert!(
+                lifts == Some(30.0) || left >= Duration::from_secs(1),
+                "{name}: {left:?}"
+            );
+        }
+    }
+}
+
+/// Peter-actor's HOLD on #12831 (8055208205): of the looks `aim_desk` alone lifts the elbow, and an
+/// elbow that lifts at 30 counts a second was called stopped 36 counts short of where it stops.
+/// (What the body makes of so slow an arm on the way home is its guards', not the look's.)
+#[test]
+fn a_look_is_said_done_only_once_a_slow_arm_is_there() {
+    const ELBOW: usize = 2;
+    for lifts in [None, Some(60.0), Some(30.0)] {
+        let slow = lifts.map(|most| (ELBOW, most));
+        let (_, seen, ends) = looks_lifting(&[(Duration::from_secs(12), "aim_desk")], slow);
+        assert_eq!((ends[0].outcome, &ends[0].why), (Went::Did, &None));
+        let from = seen.iter().position(|step| step.there).unwrap();
+        let holds = seen[from..]
+            .iter()
+            .take_while(|step| step.there)
+            .collect::<Vec<_>>();
+        let (first, last) = (holds[0], holds[holds.len() - 1]);
+        eprintln!(
+            "slow arm: lifts {lifts:?}: there {:?}, elbow {}, holds {:?}, ends at {}",
+            first.at,
+            first.arm_at[1],
+            last.at - first.at,
+            last.arm_at[1]
+        );
+        assert!(
+            first.arm_at[1].abs_diff(last.arm_at[1]) <= crate::lease::THERE_WITHIN as u16,
+            "{lifts:?}: the elbow goes on after it is said there: {:?} to {:?}",
+            first.arm_at,
+            last.arm_at
+        );
+        assert!(last.at - first.at >= Duration::from_secs(1), "{lifts:?}");
+    }
+}
+
+/// Peter-actor's two finds on #12831 (8052533673): asked for in a row, the second look plays from
+/// where the first holds the lamp, never `busy`, and its arm comes to where the same look alone
+/// brings it, whenever it is asked: in the first one's hold, on its way back, or just after it, with
+/// what that one's lead added still easing out.
+#[test]
+fn two_looks_in_a_row_each_come_to_where_they_look() {
+    let secs = Duration::from_secs_f32;
+    let there = |seen: &[Looked], name| -> (Duration, [u16; 3], [f32; 2]) {
+        let first = seen
+            .iter()
+            .find(|step| step.plays == Some(name) && step.there);
+        let from = first.unwrap_or_else(|| panic!("{name} is never there")).at;
+        // Well into its hold, the talk's lean long gone.
+        let held = seen.iter().find(|step| step.at >= from + secs(0.5));
+        let held = held.unwrap();
+        assert_eq!(held.plays, Some(name), "{name} doesn't hold");
+        (from, held.goals, held.arm)
+    };
+    let (_, alone, ends) = looks(&[(secs(12.0), "aim_right")]);
+    assert_eq!((ends[0].outcome, &ends[0].why), (Went::Did, &None));
+    let (from, goals, arm) = there(&alone, "aim_right");
+    let over = alone.iter().rfind(|step| step.plays == Some("aim_right"));
+    let held_on = over.unwrap().at - from;
+    eprintln!("aim_right alone: there at {from:?}, {goals:?} {arm:?}, plays on {held_on:?}");
+    assert!(
+        held_on >= secs(3.0),
+        "nothing follows, and it held {held_on:?}"
+    );
+
+    for at in [15.0, 17.5, 18.5, 19.2] {
+        let (report, seen, ends) = looks(&[(secs(12.0), "aim_left"), (secs(at), "aim_right")]);
+        for (end, name) in ends.iter().zip(["aim_left", "aim_right"]) {
+            assert_eq!(
+                (end.ask.as_str(), end.outcome, &end.why),
+                (name, Went::Did, &None),
+                "asked at {at}: {end:?}"
+            );
+        }
+        let (left_there, left, _) = there(&seen, "aim_left");
+        let (right_there, now_goals, now_arm) = there(&seen, "aim_right");
+        let began = seen.iter().find(|step| step.plays == Some("aim_right"));
+        let began = began.unwrap().at;
+        eprintln!(
+            "aim_left at 12 s, there {left_there:?}; aim_right at {at} s: begins {began:?}, there {right_there:?}, {now_goals:?} {now_arm:?}, blends {:?}",
+            report.blends
+        );
+        for joint in 0..2 {
+            assert!(
+                (now_arm[joint] - arm[joint]).abs() <= 2.0,
+                "asked at {at}: the arm holds {now_arm:?}, alone {arm:?}"
+            );
+        }
+        for joint in 0..3 {
+            assert!(
+                now_goals[joint].abs_diff(goals[joint]) <= 6,
+                "asked at {at}: the head holds {now_goals:?}, alone {goals:?}"
+            );
+        }
+        if at == 15.0 {
+            // From the hold: straight over, without a stop at home and back.
+            assert_eq!(report.blends.taken, 1, "{:?}", report.blends);
+            assert!(began - secs(at) <= secs(1.0), "it begins at {began:?}");
+            let way = i32::from(now_goals[2]) - i32::from(left[2]);
+            let yaw: Vec<i32> = seen
+                .iter()
+                .filter(|step| (secs(at)..=right_there).contains(&step.at))
+                .map(|step| i32::from(step.goals[2]) * way.signum())
+                .collect();
+            let mut most = yaw[0];
+            for at in yaw {
+                assert!(at >= most - 10, "the base turns back on its way");
+                most = most.max(at);
+            }
+        }
+    }
 }
 
 #[test]
@@ -520,7 +942,7 @@ fn every_move_the_shipped_skills_drew_is_taken() {
     assert!(moves.len() >= 12, "{}", moves.len());
     // Eight asks may be open at once, and none of these is played here.
     for few in moves.chunks(8) {
-        let mut f = Fixture::new("pai-skills.service");
+        let mut f = Fixture::new("pai-act.service");
         for (name, drawn) in few {
             let reply = f.draw(name, name, drawn, json!({}));
             assert!(reply.accepted, "{name}: {reply:?}");
@@ -534,7 +956,7 @@ fn every_move_the_shipped_skills_drew_is_taken() {
 
 #[test]
 fn a_move_a_skill_drew_plays_and_ends_once_under_its_own_ask() {
-    let mut f = Fixture::new("pai-skills.service");
+    let mut f = Fixture::new("pai-act.service");
     let (_, drawn) = shipped()
         .into_iter()
         .find(|(name, _)| name == "perk")
@@ -597,7 +1019,7 @@ fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
     let still = json!({"step_ms": 100, "frames": frames});
     let mut far = still.clone();
     far["frames"][10] = json!([0, 0, 0, 0, 4_000]);
-    let mut f = Fixture::new("pai-skills.service");
+    let mut f = Fixture::new("pai-act.service");
     let why = |reply: BodyMoveReply| reply.why.unwrap_or_default();
     assert_eq!(why(f.draw("far", "wave", &far, json!({}))), "unplayable");
     // Never under a name the body plays itself.
@@ -623,8 +1045,8 @@ fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
         why(f.draw("wave-3", "wave", &other, renews.clone())),
         "refused"
     );
-    // A refused ask keeps no move: the names the body has room for are left.
-    for n in 0..crate::moves::MOST_MOVES {
+    // A refused ask keeps no move, and the next one is still taken.
+    for n in 0..3 {
         let name = format!("other-{n}");
         assert_eq!(why(f.draw(&name, &name, &still, renews.clone())), "refused");
     }
@@ -666,12 +1088,11 @@ fn a_face_turn_uses_the_measured_camera_and_forgets_old_faces() {
 }
 
 #[test]
-fn skills_cannot_claim_person_and_expired_or_unknown_moves_never_reach_a_servo() {
-    let mut f = Fixture::new("pai-skills.service");
+fn expired_or_unknown_moves_never_reach_a_servo() {
+    let mut f = Fixture::new("pai-act.service");
     let clock = pai_bus::kernel_boot_id().unwrap();
     let now = pai_bus::monotonic_us();
     let until = now + 20_000_000;
-    assert!(!f.ask("spoof", "nod", Priority::Person, clock, until));
     assert!(!f.ask("unknown", "not_a_clip", Priority::Skill, clock, until));
     assert!(!f.ask("old", "nod", Priority::Skill, clock, now));
     assert!(!f.ask("far", "nod", Priority::Skill, clock, now + 40_000_000));
@@ -2299,6 +2720,17 @@ fn stood(
     mood: impl Fn(u64) -> Mood,
     more: impl Fn(u64, Asked) -> Asked,
 ) -> Stood {
+    stood_for(Priority::Conversation, seconds, asks, mood, more)
+}
+
+/// [`stood`], asked at this priority.
+fn stood_for(
+    priority: Priority,
+    seconds: u64,
+    asks: &[(u64, &'static str, Option<&str>)],
+    mood: impl Fn(u64) -> Mood,
+    more: impl Fn(u64, Asked) -> Asked,
+) -> Stood {
     let mut f = Fixture::new("pai-act.service");
     let frames: Vec<[i16; 5]> = (0..=30)
         .map(|at| {
@@ -2315,7 +2747,7 @@ fn stood(
     let mut due = std::collections::VecDeque::new();
     for (at, name, instead) in asks {
         let mut ask = json!({"instead": instead, "claim": {
-            "source": "mind", "priority": Priority::Conversation,
+            "source": "mind", "priority": priority,
             "clock_id": pai_bus::kernel_boot_id().unwrap(),
             "until_us": pai_bus::monotonic_us() + 25_000_000}});
         if *name != "wave" {
@@ -2343,7 +2775,7 @@ fn stood(
             let next = due.front().is_some_and(|(at, _)| time.get() >= *at);
             let (clip, by, source) = match next.then(|| due.pop_front()).flatten() {
                 Some((_, (clip, by, source))) => (Some(clip), by, Some(source)),
-                None => (None, Priority::Conversation, None),
+                None => (None, priority, None),
             };
             let asked = Asked {
                 gesture: clip,
@@ -2418,6 +2850,36 @@ fn a_lamp_stands_and_folds_because_it_was_asked_to_and_stays_so() {
     let was = stood(20, &[(5, "fold", None)], resting, |_, asked| asked);
     assert_eq!(was.end("fold"), (Went::Did, None, None));
     assert!(was.at.iter().all(|(_, stand)| *stand == 0.0));
+}
+
+/// A `stand` at another height (contract 0.194) is over once the lamp is at that height, on the way
+/// down too. While an app holds the body the height waits, and so does the `stand` a person asked
+/// for, the one ask the hold lets in, which ended there before the lamp had gone.
+#[test]
+fn a_stand_at_a_height_is_done_once_the_lamp_is_there() {
+    let talk = |now: u64| match now {
+        0..20 => Mood::Speaking,
+        _ => Mood::Resting,
+    };
+    for held in [0..0, 15..30] {
+        let lower = |now: u64, asked| Asked {
+            stand_share: (now >= 20).then_some(0.6),
+            held: held.contains(&now),
+            ..asked
+        };
+        // Asked while the lamp is on its way, or waits: refused, as the `stand` still has the head.
+        let after = if held.is_empty() { 21 } else { 28 };
+        let asks = [(20, "stand", None), (after, "nod", None)];
+        let was = stood_for(Priority::Person, 45, &asks, talk, lower);
+        assert_eq!(was.when(19), 1.0);
+        assert_eq!(
+            was.end("nod"),
+            (Went::Dropped, Some("playing"), Some("stand")),
+            "{held:?}"
+        );
+        assert_eq!(was.end("stand"), (Went::Did, None, None), "{held:?}");
+        assert_eq!(was.when(44), 0.6);
+    }
 }
 
 /// With `pai-act` gone the body goes by its own clocks again.

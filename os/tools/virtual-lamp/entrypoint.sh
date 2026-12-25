@@ -166,8 +166,8 @@ SKILLSPID=""; ACTIONSPID=""
 # Each part this script starts itself, outside pai-sim, gets its row in pai-sim's table in the bus root (#11774), as pai-sim's own parts do: the unit and user its product
 # unit names, so a part's private bus services take it as that part. Said when it can't be written; the part runs on (its bus calls may then be refused).
 part_started() { /usr/local/bin/pai-sim units started "$dir/bus" "$1" "$2" 2>> "$PRIV/units.log" || echo "lamp-container: $2 has no row in pai-sim's table (see $PRIV/units.log): its private bus calls may be refused" >&2; }
-# Timers and reminders: pai-schedule as pai-schedule.service runs it (its store in the lamp's private folder, the system's zone, the kernel clock), started before
-# pai-actions, which offers the schedule's functions (set_timer, set_reminder ...) when PAI_SCHEDULE_TOOLS is on and the socket answers.
+# Timers and reminders: pai-schedule as pai-schedule.service runs it (its store in the lamp's private folder, the system's zone, the kernel clock), which
+# also does the reminder functions (set_timer, set_reminder ...) on schedule/call.
 SCHEDPID=""
 if [ -x /usr/local/bin/pai-schedule ]; then
   mkdir -p -m 700 "$dir/schedule" "$dir/schedule/store" "$dir/schedule-delivery"
@@ -189,8 +189,7 @@ fi
 if [ -x /usr/local/bin/pai-actions ]; then
   mkdir -p -m 700 "$dir/actions"
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( PAI_SCHEDULE_TOOLS=on PAI_SCHEDULE_SOCKET="$dir/schedule/call.sock" \
-    PAI_REQUESTED_AUDIO=on \
+  ( PAI_REQUESTED_AUDIO=on \
     exec /usr/local/bin/pai-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
   ACTIONSPID=$!; part_started "$ACTIONSPID" pai-actions
 fi
@@ -211,8 +210,8 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     skills=/var/lib/pai/skills
   fi
   ( [ "$runsteps" != yes ] || export PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev
-    PAI_SKILL_ROUTINES=on PAI_OUTPUT_CAPS=on PAI_LIGHT_REQUESTS=on PAI_SKILL_READS=on PAI_PRIVATE_ROOM=on PAI_TOLD_WHEN_ASKED=on PAI_REQUESTED_AUDIO=on \
-    exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
+    PAI_SKILL_ROUTINES=on PAI_OUTPUT_CAPS=on PAI_SKILL_READS=on PAI_PRIVATE_ROOM=on PAI_TOLD_WHEN_ASKED=on PAI_REQUESTED_AUDIO=on \
+    exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/pai-skills.log" 2>&1 ) &
   SKILLSPID=$!; part_started "$SKILLSPID" pai-skills
   # The action layer, pai-act, is pai-sim's to start, as on every virtual lamp, and so is pai-stop, once the page's microphone is on; pai-policy and pai-choice are gone (#11999, 23 Dec 2026).
@@ -306,7 +305,7 @@ if [ "$runsteps" = yes ]; then
   AGENTPIDS+=($!); part_started "$!" pai-tasks
   if [ -z "$SKILLSPID" ]; then # no pai-skills above (this image lacks a part): one for the run steps alone
     PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev \
-      /usr/local/bin/pai-skills --dir /var/lib/pai/skills --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" \
+      /usr/local/bin/pai-skills --dir /var/lib/pai/skills --bus-root "$dir/bus" \
       --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/pai-skills.log" 2>&1 &
     AGENTPIDS+=($!); part_started "$!" pai-skills
   fi

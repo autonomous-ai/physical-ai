@@ -8,14 +8,14 @@
 //!
 //! - **try:** the first Try line run while the page is open: the light
 //!   turned on or to another colour since the page opened (`light/state`,
-//!   `how: "turn_blue"` for blue, else `"light"`), or a `dance` run done
-//!   since (`skills/events`, `how: "dance"`). The lamp says [`TRY_COLOUR`]
+//!   `how: "turn_blue"` for blue, else `"light"`), or a dance of the
+//!   library played to its end since (`robot/outcome`, `how: "dance"`). The lamp says [`TRY_COLOUR`]
 //!   with the colour set ([`COLOUR_NAMES`]), else [`TRY_DONE`], and the
 //!   page is done, once. A turn said to the lamp (`voice/turn`, answered)
 //!   with no light change [`NUDGE_WAIT`] after it gets [`TRY_NUDGE`], once
-//!   a page, and never over a dance. Both topics are events, of which the
-//!   bus keeps no last value, so the page listens to them while it is open
-//!   (`Heard`).
+//!   a page, and never over a dance (`act/now`). Turns and outcomes are events,
+//!   of which the bus keeps no last value, so the page listens to them while it
+//!   is open (`Heard`).
 //! - **add:** one message a tap, `"added": [id]`: the skill's own name
 //!   from the lamp's installed skills (`skills.list`'s `title`, never the
 //!   app's words) in [`ADDED_FIRST`] for the page's first, [`ADDED_MORE`]
@@ -35,7 +35,7 @@
 //! `onboarding.done`'s state folder, with
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
-use pai_msgs::{Light, SkillEvent, SkillStage, TurnVerdict, VoiceTurn};
+use pai_msgs::{ActNow, Light, RobotOutcome, TurnVerdict, VoiceTurn, Went};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -130,37 +130,36 @@ pub type Key = (String, u64);
 pub struct Seen<'a> {
     /// `light/state`.
     pub light: Option<&'a Light>,
-    /// The last dance `skills/events` said done.
-    pub run: Option<&'a Run>,
+    /// The last dance `robot/outcome` said played to its end.
+    pub danced: Option<&'a Key>,
     /// `voice/turn`'s last answered turn.
     pub turn: Option<&'a Key>,
-    /// A dance has begun and is not done yet.
+    /// A dance plays now.
     pub dancing: bool,
 }
 
 /// The names `pai-cloud` takes the open Try page's two topics under.
-const RUNS_NAME: &str = "cloud_page_runs";
+const ACTS_NAME: &str = "cloud_page_acts";
 const TURNS_NAME: &str = "cloud_page_turns";
 
-/// What an open Try page hears. A skill's run and a turn's verdict are
+/// What an open Try page hears. An act's end and a turn's verdict are
 /// events: the bus keeps no last one to look up, so they are listened to
 /// from the page's opening to its end, and nothing from before it counts.
 #[derive(Default)]
 struct Heard {
-    runs: Option<pai_bus::Subscriber>,
+    acts: Option<pai_bus::Subscriber>,
     turns: Option<pai_bus::Subscriber>,
-    run: Option<Run>,
+    danced: Option<Key>,
     turn: Option<Key>,
-    dancing: bool,
 }
 
 impl Heard {
     /// Listens on `bus` where it does not yet; one that fails is tried
     /// again on the next tick.
     fn listen(&mut self, bus: &pai_bus::Bus) {
-        if self.runs.is_none() {
-            self.runs = bus
-                .subscribe_typed(SkillEvent::TOPIC, RUNS_NAME, SkillEvent::TYPE)
+        if self.acts.is_none() {
+            self.acts = bus
+                .subscribe_typed(RobotOutcome::TOPIC, ACTS_NAME, RobotOutcome::TYPE)
                 .ok();
         }
         if self.turns.is_none() {
@@ -172,19 +171,12 @@ impl Heard {
 
     /// Takes in what has come since the last tick, waiting for nothing.
     fn take_in(&mut self) {
-        if let Some(runs) = self.runs.as_mut() {
-            while let Ok(Some(message)) = runs.recv(Duration::ZERO) {
-                let Ok(run) = message.parse::<SkillEvent>() else {
-                    continue;
-                };
-                if run.skill != DANCE {
-                    continue;
-                }
-                // A second ask turned down while the first still dances is
-                // not the first one's end.
-                self.dancing = run.stage != SkillStage::Done || run.why.contains("under way");
-                if run.stage == SkillStage::Done {
-                    self.run = Some(((message.header.boot.clone(), message.header.seq), run));
+        if let Some(acts) = self.acts.as_mut() {
+            while let Ok(Some(message)) = acts.recv(Duration::ZERO) {
+                if message.parse::<RobotOutcome>().is_ok_and(|end| {
+                    end.outcome == Went::Did && end.what.strip_prefix("act.").is_some_and(is_dance)
+                }) {
+                    self.danced = Some((message.header.boot.clone(), message.header.seq));
                 }
             }
         }
@@ -201,8 +193,19 @@ impl Heard {
     }
 }
 
-/// The skill whose run does the Try page.
-const DANCE: &str = "dance";
+/// Whether the act `name` is one of the library's dances, by the names they have (`os/acts/acts`).
+fn is_dance(name: &str) -> bool {
+    name.starts_with("dance_") || name.starts_with("music_")
+}
+
+/// Whether `pai-act` says on `bus` that a dance plays now.
+fn dancing(bus: &pai_bus::Bus) -> bool {
+    let said = bus.latest(ActNow::TOPIC).ok().flatten();
+    let now = said.filter(|message| !message.expired);
+    let now = now.and_then(|message| message.parse::<ActNow>().ok());
+    let plays = now.and_then(|now| now.head.now).and_then(|act| act.what);
+    plays.is_some_and(|name| is_dance(&name))
+}
 
 /// The page open, and what the lamp showed as it opened.
 struct Open {
@@ -210,8 +213,8 @@ struct Open {
     walk_id: Option<Value>,
     /// `light/state`'s on and colour as the page opened.
     light: Option<(bool, String)>,
-    /// `skills/events`' last message as the page opened.
-    run: Option<Key>,
+    /// The last dance's end as the page opened.
+    danced: Option<Key>,
     /// The last answered turn looked at, and when a new one was seen.
     turn: Option<Key>,
     heard_at: Option<Instant>,
@@ -239,10 +242,6 @@ pub struct Pages {
 /// The one pai-cloud's open page: one app, one walk at a time.
 // ponytail: one process-wide page; keyed by app if two apps ever onboard one lamp.
 pub static PAGES: Mutex<Pages> = Mutex::new(Pages { open: None });
-
-/// A skill run seen on `skills/events`: its publisher's boot and seq, and
-/// the run.
-pub type Run = (Key, SkillEvent);
 
 /// A line due now: the [`DONE_KIND`] reply's `data` when the page is done
 /// with it, and the words (none for a #6076 leave with nothing installed).
@@ -294,7 +293,7 @@ impl Pages {
                 page,
                 walk_id: data.get("walk_id").filter(|id| id.is_u64()).cloned(),
                 light: seen.light.map(|light| (light.on, light.colour.clone())),
-                run: seen.run.map(|(key, _)| key.clone()),
+                danced: seen.danced.cloned(),
                 turn: seen.turn.cloned(),
                 heard_at: None,
                 nudged: false,
@@ -366,9 +365,9 @@ impl Pages {
         heard.take_in();
         let due = self.done(Seen {
             light,
-            run: heard.run.as_ref(),
+            danced: heard.danced.as_ref(),
             turn: heard.turn.as_ref(),
-            dancing: heard.dancing,
+            dancing: bus.is_some_and(dancing),
         });
         // A page that ended stops listening here.
         if let Some(open) = self.open.as_mut() {
@@ -394,12 +393,7 @@ impl Pages {
         if open.page != Page::Try {
             return None;
         }
-        let danced = seen.run.is_some_and(|(key, run)| {
-            open.run.as_ref() != Some(key)
-                && run.skill == DANCE
-                && run.stage == SkillStage::Done
-                && !run.why.starts_with("not made")
-        });
+        let danced = seen.danced.is_some() && open.danced.as_ref() != seen.danced;
         // ponytail: a light already blue as the page opened is not
         // seen to turn blue; the dance still counts.
         let lit = seen.light.filter(|light| {
@@ -446,7 +440,7 @@ impl Open {
 
     /// Try's nudge: once a page, [`NUDGE_WAIT`] after a new answered turn
     /// that changed no light. Held while a dance asked for is under way:
-    /// it is the skill they try, and its end does the page.
+    /// it is what they try, and its end does the page.
     fn nudge(&mut self, turn: Option<&Key>, dancing: bool) -> Option<Due> {
         if self.nudged {
             return None;
@@ -551,18 +545,6 @@ mod tests {
         }
     }
 
-    fn run(seq: u64, skill: &str, why: &str) -> Run {
-        (
-            ("b".into(), seq),
-            SkillEvent {
-                skill: skill.into(),
-                stage: SkillStage::Done,
-                why: why.into(),
-                allowed: None,
-            },
-        )
-    }
-
     fn lit(light: &Light) -> Seen<'_> {
         Seen {
             light: Some(light),
@@ -584,16 +566,16 @@ mod tests {
     }
 
     /// #6076, #6353: Try is done by the light turned to a colour, said by
-    /// its name, or by a dance run after the page opened, once; nothing
+    /// its name, or by a dance ended after the page opened, once; nothing
     /// before it counts.
     #[test]
     fn try_names_the_colour_set_once() {
         let warm = light(true, "warm");
-        let before = run(4, "dance", "danced");
+        let before: Key = ("b".into(), 4);
         let mut pages = Pages::default();
         let opened = Seen {
             light: Some(&warm),
-            run: Some(&before),
+            danced: Some(&before),
             ..Seen::default()
         };
         pages
@@ -601,16 +583,6 @@ mod tests {
             .unwrap();
         // The light unchanged and the dance from before: not yet.
         assert!(pages.done(opened).is_none());
-        // A dance not made (one under way) is no run.
-        let not_made = run(5, "dance", "not made: its last run is still under way");
-        assert!(
-            pages
-                .done(Seen {
-                    run: Some(&not_made),
-                    ..opened
-                })
-                .is_none()
-        );
         let blue = light(true, "blue");
         let (data, line) = pages.done(lit(&blue)).unwrap();
         assert_eq!(
@@ -635,10 +607,10 @@ mod tests {
         assert_eq!(data, Some(json!({"page": "try", "how": "light"})));
         assert_eq!(line, TRY_DONE);
         pages.open(&json!({"page": "try"}), opened, none).unwrap();
-        let danced = run(5, "dance", "danced");
+        let danced: Key = ("b".into(), 5);
         let (data, line) = pages
             .done(Seen {
-                run: Some(&danced),
+                danced: Some(&danced),
                 ..opened
             })
             .unwrap();
@@ -696,26 +668,23 @@ mod tests {
         );
     }
 
-    /// On a real bus, which keeps no last value of either topic: a dance run
-    /// after the page opened does it, one from before it doesn't, and the
-    /// nudge owed to the turn that asked for the dance isn't said over it.
+    /// On a real bus, which keeps no last value of an end or a turn: a dance played to its end after
+    /// the page opened does it. One from before it, one cut short, a move that is no dance and a
+    /// skill's run don't. The nudge owed to the turn that asked for the dance isn't said over it.
     #[test]
     fn try_hears_a_dance_on_the_bus_and_holds_its_nudge() {
         let folder = tempfile::tempdir().unwrap();
         let bus = pai_bus::Bus::new(folder.path()).unwrap();
-        let says = || {
-            bus.publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+        let ends = || {
+            bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "act")
                 .unwrap()
         };
-        let dance = |stage, why: &str| SkillEvent {
-            skill: DANCE.into(),
-            stage,
-            why: why.into(),
-            allowed: None,
+        let end = |ends: &mut pai_bus::Publisher, what: &str, outcome: &str| {
+            let end = json!({"ask": "a1", "who": "body", "what": what, "outcome": outcome,
+                "at_us": 1, "took_ms": 1});
+            ends.publish_json(1, &end).unwrap();
         };
-        says()
-            .publish_json(1, &dance(SkillStage::Done, "danced"))
-            .unwrap();
+        end(&mut ends(), "act.music_waltz", "did");
         let warm = light(true, "warm");
         let mut pages = Pages::default();
         pages
@@ -724,7 +693,6 @@ mod tests {
         pages.listen(Some(&bus));
         assert!(pages.due(Some(&warm), Some(&bus)).is_none());
 
-        let mut runs = says();
         bus.publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
             .unwrap()
             .publish_json(
@@ -735,24 +703,31 @@ mod tests {
                 },
             )
             .unwrap();
-        runs.publish_json(1, &dance(SkillStage::Triggered, "the model called dance"))
+        let mut ends = ends();
+        let mut now = bus
+            .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
             .unwrap();
+        let plays = json!({"head": {"now": {"id": "a2", "from": "talk", "what": "music_jazz",
+                "since_us": 1}, "waiting": []},
+            "voice": {"now": null, "waiting": []}, "skills": {"now": null, "waiting": []}});
+        now.publish_json(1, &plays).unwrap();
         assert!(pages.due(Some(&warm), Some(&bus)).is_none());
         // The turn was heard, and its wait is over while the lamp dances.
         let heard_at = &mut pages.open.as_mut().unwrap().heard_at;
         assert!(heard_at.is_some(), "the answered turn was not heard");
         *heard_at = Instant::now().checked_sub(NUDGE_WAIT);
         assert!(pages.due(Some(&warm), Some(&bus)).is_none());
-        // Asked again meanwhile: refused, and still dancing.
-        let again = dance(
-            SkillStage::Done,
-            "not made: its last run is still under way",
-        );
-        runs.publish_json(1, &again).unwrap();
-        assert!(pages.due(Some(&warm), Some(&bus)).is_none());
+        for (what, outcome) in [
+            ("act.music_jazz", "cut"),
+            ("act.greeting", "did"),
+            ("act.light_show_music", "did"),
+            ("run.music_sway", "did"),
+        ] {
+            end(&mut ends, what, outcome);
+            assert!(pages.due(Some(&warm), Some(&bus)).is_none(), "{what}");
+        }
 
-        runs.publish_json(1, &dance(SkillStage::Done, "danced"))
-            .unwrap();
+        end(&mut ends, "act.music_jazz", "did");
         assert_eq!(
             pages.due(Some(&warm), Some(&bus)),
             Some((
@@ -761,8 +736,27 @@ mod tests {
             ))
         );
         // The page over, it listens no more.
-        assert!(bus.subscribers(SkillEvent::TOPIC).unwrap().is_empty());
+        assert!(bus.subscribers(RobotOutcome::TOPIC).unwrap().is_empty());
         assert!(bus.subscribers(VoiceTurn::TOPIC).unwrap().is_empty());
+    }
+
+    /// The library's dances are the acts whose own line calls them a dance.
+    #[test]
+    fn the_librarys_dances_have_a_dances_name() {
+        let acts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../acts/acts");
+        let mut dances = 0;
+        for file in std::fs::read_dir(acts).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().is_none_or(|kind| kind != "py") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let line = text.split("\"\"\"").nth(1).unwrap();
+            let name = path.file_stem().unwrap().to_str().unwrap();
+            assert_eq!(is_dance(name), line.contains(" dance"), "{name}: {line}");
+            dances += usize::from(is_dance(name));
+        }
+        assert!(dances > 0);
     }
 
     /// #6353: Add says each tap's skill by its own installed name, the

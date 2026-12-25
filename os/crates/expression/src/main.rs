@@ -37,7 +37,7 @@ The head sleeps and wakes by world/state's asleep; skills' leased rest and wake 
 taken too. Actuator output still needs --enable.\n\
 --kernel-clock gives the time of day only while the kernel says the clock is set.\n\
 --clock-file FILE --boot-id ID: a virtual lamp's scene clock (pai-sim scene-clock); what it reads\n\
-and says follows it, and the light's and the body's asks stay on the host's clock.\n\
+and says follows it, and the light's and the body's asks, and a feeling's, stay on the host's clock.\n\
 --head-touch reads the head's requests from --touch Controls: a hand kept on the head is leaned\n\
 into, a three-second hold puts it to sleep, a tap wakes it (docs/alive.md, #711).\n\
 --startle reads the startle, a glance at a sudden sound, from its skill's file (#2822): serve\n\
@@ -373,8 +373,11 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     }
     service = service.with_rest_requests(&bus)?;
     service = service.with_energy(&bus);
-    // Keep the plain breath when the shared mood is stale.
-    service = service.with_mood_breath(&bus);
+    // Asked on the host's clock, as every service is.
+    service = service.with_feelings(
+        pai_expression::held::Asks::on(&host)?,
+        bus.now().monotonic_us,
+    );
     service = service.with_feeling_light(&bus);
     if scene.is_some() {
         service = service.with_body_on_host(&host, pai_ipc::monotonic_us)?;

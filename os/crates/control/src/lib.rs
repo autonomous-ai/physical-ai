@@ -14,6 +14,7 @@
 //! still need their grants. Connect SDK off leaves local sockets running.
 
 mod action_reports;
+pub mod acts;
 pub mod agent;
 pub mod agent_tasks;
 pub mod app_calls;
@@ -41,7 +42,6 @@ pub mod journal;
 pub mod language;
 pub mod lease;
 pub mod microphone;
-pub mod motion_done;
 pub mod notes;
 pub mod npu;
 pub mod paired_by;
@@ -52,6 +52,7 @@ pub mod protocol;
 pub mod push;
 pub mod pushed_moves;
 pub mod rate;
+pub mod robot_agent;
 pub mod runs;
 pub mod server;
 pub mod services;
@@ -59,4 +60,5 @@ pub mod session;
 pub mod sounds;
 pub mod speaker;
 pub mod task_yes;
+pub mod tools;
 pub mod watch;

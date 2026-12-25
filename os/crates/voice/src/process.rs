@@ -2896,7 +2896,7 @@ fn second_route_worker_environment(
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
-        pai_actions::schedule::ASKS_HOW_LONG_SWITCH,
+        pai_schedule::tools::ASKS_HOW_LONG_SWITCH,
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
         crate::remember::HITS_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
@@ -3190,7 +3190,7 @@ mod tests {
             crate::second_provider::name_words::ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
-            pai_actions::schedule::ASKS_HOW_LONG_SWITCH,
+            pai_schedule::tools::ASKS_HOW_LONG_SWITCH,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
             crate::remember::guest::ENVIRONMENT,
@@ -4133,7 +4133,7 @@ mod tests {
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
-                    || name == pai_actions::schedule::ASKS_HOW_LONG_SWITCH
+                    || name == pai_schedule::tools::ASKS_HOW_LONG_SWITCH
                     || name == crate::remember::HITS_ENVIRONMENT
                     || name == crate::remember::doubted::UNDOES_ENVIRONMENT
                     || name == crate::remember::doubted::UNSURE_ENVIRONMENT

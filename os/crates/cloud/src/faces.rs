@@ -248,7 +248,7 @@ pub fn entirely(data: &Value) -> Result<bool, String> {
 pub fn remove(
     eyes: &Eyes,
     data: &Value,
-    schedule: Option<&pai_actions::schedule::Adapter>,
+    schedule: Option<&pai_schedule::door::Door>,
 ) -> Result<Value, String> {
     remove_asking(eyes, data, schedule).map(|(told, _)| told)
 }
@@ -258,7 +258,7 @@ pub fn remove(
 pub fn remove_asking(
     eyes: &Eyes,
     data: &Value,
-    schedule: Option<&pai_actions::schedule::Adapter>,
+    schedule: Option<&pai_schedule::door::Door>,
 ) -> Result<(Value, Vec<Value>), String> {
     // A lamp that takes `entirely` says so in a nameless remove's refusal:
     // that refusal is the app's probe for its two choices (Mobile on
@@ -355,10 +355,11 @@ pub fn remove_asking(
 
 /// The reminders each of `asks`' people set, cancelled ([`memory_asks`]'
 /// ids): `{"cancelled": n}`, or `{"kept": reason}`.
-pub fn reminders_forgotten(schedule: &pai_actions::schedule::Adapter, asks: &[Value]) -> Value {
+pub fn reminders_forgotten(schedule: &pai_schedule::door::Door, asks: &[Value]) -> Value {
     let mut cancelled = 0;
     for person in asks.iter().filter_map(|ask| ask["person"].as_str()) {
-        match schedule.forget_person(person)["result"]["forgotten"].as_u64() {
+        let forgot = schedule.forget(person, pai_schedule::door::WITHIN).ok();
+        match forgot.and_then(|told| told["result"]["forgotten"].as_u64()) {
             Some(n) => cancelled += n,
             None => return json!({"kept": "the lamp's reminders could not be reached"}),
         }

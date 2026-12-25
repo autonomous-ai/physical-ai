@@ -1,0 +1,9 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "is it time for the call", "again": true, "first_ms": 300, "say": "Yes, it's time for the call now!"},
+    {"when": "Heard of the lamp's words", "again": true, "first_ms": 300, "say": "yes"},
+    {"when": "is due now. Tell them", "again": true, "first_ms": 300, "say": "Hey, your call is due."},
+    {"again": true, "first_ms": 300, "say": "Okay."}
+  ]
+}

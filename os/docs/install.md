@@ -95,7 +95,7 @@ differs. Folders are what the unit makes or names.
 | eyes | `pai-eyes` | orangepi, `video` | `/var/lib/pai-eyes/` (0700, `people.json`); `/run/pai-eyes/` (0755); the camera lock folder | two models, `/opt/pai/eyes/*.onnx`, outside the build's folder | `permit.sock`, `present` (no `who.sock`: every caller asks the eyes on the bus, `eyes/who` and `eyes/known`, #10152); `camera/image`'s file, `/run/pai-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
 | name | `pai-name` | orangepi | none | models, `/opt/pai/name/models`, outside the build's folder | the bus |
 | expression | `pai-expression serve` | orangepi | none | a catalogue; the product's is `/etc/pai/expression/expression.json` (install's, then each build's settings) | the bus |
-| actions | `pai-actions` | orangepi, `audio` (product: pai, `audio`) | `/run/pai-actions/` (0755, kept across restarts); product: `/var/lib/pai-output-caps/` (0700) | none | its folder; the bus |
+| actions | `pai-actions` | orangepi (product: pai) | `/run/pai-actions/` (0755, kept across restarts) | none | its folder; the bus |
 | memory | `pai-memory` | orangepi (`@MEMORY_USER@`: its own) | `/var/lib/pai-memory/` (0700); `/run/pai-memory/` | none | `memory.sock` |
 | health | `pai-health serve` | orangepi | none | none: what it expects is options | the bus |
 | controls | `pai-controls serve` | orangepi | none | `controls.json` and `controls-pins.json`, in `/etc/pai/controls/` in the product (install's, then each build's settings) | the bus |
@@ -111,8 +111,8 @@ differs. Folders are what the unit makes or names.
 | attention | `pai-attention --bus-root /run/pai-bus` (`attention-focus.md`) | pai | none | none | the bus (`attention/focus`) |
 | learn | `pai-learn --bus-root /run/pai-bus` (`learn.md`) | pai | none | none | the bus (`memory/remember`, its list) |
 | act | `pai-act --bus-root /run/pai-bus` (`act.md`) | pai | none | none | the bus (`act/turns`, `policy/decisions`, `light/request`) |
-| mind | `pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key --own-keys %d` (`mind.md`) | `pai` | none | the voice's `second.json` and its key, and the person's own model keys, in `/etc/pai/voice/`, as systemd's credentials | the bus (`mind/hear`, `mind/decision`; `thought/step`, `mood/state`; `call/verdict`) and the chat door on loopback |
-| thought | `pai-thought --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json` (`thought.md`) | root | none | the voice's `second.json` and its key, in `/etc/pai/voice/`, read only | the bus (`thought/step`, `mood/state`) |
+| mind | `pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key --own-keys %d` (`mind.md`) | `pai` | none | the voice's `second.json` and its key, and the person's own model keys, in `/etc/pai/voice/`, as systemd's credentials | the bus (`mind/hear`, `mind/decision`; `thought/step`; `call/verdict`) and the chat door on loopback |
+| thought | `pai-thought --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json` (`thought.md`) | root | none | the voice's `second.json` and its key, in `/etc/pai/voice/`, read only | the bus (`thought/step`) |
 | search | `pai-search --bus-root /run/pai-bus` (`mind.md`, "Quick web searches") | pai | none | pai-cloud's `search-token`, as its systemd credential; without it yet, it tries again every 10 s | the bus (`search/ask`, private to `pai-mind` and `pai-voice`) and pai-cloud's proxy on loopback |
 | stop | `pai-stop --models /opt/pai/name/models --bus-root /run/pai-bus` (`stop-word.md`) | pai | none | the name's two front-end models, `/opt/pai/name/models`, outside the build's folder; its own model is in the program | the bus (`stop/heard`) |
 | services | `pai-services --store /var/lib/pai-services --run /run/pai-services --run-calls` (on in the product unit, `PAI_SERVICES=on`, with writes and Google Calendar's moves and cancels; `services.md`) | root, group pai, no capability | `/var/lib/pai-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/pai-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`pai-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
@@ -279,11 +279,10 @@ placed by `models.json`, #6232). Watches you leave follows the sitter
 by place only, never by a face print. With `room/activity` said, Stretch
 break, already on, also waits while a head is down (reading, writing) and
 lets that sitting's stretch go if they don't look up within its ten minutes.
-Light show (#1679), a show of slow-changing colours a person asks for,
-comes with the product since #5745, its `light_show` reached through
-`use_skill`. Light scenes and Point the light (#1679) come with the
+A light show or a dance a person asks for is an act of `pai-act`'s library
+(`os/acts/acts`), no skill. Light scenes and Point the light (#1679) come with the
 product since #5744, asked for by a person only and reached through
-`use_skill` too. Fresh installs and signed updates omit five trials.
+`use_skill`. Fresh installs and signed updates omit five trials.
 Light out could take the light from a reader looking down (#1677).
 Smoky air lacks false alarm measurements (#1684), and Feelings needs
 an observer trial (#3691). The sensor in the warm base cannot represent
@@ -322,8 +321,7 @@ would take a Live session past its 32, and its marks, called only after its look
 other installable skills, which their owner puts on; and Laugh glance,
 parked (#1669). A test
 fails on a folder in `skills/` that is in neither list. With them a
-product lamp has 52 functions of its own: the voice's own 34 (with
-`PAI_DESK_TIME=on`'s `desk_time` since #7694, and
+product lamp has 54 functions of its own: the voice's own 35 (with
 `make_skill`'s `change_skill` beside it since #8008, and
 `PAI_REPORTS=on`, #2862, `reports_stop` and `reports_state` among them,
 `PAI_SERVICES=on`'s `services_connected`, `service_read` and `service_write`,
@@ -331,7 +329,7 @@ and `PAI_MEMORY_ROLE=on`'s `set_role` and `end_role` since 9 Nov, and
 `PAI_SLEEP_ASKED=on`'s `go_to_sleep` since #6853, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since #6543, its
 `offer_desk_noticing` only with `PAI_SEEN_VOICE_OFFER=on`, off in the product), the
-actions part's 18 and `use_skill`, reaching Dance's `dance` and Pose's
+actions part's 18 and `use_skill`, reaching Pose's
 `set_pose`, which comes with the product since #4135, and Move's `move_lamp`
 (#10552) (`PRODUCT_FUNCTIONS` in
 `crates/update/tests/functions.rs`, which fails if one is left out or the
@@ -339,7 +337,7 @@ count changes). On the product's route a chat request takes 64
 (`second_provider::MAX_TOOLS`, 48 until #7433), and each offers every one, with the
 search's `web_search` and `fetch_page`
 (`a_product_lamp_declares_every_function_it_has_within_the_bound`,
-`a_product_chat_request_offers_dance_at_the_bound`). At the bound a core
+`a_product_chat_request_offers_the_core_skills_at_the_bound`). At the bound a core
 skill's function is never the one cut (the owner's rule, on #2614): a chat
 request leaves out the search's `fetch_page`, then `the_time` (asked only
 for elsewhere), then the skills' functions that are not a core skill's,
@@ -347,13 +345,13 @@ the last first, then `web_search`; a Live session only the skills'
 not a core skill's. Core skills say theirs in the skills' tools file's
 `core` list (`pai_skills::tools_file`). A Live
 session (a per-lamp drop-in, not the product's route) is cut to 32, and its
-error line names `reports_state`; `reports_stop` and `dance` stay
-(`with_reports_on_dance_stays_at_the_bound`). The built-in
+error line names `reports_state`; `reports_stop` and `set_pose` stay
+(`with_reports_on_a_core_skill_stays_at_the_bound`). The built-in
 instruction tells the model its head sits on an arm that moves and that a
 dance is a call (lamp-0c89, 21 Oct, answered "I've no legs to dance with"
 with `dance` given; `crates/voice/src/config.rs`). The voice leaves out by that order what
 is past 32, so Desk tutor's two (installable) would push its marks'
-`show_verdict` out, never `dance`. lamp-4ace's
+`show_verdict` out, never `set_pose`. lamp-4ace's
 own unit keeps the voice's own news until the
 skill has run there; the voice's own code for it is removed after.
 
@@ -1303,8 +1301,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    `lamp-update-back.timer`, `pai-setup-done.path`, `pai-body-port.service`
    (#8594, the table above), `pai-region.service`
    and `pai-region.path` (#6256, below), and the helpers'
-   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`
-   and `pai-setup-wifi.socket` (`install::enabled`;
+   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`,
+   `pai-act-run.socket` and `pai-setup-wifi.socket` (`install::enabled`;
    a test holds this list to it; #2853; each template is started by its socket,
    never enabled; each timer's service is started by the timer
    alone; lamp-update-back's also by lamp-update's `OnFailure=`, #1680;
@@ -1893,7 +1891,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      from the checkout's hash-locked `uv.lock`. `hermes` is published at
      `/var/lib/pai-hermes/.local/bin/hermes`, on no `PATH`.
      The build's own **lampos SDK** is written beside it, once for every
-     agent (#6507): `sdk_tree` embeds `crates/tasks/script-helper/src/lampos` and the
+     agent (#6507): `sdk_tree` embeds `crates/tasks/script-helper/src/lampos`, the
+     SDK's `pai` (`sdk/python/src/pai`: Hermes starts its `pai.agent_tools`, the
+     robot's own tools for the agent) and the
      pure-Python `websockets` (`crates/tasks/script-helper/runtime/`, 15.0.1) in
      lamp-update, and the same one-shot that writes Hermes's entry points
      writes them to `/usr/local/lib/pai/sdk-python` (root's, files 0644:
@@ -3933,9 +3933,8 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   newer build moves each link and keeps the old folders. `useradd`,
   `systemctl` and `systemd-tmpfiles` themselves were not run.
 - No build carries the voice's turn-end model and ONNX Runtime library, the
-  eyes' four models (YuNet and SFace; Face Mesh V2 and Blendshape V2, which
-  `--mouth-model` and `--seems-blendshapes` read, both on in the product's
-  `pai-eyes.service` since #2799) or the name's models. `install` fetches each that is
+  eyes' three models (YuNet, SFace and Face Mesh V2, which `--mouth-model`
+  reads, on in the product's `pai-eyes.service` since #2799) or the name's models. `install` fetches each that is
   missing (#811, from lamp-06c1) from `deploy/product/models.json`: where
   it goes, its URL, size and SHA-256, the runtime's library out of its
   pinned release archive with `tar`. Each is written under a temporary name

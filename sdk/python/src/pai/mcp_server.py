@@ -46,7 +46,7 @@ READ_SERVICES = frozenset({"actions/tools", "apps/list", "apps/logs", "skills/ch
 # What each of the others does, said at the head of its description. A service named in neither
 # counts as an action.
 ACTION_SERVICES = {
-    "actions/call": "Changes the robot (light, volume, timers)",
+    "actions/call": "Changes the robot (light, volume)",
     "apps/deploy": "Deploys and runs a program on the robot",
     "apps/remove": "Removes a program",
     "apps/start": "Runs a program",
@@ -66,10 +66,9 @@ ACTION_SERVICES = {
 }
 # Their answers hold people's words, faces or what programs logged of them.
 PRIVATE_SERVICES = frozenset({"apps/logs", "eyes/who", "robot/socket", "schedule/call", "tasks/call"})
-# actions/call's functions that answer with nothing of a person's. Any other (the reminders
-# read back, or one newer than this kit) needs --allow-private too.
+# actions/call's functions that answer with nothing of a person's. Any other (one newer than
+# this kit) needs --allow-private too.
 PLAIN_FUNCTIONS = ("light_", "volume_")
-PLAIN_FUNCTION_NAMES = frozenset({"set_reminder", "set_timer"})
 # Cannot be undone by another call.
 DESTRUCTIVE_SERVICES = frozenset({"apps/deploy", "apps/remove", "robot/socket", "skills/push", "skills/remove"})
 
@@ -85,7 +84,7 @@ controls/pet controls/state controls/touch controls/touch_state diagnostics ears
 ears/sudden expression/body expression/rest_request expression/rest_state
 expression/sleep_claim expression/state expression/unplug_state eyes/camera_closed eyes/light eyes/near robot/health robot/online
 robot/pause robot/selftest robot/shutdown_request light/command light/drawn light/mark light/mark_drawn
-light/outranked light/reached light/request light/show light/state light/test logs mood/state name/heard
+light/outranked light/reached light/request light/show light/state light/test logs name/heard
 name/near name/rising output/caps peek/monitor privacy/observation privacy/state privacy/switch reports/request
 reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request setup/language skills/events
 speaker/state speaker/volume stop/heard update/check update/engine_install update/status voice/activity
@@ -104,10 +103,11 @@ voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world
 body/move/reply body/move/request body/posture body/request brain/calls brain/config brain/cut brain/reply brain/run
 brain/turn cloud/model_calls gate/ask_stop/reply gate/ask_stop/request gate/hold gate/senses hearing/turn memory/ahead
 mind/decision mind/moment/reply mind/moment/request mind/state
-robot/outcome setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
+robot/outcome setup/voice setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
 tasks/approvals world/events
 act/ask/reply act/ask/request act/now act/turns body/lease body/motors body/now memory/forgot_one
-memory/pages voice/now voice/phrase voice/stt
+memory/pages voice/now voice/phrase voice/stt voice/set/reply voice/set/request
+services/linked/reply services/linked/request
 """.split())
 
 # Publishing on these grants or takes away what the robot may see and hear.
@@ -422,9 +422,9 @@ class Server:
             self._take(args, tuple(schema["properties"]))
         if service == "actions/call" and not self.private:
             function = args.get("name")
-            if not (isinstance(function, str) and (function.startswith(PLAIN_FUNCTIONS) or function in PLAIN_FUNCTION_NAMES)):
+            if not (isinstance(function, str) and function.startswith(PLAIN_FUNCTIONS)):
                 raise Refused(
-                    f"{function} may read back people's reminders or words; "
+                    f"{function} may read back people's words; "
                     f"the person starts pai mcp with {PRIVATE_FLAG} to allow it"
                 )
         try:
@@ -514,9 +514,28 @@ def _error(ident: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": ident, "error": {"code": code, "message": message}}
 
 
-def serve(server: Server, reading: BinaryIO, writing: BinaryIO) -> None:
+class _EachItsOwn:
+    """A thread for each call, waited for at the end as a pool's are."""
+
+    def __enter__(self) -> _EachItsOwn:
+        self._going: list[threading.Thread] = []
+        return self
+
+    def submit(self, call: Callable[..., None], *args: Any) -> None:
+        self._going = [thread for thread in self._going if thread.is_alive()]
+        thread = threading.Thread(target=call, args=args, name="pai-mcp")
+        self._going.append(thread)
+        thread.start()
+
+    def __exit__(self, *_: object) -> None:
+        for thread in self._going:
+            thread.join()
+
+
+def serve(server: Server, reading: BinaryIO, writing: BinaryIO, *, at_once: int | None = 4) -> None:
     """Answer ``reading``'s messages, one a line, until it ends. Tool calls run beside each
-    other, four at most, so a long read holds up neither a ping nor the next call."""
+    other, ``at_once`` at most, so a long read holds up neither a ping nor the next call. With None
+    no call ever waits for another."""
     one_writer = threading.Lock()
 
     def send(reply: dict[str, Any] | None) -> None:
@@ -533,7 +552,7 @@ def serve(server: Server, reading: BinaryIO, writing: BinaryIO) -> None:
             print(f"pai mcp: {type(error).__name__}: {error}", file=sys.stderr)
             send(_error(message.get("id"), -32603, f"{type(error).__name__}: {error}"))
 
-    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="pai-mcp") as pool:
+    with _EachItsOwn() if at_once is None else ThreadPoolExecutor(at_once, thread_name_prefix="pai-mcp") as pool:
         for line in iter(reading.readline, b""):
             if not line.strip():
                 continue

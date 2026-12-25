@@ -128,7 +128,7 @@ class Table(unittest.TestCase):
     def test_no_scene_plays_past_ten_times_and_the_timed_ones_at_one(self):
         for name, spec in runner.SCENES.items():
             self.assertTrue(0 < spec["speed"] <= 10, name)
-        for name in ("line", "posture", "reminder", "reminder-stalled", "task"):
+        for name in ("line", "posture", "reminder", "reminder-stalled", "reminder-asked", "task"):
             self.assertEqual(runner.SCENES[name]["speed"], 1, name)
 
     def test_only_the_sleep_scenes_are_made_at_night(self):

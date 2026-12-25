@@ -90,7 +90,7 @@ refused (unknown fields are refused).
 | `stt_base_url` | no | the company's speech-to-text proxy; empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_LISTENING_BASE_URL` goes over it (#2882) |
 | `stt_credential_file` | no | its key; empty or absent: `llm_credential_file` |
 | `stt_language` | no | sent as `language`; absent: `en` |
-| `stt_model` | no | the relay's speech-to-text model: `nova` (Deepgram's, as V1), `parakeet` (ours, its socket `ws/parakeet/audio/transcriptions`, the same query and replies), or `split` (the product owner's speech split, below); absent: `nova`. Deepgram's own address has Nova alone |
+| `stt_model` | no | the relay's speech-to-text model: `nova` (Deepgram's, as V1), `parakeet` (ours, its socket `ws/parakeet/audio/transcriptions`, the same query and replies), or `split` (the product owner's speech split, below; what ships since 25 Dec); absent: `nova`. Deepgram's own address has Nova alone |
 | `deepgram_credential_file` | no | when set, speech to text goes straight to Deepgram with this key, and the two `stt_*` above are not used |
 | `tts_base_url` | no | empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_SPEECH_BASE_URL` goes over it (#2882) |
 | `tts_credential_file` | no | empty or absent: `llm_credential_file` |
@@ -6812,39 +6812,10 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
 - **Live route only, so not on this route:**
   sight and camera facts, and
   `PAI_MEMORY_RULES`, which reaches Gemini's worker only (`process.rs`).
-- **How long the person at the desk has sat there (`PAI_DESK_TIME=on`,
-  #7694; [`desk_time`](../crates/voice/src/desk_time.rs)):** off
-  unless set; on in the product's `pai-voice` and `pai-skills` (#7694's
-  switch-on, after row-7694s on lamp-52e6). The owner, 18 Nov: the lamp said "take a sip of water, you've been at the
-  desk for a while", was asked "how long have I been at the desk?", and
-  answered "I don't know. I don't track your time." Two parts, one switch:
-  - **Skill notes.** Only core skills can fill `{sitting}` from `room/activity`.
-    No default skill uses it since #10603. The optional water, stretch and
-    eye reminders cannot fill this slot.
-  - **The voice can answer any time.** The `desk_time` function, declared
-    only with the switch, reads the bus's latched `room/activity` at the
-    call (as `known_faces::faces_in_view` reads the faces: no wait, no ask,
-    nothing kept) and tells the model the sitting rounded the way a person
-    says it ("about 45 minutes") with when it began (`sat_down_at`, local
-    clock), and that their last break was just before it. Both routes answer
-    it at once (`Route::DeskTime`). Without the eyes' `PAI_ACTIVITY` the
-    topic says nothing.
-  - **The words.** With no sitting known (no fresh value, away, nobody
-    sitting, or not exactly one face in view) it is told to say warmly "I
-    didn't catch when you sat down", never that it doesn't keep track of
-    them; the function's description says the same. The description also
-    tells it to call again on every such ask, since the time moves on and an
-    earlier answer in the conversation is out of date (row-7694q on
-    lamp-52e6: asked again 9 minutes later in the same thread, it called 0
-    times and repeated "about six minutes").
-
-  For privacy, only the current sitting, which the eyes begin again when someone
-  else sits down and end when the chair empties; only for a line heard at
-  the lamp (a written turn, such as the nudge's own, or a typed one is told
-  `desk_time::ASKED_ONLY` and reads nothing), so it is never volunteered
-  outside the nudge's own line; only with exactly one face in view, so
-  never about another person; never the state label. Nothing of it goes to
-  a report or telemetry.
+- **How long the person at the desk has sat there:** the mind knows it from
+  `world/state` ([0.170](contract/0.170.md)) and answers at any time. With
+  `PAI_DESK_TIME=on` in `pai-skills`, a core skill's note may hold
+  `{sitting}` ([skills.md](skills.md)).
 - **`voice/link`** is this route's link, Ready from its
   start. As a standby it stays Ready: an outage shows only as failed turns.
   As the only voice it goes down and back with the network (below, "The
@@ -8391,23 +8362,39 @@ Nova takes over once a line is for the lamp. Chosen per line, at its start, in t
 route's spoken turn:
 
 - **A line in a conversation is Nova's from its first sound:** one begun while the lamp speaks
-  or within 20 s of its last words (the reply window), or that cuts in. No socket is kept open
-  between lines, as a line's model is chosen when it begins; its sound waits while it opens.
+  or within 20 s of its last words (the reply window), or that cuts in. Its socket is
+  opened as the lamp begins to speak, and the next one's as a line takes it, so its sound goes out as
+  it is said: opened with the line, the first second went out in one burst, and a line of 1 to 2.5 s
+  waited 0.9 s for its last words, not 0.3 s (hear-m2, 25 Dec). It is kept as in "the next line's
+  socket is kept open" above. A room line never takes it, and Parakeet's is never kept.
 - **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
-  and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll).
-- **A Parakeet line that is answered was called,** by its name heard partway or by the call
-  after it. Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
+  and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll). A longer
+  one is not read again, as its end is missing: Parakeet's words answer.
+- **Once the lamp is called by a line that is still being said** (its name, a touch: `call/verdict`
+  before it is settled), Nova takes the line over: it is opened then, gets the kept sound at once
+  and the rest as it comes, and its words are the line's (`heard_by: nova`). Nothing is read
+  again. With no words from Nova within 2.5 s of the line's end, Parakeet's answer.
+- **A Parakeet line that is answered and was not taken over was called only once it was over.** Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
   with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
-  late, Parakeet's words answer, so the line is never held up or dropped. The journal says
+  late, Parakeet's words answer, so the line is never held up or dropped. It is read in one
+  request, on the relay's route for recorded sound (`net/stt_upload.rs`): 0.5 s for a line of 3 s
+  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. The journal says
   `re-read by nova: N words in T ms`, never the words.
+- **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
+  Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go
+  if it is nobody's, or at a stop or a mute. The mind waits for that reading as for any other.
+- **A call no words came of** (its name, a touch), whichever model heard it, is read again too. Words
+  found so are the line's: "Hey Lamp." is then only the name, as ever. With none again, the mind is
+  asked with none, and told so (contract 0.198): it asks for them again, or stays quiet. The voice no
+  longer takes such a call for the name alone, split or not; the setup's practice call and one in the
+  night's sleep are as before.
 - **One model down** (rows 10 and 11): a line whose model won't open is heard by the other.
   Nova down, a conversation's line is Parakeet's, and its re-read failing too, Parakeet's words
   answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,
   and the journal says `<model> could not open: <other> hears it`.
 - **What it says:** each final `hearing/line` names the model that heard it from its start,
   `sound.heard_by`, `nova` or `parakeet` (after a fallback, the one that did).
-- **A tap and a typed line:** a line a tap calls began as Parakeet's, so it is re-read by Nova
-  before it is answered; the line after a typed one follows the lamp's words, so it is Nova's.
+- **A tap and a typed line:** a line a tap calls began as Parakeet's, and Nova takes it over; the line after a typed one follows the lamp's words, so it is Nova's.
 - **When each model is open** (`voice/stt`): one message as it opens and one as it closes, with
   the line's `request`. A re-read's say when its sound began (`from_us`), how long it took
   (`took_ms`) and whether its words are the ones answered (`used`).

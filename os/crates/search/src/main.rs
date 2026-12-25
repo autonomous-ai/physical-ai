@@ -19,10 +19,13 @@ const SERVICE: &str = "search/ask";
 const TYPE: &str = "pai_msgs/SearchAsk";
 /// The thinking, which asks for itself: nobody waits for its answer.
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+/// An agent at its work, by its door: it isn't in a talk with somebody either.
+const AGENT: Writer = Writer::new("pai-control.service", "pai");
 const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     THOUGHT,
+    AGENT,
 ];
 // Keep 100 ms for the local reply within the 1.5 second service budget.
 const BUDGET: Duration = Duration::from_millis(1400);
@@ -162,9 +165,10 @@ async fn serve_one(
     Ok(())
 }
 
-/// Whether the thinking asked, for itself.
+/// Whether the thinking or an agent asked, for itself: it gives way to a talk's.
 fn thinking(request: &Request) -> bool {
-    request.caller.unit.as_deref() == Some(THOUGHT.unit)
+    let unit = request.caller.unit.as_deref();
+    [THOUGHT, AGENT].iter().any(|own| unit == Some(own.unit))
 }
 
 #[tokio::main(flavor = "current_thread")]

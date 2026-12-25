@@ -52,13 +52,24 @@ when the service path already names it.
    `tasks/cancel` withdraws a proposal and `tasks/stop` also works for a
    task begun through a socket.
 
+**A skill on the robot starts at once** (contract 0.188): the same goal with
+`{skill, words, cause?, claim?, line_us?, person?}`, no offer and no guard, for
+the lamp's own agent. `words` is what the person said and what the work needs to
+know. The goal's `call_id` is the request's id, so the same ask twice is one
+run. The task keeps the skill's name and the words; as the run starts pai-tasks
+asks pai-skills for the skill (`skills/open`, private, to pai-tasks alone:
+`{skill}` gives `{page, folder}`) and hands the agent the page with the words
+after it, so the agent need not open the page itself. A skill that may not run
+ends `failed` with nothing handed over, its reason in the task's `code`
+(`skills_away` when pai-skills doesn't answer).
+
 Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 #11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
 `cause` the confirm's, when it carries one. `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
 pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare`,
-`tasks/run`, `tasks/tasks_now`, `tasks/get_task` and `tasks/stop` beside Voice, on Voice's route; not `tasks/cancel`. pai-mind may read
+`tasks/run`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`, `tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route; not `tasks/cancel`. pai-mind may read
 `tasks/targets` and nothing else, for its `status`. The voice
 holds the yes before a confirm. For pai-act, which carries what
 the stream asks too, and the stream steps on everything it hears and sees,
@@ -104,9 +115,8 @@ writes them back as their page's `## Routines` section, for the stream's
 opening to read (`night_routines`; the PM's 08:37 and 14:03 on #12464). A
 routine is a fact, never a rule.
 
-- **When:** nobody has been seen or heard for 15 minutes by `world/state`, or
-  `mood/state` says the lamp has fallen asleep (it never does while sleep is
-  parked), and the last tidy was at least 20 hours before (the store's
+- **When:** nobody has been seen or heard for 15 minutes by `world/state`,
+  and the last tidy was at least 20 hours before (the store's
   `night-routines.last`, so a restart doesn't run it twice). A night whose
   read or model failed tries again the next time nobody
   is around.
@@ -715,7 +725,8 @@ looked for by its own name for 15 minutes, and settled (`pai-tasks`
   cloud agent's, Devin's (its words typed after) and OpenClaw's (its first
   prompt proved apart) stay as before. The dispatch stays `uncertain` with
   code `start_checking`. It never goes back to `prepared` or `queued`, and
-  is never sent again by itself.
+  is never sent again by itself. Meanwhile `tasks/progress` tells it as
+  `started`: it may be under way there, so the talk doesn't say it failed.
 - **Looked for, 15 minutes.** On the next round, then every 30 s
   (`START_LOOK_EVERY_MS`), the Harness worker runs one `harness ps
   --machine <id> --json` (`Cli::started`, `read_timeout`), never on the
@@ -945,7 +956,7 @@ inspection evidence, not a playback grant.
 | `get_observation` | `id`, `observation_id` | One stored observation plus its speech record |
 | `get_progress` | `id` | With `serve --progress` only: the agent's progress line as last read, and what was read with it (["Progress on the bus"](#progress-on-the-bus-serve---progress-732)) |
 | `tasks_now` | none | With `serve --progress` only: every task being worked on or lately settled, newest first, with its last step in the agent's words marked untrusted, in under 2 KiB (["Tasks now"](#tasks-now-4342-serve---progress)) |
-| `prepare` | `guard`, `text`, `target` alias; optional `no_news` boolean, `person` | Immutable proposal; no CLI call; `no_news:true` leaves unsolicited task-news speech to the caller; `person`, memory's id of who asked for it, is kept with the task and given back by no answer |
+| `prepare` | `guard`, `text`; optional `target` alias (left out: where the person's work goes, the remote default, else `lamp`, else `office`; answered as `target_alias`), `no_news` boolean, `person` | Immutable proposal; no CLI call; `no_news:true` leaves unsolicited task-news speech to the caller; `person`, memory's id of who asked for it, is kept with the task and given back by no answer |
 | `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` the production Harness adapter tries to reopen an exactly named closed session, never one found near. The voice asks only for the lamp's owner, heard |
 | `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything", and with it the work records, the agents' kept conversations and what Hermes kept in its own folder; answers `forgotten` |
 | `remote_default` | `computer` alias, `agent` (an engine's name) | Trusted (#8697): the person's default agent on a paired computer kept in `remote-default.json`, apart from the lamp's own default engine; `computer_unknown`, `agent_not_there`; answers `remote_default` |
@@ -7162,6 +7173,12 @@ same as OpenClaw's skills. What is Hermes's own:
   `direct::KEPT_FILE`) from before the hand-over until the delete: a session
   left behind by a drop or a restart is deleted at a later look, at most 30 s
   apart while idle, and so is the one conversation an earlier version kept.
+- **The robot's own tools.** Hermes's settings name a server `robot`
+  (`/usr/bin/python3 -m pai.agent_tools`, from the SDK lamp-update puts in
+  `/usr/local/lib/pai/sdk-python`), started once for all its work. The model
+  sees each tool at once (`tools.tool_search` is `off`): left alone, Hermes
+  keeps a server's tools back and has the model search for them. A make's own
+  Hermes gets neither: its run has no task's number.
 - **Whose a tool call is.** Hermes keeps one server of tools for all its
   sessions and tells it nothing of whose a call is. So pai-tasks writes a
   small plugin into Hermes (`plugins/lamp-task`, switched on under
@@ -8088,6 +8105,8 @@ used only to say it.
   look still reads idle twice, and neither `show` nor Harness's own `wait`
   (two looks about 3 s apart) can tell, so after an idle answer is kept the
   watch goes on looking every 2 minutes for 10 (`WATCH_FOLLOW_MS`).
+  Found at work again, it is said to be `started` on `tasks/progress` until its
+  next answer, and is looked at for as long as any work under way.
   From Harness 0.6.52 (openharness#4229) `show` says it: an idle agent
   carries `backgroundCommands`, and one idle with more than zero still
   running is read as `working` (#5689), so it is not kept, listed settled
@@ -11115,11 +11134,12 @@ puts it on the records
 mark that can't be written answers `forget_failed`. Each direct agent's
 kept conversation is ended and deleted (`Direct::forget`): at once when no
 turn is under way, else after it and before the next; on Hermes each task's
-own session goes at its end. One the gateway
+own session goes at its end, with the pictures its tools gave it. One the gateway
 refuses is tried again and holds no task; a restart of pai-tasks before it
 is done loses OpenClaw's. What Hermes kept of the person before that was switched
-off, its own `memories/` and the words in its logs, goes too
-(`hermes_config::forget`); if it can't, the answer is `forget_failed`. A
+off, its own `memories/` and the words in its logs, goes too, and so do the
+pictures its tools gave it, the robot's camera's among them, which it keeps as files in
+`image_cache/` for a day (`hermes_config::forget`); if it can't, the answer is `forget_failed`. A
 task handed over
 after it has its record. The voice lets go of the work it handed over
 last too (`HANDED`), whatever the tasks part answers, so no open-work note and no "lost after a restart" follow
@@ -11500,6 +11520,38 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 
 In `pai-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`
 refuses a skill that lists `tasks/step`. Not tried on a lamp.
+
+## Who asked for the work (`tasks/progress`)
+
+With `pai-tasks serve --progress` (on in the product unit), pai-tasks keeps
+on the bus the work started since the lamp's start, open or ended
+(`TasksProgress`, contract 0.184). For each: its number (`id`), how it stands
+(`status`: `started`, `done`, `failed` or `stopped`; `waits_for: person`
+while it has asked something), `line_us`, `cause`, `person`, `goal` and
+`note`.
+
+- **`line_us`** is when the line that asked for it ended, on the bus's clock
+  (`pai_bus::monotonic_us`). The confirm says it (`line_us`, `person`, both
+  optional); a time still to come is refused `bad_request`. Not said, as from
+  the app, it is when the work was started.
+- **`goal`** is what it is for, in the words it was started with. **`note`**
+  is the work's own last word: what it asks while it waits for the person,
+  what came of it once it is done or failed. Work a person stopped has none.
+  Each is at most 300 characters and ends in `…` when cut; the whole answer
+  is in `tasks/read`.
+- **A forget** (`forget_sessions`) clears `person`, `goal` and `note` of the
+  work it held. How the work stands is still told, as its acts need that.
+- **Before the hand-over.** Work is told in the pass that starts it, before
+  its launch leaves the store's thread, so whoever takes an act of it knows
+  the work by then. A publish that failed is tried again at the next pass.
+- **A person's stop** of work under way says `stopped` as it is asked, not
+  once its engine has ended the run: from then on none of its acts holds the
+  robot.
+- **Kept.** It is in the store with the task, so a restart of pai-tasks tells
+  it again. Work of an earlier start of the lamp is left out: its time is of
+  that start's clock.
+- It says who asked and what for, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no
+  skill reads it (`NEVER_READ`).
 
 ## Brain data on the bus (#10724, steps 1-2)
 

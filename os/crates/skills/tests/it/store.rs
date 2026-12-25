@@ -30,6 +30,11 @@ fn skills_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
+/// A core skill of the tests' own.
+fn a_core_skill() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/curtsy")
+}
+
 fn copy(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap().flatten() {
@@ -104,7 +109,7 @@ fn left(dir: &Path) -> Vec<String> {
 /// tutor's camera kept: its package asks the camera (#3504's piece C).
 fn skills(dir: &Path) -> PathBuf {
     let skills = dir.join("skills");
-    copy(&skills_root().join("dance"), &skills.join("dance"));
+    copy(&a_core_skill(), &skills.join("curtsy"));
     let state = skills.with_extension("state");
     fs::create_dir_all(&state).unwrap();
     pai_skills::keep_names(
@@ -399,7 +404,7 @@ fn a_package_signed_with_the_store_key_installs_and_is_listed() {
         "{said}"
     );
     assert_eq!(store.join().unwrap(), 1);
-    assert_eq!(left(&skills), ["dance", "desk-tutor"]);
+    assert_eq!(left(&skills), ["curtsy", "desk-tutor"]);
     // The skill keeps the package's sha256, the catalogue's, for the app.
     let kept = package::installed_from(&skills.join("desk-tutor")).unwrap();
     assert_eq!(kept.sha256, sha256_hex(&bytes));
@@ -428,7 +433,7 @@ fn a_package_signed_with_the_store_key_installs_and_is_listed() {
             .starts_with("replaced desk-tutor 1.0.0 with 1.0.0"),
         "{answer}"
     );
-    assert_eq!(left(&skills), ["dance", "desk-tutor"]);
+    assert_eq!(left(&skills), ["curtsy", "desk-tutor"]);
 }
 
 /// #3504's piece C: a package from the Store that asks the camera's
@@ -451,7 +456,7 @@ fn a_package_that_asks_the_camera_installs_only_once_the_owner_said_yes() {
         refused(&answer),
         "not installed: desk-tutor: it asks the camera, and the owner hasn't said yes"
     );
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
     let (answer, done) = ask(
         &skills,
         &key_file,
@@ -461,7 +466,7 @@ fn a_package_that_asks_the_camera_installs_only_once_the_owner_said_yes() {
     assert!(done, "{answer}");
     let (answer, done) = ask(&skills, &key_file, port, install(URL));
     assert!(done, "{answer}");
-    assert_eq!(left(&skills), ["dance", "desk-tutor"]);
+    assert_eq!(left(&skills), ["curtsy", "desk-tutor"]);
     // A Store update of the same skill keeps its yes.
     let (answer, done) = ask(&skills, &key_file, port, install(URL));
     assert!(
@@ -488,7 +493,7 @@ fn a_package_that_asks_the_camera_installs_only_once_the_owner_said_yes() {
         refused(&answer),
         "not installed: desk-tutor: it asks the camera, and the owner hasn't said yes"
     );
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
     assert_eq!(store.join().unwrap(), 4);
 }
 
@@ -562,7 +567,7 @@ fn a_kit_skills_remove_never_leaves_its_camera_yes_to_a_store_skill_of_its_name(
         refused(&answer),
         "not installed: desk-tutor: it asks the camera, and the owner hasn't said yes"
     );
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
     assert_eq!(store.join().unwrap(), 1);
 }
 
@@ -625,7 +630,7 @@ fn a_store_package_never_takes_a_name_the_developer_kit_pushed() {
         "not installed: a skill called desk-tutor was pushed to this lamp from the developer \
          kit: remove it first to add this one"
     );
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
     assert!(kit.join("SKILL.md").exists());
     assert_eq!(fs::read_to_string(&camera).unwrap(), "desk-tutor\n");
     // The kit skill removed, its yes goes too: the Store's asks its own.
@@ -637,7 +642,7 @@ fn a_store_package_never_takes_a_name_the_developer_kit_pushed() {
         refused(&answer),
         "not installed: desk-tutor: it asks the camera, and the owner hasn't said yes"
     );
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
     assert_eq!(store.join().unwrap(), 2);
 }
 
@@ -729,7 +734,7 @@ fn a_format_2_presence_package_installs_with_no_camera_yes() {
     let (port, store) = serve(vec![ok(&fs::read(path).unwrap())]);
     let (answer, done) = ask(&skills, &key_file, port, install(URL));
     assert!(done, "{answer}");
-    assert_eq!(left(&skills), ["dance", "presence"]);
+    assert_eq!(left(&skills), ["curtsy", "presence"]);
     assert!(!camera.exists());
     assert_eq!(store.join().unwrap(), 1);
 }
@@ -834,7 +839,7 @@ fn an_unsigned_wrongly_signed_or_tampered_package_is_refused_before_anything_is_
         );
     }
     fs::set_permissions(&skills, fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
     // The same signed package, untouched, installs: the cases differ only
     // in what was changed.
     let (port, _) = serve(vec![ok(&signed)]);
@@ -898,15 +903,15 @@ fn an_over_size_package_or_a_path_trick_link_or_core_name_is_refused() {
     // says it is core itself.
     let dance_md = String::from_utf8(skill_md.clone())
         .unwrap()
-        .replacen("name: desk-tutor", "name: dance", 1)
+        .replacen("name: desk-tutor", "name: curtsy", 1)
         .into_bytes();
     let dance = by_hand(
         &channel,
-        "dance",
+        "curtsy",
         &[("SKILL.md", &dance_md), ("skill.toml", &toml)],
         &[
-            ("dance/SKILL.md", dance_md.clone(), None),
-            ("dance/skill.toml", toml.clone(), None),
+            ("curtsy/SKILL.md", dance_md.clone(), None),
+            ("curtsy/skill.toml", toml.clone(), None),
         ],
     );
     let core_toml = String::from_utf8(toml.clone())
@@ -926,7 +931,7 @@ fn an_over_size_package_or_a_path_trick_link_or_core_name_is_refused() {
         (
             "a core skill's name",
             dance,
-            "dance is a core skill on this lamp",
+            "curtsy is a core skill on this lamp",
         ),
         ("says it is core", says_core, "says kind = \"core\""),
     ] {
@@ -934,7 +939,7 @@ fn an_over_size_package_or_a_path_trick_link_or_core_name_is_refused() {
         let (answer, done) = ask(&skills, &key_file, port, install(URL));
         assert!(!done, "{what}: {answer}");
         assert!(refused(&answer).contains(why), "{what}: {answer}");
-        assert_eq!(left(&skills), ["dance"], "{what}");
+        assert_eq!(left(&skills), ["curtsy"], "{what}");
     }
     for (what, bytes) in tricks {
         let (port, _) = serve(vec![ok(&bytes)]);
@@ -952,11 +957,11 @@ fn an_over_size_package_or_a_path_trick_link_or_core_name_is_refused() {
             "{what}: {answer}"
         );
         assert!(!victim.exists(), "{what}");
-        assert_eq!(left(&skills), ["dance"], "{what}");
+        assert_eq!(left(&skills), ["curtsy"], "{what}");
     }
     // Dance is the lamp's own, as it was.
     assert!(
-        fs::read_to_string(skills.join("dance/skill.toml"))
+        fs::read_to_string(skills.join("curtsy/skill.toml"))
             .unwrap()
             .contains("kind = \"core\"")
     );
@@ -1024,7 +1029,7 @@ fn only_an_https_url_is_fetched_and_a_redirect_only_to_https() {
         serde_json::json!({ "install": { "sha256": "0" } }),
         serde_json::json!({ "install": { "url": URL, "name": 7 } }),
         serde_json::json!({ "install": URL }),
-        serde_json::json!({ "install": { "url": URL }, "remove": "dance" }),
+        serde_json::json!({ "install": { "url": URL }, "remove": "curtsy" }),
     ] {
         let (answer, done) = ask(&skills, &key_file, port, request.clone());
         assert!(!done, "{request}");
@@ -1109,7 +1114,7 @@ fn the_real_helper_refuses_on_its_own() {
         refused(&answer).starts_with("not installed: the package was not fetched"),
         "{answer}"
     );
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
     // A missing or malformed Store key keeps the real helper off even
     // with its switch on. The update key is never substituted.
     let saved_key = fs::read(&key_file).unwrap();
@@ -1135,7 +1140,7 @@ fn the_real_helper_refuses_on_its_own() {
         Some("on"),
     );
     assert!(success, "{answer}");
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
     fs::write(&key_file, saved_key).unwrap();
     // The Store's switch off in the helper's own environment (unset, or
     // anything but `on`): an install is refused as `pai-cloud` refuses
@@ -1155,13 +1160,13 @@ fn the_real_helper_refuses_on_its_own() {
     }
     assert_eq!(served.join().unwrap(), 0);
     package::install(&skills, None, &tutor(&dir.path().join("by-hand"))).unwrap();
-    assert_eq!(left(&skills), ["dance", "desk-tutor"]);
+    assert_eq!(left(&skills), ["curtsy", "desk-tutor"]);
     let (answer, success) = ask_binary(
         format!("{}\n", serde_json::json!({ "remove": "desk-tutor" })),
         None,
     );
     assert!(success, "{answer}");
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
 }
 
 /// Only the key in the Store's own file is taken: a package signed with the
@@ -1196,7 +1201,7 @@ fn only_the_store_key_in_its_file_is_taken_and_a_new_file_rotates_it() {
         };
     let (answer, done) = install_signed(&update, "update-1");
     refused_as_other(answer, done, &update, &old);
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
     let (answer, done) = install_signed(&old, "old-1");
     assert!(done, "{answer}");
     // The Store's key rotated: a new file in the same place.
@@ -1335,7 +1340,7 @@ fn a_builds_key_in_the_skills_folder_wins_and_rotates_and_a_damaged_one_refuses(
         serde_json::json!({ "remove": "desk-tutor" }),
     );
     assert!(done, "{answer}");
-    assert_eq!(left(&skills), ["dance", "store-key.pub"]);
+    assert_eq!(left(&skills), ["curtsy", "store-key.pub"]);
     assert_eq!(fs::read_to_string(&build_file).unwrap(), line(&new));
 }
 
@@ -1373,7 +1378,7 @@ fn an_older_version_is_refused_and_the_same_or_a_newer_one_taken() {
          a skill is never put back to an older version"
     );
     assert_eq!(installed(&skills), "version = \"1.10.0\"");
-    assert_eq!(left(&skills), ["dance", "desk-tutor"]);
+    assert_eq!(left(&skills), ["curtsy", "desk-tutor"]);
     // The same: a reinstall.
     let (port, _) = serve(vec![ok(&same)]);
     let (answer, done) = ask(&skills, &key_file, port, install(URL));
@@ -1449,12 +1454,12 @@ fn a_catalogue_entry_installs_only_the_package_it_names() {
         let (answer, done) = ask(&skills, &key_file, port, request);
         assert!(!done, "{answer}");
         assert_eq!(refused(&answer), format!("not installed: {why}"));
-        assert_eq!(left(&skills), ["dance"]);
+        assert_eq!(left(&skills), ["curtsy"]);
     }
     let (port, _) = serve(vec![ok(&bytes)]);
     let (answer, done) = ask(&skills, &key_file, port, entry("desk-tutor", "1.0.0"));
     assert!(done, "{answer}");
-    assert_eq!(left(&skills), ["dance", "desk-tutor"]);
+    assert_eq!(left(&skills), ["curtsy", "desk-tutor"]);
 }
 
 /// While another run holds the skills folder, an install from the Store
@@ -1484,7 +1489,7 @@ fn an_install_waits_for_a_held_folder_only_so_long_then_writes_nothing() {
         waited >= wait && waited < wait + Duration::from_secs(1),
         "{waited:?}"
     );
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
 
     let giving_back = thread::spawn(move || {
         thread::sleep(Duration::from_millis(500));
@@ -1494,5 +1499,5 @@ fn an_install_waits_for_a_held_folder_only_so_long_then_writes_nothing() {
     let (answer, done) = ask(&skills, &key_file, port, install(URL));
     giving_back.join().unwrap();
     assert!(done, "{answer}");
-    assert_eq!(left(&skills), ["dance", "desk-tutor"]);
+    assert_eq!(left(&skills), ["curtsy", "desk-tutor"]);
 }

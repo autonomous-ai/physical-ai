@@ -30,7 +30,7 @@ class Gate(unittest.TestCase):
         self.commit = "a" * 40
         self.manifest = dict(channel="lamp-voice", sequence=90001, commit=self.commit,
                              files_url=f"https://github.com/{P.REPO}/releases/download/{self.tag}/",
-                             min_updater=19, rollout_bps=1000, files=[{"name": "lamp-update"}],
+                             min_updater=20, rollout_bps=1000, files=[{"name": "lamp-update"}],
                              units=[{}], settings=[{}])
         self.inputs = dict(sequence="90001", build_run="42", expires_at="1100",
                            gate_ids=P.R["gate_id"]("lamp-1234"))
@@ -266,6 +266,12 @@ class Gate(unittest.TestCase):
                          (2, [first], 1100, 1300))
         self.assertEqual(len(self.uploads), 2)
         self.assertEqual(sorted(a["name"] for a in self.release["assets"]), ["lampos-rollout-r1.json", P.ASSET])
+
+    def test_a_level_19_build_with_no_parts_takes_a_first_grant(self):
+        self.manifest["min_updater"] = 19
+        self.seal()
+        self.dispatch()
+        self.assertEqual(json.loads(base64.b64decode(json.loads(self.uploads[0])["authorization"]))["revision"], 1)
 
     def test_a_level_18_build_only_renews_the_lamps_it_already_admits(self):
         self.dispatch()

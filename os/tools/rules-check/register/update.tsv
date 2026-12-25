@@ -5,12 +5,17 @@ update/hardware.rs RECORD_MOST	plumbing	the most bytes read of the factory recor
 update/hat_board.rs PAIRS	plumbing	how often the board's wiring is asked before it is believed
 update/hat_board.rs SETTLE	plumbing	the wait for a wire to follow a pull, as the factory gives it
 update/hat_board.rs SLIDES_SECOND_END	plumbing	the pin the privacy slide is wired to on a HAT v2 board
+update/image.rs PARTS	plumbing	the hardware parts whose own image files a build may carry, in the order they are laid over the variant's; from main
+update/manifest.rs PARTS_UPDATER	plumbing	the updater level a build with a part's files asks for, so an older updater climbs first; from main
 update/migration/host/body_v2.rs MOST_FACTORY_ENV	plumbing	the most bytes read of the factory's own record; from main
 update/migration/host/body_v2.rs OWN_RANGE_MARGIN	safety	the body's own margin inside a servo's stored limits, so an update never gives a stand the body would refuse; a test holds the two equal; from main
 update/migration/host/body_v2.rs V1_STAND_PITCH	safety	the v1 stand's head pitch, by which a v2 lamp still standing on it is told; from main
+update/migration/host/late.rs OLDER_HARNESS	plumbing	checksums of the installer service as older builds wrote it, so a lamp that still has one can move on; from main
+update/migration/host/settings.rs KIT_UNITS	plumbing	the hardware kit's unit that has no new name, whose settings files stay as they are at the switch; from main
 update/migration/host/settings/carry_21233.rs SETTINGS_21233	plumbing	where each of an old build's settings goes in the new layout
 update/migration/job.rs V2_TRACES	plumbing	the files the factory leaves only on a HAT v2 board
 update/migration/job/switch.rs FENCE_ASKS	plumbing	how many times an unread grant is asked for again
 update/migration/job/switch.rs FENCE_PAUSE	plumbing	the wait between those asks
+update/refusal.rs GENERATED	plumbing	the old product's units that no list of its files names, so a refusal can name them; from main
 update/refusal.rs NAMES	plumbing	which name a refused update gives for each error line; it says what stopped it and decides nothing; from main
 update/rollout.rs ROLLOUT_LEVEL	plumbing	the first updater that knows a staged release's signature

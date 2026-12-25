@@ -56,6 +56,9 @@ Environment=PAI_SKILL_WRITES=on
 # A skill's keys given in the app (#6686, docs/skills.md "Its keys, given in the app"): kept root-only in the store's
 # skill-secrets folder, set and listed (names only) from pai-cloud's admin door, read by pai-tasks.service alone.
 Environment=PAI_SKILL_SECRETS=on
+# Which accounts are linked, by name alone, answered to pai-mind on the bus (services/linked, docs/contract/0.191.md).
+# In the private room whoever asks is the owner, as in pai-voice.service.
+Environment=PAI_PRIVATE_ROOM=on
 # --run-calls: the last 64 calls across all skill runs, no content, for the voice's run_calls_since, which
 # PAI_SERVICE_RECORDS_AGENT in pai-voice.service keeps as the run's person's linked records (services.md, "The last
 # 64 calls across all runs kept"). On in the product by the product owner's rule of 18 Nov (#6811).
@@ -74,6 +77,8 @@ RuntimeDirectoryMode=0750
 StateDirectory=pai-services
 StateDirectoryMode=0700
 ProtectSystem=strict
+# The bus, for services/linked alone.
+ReadWritePaths=-/run/pai-bus
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

@@ -8,7 +8,7 @@
 //!   [`OUTCOME_WAIT`] in all. An act still going then (a nod not yet over, a long skill) is told
 //!   as started, never as done ([`told`]).
 //! - An ask its actor refused has no outcome and is not waited for, nor is a read, which
-//!   `pai-actions` ends with none (`list_reminders`, `pai_actions::server::has_outcome`): told at
+//!   its actor ends with none (`list_reminders`, `crate::has_outcome`): told at
 //!   once, with no `state`, as `remember` is.
 //! - The voice's end of the mind's own words is kept too: a cut by the person is what the next
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
@@ -96,6 +96,7 @@ impl Kept {
 const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-body.service", "pai"),
     pai_bus::Writer::new("pai-actions.service", "pai"),
+    pai_bus::Writer::new("pai-schedule.service", "pai"),
     pai_bus::Writer::new("pai-skills.service", "pai"),
     pai_bus::Writer::new("pai-tasks.service", "pai"),
     // How each light asked with an `id` went: the main test lamp's mind refused them all
@@ -194,6 +195,10 @@ mod tests {
             (
                 "pai-actions",
                 include_str!("../../../deploy/product/pai-actions.service"),
+            ),
+            (
+                "pai-schedule",
+                include_str!("../../../deploy/product/pai-schedule.service"),
             ),
             (
                 "pai-skills",

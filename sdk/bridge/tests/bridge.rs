@@ -906,31 +906,31 @@ async fn no_client_publishes_on_what_stays_on_the_lamp() {
     }
 }
 
-/// What Mood felt stays on the lamp though its state leaves it (#1671,
+/// What the lamp feels stays on the lamp though its state leaves it (#1671,
 /// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`): a client subscribed to
-/// `mood/state` gets the kept value and a new one with every other field,
+/// `expression/state` gets the kept value and a new one with every other field,
 /// and never `felt`.
 #[tokio::test]
-async fn what_mood_felt_never_reaches_a_client() {
-    let felt = |n: u64| json!({"energy": 0.4, "warmth": 0.6, "n": n, "felt": {"kind": "low", "until_us": 9}});
+async fn what_the_lamp_feels_never_reaches_a_client() {
+    let felt = |n: u64| json!({"n": n, "mood": {"energy": 0.4, "warmth": 0.6, "felt": {"kind": "low", "until_us": 9}}});
     let lamp = Lamp::start(|bus, _| {
         let mut state = bus
-            .publisher(pai_msgs::MoodState::TOPIC, Kind::Latest, "mood")
+            .publisher(pai_msgs::ExpressionState::TOPIC, Kind::Latest, "expression")
             .unwrap();
         state.publish_json(1, &felt(1)).unwrap();
     })
     .await;
     let mut client = Client::connect(&lamp).await;
-    client.channel(pai_msgs::MoodState::TOPIC).await;
-    client.subscribe(1, pai_msgs::MoodState::TOPIC).await;
+    client.channel(pai_msgs::ExpressionState::TOPIC).await;
+    client.subscribe(1, pai_msgs::ExpressionState::TOPIC).await;
     assert_eq!(
         client.data(1).await,
-        json!({"energy": 0.4, "warmth": 0.6, "n": 1}),
+        json!({"n": 1, "mood": {"energy": 0.4, "warmth": 0.6}}),
         "the kept value, without felt"
     );
     let mut state = lamp
         .bus
-        .publisher(pai_msgs::MoodState::TOPIC, Kind::Latest, "mood")
+        .publisher(pai_msgs::ExpressionState::TOPIC, Kind::Latest, "expression")
         .unwrap();
     let until = Instant::now() + WAIT;
     let mut seen = json!(null);
@@ -942,7 +942,10 @@ async fn what_mood_felt_never_reaches_a_client() {
             seen = payload;
         }
     }
-    assert_eq!(seen, json!({"energy": 0.4, "warmth": 0.6, "n": 2}));
+    assert_eq!(
+        seen,
+        json!({"n": 2, "mood": {"energy": 0.4, "warmth": 0.6}})
+    );
 }
 
 /// A topic of the lamp's own catalogue that isn't on the bus yet (after a
@@ -1259,9 +1262,56 @@ async fn the_bridge_fails_a_call_it_cannot_carry() {
             .await,
         Err("the request is not a JSON object".to_owned())
     );
+}
+
+/// A lamp without `pai-actions`: its list still tells what the bridge serves, and a name nobody
+/// knows is refused as `pai-actions` refused it, over the service and over its old socket.
+#[tokio::test]
+async fn a_lamp_without_pai_actions_lists_and_refuses() {
+    use pai_ipc::{private_call::fake_server, volume_call};
+    let lamp = Lamp::start(|bus, run| {
+        std::fs::create_dir_all(run.join("pai-schedule")).unwrap();
+        std::fs::write(run.join("pai-schedule/call.sock"), "").unwrap();
+        let declaration = pai_msgs::Light::declaration();
+        let mut light = bus
+            .publisher_declared(pai_msgs::Light::TOPICS[1], &declaration, "test")
+            .unwrap();
+        let shown = pai_msgs::Light::new(true, "warm", 3).unwrap();
+        light.publish_json(1, &shown).unwrap();
+    })
+    .await;
+    let _voice = fake_server(
+        &lamp.root.join("bus"),
+        (volume_call::VOLUME_CALL, volume_call::TYPE),
+        "pai-voice.service",
+        8,
+        |_| Some(json!({"ok": true, "result": {"level": {"volume": 70}}})),
+    );
+    let mut client = Client::connect(&lamp).await;
+    let listed = client.call("actions/tools", json!({})).await.unwrap();
+    let names: Vec<&str> = listed["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    for name in ["volume_up", "set_timer", "light_colour"] {
+        assert!(names.contains(&name), "{name}: {names:?}");
+    }
+    let refused = json!({"ok": false, "error": "I can't do that."});
     assert_eq!(
-        client.call("actions/tools", json!({})).await,
-        Err("no such file".to_owned())
+        client
+            .call("actions/call", json!({"name": "make_tea"}))
+            .await,
+        Ok(refused.clone())
+    );
+    let socket = lamp.run.join("pai-actions/call.sock");
+    let line = json!({"op": "call", "name": "make_tea", "args": {}});
+    assert_eq!(
+        client
+            .call("robot/socket", json!({"path": socket, "line": line}))
+            .await,
+        Ok(json!({"lines": [refused]}))
     );
 }
 

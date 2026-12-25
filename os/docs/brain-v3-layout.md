@@ -104,14 +104,18 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.155 | `mind/turn`: the mind's one message for each thing it takes up, in place of `call/verdict`, `thought/listening`, `thought/step` and `mind/decision` | one mind, step 3 (#12831) | Core Loop (140c), Brain Loop, Builder #3 | the type built | no |
 | 0.156 | `dials`, `strength`, `since_us` and `step` on `mood/state`'s `felt`: what a feeling is made of, how strong it is, when it began and the step that named it | the living lamp (#12872) | Builder #2 | built, on `b2/medium-moves` | no |
 | 0.157 | `mood/feel`, a private service: a test asks the lamp to feel something, so that how it shows can be filmed | the living lamp (#12872) | Builder #2 | built, on `b2/medium-moves` | no |
+| 0.158 | `words` on a `hearing/line` not final yet: what speech to text has settled of the line so far, so that the mind can begin on it while the person is still finishing | one mind, step 3 (#12831) | Hearing; Core Loop (140c) reads them | the voice's half and the world's (`signals.line`) built | no |
 | 0.159 | `person` on `world/state`'s `people[]`: memory's id for the person whose face it is, asked of the eyes, never a name; absent is not known | who somebody is (#12831) | World | built, not yet tested on a lamp | no |
 | 0.164 | `recoil`, `shrink`, `hide`, `droop`, `startle`, `delight` and `cower` by name on `body/move`: what a surprise, a fright, shyness, a deep sadness, a great surprise, a great joy and a terror each do by themselves | the living lamp (#12872) | Builder #2 | built, on `b2/bright-medium` | no |
+| 0.165 | `words_unknown` on a final `hearing/line` and in `happened`: speech to text failed, so what was said is not known | one mind, step 3 (#12831) | Hearing; Core Loop (140c) reads it | the voice's half and the world's built | no |
 | 0.166 | the model judges whether a line was for the lamp: `why: "window"` goes, `thought/listening` has no reader | one mind, step 3 (#12831) | Core Loop (140c) | built, not yet tested | no |
 | 0.170 | `sitting_since_us` on `world/state`'s `signals.desk`: since when the person at the lamp has sat there, as the eyes count it; absent while nobody sits | the time at the desk is a fact for the talk (#12831) | World | built, not yet tested on a lamp | no |
+| 0.175 | `feel` on `act/request` and `expression/feel`: what the lamp feels is an act of the mind, held and shown by `pai-expression` alone; `mood` on `expression/state`, passed on as `world/state`'s `self.mood`; `mood/state`, `mood/feel`, `signals.felt`, `signals.asleep` and the parked sleep rule are gone | one program for the feeling (#12831) | Mood 2 | built, not yet tested on a lamp | no |
 | 0.179 | `line` on `world/state`'s `focus`: the line the face in focus says now, by its id; stays on the lamp | the living lamp (#12872): the ring answers a line from the one picture | Builder #2 | built, not yet tested on a lamp | no |
 | 0.180 | What the thinking asks to know: a kind of action, `search` (the web), asked by the stream itself and told as something that happened; `pai-thought` may ask `search/ask`, after the talk | one mind (#12831) | Brain Loop, Quiet 2, core-loop-m2 | built, not yet tested | no |
 | 0.181 | `learn/notes` goes, with its watch: what a person did after an act is told to the thinking in order, in `happened` | the one mind (#12831) | Builder #2 | built | no |
 | 0.186 | `voice/care`: the voice's line with a place to turn, and whether it says it after the next answer, for the talk's model | words that may mean self-harm (#7689, #12831) | Builder #3 | built, not yet tested on a lamp | no |
+| 0.195 | the thinking's tools by their own names in its record: `look`, a `light` with `seconds` as the `light` tool's call, `web_search`; `thought/step`'s kinds stay | the one tool list (0.188, #12831) | Brain Loop | built, not yet counted or tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
@@ -174,7 +178,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 | Name | Why | Piece |
 |---|---|---|
 | `pai-choice` | `pai-act` gives the turns and decides nothing. Its topic `policy/decisions` stays until 10 January, written by `pai-act` (above) | A, M |
-| `pai-mood`, `mood/impulses` and the needs | `pai-thought` writes `mood/state` in their place (0.61). #12577 (Mood, merged) took out the program, its unit, `mood/impulses`, the needs, `thought/state` and `thought/mood`; an update takes `pai-mood` off lamps that have it. **`mood/state` itself stays** | C, M |
+| `pai-mood`, `mood/impulses` and the needs | `pai-thought` writes `mood/state` in their place (0.61). #12577 (Mood, merged) took out the program, its unit, `mood/impulses`, the needs, `thought/state` and `thought/mood`; an update takes `pai-mood` off lamps that have it. `mood/state` itself went with 0.175 | C, M |
 | `skills/impulses` | `pai-skills` says it. `pai-choice`, which acted on it, is gone; `pai-world` (into its view) and `pai-mind` (for the words of the runs a moment names) still read it. **Open, Quiet 2 and Builder 3:** whether it goes, with those two reads, or stays | A, I |
 
 ## New programs

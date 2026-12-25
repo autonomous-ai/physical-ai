@@ -19,6 +19,8 @@
 //! # Ok::<(), std::io::Error>(())
 //! ```
 
+pub mod act_ask;
+pub mod act_ends;
 pub mod action_evidence;
 pub mod actions_call;
 pub mod actions_done;
@@ -40,6 +42,7 @@ pub mod service_call;
 pub mod settled;
 pub mod skills_call;
 pub mod stalls;
+pub mod volume_call;
 mod wait;
 pub use clock::clock_synced;
 pub use wait::readable;

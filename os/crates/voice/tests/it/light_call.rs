@@ -4,11 +4,7 @@
 //! takes it and says what it shows (`light/state`), and the executive
 //! answers once it reads that. The model speaks only after that answer, so
 //! the person hears this wait on every light call (#1806).
-use pai_actions::{
-    Executive, Outcome,
-    light::BusLight,
-    sound::{Mixer, Volume},
-};
+use pai_actions::{Executive, Outcome, light::BusLight};
 use pai_voice::ring_light::RingLight;
 use serde_json::json;
 use std::{
@@ -20,17 +16,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-
-/// No volume control: only the light is asked for here.
-struct NoMixer;
-impl Mixer for NoMixer {
-    fn get(&mut self) -> std::io::Result<u8> {
-        Ok(0)
-    }
-    fn set(&mut self, _: u8) -> std::io::Result<()> {
-        Ok(())
-    }
-}
 
 /// The ring's loop's pass (`ring_worker`'s `TICK_US`).
 const PASS: Duration = Duration::from_millis(2);
@@ -65,7 +50,6 @@ fn twenty_light_calls_are_each_answered_once_the_ring_says_it_shows_them() {
         thread::sleep(Duration::from_millis(10));
     }
     let mut executive = Executive {
-        sound: None::<Volume<NoMixer>>,
         light: Some(BusLight::new(pai_bus::Bus::new(&root).unwrap()).unwrap()),
     };
     let mut took = Vec::new();

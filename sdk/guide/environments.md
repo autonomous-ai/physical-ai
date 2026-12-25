@@ -1,11 +1,11 @@
 # Practice in a local environment
 
-`pai env` has existed since 0.1.113rc9; the hackathon SDK is 0.1.113rc14.
+`pai env` has existed since 0.1.113rc9; the hackathon SDK is 0.1.113rc15.
 In a virtual environment with zsh or bash, refresh the shell’s command
 cache after installation.
 
 ```sh
-python -m pip install -U "physical-ai-sdk>=0.1.113rc14"
+python -m pip install -U "physical-ai-sdk>=0.1.113rc15"
 hash -r
 pai --version
 pai env ls
@@ -13,10 +13,10 @@ pai env ls
 
 If `pai env` says `invalid choice: env`, run `type pai` to see which
 executable comes first on your PATH. Run `hash -r`, then check that
-`pai --version` reports 0.1.113rc14 or later. If it still points to an
+`pai --version` reports 0.1.113rc15 or later. If it still points to an
 older installation you want to use, repeat the install command in that
 environment. If pip cannot find a matching release, check whether your
-package index offers 0.1.113rc14 or later.
+package index offers 0.1.113rc15 or later.
 
 From a fresh project directory, pick a name from `pai robot ls` or create a
 virtual lamp named `my-lamp`. Run the first line only once. Opening an environment
@@ -39,8 +39,11 @@ For rooms with a second scenario, select it with `pai env test --variation 1`.
 
 **Submit a scored run.** Check the files with `pai env submit --dry-run`.
 Remove private data. Run `pai login`, then `pai env submit`. Official runs
-play in real time and are scored out of 100 by the site's AI judge. In an environment
-that someone submitted, meeting its goals earns part of the score.
+play in real time, which can take ten minutes or more. The command ends with a link, not a
+score: sign in there, watch your run for about a minute, and the site shows its score out of
+100 and what to look at. Watch a run before you submit the next one in that environment.
+Practice on your computer has no limit. In an environment that someone submitted, meeting
+its goals earns part of the score.
 
 **Submit an environment you made.** Run `pai env submit environments/my-room`. The site
 checks it and that its room draws. Only you can see it, signed in, until the site's team approves

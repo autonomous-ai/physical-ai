@@ -1,3 +1,7 @@
+msgs/arbitration.rs Claim::SOURCE_MOST	plumbing	The longest name an asker may have in a claim: the check's own 64, now named so that pai-act checks a name the same way.
+msgs/arbitration.rs DrawnLight::LEAST_STEP_MS	plumbing	a drawn light's shortest step, as a drawn move's
+msgs/arbitration.rs DrawnLight::MOST_FRAMES	plumbing	the most frames that go in one message of the bus with all 32 pixels drawn
+msgs/arbitration.rs DrawnLight::MOST_MS	plumbing	as long as a claim may hold (Claim::MOST_US)
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
@@ -5,9 +9,13 @@ msgs/brain_asks.rs BodyMoveRequest::FELT	plumbing	The names of the moves drawn f
 msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on the bus, as any voice/say's; a longer text goes in more pieces
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
+msgs/brain_thought.rs ActRequest::POSES	plumbing	The names of the poses the body can hold for an asker; one it doesn't have is refused.
 msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
 msgs/brain_thought.rs MindState::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_thought.rs MindState::WHYS	plumbing	the contract's codes for what keeps the mind from thinking
+msgs/brain_v3.rs Actor::SCHEDULE_CALLS	plumbing	The names of pai-schedule's own changes, so that pai-act sends each to the program that does it. It decides nothing about what to do.
+msgs/brain_v3.rs Actor::SCHEDULE_CHANGE_MOST	plumbing	the longest line the schedule has always taken, in bytes, now said once for its door and for the act that carries such a line
+msgs/brain_v3.rs Actor::VOLUME_CALLS	plumbing	the volume's changes by name, so that an ask goes to the program that does it
 msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
@@ -25,9 +33,18 @@ msgs/memory_told.rs ABOUT_BYTES	plumbing	a bound on the message's size: a person
 msgs/memory_told.rs ABOUT_LINES	plumbing	a bound on the message's size: a person's profile
 msgs/memory_told.rs WEEK_BYTES	plumbing	a bound on the message's size: past it the older days give way
 msgs/memory_told.rs WEEK_DAYS	plumbing	what the topic is: the days before today it holds
+msgs/mood.rs MOOD_LASTS_US	plumbing	how long the mood is good for once its writer is gone, as mood/state had it
 msgs/own_voice.rs GRADIUM_LANGUAGES	plumbing	the languages the service itself lists
 msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the languages the service itself lists
 msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound's format asked of the service
 msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::GOOD_FOR	plumbing	how old a kept message may be before its writer is taken as gone (contract 0.120): three of its own periods
+msgs/schedule.rs ScheduleNext::EVERY	plumbing	how often the topic is said
+msgs/schedule.rs ScheduleNext::LASTS	plumbing	how long the topic's word is good for
+msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every list of the view; `more` counts the rest
+msgs/setting.rs CODES	plumbing	the codes of LANGUAGES, for the settings' table
+msgs/setting.rs LANGUAGES	plumbing	the languages the lamp speaks, setup's own codes: what a setting may be, never matched against a person's words
+msgs/setting.rs VOICES	plumbing	the names of the lamp's voices, for the settings' table
+msgs/status.rs OF	plumbing	the names of the parts the function reads; the model picks one
+msgs/tasks.rs TASK_WORK_MOST_CHARS	plumbing	How long the words of one piece of work may be on tasks/progress and in the world, sixteen of them at most; a longer one says that it is cut, and the whole answer is in tasks/read

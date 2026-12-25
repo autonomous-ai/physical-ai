@@ -2,7 +2,9 @@
 //! `agent.task` can be tried on the virtual lamp with the real pai-control
 //! (docs/control.md, "A task for the lamp's agent"). No agent runs: each task
 //! gets two scripted steps on the virtual bus (`tasks/step`) and then ends
-//! (`tasks/status`, settled `idle`), and every word it says is
+//! (`tasks/status`, settled `idle`), told as the work there is on
+//! `tasks/progress` too, by which `pai-act` knows whose acts are asked for
+//! (contract 0.184); and every word it says is
 //! [`STAND_IN`]. Product tasks do not accept this route.
 //!
 //! It answers pai-control's requests as pai-tasks does, on
@@ -25,7 +27,10 @@
 //! place of [`LASTS`], so there is something to stop, and `--tasks-stop-after
 //! SECONDS` confirms a stop only so much later.
 use pai_bus::Bus;
-use pai_msgs::{StepKind, TaskProgress, TaskSettled, TaskStatus, TaskStep};
+use pai_msgs::{
+    OFFICE, StepKind, TaskProgress, TaskSettled, TaskStatus, TaskStep, TaskWork, TasksProgress,
+    WorkStatus,
+};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::io::{self, BufRead as _, BufReader, Write as _};
@@ -88,6 +93,36 @@ struct Store {
     started: BTreeMap<u64, Work>,
     lasts: Duration,
     stop_after: Duration,
+    /// The agent on [`OFFICE`] that new work goes to, when a person chose it.
+    office_agent: Option<String>,
+    /// `tasks/progress`, and the bus whose clock its times are on.
+    progress: Option<(pai_bus::Publisher, Bus)>,
+    /// The work it told last.
+    told: Vec<TaskWork>,
+}
+
+impl Store {
+    /// Tells the work there is on `tasks/progress`, when anything in it changed.
+    fn tell_work(&mut self) {
+        let Some((progress, clock)) = &mut self.progress else {
+            return;
+        };
+        let work = (self.started.iter()).map(|(id, work)| work.told(*id));
+        let tasks: Vec<_> = work.collect();
+        if tasks == self.told {
+            return;
+        }
+        let said = TasksProgress {
+            store_id: STORE.to_owned(),
+            tasks,
+        };
+        let told = said.check().is_ok()
+            && (progress.publish_json(clock.now().monotonic_us, &said)).is_ok();
+        if !told {
+            eprintln!("pai-sim: --tasks: the work there is was not told");
+        }
+        self.told = said.tasks;
+    }
 }
 
 /// One task that was started.
@@ -96,6 +131,11 @@ struct Work {
     text: String,
     /// Memory's id of who asked for it.
     person: Option<String>,
+    /// The line that asked for it, and when that ended: when it was started, for one with no line.
+    cause: Option<String>,
+    line_us: u64,
+    /// The skill it runs, when it is one.
+    skill: Option<String>,
     lasts: Duration,
     /// [`GOING`], [`STOPPED`] or [`ENDED`], set once.
     stands: Arc<AtomicU8>,
@@ -108,6 +148,25 @@ const ENDED: u8 = 2;
 impl Work {
     fn going(&self) -> bool {
         self.stands.load(Ordering::Acquire) == GOING
+    }
+
+    /// Itself as `tasks/progress` tells it.
+    fn told(&self, id: u64) -> TaskWork {
+        TaskWork {
+            id,
+            status: match self.stands.load(Ordering::Acquire) {
+                GOING => WorkStatus::Started,
+                STOPPED => WorkStatus::Stopped,
+                _ => WorkStatus::Done,
+            },
+            waits_for: None,
+            line_us: self.line_us,
+            cause: self.cause.clone(),
+            skill: self.skill.clone(),
+            person: self.person.clone(),
+            goal: Some(self.text.chars().take(80).collect()),
+            note: None,
+        }
     }
 
     /// Ends it `so`, if nothing ended it before.
@@ -123,6 +182,8 @@ const CONTROL: pai_bus::Writer = pai_bus::Writer::new("pai-control.service", "pa
 /// The action layer, the caller of its ops for Brain v3's minds, as pai-tasks admits it
 /// (`bus_tasks.rs`, `writers`).
 const ACT: pai_bus::Writer = pai_bus::Writer::new("pai-act.service", "pai");
+/// The talker, for `status {of: computer}`: the targets alone.
+const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
 
 /// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
 /// mind's runs' `robot/outcome` on `outcomes` (the scene's clock's bus, when
@@ -153,10 +214,20 @@ pub fn serve(
     if !doors.reads.is_empty() || doors.runs.is_some() {
         crate::units::standing_in("pai-tasks.service", "pai");
     }
+    // On the outcomes' bus: `pai-act`, which reads it, hears the scene's clock alone on one.
+    let mut progress = outcomes.publisher_declared(
+        TasksProgress::TOPIC,
+        &TasksProgress::declaration(),
+        "tasks",
+    )?;
+    if outcomes.this_boot() == Some(crate::scene::BOOT_ID) {
+        progress.stamp_monotonic_clock();
+    }
     let store = Arc::new(Mutex::new(Store {
         next: 1,
         lasts,
         stop_after,
+        progress: Some((progress, outcomes.clone())),
         ..Store::default()
     }));
     let steps = Arc::new(Mutex::new(bus.publisher_declared(
@@ -171,6 +242,8 @@ pub fn serve(
     )?));
     loop {
         let mut idle = true;
+        // What ended, or was stopped, since the last look.
+        store.lock().expect("store").tell_work();
         if doors.tick(&store, &steps, &status) {
             idle = false;
         }
@@ -203,9 +276,10 @@ struct Doors {
 impl Doors {
     /// The ops on the bus, as pai-tasks binds them (its `bus_tasks.rs`:
     /// `tasks/<op>`, `pai_msgs/Tasks<Op>`), each taken only from its callers
-    /// as the table names them: pai-control's two reads, and the action layer's
-    /// status, prepare and the three of a stop, of which only the prepare and the
-    /// stop are on a trusted route; and its `tasks/run`. A door that can't be bound is said and left out.
+    /// as the table names them: pai-control's two reads, the talker's one, and the
+    /// action layer's status, prepare, the three of a stop and where work goes, of
+    /// which only the prepare, the stop and a change of the last are on a trusted
+    /// route; and its `tasks/run`. A door that can't be bound is said and left out.
     fn bind(
         outcomes: &Bus,
         service: impl Fn(&str, &str, &[pai_bus::Writer]) -> io::Result<pai_bus::service::Server>,
@@ -214,7 +288,9 @@ impl Doors {
         let mut reads = Vec::new();
         for (op, callers, trusted) in [
             ("status", &[CONTROL, ACT][..], false),
-            ("targets", &[CONTROL][..], false),
+            ("targets", &[CONTROL, ACT, MIND][..], false),
+            ("remote_default", &[ACT][..], true),
+            ("remote_default_clear", &[ACT][..], true),
             ("prepare", &[ACT][..], true),
             ("tasks_now", &[ACT][..], false),
             ("get_task", &[ACT][..], false),
@@ -324,10 +400,32 @@ fn reply(
         Some("status") => json!({"ok": true, "store_id": STORE, "revision": store.revision,
             "summary": {"store_id": STORE, "revision": store.revision, "session_id": SESSION, "note": STAND_IN}}),
         Some("targets") => {
-            json!({"ok": true, "targets": [{"alias": "lamp", "engine": "openclaw", "note": STAND_IN}]})
+            let mut told = json!({"ok": true, "signed_in": "yes", "targets": [
+                {"alias": "lamp", "engine": "openclaw", "note": STAND_IN},
+                {"alias": OFFICE, "engine": "codex", "agents": ["codex", "claude"], "status": "online"}]});
+            if let Some(agent) = &store.office_agent {
+                told["remote_default"] = json!({"computer": OFFICE, "agent": agent});
+            }
+            told
         }
-        Some("prepare" | "confirm" | "stop") if !on_app => {
+        Some("prepare" | "confirm" | "stop" | "remote_default" | "remote_default_clear")
+            if !on_app =>
+        {
             refused("untrusted", "This operation requires pai-control's route.")
+        }
+        Some("remote_default") => match request["agent"].as_str() {
+            _ if request["computer"] != OFFICE => {
+                refused("computer_unknown", "That computer is not one paired.")
+            }
+            Some(agent @ ("codex" | "claude")) => {
+                store.office_agent = Some(agent.to_owned());
+                json!({"ok": true, "remote_default": {"computer": OFFICE, "agent": agent}})
+            }
+            _ => refused("agent_not_there", "That agent is not known there now."),
+        },
+        Some("remote_default_clear") => {
+            store.office_agent = None;
+            json!({"ok": true, "remote_default": null})
         }
         Some("prepare") => {
             let Some(text) = request["text"]
@@ -348,20 +446,33 @@ fn reply(
                     request["person"].as_str().map(str::to_owned),
                 ),
             );
-            json!({"ok": true, "id": id, "prepared_digest": digest, "store_id": STORE, "revision": store.revision})
+            let goes_to = match store.office_agent {
+                Some(_) => OFFICE,
+                None => pai_msgs::OWN_TARGET,
+            };
+            json!({"ok": true, "id": id, "prepared_digest": digest, "store_id": STORE, "revision": store.revision,
+                "target_alias": request["target"].as_str().unwrap_or(goes_to)})
         }
         Some("confirm") => {
             let id = request["id"].as_u64().unwrap_or(0);
             match store.prepared.remove(&id) {
                 Some((digest, text, person)) if request["prepared_digest"] == digest.as_str() => {
                     store.revision += 1;
+                    let now_us = (store.progress.as_ref())
+                        .map_or_else(pai_bus::monotonic_us, |(_, clock)| clock.now().monotonic_us);
+                    let named = |field: &str| request[field].as_str().map(str::to_owned);
                     let work = Work {
                         text,
                         person,
+                        cause: named("cause"),
+                        line_us: request["line_us"].as_u64().unwrap_or(now_us),
+                        skill: named("skill"),
                         lasts: store.lasts,
                         stands: Arc::default(),
                     };
                     store.started.insert(id, work.clone());
+                    // Told before it is begun, so an act of it is never of unknown work.
+                    store.tell_work();
                     started(id, work);
                     json!({"ok": true, "id": id, "queued": true, "prepared_digest": digest, "store_id": STORE, "revision": store.revision})
                 }
@@ -541,6 +652,61 @@ fn tell(
 mod tests {
     use super::*;
 
+    /// The work there is on `tasks/progress`, as `pai-act` weighs its acts by it: told before it begins, with its
+    /// skill and the line that asked for it, or none when nobody did, and told as stopped after a stop.
+    #[test]
+    fn the_work_there_is_is_told_before_it_begins_and_once_it_is_stopped() {
+        let root = crate::test_root().join(format!("lsm-task-work-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let declared = TasksProgress::declaration();
+        let progress = (bus.publisher_declared(TasksProgress::TOPIC, &declared, "tasks")).unwrap();
+        let mut read = bus
+            .subscribe_typed(TasksProgress::TOPIC, "test_work", TasksProgress::TYPE)
+            .unwrap();
+        let store = Mutex::new(Store {
+            next: 1,
+            progress: Some((progress, bus.clone())),
+            ..Store::default()
+        });
+        let mut newest = || {
+            let message = read.recv(Duration::from_secs(5)).unwrap().expect("told");
+            let said = message.parse::<TasksProgress>().unwrap();
+            said.check().unwrap();
+            said.tasks
+        };
+        let begin = |mut confirm: Value| {
+            let prepare = json!({"op": "prepare", "text": "be a cat waking up"});
+            let offered = reply(&prepare, true, &store, |_, _| {});
+            confirm["op"] = json!("confirm");
+            confirm["id"] = offered["id"].clone();
+            confirm["prepared_digest"] = offered["prepared_digest"].clone();
+            let mut began = None;
+            reply(&confirm, true, &store, |id, _| began = Some(id));
+            began.expect("begun")
+        };
+        let asked = begin(json!({"skill": "act-it-out", "cause": "l-1", "line_us": 90}));
+        let work = newest().remove(0);
+        assert_eq!((work.id, work.status), (asked, WorkStatus::Started));
+        assert_eq!(work.skill.as_deref(), Some("act-it-out"));
+        assert_eq!((work.cause.as_deref(), work.line_us), (Some("l-1"), 90));
+        // Nobody asked: no line, and the time is its start's.
+        begin(json!({"skill": "act-it-out"}));
+        let own = newest().remove(1);
+        assert_eq!(own.cause, None);
+        assert!(own.line_us > 90);
+        reply(&json!({"op": "stop", "id": asked}), true, &store, |_, _| {});
+        let mut store = store.lock().unwrap();
+        store.tell_work();
+        let now: Vec<_> = newest().iter().map(|work| work.status).collect();
+        assert_eq!(now, [WorkStatus::Stopped, WorkStatus::Started]);
+        // Nothing changed: nothing said again.
+        store.tell_work();
+        assert!(read.recv(Duration::from_millis(100)).unwrap().is_none());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// The run's news on `tasks/status`: the task working at once, then none working and it settled, then `ended`. A
     /// reader of the kept value (`pai-world`'s `tasks_running`) sees the work begin and end (#11876, the System 2 arrows).
     #[test]
@@ -564,6 +730,9 @@ mod tests {
         let work = Work {
             text: "tidy my notes".to_owned(),
             person: None,
+            cause: None,
+            line_us: 1,
+            skill: None,
             lasts: LASTS,
             stands: Arc::default(),
         };

@@ -6,8 +6,8 @@
 //! not said here.
 use crate::changes::Changes;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen, MoodSeen,
-    RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen,
+    RobotOutcome, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
     WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
     WorldTouch, WorldTurn, WorldView, to_code,
 };
@@ -32,6 +32,8 @@ pub const STAY_US: u64 = 60_000_000;
 /// `light/show` and `light/drawn` are said each second, and each holds this
 /// long.
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
+/// `schedule/next`'s own life on the bus.
+pub const TIMERS_US: u64 = pai_msgs::ScheduleNext::LASTS.as_micros() as u64;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
@@ -136,6 +138,8 @@ struct MusicSeen {
 pub(crate) struct Grown {
     pub(crate) outcomes: Outcomes,
     last: VecDeque<LastAct>,
+    /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
+    acts: VecDeque<String>,
     /// The asks that never began, apart from what the lamp did.
     passed: VecDeque<LastAct>,
     /// Outcomes made by the bridge, for the program to publish.
@@ -143,6 +147,10 @@ pub(crate) struct Grown {
     posture: Option<(u64, BodyPosture)>,
     /// The time zone a person gave the lamp.
     zone: Option<String>,
+    /// The timers and reminders still to come, and when `pai-schedule` last said them.
+    timers: Option<(u64, pai_msgs::ScheduleNext)>,
+    /// The work `pai-tasks` last said it has.
+    work: Option<Vec<pai_msgs::TaskWork>>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -171,7 +179,7 @@ pub(crate) struct Grown {
     tracks: VecDeque<FaceKept>,
     /// Which start of the eyes' publisher the ids are of.
     eyes_boot: String,
-    mood: Option<(u64, MoodSeen)>,
+    mood: Option<(u64, pai_msgs::Mood)>,
     health: Option<(u64, String)>,
     impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
@@ -348,6 +356,11 @@ impl Grown {
     /// body's own moves at rest, done or cut without a cause, are its life and not
     /// an act: they would fill the last eight within a minute.
     fn outcome(&mut self, outcome: &RobotOutcome) {
+        // A piece of an act (contract 0.197): what the lamp did is the act, which has its own end.
+        let of_an_act = outcome.cause.as_ref();
+        if of_an_act.is_some_and(|cause| self.acts.contains(cause)) {
+            return;
+        }
         if outcome.who == crate::contract::Actor::Body
             && outcome.cause.is_none()
             && matches!(
@@ -814,12 +827,11 @@ impl World {
         self.grown.air = Some((at_us, *air));
     }
 
-    /// `mood/state`: the feeling's numbers. A value outside 0 to 1 is not
-    /// taken.
-    pub fn mood(&mut self, mood: &MoodSeen, at_us: u64) {
-        let unit = |value: f32| (0.0..=1.0).contains(&value);
-        if unit(mood.awake) && unit(mood.energy) && unit(mood.warmth) {
-            self.grown.mood = Some((at_us, mood.clone()));
+    /// What the lamp feels, as `expression/state` has it. One out of its bounds
+    /// is not taken.
+    pub fn mood(&mut self, mood: pai_msgs::Mood, at_us: u64) {
+        if mood.check().is_ok() {
+            self.grown.mood = Some((at_us, mood));
         }
     }
 
@@ -867,6 +879,16 @@ impl World {
     /// `setup/zone`: kept, and said again only when a person gives another.
     pub fn zone(&mut self, said: pai_msgs::SetupZone) {
         self.grown.zone = said.zone;
+    }
+
+    /// `tasks/progress`, from `pai-tasks`: kept, and said again when anything in it changes.
+    pub fn work(&mut self, said: pai_msgs::TasksProgress) {
+        self.grown.work = Some(said.tasks);
+    }
+
+    /// `schedule/next`, from `pai-schedule`: every second.
+    pub fn next(&mut self, said: pai_msgs::ScheduleNext, at_us: u64) {
+        self.grown.timers = Some((at_us, said));
     }
 
     /// `consent/state`, from the voice: a seen-activity yes no longer said
@@ -1023,6 +1045,7 @@ impl World {
 
     /// The same line for `happened`, with its words, once it is over.
     pub fn line_over(&mut self, line: &pai_msgs::HearingLine, at_us: u64) {
+        self.signals.line(line);
         if line.r#final {
             let person = line.face.as_ref().and_then(|face| self.person_of(face));
             self.grown.happened.heard(line, person, at_us);
@@ -1050,6 +1073,7 @@ impl World {
     /// Memory forgot at `at_us`: what was said before it goes.
     pub fn forget(&mut self, at_us: u64) {
         self.grown.happened.forget(at_us);
+        self.signals.lines_over(at_us);
     }
 
     /// The eyes looked at a picture taken at `at_us`.
@@ -1079,6 +1103,18 @@ impl World {
     pub fn action(&mut self, done: &ActionDone, at_us: u64) {
         self.grown.outcomes.action(done, at_us);
         self.grown.settle();
+    }
+
+    /// `act/turns`: an act of the library's begins.
+    pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
+        if turn.kind != pai_msgs::ActionKind::Act || turn.turn != "given" {
+            return;
+        }
+        // One act plays at a time, so an older one than those told has no piece left to end.
+        self.grown.acts.push_back(turn.id.clone());
+        while self.grown.acts.len() > WorldSelf::LAST_MOST {
+            self.grown.acts.pop_front();
+        }
     }
 
     /// `mind/decision`: the cause of the reply to the line it answers.
@@ -1199,16 +1235,12 @@ impl World {
         let mood = grown
             .mood
             .as_ref()
-            .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_STATE_TTL_US));
-        let mood = mood.map(|(_, mood)| SelfMood {
-            awake: mood.awake,
-            energy: mood.energy,
-            warmth: mood.warmth,
-            // What the lamp felt stays out: a face read starts some of it, so
-            // `mood/state` gives it to a skill only with the face-expressions
-            // yes (`MoodState::for_skills`), and `world/state` reaches every
-            // skill. A part that needs it reads `mood/state`.
-            felt: None,
+            .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_LASTS_US));
+        // `felt` too: it stays on the lamp, and a skill is given it only with
+        // the face-expressions yes (`Mood::for_skills`).
+        let mood = mood.map(|(_, mood)| pai_msgs::Mood {
+            felt: mood.felt_at(now_us).cloned(),
+            ..mood.clone()
         });
         let health = grown
             .health
@@ -1296,6 +1328,10 @@ impl World {
                 hand,
                 motors,
                 light,
+                timers: (grown.timers.as_ref())
+                    .filter(|(at, _)| fresh(*at, TIMERS_US))
+                    .map(|(_, said)| said.clone()),
+                tasks: grown.work.clone(),
             }),
             touch,
             air,

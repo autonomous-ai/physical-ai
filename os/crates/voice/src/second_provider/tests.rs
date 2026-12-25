@@ -1444,6 +1444,61 @@ async fn each_failing_service_fails_the_turn_at_its_stage() {
     );
 }
 
+/// Wherever speech to text fails on a line, its words are told as not known
+/// (contract 0.165), before they are told as none: as its stream opens, while
+/// the person still talks, and at its end. A line with no word in it isn't.
+#[tokio::test]
+async fn a_line_says_its_words_are_not_known_wherever_speech_to_text_failed() {
+    let lost = || net::Error::Transport("speech-to-text stream");
+    let not_opened = Script {
+        listen_error: Some(lost()),
+        ..Script::default()
+    };
+    let broken = Script {
+        heard: Mutex::new([Ok("never heard whole".to_owned())].into()),
+        drops_after: Mutex::new([Some(pai_audio::CAPTURE_SAMPLES)].into()),
+        ..Script::default()
+    };
+    let no_answer = Script {
+        heard: Mutex::new([Err(lost())].into()),
+        ..Script::default()
+    };
+    let no_word = Script {
+        heard: Mutex::new([Ok(String::new())].into()),
+        ..Script::default()
+    };
+    for (request, script, unknown) in [
+        (9_171, not_opened, true),
+        (9_172, broken, true),
+        (9_173, no_answer, true),
+        (9_174, no_word, false),
+    ] {
+        let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+        let (engine, _) = scripted(Arc::new(script));
+        let mut engine = engine.telling_every_line(Arc::new(move |request, words| {
+            let unknown = crate::hearing::take_unknown(request);
+            let _ = tell.send((request, words.to_owned(), unknown));
+        }));
+        engine.submit(start(request));
+        for sequence in 1..=3 {
+            engine.submit(audio(request, sequence));
+        }
+        engine.submit(end(request));
+        let line = async {
+            loop {
+                tokio::select! {
+                    line = told.recv() => break line,
+                    _ = engine.next() => {}
+                }
+            }
+        };
+        let line = tokio::time::timeout(Duration::from_secs(2), line)
+            .await
+            .expect("each line's words are told");
+        assert_eq!(line, Some((request, String::new(), unknown)));
+    }
+}
+
 /// How a person's line ends when the mind's answer to it is `error`.
 pub(crate) async fn failed_by_the_mind(error: net::Error) -> (FailedStage, Fault) {
     let script = Arc::new(Script {
@@ -5247,6 +5302,7 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         shared: engine.shared.clone(),
         request: 9,
         told: false,
+        novas: false,
     });
     assert_eq!(told(&script), [(9, String::new(), false)]);
 }
@@ -5316,7 +5372,7 @@ async fn under_the_split_a_spare_socket_never_makes_a_room_line_novas() {
     let mut engine = engine
         .heeding(Arc::new(|_, _, _, _, _| Some("no name")))
         .keeping_a_listener_ready(true);
-    engine.listening(true, 0);
+    engine.listening(true, 1);
     for request in [1, 2, 3] {
         engine.submit(start(request));
         engine.submit(audio(request, 1));
@@ -5324,6 +5380,64 @@ async fn under_the_split_a_spare_socket_never_makes_a_room_line_novas() {
         turn(&mut engine).await;
     }
     assert_eq!(*script.models.lock().unwrap(), [SttModel::Parakeet; 3]);
+}
+
+/// Under the split Nova's socket is opened as the lamp begins to speak, for the line that follows on:
+/// that line takes it, a room line after the window leaves it, and none is opened while listening is
+/// not allowed.
+#[tokio::test]
+async fn under_the_split_novas_socket_is_open_once_the_lamp_speaks() {
+    use crate::second_config::SttModel::{Nova, Parakeet};
+    let script = Arc::new(Script {
+        splits: true,
+        // The call, its re-read, the one kept, then the next line's own kept.
+        heard: Mutex::new(
+            ["Hey Lamp.", "Hey Lamp, hello.", "And you?", "Fine."]
+                .map(|words| Ok(words.to_owned()))
+                .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![text("Hello."), Ok(ChatEvent::Done)],
+                vec![text("Good."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _) = scripted(script.clone());
+    let mut engine = engine.keeping_a_listener_ready(true);
+    let models = || script.models.lock().unwrap().clone();
+    let line = |engine: &mut Engine, request| {
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+    };
+    engine.listening(true, 1);
+    assert!(models().is_empty(), "nothing is open for the room");
+    line(&mut engine, 1);
+    turn(&mut engine).await;
+    assert_eq!(models(), [Parakeet, Nova, Nova], "the last one is kept");
+    // In the window: it goes to the one kept, and opens the next.
+    let lamps_words_end = &engine.shared.said_until_us;
+    lamps_words_end.store(monotonic_us(), Ordering::Relaxed);
+    line(&mut engine, 2);
+    turn(&mut engine).await;
+    assert_eq!(models(), [Parakeet, Nova, Nova, Nova]);
+    let heard = script.asked.lock().unwrap()[1].last().cloned();
+    assert_eq!(heard, Some(Message::user("And you?")));
+    // Long after it, a room line is Parakeet's, and the one kept stays.
+    let past = monotonic_us() - crate::follows_on::WITHIN_US - 1_000_000;
+    engine.shared.said_until_us.store(past, Ordering::Relaxed);
+    engine.submit(start(3));
+    engine.submit(audio(3, 1));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(models()[4..], [Parakeet]);
+    assert!(engine.shared.spare.lock().unwrap().is_some());
+    // Muted, it goes, and no other is opened.
+    engine.listening(false, 1);
+    keep_novas_listener(&engine.shared);
+    assert!(engine.shared.spare.lock().unwrap().is_none());
 }
 
 /// Under the split a line begun in the reply window of the lamp's words is Nova's from its first

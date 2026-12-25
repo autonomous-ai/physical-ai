@@ -179,6 +179,39 @@ fn its_asker_stops_a_talk_no_turn_has_taken() {
     );
 }
 
+/// Its asker hears that a talk written whole was stopped, once the turn saying it is cut.
+#[test]
+fn its_asker_stops_a_talk_written_whole_while_it_is_said() {
+    let (mut lamp, talks) = lamp();
+    let id = (lamp.client).goal("d-1", &first("One two."), WAIT);
+    let id = id.unwrap().unwrap();
+    let mut coming = talks.answer(LINE);
+    assert_eq!(words(&mut coming).as_deref(), Some("One two."));
+    (lamp.client)
+        .goal("d-2", &next(2, " Three four.", Some("whole")), WAIT)
+        .unwrap()
+        .unwrap();
+    lamp.sounds("One two.");
+    lamp.phrases.piece(TURN, Some(" Three four."));
+    lamp.phrases.samples(TURN, SECOND);
+    lamp.played(1_200);
+    let phrases = Arc::clone(&lamp.phrases);
+    // The coordinator's part: it cuts the turn it is told of.
+    let cutting = thread::spawn(move || {
+        let by = Instant::now() + WAIT;
+        while !phrases.asker_stopped(TURN) {
+            assert!(Instant::now() < by, "the turn is never cut");
+            thread::sleep(POLL);
+        }
+        phrases.tick(None, None, pai_ipc::monotonic_us());
+    });
+    lamp.client.cancel("d-stop", &id, WAIT).unwrap();
+    cutting.join().unwrap();
+    let outcome = lamp.outcome();
+    assert_eq!(outcome.outcome, Went::Cut);
+    assert_eq!(outcome.heard, Some(7));
+}
+
 #[test]
 fn a_talk_with_nothing_to_say_is_over_at_once() {
     let (mut lamp, talks) = lamp();
@@ -286,6 +319,8 @@ fn a_talk_at_a_persons_rank_is_known_as_what_a_person_asked_for() {
         lamp.says.poll(pai_ipc::monotonic_us());
         assert!(lamp.says.talk_next());
         assert_eq!(lamp.says.for_person_next(), theirs, "{priority:?}");
+        // It starts in a pause of the talk, as an answer does, and a remark at a second's quiet.
+        assert_eq!(lamp.says.starts_in_a_pause(), theirs, "{priority:?}");
         assert_eq!(lamp.turn_asked("t-1"), Some(false));
     }
 }

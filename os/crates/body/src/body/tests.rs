@@ -4773,6 +4773,9 @@ struct Knobs {
     /// `--rest-glance` is on and Expression is asking something small all the time, as it does on a lamp
     /// at rest (a glance under way).
     glancing: bool,
+    /// The head tilts, as from energy level 3 on; else a gesture's roll is left out. The level is then
+    /// on, as on every lamp: a step faster than the servo is slowed, not asked of it as drawn.
+    tilts: bool,
 }
 
 fn gesture_run_full(
@@ -4789,6 +4792,7 @@ fn gesture_run_full(
         resting,
         then,
         glancing,
+        tilts,
     } = knobs;
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     let own_ranges = ranges.is_some_and(|(_, read)| read);
@@ -4814,6 +4818,13 @@ fn gesture_run_full(
         own_ranges,
         app_reach: ranges.is_some(),
         rest_glance: glancing,
+        energy: tilts,
+        // A count over the reach: it tilts, and the mood's own sway stays out of the sums.
+        stand_roll: if tilts {
+            limits.roll + 1.0
+        } else {
+            limits.stand_roll
+        },
         ..limits
     })
     .unwrap();
@@ -7952,6 +7963,24 @@ fn each_whole_arm_look_stays_inside_the_reach_the_swap_builds() {
             (pitch_least - rest[0]).abs() <= reach && (pitch_most - rest[0]).abs() <= reach,
             "{name}: the pitch went {pitch_least}..{pitch_most}"
         );
+        // Up and down are told apart from the stand (its pitch: fewer counts look higher), all the way
+        // the reach lets them go.
+        let looked = |step: &Step| {
+            let [arm, elbow] = step.3.map(f32::from);
+            crate::aim::camera([2_048.0, arm, elbow, 2_048.0, f32::from(step.2[0])]).0[2]
+        };
+        let ways = after.iter().map(|step| looked(step));
+        match name {
+            "aim_up" => assert!(
+                ways.fold(-1.0, f64::max) > 0.68,
+                "{name}: not 43 degrees up"
+            ),
+            "aim_down" => assert!(
+                ways.fold(1.0, f64::min) < -0.47,
+                "{name}: not 28 degrees down"
+            ),
+            _ => {}
+        }
         turned.insert(name, (yaw_least - rest[2], yaw_most - rest[2]));
     }
     // Ahead: the aim nudges the base a few degrees so the camera points dead ahead from the stand
@@ -7988,6 +8017,117 @@ fn each_whole_arm_look_stays_inside_the_reach_the_swap_builds() {
             "aim_right {right_least}..{right_most}"
         );
     }
+}
+
+/// Builder #2 on #12831 (8053381585): `aim_desk` was refused as it would tip, 27.7 mm off the axis,
+/// from where a lamp at rest sits. It sits lower than the height asked for, and goes back up to that as
+/// the look plays: made from where it sat, the look was laid over another pose than its own. From rest,
+/// at any energy, on the simulated lamp's stand and on a product lamp's, each look plays and points the
+/// camera where it does from the stand itself, still from the moment it is said to be there.
+#[test]
+fn from_rest_each_whole_arm_look_plays_and_points_where_it_does_from_the_stand() {
+    // Where the camera points, the lamp at these goals.
+    let points = |head: [u16; 3], arm: [u16; 2]| {
+        crate::aim::camera([head[2], arm[0], arm[1], head[1], head[0]].map(f32::from)).0
+    };
+    let apart = |a: [f64; 3], b: [f64; 3]| {
+        let dot: f64 = std::iter::zip(a, b).map(|(a, b)| a * b).sum();
+        dot.clamp(-1.0, 1.0).acos().to_degrees()
+    };
+    let stands = [
+        (HOME, [2_050, 2_047], [1_900, 2_044, 2_015, 2_650, 2_600]),
+        (
+            [1_772, 2_057, 2_034],
+            [2_050, 2_059],
+            [1_772, 2_057, 2_034, 2_657, 2_602],
+        ),
+    ];
+    let looks = |name: &'static str, at_rest: Option<f32>, stand: usize| {
+        let (home, folded_arm, pose) = stands[stand];
+        let (mut lamp, mut clock) = folded(Duration::from_secs(42));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([pose[2], pose[3], pose[4], pose[1], pose[0]])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+        let limits = Limits {
+            rest_glance: true,
+            ..gesture_limits()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let mut once = crate::aim_run::marker(name);
+        let (mut fates, mut there, mut sat) = (Vec::new(), None, None);
+        let mut held = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(home),
+            Some(Standing::new(folded_arm, pose, 100, 4, 60, [950, 950]).unwrap()),
+            None,
+            || Some((Mood::Resting, 0)),
+            move || Asked {
+                gesture: (time.get() >= Duration::from_secs(30))
+                    .then(|| once.take())
+                    .flatten(),
+                breath: breathes(None).map(|asked| crate::breath::Asked {
+                    rest: at_rest,
+                    ..asked
+                }),
+                paused: false,
+                ..Asked::PAUSED
+            },
+            |glimpse| {
+                if seen_at.get() < Duration::from_secs(30) {
+                    sat = Some(glimpse.arm_goals);
+                }
+                fates.extend(glimpse.gesture_fates.iter());
+                if glimpse.gesture_there {
+                    let since = *there.get_or_insert(seen_at.get());
+                    // Two seconds from there on, all of it in the hold.
+                    if seen_at.get() - since <= Duration::from_secs(2) {
+                        held.push((glimpse.goals, glimpse.arm_goals));
+                    }
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (fates, there, held, sat, report.tipping)
+    };
+    let mut wrong = Vec::new();
+    for stand in 0..stands.len() {
+        for (name, _) in crate::aim::MOVES {
+            let (fates, there, held, _, tipping) = looks(name, None, stand);
+            assert!(
+                there.is_some(),
+                "{name} from the stand, {stand}: {fates:?}, {tipping:?}"
+            );
+            let &(head, arm) = held.last().unwrap();
+            let wanted = points(head, arm);
+            eprintln!("aim_rest {name} from the stand, {stand}: {head:?} {arm:?}");
+            for energy in [0.0, 0.5, 1.0] {
+                let (fates, there, held, sat, tipping) = looks(name, Some(energy), stand);
+                let what = format!("aim_rest {name}, energy {energy}, stand {stand}, {sat:?}");
+                let (Some(there), Some(&first), Some(&last)) = (there, held.first(), held.last())
+                else {
+                    wrong.push(format!("{what}: {fates:?}, {tipping:?}"));
+                    continue;
+                };
+                let still = apart(points(first.0, first.1), points(last.0, last.1));
+                let off = apart(points(last.0, last.1), wanted);
+                eprintln!("{what}: there {there:?}, {last:?}, moves {still:.1}, off {off:.1}");
+                if still > 1.0 || off > 2.0 {
+                    wrong.push(format!("{what}: moves {still:.1} degrees, off {off:.1}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Reviewer 4's HOLD on #12656: a lamp whose own stand leans with the head low, where the sweep says
@@ -8760,9 +8900,51 @@ fn a_gesture_past_v1s_tip_over_line_is_refused_whole_and_one_inside_it_plays() {
     );
 }
 
+/// Reviewer 4's HOLD on #12831 (8055352943): a drawn move goes along a smooth path, and between two
+/// frames each joint goes at its own pace, so the lamp takes poses no frame has. This one, Reviewer
+/// 4's at 95% from this lamp's stand, is inside 22 mm at every frame (20.96) and on the straight line
+/// between them (21.01), and past it on the smooth path (23.13): it is judged as it plays and refused
+/// whole. The same frames as a recording go straight and play.
+#[test]
+fn a_drawn_move_that_would_tip_between_its_frames_is_refused_and_the_same_recording_plays() {
+    const FRAMES: [[i16; 5]; 6] = [
+        [0, 0, 0, 0, 0],
+        [33, 190, -138, -204, 256],
+        [190, 190, 145, -333, 43],
+        [0, 0, 0, -333, -148],
+        [0, 0, 0, -333, -242],
+        [0, 0, 0, 0, 0],
+    ];
+    let drawn: &'static Clip = Box::leak(Box::new(Clip {
+        name: "tips-between",
+        step_ms: 500,
+        frames: Box::leak(Box::new(FRAMES)),
+    }));
+    crate::moves::kept_for_test(drawn);
+    let (report, _, seen) = gesture_run(drawn, Duration::from_secs(8), 12, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.tipping.refused, 1, "{:?}", report.tipping);
+    let (name, _, mm) = report.tipping.last_refused.unwrap();
+    assert_eq!(name, "tips-between");
+    assert!(mm > 22.0, "{mm}");
+    assert!(seen.iter().all(|step| step.1 != Some("tips-between")));
+    static RECORDED: Clip = Clip {
+        name: "tips-between-recorded",
+        step_ms: 500,
+        frames: &FRAMES,
+    };
+    let (report, _, seen) = gesture_run(&RECORDED, Duration::from_secs(8), 12, |_| {});
+    assert_eq!(report.tipping.refused, 0, "{:?}", report.tipping);
+    assert!(
+        seen.iter()
+            .any(|step| step.1 == Some("tips-between-recorded"))
+    );
+}
+
 /// A skill's move, sent whole on the mood socket (`{"move":{...}}`),
 /// becomes a gesture like the body's own and is played the same way: a
-/// move with `nod`'s frames writes every goal `nod` writes, and one inside
+/// move with `nod`'s frames writes a goal for each `nod` writes, along the
+/// smooth path a drawn move takes through them, and one inside
 /// the move rules but past V1's 22 mm (the shoulder and elbow swung their
 /// whole 350 counts) is refused whole by the anti-tip rule, which the
 /// journal says as `anti-tip: REFUSED gesture NAME`.
@@ -8776,6 +8958,18 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
         sent.take(datagram.as_bytes()).unwrap().unwrap()
     };
     let nod = &crate::clips::NOD;
+    let nod_step = nod
+        .frames
+        .windows(2)
+        .flat_map(|pair| (0..3).map(move |joint| pair[0][joint].abs_diff(pair[1][joint])))
+        .max()
+        .unwrap();
+    let arm_step = nod
+        .frames
+        .windows(2)
+        .flat_map(|pair| (3..5).map(move |joint| pair[0][joint].abs_diff(pair[1][joint])))
+        .max()
+        .unwrap();
     let nod_again = send("nod-again", nod.step_ms, nod.frames);
     let (kept, _, kept_steps) = gesture_run(&crate::clips::NOD, Duration::from_secs(8), 12, |_| {});
     let (skills, _, skills_steps) = gesture_run(nod_again, Duration::from_secs(8), 12, |_| {});
@@ -8805,19 +8999,25 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
         move_steps.iter().map(|s| (s.2, s.3)).collect::<Vec<_>>(),
         "a skill's move and the same move from a file are led alike"
     );
-    // The built-in nod is not a move and is not led: the move's arm goals are its goals plus the lead, at most its cap more (and it did lead).
+    // The built-in nod is not a move and is not led: the move's arm goals are its goals plus the lead, at most its cap more (and it did lead),
+    // each give or take one of nod's steps, for the smooth path.
     assert_eq!(goals(&skills_steps).len(), goals(&kept_steps).len());
     let mut led = false;
     for (a, b) in skills_steps.iter().zip(&kept_steps) {
         led |= a.3 != b.3;
-        // The simulated servo's time moves a few microseconds with the arm's goals, so only the head's goals are held equal.
-        assert_eq!(a.2, b.2);
+        // The simulated servo's time moves a few microseconds with the arm's goals, so only the head's goals are held near: the
+        // move goes along the smooth path through the same frames (`Clip::path`), never farther from the nod's than one of
+        // its steps.
+        for joint in 0..3 {
+            assert!(a.2[joint].abs_diff(b.2[joint]) <= nod_step, "{a:?} {b:?}");
+        }
         for (index, cap) in crate::lead::CAP.iter().enumerate() {
-            assert!(
-                f32::from(a.3[index]) >= f32::from(b.3[index])
-                    && f32::from(a.3[index]) - f32::from(b.3[index]) <= *cap,
-                "{a:?} {b:?}"
+            let (a, b, path) = (
+                f32::from(a.3[index]),
+                f32::from(b.3[index]),
+                f32::from(arm_step),
             );
+            assert!(a >= b - path && a - b <= *cap + path, "{a:?} {b:?}");
         }
     }
     assert!(led, "the move was never led");
@@ -14401,6 +14601,104 @@ fn a_gesture_asked_at_the_stand_a_person_asked_for_plays() {
     assert!(steps.iter().any(|s| s.2 == Some("nod")));
 }
 
+/// Another height asked while a move plays ends the move, and the end says why. It was told as
+/// `interrupted`, by nobody: the acts' ends on the virtual lamp, 25 Dec.
+#[test]
+fn a_move_ended_by_another_height_says_so() {
+    let (_, began, ended) = nod_with_silence(None);
+    let middle = began + (ended - began) / 2;
+    let mut nod = once(Duration::from_secs(1), false);
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 5),
+        gesture_limits(),
+        |_| {},
+        || Some((Mood::Resting, 0)),
+        move |now| Asked {
+            stand_share: (now >= middle).then_some(0.3),
+            ..nod(now)
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let last = steps.iter().rfind(|s| s.2 == Some("nod")).unwrap().0;
+    assert!(last < ended - Duration::from_millis(100), "{last:?}");
+    assert_eq!(
+        fates,
+        [
+            ("nod", "taken: it was folded and stood up for it"),
+            ("nod", crate::moves::MOVED_UNDER),
+        ]
+    );
+    let told = |why| crate::claims::told_end(Some(why), None).0;
+    assert_eq!(told(crate::moves::MOVED_UNDER), "not_standing");
+    assert_eq!(told(crate::moves::ARM_TIRED), "servo");
+}
+
+/// Expression's rest layer, moved well over [`REST_DRIFTED`] at 3 s, well into the run (its first
+/// value is where the average begins, no drift): a drift that holds off a shift at rest for
+/// [`SHIFT_QUIET`].
+fn rest_drifts(now: Duration) -> Option<[f32; 3]> {
+    Some([
+        if now < Duration::from_secs(3) {
+            0.0
+        } else {
+            -30.0
+        },
+        0.0,
+        0.0,
+    ])
+}
+
+/// A move ended by a wire that is silent for long says so also within [`SHIFT_QUIET`] of a drift
+/// of the rest layer. On the virtual lamp (25 Dec, a busy Mac) such an end gave no reason.
+#[test]
+fn a_move_ended_blind_soon_after_a_drift_says_so() {
+    let run = |silent: Option<Duration>| {
+        let mut nod = once(Duration::from_secs(1), false);
+        skill_run(
+            14,
+            standing(100, 5),
+            gesture_limits(),
+            |lamp| {
+                lamp.silent_from = silent;
+                lamp.silent_until = silent.map(|from| from + Duration::from_millis(300));
+            },
+            || Some((Mood::Resting, 0)),
+            move |now| Asked {
+                expression: rest_drifts(now),
+                ..nod(now)
+            },
+        )
+    };
+    let (_, fates, steps) = run(None);
+    assert_eq!(fates.len(), 1, "{fates:?}");
+    let mut played = steps.iter().filter(|s| s.2 == Some("nod")).map(|s| s.0);
+    let began = played.next().unwrap();
+    let ended = played.next_back().unwrap();
+    let (report, fates, _) = run(Some(began + (ended - began) / 2));
+    assert_eq!(report.gestures_dropped, 1, "{report:?} {fates:?}");
+    assert_eq!(
+        fates,
+        [
+            ("nod", "taken: it was folded and stood up for it"),
+            ("nod", GESTURE_BLIND_FATE),
+        ]
+    );
+}
+
+/// A move asked while another is on its way home is laid over it also within [`SHIFT_QUIET`] of
+/// a drift of the rest layer.
+#[test]
+fn a_blend_is_taken_soon_after_a_drift() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let (report, fates, _) = blended_steps(limits, ask, Duration::from_secs(30), |now| Asked {
+        expression: rest_drifts(now),
+        ..Asked::default()
+    });
+    assert_eq!(report.blends.taken, 1, "{:?} {fates:?}", report.blends);
+}
+
 /// A lamp kept asleep, never standing, plays no gesture asked of it: the lower stands a gesture
 /// may play from don't include none.
 #[test]
@@ -17580,6 +17878,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
                     until_us: u64::MAX,
                     asked_at_us: None,
                     instead: crate::moves::Instead::Unsaid,
+                    from: None,
                 });
                 source
             })
@@ -20470,19 +20769,18 @@ fn with_own_ranges_a_roll_resting_near_its_stop_is_taken_hold_of_at_start() {
 
 /// #3558: the head and base held where they are in one write (`send_holds`)
 /// are checked against their own ranges, as a hold of one joint is; the same
-/// goals sent as motion (`send_goals`) are still refused.
+/// goals sent as motion (`send_goals`) are held to their windows.
 #[test]
-fn with_own_ranges_a_hold_of_the_head_near_its_stop_is_written_and_motion_is_not() {
+fn with_own_ranges_a_hold_of_the_head_near_its_stop_is_written_and_motion_is_held_inside() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
     let mut bus = Bus::new(&mut lamp, &mut clock, None);
     bus.windows = PAI_52E6_RANGES.map(own_window);
     bus.ranges = PAI_52E6_RANGES;
     let hold = [2_000, 2_410, 2_015];
-    assert!(bus.send_goals(hold, None).is_err());
-    assert!(matches!(
-        bus.refused.take(),
-        Some(Stop::Window { goal: 2_410, .. })
-    ));
+    let top = bus.window(Joint::WristRoll).1;
+    assert_eq!(bus.send_goals(hold, None), Ok([2_000, top, 2_015]));
+    assert_eq!(bus.goals[Joint::WristRoll.index()], Some(top));
+    assert_eq!(bus.refused, None);
     assert_eq!(bus.send_holds(hold, None), Ok(()));
     assert_eq!(bus.goals[Joint::WristRoll.index()], Some(2_410));
     assert_eq!(bus.refused, None);
@@ -20941,6 +21239,254 @@ fn a_head_joint_given_way_under_a_gentle_hand_is_said_as_a_hand() {
     let (report, hand) = ran(Mood::Listening, &|_| {});
     assert_eq!(report.stalls, [0; 5], "{report:?}");
     assert!(hand.is_empty(), "{hand:?}");
+}
+
+/// The same gentle hand, on a roll whose servo's own range ends near where the hand takes it (2018):
+/// inside the range, on its end, or up to 6 counts past it. The joint is held at that end, the hand is
+/// said and the run goes on; the goal at the place read ended it, with the arm let go.
+#[test]
+fn a_gentle_hand_past_the_end_of_a_joints_range_is_said_and_the_run_goes_on() {
+    let s = Duration::from_secs;
+    // From 7 s it stands and rests. Earlier the hand is there as it wakes and first rests.
+    let cases = [0, 1, 2, 3, 7]
+        .into_iter()
+        .flat_map(|from| [2_010, 2_018, 2_019, 2_020, 2_022, 2_024].map(|low| (from, low)));
+    for (from, lowest) in cases {
+        let what = format!("a hand from {from} s, the range from {lowest}");
+        let (mut lamp, mut clock) = folded(s(45));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        lamp.hand = Some((s(from), s(60), ROLL, 2_018.0));
+        lamp.strains = vec![(s(from), s(60), ROLL, 116)];
+        lamp.servos[ROLL].range = (lowest, 4_095);
+        let time = clock.time.clone();
+        let (mut hands, mut least) = (0, u16::MAX);
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                own_ranges: true,
+                ..giving_way(GiveWay::Return)
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            || Some((Mood::Resting, 100)),
+            |glimpse| {
+                hands += u32::from(glimpse.hand && time.get() >= s(7));
+                least = least.min(glimpse.goals[1]);
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
+        assert!(least >= lowest, "{what}: held at {least}");
+        if from == 7 {
+            assert!(report.stalls[1] >= 1, "{what}: {report:?}");
+            assert!(hands > 0, "{what}: never said a hand");
+            assert_eq!(least, lowest.max(2_018), "{what}");
+        }
+    }
+}
+
+/// The same hand, there from the start as a lamp let go wakes from power-up: listening as well as resting
+/// (eighth's case on #12831: a joint given way is commanded where it is read, 2018, and its goal went there).
+#[test]
+fn a_lamp_that_wakes_with_a_hand_past_the_end_of_a_joints_range_goes_on() {
+    let s = Duration::from_secs;
+    for mood in [Mood::Resting, Mood::Listening] {
+        for lowest in [2_010, 2_018, 2_020, 2_022, 2_024] {
+            let what = format!("{mood:?}, the range from {lowest}");
+            let (mut lamp, mut clock) = folded(s(30));
+            lamp.may_take_hold = true;
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            for (servo, at) in
+                (lamp.servos.iter_mut()).zip([1_958.0, 2_045.0, 2_083.0, 2_100.0, 2_034.0])
+            {
+                (servo.position, servo.goal, servo.torque, servo.status) = (at, 0, 0, 0);
+            }
+            lamp.hand = Some((s(0), s(60), ROLL, 2_018.0));
+            lamp.strains = vec![(s(0), s(60), ROLL, 116)];
+            lamp.servos[ROLL].range = (lowest, 4_095);
+            let mut least = u16::MAX;
+            let report = run_standing(
+                &mut lamp,
+                &mut clock,
+                Limits {
+                    torque_on: true,
+                    wake: true,
+                    own_ranges: true,
+                    ..giving_way(GiveWay::Return)
+                },
+                Some(HOME),
+                Some(standing(100, 60)),
+                || Some((mood, 100)),
+                |glimpse| least = least.min(glimpse.goals[1]),
+            );
+            assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
+            assert!(least >= lowest, "{what}: asked for {least}");
+        }
+    }
+}
+
+/// A standing lamp under `--limp on` that a hand on its base stops, so that it lets its head go and
+/// takes it up again, with a second hand holding the roll at `at` from `from` on, its servo's range
+/// beginning at `lowest`.
+fn slumped_under_a_hand(from: Duration, at: f32, lowest: u16) -> (BodyReport, Lamp) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(ms(30_000));
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (index, place) in [
+        (YAW, 2_035.0),
+        (1, 2_600.0),
+        (2, 2_550.0),
+        (ROLL, 2_035.0),
+        (PITCH, 1_900.0),
+    ] {
+        let servo = &mut lamp.servos[index];
+        (servo.position, servo.goal, servo.status) = (place, place as u16, 0);
+    }
+    lamp.hands = vec![(ms(1_500), ms(3_000), YAW, 2_065.0)];
+    lamp.hand = Some((from, ms(60_000), ROLL, at));
+    lamp.strains = vec![
+        (ms(1_500), ms(3_000), YAW, 600),
+        (from, ms(60_000), ROLL, 116),
+    ];
+    lamp.servos[ROLL].range = (lowest, 4_095);
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            own_ranges: true,
+            limp: true,
+            torque_on: true,
+            ..giving_way(GiveWay::Return)
+        },
+        Some(HOME),
+        Some(standing(100, 8)),
+        || Some((Mood::Resting, 100)),
+        |_| {},
+    );
+    (report, lamp)
+}
+
+/// The take-up after a slump, with the head's torque off: a head joint up to `TAKE_HOLD_SLACK` past
+/// the end of its range is held at that end.
+#[test]
+fn a_head_joint_a_little_past_its_range_is_taken_up_again_after_a_slump() {
+    let ms = Duration::from_millis;
+    for from in [2_500, 3_000, 5_000] {
+        let (report, _) = slumped_under_a_hand(ms(from), 1_984.0, 1_990);
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+        assert!(!report.released.is_empty(), "no slump: {report:?}");
+    }
+}
+
+/// Farther past than that (13 counts, or far, as a bad read is), the goal at the end of the range
+/// would push it: it is refused as it is, and nothing is written there.
+#[test]
+fn a_head_joint_far_past_its_range_is_not_pushed_back_as_it_is_taken_up() {
+    let ms = Duration::from_millis;
+    for (at, lowest) in [(1_984.0, 1_997), (1_700.0, 1_990)] {
+        for from in [2_500, 3_000, 5_000] {
+            let (report, lamp) = slumped_under_a_hand(ms(from), at, lowest);
+            let what = format!("at {at}, the range from {lowest}, from {from} ms: {report:?}");
+            assert!(
+                matches!(report.stop, Stop::Window { joint: 4, .. }),
+                "{what}"
+            );
+            let pushed =
+                (lamp.goals.iter().flatten()).any(|(id, goal)| *id == 4 && *goal == lowest);
+            assert!(!pushed, "{what}");
+        }
+    }
+}
+
+/// The wake that brings a lamp back after a slump starts from where a hand holds a joint.
+#[test]
+fn a_wake_after_a_slump_with_a_hand_past_the_end_of_a_range_goes_on() {
+    let ms = Duration::from_millis;
+    for from in [0, 500, 7_000] {
+        let (report, _) = slumped_under_a_hand(ms(from), 1_984.0, 1_990);
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+    }
+}
+
+/// A share of the sweep that found these paths: each head joint pressed 6 counts past either end of
+/// its range, on a lamp woken cold, standing, or let go by another hand, resting and listening. No
+/// run that wrote a goal ends on a head goal past its window.
+#[test]
+fn a_hand_past_either_end_of_a_head_joints_range_never_ends_a_run_that_has_begun() {
+    let ms = Duration::from_millis;
+    let mut cases = Vec::new();
+    for state in 0..3 {
+        for mood in [Mood::Resting, Mood::Listening] {
+            for (joint, home) in [(PITCH, 2_000.0), (ROLL, 2_044.0), (YAW, 2_015.0)] {
+                for side in [-26.0, 26.0] {
+                    for from in [0, 500, 7_000] {
+                        cases.push((state, mood, joint, home + side, side, from));
+                    }
+                }
+            }
+        }
+    }
+    for (state, mood, joint, at, side, from) in cases {
+        let (mut lamp, mut clock) = folded(ms(20_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let places: Option<[f32; 5]> = match state {
+            0 => Some([1_958.0, 2_045.0, 2_083.0, 2_100.0, 2_034.0]),
+            1 => Some([2_035.0, 2_600.0, 2_550.0, 2_035.0, 1_900.0]),
+            _ => None,
+        };
+        if let Some(places) = places {
+            lamp.may_take_hold = true;
+            for (servo, place) in lamp.servos.iter_mut().zip(places) {
+                (servo.position, servo.goal, servo.status) = (place, place as u16, 0);
+                if state == 0 {
+                    (servo.torque, servo.goal) = (0, 0);
+                }
+            }
+        }
+        if state == 1 {
+            lamp.hands = vec![(ms(1_500), ms(3_000), YAW, 2_065.0)];
+            lamp.strains.push((ms(1_500), ms(3_000), YAW, 600));
+        }
+        lamp.hand = Some((ms(from), ms(60_000), joint, at));
+        lamp.strains.push((ms(from), ms(60_000), joint, 116));
+        lamp.servos[joint].range = if side < 0.0 {
+            ((at + 6.0) as u16, 4_095)
+        } else {
+            (0, (at - 6.0) as u16)
+        };
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                own_ranges: true,
+                wake: state == 0,
+                torque_on: state < 2,
+                limp: state == 1,
+                ..giving_way(GiveWay::Return)
+            },
+            Some(HOME),
+            Some(standing(100, 8)),
+            move || Some((mood, 100)),
+            |_| {},
+        );
+        let head = matches!(
+            report.stop,
+            Stop::Window {
+                joint: 1 | 4 | 5,
+                ..
+            }
+        );
+        assert!(
+            !head || report.goal_writes == 0,
+            "state {state}, {mood:?}, joint {joint} at {at} from {from} ms: {:?}",
+            report.stop
+        );
+    }
 }
 
 /// A pitch that rests a few counts short of each goal under its weight,
@@ -22260,7 +22806,7 @@ fn a_gesture_let_go_of_eases_home_and_does_not_snap_back() {
     for (strained, told) in [
         (None, Some(GESTURE_BLIND_FATE)),
         (Some(4), Some("dropped: a joint could not keep up with it")),
-        (Some(1), None),
+        (Some(1), Some(crate::moves::ARM_TIRED)),
     ] {
         let asks = vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
         let prepare = |lamp: &mut Lamp| match strained {
@@ -25663,6 +26209,7 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                             until_us: u64::MAX,
                             asked_at_us: None,
                             instead: crate::moves::Instead::Unsaid,
+                            from: None,
                         });
                         source
                     })
@@ -29020,7 +29567,9 @@ fn a_hard_hand_on_the_elbow_takes_the_lead_off_on_the_next_step_and_its_hold_sta
     };
     let led = peak(&baseline, first + ms(1_200));
     assert!(led >= elbow + 80 + 30, "the lead never came: {led}");
-    let (from, until) = (first + ms(200), first + ms(3_500));
+    // The hand stays until 4 s in: the clip comes home from 1.5 s, smoothly and still at its end, and the stall rule needs its
+    // 1.5 s of pushing against the hand after the goal has passed it on the way down.
+    let (from, until) = (first + ms(200), first + ms(4_000));
     let at = baseline
         .iter()
         .find(|s| s.0 >= from)
@@ -29629,603 +30178,6 @@ fn a_blended_gesture_is_not_refused_for_the_lean_of_the_one_it_is_laid_over() {
             ("lean-b", "taken: it plays"),
         ]
     );
-}
-
-/// A long dance's two asks, as pai-skills sends them: the dance, and the same
-/// dance again just after the first began, from the same skill.
-fn long_dance(
-    clip: &'static Clip,
-    level: u8,
-    stop_at: Duration,
-    flags: impl FnMut(Duration) -> Asked,
-) -> (BodyReport, Fated, Vec<Beat>) {
-    // As the product hears them: the skill's name, no priority of its own.
-    long_dance_as(clip, level, Priority::Conversation, false, stop_at, flags)
-}
-
-thread_local! {
-    /// A test's own limits for a long dance's run, over the product's.
-    #[allow(clippy::type_complexity)]
-    static DANCE_LIMITS: std::cell::Cell<Option<fn(Limits) -> Limits>> =
-        const { std::cell::Cell::new(None) };
-    /// Only the first of the two asks: the same dance alone.
-    static DANCE_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// The reach map a long dance's run holds, when a test gives it one.
-    static DANCE_MAP: std::cell::Cell<Option<&'static crate::reach_map::ReachMap>> =
-        const { std::cell::Cell::new(None) };
-    /// What `body/gesture` says of a long dance's run, with the step it is
-    /// said at: the body's real glimpses through [`crate::bus_out::GestureSaid`].
-    static DANCE_NEWS: std::cell::RefCell<Vec<(u64, &'static str, pai_msgs::GestureState)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-fn long_dance_as(
-    clip: &'static Clip,
-    level: u8,
-    by: Priority,
-    lively: bool,
-    stop_at: Duration,
-    flags: impl FnMut(Duration) -> Asked,
-) -> (BodyReport, Fated, Vec<Beat>) {
-    let ms = Duration::from_millis;
-    // As the product's body runs: without `--arbitration`.
-    let map = DANCE_MAP.with(std::cell::Cell::get);
-    let mut limits = Limits {
-        arbitration: false,
-        reach_map: map,
-        reach_refuse: map.is_some(),
-        ..blend_limits((level > 0).then_some(1_000))
-    };
-    if let Some(with) = DANCE_LIMITS.with(std::cell::Cell::get) {
-        limits = with(limits);
-    }
-    let mut asks: Vec<_> = [8_000, 9_200]
-        .map(|at| (ms(at), clip, by, Some("skill:dance"), false))
-        .into();
-    if DANCE_ONCE.with(std::cell::Cell::get) {
-        asks.truncate(1);
-    }
-    asks.extend(ALSO.with(std::cell::RefCell::take));
-    // `Some(source)` marks a replace in this helper's asks, so the source is
-    // set and the flag cleared here.
-    let (mut lamp, mut clock) = folded(stop_at);
-    lamp.arm_moves = true;
-    lamp.overload_clears = 1;
-    lamp.may_take_hold = true;
-    let time = clock.time.clone();
-    let seen_at = clock.time.clone();
-    let mood_at = clock.time.clone();
-    let mut asks = VecDeque::from(asks);
-    let mut flags = flags;
-    let (mut fates, mut seen) = (Vec::new(), Vec::new());
-    let mut said = crate::bus_out::GestureSaid::default();
-    DANCE_NEWS.with(|news| news.borrow_mut().clear());
-    let report = run_told(
-        &mut lamp,
-        &mut clock,
-        limits,
-        Some(HOME),
-        Some(standing(100, 60)),
-        None,
-        move || {
-            let talking = TALK_FROM.with(std::cell::Cell::get);
-            if talking.is_some_and(|from| mood_at.get() >= from) {
-                Some((Mood::Listening, 60))
-            } else {
-                Some((Mood::Reading, 60))
-            }
-        },
-        move || {
-            let base = Asked {
-                energy: level,
-                ..flags(time.get())
-            };
-            match asks.front() {
-                Some((at, clip, by, source, replace)) if time.get() >= *at => {
-                    let asked = Asked {
-                        gesture: Some(*clip),
-                        replace: *replace,
-                        lively,
-                        ..base
-                    };
-                    let told = (asked, *by, source.and_then(Source::new));
-                    asks.pop_front();
-                    told
-                }
-                _ => (base, Priority::Conversation, None),
-            }
-        },
-        |glimpse| {
-            fates.extend(glimpse.gesture_fates);
-            DANCE_NEWS.with(|news| {
-                news.borrow_mut().extend(
-                    said.step(glimpse)
-                        .into_iter()
-                        .map(|(name, state, _)| (glimpse.step, name, state)),
-                );
-            });
-            seen.push((
-                seen_at.get(),
-                glimpse.gesture,
-                glimpse.goals,
-                glimpse.arm_goals,
-                glimpse.stand,
-                glimpse.hand,
-            ));
-        },
-    );
-    (report, fates, seen)
-}
-
-/// What `body/gesture` says when a long dance's second is laid over its
-/// first, from the body's real steps (arbitration off, as the product): the
-/// first `dropped` and the second `began` in the SAME step under one name,
-/// and one `over`, the second's. pai-skills' wait for the clip after the
-/// dance reads exactly this; hand-written news would assume it.
-#[test]
-fn a_taken_long_dance_blend_says_dropped_and_began_in_one_step_and_one_over() {
-    use pai_msgs::GestureState::{Began, Dropped, Over};
-    for (name, _) in crate::blend::REPEAT_TAILS {
-        let clip = crate::clips::named(name).unwrap();
-        let (report, _, _) = long_dance(clip, 0, Duration::from_secs(40), |_| Asked::default());
-        assert_eq!(report.blends.taken, 1, "{name} {:?}", report.blends);
-        let news = DANCE_NEWS.with(|news| news.borrow().clone());
-        let states: Vec<_> = news.iter().map(|(_, who, state)| (*who, *state)).collect();
-        assert_eq!(
-            states,
-            [
-                (clip.name, Began),
-                (clip.name, Dropped),
-                (clip.name, Began),
-                (clip.name, Over)
-            ],
-            "{name}: {news:?}"
-        );
-        assert_eq!(news[1].0, news[2].0, "{name}: one step: {news:?}");
-    }
-}
-
-#[test]
-fn a_long_dance_lays_its_second_dance_over_the_first_once() {
-    for (name, _) in crate::blend::REPEAT_TAILS {
-        let clip = crate::clips::named(name).unwrap();
-        let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
-        assert_eq!(
-            report.blends.taken, 1,
-            "{name} {:?} {fates:?}",
-            report.blends
-        );
-        assert_eq!(
-            report.blends.fell_back, 0,
-            "{name} {:?} {fates:?}",
-            report.blends
-        );
-        assert_eq!(report.gestures, 2, "{name} {fates:?}");
-        assert_eq!(
-            fates,
-            [
-                (name, "taken: it plays"),
-                (name, crate::moves::HANDED_ON),
-                (name, "taken: it plays"),
-            ],
-            "{name}"
-        );
-    }
-}
-
-/// A hot lamp's clock: a step walks four ticks of a look, so a look takes
-/// seconds, far more than the 75 steps between a dance's point and its end.
-/// The look is made while the second dance waits for the point (17 Dec, on
-/// the lamp: `the old one ended first (looked 76 steps)`).
-#[test]
-fn a_long_dance_blends_on_a_slow_clock() {
-    let name = "dance_hype";
-    let clip = crate::clips::named(name).unwrap();
-    crate::blend::set_test_look_ticks(4);
-    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(60), |_| Asked::default());
-    crate::blend::set_test_look_ticks(usize::MAX);
-    assert_eq!(
-        (report.blends.taken, report.blends.fell_back),
-        (1, 0),
-        "{:?} {fates:?}",
-        report.blends
-    );
-    assert_eq!(report.gestures, 2, "{fates:?}");
-}
-
-/// The hype dance leaves the lamp's reach map by itself where its head dips
-/// most; the map holds those steps as it plays. A look that asked the whole
-/// second dance to be inside the map could never pass (17 Dec, on the lamp:
-/// `the old one ended first (looked 76 steps)`, hype only; the waltz, whose
-/// head barely dips, blended).
-#[test]
-fn a_long_dance_that_leaves_the_reach_map_by_itself_still_blends() {
-    let clip = crate::clips::named("dance_hype").unwrap();
-    let (_, _, seen) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
-    let rest = seen
-        .iter()
-        .rfind(|beat| beat.0 < Duration::from_millis(7_900))
-        .map(|beat| beat.2[0])
-        .unwrap();
-    // The map's run ends so that only dips past 165 counts are outside it,
-    // 48 counts in from its end.
-    let map = flat_map((1_500.0, f64::from(rest) + 165.0 + 48.0));
-    DANCE_MAP.with(|set| set.set(Some(map)));
-    crate::blend::set_test_look_ticks(3);
-    let (report, fates, seen) = long_dance(clip, 0, Duration::from_secs(60), |_| Asked::default());
-    crate::blend::set_test_look_ticks(usize::MAX);
-    DANCE_MAP.with(|set| set.set(None));
-    let lowest = seen.iter().map(|beat| beat.2[0]).max().unwrap();
-    assert!(
-        lowest <= rest + 170 && lowest >= rest + 150,
-        "the map did not hold the head at its edge: {lowest} from {rest}"
-    );
-    assert_eq!(
-        (
-            report.blends.taken,
-            report.blends.fell_back,
-            report.blends.cut
-        ),
-        (1, 0, 0),
-        "{:?} {fates:?}",
-        report.blends
-    );
-    assert_eq!(report.gestures, 2, "{fates:?}");
-}
-
-/// The look asks the map only while the fade lasts, and that takes nothing
-/// from what the map does: once the fade is over, every goal of the blended
-/// second dance is the goal of the same dance played alone under the same
-/// map, its held steps among them.
-#[test]
-fn after_its_fade_a_blended_dance_is_held_by_the_map_as_the_dance_alone_is() {
-    let clip = crate::clips::named("dance_hype").unwrap();
-    let (_, _, free) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
-    let rest = free
-        .iter()
-        .rfind(|beat| beat.0 < Duration::from_millis(7_900))
-        .map(|beat| beat.2[0])
-        .unwrap();
-    let goals = |seen: &[Beat]| -> Vec<([u16; 3], [u16; 2])> {
-        seen.iter().map(|beat| (beat.2, beat.3)).collect()
-    };
-    DANCE_MAP.with(|set| set.set(Some(flat_map((1_500.0, f64::from(rest) + 165.0 + 48.0)))));
-    DANCE_ONCE.with(|set| set.set(true));
-    let (_, _, alone) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
-    DANCE_ONCE.with(|set| set.set(false));
-    let (report, fates, twice) = long_dance(clip, 0, Duration::from_secs(60), |_| Asked::default());
-    DANCE_MAP.with(|set| set.set(None));
-    assert_eq!(
-        (
-            report.blends.taken,
-            report.blends.fell_back,
-            report.blends.cut
-        ),
-        (1, 0, 0),
-        "{:?} {fates:?}",
-        report.blends
-    );
-
-    let first = alone
-        .iter()
-        .position(|beat| beat.0 >= Duration::from_millis(8_000))
-        .unwrap();
-    let (alone, twice) = (goals(&alone), goals(&twice));
-    let ticks = (clip.duration_us() / 20_000) as usize;
-    // From just past the longest fade there is (2.4 s) to the clip's end,
-    // where the map holds the head more than once.
-    let (from, to) = (125, ticks - 5);
-    let want = &alone[first + from..first + to];
-    let unmapped = goals(&free);
-    assert_ne!(
-        want,
-        &unmapped[first + from..first + to],
-        "the map holds nothing in the compared stretch"
-    );
-    assert!(want.iter().all(|(head, _)| head[0] <= rest + 167));
-    // The second dance begins a clip less its tail after the first.
-    let second = (first + ticks / 2..twice.len() - to)
-        .find(|start| twice[start + from..start + to] == *want);
-    assert!(
-        second.is_some(),
-        "no stretch of the blended run is goal for goal the dance alone"
-    );
-}
-
-/// When the second cannot be laid over the first (here the hype dance with
-/// its point 2.5 s out, where the sum is too fast), the first eases out and
-/// the second plays after it: it still dances twice.
-#[test]
-fn a_long_dance_that_cannot_blend_still_dances_twice() {
-    let clip = crate::clips::named("dance_hype").unwrap();
-    crate::blend::TEST_TAIL.with(|tail| tail.set(Some(2_500)));
-    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
-    crate::blend::TEST_TAIL.with(|tail| tail.set(None));
-    assert_eq!(report.blends.taken, 0, "{:?} {fates:?}", report.blends);
-    assert_eq!(report.blends.fell_back, 1, "{:?} {fates:?}", report.blends);
-    assert_eq!(report.gestures, 2, "{fates:?}");
-    assert_eq!(
-        fates,
-        [
-            ("dance_hype", "taken: it plays"),
-            ("dance_hype", crate::moves::HANDED_ON),
-            ("dance_hype", "taken: it plays"),
-        ]
-    );
-}
-
-/// The first dance ended by something else (a pause by the person) takes the
-/// waiting second with it: nothing dances on by itself afterwards.
-#[test]
-fn a_long_dance_ended_before_its_point_does_not_dance_again() {
-    let clip = crate::clips::named("dance_groove").unwrap();
-    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |at| Asked {
-        paused: at >= Duration::from_millis(11_000) && at < Duration::from_millis(14_000),
-        ..Asked::default()
-    });
-    assert_eq!(report.blends.taken, 0, "{:?} {fates:?}", report.blends);
-    assert!(report.gestures <= 1, "{fates:?}");
-}
-
-/// Only the skill that asked for the dance, at the priority it asked at,
-/// asks its repeat: the same dance from another skill, or from the same one
-/// at another priority, is dropped while the first plays.
-#[test]
-fn another_skills_ask_for_the_same_dance_is_not_the_repeat() {
-    let ms = Duration::from_millis;
-    let clip = crate::clips::named("dance_groove").unwrap();
-    for (source, by) in [
-        ("skill:other", Priority::Conversation),
-        ("skill:dance", Priority::Skill),
-    ] {
-        DANCE_ONCE.with(|set| set.set(true));
-        ALSO.with(|also| {
-            also.borrow_mut()
-                .push((ms(9_200), clip, by, Some(source), false));
-        });
-        let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(40), |_| Asked::default());
-        DANCE_ONCE.with(|set| set.set(false));
-        assert_eq!(report.blends.taken, 0, "{source} {fates:?}");
-        assert_eq!(report.gestures, 1, "{source} {fates:?}");
-        assert!(
-            fates.contains(&("dance_groove", "dropped: another gesture plays")),
-            "{source} {fates:?}"
-        );
-    }
-}
-
-/// However the first dance is ended before its point, the waiting second is
-/// not danced: by the stop, a hand, the lamp's name, or a gesture the
-/// conversation has the body take.
-#[test]
-fn a_long_dance_ended_by_a_stop_a_hand_a_call_or_another_gesture_does_not_dance_again() {
-    let ms = Duration::from_millis;
-    let name = "dance_groove";
-    let clip = crate::clips::named(name).unwrap();
-    let event = ms(11_000);
-    for case in ["stop", "hand", "name", "gesture"] {
-        let limits: fn(Limits) -> Limits = match case {
-            "hand" => |limits| Limits {
-                give_way: Some(GiveWay::Return),
-                ..limits
-            },
-            "name" => |limits| Limits {
-                arbitration: true,
-                gesture_pause: true,
-                ..limits
-            },
-            "gesture" => |limits| Limits {
-                arbitration: true,
-                ..limits
-            },
-            _ => |limits| limits,
-        };
-        DANCE_LIMITS.with(|set| set.set(Some(limits)));
-        if case == "name" {
-            TALK_FROM.with(|set| set.set(Some(event)));
-        }
-        if case == "gesture" {
-            ALSO.with(|also| {
-                also.borrow_mut().push((
-                    event,
-                    &crate::clips::NOD,
-                    Priority::Conversation,
-                    None,
-                    false,
-                ));
-            });
-        }
-        let stop_at = if case == "stop" {
-            event
-        } else {
-            Duration::from_secs(60)
-        };
-        let (report, fates, _) =
-            long_dance_as(clip, 0, Priority::Skill, false, stop_at, move |at| Asked {
-                held_by_test: case == "hand" && at >= event && at < event + ms(4_000),
-                ..Asked::default()
-            });
-        DANCE_LIMITS.with(|set| set.set(None));
-        TALK_FROM.with(|set| set.set(None));
-        assert_eq!(report.blends.taken, 0, "{case} {fates:?}");
-        let danced = fates
-            .iter()
-            .filter(|fate| **fate == (name, "taken: it plays"))
-            .count();
-        assert_eq!(danced, 1, "{case} {fates:?}");
-        if case != "stop" {
-            assert!(
-                fates
-                    .iter()
-                    .any(|(clip, why)| *clip == name && why.starts_with("ended")),
-                "{case}: the first was not ended {fates:?}"
-            );
-        }
-    }
-}
-
-/// Each dance's point, at every energy level (which changes its size, its
-/// pace and at 5 its length): it dances twice, and the second is never begun
-/// over the first and then cut short, which would be worse than easing home
-/// between them. Where the sum does not fit it is not laid over at all.
-#[test]
-fn a_long_dance_dances_twice_and_is_never_cut_at_any_energy_level() {
-    let mut laid_over = 0;
-    for (name, _) in crate::blend::REPEAT_TAILS {
-        let clip = crate::clips::named(name).unwrap();
-        for level in 1..=5 {
-            let (report, fates, _) =
-                long_dance(clip, level, Duration::from_secs(60), |_| Asked::default());
-            assert_eq!(report.gestures, 2, "{name} {level} {fates:?}");
-            assert_eq!(report.blends.cut, 0, "{name} {level} {fates:?}");
-            assert_eq!(
-                report.blends.taken + report.blends.fell_back,
-                1,
-                "{name} {level} {:?}",
-                report.blends
-            );
-            laid_over += report.blends.taken;
-        }
-    }
-    assert!(laid_over >= 20, "{laid_over}");
-}
-
-/// With `PAI_BODY_REQUESTS` on the two asks are a skill's: the same.
-#[test]
-fn a_long_dance_asked_at_a_skills_priority_blends_too() {
-    let clip = crate::clips::named("dance_groove").unwrap();
-    let (report, fates, _) = long_dance_as(
-        clip,
-        0,
-        Priority::Skill,
-        false,
-        Duration::from_secs(34),
-        |_| Asked::default(),
-    );
-    assert_eq!(report.blends.taken, 1, "{:?} {fates:?}", report.blends);
-    assert_eq!(report.gestures, 2, "{fates:?}");
-}
-
-/// The repeat is as lively as it was asked: one that waited while a paired
-/// computer took the body is dropped, as a lively gesture asked then is.
-#[test]
-fn a_lively_long_dances_repeat_is_still_lively_when_it_is_taken() {
-    let clip = crate::clips::named("dance_groove").unwrap();
-    let (report, fates, _) = long_dance_as(
-        clip,
-        0,
-        Priority::Conversation,
-        true,
-        Duration::from_secs(34),
-        |at| Asked {
-            held: at >= Duration::from_millis(11_000),
-            ..Asked::default()
-        },
-    );
-    assert_eq!(report.blends.taken, 0, "{fates:?}");
-    assert!(
-        fates.contains(&("dance_groove", "dropped: pai-control holds it")),
-        "{fates:?}"
-    );
-}
-
-thread_local! {
-    /// When someone starts talking with the lamp in `long_dance`'s run.
-    static TALK_FROM: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
-}
-
-/// A long dance keeps the priority a short one has in the product (its asks
-/// carry none), so someone talking during the first dance ends neither.
-#[test]
-fn talk_during_a_long_dances_first_dance_does_not_end_it() {
-    let clip = crate::clips::named("dance_groove").unwrap();
-    TALK_FROM.with(|from| from.set(Some(Duration::from_millis(11_000))));
-    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
-    TALK_FROM.with(|from| from.set(None));
-    assert_eq!(report.gestures, 2, "{:?} {fates:?}", report.blends);
-    assert!(
-        fates
-            .iter()
-            .all(|(_, fate)| *fate == "taken: it plays" || *fate == crate::moves::HANDED_ON),
-        "{fates:?}"
-    );
-}
-
-type Also = (
-    Duration,
-    &'static Clip,
-    Priority,
-    Option<&'static str>,
-    bool,
-);
-
-thread_local! {
-    /// What else is asked in `long_dance`'s next run, after its two dances,
-    /// in time order: when, the clip, at what priority, by whom, `replace`.
-    static ALSO: std::cell::RefCell<Vec<Also>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// The reply to "do a long dance" brings the voice's own fills while the
-/// first dance plays. The body drops each, and the second dance still comes.
-#[test]
-fn the_voices_fills_during_a_long_dance_do_not_cost_its_second_dance() {
-    let ms = Duration::from_millis;
-    let clip = crate::clips::named("dance_groove").unwrap();
-    for fill in FILLS {
-        let Some(asked) = crate::clips::named(fill) else {
-            continue;
-        };
-        ALSO.with(|also| {
-            *also.borrow_mut() = [10_500, 12_500]
-                .map(|at| (ms(at), asked, Priority::Conversation, None, false))
-                .into();
-        });
-        let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
-        assert_eq!(
-            fates,
-            [
-                ("dance_groove", "taken: it plays"),
-                (fill, "dropped: another gesture plays"),
-                (fill, "dropped: another gesture plays"),
-                ("dance_groove", crate::moves::HANDED_ON),
-                ("dance_groove", "taken: it plays"),
-            ],
-            "{fill} {:?}",
-            report.blends
-        );
-        assert_eq!(report.blends.taken, 1, "{fill}");
-    }
-}
-
-/// An ask the body does take (a paired computer's `replace`, over a skill's
-/// dance) has the lamp: the waiting second dance is dropped, and said.
-#[test]
-fn a_gesture_that_plays_instead_of_a_long_dance_takes_its_second_dance_too() {
-    let clip = crate::clips::named("dance_groove").unwrap();
-    ALSO.with(|also| {
-        *also.borrow_mut() = vec![(
-            Duration::from_millis(11_000),
-            &crate::clips::NOD,
-            Priority::Skill,
-            Some("control:c_1"),
-            true,
-        )];
-    });
-    let (report, fates, _) = long_dance_as(
-        clip,
-        0,
-        Priority::Skill,
-        false,
-        Duration::from_secs(34),
-        |_| Asked::default(),
-    );
-    assert!(
-        fates.contains(&("dance_groove", "dropped: another was asked after it")),
-        "{fates:?}"
-    );
-    assert!(fates.contains(&("nod", "taken: it plays")), "{fates:?}");
-    assert_eq!(report.blends.taken, 0, "{fates:?}");
-    assert_eq!(report.gestures, 2, "{fates:?}");
 }
 
 /// The mood intake runs inside the step (`news` is asked once a step). Under a
@@ -31010,6 +30962,7 @@ fn a_persons_stop_leaves_what_was_asked_after_it() {
                         // Made after the stop's words: it says nothing of who asked.
                         asked_at_us: Some(2_000),
                         instead: crate::moves::Instead::Unsaid,
+                        from: None,
                     });
                     source.said_us = said_us;
                     source
@@ -31763,5 +31716,298 @@ fn a_stand_far_over_the_support_moves_as_before() {
         let (_, _, with) = bde1_run(up, true, clip);
         let (_, _, without) = bde1_run(up, false, clip);
         assert_eq!(with, without, "{}", clip.name);
+    }
+}
+
+/// Seen on a real lamp: a move's head roll, laid over the pose, asked a goal past the servo's
+/// window and the whole body ended on `Stop::Window`, the arm sinking. A move of 190 counts of roll is
+/// inside every reach a move is checked against; here the roll's stored range leaves 130 above home.
+#[test]
+fn a_moves_roll_past_the_servos_window_does_not_end_the_body() {
+    static ROLL: Clip = Clip {
+        name: "roll",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 95, 0, 0, 0],
+            [0, 190, 0, 0, 0],
+            [0, 190, 0, 0, 0],
+            [0, 95, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let roll = Joint::WristRoll.index();
+    for (most, past) in [(3_153, false), (HOME[1] + 150, true)] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[roll] = (897, most);
+        let (report, _, seen) = gesture_run_app(
+            &ROLL,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let asked = seen.iter().map(|step| step.2[1]).max().unwrap_or(0);
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "stored max {most}, past {past}: the most roll asked {asked}"
+        );
+        assert!(
+            asked <= most - 20,
+            "past the window: {asked} over {}",
+            most - 20
+        );
+    }
+}
+
+/// The most each shipped clip rolls the head at each energy level, with the level's standing tilt,
+/// on one real lamp's roll (home 2059, stored 897..3153, so a window of 917..3133).
+#[test]
+fn no_shipped_clip_reaches_a_narrow_roll_window_from_its_home() {
+    let (home, window) = (2_059i32, own_window((897, 3_153)));
+    let room = i32::from(window.1) - home;
+    let mut worst = (0i32, "", 0u8);
+    for level in 1..=5u8 {
+        let mut clips: Vec<&'static Clip> = crate::clips::ALL
+            .into_iter()
+            .chain(crate::clips::V1_ONLY)
+            .chain(crate::idle::MOVES.iter().copied())
+            .chain(std::iter::once(&crate::clips::CALLED))
+            .map(|clip| crate::energy::livelier(clip, level))
+            .collect();
+        clips.extend(
+            crate::curious::NAMES
+                .iter()
+                .filter_map(|name| crate::curious::played(name, level)),
+        );
+        clips.extend(
+            crate::v1_moves::NAMES
+                .iter()
+                .filter_map(|(name, _)| crate::v1_moves::played(name, Some(level))),
+        );
+        let tilt = i32::from(crate::energy::of(level).stand_roll);
+        for clip in clips {
+            let roll = clip
+                .frames
+                .iter()
+                .map(|frame| i32::from(frame[1]).abs())
+                .max()
+                .unwrap_or(0);
+            if clip.name.starts_with("dance") {
+                println!(
+                    "level {level} {}: clip roll {roll}, with tilt {tilt}: {} of {room}",
+                    clip.name,
+                    roll + tilt
+                );
+            }
+            if roll + tilt > worst.0 {
+                worst = (roll + tilt, clip.name, level);
+            }
+        }
+    }
+    println!("worst: {worst:?} of {room} counts");
+    assert!(worst.0 < room, "{worst:?} reaches {room}");
+}
+
+/// lite's `brain-2` rolled the head about 1,000 counts. Here a sent move's roll is held to today's reach
+/// as it begins, so one that big is dropped whole and the body goes on.
+#[test]
+fn a_move_that_rolls_as_far_as_brain_2_is_dropped_whole_on_read_ranges() {
+    static BIG: Clip = Clip {
+        name: "big_roll",
+        step_ms: 1_000,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 450, 0, 0, 0],
+            [0, 900, 0, 0, 0],
+            [0, 1_100, 0, 0, 0],
+            [0, 550, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let (report, _, seen) = gesture_run_app(
+        &BIG,
+        Duration::from_secs(9),
+        20,
+        |_| {},
+        None,
+        Some(PAI_75C9_RANGES),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.gestures_dropped, 1, "{report:?}");
+    assert!(seen.iter().all(|step| step.2[1].abs_diff(HOME[1]) < 100));
+}
+
+/// A move somebody sent that would turn the head past its servo's window, to either side or down, is
+/// dropped whole as it begins, and the body goes on; one just inside is played.
+#[test]
+fn a_sent_move_past_the_heads_window_is_dropped_whole() {
+    let sent = |joint: usize, most: i16| -> &'static Clip {
+        let frames: Vec<[i16; 5]> = [0, 1, 2, 2, 1, 0]
+            .iter()
+            .map(|part| {
+                std::array::from_fn(|index| if index == joint { most * part / 2 } else { 0 })
+            })
+            .collect();
+        let clip = Box::leak(Box::new(Clip {
+            name: "sent",
+            step_ms: 500,
+            frames: Box::leak(frames.into_boxed_slice()),
+        }));
+        crate::moves::kept_for_test(clip);
+        clip
+    };
+    let (pitch, roll) = (Joint::WristPitch.index(), Joint::WristRoll.index());
+    for (joint, servo, range, most, dropped) in [
+        (1, roll, (897, HOME[1] + 150), 190, true),
+        (1, roll, (HOME[1] - 150, 3_153), -190, true),
+        (1, roll, (897, 3_153), 190, false),
+        (0, pitch, (1_457, 2_060), 190, true),
+        (0, pitch, (1_457, 3_029), 190, false),
+    ] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[servo] = range;
+        let (report, _, seen) = gesture_run_app(
+            sent(joint, most),
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let what = format!("joint {joint}, {most} in {range:?}: {report:?}");
+        assert_eq!(report.stop, Stop::Cancelled, "{what}");
+        assert_eq!(report.gestures_dropped, u32::from(dropped), "{what}");
+        // How far its goals went from the first of the move: the head may stand off its home.
+        let goals = || {
+            (seen.iter())
+                .filter(|step| step.0 >= Duration::from_secs(9))
+                .map(|step| step.2[joint])
+        };
+        let from = goals().next().unwrap();
+        let farthest = goals().map(|goal| goal.abs_diff(from)).max().unwrap();
+        assert_eq!(farthest >= 150, !dropped, "{farthest} counts, {what}");
+    }
+}
+
+/// Positions sent to the body may roll the head as far as the base's turn leaves it: the hips to one
+/// side and the head thrown to the other (303 of roll over 159 of base, the 529's farthest) is taken
+/// and played whole by a head that tilts, with this lamp's own ranges read or not. Farther is refused.
+#[test]
+fn a_sent_dance_throws_the_head_against_the_hips() {
+    let shake = |name: &str, roll: i16, base: i16| crate::moves::Move {
+        name: name.into(),
+        step_ms: 400,
+        frames: [0, 1, -1, 1, -1, 0]
+            .iter()
+            .map(|way| [0, roll * way, -base * way, 0, 0])
+            .collect(),
+        hand_over_at_ms: None,
+    };
+    let mut sent = crate::moves::Sent::within(250);
+    let clip = sent
+        .keep_positions(shake("shake", 303, 159), pai_msgs::DrawnPath::Smooth)
+        .unwrap();
+    for ranges in [None, Some(PAI_75C9_RANGES)] {
+        let (report, _, seen) = gesture_run_full(
+            clip,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Knobs {
+                ranges: ranges.map(|ranges| (ranges, true)),
+                tilts: true,
+                ..Knobs::default()
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!(report.gestures_dropped, 0, "{report:?}");
+        let goals = || {
+            (seen.iter())
+                .filter(|step| step.0 >= Duration::from_secs(9))
+                .map(|step| [step.2[1], step.2[2]].map(i32::from))
+        };
+        let from = goals().next().unwrap();
+        for (joint, most) in [(0, 303), (1, 159)] {
+            let far = |way: i32| {
+                goals()
+                    .map(|goal| (goal[joint] - from[joint]) * way)
+                    .max()
+                    .unwrap()
+            };
+            for way in [1, -1] {
+                assert!(
+                    (most - 12..=most + 2).contains(&far(way)),
+                    "joint {joint}, way {way}: {} of {most}",
+                    far(way)
+                );
+            }
+        }
+        let both = goals()
+            .map(|goal| (goal[0] - from[0]).abs() + (goal[1] - from[1]).abs())
+            .max()
+            .unwrap();
+        assert!(both <= 474, "{both}");
+    }
+    assert!(
+        sent.keep_positions(shake("alone", 470, 0), pai_msgs::DrawnPath::Smooth)
+            .is_ok()
+    );
+    assert!(
+        sent.keep_positions(shake("both", 220, 250), pai_msgs::DrawnPath::Smooth)
+            .is_ok()
+    );
+    for (name, roll, base) in [("far", 471, 0), ("wide", 303, 170), ("corner", 221, 250)] {
+        let why = sent
+            .keep_positions(shake(name, roll, base), pai_msgs::DrawnPath::Smooth)
+            .unwrap_err();
+        assert!(why.contains("joint 1"), "{name}: {why}");
+    }
+    // What still comes by the mood socket keeps its narrower check.
+    assert!(crate::moves::check(&shake("socket", 303, 159)).is_err());
+}
+
+/// The pitch is the same on its downward side: a move's pitch is laid over the pose and cut only from
+/// below (the floor), so past the window's upper edge it ends the body too.
+#[test]
+fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
+    static DOWN: Clip = Clip {
+        name: "down",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [95, 0, 0, 0, 0],
+            [190, 0, 0, 0, 0],
+            [190, 0, 0, 0, 0],
+            [95, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let pitch = Joint::WristPitch.index();
+    for (most, past) in [(3_029, false), (2_060, true)] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[pitch] = (1_457, most);
+        let (report, _, seen) = gesture_run_app(
+            &DOWN,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let asked = seen.iter().map(|step| step.2[0]).max().unwrap_or(0);
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "stored max {most}, past {past}: the most pitch asked {asked}"
+        );
+        assert!(
+            asked <= most - 20,
+            "past the window: {asked} over {}",
+            most - 20
+        );
     }
 }

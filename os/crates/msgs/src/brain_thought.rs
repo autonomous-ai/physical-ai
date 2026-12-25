@@ -10,7 +10,7 @@
 //! ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it (pai-skills'
 //! `NEVER_READ`). Its readers are named in the contract's row.
 use crate::brain_v3::{check_code, check_id};
-use crate::{DrawnMove, FeltKind, Invalid, invalid};
+use crate::{DrawnLight, DrawnMove, FeltKind, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -100,11 +100,12 @@ pub enum ActionKind {
     /// A timer (0.51): `what` is its short label ("tea"), at most
     /// [`ThoughtStep::TIMER_LABEL_MOST`] bytes, and `args.seconds` whole
     /// seconds from now, 1 to [`ThoughtStep::TIMER_SECONDS_MOST`]. `pai-thought`
-    /// asks `pai-actions`' `set_timer` with them, as the talker does.
+    /// asks `pai-schedule`'s `set_timer` with them, as the talker does.
     Timer,
-    /// A setting, or another act of `pai-actions`' own (stage 1, seam 1):
-    /// `actions/call`. `what` is its name (`set_volume`), `args` its
-    /// arguments. The talker's, never a step's.
+    /// A setting, or a change of a timer or reminder (stage 1, seam 1), asked of the part that does
+    /// it ([`crate::Actor::of_ask`]). `what` is its name (`set_volume`), `args` its arguments. The
+    /// talker's, the app's or a skill's, never a step's own kind: a step's light with its time is
+    /// asked as one (0.195).
     Call,
     /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
     /// that act's own id. Waiting, it leaves its queue; a move under way ends.
@@ -115,9 +116,17 @@ pub enum ActionKind {
     /// voice, the body, the skills and the talker each take it from this same
     /// message, waiting for nobody ([`crate::GateStop`]).
     Stop,
+    /// What the lamp feels (contract 0.175): `expression/feel`. `what` is a feeling's name or
+    /// `calm` ([`crate::FeelAsk::named`]), and `args.strength` how strongly, small when absent.
+    /// A step's `the mood` answer, never one of its actions.
+    Feel,
     /// Something to look up on the web (0.180): `search/ask`. `what` is the words to look it up by.
     /// A read: the stream asks for it itself, no part does, and is told what came of it later.
     Search,
+    /// An act of the library's (0.197, [`crate::ActLibrary`]): `what` is its name, `args` what its file takes.
+    /// `pai-act` plays it itself: the file asks for the moves, the light and the settings inside the
+    /// act's one turn, and it has one end.
+    Act,
 }
 
 /// One action of a step.
@@ -140,6 +149,20 @@ pub struct StepAction {
 }
 
 impl StepAction {
+    /// A [`ActionKind::Feel`]'s arg: how strongly.
+    pub const STRENGTH: &str = "strength";
+
+    /// How strongly a [`ActionKind::Feel`] is felt.
+    pub fn strength(&self) -> Result<crate::FeltStrength, Invalid> {
+        self.args.get(Self::STRENGTH).map_or_else(
+            || Ok(crate::FeltStrength::default()),
+            |said| {
+                serde_json::from_value(said.clone())
+                    .map_err(|_| Invalid("a feeling is small, medium or big".into()))
+            },
+        )
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         check_text("what", &self.what, ThoughtStep::TEXT_MOST, false)?;
         if let Some(line) = &self.answers {
@@ -147,6 +170,12 @@ impl StepAction {
         }
         if self.kind == ActionKind::Withdraw {
             check_id("the act withdrawn", &self.what)?;
+        }
+        if self.kind == ActionKind::Feel {
+            if crate::FeelAsk::named(&self.what).is_none() {
+                return invalid("no feeling has that name".into());
+            }
+            self.strength()?;
         }
         // How many a setting takes is `pai-actions`' to say, which checks each of its own.
         if self.kind != ActionKind::Call && self.args.len() > ThoughtStep::ARGS_MOST {
@@ -178,11 +207,13 @@ impl StepAction {
             }
         }
         let bytes = serde_json::to_vec(&self.args).map_or(usize::MAX, |args| args.len());
-        if bytes > ThoughtStep::ARGS_BYTES_MOST {
-            return invalid(format!(
-                "args are {bytes} bytes: at most {}",
-                ThoughtStep::ARGS_BYTES_MOST
-            ));
+        let most = if self.kind == ActionKind::Call && self.what == crate::Actor::SCHEDULE_CHANGE {
+            crate::Actor::SCHEDULE_CHANGE_MOST
+        } else {
+            ThoughtStep::ARGS_BYTES_MOST
+        };
+        if bytes > most {
+            return invalid(format!("args are {bytes} bytes: at most {most}"));
         }
         Ok(())
     }
@@ -356,6 +387,9 @@ impl ThoughtStep {
             if action.kind == ActionKind::Call {
                 return invalid("a step asks no call of pai-actions' own".into());
             }
+            if action.kind == ActionKind::Feel {
+                return invalid("a step says what it feels in its answers".into());
+            }
             action.check()?;
         }
         Ok(())
@@ -466,7 +500,7 @@ impl ThoughtAttends {
 
 /// What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, and what
 /// it attends to when nothing asks for its head. On a change, and once a second. `pai-world` alone
-/// reads it and passes it on whole as `world/state`'s `signals.mind`, as it does `mood/state`; every other
+/// reads it and passes it on whole as `world/state`'s `signals.mind`, as it does the feeling; every other
 /// program reads it there. No words.
 ///
 /// Its times are the writer's own clock. How long ago one was is counted from `at_us`, once, as a
@@ -559,7 +593,12 @@ impl MindState {
 
 /// Short text: at most `most` bytes, empty only where `may_be_empty`, and
 /// no control characters (one line, as the model's record gives it).
-fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result<(), Invalid> {
+pub(crate) fn check_text(
+    what: &str,
+    text: &str,
+    most: usize,
+    may_be_empty: bool,
+) -> Result<(), Invalid> {
     if text.is_empty() && !may_be_empty {
         return invalid(format!("{what} is empty"));
     }
@@ -585,9 +624,10 @@ pub enum ActFrom {
     Expression,
     /// The talker's words (`pai-talk`).
     Talk,
-    /// A person's own app or computer, once one sends here (the PM's 10:46 on #12464): until
-    /// then the apps keep their own paths, and nothing sends it.
+    /// A person's own app: what they tap is theirs, as what they say is (`pai-cloud`).
     App,
+    /// A program on a paired computer (`pai-control`). It asks as a skill does, below a talk (0.194).
+    Computer,
     /// A step of a skill's run, its `cause` the run's id (stage 1, seam 1).
     Skill,
     /// A person's stop, from the reflexes (`pai-gate`).
@@ -617,14 +657,15 @@ pub struct ActRequest {
     pub from: ActFrom,
     /// The act, as a step's record gives it. Never an `intention`, which stays in the stream.
     pub action: StepAction,
-    /// When it goes: as the voice begins this phrase (`voice/phrase`), for a move or a light the
-    /// talker marks in its words. None, at once.
+    /// When it goes: as the voice begins a phrase (`voice/phrase`), for a move or a light the talker
+    /// marks in its words, or at a moment, for an act. None, at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<ActWhen>,
     /// A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it.
-    /// `pai-act` passes it on unread, and what a joint may do is the body's to judge.
+    /// `pai-act` passes it on unread, and what a joint may do is the body's to judge. Or, with a
+    /// light, one over time, as `light/request` takes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub drawn: Option<DrawnMove>,
+    pub drawn: Option<Drawn>,
     /// The work for the agent, whole and in the person's words, for a task longer than `what`
     /// holds: `what` then only names it. How long it may be is `pai-tasks`' to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -637,22 +678,91 @@ pub struct ActRequest {
     /// With a stop: when the person asked it ([`crate::GateStop::said_us`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said_us: Option<u64>,
+    /// Whose timers and reminders a change of one is for. None is the room's. It names a person, so
+    /// it comes on [`crate::ActAskReply::SERVICE`] alone, as `piece` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<crate::ScheduleCaller>,
     /// The work an agent's act is for: its number in `pai-tasks`. The door fills it in, never the
     /// model. It says whose act it is and gives no right (contract 0.188).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<u64>,
 }
 
-/// The phrase an act goes with ([`ActRequest::when`]).
+/// What an act's asker drew itself ([`ActRequest::drawn`]): their frames tell the two apart.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ActWhen {
+#[serde(untagged)]
+pub enum Drawn {
+    Move(DrawnMove),
+    Light(DrawnLight),
+}
+
+impl Drawn {
+    pub fn a_move(&self) -> Option<&DrawnMove> {
+        match self {
+            Self::Move(drawn) => Some(drawn),
+            Self::Light(_) => None,
+        }
+    }
+
+    pub fn a_light(&self) -> Option<&DrawnLight> {
+        match self {
+            Self::Light(drawn) => Some(drawn),
+            Self::Move(_) => None,
+        }
+    }
+}
+
+/// What an act waits for ([`ActRequest::when`]): their fields tell the two apart.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ActWhen {
+    Phrase(ActPhrase),
+    Moment(ActMoment),
+}
+
+/// A moment an act of the library begins at, on the lamp's own clock (contract 0.197): two lamps that agreed
+/// on one start together. Its script starts at once, and its first ask waits.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActMoment {
+    pub at_us: u64,
+}
+
+/// The phrase an act goes with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActPhrase {
     /// The speech: the line it answers, or the lamp's own say's ask id.
     pub of: String,
     /// The talker's own name for the phrase in it.
     pub mark: String,
 }
 
+/// A pose an act asks the body to hold ([`ActRequest::pose`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PoseAsked<'a> {
+    pub name: &'a str,
+    /// The place across the picture it is turned to, -1 (left) to 1.
+    pub toward: Option<f64>,
+}
+
 impl ActRequest {
+    /// The phrase it goes with, if it goes with one.
+    pub fn phrase(&self) -> Option<&ActPhrase> {
+        match &self.when {
+            Some(ActWhen::Phrase(phrase)) => Some(phrase),
+            _ => None,
+        }
+    }
+
+    /// The moment it begins at, if it has one.
+    pub fn moment_us(&self) -> Option<u64> {
+        match &self.when {
+            Some(ActWhen::Moment(moment)) => Some(moment.at_us),
+            _ => None,
+        }
+    }
+
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
@@ -660,12 +770,36 @@ impl ActRequest {
     pub const START: &str = "start";
     /// A task's arg that stops work under way: its number, or `true` for the only one going.
     pub const STOP: &str = "stop";
+    /// An offer's arg: where this one piece of work goes ([`crate::GoesTo::place`]). Absent:
+    /// `pai-tasks` chooses, by `work_goes_to`.
+    pub const ON: &str = "on";
+    /// A task's arg that starts a skill on the robot at once, by its name: what a person asks for
+    /// needs no yes there (contract 0.188). The ask's words are what they said.
+    pub const SKILL: &str = "skill";
     /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
     /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
     pub const PERSON: &str = "person";
     /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
+    /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>`,
+    /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
+    /// ([`Self::source`]). Its program says it, never a model.
+    pub const SOURCE: &str = "source";
+    /// `true` on a skill's light that is owed ([`Self::owed`]).
+    pub const OWED: &str = "owed";
+    /// How high a `stand` is to be, 1 to 100 percent of the lamp's own ([`Self::share`]).
+    pub const SHARE: &str = "share";
+    /// The body word of a pose held ([`Self::pose`]), and its args.
+    pub const POSE: &str = "pose";
+    pub const NAME: &str = "name";
+    pub const TOWARD: &str = "toward";
+    /// The poses there are: over the desk, reading what lies on it.
+    pub const POSES: [&str; 1] = ["reading"];
+    /// A computer's arg: the priority its program names for the act ([`Self::priority`]).
+    pub const PRIORITY: &str = "priority";
+    /// The app's name at the ring, over a paired computer's light: the person's own preview.
+    pub const APP: &str = "cloud";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-thought.service", "root"),
@@ -689,8 +823,141 @@ impl ActRequest {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
+    /// Whose act it is, for one that isn't the lamp's own: a skill's, a computer's or the app's.
+    pub fn source(&self) -> Option<&str> {
+        match self.from {
+            ActFrom::App => Some(Self::APP),
+            ActFrom::Skill | ActFrom::Computer => self.action.args.get(Self::SOURCE)?.as_str(),
+            _ => None,
+        }
+    }
+
+    /// Whether it asks the body for `word`.
+    fn is_body(&self, word: &str) -> bool {
+        self.action.kind == ActionKind::Body && self.action.what == word
+    }
+
+    /// A pose to hold (`what: "pose"`, contract 0.194), one of [`Self::POSES`]. None when it asks for
+    /// none, or for one there isn't.
+    pub fn pose(&self) -> Option<PoseAsked<'_>> {
+        let args = self.is_body(Self::POSE).then_some(&self.action.args)?;
+        let name = args.get(Self::NAME)?.as_str()?;
+        let toward = match args.get(Self::TOWARD) {
+            None | Some(serde_json::Value::Null) => None,
+            Some(toward) => Some(toward.as_f64().filter(|at| (-1.0..=1.0).contains(at))?),
+        };
+        (Self::POSES.contains(&name)).then_some(PoseAsked { name, toward })
+    }
+
+    /// Whether its `args.share` is no height a `stand` can be asked at.
+    pub fn is_no_height(&self) -> bool {
+        self.is_body(crate::BodyMoveRequest::STAND)
+            && self.action.args.contains_key(Self::SHARE)
+            && self.share().is_none()
+    }
+
+    /// The height a `stand` is asked at, in percent of the lamp's own, kept until the next (contract
+    /// 0.194). None leaves the height as it is.
+    pub fn share(&self) -> Option<u8> {
+        let share = self
+            .action
+            .args
+            .get(Self::SHARE)
+            .filter(|_| self.is_body(crate::BodyMoveRequest::STAND))?;
+        let share = u8::try_from(share.as_u64()?).ok()?;
+        crate::StandAsked { share }.check().ok().map(|()| share)
+    }
+
+    /// Whether it is a light that is owed ([`crate::ActFor::Owed`]): the sign that the lamp keeps
+    /// watch, so that nobody is watched without it, a warning's, or that of news a person waits for.
+    /// No hold and no stop puts it out: its asker takes it back.
+    pub fn owed(&self) -> bool {
+        self.action.args.contains_key(Self::OWED)
+    }
+
+    /// Whether `source` is a name the lamp itself shows light under: the app's, its programs', a
+    /// feeling's or its agent's. A program on a computer has any other.
+    fn the_lamps(source: &str) -> bool {
+        source == Self::APP
+            || source == "pai-act"
+            || source == "pai-light"
+            || source.starts_with("agent:")
+            || source == "expression"
+            || source.starts_with("expression-")
+    }
+
+    /// Whose light an agent's is at `light/call`: its work's, so that it never takes the place of
+    /// one a person asked for, and goes as the work does.
+    pub fn agents(task: u64) -> String {
+        format!("{}{task}", Self::AGENTS)
+    }
+
+    /// How [`Self::agents`] begins: an act's claim that has it is some work's own.
+    pub const AGENTS: &str = "agent:";
+
+    /// The end of the work `task`, as its own door asks it: all it has under way goes back.
+    pub fn work_over(task: u64, at_us: u64) -> Self {
+        Self {
+            id: format!("work-over-{task}"),
+            at_us,
+            cause: None,
+            asked_by: None,
+            work: None,
+            piece: None,
+            from: ActFrom::Agent,
+            task: Some(task),
+            action: StepAction {
+                kind: ActionKind::Withdraw,
+                what: task.to_string(),
+                answers: None,
+                args: BTreeMap::new(),
+            },
+            drawn: None,
+            when: None,
+            said_us: None,
+            caller: None,
+        }
+    }
+
+    /// The priority a computer's program names for its act, if it names one.
+    pub fn priority(&self) -> Option<crate::Priority> {
+        let named = self.action.args.get(Self::PRIORITY);
+        let named = named.filter(|_| self.from == ActFrom::Computer)?;
+        serde_json::from_value(named.clone()).ok()
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
+        let said = self.from == ActFrom::Skill && self.action.args.contains_key(Self::SOURCE);
+        if said || self.from == ActFrom::Computer {
+            let named = |source: &str| {
+                let own = match self.from {
+                    ActFrom::Skill => source.starts_with("skill:"),
+                    _ => !Self::the_lamps(source),
+                };
+                own && !source.is_empty()
+                    && !source.ends_with(':')
+                    && source.len() <= crate::Claim::SOURCE_MOST
+                    && !source.chars().any(char::is_control)
+            };
+            if !self.source().is_some_and(named) {
+                return invalid("a skill or a computer names itself, and nobody else".into());
+            }
+        }
+        if self.from == ActFrom::Computer
+            && self.action.args.contains_key(Self::PRIORITY)
+            && self.priority().is_none()
+        {
+            return invalid("args.priority is one of the claims' priorities".into());
+        }
+        if let Some(owed) = self.action.args.get(Self::OWED) {
+            let lights = self.from == ActFrom::Skill && self.action.kind == ActionKind::Light;
+            if !lights || !said || *owed != true {
+                return invalid(
+                    "args.owed is true, on a light a skill asks in its own name".into(),
+                );
+            }
+        }
         let stop = self.action.kind == ActionKind::Stop;
         if stop != (self.from == ActFrom::Gate) || stop != self.said_us.is_some() {
             return invalid("a stop is the gate's, and says when it was asked".into());
@@ -710,9 +977,28 @@ impl ActRequest {
             if self.asked_by.is_some() || self.action.answers.is_some() || self.when.is_some() {
                 return invalid("an agent says nothing of who asked".into());
             }
-            let kinds = [ActionKind::Body, ActionKind::Light, ActionKind::Withdraw];
-            if !kinds.contains(&self.action.kind) {
-                return invalid("an agent moves, lights, and takes its own acts back".into());
+            let kinds = [
+                ActionKind::Act,
+                ActionKind::Body,
+                ActionKind::Light,
+                ActionKind::Withdraw,
+            ];
+            // The `light` tool is a call, as the talk's is, with its end: without `seconds` it
+            // would be the person's own light.
+            let light = self.action.kind == ActionKind::Call
+                && crate::ActionServer::of_setting(&self.action.what)
+                    == Some(crate::ActionServer::Light)
+                && self.action.args.contains_key("seconds");
+            // The `timer` tool, whose door says who asked for the work: what it sets is that person's.
+            let timer = self.action.kind == ActionKind::Call
+                && crate::Actor::SCHEDULE_CALLS.contains(&self.action.what.as_str())
+                && (self.caller.as_ref()).is_some_and(|caller| !caller.everyone);
+            if !light && !timer && !kinds.contains(&self.action.kind) {
+                return invalid(
+                    "an agent moves, lights, sets timers for whoever asked for its work, and takes \
+                     its own acts back"
+                        .into(),
+                );
             }
         }
         if let Some(cause) = &self.cause {
@@ -721,21 +1007,48 @@ impl ActRequest {
         if let Some(asked_by) = &self.asked_by {
             check_id("asked_by", asked_by)?;
         }
-        if let Some(when) = &self.when {
+        if self.moment_us().is_some() && self.action.kind != ActionKind::Act {
+            return invalid("only an act of the library begins at a moment".into());
+        }
+        if let Some(when) = self.phrase() {
             check_id("when.of", &when.of)?;
             check_id("when.mark", &when.mark)?;
-            if !matches!(self.action.kind, ActionKind::Body | ActionKind::Light) {
-                return invalid("only a move or a light goes with a phrase".into());
+            let kinds = [ActionKind::Act, ActionKind::Body, ActionKind::Light];
+            if !kinds.contains(&self.action.kind) {
+                return invalid("only an act, a move or a light goes with a phrase".into());
             }
         }
         if let Some(drawn) = &self.drawn {
-            if self.from != ActFrom::Skill || self.action.kind != ActionKind::Body {
-                return invalid("only a skill draws a move".into());
+            let draws = matches!(self.from, ActFrom::Skill | ActFrom::Computer);
+            match (drawn, self.action.kind) {
+                _ if !draws => {
+                    return invalid("only a skill or a computer draws a move or a light".into());
+                }
+                (Drawn::Move(drawn), ActionKind::Body) => drawn.check()?,
+                (Drawn::Light(drawn), ActionKind::Light) => drawn.check()?,
+                _ => return invalid("a move is drawn as a move, and a light as a light".into()),
             }
-            drawn.check()?;
         }
         if matches!(self.action.kind, ActionKind::Intention | ActionKind::Search) {
             return invalid("an intention or a search stays in the stream".into());
+        }
+        if self.action.kind == ActionKind::Call && self.action.what == crate::SET_SETTING {
+            if self.from != ActFrom::Talk || self.asked_by.is_none() {
+                return invalid("a setting is changed for a person's line alone".into());
+            }
+            let args = serde_json::json!(self.action.args);
+            if crate::Setting::asked(&args).is_none() {
+                return invalid("no such setting, or not a value it takes".into());
+            }
+        }
+        if self.action.kind == ActionKind::Call && crate::is_their_face(&self.action.what) {
+            if self.from != ActFrom::Talk || self.asked_by.is_none() {
+                return invalid("a face is learned or forgotten for a person's line alone".into());
+            }
+            let args = serde_json::json!(self.action.args);
+            if !crate::asks_their_face(&self.action.what, &args) {
+                return invalid("not what is asked of a face".into());
+            }
         }
         if self.action.kind == ActionKind::Task {
             match self.action.args.get(Self::START) {
@@ -750,13 +1063,36 @@ impl ActRequest {
             if stop.is_some() && self.action.args.contains_key(Self::START) {
                 return invalid("a task starts work or stops it".into());
             }
+            if let Some(on) = self.action.args.get(Self::ON) {
+                let place = on.as_str().and_then(crate::GoesTo::place);
+                if place.is_none() || place.as_deref() != on.as_str() {
+                    return invalid(
+                        "args.on is the robot or a computer, as status names it".into(),
+                    );
+                }
+                if stop.is_some() || self.action.args.contains_key(Self::START) {
+                    return invalid("where work goes is said when it is offered".into());
+                }
+            }
+            if let Some(skill) = self.action.args.get(Self::SKILL) {
+                if !skill.as_str().is_some_and(crate::is_skill) {
+                    return invalid("args.skill is a skill's name".into());
+                }
+                let others = [Self::START, Self::ON];
+                if stop.is_some() || others.iter().any(|arg| self.action.args.contains_key(*arg)) {
+                    return invalid("a skill is started by itself".into());
+                }
+            }
             let person = self.action.args.get(Self::PERSON);
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {
                 return invalid("args.person is memory's id of a person".into());
             }
-            // Both are a person's line's: the thinking has neither.
-            if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
-                return invalid("only the talk stops work, or says who asks".into());
+            // All three are a person's line's: the thinking has none of them.
+            let skill = self.action.args.contains_key(Self::SKILL);
+            if (stop.is_some() || person.is_some() || skill) && self.from != ActFrom::Talk {
+                return invalid(
+                    "only the talk stops work, starts a skill, or says who asks".into(),
+                );
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());
@@ -766,6 +1102,20 @@ impl ActRequest {
                 return invalid("only a talk comes in pieces".into());
             }
             piece.check()?;
+        }
+        if let Some(caller) = &self.caller {
+            if self.action.kind != ActionKind::Call
+                || crate::Actor::of_call(&self.action.what) != crate::Actor::Schedule
+            {
+                return invalid("only a change of a timer or reminder has a caller".into());
+            }
+            caller.check()?;
+        }
+        if self.action.kind == ActionKind::Call
+            && self.action.what == crate::Actor::SCHEDULE_CHANGE
+            && (self.from != ActFrom::App || self.caller.is_some())
+        {
+            return invalid("the schedule's own request is an app's, and says itself whose".into());
         }
         self.action.check()
     }

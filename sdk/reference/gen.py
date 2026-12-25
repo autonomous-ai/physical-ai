@@ -840,7 +840,8 @@ def tool_input(name: str, schema: dict, needed: bool) -> str:
     """One input of a tool, in a table's cell: its name, what it may be, and what it is for."""
     items = schema.get("items", {})
     values = schema.get("enum") or items.get("enum") or items.get("properties", {}).get("name", {}).get("enum")
-    said = " or ".join(schema["type"]) if isinstance(schema["type"], list) else schema["type"]
+    kind = items.get("type", schema["type"])
+    said = " or ".join(kind) if isinstance(kind, list) else kind
     said = ", ".join(f"`{value}`" for value in values) if values else said
     listed = "a list of " if schema["type"] == "array" else ""
     more = f". {schema['description']}" if "description" in schema else ""
@@ -866,19 +867,20 @@ def render_tools(tools: list[dict]) -> str:
         lines.append(f"| [`{tool['name']}`](#{tool['name']}) | {', '.join(CALLERS[each] for each in CALLERS if each in tool['inputs'])} | {when[tool['answers']]} |")
     lines += ["", "An agent is always answered at the end.", ""]
     for tool in tools:
-        lines += [f"## `{tool['name']}`", "", tool["line"], "", f"Done by {', '.join(f'`{part}`' for part in tool['parts'])}.", ""]
-        # The same inputs told once, for all who have them.
-        told: list[tuple[list[str], dict]] = []
+        lines += [f"## `{tool['name']}`", "", f"Done by {', '.join(f'`{part}`' for part in tool['parts'])}.", ""]
+        # The same line and inputs told once, for all who have them.
+        told: list[tuple[list[str], str, dict]] = []
         for caller in CALLERS:
             if caller in tool["inputs"]:
-                same = next((who for who, inputs in told if inputs == tool["inputs"][caller]), None)
+                same = next((who for who, *rest in told if rest == [tool["lines"][caller], tool["inputs"][caller]]), None)
                 if same is None:
-                    told.append(([caller], tool["inputs"][caller]))
+                    told.append(([caller], tool["lines"][caller], tool["inputs"][caller]))
                 else:
                     same.append(caller)
-        for who, inputs in told:
+        for who, line, inputs in told:
             if len(told) > 1:
                 lines += [f"For {' and '.join(CALLERS[each] for each in who)}:", ""]
+            lines += [line, ""]
             given = [f"- {tool_input(name, schema, name in inputs['required'])}." for name, schema in inputs["properties"].items()]
             lines += (given or ["It takes nothing."]) + [""]
     return "\n".join(lines).rstrip() + "\n"
@@ -1539,6 +1541,9 @@ class Page:
 # values their own code checks (a light's level, a colour's name). Each is
 # read back as its type with the rest, so one gone wrong stops the run.
 EXAMPLES_OF_TYPES: dict[str, object] = {
+    # What an act's asker drew, told apart by its frames alone (brain_thought.rs): here a light's.
+    "Drawn": {"step_ms": 100, "frames": [[[0, 0, 255]], [[255, 0, 0]]]},
+    "ActWhen": {"of": "line-7", "mark": "m1"},
     # A colour by its name and a level the ring has (arbitration.rs).
     "LightRequest": {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
@@ -2022,7 +2027,7 @@ SERVICES = {
     },
     "actions/call": {
         "socket": "actions",
-        "does": "Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. `actions/tools` lists them.",
+        "does": "Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes. `actions/tools` lists them.",
         "request": [("name", "string", "The function's name."), ("args", "object", "Its arguments, as its `parameters` say; `{}` unless given.")],
         "response": "The executive's own answer, commonly `{\"ok\":true,\"result\":{\"result\":…}}` or `{\"ok\":false,\"error\":\"…\"}`. Some functions have their own fields, such as `{\"ok\":true,\"level\":…}` for volume. With `PAI_SHORT_DONE=on`, a short-done tool result also has `next` and `say`.",
         "example": ({"name": "light_colour", "args": {"colour": "blue"}}, {"ok": True, "result": {"result": "My light is blue now."}}),
@@ -2051,8 +2056,8 @@ SERVICES = {
     },
     "schedule/call": {
         "socket": "schedule",
-        "does": "Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not.",
-        "request": [("op", "string", "`status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack` or `noticed`."), ("…", "", "The op's own fields ([schedule contract](../../os/docs/schedule.md)).")],
+        "does": "Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not. `call` does one of the voice's own reminder functions, with no guard.",
+        "request": [("op", "string", "`status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack`, `noticed` or `call`."), ("name", "string", "With `call`: `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`, `cancel_reminder`, `snooze_reminder` or `move_reminder`."), ("args", "object", "With `call`: its arguments, such as `{\"text\": \"tea\", \"seconds\": 60}`."), ("…", "", "The op's own fields ([schedule contract](../../os/docs/schedule.md)).")],
         "response": "The schedule's answer as it gives it.",
         "example": ({"op": "status"}, {"ok": True, "store_id": "…", "revision": 7, "pending": 0}),
         "excerpt": True,

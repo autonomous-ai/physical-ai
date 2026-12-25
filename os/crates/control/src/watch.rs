@@ -268,7 +268,7 @@ pub struct Watch {
     held_pixels: Vec<HeldPixels>,
     mood: Value,
     /// The speaker's volume (`speaker/volume`): `{level, muted}`, none until
-    /// pai-actions says it.
+    /// the voice says it.
     volume: Option<Value>,
     /// The body's last `body/limits` and `body/joint_states`, for `get`
     /// `body`, and when each was heard: none once not heard for
@@ -397,9 +397,11 @@ impl Watch {
             "light/state" | "light/drawn" => Some(
                 json!({"on": payload["on"], "colour": payload["colour"], "level": payload["level"]}),
             ),
-            "mood/state" => Some(
-                json!({"energy": payload["energy"], "warmth": payload["warmth"], "awake": payload["awake"], "asleep": payload["asleep"]}),
-            ),
+            // What it feels stays on the lamp: the app is told its numbers.
+            "world/state" => {
+                let mood = &payload["self"]["mood"];
+                Some(json!({"energy": mood["energy"], "warmth": mood["warmth"]}))
+            }
             _ => None,
         }
     }
@@ -512,7 +514,7 @@ impl Watch {
                 self.pet_told = told;
                 vec![Out::Event(EventKind::Touch, json!({"kind": "pet"}))]
             }
-            // Every change is said by pai-actions, the speaker's only
+            // Every change is said by the voice, the speaker's only
             // writer: told when it differs from the one before, so the first
             // heard (the one kept on the bus) is state, not news.
             "speaker/volume" => {
@@ -597,7 +599,7 @@ impl Watch {
                 self.shows = Self::kept_of(topic, payload);
                 Vec::new()
             }
-            "mood/state" => {
+            "world/state" => {
                 self.mood = Self::kept_of(topic, payload).unwrap_or_default();
                 Vec::new()
             }
@@ -773,7 +775,7 @@ impl Watch {
     }
 
     /// Whether the person's volume mute is on (`speaker/volume`): false until
-    /// pai-actions says it, so a speaker stream asks the lamp, not a guess.
+    /// the voice says it, so a speaker stream asks the lamp, not a guess.
     pub fn muted(&self) -> bool {
         self.volume
             .as_ref()
@@ -1232,10 +1234,10 @@ mod tests {
                 json!({"on": true, "colour": "warm", "level": 1}),
             ),
             (
-                "mood/state",
-                json!({"energy": 0.5, "warmth": 0.4, "awake": true, "asleep": false, "at": 1}),
-                json!({"energy": 0.5, "warmth": 0.4, "awake": true, "asleep": false, "at": 2}),
-                json!({"energy": 0.6, "warmth": 0.4, "awake": true, "asleep": false}),
+                "world/state",
+                json!({"self": {"mood": {"energy": 0.5, "warmth": 0.4, "felt": {"kind": "sad"}}}, "seq": 1}),
+                json!({"self": {"mood": {"energy": 0.5, "warmth": 0.4}}, "seq": 2}),
+                json!({"self": {"mood": {"energy": 0.6, "warmth": 0.4}}}),
             ),
         ];
         for (topic, first, same, other) in pairs {

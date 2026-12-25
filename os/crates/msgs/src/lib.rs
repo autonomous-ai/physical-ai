@@ -54,8 +54,14 @@ pub use pai_bus::logging::{Log, LogLevel};
 pub mod kit;
 pub mod lan;
 mod service_call;
+mod services_linked;
+pub mod status;
+pub mod timer_tool;
 pub use service_call::{ServiceCall, ServiceResult};
+pub use services_linked::*;
 
+mod act_progress;
+pub use act_progress::*;
 mod expression;
 pub use expression::*;
 mod controls;
@@ -140,7 +146,8 @@ pub use memory_told::{
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
-/// which no list can name.
+/// which no list can name. `act/library` is here as an act somebody made on the lamp has a line of
+/// their own words.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
     BodySound::TOPIC,
     LampDid::TOPIC,
@@ -153,30 +160,35 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
     ActRequest::TOPIC,
+    ActLibrary::TOPIC,
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
+    TasksProgress::TOPIC,
     VoiceCare::TOPIC,
+    ScheduleNext::TOPIC,
 ];
 
-/// The fields that never leave the lamp though their topic does: what Mood
-/// felt (`mood/state`'s `felt`), which a face read starts (glad at a smile,
+/// The fields that never leave the lamp though their topic does: what the lamp
+/// feels (`expression/state`'s `mood.felt`), which a face read starts (glad at a smile,
 /// low beside someone low). A part that carries the bus off the lamp sends
 /// each such message as [`leaving_the_lamp`] makes it.
 /// A field inside another is named by its dotted path: Brain v3's world
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
-    (MoodState::TOPIC, MoodState::FELT),
+    (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
     (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
+    (WorldView::TOPIC, WorldView::TIMERS),
+    (WorldView::TOPIC, WorldView::TASKS),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -290,6 +302,12 @@ mod privacy;
 pub use privacy::*;
 mod consent_state;
 pub use consent_state::*;
+mod computers;
+mod own_face;
+mod setting;
+pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
+pub use own_face::*;
+pub use setting::*;
 mod output_caps;
 pub use output_caps::*;
 mod chat;
@@ -302,6 +320,8 @@ mod account;
 pub use account::*;
 mod setup_language;
 pub use setup_language::*;
+mod setup_voice;
+pub use setup_voice::*;
 mod setup_zone;
 pub use setup_zone::*;
 mod peek_monitor;
@@ -398,7 +418,7 @@ pub mod phonon;
 /// switch, `docs/control.md`).
 pub mod local_agent;
 
-/// The face expressions and room sounds yeses, kept for the eyes and the
+/// The face expressions and room sounds yeses, kept for the skills and the
 /// ears, given by voice or in the app (#5500, `docs/onboarding.md`).
 pub mod consent;
 
@@ -2912,6 +2932,9 @@ pub struct UpdateResult {
     /// [`UpdateResult::REASONS`]: never the reason's text, which may carry
     /// paths. None for a round that switched or had nothing to do, for one
     /// that ended before its first phase, and for legacy records without a phase.
+    /// Beside the old product (21233) lamp-update adds `;name=value` facts
+    /// after the name, since that product's cloud part passes on no newer
+    /// field (`docs/updates.md`, "The signed 21233 product transaction").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// For a round that refused, was unreachable or found no quiet moment,
@@ -3156,11 +3179,12 @@ impl Hand {
 pub enum GestureState {
     /// The body began playing it.
     Began,
-    /// It ended: played out, or let go as it played.
+    /// It ended: played out, or replaced by another.
     Over,
     /// Asked of the body and dropped before it began (paused, held by a
-    /// hand, busy, another playing, ...), or ended for a higher ask before
-    /// it played out: no `over` follows.
+    /// hand, busy, another playing, ...), or ended before it played out:
+    /// for a higher ask, for the arm's own way up or down, or let go because
+    /// a joint could not keep up. No `over` follows.
     Dropped,
 }
 
@@ -3735,13 +3759,16 @@ mod tests {
                 super::VoiceLevel::TOPIC,
                 super::ThoughtStep::TOPIC,
                 super::ActRequest::TOPIC,
+                super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
+                super::TasksProgress::TOPIC,
                 super::VoiceCare::TOPIC,
+                super::ScheduleNext::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3750,6 +3777,7 @@ mod tests {
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
         assert_eq!(super::ActRequest::TOPIC, "act/request");
+        assert_eq!(super::ActLibrary::TOPIC, "act/library");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
@@ -3757,33 +3785,35 @@ mod tests {
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 
-    /// What Mood felt never leaves the lamp, though the rest of its state
+    /// What the lamp feels never leaves it, though the rest of its state
     /// does (#1671): `felt` is taken out, every other field kept; a state
     /// with no feeling, and every other topic, leave byte for byte; a state
     /// that isn't a JSON object leaves as `{}`.
     #[test]
-    fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
+    fn what_the_lamp_feels_stays_on_it_and_the_rest_of_its_state_leaves() {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
             [
-                ("mood/state", "felt"),
+                ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
                 ("world/state", "memory"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
                 ("world/state", "focus.line"),
+                ("world/state", "self.timers"),
+                ("world/state", "self.tasks"),
             ]
         );
-        let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
+        let felt = br#"{"mood":{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}}"#;
         let left: Value =
-            serde_json::from_slice(&super::leaving_the_lamp("mood/state", felt)).unwrap();
-        assert_eq!(left, json!({"energy": 0.4, "warmth": 0.6}));
-        let plain = br#"{"warmth":0.6,  "energy":0.4}"#;
-        assert_eq!(&*super::leaving_the_lamp("mood/state", plain), plain);
+            serde_json::from_slice(&super::leaving_the_lamp("expression/state", felt)).unwrap();
+        assert_eq!(left, json!({"mood": {"energy": 0.4, "warmth": 0.6}}));
+        let plain = br#"{"mood":{"warmth":0.6,  "energy":0.4}}"#;
+        assert_eq!(&*super::leaving_the_lamp("expression/state", plain), plain);
         assert_eq!(&*super::leaving_the_lamp("ears/level", felt), felt);
         for odd in [&b"not json"[..], b"[1,2]", br#""felt""#] {
-            assert_eq!(&*super::leaving_the_lamp("mood/state", odd), b"{}");
+            assert_eq!(&*super::leaving_the_lamp("expression/state", odd), b"{}");
         }
     }
 
@@ -4114,55 +4144,6 @@ mod tests {
         .faces
         .remove(0);
         assert_eq!((face.pitch, face.looking), (None, None));
-    }
-
-    /// A skill sees what Mood felt only with the face-expressions yes, as it
-    /// sees where a face looks (#1671): a skill can send what it reads off
-    /// the lamp, and a smile or someone low starts the feeling. Without the
-    /// yes (`consent/state` with none, run out, or a no) `felt` is taken out
-    /// and the rest of the state kept; with it, or a state with no feeling,
-    /// or another topic, the message is as it came, and the yes is asked only
-    /// for a state that carries a feeling.
-    #[test]
-    fn skills_see_what_mood_felt_only_with_the_expressions_yes() {
-        let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
-        let seen = |allowed: bool| {
-            serde_json::from_slice::<Value>(&MoodState::for_skills(MoodState::TOPIC, felt, || {
-                allowed
-            }))
-            .unwrap()
-        };
-        assert_eq!(seen(false), json!({"energy": 0.4, "warmth": 0.6}), "no yes");
-        assert_eq!(
-            &*MoodState::for_skills(MoodState::TOPIC, felt, || true),
-            felt,
-            "a yes: as it came"
-        );
-        assert!(matches!(
-            MoodState::for_skills(MoodState::TOPIC, felt, || true),
-            std::borrow::Cow::Borrowed(_)
-        ));
-        let plain = br#"{"energy":0.4,"warmth":0.6}"#;
-        assert_eq!(
-            &*MoodState::for_skills(MoodState::TOPIC, plain, || panic!("asked")),
-            plain
-        );
-        assert_eq!(
-            &*MoodState::for_skills("room/activity", felt, || panic!("asked")),
-            felt
-        );
-        assert_eq!(
-            &*MoodState::for_skills(MoodState::TOPIC, b"[1]", || panic!("asked")),
-            b"[1]"
-        );
-        // The yes as a reader of `consent/state` holds it: none heard is no.
-        let follow = ConsentFollow::default();
-        let state =
-            serde_json::from_slice::<Value>(&MoodState::for_skills(MoodState::TOPIC, felt, || {
-                follow.allowed(consent::FACE_EXPRESSIONS)
-            }))
-            .unwrap();
-        assert!(state.get("felt").is_none(), "none heard");
     }
 
     #[test]

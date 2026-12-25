@@ -70,6 +70,8 @@ enum When {
     Accepted(usize),
     /// This many capture frames after the speaker accepted its `.0`th chunk.
     AfterAccepted(usize, u64),
+    /// This many capture frames into the line `speak_again` began.
+    SpokeAgain(u64),
 }
 
 #[derive(Clone)]
@@ -602,6 +604,9 @@ impl Peers {
                     .checked_sub(1)
                     .and_then(|index| self.accepted_at.get(index))
                     .is_some_and(|at| self.frames >= at + frames),
+                When::SpokeAgain(frames) => self
+                    .speech_offset
+                    .is_some_and(|offset| self.frames >= offset + frames),
             };
             if due {
                 self.script.speak_again = None;
@@ -617,6 +622,9 @@ impl Peers {
                     .checked_sub(1)
                     .and_then(|index| self.accepted_at.get(index))
                     .is_some_and(|at| self.frames >= at + frames),
+                When::SpokeAgain(frames) => self
+                    .speech_offset
+                    .is_some_and(|offset| self.frames >= offset + frames),
             };
             if due {
                 self.script.murmur = None;
@@ -632,6 +640,9 @@ impl Peers {
                     .checked_sub(1)
                     .and_then(|index| self.accepted_at.get(index))
                     .is_some_and(|at| self.frames >= at + frames),
+                When::SpokeAgain(frames) => self
+                    .speech_offset
+                    .is_some_and(|offset| self.frames >= offset + frames),
             };
             if due {
                 self.script.capture_stall = None;
@@ -639,9 +650,14 @@ impl Peers {
                     Some(crate::scenario_clock::instant() + Duration::from_millis(500));
             }
         }
-        if let Some(When::Accepted(count)) = self.script.pause
-            && self.accepted >= count
-        {
+        let pauses = match self.script.pause {
+            Some(When::Accepted(count)) => self.accepted >= count,
+            Some(When::SpokeAgain(frames)) => self
+                .speech_offset
+                .is_some_and(|offset| self.frames >= offset + frames),
+            _ => false,
+        };
+        if pauses {
             self.script.pause = None;
             TEST_CALL.with(|slot| slot.borrow_mut().as_mut().unwrap()(monotonic_us()));
         }
@@ -1364,7 +1380,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         cut_keeps_name: false,
         asker_first: crate::asker_first::Mode::Off,
         follows_on: false,
-        paused: Box::new(|| false),
+        paused: Box::new(paused_12837),
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: script.early_end_blocks,
@@ -1774,6 +1790,93 @@ fn a_pause_a_stop_or_a_lost_pai_act_cuts_the_answer_at_once() {
     }
     assert!(!super::super::closes_conversation(SPOKEN_PAUSE, false));
     assert!(!super::super::closes_conversation(ACT_GONE, false));
+}
+
+/// In a busy room nothing said over the start of an answer makes a line. A
+/// stop that `pai-stop` hears then cuts the answer, and its verdict names no
+/// line: the voice makes one of the word, so that its words are judged. A
+/// pause that is a line's own makes no second one.
+#[test]
+fn a_word_that_stops_a_kept_answer_is_a_line_of_its_own() {
+    use crate::receipt_history::SPOKEN_PAUSE;
+    let _one = super::pilot_faults::one_session();
+    for (line, lines) in [("", 2), ("line-1", 1)] {
+        let root = PathBuf::from(format!("/tmp/lv-kept-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut call = pai_bus::Bus::new(&root)
+            .unwrap()
+            .publisher_declared(
+                pai_msgs::CallVerdict::TOPIC,
+                &pai_msgs::CallVerdict::declaration(),
+                "call",
+            )
+            .unwrap();
+        let says: Says = Box::new(move |at_us| {
+            let verdict = pai_msgs::CallVerdict {
+                line: line.into(),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Window),
+                },
+                score: None,
+                waited_ms: 0,
+                at_us,
+                kind: Some(pai_msgs::CallKind::Pause),
+                unsure: true,
+                settled: false,
+                over: Vec::new(),
+                stop_sound: false,
+                ended_us: None,
+            };
+            call.publish_json(at_us, &verdict).unwrap();
+        });
+        TEST_CALL.with(|slot| *slot.borrow_mut() = Some(says));
+        TEST_PAUSES.with(|slot| {
+            *slot.borrow_mut() = Some(crate::pause_in::PauseIn::on(&root).unwrap());
+        });
+        TEST_ANSWER_KEPT.with(|kept| kept.set(true));
+        // A word of 400 ms over the answer, heard as a stop 100 ms later.
+        let run = run(Script {
+            only: true,
+            turn_taking: TurnTaking::Duplex,
+            echo_evidence: true,
+            second_packets: 100,
+            speak_again: Some(When::Accepted(5)),
+            speak_again_bursts: Some((40, 40, 40)),
+            pause: Some(When::SpokeAgain(50)),
+            mute_at_frame: Some(2_000),
+            limit: Duration::from_secs(40),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_ANSWER_KEPT.with(|kept| kept.set(false));
+        TEST_PAUSES.with(|slot| *slot.borrow_mut() = None);
+        TEST_CALL.with(|slot| *slot.borrow_mut() = None);
+        let _ = std::fs::remove_dir_all(&root);
+        run.assert_clean();
+        let summary = run.summary();
+        let cuts = run
+            .events("hand_control_cancel")
+            .iter()
+            .filter(|event| event["reason"] == SPOKEN_PAUSE)
+            .count();
+        assert_eq!(cuts, 1, "the word stops the lamp: {summary}");
+        let begun: Vec<u64> = dedup(
+            &run.seen
+                .second
+                .iter()
+                .filter(|input| matches!(input, ProviderInput::Start { .. }))
+                .map(request_of)
+                .collect::<Vec<_>>(),
+        );
+        assert_eq!(begun.len(), lines, "{line:?} {begun:?}\n{summary}");
+        // What was said is in it, though it was over before the line began.
+        let word = run.seen.second.iter().any(|input| {
+            matches!(input, ProviderInput::Audio { request, samples, .. }
+                if *request != begun[0] && samples.contains(&2_000))
+        });
+        assert_eq!(word, lines == 2, "{line:?}\n{summary}");
+    }
 }
 
 /// Spoken over while the second route answers, the answer stops, and the
@@ -4165,6 +4268,38 @@ fn a_sound_held_for_a_ready_answer_begins_the_next_line_if_it_had_words() {
     }
 }
 
+/// A sound with no words that ended by itself, and then the answer to the line
+/// before it can be said (hear-m2's room, 25 Dec 10:12: one answer cut three
+/// times in 4 s, before a sound of it, by one faint noise after another): the
+/// next sound takes no turn until that answer begins. Told nothing, it does.
+#[test]
+fn a_sound_after_one_that_ended_by_itself_does_not_cut_a_ready_answer() {
+    let _one = super::pilot_faults::one_session();
+    // Begun just before the answer is ready, too, and taken for a sound only after it (the main test
+    // lamp, 25 Dec 13:50: three of four silent cuts, each by a sound begun about 260 ms before).
+    for (told, begins) in [(true, 210), (true, 198), (false, 210), (false, 198)] {
+        let run = run(Script {
+            only: true,
+            second_holds: true,
+            speech_frames: 40,
+            answer_ready: told.then_some((200, None)),
+            speak_at: if begins == 210 { &[210] } else { &[198] },
+            mute_at_frame: Some(330),
+            turn_taking: TurnTaking::VadOnly,
+            ..Script::question(Live::Answer(12))
+        });
+        run.assert_clean();
+        let second = run
+            .seen
+            .second
+            .iter()
+            .any(|input| matches!(input, ProviderInput::Audio { request: 2, .. }));
+        assert_eq!(second, !told, "at {begins}: {}", run.summary());
+        let held = run.events("floor_held").len();
+        assert_eq!(held, usize::from(told), "at {begins}: {}", run.summary());
+    }
+}
+
 /// The same, said while a person is in the middle of a request that speech to
 /// text has not listened to yet (the main test lamp, 24 Dec 17:58 to 18:40: 5
 /// of 30 requests became two lines): the line goes on to its own end, whole.
@@ -5769,4 +5904,185 @@ fn a_capture_gap_after_a_segment_boundary_is_still_cut() {
         "segment_limit"
     );
     assert_eq!(run.events("capture_gap").len(), 1, "{}", run.summary());
+}
+
+/// #12837's coordinator runs: the second route alone, the person's
+/// question held unanswered (its chat still streaming, the lamp quiet),
+/// then a line of 2 s begun after its end; with `veto`, the ReSpeaker
+/// Lite's, as the coordinator's start would make it there.
+fn quiet_line_after_a_question_12837(veto: Option<crate::coordinator::lite_veto::LiteVeto>) -> Run {
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| *kept.borrow_mut() = veto);
+    let run = run(Script {
+        only: true,
+        second_holds: true,
+        speak_again: Some(When::Ended(1)),
+        speak_again_bursts: Some((200, 200, 200)),
+        mute_at_frame: Some(800),
+        ..Script::question(Live::Answer(12))
+    });
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| kept.borrow_mut().take());
+    run
+}
+
+/// A veto whose stream hears a word in the question's line at once, and
+/// `then` in the line after it; and how many lines it has begun to hear.
+fn lite_veto_12837(
+    then: crate::coordinator::lite_veto::Heard,
+) -> (
+    crate::coordinator::lite_veto::LiteVeto,
+    Arc<std::sync::atomic::AtomicUsize>,
+) {
+    use crate::coordinator::lite_veto::{Heard, LiteVeto, Scripted};
+    let ears = Scripted::hearing([Heard::WordAfter(1), then]);
+    let begun = ears.begun.clone();
+    (LiteVeto::new(Box::new(ears)), begun)
+}
+
+thread_local! {
+    /// #12837: the scripted stream's count of lines begun; with it set,
+    /// the keeper pauses the lamp from the second line's first block on,
+    /// while that line is held. Unset, the keeper never pauses, as before.
+    static PAUSE_FROM_12837: std::cell::RefCell<Option<Arc<std::sync::atomic::AtomicUsize>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn paused_12837() -> bool {
+    PAUSE_FROM_12837.with(|begun| {
+        begun
+            .borrow()
+            .as_ref()
+            .is_some_and(|begun| begun.load(Ordering::SeqCst) >= 2)
+    })
+}
+
+fn started_12837(run: &Run) -> Vec<u64> {
+    run.seen
+        .second
+        .iter()
+        .filter_map(|input| match input {
+            ProviderInput::Start { request, .. } => Some(*request),
+            _ => None,
+        })
+        .collect()
+}
+
+fn interrupted_12837(run: &Run) -> bool {
+    run.trace
+        .iter()
+        .any(|event| event.to_string().contains("user_interrupted"))
+}
+
+/// #12837 off the ReSpeaker Lite: the quiet line is admitted at once, as
+/// ever, and cuts the question before it short.
+#[test]
+fn off_the_lite_a_quiet_line_is_admitted_as_before_and_cuts_the_question_short() {
+    let _one = super::pilot_faults::one_session();
+    let run = quiet_line_after_a_question_12837(None);
+    run.assert_clean();
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
+    assert!(whole_line(&run.seen.second, 2) > 0);
+}
+
+/// #12837 on the Lite: a quiet line in which speech to text heard no word
+/// by its end, and said none, is the room's and never admitted: no Start,
+/// nothing cancelled, the question before it still in hand.
+#[test]
+fn on_the_lite_a_quiet_line_with_no_word_is_never_admitted_and_cancels_nothing() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(""));
+    let run = quiet_line_after_a_question_12837(Some(veto));
+    run.assert_clean();
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1], "{}", run.summary());
+    assert!(!interrupted_12837(&run), "{}", run.summary());
+    whole_line(&run.seen.second, 1);
+}
+
+/// #12837 on the Lite: a keeper's pause begun while a quiet line was held
+/// for its words stops it, though they were a person's: no Start, nothing
+/// cancelled, and the journal says a sound was not taken while paused (the
+/// Reviewer-lead's P2 on #12843).
+#[test]
+fn on_the_lite_a_pause_begun_while_a_line_is_held_stops_it_though_a_person_spoke() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(
+        "what time is it",
+    ));
+    PAUSE_FROM_12837.with(|pause| *pause.borrow_mut() = Some(begun.clone()));
+    let run = quiet_line_after_a_question_12837(Some(veto));
+    PAUSE_FROM_12837.with(|pause| pause.borrow_mut().take());
+    run.assert_clean();
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1], "{}", run.summary());
+    assert!(!interrupted_12837(&run), "{}", run.summary());
+    assert!(
+        run.trace
+            .iter()
+            .any(|event| event["kind"] == "input_not_taken_paused"),
+        "{}",
+        run.summary()
+    );
+}
+
+/// #12837 on the Lite: a quiet line is admitted as soon as speech to text
+/// hears a word in it, with every block an ordinary admission carries, in
+/// order.
+#[test]
+fn on_the_lite_a_quiet_line_is_admitted_whole_at_its_first_word() {
+    let _one = super::pilot_faults::one_session();
+    let before = quiet_line_after_a_question_12837(None);
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::WordAfter(80));
+    let run = quiet_line_after_a_question_12837(Some(veto));
+    run.assert_clean();
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
+    assert_eq!(
+        whole_line(&run.seen.second, 2),
+        whole_line(&before.seen.second, 2),
+        "{}",
+        run.summary()
+    );
+}
+
+/// #12837 on the Lite: a line whose words speech to text cannot give is
+/// admitted, whole, at its end. Held to its end, it carries its quiet tail
+/// before the End too: never less than an admission at once sends.
+#[test]
+fn on_the_lite_a_line_with_no_answer_from_speech_to_text_is_admitted_whole() {
+    let _one = super::pilot_faults::one_session();
+    let before = quiet_line_after_a_question_12837(None);
+    let (veto, _) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Lost);
+    let run = quiet_line_after_a_question_12837(Some(veto));
+    run.assert_clean();
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(
+        whole_line(&run.seen.second, 2) >= whole_line(&before.seen.second, 2),
+        "{}",
+        run.summary()
+    );
+}
+
+/// #12837 on the Lite: a line begun over the lamp's voice (a cut-in) is
+/// admitted at once, never held for its words.
+#[test]
+fn on_the_lite_a_line_over_the_lamps_voice_is_admitted_at_once() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(""));
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| *kept.borrow_mut() = Some(veto));
+    let run = run(Script {
+        only: true,
+        second_packets: 60,
+        speak_again: Some(When::Accepted(8)),
+        speak_again_bursts: Some((200, 200, 200)),
+        turns: 2,
+        turn_taking: TurnTaking::VadOnly,
+        ..Script::question(Live::Answer(60))
+    });
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| kept.borrow_mut().take());
+    run.assert_clean();
+    // The question's line alone was held.
+    assert!(begun.load(Ordering::SeqCst) <= 1, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
 }

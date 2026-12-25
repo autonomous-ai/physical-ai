@@ -71,7 +71,7 @@ With the relay key, say each line to the page and start it with "Hey Lamp". With
 
 ## Also running: what you can see of it today
 
-- **The mood:** `pai-bus latest mood/state --root BUS` shows awake or asleep and the feeling the stream last named, once `pai-thought` runs. `world/state`'s `self.mood` shows its numbers.
+- **The mood:** `pai-bus latest expression/state --root BUS` shows the feeling held, in `mood`, and `world/state`'s `self.mood` the same.
 - **The feeling in the head:** with `pai-expression` running, a glad mood lifts and tilts the head a little while it rests or listens. A low one lowers it. While the lamp speaks the head holds it still.
 - **The listening signs:** `pai-expression` reads `hearing/turn` and nods at your pause. The voice doesn't publish `hearing/turn` yet, so nothing shows until it does.
 - **The gate:** `pai-bus latest gate/senses --root BUS`. The virtual lamp has no slide, so with `pai-controls` running it says open (`no_slide`). Without it, it says shut (`unknown`), and the choice holds every impulse with words.

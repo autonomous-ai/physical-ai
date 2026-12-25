@@ -142,7 +142,7 @@ DROPIN=zz-trial.conf
 # @BUS@ is pai-bus. CAUSE's keepfile
 # takes them too.
 # ---------------------------------------------------------------------------
-ROWS="light-out scenes who-was-here activity forget thread reports nudges smoky dusty light-show settings look point sip-of-water stand-up wind-down guard"
+ROWS="light-out scenes who-was-here activity forget thread reports nudges smoky dusty settings look point sip-of-water stand-up wind-down guard"
 # Rows not here, and why: printed by `list`.
 NOT_HERE="bedtime    Bedtime and Morning (#1732): a draft, not merged; three switches, --zone and its daily state, and it moves the body
 updates    the update stack (#1680: #1788 to #1945, open): updates.md's rehearsal, a file channel and a test key, not a switch"
@@ -165,7 +165,7 @@ define() {
       SETUP="rm -rf @SKILLS_DIR@/light-out && cp -a @SRC@/light-out @SKILLS_DIR@/light-out
 sed '/^\[quiet\]/,/^to = /d' @SRC@/light-out/skill.toml >@SKILLS_DIR@/light-out/skill.toml
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/light-out"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on
+      SWITCHES="pai-skills.service|PAI_TRIAL=light-out
 pai-skills.service|+--zone system"
       CAUSE='keep room/presence latest {"someone":false,"nobody_s":600} pai_msgs/RoomPresence'
       FIRST='light-out Triggered'
@@ -315,7 +315,7 @@ chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/rest-your-eyes"
 sed -e 's/^cooldown = \"30m\"/cooldown = \"1m\"/' @SRC@/smoky-air/skill.toml >@SKILLS_DIR@/smoky-air/skill.toml
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/smoky-air"
       PAUSE="pai-air.service"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=smoky"
       CAUSE='wait 5
 pub air/state latest {"pm1_0":30.0,"pm2_5":40.0,"pm4_0":42.0,"pm10":45.0,"humidity":45.0,"temperature":30.0,"co2_ppm":700,"feel":"fresh"} pai_msgs/AirState
 keep air/state latest {"pm1_0":280.0,"pm2_5":300.0,"pm4_0":310.0,"pm10":320.0,"humidity":45.0,"temperature":30.0,"co2_ppm":700,"feel":"fresh"} pai_msgs/AirState'
@@ -351,35 +351,6 @@ pub humans/faces/tracked latest {"faces":[]} pai_msgs/Faces'
       EXAMPLE='pai-skills: dusty-air Done: …'
       IN="pai-skills.service"
       WAIT=120 ;;
-    light-show)
-      # #1730 (on pai-voice): light_show called as the voice calls it. The
-      # run waits up to 5 s for the model's line after a call (pai-skills
-      # main.rs, SPEAK_BEGIN), which a call from here never brings, then
-      # plays the show. Party first, stopped by someone speaking: a show
-      # looks every 200 ms (SHOW_LOOKS) whether voice/state says listening,
-      # kept up here. Then calm, played to its end (five frames of 10 s).
-      # Each run's line is the skill's Done, which says how its show went
-      # and that the light was given back.
-      ABOUT="light show: light_show's party stops when someone speaks, then calm plays through (#1730)"
-      NOTE="a build with #1730, socat or nc -U on the lamp for the calls, the voice resting and nobody speaking to it. Nothing moves: the ring plays a party show, stops within a fifth of a second of the trial saying the voice listens (voice/state; Expression takes it only as a warning), then plays calm for about 50 s, and gives the person's light back after each"
-      SETASIDE="copy @SKILLS_DIR@/light-show"
-      SETUP="rm -rf @SKILLS_DIR@/light-show && cp -a @SRC@/light-show @SKILLS_DIR@/light-show
-chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/light-show"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
-      CAUSE='call light_show {"show":"party"}
-wait 9
-keep voice/state latest {"state":"listening"} pai_msgs/VoiceState'
-      FIRST='light-show Done: .*show party: stopped in frame [0-9]+ of [0-9]+, the voice is listening to someone'
-      # The why is the run's steps' reports joined by "; " (main.rs
-      # perform): the show's own is certain, the rest left out.
-      FIRSTEX='pai-skills: light-show Done: …; show party: stopped in frame 2 of 10, the voice is listening to someone; …'
-      THEN='pub voice/state latest {"state":"resting"} pai_msgs/VoiceState
-call light_show {"show":"calm"}'
-      AFTER='pub voice/state latest {"state":"resting"} pai_msgs/VoiceState'
-      PROOF='light-show Done: .*show calm: 5 frames shown'
-      EXAMPLE='pai-skills: light-show Done: …; show calm: 5 frames shown; …'
-      IN="pai-skills.service"
-      WAIT=90 ;;
     settings)
       # #1982 (on pai-voice): root's helper for changes after setup, as
       # pai-cloud asks it with PAI_SETTINGS_CHANGE=on (the first builder's
@@ -429,7 +400,7 @@ run systemctl stop pai-setup-change.socket 'pai-setup-change@*.service'; rm -f @
       SETASIDE="copy @SKILLS_DIR@/look-for-things"
       SETUP="rm -rf @SKILLS_DIR@/look-for-things && cp -a @SRC@/look-for-things @SKILLS_DIR@/look-for-things
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/look-for-things"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=look"
       CAUSE="play Hey Lamp, look for my keys."
       PROOF='look-for-things Done'
       # The why is the run's steps' reports joined by "; " (main.rs
@@ -449,7 +420,7 @@ chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/look-for-things"
       SETASIDE="copy @SKILLS_DIR@/point-light"
       SETUP="rm -rf @SKILLS_DIR@/point-light && cp -a @SRC@/point-light @SKILLS_DIR@/point-light
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/point-light"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=point"
       CAUSE="play Hey Lamp, light my book."
       PROOF='point-light Done'
       EXAMPLE='pai-skills: point-light Done: …'
@@ -539,7 +510,7 @@ wait 15'
       SETASIDE="copy @SKILLS_DIR@/guard-mode"
       SETUP="rm -rf @SKILLS_DIR@/guard-mode && cp -a @SRC@/guard-mode @SKILLS_DIR@/guard-mode
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/guard-mode"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=guard"
       CAUSE='pub voice/heard event {"text":"Keep an eye on things while I am out.","finished":true} pai_msgs/Speech
 call keep_watch {"turn":"on"}
 keep room/presence latest {"someone":false,"nobody_s":5} pai_msgs/RoomPresence'

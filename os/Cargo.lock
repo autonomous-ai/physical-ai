@@ -2227,6 +2227,8 @@ dependencies = [
  "pai-ipc",
  "pai-msgs",
  "pai-robot-file",
+ "pai-schedule",
+ "pai-volume",
  "rustix",
  "serde",
  "serde_json",
@@ -2948,7 +2950,6 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
 ]
 
@@ -3082,7 +3083,6 @@ dependencies = [
  "curve25519-dalek",
  "futures-util",
  "jiff-tzdb",
- "pai-actions",
  "pai-apps",
  "pai-bus",
  "pai-env",
@@ -3418,6 +3418,8 @@ dependencies = [
  "pai-local-time",
  "pai-model-standin",
  "pai-msgs",
+ "pai-schedule",
+ "pai-volume",
  "reqwest",
  "rustix",
  "rustls",
@@ -3718,8 +3720,10 @@ dependencies = [
  "flate2",
  "futures-util",
  "jiff",
+ "pai-bus",
  "pai-env",
  "pai-local-time",
+ "pai-msgs",
  "pdf-extract",
  "reqwest",
  "ring",
@@ -3802,6 +3806,7 @@ dependencies = [
  "pai-ring-loop",
  "pai-tasks",
  "pai-voice",
+ "pai-volume",
  "rustix",
  "serde",
  "serde_json",
@@ -4008,6 +4013,7 @@ dependencies = [
  "pai-schedule",
  "pai-skills",
  "pai-voice",
+ "pai-volume",
  "ring",
  "rusqlite",
  "rustix",
@@ -4067,6 +4073,7 @@ dependencies = [
  "pai-turn-end-wire",
  "pai-turn-owner",
  "pai-voice-processes",
+ "pai-volume",
  "reqwest",
  "rtrb",
  "rustix",
@@ -4116,6 +4123,20 @@ dependencies = [
 [[package]]
 name = "pai-voice-processes"
 version = "0.1.0"
+
+[[package]]
+name = "pai-volume"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-env",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-schedule",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "pai-world"

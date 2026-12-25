@@ -50,8 +50,7 @@
 //! character file says what each means for who is being spoken to; here
 //! only the room is described.
 //!
-//! Off: the coordinator passes no flag. `PAI_ROOM_FACTS` is no longer read; under the
-//! simple call it was set aside, and the mind reads the room from the world view.
+//! Off: the coordinator passes no flag. The mind reads the room from the world view.
 use std::{collections::VecDeque, sync::Mutex};
 
 /// The provider worker's flag for it. The coordinator no longer passes it:

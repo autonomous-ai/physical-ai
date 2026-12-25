@@ -1,7 +1,7 @@
 use pai_expression::{Catalogue, Engine, Input, Output, TICK_US, Trigger};
 use pai_msgs::{
-    BodyOffsets, ClockStamp, ExpressionFace, Face, Faces, JointState, Light, PersonActivity, Room,
-    RoomState, Voice, VoiceEvent, VoicePlayout, VoiceProgress, VoiceSound, VoiceTiming,
+    BodyOffsets, ClockStamp, ExpressionFace, JointState, Light, PersonActivity, Room, RoomState,
+    Voice, VoiceEvent, VoicePlayout, VoiceProgress, VoiceSound, VoiceTiming,
 };
 
 const CLOCK: &str = "rest-test-boot";
@@ -242,30 +242,10 @@ fn protocols_are_selected_once_and_cannot_refresh_each_other() {
 }
 
 #[test]
-fn hold_shows_listening_and_fresh_gaze_on_the_next_tick() {
+fn hold_shows_listening_on_the_next_tick() {
     let mut h = Harness::new(Voice::Thinking);
     h.until(260_000);
     let before = h.engine.tick(260_000).body.unwrap().offsets;
-    let stamp = h.stamp(270_000);
-    h.send(Input::Faces {
-        stamp,
-        value: Faces {
-            faces: vec![Face {
-                pitch: None,
-                looking: None,
-                speaking: None,
-                id: "speaker".into(),
-                xmin: 0.5,
-                ymin: 0.1,
-                xmax: 0.9,
-                ymax: 0.7,
-                confidence: 0.9,
-                yaw: None,
-                facing: None,
-                follows: None,
-            }],
-        },
-    });
     // This response to a person is allowed in Busy; unsolicited rest is not.
     h.room = Room::Busy;
     h.context(270_000);
@@ -273,7 +253,6 @@ fn hold_shows_listening_and_fresh_gaze_on_the_next_tick() {
     let out = h.engine.tick(270_000 + TICK_US);
     assert_eq!(out.light.unwrap().face, ExpressionFace::Listening);
     let body = out.body.unwrap();
-    assert_eq!(body.gaze.unwrap().face_id, "speaker");
     assert!(body.offsets.base_yaw < before.base_yaw);
     assert!(body.offsets.base_yaw > 0.0);
     assert!(out.state.stamp.at_us - 270_000 <= 100_000);
