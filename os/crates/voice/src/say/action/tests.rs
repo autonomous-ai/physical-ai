@@ -1,7 +1,7 @@
 use super::*;
 use crate::say::{AS_WRITTEN, Says, Ticket};
 use pai_bus::{action::Client, service::Caller as Peer};
-use pai_msgs::{Actor, GateHold, Priority, RobotOutcome, Went};
+use pai_msgs::{ActProgress, ActSort, ActStatus, Actor, GateHold, Priority, RobotOutcome, Went};
 use std::{fs, path::PathBuf, time::Instant};
 
 const WAIT: Duration = Duration::from_secs(4);
@@ -374,6 +374,59 @@ fn a_claimed_line_said_whole_is_one_did_under_its_call_id_with_its_cause() {
     );
     assert!(outcome.took_ms < WAIT.as_millis() as u64);
     f.no_outcome();
+}
+
+/// A say is `started` when its first sound plays, not when its turn begins about a second before. One
+/// whose sound never came is told by its end alone, and so is a line nobody asked by an id.
+#[test]
+fn a_say_is_started_at_its_first_sound_and_never_as_its_turn_begins() {
+    let mut f = Fixture::as_unit(MIND);
+    let mut acts = f.bus.subscribe(ActProgress::TOPIC, "observer").unwrap();
+    let mut next = || {
+        let act: ActProgress = acts.recv(WAIT).unwrap().expect("an act").parse().unwrap();
+        act.check().unwrap();
+        act
+    };
+    let ask = |cause| claimed(Some(cause), "mind", Priority::Conversation, soon());
+    f.start_with("heard", &ask("line-1"));
+    let ticket = f.take();
+    let began_us = pai_ipc::monotonic_us();
+    ticket.begun(began_us);
+    thread::sleep(Duration::from_millis(30));
+    let sounded_us = pai_ipc::monotonic_us();
+    ticket.sounded(sounded_us);
+    let started = next();
+    assert_eq!(
+        (started.id.as_str(), started.status, started.kind),
+        ("heard", ActStatus::Started, ActSort::Speech)
+    );
+    assert_eq!(started.cause.as_deref(), Some("line-1"));
+    assert_eq!(started.at_us, sounded_us);
+    assert!(started.at_us >= began_us + 30_000 && started.took_ms >= 30);
+    ticket.answer(Outcome::Spoken);
+    let done = next();
+    assert_eq!((done.id.as_str(), done.status), ("heard", ActStatus::Done));
+    // The old topic has its end alone.
+    assert_eq!(f.outcome().ask, "heard");
+
+    f.start_with("unheard", &ask("line-2"));
+    let ticket = f.take();
+    ticket.begun(pai_ipc::monotonic_us());
+    ticket.answer(Outcome::Dropped("user_interrupted".into()));
+    let end = next();
+    assert_eq!(
+        (end.id.as_str(), end.status),
+        ("unheard", ActStatus::Stopped)
+    );
+    assert_eq!(f.outcome().ask, "unheard");
+
+    f.start();
+    let ticket = f.take();
+    ticket.begun(1);
+    ticket.sounded(2);
+    ticket.answer(Outcome::Spoken);
+    let more = acts.recv(Duration::from_millis(150)).unwrap();
+    assert!(more.is_none(), "{more:?}");
 }
 
 #[test]

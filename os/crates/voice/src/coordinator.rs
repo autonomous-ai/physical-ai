@@ -3226,6 +3226,9 @@ fn service_speaker_control_inner(
                         let token = owner.playback_started(now(), pending.permit)?;
                         current.playback = Some(token);
                         current.sounded = true;
+                        if let Some(say) = &current.say {
+                            say.sounded(observed_at_us);
+                        }
                         // The news this turn tells has begun: its finished
                         // task's harness is closed now, not once the turn is
                         // heard whole (#6530).

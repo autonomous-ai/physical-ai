@@ -444,6 +444,10 @@ pub enum Answer {
     /// clock (`pai_ipc::monotonic_us`), in microseconds: its first sound
     /// follows when the model's comes, about a second later.
     Begun(u64),
+    /// The speaker took the turn's first sound at this moment of the same
+    /// clock: from here on a person hears it. For `act/progress`; never
+    /// written to the client.
+    Sounded(u64),
     /// A turn asked with `turn: "start"` opened its window at `at_us`, as
     /// the turn `id`, which a `turn: "end"` names.
     BegunTurn {
@@ -465,8 +469,9 @@ impl Answer {
             Self::BegunTurn { at_us, id } => {
                 format!(r#"{{"event":"begun","at_us":{at_us},"id":{id}}}"#)
             }
-            // Not for the client: the stream's thread takes the feed.
-            Self::Stream(_) => String::new(),
+            // Not for the client: the stream's thread takes the feed, and
+            // `voice/say` tells the first sound.
+            Self::Stream(_) | Self::Sounded(_) => String::new(),
             Self::Done(outcome) => outcome.line(),
         }
     }
@@ -2061,6 +2066,16 @@ impl Ticket {
         }
     }
 
+    /// The speaker took the turn's first sound at `at_us`: told of a line
+    /// asked with an id, whose act then has `started`.
+    pub fn sounded(&self, at_us: u64) {
+        if let Some(answer) = self.answer.as_ref()
+            && self.line.ask.is_some()
+        {
+            let _ = answer.send(Answer::Sounded(at_us));
+        }
+    }
+
     /// Answer it. An app's exact line answered `spoken`, played whole, goes
     /// to the second-route worker on `apps/said`, which tells it to the
     /// model's next turns (`PAI_APP_MEMORY`, [`crate::app_context::played`],
@@ -3495,7 +3510,11 @@ impl Says {
                 cancel: waiting.cancel,
                 who,
                 question,
-                line: Default::default(),
+                // Its words come as the model says them; whose ask it is stays.
+                line: LineMeta {
+                    ask: waiting.request.line.ask,
+                    ..LineMeta::default()
+                },
                 said: None,
                 pieces: None,
                 unasked,
@@ -3961,7 +3980,7 @@ fn serve_client(
                                 gone = None;
                             }
                             // Only a stream's thread takes its feed.
-                            Ok(Answer::Stream(_)) => {}
+                            Ok(Answer::Stream(_) | Answer::Sounded(_)) => {}
                             Ok(Answer::Done(outcome)) => break outcome,
                             Err(mpsc::RecvTimeoutError::Timeout) => {
                                 if let Some(gone) = gone.as_ref()
