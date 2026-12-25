@@ -203,7 +203,8 @@ impl Focus {
 
 /// Where the face to look at is, in the shape `pai-body` takes a sight
 /// (`pai_body::gaze::Sight`): its centre from the middle of the picture, -1
-/// left or top to 1 right or bottom; its height as a share of the picture's;
+/// left or top to 1 right or bottom, and past them across for a face whose middle
+/// is outside the picture; its height as a share of the picture's;
 /// and `turned`, which the faces don't carry and the body doesn't read, so 0.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -266,6 +267,9 @@ impl Gaze {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Seen {
     aim: Aim,
+    /// Where the whole face's middle is across the picture, 0 to 1, and past them for one the
+    /// picture's side cuts ([`Face::middle_across`]): what the head turns by.
+    across: f32,
     area: f32,
     /// The box's height, as a share of the picture's.
     height: f32,
@@ -291,6 +295,9 @@ impl Seen {
                 x: (xmin + xmax) / 2.0,
                 y: (ymin + ymax) / 2.0,
             },
+            across: Some(face.middle_across())
+                .filter(|across| across.is_finite())
+                .unwrap_or(0.5),
             area: (xmax - xmin).max(0.0) * (ymax - ymin).max(0.0),
             height: (ymax - ymin).max(0.0),
             speaking: face
@@ -947,7 +954,7 @@ impl Attention {
             .and_then(|held| self.seen.get(&held.track))
             .filter(|seen| Some(seen.last_us) == self.looked_us && seen.height >= NEAR)
             .map(|seen| Sight {
-                x: seen.aim.x * 2.0 - 1.0,
+                x: seen.across * 2.0 - 1.0,
                 y: seen.aim.y * 2.0 - 1.0,
                 size: seen.height.min(1.0),
                 turned: 0.0,

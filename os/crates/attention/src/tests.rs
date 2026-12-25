@@ -425,6 +425,28 @@ fn aimed(attention: &mut Attention, at: u64) -> Option<Sight> {
     attention.aim(at).face
 }
 
+/// The picture's side cuts a near face's box, and the head turns by where the whole face is: past
+/// the side when more than half of it is outside. The focus still says a place in the picture.
+#[test]
+fn the_head_is_aimed_at_the_whole_of_a_face_the_pictures_side_cuts() {
+    let half = 0.6 * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
+    for (at, middle) in [0.03, 0.95, 1.02].into_iter().enumerate() {
+        let mut attention = Attention::new();
+        let (left, right) = (f32::max(middle - half, 0.0), f32::min(middle + half, 1.0));
+        let cut = with(face("f1", 0.5, 0.6), "xmin", json!(left));
+        let cut = with(cut, "xmax", json!(right));
+        look(&mut attention, T0, vec![cut]);
+        let sight = aimed(&mut attention, T0).unwrap();
+        let wanted = middle * 2.0 - 1.0;
+        assert!(
+            (sight.x - wanted).abs() < 1e-3,
+            "{at}: {sight:?}, not {wanted}"
+        );
+        let focus = attention.focus(T0);
+        assert_eq!(focus.check(), Ok(()), "{focus:?}");
+    }
+}
+
 #[test]
 fn the_head_is_aimed_at_the_focused_face_from_the_middle_of_the_picture() {
     let mut attention = Attention::new();

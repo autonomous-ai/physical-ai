@@ -886,10 +886,30 @@ pub fn shows_someone(confidence: f32, tall: f32) -> bool {
     confidence >= SOMEONE_SURE || tall >= SOMEONE_TALL
 }
 
+/// How wide a whole face's box is by its height, both as shares of the camera's 4 by 3 picture: 0.755 in pixels, the
+/// middle one of 420 people's whole faces as YuNet boxes them (eight in ten from 0.71 to 0.81; docs/eyes.md, "A face
+/// half out of the picture").
+pub const FACE_WIDE_BY_TALL: f32 = 0.755 * 3.0 / 4.0;
+
 impl Face {
     /// [`shows_someone`], by its box in the picture.
     pub fn shows_someone(&self) -> bool {
         shows_someone(self.confidence, self.ymax - self.ymin)
+    }
+
+    /// How far across the picture the middle of this face is, from 0 to 1, and past them where it lies outside. The
+    /// picture's side cuts a face's box, never its height, so where a face this tall has no room between the box's
+    /// inner side and the picture's, the rest of it is out of the picture, and its middle is further out than the box's.
+    pub fn middle_across(&self) -> f32 {
+        let half = (self.ymax - self.ymin) * FACE_WIDE_BY_TALL / 2.0;
+        let (left, right) = (self.xmax - half, self.xmin + half);
+        if right + half > 1.0 && left - half >= 0.0 {
+            right.max((self.xmin + self.xmax) / 2.0)
+        } else if left - half < 0.0 && right + half <= 1.0 {
+            left.min((self.xmin + self.xmax) / 2.0)
+        } else {
+            (self.xmin + self.xmax) / 2.0
+        }
     }
 
     /// The box lies in the picture and has a size, and the confidence is
@@ -3753,6 +3773,36 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 
 #[cfg(test)]
 mod tests {
+    /// A face half out of the picture is as far out as it was before the picture's side cut it, on either side; one in
+    /// the picture is where its box is, and so is one that fills the picture, cut on both.
+    #[test]
+    fn a_face_cut_by_the_pictures_side_has_its_middle_further_out_than_its_box() {
+        let tall = 0.3;
+        let wide = tall * FACE_WIDE_BY_TALL;
+        let seen = |middle: f32| {
+            let mut face: Face = serde_json::from_str(
+                r#"{"id":"f1","xmin":0,"ymin":0.3,"xmax":1,"ymax":0.6,"confidence":0.9}"#,
+            )
+            .unwrap();
+            face.xmin = (middle - wide / 2.0).max(0.0);
+            face.xmax = (middle + wide / 2.0).min(1.0);
+            face
+        };
+        for middle in [0.02, 0.05, 0.3, 0.5, 0.8, 0.95, 0.98] {
+            let told = seen(middle).middle_across();
+            assert!((told - middle).abs() < 1e-4, "{middle}: {told}");
+        }
+        // Three quarters of it outside: its middle is, too.
+        assert!((seen(1.04).middle_across() - 1.04).abs() < 1e-4);
+        // A broader face than most, whole beside the picture's side: its box says it.
+        let mut broad = seen(0.5);
+        (broad.xmin, broad.xmax) = (0.75, 0.99);
+        assert!((broad.middle_across() - 0.87).abs() < 1e-4);
+        let mut near = seen(0.5);
+        (near.xmin, near.xmax, near.ymin, near.ymax) = (0.0, 1.0, 0.0, 1.0);
+        assert!((near.middle_across() - 0.5).abs() < 1e-4);
+    }
+
     #[test]
     fn reset_clears_the_same_auto_update_choice_on_either_side_of_rollback() {
         let plan: serde_json::Value =

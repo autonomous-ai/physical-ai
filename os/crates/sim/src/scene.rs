@@ -1230,14 +1230,18 @@ pub fn play_with(
             }
             _ => side,
         };
-        let mut faces = if person.in_view {
+        // As wide as a real face so tall, and cut where the picture ends, as the eyes' box is. They
+        // hardly find one more than half outside.
+        let middle = 0.5 + side;
+        let half = 0.6 * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
+        let mut faces = if person.in_view && (0.0..=1.0).contains(&middle) {
             vec![Face {
                 pitch: None,
                 looking: None,
                 id: format!("scene{}", person.face),
-                xmin: 0.3 + side,
+                xmin: (middle - half).max(0.0),
                 ymin: 0.2,
-                xmax: 0.7 + side,
+                xmax: (middle + half).min(1.0),
                 ymax: 0.8,
                 confidence: 0.99,
                 // Turned away: about 45 degrees, past what the eyes call facing.
