@@ -166,7 +166,7 @@ jobs:
       matrix:
         # About 51 minutes each, by the steps' own times on 253dac3ed7: at a limit of 45 two parts were cut there, with 17
         # scenes unplayed. A new scene goes to the shortest part.
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -346,6 +346,78 @@ jobs:
       - name: "go on, said into a long story: the line is called at once and answered"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py cut-then-go-on --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance, play 1 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance-stop, play 1 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-look, play 1 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-look --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance, play 2 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance-stop, play 2 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-look, play 2 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-look --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance, play 3 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance-stop, play 3 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-look, play 3 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-look --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance, play 4 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance-stop, play 4 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-look, play 4 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-look --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance, play 5 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance-stop, play 5 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-look, play 5 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-look --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance, play 6 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-dance-stop, play 6 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "skill-look, play 6 of 6"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-look --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a skill moves the body: its script's four moves are made in order, one at a time"
         if: matrix.part == 1 && (success() || failure())
