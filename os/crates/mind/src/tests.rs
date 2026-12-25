@@ -2252,8 +2252,8 @@ fn on_the_bus_the_mind_reads_which_settings_are_on() {
         yes.seen_activity.allowed = looks;
         voice.publish_json(pai_bus::monotonic_us(), &yes).unwrap();
         let both = [(WATCHING_DESK, looks), (REPORTS, false)];
-        let until = Instant::now() + Duration::from_secs(5);
-        while senses.set_now() != both && Instant::now() < until {
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while senses.set_now() != both && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(senses.set_now(), both);
