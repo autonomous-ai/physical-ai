@@ -22,7 +22,7 @@ const PLAIN: &str = "dance_529";
 const LONG: &str = "dance_long";
 /// The bridge's name as it asks, and as it reads `act/now`.
 const SOURCE: &str = "bridge";
-const WATCHER: &str = "bridge-dance";
+const WATCHER: &str = "bridge_dance";
 /// The longest the ask is waited for.
 const WITHIN: Duration = Duration::from_secs(2);
 
@@ -125,8 +125,9 @@ pub(crate) async fn call(
             format!("a program's dance: {what}"),
         );
         std::thread::spawn(move || {
-            if let Ok(listening) = listening {
-                until_over(listening, &id);
+            match listening {
+                Ok(listening) => until_over(listening, &id),
+                Err(why) => eprintln!("pai-bridge: the dance's end is not heard: {why}"),
             }
             shared.dancing.end();
             tell(&shared, SkillStage::Done, "the dance is over".into());
@@ -236,7 +237,7 @@ mod tests {
     fn the_dance_is_over_once_act_now_holds_it_no_longer() {
         let root = std::env::temp_dir().join(format!("dance-{}", std::process::id()));
         let bus = pai_bus::Bus::new(root.clone()).unwrap();
-        let listening = bus.subscribe(ActNow::TOPIC, "t").unwrap();
+        let listening = bus.subscribe(ActNow::TOPIC, WATCHER).unwrap();
         let mut says = bus
             .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
             .unwrap();
@@ -258,6 +259,85 @@ mod tests {
         let began = Instant::now();
         until_over(listening, "d1");
         assert!(began.elapsed() < ActNow::LASTS, "it ended by the word");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A dance really running: `pai-act` takes it and `act/now` holds it for a second.
+    #[tokio::test]
+    async fn a_second_call_while_it_dances_starts_nothing_and_done_comes_at_the_end() {
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let config = crate::Config::new(bus.clone(), crate::Sockets::under(&root.join("run")));
+        let shared = Arc::new(Shared::new(config, String::new(), String::new()));
+        let feed = shared.feeds.topic(&bus, SkillEvent::TOPIC).unwrap();
+        let (mut events, _) = feed.join(&bus.now());
+
+        let (taken, was_taken) = std::sync::mpsc::channel();
+        let act = pai_ipc::private_call::fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            move |asked| {
+                let _ = taken.send(asked["id"].as_str().unwrap().to_owned());
+                Some(json!({"turn": "given"}))
+            },
+        );
+        let playing = {
+            let bus = bus.clone();
+            std::thread::spawn(move || {
+                let mut says = bus
+                    .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+                    .unwrap();
+                let id: String = was_taken.recv().unwrap();
+                let held =
+                    json!({"id": id, "from": "computer", "what": "dance_529", "since_us": 1});
+                let began = Instant::now();
+                loop {
+                    let dances = began.elapsed() < Duration::from_secs(1);
+                    let queue = |now: &Value| json!({"now": now, "waiting": []});
+                    let none = Value::Null;
+                    let head = if dances { &held } else { &none };
+                    says.publish_json(
+                        pai_ipc::monotonic_us(),
+                        &json!({"head": queue(head), "voice": queue(&none),
+                            "skills": queue(&none), "posture": null}),
+                    )
+                    .unwrap();
+                    if !dances {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            })
+        };
+
+        let began = Instant::now();
+        let asks = Map::new();
+        let first = call(&shared, &asks).await.unwrap();
+        assert_eq!(first["result"]["next"], "The dance is starting.");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let second = call(&shared, &asks).await.unwrap();
+        assert_eq!(second["result"]["next"], "I'm still dancing.");
+
+        let mut stage = async || {
+            let frame = tokio::time::timeout(Duration::from_secs(5), events.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            serde_json::from_slice::<SkillEvent>(&frame.payload)
+                .unwrap()
+                .stage
+        };
+        assert_eq!(stage().await, SkillStage::Triggered);
+        assert_eq!(stage().await, SkillStage::Done);
+        assert!(
+            began.elapsed() >= Duration::from_secs(1),
+            "not before its end"
+        );
+        playing.join().unwrap();
+        assert_eq!(act.join().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(root);
     }
 
