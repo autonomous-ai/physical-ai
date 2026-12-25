@@ -108,7 +108,7 @@ pub const FROM_NOW_ON: &str = "from_now_on";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
-/// ([`crate::remembered::Remembered::takes_back`]): the mind writes it, null for no such number.
+/// ([`crate::remembered::Remembered::wishes`]): the mind writes it, null for no such number.
 pub(crate) const TAKES: &str = "takes";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
@@ -465,9 +465,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             FROM_NOW_ON,
             "Keep what the person asks of you for good: who you are to be, how you are to speak or \
              behave with them, or what you are to leave out. Playing along in one answer keeps \
-             nothing: without this you have forgotten it by the next. Not for this one answer, not \
-             for a time or a day (that is a reminder), and not for something about them, which is \
-             remember. When it changes one they asked before, take that one back as well. Then tell \
+             nothing: without this you have forgotten it by the next. Not for this one answer, and \
+             not for something about them, which is remember. When they say for how long, it says \
+             until what day and time. When it changes one they asked before, take that one back as well. Then tell \
              them in a few words that you will, also when you are to be quiet.",
             json!({"type": "object", "properties": {"text": {"type": "string",
                    "description": "one short sentence to yourself, with every condition they gave"}},

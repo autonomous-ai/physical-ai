@@ -1697,6 +1697,7 @@ impl Mind {
             *saying = (answer.said && !answer.forgot && !by_ask)
                 .then(|| (began_us, text.to_owned(), untold));
         }
+        self.wishes_over(&line, std::mem::take(&mut answer.wishes));
         let decision = Decision {
             id,
             cause: "line".to_owned(),
@@ -2395,10 +2396,52 @@ impl Mind {
             let at = call.args["number"]
                 .as_u64()
                 .and_then(|number| number.checked_sub(1));
-            let takes = at.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
-            call.args[acts::TAKES] = serde_json::json!(takes);
+            let wish = at.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
+            call.args[acts::TAKES] = serde_json::json!(wish.map(|wish| &wish.takes));
         }
         call
+    }
+
+    /// Whether `line` ended any of `wishes`, those it was answered knowing: each by a question of its
+    /// own ([`remembered::OVER`]), off the answer's task, so that no answer waits for it. One that it
+    /// ended leaves memory's list, and with it the next line's request and the stream's opening. With
+    /// no clear yes it stays, and so it does when something was forgotten meanwhile.
+    fn wishes_over(&self, line: &Line, wishes: Vec<remembered::Wish>) {
+        if wishes.is_empty() || line.is_note() || !line.worded() || self.senses.voice_away() {
+            return;
+        }
+        let (model, actors, senses) =
+            (self.model.clone(), self.actors.clone(), self.senses.clone());
+        let (said, id, forgot_us) = (line.all_words(), line.line.clone(), senses.forgot_us());
+        tokio::spawn(async move {
+            for (at, wish) in wishes.into_iter().enumerate() {
+                let asked = remembered::over_of(&wish.text, &said);
+                let ask = Ask::line(remembered::OVER, &asked, Vec::new());
+                match for_me::one_word(&*model, ask).await {
+                    Ok(word) if word.eq_ignore_ascii_case("yes") => {}
+                    Ok(_) => continue,
+                    Err(why) => {
+                        eprintln!(
+                            "pai-mind: line {id}: whether a wish is over isn't known: {}",
+                            why.0
+                        );
+                        continue;
+                    }
+                }
+                if senses.forgot_us() != forgot_us {
+                    return;
+                }
+                let (actors, call) = (actors.clone(), format!("{id}-over{}", at + 1));
+                let _ = tokio::task::spawn_blocking(move || {
+                    let body = serde_json::json!(wish.takes);
+                    match actors.ask(acts::MEMORY_FORGET, &call, &body) {
+                        Ok(_) => eprintln!("pai-mind: {call}: they no longer want what they asked: taken off the list"),
+                        Err(why) => eprintln!("pai-mind: {call}: a wish that is over stays on the list: {why}"),
+                    }
+                })
+                .await;
+            }
+        });
     }
 
     /// Who was found when `answer`'s line came, unless something was forgotten since.
@@ -2948,8 +2991,8 @@ struct Answer {
     person: Option<(String, u64)>,
     /// Memory's numbers of the kept things it was told ([`remembered::CORRECT`]).
     kept: Vec<u64>,
-    /// What takes back each wish it was told ([`acts::NOT_ANY_MORE`]).
-    wishes: Vec<pai_msgs::memory_asked::TakeBack>,
+    /// Each wish it was told, with what takes it back ([`acts::NOT_ANY_MORE`]).
+    wishes: Vec<remembered::Wish>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.

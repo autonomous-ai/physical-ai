@@ -53,8 +53,8 @@ pub(crate) struct First {
     pub forgot_us: u64,
     /// Memory's numbers of the kept things it tells.
     pub kept: Vec<u64>,
-    /// What takes back each wish it tells.
-    pub wishes: Vec<pai_msgs::memory_asked::TakeBack>,
+    /// What was asked of the lamp from then on, as it tells it.
+    pub wishes: Vec<crate::remembered::Wish>,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -469,7 +469,8 @@ impl Mind {
             }
         }
         let words = if line.worded() {
-            line.words.clone()
+            let holds = (!line.is_note()).then(|| read.remembered.still_holds());
+            format!("{}{}", holds.unwrap_or_default(), line.words)
         } else {
             // Nothing that can be read asks for anything.
             if line.all_words().trim().is_empty() {
@@ -485,7 +486,7 @@ impl Mind {
             apps,
             missing,
             world: read.world,
-            wishes: read.remembered.takes_back(person.as_deref()),
+            wishes: read.remembered.wishes(person.as_deref()),
             person,
             forgot_us: read.forgot_us,
             kept: read.recalled.kept,

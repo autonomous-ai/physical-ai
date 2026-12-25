@@ -53,7 +53,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("memory-put-right",)
-SCENES += ("asked-from-then-on",)
+SCENES += ("asked-from-then-on", "asked-given-back")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5778,8 +5778,8 @@ def scene_memory_put_right(messages, report, args, requests):
 
 
 def scene_asked_from_then_on(messages, report, args, requests):
-    """Contract 0.263: what he asks of the lamp from now on gets its answer, and is told to the talk and to the stream until he takes it
-    back; then to neither. Taking it back is no forget: memory's mark of a forget stays as it was."""
+    """Contract 0.263: what he asks of the lamp from now on gets its answer, and is told to the talk, once more beside his line, and to the
+    stream until he takes it back; then to neither. Taking it back is no forget: memory's mark of a forget stays as it was."""
     wish, stream = "speak to them only when they ask you something.", args.thought_requests or []
     lines = {}
     for name, words in (("asked", "unless i ask you"), ("later", "what time is it"), ("taken-back", "you can talk to me again"), ("after", "something nice")):
@@ -5792,12 +5792,14 @@ def scene_asked_from_then_on(messages, report, args, requests):
         report.check(ok, f"answered-{name}", "it said that it will" if ok else "it said nothing to that")
     def talk(words):
         line = lambda r: next((str(m.get("content")) for m in reversed(r.get("body", r)["messages"]) if m.get("role") == "user"), "")
-        return [r for r in requests or [] if words in line(r).lower()]
+        # The question whether his line ends the wish holds his words too.
+        return [r for r in requests or [] if words in line(r).lower() and "what they said now: " not in line(r).lower()]
+    beside = lambda r: f"and it still holds: {wish})" in " ".join(texts(r, newest=True))
     holds = lambda r: any(wish in part for text in texts(r) for part in text.replace("\\n", "\n").split("\n") if part.startswith("- "))
     for name, words, want in (("held-by-the-talk", "what time is it", True), ("let-go-by-the-talk", "something nice", False)):
         asks = talk(words)
-        ok = bool(asks) and all(holds(r) == want for r in asks)
-        report.check(ok, name, f"{sum(map(holds, asks))} of {len(asks)} ask(s) of the talk's model were told it")
+        ok = bool(asks) and all(holds(r) == want and beside(r) == want for r in asks)
+        report.check(ok, name, f"{sum(map(holds, asks))} of {len(asks)} ask(s) of the talk's model were told it, {sum(map(beside, asks))} beside his line")
     # The stream asks memory again as its count moves, so its first step after may still have been on its way.
     for name, since, until, want in (("held-by-the-stream", "later", "taken-back", True), ("let-go-by-the-stream", "after", None, False)):
         steps_asked = [r for r in stream if request_us(r) > lines[since].at_us and (until is None or request_us(r) < lines[until].at_us)]
@@ -5805,6 +5807,13 @@ def scene_asked_from_then_on(messages, report, args, requests):
         report.check(ok, name, f"{sum(map(holds, steps_asked))} of {len(steps_asked)} step(s) of the stream were told it")
     marks = {m.payload.get("forgot") for m in on(messages, "memory/pages") if m.n > lines["asked"].n}
     report.check(len(marks) == 1, "no-forget", "memory's mark of a forget stayed as it was" if len(marks) == 1 else f"{len(marks)} marks of a forget")
+
+
+def scene_asked_given_back(messages, report, args, requests):
+    """The same, and he takes it back in words that nothing is called for: the question of its own after his line takes it off the list."""
+    over = [r for r in requests or [] if "you can talk to me again" in " ".join(texts(r, newest=True)) and "what they said now: " in " ".join(texts(r, newest=True))]
+    report.check(len(over) == 1, "asked-whether-over", f"{len(over)} question(s) whether that line ends the wish")
+    scene_asked_from_then_on(messages, report, args, requests)
 
 
 SAT_SHARE = 30      # the least a person sees as sitting down, in percent of its height

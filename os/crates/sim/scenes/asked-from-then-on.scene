@@ -1,6 +1,8 @@
 # What somebody asks of the lamp from now on (contract 0.263): he wants it to speak only when he asks. It says that it will, and
 # from then on both the talk and the stream are told so, until he takes it back; then neither is. The lamp doesn't know his face
 # here, so it is the room's. Taking it back is no forget: what the day's record holds stays.
+# With `asked-given-back.model.json` nothing is called as he gives it back: the talk only says "Gladly.", and the question of its own
+# after each line (`remembered::OVER`) takes it off the list.
 # Run it with `pai-sim run DIR --kit --full --brain --mind-script asked-from-then-on.model.json --thought-script
 # thought-note.thought.json`; what each was told is in `DIR/brain/model.asked.jsonl` and `DIR/brain/thought.asked.jsonl`.
 0:05 arrive
