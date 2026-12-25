@@ -22,7 +22,8 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
   than the one started for stops the run (`END0=<address> frun.sh ID IP` starts it on that board only)
 - `full.sh ID IP` — `fenv.sh`, and on PASS `finish.sh`
 - `burn.sh ID IP` — burn-in --quick, watched to its verdict
-- `finish.sh ID IP` — burn-in, its record, then `rst.sh`; stops on anything but a heat-only failure
+- `finish.sh ID IP` — burn-in, its record, then `rst.sh`; stops on anything but a heat-only failure. It counts HAT v1's four USB parts, so it
+  always stops on a HAT v2 lamp: that one goes from `fenv.sh` straight to `rst.sh`
 - `burnsafe.sh ID IP` — lampOS stopped (`stoplampos.sh ID`, which stops nothing while an update is under way), burn-in, then `rst.sh` only if memory and storage PASS
 - `skipoff.sh ID IP` — burn-in recorded SKIPPED (internal-use lamp), then `rst.sh`
 - `rec-off.sh ID IP VERDICT PEAK` — a burn-in recorded by hand, then `rst.sh`
@@ -55,7 +56,7 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
   reset or switched off without its `GUARD|ok`: not while an update, the rename, a run, a benchmark or a burn-in is on, not after
   lampOS refused an update for good or a rename left a mark, not with a real file at a moved old name, not with the privacy slide
   closed or read backwards. The ship way (`SHIP_VERDICT`, noted after the last run) also needs the CPU stress, the inputs, the fan
-  and the board setup of that run, on this board. A pass needs the whole record, by a kit that says which one it is. What a
+  and the board setup of that run, on this board, and for a v2 arm by the old names the kit's own body v2 (`../tools/body-v2`). A pass needs the whole record, by a kit that says which one it is. What a
   stricter way would refuse is printed. `~/.factory-lamp/kit` is no longer used for the power-off check
 - every lamp's results are saved on this Mac and in the backend (`../tools/results.py save ID IP`) by `fenv.sh`,
   `frun50.sh` and `burn.sh` as they end, and before every reset; `../tools/results.py` reads them back

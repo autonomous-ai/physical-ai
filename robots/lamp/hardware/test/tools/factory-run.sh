@@ -65,8 +65,9 @@
 # Needs in /home/orangepi: steps.sh (of this lamp's lampOS, by its names),
 # lamp-names.sh, factory-voice.py, head-nudge.py,
 # input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py,
-# device-tests.sh, lamp-updates.sh, lamp-guard.sh, hatv2/; the prompts in
-# /var/lib/lamp-test/prompts.
+# device-tests.sh, lamp-updates.sh, lamp-guard.sh, hatv2/; body-v2/ (the
+# kit's own lamp-body for a v2 arm, tools/body-v2) on a lamp on the build it
+# is made for; the prompts in /var/lib/lamp-test/prompts.
 # Each unset and selftest run, pass or fail, ends by sending the record to the
 # Device Tests API (device-tests.sh; the key in /run/lamp-test, never kept).
 # As root.
@@ -616,7 +617,7 @@ if [[ $HAT == v2 ]]; then
   build=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)
   if [[ $PRE == lamp ]] && (( build < V2_FROM_BUILD )); then
     why="build $build is older than $V2_FROM_BUILD, and lampOS's updater takes no HAT v2 lamp further"
-    [[ ${V2_ANY_BUILD:-no} == yes ]] || fail "HAT v2: $why. Flash the lamp with lampOS 23970 or later (21233 does for a v1 arm only). V2_ANY_BUILD=yes tests it as it is, never a PASS"
+    [[ ${V2_ANY_BUILD:-no} == yes ]] || fail "HAT v2: $why. Flash the lamp with the card image of build 21233 (release lamp-v2-image-21233) or of a later one. V2_ANY_BUILD=yes tests it as it is, never a PASS"
     not_tested+=("a build this lamp can be sold on: $why")
   fi
 else
@@ -939,13 +940,42 @@ body_takes_v2() {
   bin=$(systemctl show -p ExecStart --value $PRE-body | grep -o 'path=[^ ;]*' | head -1 | cut -d= -f2)
   [[ -x $bin && $("$bin" --help 2>&1) == *'--body v2'* ]]
 }
-# 18890, 20540 and 21233 cannot: a v2 arm looks at the table there, and its run ended PARTLY TESTED after half an hour, every time. Said now. The
-# kit's own body v2 (tools/body-v2) holds the stand on these builds, and such a lamp goes on.
+# 18890, 20540 and 21233 cannot: a v2 arm looks at the table there. The kit's own body v2 (tools/body-v2) holds the stand on 21233, and lampOS's
+# rename knows it and carries its stand over (migration/host/body_v2.rs). A HAT v2 lamp gets it from this run, put on where the run starts the
+# lamp's body, further on: this run's mark holds such a lamp on the build of its card, and there is no card image after 21233's (25 Dec). So does
+# a lamp that has it already. A HAT v1 lamp updates itself to a build that can. Any other v2 arm is refused now, not after half an hour;
+# V2_ANY_BUILD=yes counts only for one that would be.
 OWN_BODY_V2=/etc/systemd/system/lamp-body.service.d/zz-hw-body-v2.conf
-if [[ $ARM == v2 && $PRE == lamp && ${V2_ANY_BUILD:-no} != yes && ! -f $OWN_BODY_V2 ]] && ! body_takes_v2; then
-  why="Flash it with such an image"
-  [[ $HAT == v2 ]] || why="$why, or let it update itself: sudo bash $HOME_DIR/lamp-updates.sh free, then off and on, and wait until it is on the new build. Then start again"
-  fail "this lamp has a v2 arm, and build $(jq -r .installed.sequence /var/lib/lampos-update/state.json) cannot hold its lower stand: it needs lampOS 23970 or later. $why. V2_ANY_BUILD=yes tests it as it is, never a PASS"
+own_fits() {   # it came with the kit (bench/frun.sh), and is made for the lampOS this lamp runs: its install.sh asks the same
+  local for_build; for_build=$(cat "$HOME_DIR/body-v2/lamp-body.commit" 2>/dev/null)
+  [[ -n $for_build && -f $HOME_DIR/body-v2/lamp-body && -f $HOME_DIR/body-v2/install.sh ]] &&
+    [[ $for_build == "$(jq -r .installed.commit /var/lib/lampos-update/state.json)" ]]
+}
+# Its poses, in a file of their own, as its install.sh writes them from lamp.env. A calibration sets that file aside, and a lamp that has this
+# body does not start it without: written as soon as the new stand is known, since a stress that fails never reaches the end of the run.
+OWN_POSES=/opt/hw-first/body-v2/stand.env
+own_poses() {   # STAND: 0 it had them, 1 written now, 2 not written
+  local poses; poses=$(grep '^BODY_POSES=' "$ENV_FILE" | sed -E "s/--stand [0-9,]+/--stand $1/")
+  [[ $(cat "$OWN_POSES" 2>/dev/null) == "$poses" ]] && return 0
+  echo "$poses" >"$OWN_POSES.new" && chmod 644 "$OWN_POSES.new" && mv "$OWN_POSES.new" "$OWN_POSES" && return 1
+  return 2
+}
+own_body=no                                  # yes: this run puts it on
+if [[ $ARM == v1 && $PRE == lamp && -f $OWN_BODY_V2 ]]; then
+  # A v1 arm in a lamp that had a v2 one: this body's stand is out of its reach, and the run would only find out after the stress. The reload
+  # does not start the lamp's body, which is held off still, but the voice.
+  rm -f "$OWN_BODY_V2"; systemctl daemon-reload; quiet_voice; systemctl stop $PRE-voice
+  say "a v1 arm: the kit's own body v2, on this lamp from before, is taken off"; rec "BODY_V2_STAND=none: a v1 arm now, and the kit's own body v2 was taken off"
+elif [[ $ARM == v2 && $PRE == lamp ]] && ! body_takes_v2; then
+  if [[ $HAT == v2 || -f $OWN_BODY_V2 ]] && own_fits; then
+    own_body=yes; say "a v2 arm on a build that cannot hold its stand: the kit's own body v2 goes on at the end of this run"
+  elif [[ ! -f $OWN_BODY_V2 && ${V2_ANY_BUILD:-no} != yes ]]; then
+    build=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)
+    if [[ $HAT != v2 ]]; then why="Let it update itself: sudo bash $HOME_DIR/lamp-updates.sh free, then off and on, and wait until it is on the new build. Then start again"
+    elif [[ $build == 21233 ]]; then why="The kit's own body v2, which holds it on 21233, did not come with the kit: start the run with bench/frun.sh, which sends it, and says so when this Mac has no copy (tools/body-v2/README.md)"
+    else why="Flash it with the card image of build 21233 (release lamp-v2-image-21233): there the kit's own body v2 holds it"; fi
+    fail "this lamp has a v2 arm, and build $build cannot hold its lower stand by itself (23970 and later can). $why. V2_ANY_BUILD=yes tests it as it is, never a PASS"
+  fi
 fi
 
 # 4c2 beside 4c1 (kyle-aus 4 Nov, ~70 s a lamp): the inputs are read while
@@ -1051,8 +1081,9 @@ PY
 # (the servos let go when folded), when this lampOS's body takes them: its --help names --body v2, and a stand
 # pitched under the 1670 floor takes the floor down with it there. lamp-body is restarted on it further on.
 # 18890, 20540 and 21233 have no such option: their body does not start with it, and stops half way up on the lower
-# stand without it. A v2 arm then keeps the v1 stand and looks at the table, which is not a lamp to ship: the run ends
-# PARTLY TESTED and says so (until 24 Dec it ended PASS).
+# stand without it. There lamp.env keeps the v1 stand, and the kit's own body v2 has the lower one in a file of its own
+# (own_body, above). Without it a v2 arm looks at the table, which is not a lamp to ship: the run ends PARTLY TESTED and
+# says so (until 24 Dec it ended PASS).
 if [[ ${BODY_V2:-no} == yes ]]; then
   [[ -L $ENV_FILE ]] && ENV_FILE=$(readlink -f "$ENV_FILE")   # sed -i would replace the link, not the file behind it
   if body_takes_v2; then
@@ -1064,21 +1095,24 @@ if [[ ${BODY_V2:-no} == yes ]]; then
         sed -i -E "/^BODY_POSES=/{s/--stand [0-9,]+/--stand $v2s/; / --body v2/!s/\"\$/ --body v2\"/;}" "$ENV_FILE"; }
     grep -q -- "--stand $v2s" "$ENV_FILE" && grep -q -- '--body v2' "$ENV_FILE" || fail "body v2: lamp.env has not the lower stand"
     rec "BODY_V2_STAND=$v2s (the lower stand, head pitched up; --body v2)"
+  elif [[ $own_body == yes ]]; then
+    v2s=$(low_stand 431,1,-994) || fail "body v2: the lower stand cannot be worked out from $ENV_FILE"
+    # its body does not start either on a head pitch that servo cannot reach: said now, not after the stress
+    (( ${v2s%%,*} >= lo + 20 && ${v2s%%,*} <= hi - 20 )) || fail "body v2: the lower stand wants the head at ${v2s%%,*}, and its servo goes $lim. Calibrate again with the head moved all the way up (CALIBRATE=yes)"
+    if [[ -f $OWN_BODY_V2 ]]; then own_poses "$v2s"; (( $? < 2 )) || fail "body v2: $OWN_POSES is from before this calibration and could not be written again"; fi
+    rec "BODY_V2_STAND=not on yet: the kit's own lamp-body (tools/body-v2) goes on at the end of the run, stand $v2s"
   else
     rec "BODY_V2_STAND=not written: this lampOS's lamp-body has no --body v2, the v1 stand stays"
     if [[ $PRE == lamp && -f $OWN_BODY_V2 ]]; then
       # tools/body-v2 wrote its poses once, from the lamp.env of that day. After a calibration they count from a rest that is
       # gone: written again as its install.sh writes them, before the body may start, and its put.sh has to check the stand.
-      bv2=/opt/hw-first/body-v2/stand.env
       v2s=$(low_stand 431,1,-994) || fail "body v2: the lower stand cannot be worked out from $ENV_FILE"
-      poses=$(grep '^BODY_POSES=' "$ENV_FILE" | sed -E "s/--stand [0-9,]+/--stand $v2s/")
-      if [[ $(cat "$bv2" 2>/dev/null) == "$poses" ]]; then
-        rec "BODY_V2_STAND=the kit's own lamp-body (tools/body-v2) holds the lower stand"
-      else
-        echo "$poses" >"$bv2.new" && chmod 644 "$bv2.new" && mv "$bv2.new" "$bv2" || fail "body v2: $bv2 is from before this calibration and could not be written again"
-        rec "BODY_V2_STAND=$v2s (the kit's own lamp-body, tools/body-v2: its poses were from another calibration and are written again)"
-        not_tested+=("the lower stand in lampOS: tools/body-v2 was put on before the last calibration, so its stand is new: put.sh $ID IP on, again")
-      fi
+      own_poses "$v2s"; case $? in
+        0) rec "BODY_V2_STAND=the kit's own lamp-body (tools/body-v2) holds the lower stand" ;;
+        1) rec "BODY_V2_STAND=$v2s (the kit's own lamp-body, tools/body-v2: its poses were from another calibration and are written again)"
+           not_tested+=("the lower stand in lampOS: tools/body-v2 was put on before the last calibration, so its stand is new: put.sh $ID IP on, again") ;;
+        *) fail "body v2: $OWN_POSES is from before this calibration and could not be written again" ;;
+      esac
     else
       not_tested+=("the lower stand in lampOS: build $(jq -r .installed.sequence /var/lib/lampos-update/state.json) cannot hold it, so this v2 arm stands on the v1 stand, its head to the table")
     fi
@@ -1144,10 +1178,21 @@ fi
 # step, or a lamp that booted without lamp.env, left it stopped (ff83, 8dbe,
 # 0b32, a0ae on 4 Nov). The first time in this run that it may start.
 body_may_start
-systemctl reset-failed $PRE-body 2>/dev/null; systemctl restart $PRE-body
-for _ in $(seq 20); do systemctl is-active -q $PRE-body && break; sleep 0.5; done
-sleep 4                                      # one that does not take its poses is active for a moment, then ends
-systemctl is-active -q $PRE-body && [[ $(systemctl show -p NRestarts --value $PRE-body) == 0 ]] || fail "$PRE-body did not start on the new lamp.env"
+if [[ $own_body == yes ]]; then
+  # The kit's own body v2 in place of lampOS's: its installer works the stand out of this lamp.env, starts it, watches it for 20 s, and puts
+  # lampOS's own back when it is not well. Its daemon-reload can start the voice again, which holds the speaker.
+  status "RUNNING the kit's own body v2: the lamp stands up"
+  out=$(IN_RUN=yes bash "$HOME_DIR/body-v2/install.sh" "$ID" on 2>&1); rc=$?; echo "$out"
+  quiet_voice; systemctl stop $PRE-voice
+  v2s=$(sed -n 's/^BODY_V2=on: stand \([0-9,]*\) .*/\1/p' <<<"$out")
+  [[ $rc == 0 && -n $v2s && -f $OWN_BODY_V2 ]] || fail "the kit's own body v2 did not go on: $(tail -1 <<<"$out")"
+  rec "BODY_V2_STAND=$v2s, held by the kit's own lamp-body (tools/body-v2), as lampOS's cannot on this build"
+else
+  systemctl reset-failed $PRE-body 2>/dev/null; systemctl restart $PRE-body
+  for _ in $(seq 20); do systemctl is-active -q $PRE-body && break; sleep 0.5; done
+  sleep 4                                    # one that does not take its poses is active for a moment, then ends
+  systemctl is-active -q $PRE-body && [[ $(systemctl show -p NRestarts --value $PRE-body) == 0 ]] || fail "$PRE-body did not start on the new lamp.env"
+fi
 # It runs. Folded and let go again now, before the last words and the board setup: said while it was awake, "All steps done" had
 # the arm fold and go limp in the hands of the person who came to pack it.
 body_off

@@ -22,8 +22,8 @@
 #     would not hear, or would hear with privacy on.
 # ship   for a lamp that goes to a customer on the lead's word (SHIP_VERDICT, noted after the last run), also what no word of
 #        his covers: the CPU stress and the inputs passed, on HAT v2 also the fan and the board setup, all in the last run and on
-#        this board (MAC_END0); a slide that can be read; the stable feed (lamp_feed); a HAT v2 on 21233 or later. A PASS that is
-#        not this kit's needs his word as a run without one does.
+#        this board (MAC_END0); a slide that can be read; the stable feed (lamp_feed); a HAT v2 on 21233 or later; by the old
+#        names a v2 arm with the kit's own body v2 on. A PASS that is not this kit's needs his word as a run without one does.
 # pass   and the whole record: PASS by a kit that says which one it is (KIT, frun.sh), and no self-test that failed since. On the
 #        renamed lampOS the PASS is one given under it (LAMPOS_NAMES): the rename takes the speaker's level away from the unit
 #        that a lamp made from an older image starts, and an earlier PASS says nothing of that.
@@ -263,6 +263,14 @@ slide() {   # BOARD: the one that is there now; SLIDE: open, closed, backwards, 
   SLIDE=${s:-nothing}
 }
 
+# Whether the kit's own body v2 (tools/body-v2) is on this lamp and can start: its drop-in, its program, and poses of the calibration that
+# lamp.env has, which a run writes again after a new one.
+own_body_on() {
+  local b=$X/opt/hw-first/body-v2
+  [ -f "$U/lamp-body.service.d/zz-hw-body-v2.conf" ] && [ -x "$b/lamp-body" ] && [ -s "$b/stand.env" ] &&
+    [ "$(sed -E 's/--stand [0-9,]+//' "$b/stand.env")" = "$(grep '^BODY_POSES=' "$ENV_FILE" 2>/dev/null | sed -E 's/--stand [0-9,]+//')" ]
+}
+
 # ship: the lead's word is for the result he was told of, so it counts only when it was noted after it.
 lead_since() {
   [ $ask != ship ] || { [[ $(get SHIP_VERDICT) == "lead ships"* ]] && after SHIP_VERDICT $1; } ||
@@ -292,7 +300,10 @@ record() {
   v=$(get HAT); case $BOARD in v1|v2) [ "${v%% *}" = "$BOARD" ] || ship "the record is of a HAT ${v:-that no run has read}, and this lamp has a HAT $BOARD: run factory env again" ;; esac
   if [ "$BOARD" = v2 ] && ! renamed; then      # as the run refuses it at its start
     v=$(jq -r .installed.sequence "$R/state.json" 2>/dev/null)
-    [ "$v" -ge 21233 ] 2>/dev/null || ship "a HAT v2 lamp on build ${v:-not known} gets no update of lampOS any more: flash it with 23970 or later"
+    [ "$v" -ge 21233 ] 2>/dev/null || ship "a HAT v2 lamp on build ${v:-not known} gets no update of lampOS any more: flash it with the card image of 21233, or of a later build"
+  fi
+  if ! renamed && [[ $(get ARM) == v2* ]] && ! own_body_on; then   # no lampOS by the old names holds its stand
+    ship "this lamp has a v2 arm, lampOS by its old names stands it with the head to the table, and the kit's own body v2, which holds it on 21233, is not on or has no poses of this calibration: hands off, then tools/body-v2/put.sh ID IP on (a HAT v1 lamp can update itself instead)"
   fi
   mac=$(get MAC_END0); now=$(cat "$X/sys/class/net/end0/address" 2>/dev/null)
   if [ -z "$now" ]; then ship "this board's end0 address cannot be read, so nothing says that the record is its own"

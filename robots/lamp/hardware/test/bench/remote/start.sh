@@ -10,6 +10,6 @@ ID=$1; P(){ echo orangepi | sudo -S -p "" "$@"; }
 for u in factory-run servo-bench servo-bench-loop wire-test lamp-burn-in; do
   systemctl is-active -q $u && { echo "lamp-$ID: $u is on already, nothing copied"; exit 1; }
 done
-rm -rf /tmp/fkit; mkdir -p /tmp/fkit/prompts
+rm -rf /tmp/fkit; mkdir -p /tmp/fkit/prompts /tmp/fkit/body-v2
 echo "end0 $(cat /sys/class/net/end0/address)"
 echo "lampos $KIND $(P jq -r .installed.commit /var/lib/lampos-update/state.json 2>/dev/null)"

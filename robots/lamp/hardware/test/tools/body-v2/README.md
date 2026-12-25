@@ -1,29 +1,28 @@
-# Lamp body v2 on a bench lamp
+# The kit's own body v2, for build 21233
 
-The low stand with the head up, and servos let go at rest. For a HAT v2 lamp on lampOS **21233** (`lamp-body.commit`;
-`install.sh` refuses any other). One agent per lamp. **Never lamp-f76a**: it is with the dev team.
+A `lamp-body` that holds a v2 arm on its low stand, the head up, and lets the servos go at rest. lampOS's own does both from
+23970 on. This one is for lampOS **21233** and no other (`lamp-body.commit`; `install.sh` checks it).
 
-In `robots/lamp/hardware/test/bench`, with ID like `51e3` and its address from `dns-sd -G v4 lamp-ID.local`:
+**A factory run puts it on by itself:** `bench/frun.sh ID IP` on a HAT v2 lamp with the v2 arm, with nothing to set. The lamp
+needs the 21233 card image (release `lamp-v2-image-21233`); which lamps stay on it, and why, is in the kit's README ("Lamp with
+a v2 arm"). Its record then says `BODY_V2_STAND=..., held by the kit's own lamp-body`. The run goes on as on any lamp and can
+end `PASS`.
 
-1. The lamp is set up from the app and has updated itself to 21233 (a new lamp: about 5 minutes).
-2. `git show origin/lamp-voice:lampOS/deploy/factory/steps.sh > /tmp/steps.sh`, then
+**By hand,** on a lamp that has been through its run, hands off the arm, in `robots/lamp/hardware/test/bench`:
 
-       PATH=$PWD:$PATH BODY_V2=yes V2_ANY_BUILD=yes SERVO_STRESS_CPU=0 STEPS=/tmp/steps.sh bash frun.sh ID IP
-
-   (`V2_ANY_BUILD=yes`: without it the run stops once it knows the arm, as 21233 itself cannot hold a v2 arm's stand.)
-   The lamp says its own ID before and after the calibration. A person must be there. Within 300 s: every joint through its full range, **the head all the way up and down**, folded
-   again, **each head pad twice, the main button twice**, then BT_3 once. Hands off only once the status says `servo stress`.
-   Stopped on the inputs? Run it again: the calibration is kept, only the touches are asked again.
-3. Follow `/var/lib/lamp-test/factory-run.status` on the lamp. `SERVO_STRESS=PASS` and `HATV2_SETUP=PASS` must both be in
-   `/var/lib/lamp-test/factory.env`. The run ends PARTLY TESTED: 5 minutes is not the full 25.
-4. Hands off, then `PATH=$PWD:$PATH bash ../tools/body-v2/put.sh ID IP on` (`off`: lampOS's own body again; `status`).
+    PATH=$PWD:$PATH bash ../tools/body-v2/put.sh ID IP on       # or: off (lampOS's own body again), status
 
 Good to know:
 
-- **No camera on USB stops the run.** Fix its cable first. `touch /home/orangepi/NO_CAMERA_OK` on the lamp tests the rest
-  and keeps the camera recorded as FAIL.
-- **v2 holds lampOS updates, and a reset keeps v2 on.** `put.sh ID IP off` before a lamp goes to a customer.
-- The fan starts at the next power-on after the board setup, not before.
-- A replaced servo: calibrate and test again from step 2, with `CALIBRATE=yes`.
-
-The source of the v2 lamp-body is the branch `hw-first/lamp-body-v2-21233`.
+- **It stays on when the lamp goes to its customer.** A factory reset keeps it. `off` puts the head to the table again, and
+  the reset guard lets no such lamp go to a customer (`tools/lamp-guard.sh`).
+- **lampOS's rename takes it over, so it stays on for that too.** The rename knows exactly this drop-in, stand file and binary,
+  sets the drop-in aside and writes its stand and `--body v2` into the new `lamp.env` (`migration/host/body_v2.rs`). A HAT v1
+  lamp went through that by itself on 24 Dec. So nothing `install.sh` writes is ever changed: one byte of difference, or `off`
+  before the rename, and the lamp comes out of it on the v1 stand.
+- **A replaced servo, or another v2 arm:** `CALIBRATE=yes bench/frun.sh ID IP`. The run works the stand out again. With a v1 arm
+  in it, the run takes this body off.
+- **The binary is not in git.** It's on the bench Mac, `~/.factory-lamp/body-v2/`, checked against `lamp-body.sha256`
+  (`put.sh file` says where). A build elsewhere is another binary, which the rename does not know: copy this one. Its source is
+  the branch `hw-first/lamp-body-v2-21233`, on the bench Mac only.
+- One agent per lamp. **Never lamp-f76a**: it is with the dev team.
