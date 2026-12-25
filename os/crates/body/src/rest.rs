@@ -329,6 +329,7 @@ mod tests {
                 posture: index,
                 come: 1.0,
                 leaving: false,
+                left: 1.0,
             };
             let mut breath = Breath::default();
             for step in 0..500 {

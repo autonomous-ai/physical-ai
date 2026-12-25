@@ -5304,7 +5304,7 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
     let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 80, 100));
     assert!(!same(before, after), "it forgot the shift: {before:?}");
 
-    let (_, seen, sits) = shifting_run(quiet, 60, false, None, Some(30));
+    let (_, seen, sits) = shifting_run(quiet, 60, false, |_| None, Some(30));
     let (lowest, highest) = arm_between(&seen, 20, 59);
     assert_eq!(lowest, highest, "folded, it stood up for a shift");
     assert!(
