@@ -1577,7 +1577,8 @@ fn whom_the_eyes_know_again_is_the_same_one_whatever_their_number() {
 }
 
 /// A face that shows nobody by the eyes' own bar, small and unsure, is nobody here either: not in the
-/// list, no news, and not the one who was lost a moment ago. From the look that shows someone they
+/// list, no news, not the one who was lost a moment ago, and not in the look that the minds and the
+/// attention are given (`signals.faces`, Reviewer 4 on #12964). From the look that shows someone they
 /// are there, told once, and they stay when the detector is unsure of them again (contract 0.247).
 #[test]
 fn a_face_that_shows_nobody_is_nobody_who_came() {
@@ -1589,6 +1590,8 @@ fn a_face_that_shows_nobody_is_nobody_who_came() {
     };
     let tracks = |run: &mut Replay, at: u64| -> Vec<String> {
         let view = run.world.view(at, false);
+        let looked = view.signals.unwrap().faces.unwrap().it.faces.faces.len();
+        assert_eq!(looked, view.people.len(), "one look, judged once");
         view.people.into_iter().map(|one| one.track).collect()
     };
     desk_second(&mut run, T0, 60, &[]);

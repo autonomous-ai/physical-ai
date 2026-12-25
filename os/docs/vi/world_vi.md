@@ -111,7 +111,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 
 | `signals.` | Là gì | Từ |
 |---|---|---|
-| `faces` | `{at_us, age_ms, faces[]}`: lần nhìn mới nhất của mắt, đúng như mắt đã nói, cả khi không có ai | `humans/faces/tracked` |
+| `faces` | `{at_us, age_ms, faces[]}`: lần nhìn mới nhất của mắt, đúng như mắt đã nói, cả khi không có ai, trừ các khuôn mặt không cho thấy có người theo ngưỡng của chính mắt đèn (hợp đồng 0.247) | `humans/faces/tracked` |
 | `body` | `{at_us, score, keypoints}`: cơ thể chắc chắn nhất trong khung hình. Nó không nói là ai: mắt không ghép cơ thể với khuôn mặt | `humans/bodies/tracked` |
 | `turn` | câu đang được nói, và câu mới nhất khi đã xong, cho đến khi giọng nói mất hoặc khởi động lại: id, trạng thái và, lúc kết thúc, có lời hay không | `hearing/turn` |
 | `line` | câu đang được nói, kèm các lời đã nghe được đến lúc đó, để tâm trí bắt đầu suy nghĩ sớm (contract 0.158). Mất đi khi câu có lời cuối cùng: lời đó nằm trong `happened`, và chỉ lời đó mới tính | `hearing/line`, chưa phải bản cuối |
