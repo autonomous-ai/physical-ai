@@ -974,6 +974,25 @@ def first_minute_test():
     expect("thought-feelings: a sad lamp as tall as a calm one fails", feelings_scene(sad=0.0), 1, "FAIL sad-lower-than-calm")
     expect("thought-feelings: a happy lamp that sinks fails", feelings_scene(happy=0.05), 1, "FAIL happy-not-lower")
 
+    def feeling_acts(kind="act", listed=True, asked=True, end="did", move="did"):
+        """Happy, scared and sad, 10 s each, with the act of each; the arguments spoil the scared one alone."""
+        r = Recording().world(4.0).add(1.0, "act/library", {"acts": [{"name": n, "line": "A move."} for n in ("delight", "droop") + (("cower",) if listed else ())]})
+        for n, (felt, name) in enumerate((("happy", "delight"), ("scared", "cower"), ("sad", "droop"))):
+            at, its = 10.0 + 10 * n, felt == "scared"
+            r.add(at, "expression/state", {"mood": {"felt": {"kind": felt, "since_us": int(at * S), "until_us": int((at + 90) * S)}}})
+            if its and not asked:
+                continue
+            r.add(at + 0.2, "act/request", {"id": f"feeling-{int(at * S)}", "cause": f"t{n}", "from": "expression", "action": {"kind": kind if its else "act", "what": name}})
+            r.outcome(at + 6, f"f{n}-0", f"feeling-{int(at * S)}", who="body", what=f"move.{name}", outcome=move if its else "did", took_ms=5800)
+            r.outcome(at + 6.1, f"feeling-{int(at * S)}", f"t{n}", who="body", what=f"act.{name}", outcome=end if its else "did")
+        return r.world(45.0).run("thought-feeling-acts")
+    expect("thought-feeling-acts: an act for each, played, passes", feeling_acts(), 0, "PASS scared-played")
+    expect("thought-feeling-acts: a move asked of the body fails", feeling_acts(kind="body"), 1, "FAIL scared-asks-an-act")
+    expect("thought-feeling-acts: an act the library lacks fails", feeling_acts(listed=False), 1, "FAIL scared-asks-an-act")
+    expect("thought-feeling-acts: a feeling that asks nothing fails", feeling_acts(asked=False), 1, "FAIL scared-asks-an-act")
+    expect("thought-feeling-acts: an act cut short fails", feeling_acts(end="cut"), 1, "FAIL scared-played")
+    expect("thought-feeling-acts: an act whose move was dropped fails", feeling_acts(move="dropped"), 1, "FAIL scared-played")
+
     expect("thought-said: the answer is in the next asks with its age, passes", said_scene(), 0, "PASS said-when")
     expect("thought-said: the answer missing from the asks fails", said_scene(block=False), 1, "FAIL said-in-moment")
     expect("thought-said: no age given fails", said_scene(ago=False), 1, "FAIL said-when")
