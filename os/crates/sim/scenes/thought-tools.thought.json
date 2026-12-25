@@ -1,0 +1,56 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    },
+    {
+      "first_ms": 7000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    },
+    {
+      "first_ms": 7000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    },
+    {
+      "first_ms": 7000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    },
+    {
+      "first_ms": 7000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: what is over there\nhabits: nothing\naction selection: a look to the left\nlearning: nothing\nactions:\n- look: left"
+    },
+    {
+      "first_ms": 7000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    },
+    {
+      "first_ms": 7000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: a little sunset\nhabits: nothing\naction selection: my own light, for a moment\nlearning: nothing\nactions:\n- light: orange {\"seconds\": 4}"
+    },
+    {
+      "first_ms": 7000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    },
+    {
+      "first_ms": 7000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: a nod to him\nhabits: nothing\naction selection: one nod\nlearning: nothing\nactions:\n- move: nod"
+    },
+    {
+      "first_ms": 7000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing",
+      "again": true
+    }
+  ]
+}
