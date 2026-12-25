@@ -240,6 +240,42 @@ def task_stop_scene(stop="accepted", ended="cut", twice=False, early=False):
     return r
 
 
+def task_two_scene(stopped=2, first="did", second="cut", told=("tidy my notes", "write a packing list"), once=True):
+    """Two jobs begun at 10 s and 30 s, asked about at 40 s; the second is stopped at 50 s, and the first ends by itself."""
+    r = Recording().world(0.5)
+    for at, ident, text in ((10.0, "d2", "Hey Lamp, ask the agent to tidy my notes."), (30.0, "d4", "Hey Lamp, ask the agent to write a packing list.")):
+        r.add(at, "voice/heard", {"text": text, "finished": True})
+        r.add(at + 0.4, "mind/decision", {"id": ident, "cause": "line", "cause_id": f"l{ident}", "said": True, "quiet": None,
+                                          "acts": [{"actor": "tasks", "verb": "run", "setting": "accepted"}]})
+    r.add(40.0, "voice/heard", {"text": "Hey Lamp, what are you working on?", "finished": True})
+    r.add(50.0, "voice/heard", {"text": "Hey Lamp, stop the packing list.", "finished": True})
+    if second:
+        r.outcome(50.6, "d4-a1", "ld4", took_ms=20000, who="tasks", what="run", outcome=second)
+    if not once:
+        r.outcome(50.7, "d4-a1", "ld4", took_ms=20000, who="tasks", what="run", outcome=second)
+    if first:
+        r.outcome(70.0, "d2-a1", "ld2", took_ms=59000, who="tasks", what="run", outcome=first)
+    lines = "".join(f'\n- "{words}" (number {n + 1}), asked for 20 seconds ago: under way' for n, words in enumerate(told))
+    r.files = {"asked.jsonl": json.dumps({"scene_us": 40 * S, "body": {"messages": [
+        {"role": "system", "content": "What you are working on:" + lines},
+        {"role": "user", "content": "Hey Lamp, what are you working on?"}]}})}
+    return r
+
+
+def task_fails_scene(ended="failed", told="failed", twice=False):
+    r = Recording().world(0.5).add(10.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.", "finished": True})
+    r.add(10.4, "mind/decision", {"id": "d2", "cause": "line", "cause_id": "l2", "said": True, "quiet": None,
+                                  "acts": [{"actor": "tasks", "verb": "run", "setting": "accepted"}]})
+    for k in range(2 if twice else 1):
+        r.outcome(20.0 + k, "d2-a1", "l2", took_ms=10000, who="tasks", what="run", outcome=ended)
+    r.world(22.0, tasks_running=0)
+    r.add(30.0, "voice/heard", {"text": "Hey Lamp, how did it go?", "finished": True})
+    r.files = {"asked.jsonl": json.dumps({"scene_us": 30 * S, "body": {"messages": [
+        {"role": "system", "content": f'What you worked on:\n- "tidy my notes" (number 1), asked for 20 seconds ago: {told}'},
+        {"role": "user", "content": "Hey Lamp, how did it go?"}]}})}
+    return r
+
+
 def expect(name, got, status, needle=None):
     code, printed = got
     ok = code == status and (needle is None or needle in printed)
@@ -4060,6 +4096,15 @@ def main():
     expect("task-stop: told twice fails", task_stop_scene(twice=True).run("task-stop"), 1, "FAIL run-cut")
     expect("task-stop: ended before the line fails", task_stop_scene(early=True).run("task-stop"), 1, "FAIL run-cut")
     expect("task: a start refused fails", task_scene(ran="conflict").run("task"), 1, "FAIL run-on-the-asking")
+    expect("task-two: passes", task_two_scene().run("task-two", "--asked", "{dir}/asked.jsonl"), 0, "PASS the-other-goes-on")
+    expect("task-two: told of one only fails", task_two_scene(told=("tidy my notes",)).run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL told-both")
+    expect("task-two: the wrong one stopped fails", task_two_scene(first="cut", second="did").run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL the-one-named-ends")
+    expect("task-two: both stopped fails", task_two_scene(first="cut").run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL the-other-goes-on")
+    expect("task-two: an end told twice fails", task_two_scene(once=False).run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL each-ends-once")
+    expect("task-fails: passes", task_fails_scene().run("task-fails", "--asked", "{dir}/asked.jsonl"), 0, "PASS told-that-it-failed")
+    expect("task-fails: told as done fails", task_fails_scene(told="done").run("task-fails", "--asked", "{dir}/asked.jsonl"), 1, "FAIL told-that-it-failed")
+    expect("task-fails: ended as done fails", task_fails_scene(ended="did").run("task-fails", "--asked", "{dir}/asked.jsonl"), 1, "FAIL run-failed")
+    expect("task-fails: ended twice fails", task_fails_scene(twice=True).run("task-fails", "--asked", "{dir}/asked.jsonl"), 1, "FAIL run-failed")
     expect("task: no outcome from the tasks fails", task_scene(ended=None).run("task"), 1, "FAIL task-did")
     expect("task: a run that failed fails", task_scene(ended="failed").run("task"), 1, "FAIL task-did")
     expect("task: an outcome for another decision's act fails", task_scene(ask="d9-a1").run("task"), 1,

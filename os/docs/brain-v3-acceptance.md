@@ -136,6 +136,10 @@ On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain
 
 **Stopped, and confirmed late: `task-stop-late`.** The same, with an agent that confirms the stop 10 s later (`--tasks-stop-after 10`), past what a talk can wait. `stopped`: the act says `unconfirmed`, never `accepted`. `run-cut` as above.
 
+**Two at once: `task-two`.** His notes, then a packing list while those are still under way, each begun on its own asking (`two-begun`). Asked in between "what are you working on?", the talk is told both, under way, each with its number (`told-both`). "Stop the packing list" ends that one, `cut` (`the-one-named-ends`), and the notes go on to their own `did` (`the-other-goes-on`). Each run ends once (`each-ends-once`).
+
+**It goes wrong: `task-fails`.** The agent can't do it (`--tasks-fail`). The run ends `failed`, once, before he asks (`run-failed`), `world/state` says none running (`news-settled`), and asked "how did it go?" the talk is told that it failed, never that it is done (`told-that-it-failed`).
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.
