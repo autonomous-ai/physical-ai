@@ -6,22 +6,29 @@ use pai_msgs::HearingLine;
 
 #[derive(Default)]
 pub struct Care {
-    /// Lines whose words said it, and when each began, for as long as asking who to call belongs to them.
+    /// Lines whose words said it, and when each began, for as long as such a turn holds.
     said: Vec<(String, u64)>,
+    /// When the last line of such a turn began: one with those words, or one that asked who to call.
+    last: Option<u64>,
 }
 
 impl Care {
     /// Marks `line` as it goes out. What was once marked stays so, however a later reading spells it: a gentle answer
     /// too many costs less than one that is missing.
     pub fn mark(&mut self, line: &mut HearingLine) {
-        let soon = u64::try_from(pai_care::AGAIN_AFTER.as_micros()).unwrap_or(u64::MAX);
-        (self.said).retain(|(_, at)| line.start_us.saturating_sub(*at) < soon);
+        let hold = u64::try_from(pai_care::HOLD.as_micros()).unwrap_or(u64::MAX);
+        let holds = |at: u64| line.start_us.saturating_sub(at) < hold;
+        self.said.retain(|(_, at)| holds(*at));
         let Some(words) = &line.words else {
             return;
         };
         let known = self.said.iter().any(|(id, _)| *id == line.line);
         line.harm = known || pai_care::said_harm(words);
-        line.care = line.harm || (!self.said.is_empty() && pai_care::asks_who_to_call(words));
+        line.care =
+            line.harm || (self.last.is_some_and(holds) && pai_care::asks_who_to_call(words));
+        if line.care {
+            self.last = self.last.max(Some(line.start_us));
+        }
         if line.harm && !known {
             self.said.push((line.line.clone(), line.start_us));
         }
@@ -77,7 +84,17 @@ mod tests {
         assert_eq!(room.hears(10 * S, "I want to die."), (true, true));
         assert_eq!(room.hears(20 * S, "Who can I call?"), (false, true));
         assert_eq!(room.hears(30 * S, "What time is it?"), (false, false));
-        assert_eq!(room.hears(400 * S, "Who can I call?"), (false, false));
+        // As long as it holds for every program (`pai_care::HOLD`), from the last line of such a turn.
+        let hold = pai_care::HOLD.as_secs();
+        assert_eq!(
+            room.hears((hold + 10) * S, "Who can I call?"),
+            (false, true)
+        );
+        assert_eq!(room.hears((2 * hold) * S, "Who can I call?"), (false, true));
+        assert_eq!(
+            room.hears((3 * hold) * S, "Who can I call?"),
+            (false, false)
+        );
     }
 
     #[test]
