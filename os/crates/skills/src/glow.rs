@@ -192,6 +192,22 @@ pub struct Glows {
     pub pulses: Arc<Mutex<HashMap<String, Instant>>>,
 }
 
+impl Glows {
+    pub fn new(bus: &Bus, acts: Acts) -> Self {
+        Self {
+            bus: bus.clone(),
+            acts,
+            every: GLOW_EVERY,
+            pulses: Arc::default(),
+        }
+    }
+
+    /// The same, asked on `bus` itself.
+    pub fn on(bus: &Bus) -> Self {
+        Self::new(bus, Acts::on(bus))
+    }
+}
+
 /// A lock that a panic elsewhere left poisoned is still used: what it holds
 /// is a light or a publisher, whole either way (the seventh on #1132).
 fn locked<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
