@@ -21,6 +21,8 @@ pub struct Ask {
     pub by_us: u64,
     /// While another sounds it waits, for as long as `by_us` leaves it. Without, it is refused.
     pub waits: bool,
+    /// Its asker says that it is a sound beside something else, an act's own: any words end it.
+    pub gives_way: bool,
 }
 
 /// How an ask ended, in `robot/outcome`'s words.
@@ -79,7 +81,10 @@ impl Desk {
             return Ok(());
         }
         let (talk, mut words) = (piece.talk.clone(), Talk::new(&ask.id));
-        self.may(&ask)?;
+        // Silence as an answer makes no sound: there is nothing to hold, and nothing in its way.
+        if !piece.has_nothing() {
+            self.may(&ask)?;
+        }
         words.take(piece).map_err(Refused::code)?;
         self.takes(ask, talk, words);
         Ok(())
@@ -105,13 +110,17 @@ impl Desk {
         if self.holds(ask.whose) {
             return Err("held");
         }
-        if !self.asks.is_empty() && !ask.waits {
+        let mut before = self.asks.iter();
+        if before.any(|one| !one.ask.gives_way || ask.gives_way) && !ask.waits {
             return Err("busy");
         }
         Ok(())
     }
 
     fn takes(&mut self, ask: Ask, talk: String, words: Talk) {
+        for saying in self.asks.iter_mut().filter(|one| one.ask.gives_way) {
+            saying.end("outranked", ask.source.clone());
+        }
         self.asks.push(Saying {
             ask,
             talk,

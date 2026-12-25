@@ -13,6 +13,7 @@ fn ask(id: &str) -> Ask {
         asked_us: S,
         by_us: 5 * S,
         waits: false,
+        gives_way: false,
     }
 }
 
@@ -227,4 +228,43 @@ fn a_speaker_that_is_gone_ends_the_ask_and_not_the_desk() {
         room.steps(60),
         ["a: Failed unavailable - 0", "b: begun", "b: Did - - 8"]
     );
+}
+
+/// The way out for a sound of an act's own: whatever is said to somebody goes first.
+#[test]
+fn an_acts_sound_gives_way_to_words_and_words_to_no_sound() {
+    let sound = |id: &str| Ask {
+        gives_way: true,
+        ..ask(id)
+    };
+    let mut room = Room::new();
+    room.desk.ask(sound("purr"), line("t1")).unwrap();
+    assert_eq!(room.steps(3), ["purr: begun"]);
+    assert_eq!(room.desk.ask(sound("mew"), line("t2")), Err("busy"));
+    room.desk.ask(ask("answer"), line("t3")).unwrap();
+    assert_eq!(room.desk.ask(sound("mew"), line("t4")), Err("busy"));
+    assert_eq!(
+        room.steps(200),
+        [
+            "purr: begun",
+            "purr: Cut outranked mind 0",
+            "answer: begun",
+            "answer: Did - - 8"
+        ]
+    );
+}
+
+/// An answer of no words: it is over at once, also while the lamp is held quiet, and sends the
+/// speaker nothing.
+#[test]
+fn silence_as_an_answer_is_held_by_nothing() {
+    let mut room = Room::new();
+    room.desk.hold(Some(GateHold {
+        scopes: vec!["all".to_owned()],
+        why: None,
+    }));
+    assert_eq!(room.desk.ask(ask("words"), line("t1")), Err("held"));
+    let nothing = piece("t2", 1, "", Some(AnswerEnd::Whole));
+    room.desk.ask(ask("quiet"), nothing).unwrap();
+    assert_eq!(room.steps(1), ["quiet: Did - - 0"]);
 }

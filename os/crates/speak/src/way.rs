@@ -78,9 +78,12 @@ impl Way {
         self.at_once = self.sent + self.hand.len() as u64;
     }
 
-    /// All its sound has come.
+    /// All its sound has come. With none at all it is over: the speaker has nothing to tell of it.
     pub fn whole(&mut self) {
         self.whole = true;
+        if self.sent == 0 && self.hand.is_empty() {
+            self.ended.get_or_insert(PlayedEnd::Whole);
+        }
     }
 
     /// It ends here: nothing more of it is to be heard.

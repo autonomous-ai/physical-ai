@@ -16,7 +16,8 @@ pub enum Read {
     More(TalkPiece),
 }
 
-const MIND: [&str; 2] = ["pai-mind.service", "pai-act.service"];
+const ACT: &str = "pai-act.service";
+const MIND: [&str; 2] = ["pai-mind.service", ACT];
 const SKILLS: &str = "pai-skills.service";
 const SEEN: &str = "pai-seen.service";
 /// They say only what a person asked for: the app's two doors.
@@ -113,6 +114,15 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     if by_us <= now_us {
         return Err("expired");
     }
+    // An act's own sound: it begins at once or not at all.
+    let gives_way = body.get("act").and_then(Value::as_bool) == Some(true);
+    if gives_way && unit != ACT {
+        return Err("not_allowed");
+    }
+    // Nothing is made ahead here yet.
+    if body.get("made_only").and_then(Value::as_bool) == Some(true) {
+        return Err("not_made");
+    }
     let ask = Ask {
         id: call.to_owned(),
         cause,
@@ -120,7 +130,8 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         whose,
         asked_us: now_us,
         by_us,
-        waits: waits.is_some(),
+        waits: waits.is_some() && !gives_way,
+        gives_way,
     };
     let ask = Box::new(ask);
     Ok(match (piece, file) {
@@ -175,6 +186,19 @@ mod tests {
             of(&more, "pai-act.service", "c-2", S),
             Ok(Read::More(_))
         ));
+    }
+
+    #[test]
+    fn an_acts_own_sound_begins_at_once_or_not_at_all() {
+        let mut sound = json!({"skill": "act", "text": "[sleepy] Mrrrow?", "exact": true,
+            "act": true, "made_only": false, "expires_in_ms": 60_000, "cause": "a-1",
+            "claim": claim("skill")});
+        let ask = first(&sound, "pai-act.service").unwrap();
+        assert!(ask.gives_way && !ask.waits);
+        sound["made_only"] = json!(true);
+        assert_eq!(first(&sound, "pai-act.service"), Err("not_made"));
+        sound["claim"] = json!(null);
+        assert_eq!(first(&sound, "pai-body.service"), Err("not_allowed"));
     }
 
     #[test]
