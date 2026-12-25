@@ -3210,11 +3210,11 @@ fn the_apps_off_and_on_hold_through_a_round_and_a_restart() {
         )
         .unwrap()
     };
-    let dance_on = repo("dance/skill.toml");
-    let dance_off = format!("{}{dance_on}", pai_update::install::OFF_LINE);
+    let pose_on = repo("pose/skill.toml");
+    let pose_off = format!("{}{pose_on}", pai_update::install::OFF_LINE);
     let files = [
-        ("dance/skill.toml", dance_off.clone()),
-        ("dance/SKILL.md", repo("dance/SKILL.md")),
+        ("pose/skill.toml", pose_off.clone()),
+        ("pose/SKILL.md", repo("pose/SKILL.md")),
         ("head-pat/skill.toml", repo("head-pat/skill.toml")),
         ("head-pat/SKILL.md", repo("head-pat/SKILL.md")),
     ];
@@ -3232,42 +3232,36 @@ fn the_apps_off_and_on_hold_through_a_round_and_a_restart() {
     let product = bundle(&files);
     let names = |text: &str| -> Vec<String> { text.lines().map(str::to_owned).collect() };
 
-    assert_eq!(app_turns(&lamp, "on", "dance"), "turned dance on");
+    assert_eq!(app_turns(&lamp, "on", "pose"), "turned pose on");
     assert_eq!(app_turns(&lamp, "off", "head-pat"), "turned head-pat off");
     let checks = skills_with_checks("2", "");
     build_with_product_skills(&mut lamp, 2, "voice 1", &checks, &product);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_on);
-    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_on);
+    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "pose\n");
     assert_eq!(
         fs::read_to_string(state_dir.join("off")).unwrap(),
         "head-pat\n"
     );
     let (running, off) = restarted(&lamp);
-    assert_eq!(
-        (running, off),
-        (names("dance\nhead-pat"), names("head-pat"))
-    );
+    assert_eq!((running, off), (names("head-pat\npose"), names("head-pat")));
 
     // On again and off again, the other way round.
     assert_eq!(app_turns(&lamp, "on", "head-pat"), "turned head-pat on");
-    assert_eq!(app_turns(&lamp, "off", "dance"), "turned dance off");
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_off);
+    assert_eq!(app_turns(&lamp, "off", "pose"), "turned pose off");
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_off);
     let checks = skills_with_checks("3", "");
     build_with_product_skills(&mut lamp, 3, "voice 1", &checks, &product);
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_off);
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_off);
     // Head pat's turn-on is the person's too, kept though its file is on.
     assert_eq!(
         fs::read_to_string(state_dir.join("on")).unwrap(),
         "head-pat\n"
     );
-    assert_eq!(
-        fs::read_to_string(state_dir.join("off")).unwrap(),
-        "dance\n"
-    );
+    assert_eq!(fs::read_to_string(state_dir.join("off")).unwrap(), "pose\n");
     let (running, off) = restarted(&lamp);
-    assert_eq!((running, off), (names("head-pat"), names("dance")));
+    assert_eq!((running, off), (names("head-pat"), names("pose")));
 }
 
 /// #5744's readers: the app's off then on of a core skill the build shipped
@@ -3285,12 +3279,12 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
         .unwrap()
     };
     let off = |text: &str| format!("{}{text}", pai_update::install::OFF_LINE);
-    let (dance_on, pat_on) = (repo("dance/skill.toml"), repo("head-pat/skill.toml"));
-    let (dance_off, pat_off) = (off(&dance_on), off(&pat_on));
-    let (dance_md, pat_md) = (repo("dance/SKILL.md"), repo("head-pat/SKILL.md"));
+    let (pose_on, pat_on) = (repo("pose/skill.toml"), repo("head-pat/skill.toml"));
+    let (pose_off, pat_off) = (off(&pose_on), off(&pat_on));
+    let (pose_md, pat_md) = (repo("pose/SKILL.md"), repo("head-pat/SKILL.md"));
     let shipped_on = [
-        ("dance/skill.toml", dance_on.as_str()),
-        ("dance/SKILL.md", dance_md.as_str()),
+        ("pose/skill.toml", pose_on.as_str()),
+        ("pose/SKILL.md", pose_md.as_str()),
         ("head-pat/skill.toml", pat_on.as_str()),
         ("head-pat/SKILL.md", pat_md.as_str()),
     ];
@@ -3303,14 +3297,14 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
     fs::create_dir_all(&state_dir).unwrap();
     let names = |text: &str| -> Vec<String> { text.lines().map(str::to_owned).collect() };
 
-    assert_eq!(app_turns(&lamp, "off", "dance"), "turned dance off");
-    assert_eq!(app_turns(&lamp, "on", "dance"), "turned dance on");
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_on);
-    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
+    assert_eq!(app_turns(&lamp, "off", "pose"), "turned pose off");
+    assert_eq!(app_turns(&lamp, "on", "pose"), "turned pose on");
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_on);
+    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "pose\n");
 
     let product = bundle(&[
-        ("dance/skill.toml", dance_off.as_str()),
-        ("dance/SKILL.md", dance_md.as_str()),
+        ("pose/skill.toml", pose_off.as_str()),
+        ("pose/SKILL.md", pose_md.as_str()),
         ("head-pat/skill.toml", pat_off.as_str()),
         ("head-pat/SKILL.md", pat_md.as_str()),
     ]);
@@ -3322,14 +3316,14 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
         &product,
     );
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_on);
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_on);
     assert_eq!(lamp.skill_file("head-pat/skill.toml").unwrap(), pat_off);
-    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
-    assert_eq!(restarted(&lamp), (names("dance"), vec![]));
+    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "pose\n");
+    assert_eq!(restarted(&lamp), (names("pose"), vec![]));
 
     // Off again in the app: off, out of `on`, and off through a round.
-    assert_eq!(app_turns(&lamp, "off", "dance"), "turned dance off");
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_off);
+    assert_eq!(app_turns(&lamp, "off", "pose"), "turned pose off");
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_off);
     assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "");
     build_with_product_skills(
         &mut lamp,
@@ -3339,12 +3333,9 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
         &product,
     );
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_off);
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_off);
     assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "");
-    assert_eq!(
-        fs::read_to_string(state_dir.join("off")).unwrap(),
-        "dance\n"
-    );
+    assert_eq!(fs::read_to_string(state_dir.join("off")).unwrap(), "pose\n");
 }
 
 /// The guard stays the net: a skill of the person's that the new
