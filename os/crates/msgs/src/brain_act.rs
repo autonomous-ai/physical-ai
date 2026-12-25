@@ -261,8 +261,12 @@ impl ActAskReply {
     pub const TOPIC: &str = "act/ask/reply";
     /// What became of the ask.
     pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
-    /// Its askers, as the kernel names them: the talker.
-    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+    /// Its askers, as the kernel names them: the talker, and a skill's run, whose step may be part
+    /// of what a person asked for and has to know how it went.
+    pub const CALLERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-mind.service", "pai"),
+        pai_bus::Writer::new("pai-skills.service", "pai"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

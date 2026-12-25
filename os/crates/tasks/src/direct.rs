@@ -430,6 +430,8 @@ fn backoff_most_for(engine: EngineKind, waiting: bool) -> Duration {
 /// While ready and idle, readiness is looked at again this often, so a
 /// gateway gone between tasks is known before the next ask.
 pub const IDLE_READY_EVERY: Duration = Duration::from_secs(30);
+/// Why the kept session's reset says it was run ([`Direct::forget`]).
+pub const FORGOTTEN: &str = "the owner's forget everything";
 /// Why a rotation run at the idle look says it was run
 /// ([`Direct::rotate_if_full_while_idle`]).
 pub const IDLE_ROTATION: &str = "an idle rotation (a full conversation)";
@@ -773,6 +775,9 @@ struct Inner {
     /// ([`Direct::rotate`]): the pump sends nothing and never takes the
     /// session until it ends.
     resetting_since: Option<Instant>,
+    /// The owner asked to forget everything ([`Direct::forget`]): the kept
+    /// conversation is reset before the next turn goes into it.
+    forget_due: bool,
     /// No turn is handed over before this ([`BUSY_RETRY`]).
     retry_at: Option<Instant>,
     /// The gateway refused an idle rotation's reset (not busy, not timed
@@ -1339,6 +1344,9 @@ impl Direct {
                 self.rest(Duration::from_millis(200));
                 continue;
             }
+            if self.forget_now() {
+                continue;
+            }
             let next = {
                 let inner = self.lock();
                 // Spoken tasks go ahead of skill runs and makes, as in the
@@ -1374,6 +1382,29 @@ impl Direct {
             }
             self.rest(Duration::from_secs(1));
         }
+    }
+
+    /// The owner's "forget everything": the kept conversation, with the
+    /// person's words in it, is ended and deleted. At once when no turn is
+    /// under way, else right after it and before the next one.
+    pub fn forget(&self) {
+        self.lock().forget_due = true;
+        self.changed.notify_all();
+    }
+
+    /// Whether a forget owed ([`Self::forget`]) was begun now, on its own
+    /// thread ([`Self::rotate`]). One the gateway refused is tried again,
+    /// after a turn that waits: it never holds the person's next task.
+    fn forget_now(self: &Arc<Self>) -> bool {
+        {
+            let inner = self.lock();
+            let paused = inner.retry_at.is_some_and(|at| Instant::now() < at);
+            if !inner.forget_due || paused || (inner.idle_rotation_refused && inner.waiting()) {
+                return false;
+            }
+        }
+        self.rotate("", false, FORGOTTEN.to_owned());
+        true
     }
 
     /// Waits, at most a second, while a person's stop's abort waits for the
@@ -2060,6 +2091,9 @@ impl Direct {
                 if agent.is_empty() {
                     inner.idle_rotation_refused = true;
                 }
+                if inner.forget_due {
+                    inner.retry_at = Some(Instant::now() + BUSY_RETRY);
+                }
                 drop(inner);
                 self.changed.notify_all();
                 return;
@@ -2099,6 +2133,7 @@ impl Direct {
                 inner.tokens = 0;
                 inner.session_turns = 0;
                 inner.resets += 1;
+                inner.forget_due = false;
                 Ok(())
             }
             Err(error) => {
