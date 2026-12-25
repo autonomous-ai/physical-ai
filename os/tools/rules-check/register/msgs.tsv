@@ -2,6 +2,7 @@ msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what beca
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_asks.rs BodyMoveRequest::FELT	plumbing	The names of the moves drawn for a feeling, as NAMED names the rest: the list a model is told leaves them out, since it names the feeling itself.
+msgs/brain_asks.rs BodyMoveRequest::TWICE	plumbing	The names of the dances that can be asked twice: the ones the body has a point for, where the second is laid over the first.
 msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on the bus, as any voice/say's; a longer text goes in more pieces
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
