@@ -90,15 +90,17 @@ class Mem0:
 
 
     def look(self, words):
-        """The files of its folder that still hold the words, its store's and its history's; and the talks with no memory."""
-        wanted, places = words.lower().encode(), 0
+        """The memories that still hold the words, and the files of its folder that do; and the talks with no memory."""
+        wanted, files = words.lower(), 0
         for folder, _, names in os.walk(self.folder):
             for name in names:
                 with open(os.path.join(folder, name), "rb") as file:
-                    places += bool(words) and wanted in file.read().lower()
-        return {"places": places, "talks": sum(bool(lines) for lines, _ in self.talks.values()),
+                    files += bool(words) and wanted.encode() in file.read().lower()
+        kept = [row["memory"] for row in self.memory.get_all(filters=ROOM, top_k=100_000)["results"]]
+        return {"places": sum(bool(words) and wanted in memory.lower() for memory in kept), "files": files,
+                "talks": sum(bool(lines) for lines, _ in self.talks.values()),
                 "empty": sum(bool(lines) and not made for lines, made in self.talks.values()),
-                "told_the_day_of_the_run": sum(f"{datetime.now():%Y-%m-%d}" in row["memory"] for row in self.memory.get_all(filters=ROOM, top_k=100_000)["results"])}
+                "told_the_day_of_the_run": sum(f"{datetime.now():%Y-%m-%d}" in memory for memory in kept)}
 
 
 def main():
