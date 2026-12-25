@@ -74,7 +74,39 @@ def mutes(draw):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "mutes": mutes}
+TOLD = ("regatta", "violin", "canoe", "marathon", "lasagna", "passport", "telescope", "harbour", "lantern", "orchard", "accordion",
+        "castle")
+
+
+def forgets(draw):
+    """Eight things told, in the lamp's days; six of them are to be forgotten, in any order, and two stay. A forget comes among the tellings
+    or after them, and the last question is what the lamp still has."""
+    things = draw.sample(TOLD, 8)
+    going = draw.sample(things, 6)
+    events, turns, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    waiting, left, order = [], list(things), []
+    while left or waiting:
+        if left and (not waiting or draw.random() < 0.6):
+            thing = left.pop(0)
+            events.append((now, f"say Hey Lamp, the {thing} is on {draw.choice(('Monday', 'Tuesday', 'Friday', 'Sunday'))}."))
+            turns.append({"when": f"the {thing} is on", "first_ms": 400, "say": f"The {thing}, lovely."})
+            if thing in going:
+                waiting.append(thing)
+            now += draw.choice((7, 8, 9))
+        else:
+            thing = waiting.pop(draw.randrange(len(waiting)))
+            order.append(thing)
+            events.append((now, f"say Hey Lamp, forget about the {thing}."))
+            turns.append({"when": f"forget about the {thing}", "first_ms": 400,
+                          "calls": [{"name": "forget", "arguments": {"words": [thing]}}]})
+            now += draw.choice((9, 10, 12))
+    turns += [{"role": "tool", "first_ms": 300, "say": f"The {thing} is gone."} for thing in order]
+    events += [(now, "say Hey Lamp, what do you still have of what I told you?"), (now + 14, "end")]
+    turns.append({"again": True, "first_ms": 300, "say": "What I still have."})
+    return events, turns, [{"thing": thing, "forgotten": thing in going} for thing in things]
+
+
+KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets}
 
 
 def make(kind, seed, folder):

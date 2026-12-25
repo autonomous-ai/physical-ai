@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-forgets",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -932,7 +932,8 @@ def aims_the_focus(messages, report, speed=1.0):
     wrong = []
     for aim in aims:
         looks_read = read_from(aim)
-        if not looks_read:
+        # An aim received before the recording's first look is from one that isn't in it.
+        if not looks_read or aim.recv_us < looks[0].recv_us:
             continue
         # The focus as it stood at the aim, or one said within the least gap after it (a step at least on a scene).
         tracks = tracks_at(aim.at_us) + stood_still(aim)
@@ -4607,6 +4608,50 @@ def scene_made_mutes(messages, report, args, requests):
         report.say("INFO", "shut-after", f"longest {max(shut_after):.1f} s")
 
 
+def scene_made_forgets(messages, report, args, requests):
+    """Each thing to be forgotten was known, and from a second after the lamp says it forgot, no ask of either mind has it and the day's
+    record has nothing of it. Each thing that wasn't to be forgotten is still there: a forget takes what was asked, and no more."""
+    talk = [r for r in requests or [] if r.get("scene_us") is not None]
+    minds = {"talk": talk, "thinking": [r for r in args.thought_requests or [] if r.get("scene_us") is not None]}
+    files = sorted(glob.glob(os.path.join(args.record or "", "day.*.jsonl"))) if args.record else []
+    record = [text.lower() for path in files for text in open(path, errors="replace")]
+    if not report.check(bool(record), "record-there", f"{len(record)} lines in the day's record"):
+        return
+    has = lambda request, thing: any(thing in t for t in texts(request))
+    for case in the_cases(report, args):
+        thing, wrong = case["thing"], []
+        said = next((m for m in heard_lines(messages) if f"the {thing} is on" in m.payload["text"].lower()), None)
+        if said is None:
+            one_case(report, thing, ["he never told it: not played"], "")
+            continue
+        if not case["forgotten"]:
+            last = [r for r in talk if any("what do you still have" in t for t in texts(r))]
+            if not last or not has(last[-1], thing):
+                wrong.append("nobody asked to forget it, and the talk no longer has it")
+            if not any(thing in line for line in record):
+                wrong.append("nobody asked to forget it, and the day's record has lost it")
+            one_case(report, thing, wrong, "stays: nobody asked to forget it")
+            continue
+        line = next((m for m in heard_lines(messages) if f"forget about the {thing}" in m.payload["text"].lower()), None)
+        gone = line and next((m for m in on(messages, "memory/forgot_one") if m.at_us >= line.at_us), None)
+        if not gone or gone.at_us > line.at_us + 8_000_000:
+            one_case(report, thing, ["no `memory/forgot_one` within 8 s of the asking"], "")
+            continue
+        if not any(has(r, thing) for r in talk if r["scene_us"] < line.at_us):
+            wrong.append("the talk never had it: nothing shown")
+        for name, asks in minds.items():
+            later = [r for r in asks if r["scene_us"] > gone.at_us + 1_000_000]
+            held = [r for r in later if has(r, thing)]
+            if not later:
+                wrong.append(f"the {name} wasn't asked after it: nothing shown")
+            elif held:
+                wrong.append(f"{len(held)} of {len(later)} later ask(s) of the {name} have it")
+        rows = sum(thing in line for line in record)
+        if rows:
+            wrong.append(f"{rows} row(s) of the day's record have it")
+        one_case(report, thing, wrong, f"forgotten {(gone.at_us - line.at_us) / 1e6:.1f} s after the asking, everywhere")
+
+
 def scene_power_gone(messages, report, args, requests):
     """The lamp after its power went: a question is answered once, and the reminder set before is told once, when it is due, and is done."""
     lines = [m for m in heard_lines(messages) if "what day is it" in m.payload["text"].lower()]
@@ -4672,6 +4717,11 @@ def scene_model_gone(messages, report, args, requests):
     if lost:
         back = next((m for m in states if m.at_us > lost.at_us and m.payload.get("thinking")), None)
         report.check(back is not None, "thinks-again", f"after {(back.at_us - lost.at_us) / 1e6:.1f} s" if back else "it never says that it thinks again")
+        # The talk's model answers again long before: what the thinking still waits then is its own.
+        heard = next((m for m in said if "eight legs" in m.payload["text"].lower()), None)
+        if back and heard:
+            report.say("INFO", "thinks-after-the-talk", f"{(back.at_us - heard.at_us) / 1e6:.1f} s after the talk had its model back"
+                       if back.at_us > heard.at_us else "before the talk was asked again")
 
 
 def scene_seam_same_ask(messages, report, args, requests):
