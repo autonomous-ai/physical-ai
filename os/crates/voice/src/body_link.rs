@@ -337,7 +337,7 @@ impl EyesLink {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// One grant to the eyes, never waited on. A plain no is said again
+    /// One grant to the eyes, never waited on. A no is said again
     /// twice, 10 ms apart, on a thread of its own, while nothing newer has
     /// been said ([`NO_TIMES`]).
     fn say(&mut self, grant: pai_msgs::CameraPermit) {
@@ -346,7 +346,7 @@ impl EyesLink {
             grants.say(&self.bus, &grant);
             grants.said
         };
-        if grant.allowed || grant.close_receipt.is_some() {
+        if grant.allowed {
             return;
         }
         let (out, bus) = (std::sync::Arc::clone(&self.out), self.bus.clone());
@@ -384,10 +384,7 @@ impl EyesLink {
             return;
         }
         self.last = Some((allowed, now_us));
-        self.say(pai_msgs::CameraPermit {
-            allowed,
-            close_receipt: None,
-        });
+        self.say(pai_msgs::CameraPermit { allowed });
         #[cfg(test)]
         if let Some(said) = &self.said {
             said.lock()
@@ -406,16 +403,6 @@ impl EyesLink {
         }
         self.permit(false, 0);
         true
-    }
-
-    /// After [`EyesLink::close`]: ask the eyes to say on `eyes/camera_closed`
-    /// that the camera is shut for this close, once it is (#1802): a no
-    /// again, with the close's token.
-    pub fn ask_close_receipt(&mut self, close: u64) {
-        self.say(pai_msgs::CameraPermit {
-            allowed: false,
-            close_receipt: Some(close),
-        });
     }
 }
 
@@ -480,28 +467,27 @@ mod tests {
         told
     }
 
-    /// Every grant the eyes have been told so far, as `(allowed,
-    /// close_receipt)`.
-    fn granted(eyes: &mut pai_bus::Subscriber) -> Vec<(bool, Option<u64>)> {
+    /// Every grant the eyes have been told so far: whether it allowed.
+    fn granted(eyes: &mut pai_bus::Subscriber) -> Vec<bool> {
         let mut told = Vec::new();
         while let Some(message) = eyes.recv(std::time::Duration::ZERO).unwrap() {
             let grant: pai_msgs::CameraPermit = message.parse().unwrap();
-            told.push((grant.allowed, grant.close_receipt));
+            told.push(grant.allowed);
         }
         told
     }
 
-    const YES: (bool, Option<u64>) = (true, None);
-    const NO: (bool, Option<u64>) = (false, None);
+    const YES: bool = true;
+    const NO: bool = false;
 
     /// Every grant told once a no's repeats have had their time.
-    fn settled(eyes: &mut pai_bus::Subscriber) -> Vec<(bool, Option<u64>)> {
+    fn settled(eyes: &mut pai_bus::Subscriber) -> Vec<bool> {
         std::thread::sleep(NO_AGAIN_AFTER * (NO_TIMES + 3));
         granted(eyes)
     }
 
     /// `told` with a no's repeats folded into the no they repeat.
-    fn folded(mut told: Vec<(bool, Option<u64>)>) -> Vec<(bool, Option<u64>)> {
+    fn folded(mut told: Vec<bool>) -> Vec<bool> {
         told.dedup_by(|this, before| *this == NO && *before == NO);
         told
     }
@@ -549,24 +535,8 @@ mod tests {
         let mut link = EyesLink::on(pai_bus::Bus::new("/dev/null/lvel").unwrap());
         link.permit(true, 0);
         assert!(link.close());
-        link.ask_close_receipt(1);
         drop(link);
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn a_close_receipt_is_asked_for_after_the_no_in_one_exact_message() {
-        let (root, bus, mut eyes) = eyes_bus("receipt");
-        let mut link = EyesLink::on(bus);
-        link.permit(true, 0);
-        assert!(link.close());
-        link.ask_close_receipt(42);
-        // The receipt's ask is newer than the no: no repeat comes after it.
-        assert_eq!(folded(settled(&mut eyes)), [YES, NO, (false, Some(42))]);
-        drop(link);
-        assert!(settled(&mut eyes).is_empty());
-        drop(eyes);
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// A no is said three times, 10 ms apart, so one lost on a full queue is
