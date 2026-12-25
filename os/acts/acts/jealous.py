@@ -1,20 +1,41 @@
 import random
 
+from pai_act.flow import Flow, breathe, burst, glow, halves, over, run
+
 
 async def jealous(robot, size=1.0, speed=1.0):
-    """Glows green, shoots two jealous looks to one side, then turns its nose up and away."""
-    reach = min(size, 1.15)
-    rival = random.choice((-1, 1)) * reach
-    glare = {"turn": 18 * rival, "tilt": 14 * rival, "nod": -12 * reach}
-    forward = {"turn": 0, "tilt": 0, "nod": 5 * reach}
-    sulk = robot.move(
-        glare | {"hold": 0.7},
-        forward | {"shoulder": 12 * reach, "elbow": 6 * reach, "hold": 0.65},
-        glare | {"shoulder": -5 * reach, "elbow": -8 * reach, "hold": 0.45},
-        forward | {"shoulder": 20 * reach, "elbow": 15 * reach, "hold": 0.6},
-        {"turn": -18 * rival, "tilt": -14 * rival, "shoulder": -15 * reach,
-         "elbow": -9 * reach, "nod": 15 * reach, "hold": 1.1},
-        hold=0.2, pace=speed,
+    """Glances twice at a rival, glows green, pushes in for attention and turns away with a huff."""
+    side = random.choice((-1, 1))
+    glare = {"turn": 18 * side, "tilt": 14 * side, "nod": -11, "shoulder": -11, "elbow": -12}
+    blush = (glow("green", 0.68), breathe("orange", 0.24, 0.96, 2.6))
+    sulk = Flow(
+        body=[
+            (1.9, glare),
+            (3.6, {"turn": 0, "tilt": -5 * side, "nod": 5, "shoulder": 8, "elbow": 9}),
+            (5.5, glare),
+            (6.5, glare),
+            (9.1, {"turn": -4 * side, "tilt": -9 * side, "nod": 12, "shoulder": 21, "elbow": 26}),
+            (10.1, {"turn": 5 * side, "tilt": 5 * side, "nod": 1, "shoulder": 14, "elbow": 19}),
+            (12.6, {"turn": -20 * side, "tilt": -16 * side, "nod": 16, "shoulder": -19, "elbow": -14}),
+            (13.5, {"nod": 12, "elbow": -17}),
+            (16, {}),
+        ],
+        light=[
+            (0, run("green", 3.5, width=14, back=0.22, way=side)),
+            (3.8, breathe("green", 0.3, 1, 4.4)),
+            (6.5, over(burst("yellow", 2.6), run("green", 1.4, width=18, back=0.56)), 0.35),
+            (9.3, halves(*blush[::side]), 1.4),
+            (12.5, breathe("warm", 0.2, 0.64, 4.2), 2.8),
+        ],
+        beat=random.uniform(0.45, 0.48) / speed,
+        size=size,
     )
-    robot.light("green", level=3, beside=sulk)
-    await sulk
+    going = sulk.play(robot, "green")
+    await sulk.at(1.6)
+    robot.say("[skeptical] Hmmm?")
+    await sulk.at(10.7)
+    if random.choice((True, False)):
+        robot.say("[sulky] Hmph!")
+    else:
+        robot.say("[scoffs] Pfft!")
+    await going
