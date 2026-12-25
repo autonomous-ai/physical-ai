@@ -2950,7 +2950,7 @@ def turns_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1):
+    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1, small=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
@@ -2962,10 +2962,13 @@ def signals_test():
         if speed != 1:   # the world said before the first message, or those before its first word aren't judged
             r.add(5.0, "world/state", {"signals": {"turn": {"line": "l0", "state": "ended"}}, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         for at, name, topic, payload in said:
+            kept = payload
+            if name == "faces" and small is not None:   # one more face in the look, which the world leaves out
+                payload = {**payload, "faces": [*payload["faces"], {"id": "blur0", "confidence": small, "ymin": 0.4, "ymax": 0.45}]}
             r.add(at, topic, payload)
             if name == lose or quick and at == 10.0:
                 continue
-            held = {**payload, "line": "l9"} if change and name == "turn" else payload
+            held = {**payload, "line": "l9"} if change and name == "turn" else kept
             if name == "stop_heard":
                 held = {**payload, "score": stop[1]}
             now = {**now, name: {**held, "at_us": 1} if name in ("faces", "stop_heard") else held}
@@ -2980,6 +2983,8 @@ def signals_test():
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
     expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
     expect("signals-as-said: another number fails", run(stop=(0.95, 0.94)), 1, "1 of `stop/heard` never came")
+    expect("signals-as-said: a face that shows nobody is left out of the look, passes", run(small=0.62), 0, "PASS signals-as-said: 4 message(s)")
+    expect("signals-as-said: a sure one left out of the look fails", run(small=0.80), 1, "1 of `humans/faces/tracked` never came")
     expect("signals-as-said: told three seconds late fails", run(late=3.0), 1, "FAIL signals-as-said")
     expect("signals-as-said: three of the scene's seconds at 10 times speed are 0.3 s of the lamp's, passes", run(late=3.0, speed=10), 0, "PASS signals-as-said")
     expect("signals-as-said: 25 of them at 10 times speed fails", run(late=25.0, speed=10), 1, "FAIL signals-as-said")
@@ -3136,7 +3141,10 @@ def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
         return {"scene_us": int(at_s * S), "body": {"messages": [{"role": "user", "content": text} for text in said]}}
-    def run(talk_after=(after,), stream_after=("a moment",), knew=("the picnic is on Friday",), told=True, record="a row\n"):
+    def rows(words="a moment", talk="words", stream="words"):
+        said = lambda id, how: {"id": id, "what": "asked", "at_us": int(46.5 * S), how: words}
+        return "".join(json.dumps(row) + "\n" for row in (said("d-1", talk), said("s-r1-7", stream)))
+    def run(talk_after=(after,), stream_after=("a moment",), knew=("the picnic is on Friday",), told=True, record=rows()):
         r = Recording().world(4.0).add(14.0, "voice/heard", {"text": "Hey Lamp, the picnic is on Friday"})
         r.add(28.0, "voice/heard", {"text": line})
         if told:
@@ -3152,7 +3160,9 @@ def forget_test():
     expect("seam-forget: both models and the record let go, passes", run(), 0, "PASS record-lets-go")
     expect("seam-forget: the talker still told of it fails", run(talk_after=("You: The picnic is gone.", after)), 1, "FAIL talker-lets-go")
     expect("seam-forget: the stream still told of it fails", run(stream_after=("you said: the picnic is gone",)), 1, "FAIL stream-lets-go")
-    expect("seam-forget: the record still has it fails", run(record='{"text": "a picnic"}\n'), 1, "FAIL record-lets-go")
+    expect("seam-forget: the record still has it fails", run(record=rows("a picnic")), 1, "FAIL record-lets-go")
+    expect("seam-forget: no words of the talk kept any more fails", run(record=rows(talk="withheld")), 1, "FAIL record-has-talker")
+    expect("seam-forget: no words of the thinking kept any more fails", run(record=rows(stream="withheld")), 1, "FAIL record-has-stream")
     expect("seam-forget: no record fails", run(record=None), 1, "FAIL record-there")
     expect("seam-forget: never told as forgotten fails", run(told=False), 1, "FAIL forgot-told")
     expect("seam-forget: nobody knew of it, no case", run(knew=("a moment",)), 1, "FAIL case-talker-knew")

@@ -646,6 +646,24 @@ def in_32_bits(value):
     return struct.unpack("f", struct.pack("f", value))[0] if isinstance(value, float) and abs(value) < 3e38 else value
 
 
+def shows_someone(face):
+    """The eyes' own bar for somebody (`pai_msgs::shows_someone`)."""
+    return (face.get("confidence") or 0) >= 0.70 or (face.get("ymax") or 0) - (face.get("ymin") or 0) >= 0.10
+
+
+def as_said(name, held, said):
+    """Whether the world holds `said` as it was said. Of a look it leaves out faces that show nobody, and nothing else (contract 0.247)."""
+    if name != "faces" or held == said:
+        return held == said
+    left, rest = list(held.get("faces") or []), []
+    for face in said.get("faces") or []:
+        if left and left[0] == face:
+            left.pop(0)
+        else:
+            rest.append(face)
+    return not left and not any(map(shows_someone, rest)) and {**held, "faces": 0} == {**said, "faces": 0}
+
+
 def signals_as_said(messages, report, speed=1):
     """Everything the senses say goes through `pai-world`: each message is in `world/state`'s `signals` as it was said. How long it took is a count.
     The times are the scene's, and the lamp works at its own pace: at 10 times speed it has 10 times as much of the scene's."""
@@ -668,7 +686,7 @@ def signals_as_said(messages, report, speed=1):
                 if view.at_us > m.at_us + within_us:
                     break
                 held = view.payload["signals"].get(name)
-                if held is not None and what(held) == what(m.payload):
+                if held is not None and as_said(name, what(held), what(m.payload)):
                     told = view
                     break
             if told is not None:
@@ -5257,6 +5275,13 @@ def scene_seam_forget(messages, report, args, requests):
         bad = sum(word in text.lower() for text in lines)
         report.check(not bad, "record-lets-go", f"{bad} of {len(lines)} lines of the record still have it" if bad
                      else "the day's record has nothing of it")
+    # A record that keeps no words at all lets go of everything too (contract 0.238).
+    rows = [json.loads(text) for text in lines if text.strip()]
+    asks = [row for row in rows if row.get("what") == "asked" and row.get("at_us", 0) > since]
+    for name, own in (("talker", True), ("stream", False)):
+        its = [row for row in asks if row["id"].startswith("d-") == own]
+        kept = sum("words" in row for row in its)
+        report.check(kept > 0, f"record-has-{name}", f"{kept} of {len(its)} asks of the {name} after the forget are in the record with their words")
 
 
 SAT_SHARE = 30      # the least a person sees as sitting down, in percent of its height

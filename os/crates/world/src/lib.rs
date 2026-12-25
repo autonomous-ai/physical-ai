@@ -37,10 +37,10 @@ pub const OUTCOMES: &str = "world_outcomes";
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 use pai_msgs::{
-    AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, OwnVoiceEvidence,
-    Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech,
-    SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState,
-    VoiceTurn, WorldState,
+    AgentState, Faces, FacesAged, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy,
+    OwnVoiceEvidence, Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState,
+    SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute,
+    VoicePlayout, VoiceState, VoiceTurn, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -133,13 +133,17 @@ impl World {
         self.grown.eyes_boot(boot);
     }
 
-    /// The faces in view: how many, and how many turned to the lamp. One that shows nobody, by the
-    /// eyes' own bar, is none until a look in which it does (contract 0.247).
-    pub fn faces(&mut self, faces: &Faces, at_us: u64) {
-        let someone = (faces.faces.iter()).filter(|face| self.grown.is_someone(face));
-        let faces = &Faces {
-            faces: someone.cloned().collect(),
-        };
+    /// A look of the eyes. A face in it that shows nobody, by the eyes' own bar, is left out here,
+    /// once for all: of who is in view and of what the programs that act are told of the look
+    /// (contract 0.247).
+    pub fn look(&mut self, mut look: FacesAged, at_us: u64) {
+        (look.faces.faces).retain(|face| self.grown.is_someone(face));
+        self.faces(&look.faces, at_us);
+        self.signals.faces(look, at_us);
+    }
+
+    /// The faces in view: how many, and how many turned to the lamp.
+    fn faces(&mut self, faces: &Faces, at_us: u64) {
         let count = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
         let facing = faces
             .faces

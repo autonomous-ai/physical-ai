@@ -133,7 +133,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 | `signals.` | What it is | From |
 |---|---|---|
-| `faces` | `{at_us, age_ms, faces[]}`: the eyes' newest look as they said it, one with nobody in it too | `humans/faces/tracked` |
+| `faces` | `{at_us, age_ms, faces[]}`: the eyes' newest look as they said it, one with nobody in it too, without the faces that show nobody by the eyes' own bar (contract 0.247) | `humans/faces/tracked` |
 | `body` | `{at_us, score, keypoints}`: the surest body in view. It names nobody: the eyes don't match a body to a face | `humans/bodies/tracked` |
 | `turn` | the line being said, and the newest one once it ended, until the voice goes or begins again: its id, state and, at its end, whether it had words | `hearing/turn` |
 | `line` | the line being said, with its words so far, so that the mind can begin on it (contract 0.158). Gone once its final words are there: those are in `happened`, and only they count | `hearing/line`, not final |

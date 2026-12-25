@@ -116,6 +116,7 @@ fn request(begins: &str) -> ActRequest {
             args: Default::default(),
         },
         when: None,
+        forgot_us: None,
         drawn: None,
         work: None,
         piece: None,
