@@ -323,7 +323,7 @@ thế nào, những gì đã nói trước đó, cả lời của chính đèn, 
 
 Khi trả lời một câu được coi là nói với đèn mà trong lời không có tên đèn, đèn cũng được cho biết điều đó (`name_note`): nếu
 cả câu chỉ là một cái tên hoặc một từ ngắn thì rất có thể người ta đã nói "Lamp" và bị ghi sai; họ không hề nói từ đã ghi. Câu nào nói nhiều hơn thì
-hiểu đúng như lời của nó. Cả những câu đã nói trước đó cũng được ghi chú như vậy. Riêng "Hey Lamp" đã bị ghi thành từ khác 35
+hiểu đúng như lời của nó. Ghi chú này chỉ đi cùng câu đang được trả lời, không đi cùng những câu đã nói trước đó. Riêng "Hey Lamp" đã bị ghi thành từ khác 35
 trong 37 lần, và khi không được cho biết, đèn cãi lại ("Helen again? That's not me").
 
 `Heard::of` điền nó từ câu nói và `world/state`: mọi lời mà `happened` còn giữ từ trước câu đó. Câu

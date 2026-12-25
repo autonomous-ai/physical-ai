@@ -309,7 +309,7 @@ impl Held {
                 cut: false,
                 as_is: true,
                 of: Vec::new(),
-                misnamed: "",
+                misnamed: false,
             })
         })
         .filter(|call| call.ago < crate::OWN_KEEPS)

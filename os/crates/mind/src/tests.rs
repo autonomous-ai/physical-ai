@@ -2931,7 +2931,7 @@ impl Senses for Aware {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: "",
+            misnamed: false,
         }]
     }
 }
@@ -3052,7 +3052,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
                 cut: false,
                 as_is: false,
                 of: Vec::new(),
-                misnamed: "",
+                misnamed: false,
             })
             .into_iter()
             .collect()
@@ -5822,7 +5822,7 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
                 cut: false,
                 as_is: false,
                 of: vec!["l-4".to_owned(), "l-3".to_owned()],
-                misnamed: "",
+                misnamed: false,
             })
             .into_iter()
             .collect()
@@ -9572,7 +9572,7 @@ impl Senses for Room {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: "",
+            misnamed: false,
         };
         self.quiet_now.then_some(said).into_iter().collect()
     }
@@ -11975,21 +11975,15 @@ async fn a_line_of_early_words_is_told_as_one() {
     }
 }
 
-/// A line called by the lamp's name, which speech to text wrote as another word, is told as one that
-/// says its name, and so it is in what was said before the next line. One only taken as said to the
-/// lamp may be such a line, and is told as that. One whose words have the name, or that a hand or a
-/// computer called, is told as nothing of it.
+/// A line said to the lamp whose words don't have its name is told as one that says it, surely when
+/// the sound of it was known, and as one that may when only the judge took it. What was said before
+/// the next line has the sure one alone. One whose words have the name, or that something else
+/// called, is told nothing of it.
 #[tokio::test]
 async fn a_name_written_wrong_is_told_as_the_name() {
     use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
-    let sure = Some((
-        "you know the sound of it. It was written down wrong",
-        "(this was them saying \"Lamp\", written down wrong)",
-    ));
-    let maybe = Some((
-        "most likely they said \"Lamp\" and it was written down wrong",
-        "(this may be them saying \"Lamp\", written down wrong)",
-    ));
+    let sure = Some("you know the sound of it. It was written down wrong");
+    let maybe = Some("most likely they said \"Lamp\" and it was written down wrong");
     for (words, why, told) in [
         ("Hey Halen, what time is it?", Name, sure),
         ("What time is it?", Name, sure),
@@ -12015,13 +12009,12 @@ async fn a_name_written_wrong_is_told_as_the_name() {
         hear(&mind, line("l-2", "Hey Lamp, what day is it?")).await;
         let asked = model.asked();
         assert_eq!(asked[0].words, words, "the words stay as they were heard");
-        for of in [sure, maybe] {
-            let (now, before) = of.unwrap();
-            let so = asked[0].system.contains(now);
-            assert_eq!(so, told == of, "{words}: {}", asked[0].system);
-            let before = format!("{words}\" {before}");
-            assert_eq!(asked[1].system.contains(&before), told == of, "{words}");
+        for note in [sure, maybe] {
+            let so = asked[0].system.contains(note.unwrap());
+            assert_eq!(so, told == note, "{words}: {}", asked[0].system);
         }
+        let before = format!("{words}\" (they called you by your name");
+        assert_eq!(asked[1].system.contains(&before), told == sure, "{words}");
     }
 }
 
@@ -12056,43 +12049,6 @@ async fn a_line_with_an_earlier_one_answers_both() {
     assert_eq!(decision.cause_id, "l-2");
     assert_eq!(decision.also, ["l-1"]);
     assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));
-}
-
-/// An earlier line answered with the newest says of its name what it would say if it came alone.
-#[tokio::test]
-async fn an_earlier_line_with_the_name_written_wrong_is_told_so() {
-    use pai_msgs::CalledWhy::{ForMe, Name, Touch};
-    for (words, why, told) in [
-        ("Helen.", Name, " (this was them saying \"Lamp\""),
-        ("Helen.", ForMe, " (this may be them saying \"Lamp\""),
-        ("Hey Lamp.", ForMe, "\n"),
-        ("Helen.", Touch, "\n"),
-    ] {
-        let (mind, model, _) = lamp(vec![Turn::says(&["Ten past four."])]);
-        let line = Line {
-            earlier: vec![EarlierLine {
-                line: "l-1".into(),
-                words: words.into(),
-                who: Some(0),
-                face: None,
-                called: pai_msgs::Called {
-                    open: true,
-                    why: Some(why),
-                },
-                start_us: clock::now_us(),
-                early: false,
-            }],
-            ..said_by("l-2", "what time is it?", Some(0))
-        };
-        hear(&mind, line).await;
-        let asked = model.asked();
-        let told = format!("ago, someone: \"{words}\"{told}");
-        assert!(
-            asked[0].system.contains(&told),
-            "{told}: {}",
-            asked[0].system
-        );
-    }
 }
 
 /// Who said an earlier line is told by the face, never by the place in the room: one id, or two the
@@ -12676,7 +12632,7 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 id: "h-1.2-2".to_owned(),
                 words: "in the kitchen".to_owned(),
                 by: Sayer::default(),
-                misnamed: "",
+                misnamed: false,
                 at_us: crate::clock::now_us(),
             });
         }
