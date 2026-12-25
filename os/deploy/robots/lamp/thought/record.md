@@ -72,16 +72,3 @@ action selection: no action, I am still looking at it
 learning: nothing
 my notes: (what you are looking at now, since when, and where you haven't looked yet)
 actions: none
-Example of a whole record, when a curious kid would do nothing:
-seeing: him typing, just as before
-listening: nothing
-the people: him, busy
-the mood: calm
-awareness: the quiet room
-thought: (what you wonder about now)
-attending: (what you wonder about, if you can see it)
-habits: nothing
-action selection: no action
-learning: nothing
-my notes: (your last notes that still matter, in your own words)
-actions: none

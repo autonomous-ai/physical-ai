@@ -119,7 +119,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "the stream never words a line"
     );
     let examples = openings_examples();
-    assert_eq!(examples.len(), 4, "{examples:?}");
+    assert_eq!(examples.len(), 3, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(example.answers.mood, "excited, medium");
     assert!(crate::feeling::named(&example.answers.mood).is_some());
@@ -141,7 +141,6 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         attending(2),
         Some(record::Attending::On(pai_msgs::AttendsTo::Thing, Some(what))) if what == "the cable"
     ));
-    assert_eq!(attending(3), None);
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
     // Several at once, and what happened goes on the day's page: a hint, with nothing to copy.
     assert_eq!(kinds, [Kind::Act, Kind::Light, Kind::Talk, Kind::Note]);
@@ -174,10 +173,6 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert_eq!(staying.answers.mood, "curious, small");
     assert!(crate::feeling::named(&staying.answers.mood).is_some());
     assert!(staying.actions.is_empty());
-    // A step where a curious kid would do nothing takes no action.
-    let quiet = record::parse(examples[3]).unwrap();
-    assert_eq!(quiet.answers.selection, "no action");
-    assert!(quiet.actions.is_empty());
 }
 
 #[test]
@@ -4181,7 +4176,7 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
         .lines()
         .filter_map(|line| line.strip_prefix("my notes: "))
         .collect();
-    assert_eq!(notes.len(), 5, "{notes:?}");
+    assert_eq!(notes.len(), 4, "{notes:?}");
     assert!(
         notes[1..].iter().all(|note| note.starts_with('(')),
         "{notes:?}"
