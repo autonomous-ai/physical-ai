@@ -90,6 +90,8 @@ pub struct BusSenses {
     /// `memory/page`'s client, for the learned list, apart from the recall's: they are asked at
     /// once.
     page: Mutex<Option<Client>>,
+    /// `memory/page`'s client, for all that memory tells before the talk.
+    told: Mutex<Option<Client>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
     /// `tasks/targets`' client, made at the first question about the computer.
@@ -673,6 +675,7 @@ impl BusSenses {
             bus,
             recall: Mutex::new(None),
             page: Mutex::new(None),
+            told: Mutex::new(None),
             search: Mutex::new(None),
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
@@ -1345,16 +1348,26 @@ impl Senses for BusSenses {
         self.found_for(asked, THINK_WITHIN)
     }
 
-    /// Read anew at every line: a forget empties them where they are kept.
+    /// Asked of memory anew each time, and none is kept: a forget is gone from the next answer.
     fn remembered(&self, person: Option<&str>) -> Remembered {
-        use pai_msgs::memory_told::{MemoryToday, MemoryWeek};
-        Remembered {
-            week: self.kept(MemoryWeek::TOPIC),
-            person: person
-                .and_then(pai_msgs::person_topic)
-                .and_then(|topic| self.kept(&topic)),
-            today: self.kept(MemoryToday::TOPIC),
-        }
+        use pai_msgs::memory_page::{SERVICE, TYPE};
+        let told = lent(
+            &self.told,
+            || self.memory(SERVICE, TYPE),
+            |client| {
+                let ask = pai_msgs::MemoryTold::ask(person);
+                client.call(&crate::new_id("told"), &ask, RECALL_LIMIT)
+            },
+        );
+        let told = told.and_then(Result::ok);
+        let told = told.and_then(|told| serde_json::from_value(told).ok());
+        told.map_or_else(Remembered::default, |told: pai_msgs::MemoryTold| {
+            Remembered {
+                week: Some(told.week),
+                person: told.person,
+                today: Some(told.today),
+            }
+        })
     }
 }
 

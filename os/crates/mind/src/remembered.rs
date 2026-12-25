@@ -1,17 +1,17 @@
 //! What the lamp remembers, as the talk has it (contract 0.239). A person has the last days and
 //! whoever stands before them in mind before a word is said, and thinks back for the rest.
 //!
-//! - **Before every line:** the last seven days, the one who speaks, and today, as `pai-memory` keeps
-//!   them on their topics. They stand right after who the lamp is, the one that changes least first,
+//! - **Before every line:** the last seven days, the one who speaks, and today, as `pai-memory`
+//!   answers them in one reply (`pai_msgs::MemoryTold`). They stand right after who the lamp is, the one that changes least first,
 //!   so a model that keeps the start of what it read doesn't read them again.
 //! - **For the line:** what memory finds by its words and by its meaning ([`Asked`]).
 //! - **[`RECALL`]:** the one look more, by the model's own words or by days.
 //! - **[`CORRECT`]:** what is right in place of what was kept, as one step.
 //!
 //! A person's page is read only for the one whose face said the line, or who alone is in view and
-//! known. Every one is read anew each time and none is kept here, so a forget is gone from the very
+//! known. All of it is asked anew each time and none is kept here, so a forget is gone from the very
 //! next line; an answer under way is let go by the forget itself.
-use crate::{Line, Mind, person_at};
+use crate::{Line, Mind};
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryWeek};
 use serde_json::{Value, json};
 
@@ -20,7 +20,7 @@ pub const RECALL: &str = "recall";
 /// The function that keeps what is right in place of what was kept.
 pub const CORRECT: &str = "correct";
 
-/// What the kept topics say. A part nobody has said yet is none.
+/// What memory told. All none when it didn't answer in time.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Remembered {
     pub week: Option<MemoryWeek>,
@@ -166,10 +166,25 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    /// A [`RECALL`] the model called at `line`. A read: nothing joins the decision's acts.
-    pub(crate) async fn think_back(&self, line: &Line, args: &Value, kept: &mut Vec<u64>) -> Value {
-        let world = self.world().await;
-        let person = person_at(line.face.as_deref(), world.as_ref());
+    /// What it remembers, and then what `recall` finds: one after the other, since memory answers
+    /// one ask at a time and the search by meaning is the long one.
+    pub(crate) async fn remembered_and<T>(
+        &self,
+        person: Option<String>,
+        recall: impl Future<Output = T>,
+    ) -> (Remembered, T) {
+        let remembered = self.remembered(person).await;
+        (remembered, recall.await)
+    }
+
+    /// A [`RECALL`] the model called at `line`, which `person` said. A read: nothing joins the decision's acts.
+    pub(crate) async fn think_back(
+        &self,
+        line: &Line,
+        person: Option<String>,
+        args: &Value,
+        kept: &mut Vec<u64>,
+    ) -> Value {
         let asked = match asked_for(&line.line, person, args) {
             Ok(asked) => asked,
             Err(why) => return json!({"ok": false, "why": why}),

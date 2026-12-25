@@ -520,13 +520,12 @@ impl Mind {
         // The lamp's own words are for the one it is alone with, when it knows them.
         let world = self.world().await;
         let person = alone_in_view(world.as_ref());
-        let (time, own, briefed, recalled, learned, remembered) = tokio::join!(
+        let (time, own, briefed, (remembered, recalled), learned) = tokio::join!(
             self.time(),
             self.last_lines(&[]),
             self.briefed(&taken),
-            self.recall(&id, &words, person.clone()),
-            self.learned(),
-            self.remembered(person)
+            self.remembered_and(person.clone(), self.recall(&id, &words, person)),
+            self.learned()
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, false);
@@ -665,13 +664,12 @@ impl Mind {
             Some(_) => person_at(face, world.as_ref()),
             None => alone_in_view(world.as_ref()),
         };
-        let (time, own, aware, recalled, learned, remembered, offer, had) = tokio::join!(
+        let (time, own, aware, (remembered, recalled), learned, offer, had) = tokio::join!(
             self.time(),
             self.last_lines(&answering),
             self.aware(),
-            self.recall(&id, &talk.what, person.clone()),
+            self.remembered_and(person.clone(), self.recall(&id, &talk.what, person)),
             self.learned(),
-            self.remembered(person),
             self.offer_of(
                 &id,
                 &cause_id,

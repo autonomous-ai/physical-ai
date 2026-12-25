@@ -24,6 +24,9 @@ use tokio::task::JoinHandle;
 /// What the talker reads before its first ask of the model.
 struct Read {
     world: Option<Value>,
+    /// Memory's id of who said the line, as the world had them when it came.
+    person: Option<String>,
+    forgot_us: u64,
     time: Option<String>,
     recalled: Found,
     remembered: Remembered,
@@ -44,6 +47,10 @@ pub(crate) struct First {
     pub skills: Vec<SkillFunction>,
     pub apps: Vec<app_tools::Offered>,
     pub world: Option<Value>,
+    /// Who said the line ([`Answer::person`]).
+    pub person: Option<String>,
+    /// The newest forget as that was read.
+    pub forgot_us: u64,
     /// Memory's numbers of the kept things it tells.
     pub kept: Vec<u64>,
     /// Which of the first reads gave nothing.
@@ -227,11 +234,15 @@ impl Mind {
     async fn read_for(&self, line: &Line) -> Read {
         let (answering, words) = (of(line), line.all_words());
         // Who speaks is asked of the world first: theirs is found beside the room's.
+        let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
-        let (time, recalled, offered, aware, own, learned, remembered) = tokio::join!(
+        let (time, (remembered, recalled), offered, aware, own, learned) = tokio::join!(
             timed(self.time()),
-            timed(self.recall(&line.line, &words, person.clone())),
+            self.remembered_and(
+                person.clone(),
+                timed(self.recall(&line.line, &words, person.clone()))
+            ),
             timed(async {
                 tokio::join!(
                     self.settings(),
@@ -242,8 +253,7 @@ impl Mind {
             }),
             timed(self.aware()),
             timed(self.last_lines(&answering)),
-            self.learned(),
-            self.remembered(person)
+            self.learned()
         );
         let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -251,6 +261,8 @@ impl Mind {
         let settings = rules::settings(&offered);
         Read {
             world: world.0,
+            person,
+            forgot_us,
             time: time.0,
             recalled: recalled.0,
             remembered,
@@ -369,7 +381,7 @@ impl Mind {
             time.as_deref(),
             &read.recalled.lines,
         );
-        let person = person_of(line, world);
+        let person = read.person.clone();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
             false => timers::To::One(person.as_deref()),
@@ -476,6 +488,8 @@ impl Mind {
             apps,
             missing,
             world: read.world,
+            person,
+            forgot_us: read.forgot_us,
             kept: read.recalled.kept,
             took: read.took,
         }

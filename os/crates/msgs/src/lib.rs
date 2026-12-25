@@ -124,7 +124,7 @@ pub use people_topics::*;
 /// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
 pub mod memory_told;
 pub use memory_told::{
-    Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay, memory_told_topics,
+    Chapter, MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek, WeekDay, memory_told_topics,
 };
 
 /// The topics whose messages never leave the lamp: a person's body sounds
