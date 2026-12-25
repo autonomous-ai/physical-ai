@@ -46,6 +46,16 @@ struct Script {
     samples_heard: Arc<AtomicUsize>,
     chats: Mutex<VecDeque<Vec<net::Result<ChatEvent>>>>,
     asked: Mutex<Vec<Vec<Message>>>,
+    /// Each talk whose words a turn was opened for.
+    talks: Mutex<Vec<String>>,
+    /// The lines that waited for the mind's answer (`Services::answer_lost`).
+    waited: Mutex<Vec<u64>>,
+    /// How long until each of those answers comes: at once if none.
+    answers_after: Option<Duration>,
+    /// No answer comes: the mind is gone.
+    answers_lost: bool,
+    /// Told as words of an answer wait for a turn (`Services::answer_waits`).
+    answer_ready: Arc<tokio::sync::Notify>,
     /// A deterministic barrier for tests waiting on a prepared round.
     chat_began: Option<Arc<tokio::sync::Notify>>,
     /// A chat stream that, after its script, never ends.
@@ -229,15 +239,9 @@ impl Listener for ScriptListener {
     }
 }
 
-impl Services for Script {
-    fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
-        self.cuts.lock().unwrap().push(line.cut);
-        self.unheard.lock().unwrap().push(line.unheard);
-        self.care.lock().unwrap().push(line.care);
-        self.asked
-            .lock()
-            .unwrap()
-            .push(vec![Message::user(line.words)]);
+impl Script {
+    /// The next scripted answer, as the script says it comes.
+    fn answer_as_written(&self) -> BoxStream<'static, net::Result<ChatEvent>> {
         if let Some(began) = &self.chat_began {
             began.notify_one();
         }
@@ -277,6 +281,39 @@ impl Services for Script {
         } else {
             answer.boxed()
         }
+    }
+}
+impl Services for Script {
+    fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
+        self.cuts.lock().unwrap().push(line.cut);
+        self.unheard.lock().unwrap().push(line.unheard);
+        self.care.lock().unwrap().push(line.care);
+        self.asked
+            .lock()
+            .unwrap()
+            .push(vec![Message::user(line.words)]);
+        self.answer_as_written()
+    }
+
+    fn agent_talk(&self, name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
+        self.talks.lock().unwrap().push(name.to_owned());
+        self.answer_as_written()
+    }
+
+    fn answer_lost(&self, request: u64) -> BoxFuture<'static, Option<String>> {
+        self.waited.lock().unwrap().push(request);
+        let (after, lost) = (self.answers_after, self.answers_lost);
+        Box::pin(async move {
+            if let Some(after) = after {
+                tokio::time::sleep(after).await;
+            }
+            crate::hearing::line_of(request).filter(|_| lost)
+        })
+    }
+
+    fn answer_waits(&self) -> BoxFuture<'static, ()> {
+        let ready = self.answer_ready.clone();
+        Box::pin(async move { ready.notified().await })
     }
 
     fn turn_begins(&self) {
@@ -490,6 +527,16 @@ fn end(request: u64) -> ProviderInput {
         privacy_generation: 1,
         sound: false,
         cut_in: false,
+    }
+}
+/// The turn opened for one of the mind's answers.
+fn talk(request: u64) -> ProviderInput {
+    ProviderInput::Talk {
+        request,
+        session: 1,
+        privacy_generation: 1,
+        name: format!("talk-{request}"),
+        answers: true,
     }
 }
 fn paused(request: u64) -> ProviderInput {
