@@ -400,6 +400,22 @@ impl Net {
         Ok(self)
     }
 
+    /// The first words of `talk`, the mind's answer to `line`, as they come.
+    #[cfg(test)]
+    pub(super) fn words_come(&self, talk: &str, line: &str) {
+        let piece = pai_msgs::TalkPiece {
+            talk: talk.into(),
+            n: 1,
+            text: "It's ".into(),
+            marks: Vec::new(),
+            ended: None,
+            why: None,
+            back_at: None,
+            withheld: None,
+        };
+        self.agent.0.take(piece, Some(line), None, 1).unwrap();
+    }
+
     /// These services in place of `old`, made for another language or voice:
     /// the mind's talks go on, and the relay's near addresses stay those
     /// `old`'s task reads.
