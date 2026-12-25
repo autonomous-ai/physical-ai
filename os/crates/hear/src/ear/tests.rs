@@ -126,7 +126,7 @@ impl Room {
             let (bus, stop, handle) = (bus.clone(), stop.clone(), runtime.handle().clone());
             let turn = Turn::new(Box::new(NoJudge));
             thread::spawn(move || {
-                serve(&bus, "run".into(), services, turn, &handle, &stop).unwrap();
+                serve(&bus, SOUND, "run".into(), services, turn, &handle, &stop).unwrap();
             })
         };
         let by = Instant::now() + Duration::from_secs(10);

@@ -17,10 +17,11 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 
-const USAGE: &str = "usage: pai-hear --second-config FILE [--key-file FILE] --turn-end DIR [--bus-root ABSOLUTE_DIR]\n\
+const USAGE: &str = "usage: pai-hear --second-config FILE [--key-file FILE] --turn-end DIR [--microphone mic1|mic2] [--bus-root ABSOLUTE_DIR]\n\
   --second-config  the voice's settings: where speech to text is\n\
   --key-file       its key, in place of the file the settings name\n\
   --turn-end       the directory with pai-turn-end and its model\n\
+  --microphone     whose sound it listens to (mic2: with the lamp's own voice taken out)\n\
   --bus-root       the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
 
 struct Args {
@@ -28,6 +29,8 @@ struct Args {
     settings: PathBuf,
     key: Option<PathBuf>,
     turn_end: PathBuf,
+    /// The microphone's topic.
+    sound: &'static str,
 }
 
 fn args() -> Option<Args> {
@@ -35,6 +38,7 @@ fn args() -> Option<Args> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
     let (mut settings, mut key, mut turn_end) = (None, None, None);
+    let mut sound = ear::SOUND;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let value = PathBuf::from(args.next()?);
@@ -43,6 +47,13 @@ fn args() -> Option<Args> {
             "--second-config" => settings = Some(value),
             "--key-file" => key = Some(value),
             "--turn-end" => turn_end = Some(value),
+            "--microphone" => {
+                sound = match value.to_str()? {
+                    "mic1" => "mic1/audio",
+                    "mic2" => ear::SOUND,
+                    _ => return None,
+                }
+            }
             _ => return None,
         }
     }
@@ -51,6 +62,7 @@ fn args() -> Option<Args> {
         settings: settings?,
         key,
         turn_end: turn_end?,
+        sound,
     })
 }
 
@@ -80,7 +92,15 @@ fn run(args: &Args) -> io::Result<()> {
         .build()?;
     let bus = Bus::new(args.root.clone())?;
     let turn = Turn::new(Box::new(judge));
-    ear::serve(&bus, run, services, turn, runtime.handle(), &stop)
+    ear::serve(
+        &bus,
+        args.sound,
+        run,
+        services,
+        turn,
+        runtime.handle(),
+        &stop,
+    )
 }
 
 fn main() -> ExitCode {

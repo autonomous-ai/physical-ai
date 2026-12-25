@@ -329,6 +329,7 @@ fn terms(library: &ActLibrary) -> (Vec<String>, usize) {
 /// Hears until `stop`.
 pub fn serve(
     bus: &Bus,
+    microphone: &str,
     run: String,
     services: Services,
     turn: Turn,
@@ -344,7 +345,7 @@ pub fn serve(
     let mut library = from(bus, ActLibrary::TOPIC, ActLibrary::TYPE, writers)?;
     let writers = CallVerdict::WRITERS;
     let mut verdicts = from(bus, CallVerdict::TOPIC, CallVerdict::TYPE, writers)?;
-    let mut sound = bus.subscribe_typed(SOUND, NAME, Audio::TYPE)?;
+    let mut sound = bus.subscribe_typed(microphone, NAME, Audio::TYPE)?;
     let whole = Whole::new(&services.whole)?;
     let (tells, told) = mpsc::unbounded_channel();
     let mut ear = Ear {
@@ -365,13 +366,14 @@ pub fn serve(
         turn_said: Instant::now(),
         counts: Counts::default(),
     };
-    log(&format!("started, listening to {SOUND}"));
+    log(&format!("started, listening to {microphone}"));
     // Shut until the gate says open, and again when it hasn't said so for as long as its word is good.
     let mut open_until: Option<Instant> = None;
     let mut open = false;
     let mut follows: Option<(String, u64)> = None;
     let mut reported: Option<Instant> = None;
     let mut again_said = Instant::now();
+    let mut heard_at: Option<Instant> = None;
     while !stop.load(Ordering::Relaxed) {
         let message = sound.recv(LOOK)?;
         while let Some(message) = senses.recv(Duration::ZERO)? {
@@ -425,6 +427,7 @@ pub fn serve(
                     let boot = &message.header.boot;
                     let on = (follows.as_ref())
                         .is_none_or(|(of, next)| of == boot && *next == header.sequence);
+                    heard_at = Some(Instant::now());
                     if !on {
                         log(&format!(
                             "sound lost before block {} of {boot}, expected {follows:?}",
@@ -469,7 +472,9 @@ pub fn serve(
         }
         if reported.is_none_or(|at| at.elapsed() >= REPORT) {
             reported = Some(Instant::now());
+            let sound = heard_at.is_some_and(|at| at.elapsed() < GateSenses::LASTS);
             let how = Diagnostic::new(Level::Ok, NAME, "")
+                .with("sound", if sound { "comes" } else { "none" })
                 .with("senses", if open { "open" } else { "shut" })
                 .with("lines", ear.counts.lines)
                 .with("unread", ear.counts.unread)
