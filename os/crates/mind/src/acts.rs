@@ -47,9 +47,35 @@ pub const ANSWER_START_WITHIN_US: u64 = 8_000_000;
 /// The rest of what the lamp says of its own, asked while its first words still play: with 3 s it ran out whenever they
 /// lasted longer (24 Dec, #12464).
 pub const REST_START_WITHIN_US: u64 = ANSWER_START_WITHIN_US;
-/// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2` (`Mind::say`).
-pub(crate) fn start_within_us(call_id: &str, answers: bool) -> u64 {
-    if answers {
+/// Whom the mind's words are for (`voice/say`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaidFor<'a> {
+    /// The person's line they answer, by its id.
+    Line(&'a str),
+    /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177).
+    Due,
+    /// Nobody asked: the lamp's own words.
+    Own,
+}
+
+impl<'a> SaidFor<'a> {
+    /// The answer to `line`, or the lamp's own words.
+    pub fn answering(line: Option<&'a str>) -> Self {
+        line.map_or(Self::Own, Self::Line)
+    }
+    /// The person's line they answer, if any.
+    pub fn line(self) -> Option<&'a str> {
+        match self {
+            Self::Line(line) => Some(line),
+            Self::Due | Self::Own => None,
+        }
+    }
+}
+
+/// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2`
+/// (`Mind::say`). What a person waits for has an answer's time to find a pause.
+pub(crate) fn start_within_us(call_id: &str, to: SaidFor) -> u64 {
+    if to != SaidFor::Own {
         ANSWER_START_WITHIN_US
     } else if call_id.ends_with("-s1") {
         SAY_START_WITHIN_US
@@ -153,6 +179,8 @@ pub const GATE_ASK_STOP: Service = Service {
     stem: pai_msgs::GateAskStopRequest::STEM,
     private: true,
 };
+/// One of the lamp's settings changed (contract 0.167).
+pub use pai_msgs::SET_SETTING;
 /// The words of a reminder that is due, and that it was said (`crate::owed`).
 pub const SCHEDULE_CALL: Service = Service {
     name: "schedule/call",
@@ -189,7 +217,7 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
     /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
-    /// the voice never starts them). `answers`: the person's line they answer, if any: the
+    /// the voice never starts them). `to`: whom they are for. A line they answer: the
     /// conversation that line is in doesn't hold them, and `voice/line` names it.
     fn say(
         &self,
@@ -197,7 +225,7 @@ pub trait Actors: Send + Sync + 'static {
         _cause: &str,
         _text: &str,
         _marks: &[pai_msgs::WordMark],
-        _answers: Option<&str>,
+        _to: SaidFor,
         _within: Duration,
     ) -> Result<String, String> {
         Err("not_there".to_owned())
@@ -613,7 +641,15 @@ pub fn act(
                 Some(pai_msgs::ActionServer::Light) => "light",
                 _ => "actions",
             };
-            let act = Act::new(part, name, closed(&call.args));
+            let set = if name == SET_SETTING {
+                let Some((setting, value)) = pai_msgs::Setting::asked(&call.args) else {
+                    return refused("unknown_setting");
+                };
+                Some(format!("{}.{value}", setting.name))
+            } else {
+                closed(&call.args)
+            };
+            let act = Act::new(part, name, set);
             (Some(act), by_act(ActionKind::Call, name, args))
         }
         _ => refused("unknown_function"),
@@ -724,16 +760,6 @@ impl BusActors {
         serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
     }
 
-    /// The actors on `bus`, and their outcomes read from it: without them every act the model
-    /// asks is told as started, never as done.
-    pub fn new(bus: Bus) -> Self {
-        let outcomes = Arc::new(crate::outcomes::Kept::default());
-        if let Err(error) = crate::outcomes::read(&bus, Arc::clone(&outcomes)) {
-            eprintln!("pai-mind: robot/outcome not read: {error}");
-        }
-        Self::with_outcomes(bus, outcomes)
-    }
-
     fn send_request(&self, request: &pai_msgs::ActRequest) -> std::io::Result<()> {
         request.check().map_err(std::io::Error::other)?;
         let mut held = self
@@ -753,7 +779,8 @@ impl BusActors {
             .map(drop)
     }
 
-    /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them.
+    /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them. Without them every
+    /// act the model asks is told as started, never as done.
     pub fn with_outcomes(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
         Self {
             apps: crate::app_tools::BusApps::new(bus.clone()),
@@ -875,31 +902,36 @@ impl Actors for BusActors {
         cause: &str,
         text: &str,
         marks: &[pai_msgs::WordMark],
-        answers: Option<&str>,
+        to: SaidFor,
         within: Duration,
     ) -> Result<String, String> {
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
-        let start_within_us = start_within_us(call_id, answers.is_some());
+        let start_within_us = start_within_us(call_id, to);
         let start_before_us = pai_bus::monotonic_us().saturating_add(start_within_us);
         // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
         // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
-        // the lamp's own line at an opening, on the host's clock as every claim.
+        // the lamp's own line at an opening, or at `person` for what a person asked to be told of,
+        // on the host's clock as every claim.
         let (now, clock_id) = self.clock();
         let claim = Claim {
             source: "pai-mind".to_owned(),
-            priority: Priority::Skill,
+            priority: if to == SaidFor::Due {
+                Priority::Person
+            } else {
+                Priority::Skill
+            },
             clock_id,
             until_us: now.saturating_add(CLAIM_US),
         };
-        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers.is_some(),
+        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": to.line().is_some(),
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
         if !marks.is_empty() {
             asked["marks"] = json!(marks);
         }
-        if let Some(line) = answers {
+        if let Some(line) = to.line() {
             asked["answers_line"] = json!(line);
         }
         self.ask_voice(call_id, &asked, within)
@@ -990,19 +1022,25 @@ fn skills_file(folder: &Path) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// Every setting the model may ask for, in the `tools.json` shape: the volume's (`pai-actions`), the
-/// light's (`pai-light`), then the timers' and reminders'.
+/// Every setting the model may ask for, in the `tools.json` shape: the one tool for the lamp's own
+/// settings (`pai_msgs::SETTINGS`), the light's (`pai-light`), then the timers' and reminders'.
 pub fn settings() -> Vec<Value> {
-    // The volume's and the light's, then the timers' and reminders', as a lamp's pai-actions
+    // The settings' and the light's, then the timers' and reminders', as a lamp's pai-actions
     // offers them (its unit sets `PAI_SCHEDULE_TOOLS=on`): the same functions today's voice reads
     // from pai-actions' list, so a timer goes by `actions/call` to Schedule, as the light goes to
     // the ring, never as a skill (the main test lamp's A/B, 20 Dec).
-    let mut functions = pai_actions::catalog(true, false);
-    functions.extend(pai_light::jobs::catalog());
+    let mut functions = pai_light::jobs::catalog();
     functions.extend(pai_actions::schedule::catalog());
     let catalog = pai_actions::catalog_file(&functions);
-    serde_json::from_str::<Value>(&catalog)
+    let offered = serde_json::from_str::<Value>(&catalog)
         .ok()
         .and_then(|catalog| catalog["tools"].as_array().cloned())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let mut settings = vec![json!({
+        "name": SET_SETTING,
+        "description": pai_msgs::Setting::description(),
+        "parameters": pai_msgs::Setting::parameters(),
+    })];
+    settings.extend(offered);
+    settings
 }

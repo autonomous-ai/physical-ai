@@ -3,6 +3,9 @@ act/acts.rs TAKES_IN	plumbing	How long a line to a script waits for room: a scri
 act/carried.rs FILES	plumbing	The files of os/acts and of the program that runs one, carried in pai-act as they are in the tree: build.rs lists them, nobody by hand.
 act/fold.rs Folds::due	safety	care for the motors: a lamp left standing folds when no model can choose and nobody is there; a person's stand wins; ruled c8023929506
 act/lib.rs VOICE_TELLS	plumbing	pai-voice's own two refusals whose end it tells itself, so pai-act tells no second one
+act/settings.rs KEPT_WITHIN	plumbing	the longest wait for pai-voice to keep a setting; after it the ask is told as not answered, never as done
+act/settings.rs LOOK_EVERY	plumbing	how often pai-cloud's own state is read while its answer is awaited; it decides nothing
+act/settings.rs STOPPED_WITHIN	plumbing	the longest wait for pai-cloud to say the reports stopped; after it the ask is told as not answered, never as done
 act/tasks.rs MOST_WORK	plumbing	How much of a work's own words go back in one answer; it decides nothing.
 act/tasks.rs OFFERED_FOR	plumbing	forgets an offer pai-tasks has let lapse: a copy of its CONFIRM_MS; moved from pai-mind
 act/tasks.rs STILL_OFFERED	plumbing	pai-tasks' own codes after which its offer still stands, so a later yes may start it; was NOTHING_RAN in pai-mind

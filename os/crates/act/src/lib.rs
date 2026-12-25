@@ -9,7 +9,8 @@
 //! - `light`: `light/request`.
 //! - `talk`: `mind/moment`'s `talk`: the talker words it.
 //! - `skill`: `skills/run`.
-//! - `timer`, `call`: `actions/call`, or `light/call` for a light by name.
+//! - `timer`, `call`: `actions/call`, or `light/call` for a light by name; a setting that isn't the
+//!   volume, its own program ([`settings`]).
 //! - `note`: `memory/note`.
 //! - `task`: `tasks/prepare`, which only offers the work, and `tasks/run` on a
 //!   person's yes ([`tasks`]).
@@ -31,6 +32,7 @@ pub mod phrases;
 mod pieces;
 mod playing;
 mod record;
+mod settings;
 mod talks;
 pub mod tasks;
 pub mod turns;
@@ -105,8 +107,8 @@ struct Answer {
     talk: Option<Ended>,
     /// The talk whose first piece it answers for: told here when the voice never took it.
     say: Option<Ended>,
-    /// The work for the agent it answers for, told here as far as `pai-tasks` doesn't
-    /// ([`Replied::ends`]).
+    /// The work for the agent, or the setting, it answers for: told here as far as its program
+    /// doesn't ([`Replied::ends`]).
     work: Option<Ended>,
 }
 
@@ -129,7 +131,7 @@ struct Replied {
     result: Option<Value>,
     /// Of a talk, once the talker answered.
     worded: Option<Worded>,
-    /// Of work for the agent: how the ask ended, when `pai-tasks` tells no end of it.
+    /// Of work for the agent, or a setting: how the ask ended, when its program tells no end of it.
     ends: Option<Went>,
     /// Of work for the agent that started: its number.
     task: Option<u64>,
@@ -202,8 +204,10 @@ impl Ended {
             ActionKind::Timer => (Actor::Actions, "set_timer".to_owned()),
             ActionKind::Call => {
                 let light = of_the_light(what);
-                let to = request.action.args.get("to").and_then(Value::as_str);
-                let name = RobotOutcome::act(what, to.filter(|_| light));
+                let on = if light { "to" } else { "name" };
+                let on = request.action.args.get(on).and_then(Value::as_str);
+                let name =
+                    RobotOutcome::act(what, on.filter(|_| light || what == pai_msgs::SET_SETTING));
                 let who = if light { Actor::Light } else { Actor::Actions };
                 (who, name.unwrap_or_else(|| "call".to_owned()))
             }
@@ -1711,6 +1715,7 @@ struct Parts {
     mind: Sender<turns::Ask>,
     actions: Sender<turns::Ask>,
     light: Sender<turns::Ask>,
+    settings: Sender<turns::Ask>,
     memory: Sender<turns::Ask>,
     expression: Sender<turns::Ask>,
     tasks: Sender<turns::Ask>,
@@ -1726,6 +1731,7 @@ impl Parts {
             mind: part("act-mind"),
             actions: part("act-actions"),
             light: part("act-light"),
+            settings: part("act-settings"),
             memory: part("act-memory"),
             expression: part("act-feel"),
             tasks: part("act-tasks"),
@@ -1741,6 +1747,9 @@ impl Parts {
             turns::Ask::Talk { .. } => &self.mind,
             turns::Ask::Call { name, .. } if of_the_light(name) => &self.light,
             turns::Ask::Unlight { .. } => &self.light,
+            turns::Ask::Call { name, args, .. } if settings::is_asked_here(name, &json!(args)) => {
+                &self.settings
+            }
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Feel { .. } => &self.expression,
@@ -1768,6 +1777,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut mind = None::<Client>;
         let mut actions = None::<Client>;
         let mut light = None::<Client>;
+        let mut kept = None::<Client>;
         let mut memory = None::<Client>;
         let mut expression = None::<Client>;
         let mut tasks = None::<tasks::Work>;
@@ -1806,6 +1816,14 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     }
                     .to_owned(),
                 }),
+                turns::Ask::Call {
+                    name, args, cause, ..
+                } if settings::is_asked_here(name, &json!(args)) => Some(Ended {
+                    ask: id.clone(),
+                    cause: cause.clone(),
+                    who: pai_msgs::Actor::Actions,
+                    what: named_setting(args),
+                }),
                 _ => None,
             };
             let clients = Clients {
@@ -1814,6 +1832,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 mind: &mut mind,
                 actions: &mut actions,
                 light: &mut light,
+                kept: &mut kept,
                 memory: &mut memory,
                 expression: &mut expression,
                 tasks: &mut tasks,
@@ -1843,6 +1862,8 @@ struct Clients<'a> {
     mind: &'a mut Option<Client>,
     actions: &'a mut Option<Client>,
     light: &'a mut Option<Client>,
+    /// `pai-voice`, for the settings it keeps.
+    kept: &'a mut Option<Client>,
     memory: &'a mut Option<Client>,
     expression: &'a mut Option<Client>,
     /// `pai-tasks`, with the work it has prepared.
@@ -2016,6 +2037,17 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             priority,
             said_us,
         } => {
+            let given = json!(args);
+            if settings::is_asked_here(&name, &given) {
+                return settings::set(
+                    bus,
+                    clients.kept,
+                    clients.tasks,
+                    &id,
+                    cause.as_deref(),
+                    &given,
+                );
+            }
             let mut claim = claim(priority);
             if let Some(source) = source {
                 claim.source = source;
@@ -2052,12 +2084,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             start,
             stop,
             person,
+            on,
             priority,
         } => {
             let asked = tasks::TaskAsk {
                 id,
                 cause: line,
                 person,
+                on,
                 claim: claim(priority),
             };
             let tasks = clients
@@ -2182,6 +2216,13 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
         BUS_NAME,
         MEMORY,
     )
+}
+
+/// What a setting's end is told as: `set_setting.usage_reports`.
+fn named_setting(args: &serde_json::Map<String, Value>) -> String {
+    let name = args.get("name").and_then(Value::as_str);
+    pai_msgs::RobotOutcome::act(pai_msgs::SET_SETTING, name)
+        .unwrap_or_else(|| pai_msgs::SET_SETTING.to_owned())
 }
 
 const EXPRESSION: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-expression.service", "pai")];

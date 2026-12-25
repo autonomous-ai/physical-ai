@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `Mood::for_skills`, #1671).
-A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn`, `memory/today`, `memory/week`, `voice/care`, `schedule/next` or `robot/outcome` (`NEVER_READ`), nor anything below `memory/people`, each person's own topic (`never_read`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
+A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn`, `tasks/progress`, `memory/today`, `memory/week`, `voice/care`, `schedule/next` or `robot/outcome` (`NEVER_READ`), nor anything below `memory/people`, each person's own topic (`never_read`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -1323,8 +1323,8 @@ nudge's own `[[while]]` waits on: "(Measured: at the desk 47 minutes, since
 14:12. Tell it only if asked, rounded.)". So the voice's follow-up to the
 nudge ("how long have I been here?") agrees with it instead of guessing; the
 voice's thread keeps a written note with its answer (its first 300 bytes, so
-the slot goes first). The voice's `desk_time` function goes with the same
-switch ([second-voice.md](second-voice.md)).
+the slot goes first). The mind knows the sitting from `world/state`
+([0.170](contract/0.170.md)), with no switch.
 
 - **Who has it.** Any skill whose plain note holds `{sitting}`: a skill opts
   in by writing it, with no list of skills in the code. It is filled only for

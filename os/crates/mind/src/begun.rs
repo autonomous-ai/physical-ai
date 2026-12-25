@@ -369,11 +369,14 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&read.settings, &read.skills);
-        // A program's note is only worded: nobody asked for anything to be forgotten, or to stop.
+        // A program's note is only worded: nobody asked for anything to be forgotten or
+        // changed, or to stop.
         if line.is_note() {
             tools.retain(|tool| {
                 let name = &tool["function"]["name"];
-                name != acts::FORGET && name != acts::STOP
+                ![acts::FORGET, acts::STOP, acts::SET_SETTING]
+                    .iter()
+                    .any(|asked| name == asked)
             });
         }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,

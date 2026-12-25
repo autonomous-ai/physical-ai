@@ -36,6 +36,7 @@ fn ask(id: &str, line: &str) -> TaskAsk {
         id: id.to_owned(),
         cause: Some(line.to_owned()),
         person: Some("p-00000000000000aa".to_owned()),
+        on: None,
         claim: Claim {
             source: "pai-act".to_owned(),
             priority: Priority::Person,
@@ -77,7 +78,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
             )
         },
     );
-    assert_eq!((doors.reads.len(), doors.runs.is_some()), (6, true));
+    assert_eq!((doors.reads.len(), doors.runs.is_some()), (8, true));
     let store = Mutex::new(Store {
         next: 1,
         ..Store::default()
@@ -93,8 +94,12 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
     let asking = bus.clone();
     let asker = std::thread::spawn(move || {
         let mut work = Work::new(asking);
-        // The offer: prepared, nothing started.
-        work.offer(&ask("d-1-a1", "l-1"), "tidy my notes")?;
+        // The offer: prepared, nothing started, where the person's work goes.
+        let to = work.goes_to("d-0-a1", "claude on office")?;
+        assert_eq!(to["value"], "claude on office");
+        let on = work.offer(&ask("d-1-a1", "l-1"), "tidy my notes")?;
+        assert_eq!(on, "office");
+        assert_eq!(work.goes_to("d-0-a2", "robot")?["value"], "robot");
         let nobody_known = TaskAsk {
             person: None,
             ..ask("d-1-a2", "l-1")

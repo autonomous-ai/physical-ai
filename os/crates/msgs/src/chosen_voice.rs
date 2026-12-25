@@ -150,6 +150,19 @@ pub fn fit_voice(voice: &str) -> Result<Option<String>, &'static str> {
         .ok_or("voice must be one of the lamp's voices, such as Rachel")
 }
 
+/// The voice of [`ELEVENLABS_VOICES`] a language is spoken in until one is chosen, by setup's code;
+/// English's for any other. Why each: `pai-voice`'s `language::Language::voice`.
+pub fn of_language(code: &str) -> &'static str {
+    match code {
+        "vi" => "Ngan",
+        "ja" => "Shizuka",
+        "zh" => "Amy",
+        "ko" => "Kanna",
+        "fr" | "da" | "es" => "Rachel",
+        _ => ELEVENLABS_VOICES[0].0,
+    }
+}
+
 /// Why a character text is refused.
 pub const CHARACTER_UNFIT: &str = "character must be plain text on one line, at most 200 characters, without brackets or backticks";
 

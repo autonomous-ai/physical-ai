@@ -179,6 +179,8 @@ switch, and the voice then declares no services' functions.
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Declares the three functions to the model and holds the send gate |
 
+On the bus `pai-services` answers one thing, `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)). In the private room whoever speaks is told; without it nobody is.
+
 `pai-services` has two doors under `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Each takes one JSON line and
 answers one, and each refuses any other peer before reading its line, by
@@ -1673,7 +1675,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   and the model prepares it anew. That request's own send, after words such
   as "Sure, sending it now.", still goes. A line of no words (a noise), or
   one whose answer only declined so the words it cut short were answered in
-  its place (`PAI_CUT_ASK_ANSWERED`), is no such answer
+  its place, is no such answer
   (`services::answered_in_place`, `Pending.in_place`, as the lamp asking
   once more is not): on a tester's lamp on 11 Nov a 0-word noise cut the
   lamp's answer to the yes, was answered in its place, and the next yes

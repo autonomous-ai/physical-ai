@@ -570,6 +570,11 @@ pub trait Senses: Send + Sync + 'static {
     fn status(&self, _of: &str) -> Value {
         status::none(status::why::AWAY)
     }
+    /// Which accounts are linked, asked for the person's line `line` ([`status::ACCOUNTS`]): away by
+    /// default. Blocking, as [`Senses::status`].
+    fn accounts(&self, _line: &str) -> Value {
+        status::none(status::why::AWAY)
+    }
     /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
     /// none by default, or where it can't be read.
     fn time(&self) -> Option<String> {
@@ -866,7 +871,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 14] = [
+const NOT_TOLD: [&str; 15] = [
     "/signals",
     "/happened",
     "/memory",
@@ -876,6 +881,8 @@ const NOT_TOLD: [&str; 14] = [
     "/focus/line",
     // Told in words ([`timers`]).
     "/self/timers",
+    // Not told until it is counted on the real model; `status` tells it when asked.
+    "/self/tasks",
     "/here/since_us",
     "/turn",
     "/self/doing",
@@ -1926,7 +1933,8 @@ impl Mind {
             let promised = answer.stopped.is_some()
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
-            let not_asked = if line.is_note() && call.name == acts::FORGET {
+            let persons = [acts::FORGET, acts::SET_SETTING].contains(&call.name.as_str());
+            let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)
@@ -2140,6 +2148,7 @@ impl Mind {
             cause: Some(cause.to_owned()),
             // The lamp's own idea: nobody asked for it.
             person: None,
+            on: None,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Conversation,
@@ -2190,10 +2199,11 @@ impl Mind {
     ) -> (Option<Act>, Value) {
         let person = person_of(line, self.senses.world().as_ref());
         let (now, clock_id) = self.actors.clock();
-        let ask = TaskAsk {
+        let mut ask = TaskAsk {
             id,
             cause: Some(line.line.clone()),
             person: person.clone(),
+            on: None,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Person,
@@ -2257,6 +2267,14 @@ impl Mind {
             else {
                 return (None, serde_json::json!({"ok": false, "why": "no_task"}));
             };
+            // A place that is none is said back, never left out: the work would go elsewhere.
+            if let Some(on) = call.args["on"].as_str().filter(|on| !on.trim().is_empty()) {
+                ask.on = pai_msgs::GoesTo::place(on);
+                if ask.on.is_none() {
+                    let told = serde_json::json!({"ok": false, "why": "no_such_computer"});
+                    return (None, told);
+                }
+            }
             // Any offer before it is let go.
             let mut generation = 0;
             if let Ok(mut offer) = self.offer.lock() {
@@ -2528,8 +2546,14 @@ impl Mind {
         else {
             return status::none(status::why::UNKNOWN);
         };
-        let senses = self.senses.clone();
-        let read = tokio::task::spawn_blocking(move || senses.status(of));
+        let (senses, asked_in) = (self.senses.clone(), line.line.clone());
+        // Nobody asked in a program's note, so there is nobody to tell of their accounts.
+        let nobodys = line.is_note();
+        let read = tokio::task::spawn_blocking(move || match of {
+            status::ACCOUNTS if nobodys => status::none(status::why::NOT_THEIRS),
+            status::ACCOUNTS => senses.accounts(&asked_in),
+            _ => senses.status(of),
+        });
         let answer = read
             .await
             .unwrap_or_else(|_| status::none(status::why::FAILED));

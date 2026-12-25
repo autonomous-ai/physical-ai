@@ -147,9 +147,8 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 
 /// `PAI_DESK_TIME=on` (#7694): a note's [`SITTING_SLOT`] says the person's
 /// current sitting at the desk, from `room/activity`'s `sitting_s`, so the
-/// voice's follow-up to a nudge knows what the nudge was about. The voice's
-/// `desk_time` function goes with the same switch. Off unless set: the slot
-/// is dropped and the note is said as before.
+/// voice's follow-up to a nudge knows what the nudge was about. Off unless
+/// set: the slot is dropped and the note is said as before.
 pub const DESK_TIME_ENVIRONMENT: &str = "PAI_DESK_TIME";
 
 /// Where a note says the current sitting ([`DESK_TIME_ENVIRONMENT`]): any
@@ -198,10 +197,12 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
 /// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
+/// `tasks/progress` (contract 0.184) says who asked for each piece of work.
 /// `voice/care` is the twenty-eighth (contract 0.186), for the mind alone.
-pub const NEVER_READ: [&str; 30] = [
+pub const NEVER_READ: [&str; 31] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
+    pai_msgs::TasksProgress::TOPIC,
     "voice/decision",
     "robot/did",
     "voice/exchange",

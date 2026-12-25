@@ -366,10 +366,13 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The Gemini Live route's removal (23 Dec) drops PAI_PROVIDER_PATIENCE,
         // which only its worker read, and the comments naming Live.
         // #12831: the mind has a due reminder said, so `PAI_SCHEDULE_SPEAK`,
-        // `PAI_SCHEDULE_DELIVERY_DIR` and `PAI_OFFLINE_RINGS` go.
+        // `PAI_SCHEDULE_DELIVERY_DIR` and `PAI_OFFLINE_RINGS` go. So does
+        // `PAI_DESK_TIME`: the mind knows the sitting from `world/state`.
+        // The settings that nothing reads since the voice's own chat went are
+        // out too.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "75f6932c03ede76c7e172a309ccf980620746f5053ee086f130ddcb1a2ba1010",
+            "05d3d7244c866631959d65e645a0bd588030002d78cbe36358e9b0f7c6499767",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -405,10 +408,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: night-sleep is no product skill now, and faq's knowledge
         // doesn't name it. The mind says when the lamp sleeps, and its rest was
         // refused already, so no lamp does anything else. Nor is reminders one:
-        // the mind has a due reminder said.
+        // the mind has a due reminder said. faq's knowledge no longer names
+        // a search setting the voice had; a comment only.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "b3b55a398dcf2f586b6e73fba323b4bf02ba8a3f9d450a46b0d5b993a53e0c60",
+            "fcf1cc61356182cb5d747ee5060e0e09ef83586b9cc10ed0a96060b148bcd869",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -516,6 +520,29 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // Brain v3 (contract 0.191): which accounts are linked, by name alone,
+    // answered to pai-mind on the bus, for whoever speaks in the private room.
+    (
+        "product/pai-services.service",
+        "Environment=PAI_SKILL_SECRETS=on\n",
+        "Environment=PAI_SKILL_SECRETS=on\n\
+         # Which accounts are linked, by name alone, answered to pai-mind on the bus (services/linked, docs/contract/0.191.md).\n\
+         # In the private room whoever asks is the owner, as in pai-voice.service.\n\
+         Environment=PAI_PRIVATE_ROOM=on\n",
+    ),
+    (
+        "product/pai-services.service",
+        "ProtectSystem=strict\n",
+        "ProtectSystem=strict\n\
+         # The bus, for services/linked alone.\n\
+         ReadWritePaths=-/run/pai-bus\n",
+    ),
+    // The voice has no `PAI_DESK_TIME` any more (contract 0.170); a comment only.
+    (
+        "product/pai-skills.service",
+        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\n",
+        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694).\n",
+    ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.
     (

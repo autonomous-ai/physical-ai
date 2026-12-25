@@ -229,6 +229,7 @@ impl Drop for Running {
 enum Held {
     Topic(String),
     Camera,
+    Mood,
 }
 
 /// A feed as the bridge keeps it: its holders' handle, and what lets it be
@@ -280,6 +281,35 @@ impl Feeds {
                 told.tell(&message);
             }
             Ok(Box::new(move |told, stop| follow(subscriber, told, stop)))
+        })
+    }
+
+    /// The feed of `mood/state` on a lamp that no longer says it ([`OldMood`]),
+    /// for the programs released before: told out of `expression/state`'s mood.
+    pub fn mood(&self, bus: &Bus) -> io::Result<Arc<Feed>> {
+        use std::time::Instant;
+        self.hold(Held::Mood, |told| {
+            let mut subscriber = bus.subscribe(EXPRESSION_STATE, NAME)?;
+            let mut mood = OldMood::default();
+            if let Ok(Some(message)) = subscriber.latest()
+                && !message.expired
+                && let Some(message) = mood.of(&message, Instant::now())
+            {
+                told.tell(&message);
+            }
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    match subscriber.recv(WAIT) {
+                        Ok(Some(message)) => {
+                            if let Some(message) = mood.of(&message, Instant::now()) {
+                                told.tell(&message);
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(_) => thread::sleep(WAIT),
+                    }
+                }
+            }))
         })
     }
 
@@ -393,6 +423,61 @@ impl Feeds {
         while self.running.load(Ordering::Acquire) > 0 && tokio::time::Instant::now() < until {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+    }
+}
+
+/// Where the lamp says what it feels now; `mood/state` said it before.
+pub const EXPRESSION_STATE: &str = "expression/state";
+
+use std::time::Instant;
+
+/// `mood/state` as `pai-mood` told it, out of `expression/state`: at once on a
+/// change, and once a second. Only what the lamp still says is in it: no
+/// `awake`, `attention` or `familiar`, and never `felt`.
+#[derive(Default)]
+struct OldMood {
+    /// What was last told (`asleep`, `energy`, `warmth`) and when.
+    last: Option<(Option<bool>, f64, f64, Instant)>,
+    sequence: u64,
+}
+
+impl OldMood {
+    fn of(&mut self, message: &Message, now: Instant) -> Option<Message> {
+        let said: Value = serde_json::from_slice(&message.payload).ok()?;
+        let mood = said.get("mood")?;
+        let (energy, warmth) = (mood["energy"].as_f64()?, mood["warmth"].as_f64()?);
+        let asleep = said["asleep"].as_bool();
+        if let Some((was_asleep, was_energy, was_warmth, at)) = self.last
+            && was_asleep == asleep
+            && (was_energy - energy).abs() < 0.01
+            && (was_warmth - warmth).abs() < 0.01
+            && now.duration_since(at) < Duration::from_secs(1)
+        {
+            return None;
+        }
+        self.last = Some((asleep, energy, warmth, now));
+        self.sequence += 1;
+        let at_us = said["stamp"]["at_us"].as_u64()?;
+        let mut old = json!({
+            "stamp": {"clock_id": said["stamp"]["clock_id"], "at_us": at_us, "sequence": self.sequence},
+            "session_id": format!("{NAME}-{}", std::process::id()),
+            "energy": mood["energy"],
+            "warmth": mood["warmth"],
+            "familiarity": "unknown",
+        });
+        if let Some(asleep) = asleep {
+            old["asleep"] = asleep.into();
+        }
+        if let Ok(breath) = serde_json::from_value::<pai_msgs::MoodBreath>(mood["breath"].clone()) {
+            old["breath"] = json!({"phase": breath.phase_at(at_us) as f32, "pace": breath.pace});
+        }
+        let mut out = message.clone();
+        out.header.topic = crate::channels::MOOD_STATE_TOPIC.to_owned();
+        out.header.kind = Kind::Latest;
+        // As long as `pai-mood`'s own state was good for.
+        out.header.expires_ms = Some(2_500);
+        out.payload = serde_json::to_vec(&old).ok()?;
+        Some(out)
     }
 }
 
@@ -1472,5 +1557,64 @@ mod tests {
         };
         assert!(!simulated(NAME));
         assert!(simulated(VOICE));
+    }
+}
+
+#[cfg(test)]
+mod old_mood_tests {
+    use super::*;
+
+    fn said(at_us: u64, energy: f64, felt: bool) -> Message {
+        let mut mood = json!({"energy": energy, "warmth": 0.5,
+            "breath": {"phase": 0.25, "pace": 1.0, "at_us": at_us}});
+        if felt {
+            mood["felt"] = json!({"kind": "glad", "until_us": at_us + 1});
+        }
+        let bus = Bus::new(std::env::temp_dir().join(format!("old-mood-{}-{at_us}", std::process::id()))).unwrap();
+        let mut subscriber = bus.subscribe(EXPRESSION_STATE, "t").unwrap();
+        let mut publisher = bus.publisher(EXPRESSION_STATE, Kind::Latest, "expression").unwrap();
+        publisher
+            .publish_json(at_us, &json!({"stamp": {"clock_id": "c", "at_us": at_us, "sequence": 9},
+                "asleep": false, "mood": mood}))
+            .unwrap();
+        subscriber.recv(Duration::from_secs(2)).unwrap().unwrap()
+    }
+
+    #[test]
+    fn the_old_mood_is_told_in_mains_shape_and_never_what_was_felt() {
+        let mut mood = OldMood::default();
+        let start = Instant::now();
+        let first = mood.of(&said(1_000, 0.5, true), start).unwrap();
+        assert_eq!(first.header.topic, "mood/state");
+        let body: Value = serde_json::from_slice(&first.payload).unwrap();
+        assert_eq!(body["stamp"], json!({"clock_id": "c", "at_us": 1_000, "sequence": 1}));
+        assert_eq!(body["asleep"], false);
+        assert_eq!(body["energy"], 0.5);
+        assert_eq!(body["breath"], json!({"phase": 0.25, "pace": 1.0}));
+        for gone in ["felt", "awake", "attention", "familiar"] {
+            assert!(body.get(gone).is_none(), "{gone}");
+        }
+        // The same again within a second is not told; a change, or a second on, is.
+        assert!(mood.of(&said(2_000, 0.505, false), start + Duration::from_millis(200)).is_none());
+        assert!(mood.of(&said(3_000, 0.6, false), start + Duration::from_millis(400)).is_some());
+        assert!(mood.of(&said(4_000, 0.6, false), start + Duration::from_millis(1_400)).is_some());
+    }
+
+    #[test]
+    fn the_old_mood_is_a_channel_only_where_the_lamp_stopped_saying_it() {
+        use crate::channels::{Found, MOOD_STATE_TOPIC, Table};
+        let expression = Found::new(EXPRESSION_STATE, "pai_msgs/ExpressionState", "latest");
+        let mood = Found::new(MOOD_STATE_TOPIC, "pai_msgs/MoodState", "latest");
+        let source = |table: &Table| {
+            table.all().iter().find(|c| c.topic == MOOD_STATE_TOPIC).map(|c| c.source)
+        };
+        let mut table = Table::new();
+        assert!(table.update(std::slice::from_ref(&expression)));
+        assert_eq!(source(&table), Some(crate::channels::Source::Mood));
+        assert!(!table.update(std::slice::from_ref(&expression)));
+        assert!(table.update(&[expression, mood]));
+        assert_eq!(source(&table), Some(crate::channels::Source::Bus));
+        assert!(table.update(&[]));
+        assert_eq!(source(&table), None);
     }
 }

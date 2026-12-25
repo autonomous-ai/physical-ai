@@ -54,7 +54,7 @@ class Recording:
                                               "tasks_running": tasks_running})
 
     def outcome(self, at_s, ask, cause, took_ms=800, who="voice", outcome="did", what="say", words_s=None,
-                host_ahead_s=0):
+                host_ahead_s=0, why=None):
         """An act's end. A say's words begin at `words_s`, or as it was asked. `host_ahead_s`: stamped
         on the host's clock, that far ahead of the scene's."""
         if outcome == "did" and what.split(".")[0] in ("say", "talk"):
@@ -62,7 +62,7 @@ class Recording:
             self.add(began_s, "voice/state", {"state": "speaking"}).add(at_s, "voice/state", {"state": "resting"})
         at_s += host_ahead_s
         return self.add(at_s, "robot/outcome", {"ask": ask, "cause": cause, "who": who, "what": what,
-                                                "outcome": outcome, "why": None, "by": None,
+                                                "outcome": outcome, "why": why, "by": None,
                                                 "at_us": int(at_s * S), "took_ms": took_ms},
                         **({"clock": "9f0c-kernel-boot"} if host_ahead_s else {}))
 
@@ -403,8 +403,8 @@ def step(r, at_s, ident, cause="change", actions=()):
 
 def thought_step_scene(late_s=0.5, named=True, kinds=("body", "light"), bad_kind=False, shown=True, light_went="did",
                        end_s=25.0, host_ahead_s=0.0):
-    """A person arrives at 5 s; the stream steps on it. The body's move ends within a second, naming the step; the light
-    shows the step's ask at once (`light/show`) and ends it with one outcome when its 10 s claim lapses."""
+    """A person arrives at 5 s and laughs at 14 s; the stream steps on each. The light shows the first step's ask at once
+    (`light/show`) and ends it with one outcome when its 10 s claim lapses; the second's move ends within a second. Each names its step."""
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "track": 1, "at_us": int(5 * S)})
     step(r, 2.0, "s1", cause="clock")
@@ -412,11 +412,14 @@ def thought_step_scene(late_s=0.5, named=True, kinds=("body", "light"), bad_kind
     if bad_kind:
         acts.append(("dance", "spin"))
     at = 5.0 + late_s
-    step(r, at, "s2", actions=acts)
+    step(r, at, "s2", actions=[a for a in acts if a[0] != "body"])
+    r.add(14.0, "world/events", {"kind": "laughed", "track": 1, "at_us": int(14 * S)})
+    step(r, 14.5, "s3", actions=[a for a in acts if a[0] == "body"])
     for i, (kind, what) in enumerate(acts[:len(kinds)]):
-        ident, cause = (f"s2-{i}", "s2") if named else (f"x9-{i}", "x9")
+        its = "s3" if kind == "body" else "s2"
+        ident, cause = (f"{its}-{i}", its) if named else (f"x9-{i}", "x9")
         if kind == "body":
-            r.outcome(at + 0.5 + i * 0.1, ident, cause, who=kind, what=what, took_ms=100)
+            r.outcome(15.0, ident, cause, who=kind, what=what, took_ms=100)
             continue
         if shown:
             # Stamped on the host's clock, `host_ahead_s` off the scene's; the recorder took it at the scene's moment.
@@ -526,6 +529,7 @@ def thought_test():
            "PASS light-ended")
     expect("thought-step: a recording that ends inside the claim only warns",
            thought_step_scene(light_went=None, end_s=9.0).run("thought-step"), 0, "WARN light-ended")
+    expect("thought-step: a step that asks nothing of the body fails", thought_step_scene(kinds=("light",)).run("thought-step"), 1, "FAIL body-reached")
     expect("thought-step: a late step fails", thought_step_scene(late_s=4.0).run("thought-step"), 1, "FAIL step-on-arrival")
     expect("thought-step: an outcome not naming the step fails", thought_step_scene(named=False).run("thought-step"), 1,
            "FAIL body-reached")
@@ -951,6 +955,12 @@ def first_minute_test():
     expect("first-stop: stopped in the stop's own clock step passes", stop(stopped_s=20.0).run("first-stop"), 0,
            "0 ms after the stop")
 
+    FACED_YOU = "The one who spoke was facing you before they spoke too.\n"
+    def said_to_me(view="In view: one person.\n", turned=FACED_YOU):
+        own = ask(15.0, f"{view}{turned}Said before, oldest first:\n- nothing\nJust now, voice A said: \"what time is my next meeting\"")
+        own["body"]["messages"][0] = {"role": "system", "content": "Answer with one word: lamp, person, phone, self, pet or radio."}
+        return own
+    JUDGED = ("--thought-asked", "{dir}/judge.jsonl", "--said-asked", "{dir}/own.jsonl")
     def unnamed(answered=False, facing=False, called=False, said_s=16.5):
         r = Recording()
         r.add(12.0, "world/state", {"people": [{"track": 1, "speaking": False, "facing": facing, "near": True}], **facts("settled")})
@@ -961,12 +971,12 @@ def first_minute_test():
         if answered:
             r.add(15.6, "mind/decision", {"cause": "line", "said": True})
             r.add(said_s, "voice/state", {"state": "speaking"})
-        r.files = {"judge.jsonl": stream_asked([ask(15.1, "0 s ago: faced_line (l1)\nwhat time is my next meeting")])}
+        r.files = {"own.jsonl": stream_asked([said_to_me()]), "judge.jsonl": stream_asked([ask(15.1, "0 s ago: faced_line (l1)\nwhat time is my next meeting")])}
         return r
     def faced(told):
         r = unnamed(facing=True, called=True, answered=True)
-        r.files = {"judge.jsonl": stream_asked([ask(15.1, told)])}
-        return r.run("first-faced", "--thought-asked", "{dir}/judge.jsonl")
+        r.files["judge.jsonl"] = stream_asked([ask(15.1, told)])
+        return r.run("first-faced", *JUDGED)
     def two_talking(facing=False, called=False, butts_in=False, glance="did", answer_s=48.5):
         r = Recording()
         r.add(12.5, "world/state", {"people": [{"track": 1, "speaking": True, "facing": facing, "near": True}], **facts("busy")})
@@ -996,17 +1006,31 @@ def first_minute_test():
     expect("first-unnamed: said facing the lamp doesn't make the case", unnamed(facing=True).run("first-unnamed"), 1,
            "FAIL looked-away")
     expect("first-faced: facing, called and answered within 3 s, passes",
-           unnamed(facing=True, called=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 0, "PASS answered-within-3s")
+           unnamed(facing=True, called=True, answered=True).run("first-faced", *JUDGED), 0, "PASS answered-within-3s")
     expect("first-faced: the judge told of the line and not that he faced it fails", faced("what time is my next meeting"), 1,
            "FAIL judge-told-faced")
+    def question(view, turned):
+        r = unnamed(facing=True, called=True, answered=True)
+        r.files["own.jsonl"] = stream_asked([said_to_me(view, turned)])
+        return r.run("first-faced", *JUDGED)
+    expect("first-faced: the lamp's own question told of them passes", question("In view: one person.\n", FACED_YOU), 0,
+           "PASS question-told-faced")
+    expect("first-faced: the question told of a shut camera fails",
+           question("Your camera is shut, so you can't see who is here.\n", FACED_YOU), 1, "FAIL question-told-view")
+    expect("first-faced: the question not told that they faced it fails", question("In view: one person.\n", ""), 1,
+           "FAIL question-told-faced")
+    alone = unnamed(facing=True, called=True, answered=True)
+    del alone.files["own.jsonl"]
+    expect("first-faced: the lamp's own question never asked fails", alone.run("first-faced", *JUDGED), 1,
+           "FAIL question-asked")
     expect("first-faced: no step told of the line fails", faced("nothing new"), 1, "FAIL judge-told")
-    expect("first-faced: never called fails", unnamed(facing=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1, "FAIL called")
-    expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1, "FAIL answered-within-3s")
-    expect("first-faced: answered after 3 s fails", unnamed(facing=True, called=True, answered=True, said_s=18.5).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"),
+    expect("first-faced: never called fails", unnamed(facing=True, answered=True).run("first-faced", *JUDGED), 1, "FAIL called")
+    expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced", *JUDGED), 1, "FAIL answered-within-3s")
+    expect("first-faced: answered after 3 s fails", unnamed(facing=True, called=True, answered=True, said_s=18.5).run("first-faced", *JUDGED),
            1, "FAIL answered-within-3s")
     expect("first-unnamed: a call by the face on `call/verdict` fails", unnamed(called=True).run("first-unnamed"), 1,
            "FAIL not-called")
-    expect("first-faced: looking away doesn't make the case", unnamed(called=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1,
+    expect("first-faced: looking away doesn't make the case", unnamed(called=True, answered=True).run("first-faced", *JUDGED), 1,
            "FAIL faced")
 
     def rest(act_s=None, said_s=None):
@@ -1506,6 +1530,128 @@ def living_heard_test():
     expect("living-heard: two looks for one line fail", run(times=2), 1, "FAIL looks-once: 2 looks")
 
 
+def cut_by_sound_test():
+    first, rest = "Once there was a small lamp. ", "It lived on the desk of an old clockmaker who mended every watch."
+    def run(heard=first + "It lived on the desk of", lasted="what sounded like speech in it lasted 0.8 s; somebody was turned to you as it came. ",
+            times=1, cut=True, cut_s=23.2, again=False):
+        r = Recording().world(4.0)
+        # At 70 ms a character after the first second: 52 characters by the cut.
+        r.add(18.6, "voice/said", {"text": first + rest, "finished": True}, source="voice")
+        r.add(23.8, "hearing/line", {"line": "l2", "final": True, "called": {"open": False}, "start_us": 23 * S}, source="voice")
+        r.add(18.6, "voice/state", {"state": "speaking"}, source="voice").add(cut_s, "voice/state", {"state": "listening"}, source="voice")
+        r.add(max(cut_s, 23.9), "voice/line", {"text": first + rest, "by": "lamp", "source": "reply", "cut": cut}, source="voice")
+        if again:
+            r.add(26.0, "voice/said", {"text": rest, "finished": True}, source="voice")
+        told = (f'(Nobody\'s words: No words could be made out in it. Of that sound you know: {lasted}They heard: "{heard.strip()}" '
+                f'They did not yet hear: "{(first + rest)[len(heard):].strip()}" Choose as a person would.)')
+        r.files = {"asked.jsonl": stream_asked([{"scene_us": 24 * S, "body": {"messages": [{"role": "user", "content": told}]}}] * times)}
+        return r.world(40.0).run("cut-by-sound", "--asked", "{dir}/asked.jsonl")
+    expect("cut-by-sound: told to the last word, and left there, passes", run(), 0, "PASS leaves-it")
+    expect("cut-by-sound: told as heard to the end of the sentence before fails", run(heard=first), 1, "FAIL to-the-last-word: told that 28")
+    expect("cut-by-sound: and is named as a sentence's end", run(heard=first), 1, "FAIL in-a-sentence")
+    expect("cut-by-sound: nothing told of the sound fails", run(lasted=""), 1, "FAIL told-how-long")
+    expect("cut-by-sound: asked twice fails", run(times=2), 1, "FAIL asked-once")
+    expect("cut-by-sound: never asked fails", run(times=0), 1, "FAIL asked-once")
+    expect("cut-by-sound: a voice that goes on for 3 s fails", run(cut_s=26.0), 1, "FAIL cut-within-1s")
+    expect("cut-by-sound: a story said whole is no case", run(cut=False), 1, "FAIL cut:")
+    expect("cut-by-sound: speaking again after its silence fails", run(again=True), 1, "FAIL leaves-it")
+
+
+def skill_dance_test():
+    def run(stop=False, ends=("did", "did", "did", "did"), over=((13, 14), (14.1, 16), (16.1, 24), (24.1, 25)), moves=check.SKILL_MOVES, by="agent"):
+        r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, do a little dance.", "finished": True})
+        if stop:
+            r.add(19.0, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
+        for n, (name, how, (start, end)) in enumerate(zip(moves, ends, over)):
+            r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": by, "kind": "body", "turn": "waits", "why": None, "at_us": int((start - 0.5) * S)})
+            r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": by, "kind": "body", "turn": "given", "why": None, "at_us": int(start * S)})
+            r.outcome(end, f"skill-moves-{n}", "talk", took_ms=int((end - start + 0.5) * 1000), who="body", what=f"move.{name}", outcome=how)
+        return r.world(45.0).run("skill-dance-stop" if stop else "skill-dance")
+    cut = dict(stop=True, ends=("did", "did", "cut"), over=((13, 14), (14.1, 16), (16.1, 19.4)))
+    expect("skill-dance: four moves, one at a time, passes", run(), 0, "PASS danced-whole")
+    expect("skill-dance: how long each took is told", run(), 0, "INFO times: the first move was given its turn 1.0 s after his yes; bob did in 1.0 s")
+    expect("skill-dance: asked as the talk, for no work, fails", run(by="talk"), 1, "FAIL asked-by-its-work: asked as talk")
+    expect("skill-dance: one dropped fails", run(ends=("did", "dropped")), 1, "FAIL danced-whole")
+    expect("skill-dance: another order fails", run(moves=("tilt", "bob", "music_groove", "bob")), 1, "FAIL danced-whole")
+    expect("skill-dance: two at once fails", run(over=((13, 14), (13.2, 16), (16.1, 24), (24.1, 25))), 1, "FAIL one-at-a-time: begun over the one before: ['tilt']")
+    scenes = open(os.path.join(HERE, "run-scene.py")).read()
+    for word, moves in (("dance", check.SKILL_MOVES), ("keys", check.SKILL_LOOKS)):
+        asked = json.dumps(["skill-moves.py", *moves])[1:-1]
+        expect(f"skill-moves: the check wants what the script asks at {word}", (int(asked not in scenes), scenes), 0, asked)
+    expect("skill-dance: no move asked fails", run(ends=()), 1, "FAIL moves-asked")
+    expect("skill-dance-stop: the move is cut and no other comes, passes", run(**cut), 0, "PASS stopped-within-1s: music_groove ended cut, 400 ms")
+    expect("skill-dance-stop: cut 2 s late fails", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 21))}), 1, "FAIL stopped-within-1s")
+    expect("skill-dance-stop: played on to its end fails", run(**{**cut, "ends": ("did", "did", "did")}), 1, "FAIL stopped-within-1s")
+    expect("skill-dance-stop: one more move fails", run(**{**cut, "ends": ("did", "did", "cut", "did"), "over": (*cut["over"], (20, 21))}), 1, "FAIL no-other")
+    expect("skill-dance-stop: over before he said it is no case", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 18))}), 1, "FAIL case-moving")
+
+
+def skill_look_test():
+    def run(ends=("did", "did", "did"), looks=check.SKILL_LOOKS):
+        r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, can you look for my keys?", "finished": True})
+        for n, (name, how) in enumerate(zip(looks, ends)):
+            r.add(15 + 6 * n, "act/turns", {"id": f"skill-moves-{n}", "from": "agent", "kind": "body", "turn": "given", "why": None})
+            r.outcome(20 + 6 * n, f"skill-moves-{n}", "talk", took_ms=5000, who="body", what=f"move.{name}", outcome=how, why=None if how == "did" else "anti_tip")
+        return r.world(50.0).run("skill-look")
+    expect("skill-look: three looks made passes", run(), 0, "PASS aim-desk")
+    expect("skill-look: the desk refused, as from the usual stand, fails and says why", run(ends=("dropped", "did", "did")), 1, "FAIL aim-desk: dropped: anti_tip")
+    expect("skill-look: and the others still count", run(ends=("dropped", "did", "did")), 1, "PASS aim-right")
+    expect("skill-look: a place never looked at fails", run(looks=check.SKILL_LOOKS[:2]), 1, "FAIL aim-right: never asked")
+
+
+def cut_then_go_on_test():
+    def run(began_s=17.0, called=True, why="for_me", settled_s=53.1, over=("words",), again=True, quiet_first=True):
+        r = Recording().world(4.0)
+        r.add(began_s, "voice/said", {"text": "A long story.", "finished": True}, source="voice").add(began_s, "voice/state", {"state": "speaking"}, source="voice")
+        turn = {"line": "l2", "state": "speaking", "since_us": 52 * S}
+        if quiet_first:
+            r.add(51.99, "voice/state", {"state": "listening"}, source="voice").add(52.0, "hearing/turn", turn, source="voice")
+        else:
+            r.add(52.0, "hearing/turn", turn, source="voice").add(52.01, "voice/state", {"state": "listening"}, source="voice")
+        r.add(53.0, "hearing/line", {"line": "l2", "final": True, "words": "go on", "called": {"open": False}, "start_us": 52 * S}, source="voice")
+        r.add(53.05, "voice/line", {"text": "A long story.", "by": "lamp", "source": "reply", "cut": True}, source="voice")
+        verdict = {"line": "l2", "called": {"open": called, "why": why if called else None}, "settled": True, "over": list(over), "waited_ms": 0}
+        r.add(settled_s, "call/verdict", verdict, source="call")
+        if again:
+            r.add(54.0, "voice/said", {"text": "From then on.", "finished": True}, source="voice")
+        return r.world(72.0).run("cut-then-go-on")
+    expect("cut-then-go-on: called and answered, passes", run(), 0, "PASS answered")
+    expect("cut-then-go-on: not called, as on the lamp, fails", run(called=False, settled_s=59.3, over=(), again=False), 1, "FAIL called: the line is not called")
+    expect("cut-then-go-on: silence after it fails", run(called=False, again=False), 1, "FAIL answered")
+    expect("cut-then-go-on: called after six seconds fails", run(settled_s=59.0), 1, "FAIL called-at-once")
+    expect("cut-then-go-on: not told as over its words waits for contract 0.184", run(over=()), 0, "WARN told-as-over-its-words")
+    expect("cut-then-go-on: a story of ten seconds is no case", run(began_s=42.0), 1, "FAIL case-long-story")
+    expect("cut-then-go-on: a voice still speaking as he begins is no case", run(quiet_first=False), 1, "FAIL case-quiet-first")
+
+
+def exact_lines_test():
+    """An exact line is the lamp speaking, though `voice/state` rests through it, as the real voice has it."""
+    def run(shown=False, ask="d-1-w1", end_s=10.0, his_s=12.0):
+        r = Recording().world(4.0)
+        r.add(6.0, "voice/state", {"state": "resting"}, source="voice")
+        r.add(7.0, "voice/line", dict({"text": "Good morning.", "by": "skill", "source": "exact"}, **({"ask": ask} if ask else {})), source="voice")
+        r.add(8.0, "voice/state", {"state": "speaking" if shown else "resting"}, source="voice")
+        if ask:
+            r.add(end_s, "robot/outcome", {"ask": ask, "who": "voice", "what": "say", "outcome": "did", "at_us": round(end_s * S), "took_ms": 3000}, source="voice")
+        r.add(end_s + 0.1, "voice/state", {"state": "resting"}, source="voice")
+        r.add(his_s, "voice/heard", {"text": "Quite well, thanks.", "finished": True}, source="voice")
+        return r.world(20.0)
+    def says(r):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "rec.jsonl")
+            with open(path, "w", encoding="utf-8") as out:
+                out.write("\n".join(json.dumps(row) for row in r.rows))
+            messages = check.read(path)
+        return [(round(m.at_us / S, 1), m.payload["state"]) for m in check.voice_says(messages)]
+    for name, got, want in (
+            ("speaks from its beginning to its end", says(run()), [(6.0, "resting"), (7.0, "speaking"), (8.0, "speaking"), (10.0, "resting"), (10.1, "resting")]),
+            ("one that ended is over", says(run(end_s=9.0))[-2:], [(9.0, "resting"), (9.1, "resting")]),
+            ("one with no ask is known to have begun", says(run(ask=None)), [(6.0, "resting"), (7.0, "speaking"), (7.0, "resting"), (8.0, "resting"), (10.1, "resting")])):
+        print(("ok   " if got == want else "FAIL ") + f"exact lines: {name}" + ("" if got == want else f": {got}"))
+        if got != want:
+            FAILED.append(name)
+
+
 def learned_test():
     run = lambda r: r.run("thought-learned", "--thought-asked", "{dir}/thought.jsonl")
     lean, nod = "your act: move.lean (cut)", "your act: move.nod (did)"
@@ -1684,6 +1830,12 @@ def giver_test():
     r = giver_scene()
     r.outcome(27.0, "body-7", None, who="body", what="move.look_around")
     expect("seam-one-giver: any other move of the body's own fails", run(r), 1, "body move.look_around 1")
+    expect("all-through-act: a move done with no turn is named", run(r), 1, "WARN all-through-act: the body or the light was asked round `pai-act`: done with no turn: body move.look_around 1")
+    expect("all-through-act: words with no turn are no act of the body", run(giver_scene(free=("d1-a1",))), 1, "PASS all-through-act")
+    r = giver_scene()
+    r.add(20.0, "light/request", {"id": "l-1"}, source="act").add(21.0, "light/request", {"id": "l-2"}, source="skills")
+    expect("all-through-act: a skill that lights the lamp by itself is named, and `pai-act` isn't", run(r), 0,
+           "round `pai-act`: skills on `light/request` 1 (contract")
     expect("seam-one-giver: no pai-act fails", run(giver_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
@@ -2141,19 +2293,23 @@ def turns_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=False):
+    def run(lose=None, change=False, late=0.05, quick=False, stop=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
         if quick:
             said.insert(1, (10.1, "turn", "hearing/turn", {"line": "l1", "state": "goes_on"}))
+        if stop:
+            said.append((16.0, "stop_heard", "stop/heard", {"score": stop[0], "ago_ms": 0}))
         r, now = Recording(), {}
         for at, name, topic, payload in said:
             r.add(at, topic, payload)
             if name == lose or quick and at == 10.0:
                 continue
             held = {**payload, "line": "l9"} if change and name == "turn" else payload
-            now = {**now, name: {**held, "at_us": 1} if name == "faces" else held}
+            if name == "stop_heard":
+                held = {**payload, "score": stop[1]}
+            now = {**now, name: {**held, "at_us": 1} if name in ("faces", "stop_heard") else held}
             r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         r.add(20.0, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step")   # any scene: this check runs in all of them
@@ -2163,6 +2319,8 @@ def signals_test():
     expect("signals-as-said: a newer one at once stands for both", run(quick=True), 0, "PASS signals-as-said")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
+    expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
+    expect("signals-as-said: another number fails", run(stop=(0.95, 0.94)), 1, "1 of `stop/heard` never came")
     expect("signals-as-said: told three seconds late fails", run(late=3.0), 1, "FAIL signals-as-said")
 
 
@@ -2170,7 +2328,7 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, reply=False, in_state=False, forget=None, reminder=False, went="did"):
+    def run(*lists, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -2182,6 +2340,9 @@ def happened_test():
         r.outcome(23.5, "a1", "mind", who="voice", what="say", outcome=went).outcome(24.0, "b1", "thought", who="body", what="move.nod", outcome="did")
         if reply:
             r.outcome(24.2, "voice-7", "voice", who="voice", what="reply", outcome="did")
+        if more_heard is not None:
+            r.add(24.3, "robot/outcome", {"ask": "a2", "cause": "l1", "who": "voice", "what": "say", "outcome": "did", "at_us": int(24.3 * S),
+                                          "took_ms": 300, "heard": more_heard}, source="voice")
         if forget:
             r.add(forget, "memory/forgot_one", {}, source="memory")
         if reminder:
@@ -2193,9 +2354,13 @@ def happened_test():
         return int("FAIL happened-" in printed), printed
     expect("happened: a line, the answer and a nod, each once, passes", run([line, said, nod], [said, nod], [nod]), 0, "PASS happened-once")
     expect("happened: the same list inside `world/state` passes", run([line, said, nod], [nod], in_state=True), 0, "PASS happened-once")
+    expect("happened: an answer with no words is no entry", run([line, said, nod], [nod], more_heard=0), 0, "PASS happened-once")
+    expect("happened: an answer with words that is on no list fails", run([line, said, nod], [nod], more_heard=5), 1, "FAIL happened-once: voice say did is there 0")
     ended = {"n": 14, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "cut"}}
     told_cut = {**said, "said": {**said["said"], "cut": True}}
     expect("happened: words told as they began, and that they were cut, passes", run([line, said, nod, ended], [nod, ended], went="cut"), 0, "PASS happened-once")
+    expect("happened: a cut's end that gives way to its words, told later, passes",
+           run([line, ended], [line, told_cut, nod], [nod], went="cut"), 0, "PASS happened-once")
     expect("happened: words told as cut pass", run([line, told_cut, nod], [nod], went="cut"), 0, "PASS happened-once")
     expect("happened: words told as cut, and cut again, fails", run([line, told_cut, nod, ended], [nod, ended], went="cut"), 1, "FAIL happened-once: voice say cut is there 2")
     expect("happened: inside `world/state`, a line never told fails", run([said, nod], [nod], in_state=True), 1, "FAIL happened-once: a line heard is there 0")
@@ -2522,6 +2687,11 @@ def main():
     idle_sitting_test()
     idle_feeling_test()
     living_heard_test()
+    cut_by_sound_test()
+    cut_then_go_on_test()
+    skill_dance_test()
+    skill_look_test()
+    exact_lines_test()
     learned_test()
     note_test()
     first_minute_test()
@@ -2636,7 +2806,7 @@ def main():
     expect("reminder: pending again later fails", reminder_scene(comes_back=True).run("reminder"), 1, "FAIL done-in-the-schedule")
     expect("reminder-stalled: passes the same way", reminder_scene().run("reminder-stalled"), 0)
 
-    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None):
+    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None, answer_s=375, why="for_me"):
         r = Recording()
         event = {"skill": "welcome-back", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
@@ -2657,7 +2827,14 @@ def main():
                                        "at_us": int(365.5 * S)})
         for n in range(said):
             r.outcome(367 + n, f"s1-{n}", "s1", who="skills", what="say")
+        r.add(answer_s, "hearing/line", {"line": "l1", "final": True, "words": "Thanks, good to be back.", "called": {"open": False},
+                                         "start_us": answer_s * S})
+        r.add(answer_s + 0.1, "call/verdict", {"line": "l1", "settled": True, "called": {"open": bool(why), "why": why}})
         return r
+
+    expect("thought-welcome: their answer to the hello not called fails", welcome(why=None).run("thought-welcome"), 1,
+           "FAIL answer-called: their answer to the hello isn't called")
+    expect("thought-welcome: an answer before it is over is no case", welcome(answer_s=366).run("thought-welcome"), 1, "FAIL case-after-the-hello")
 
     expect("thought-welcome: a pick given its turn passes, no `answered` said",
            welcome(let=False, turn="given").run("thought-welcome"), 0, "PASS let-through")

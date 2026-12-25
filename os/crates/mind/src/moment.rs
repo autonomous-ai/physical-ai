@@ -19,6 +19,7 @@
 //!   the mind reads it, and the words begin inside it or never (the ask of the voice expires with
 //!   it). The choice runs the skill itself only on this answer, so the lamp never says one thing
 //!   twice. A person's line coming in the meantime stops the rest.
+use crate::acts::SaidFor;
 use crate::clauses::Clauses;
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Piece};
@@ -397,7 +398,7 @@ struct Wording<'a> {
     before: Vec<String>,
     by: Instant,
     /// The person's line they answer, if any.
-    answers: Option<&'a str>,
+    to: SaidFor<'a>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
 }
@@ -540,7 +541,7 @@ impl Mind {
             ids,
             before,
             by,
-            answers: None,
+            to: SaidFor::Own,
             telling,
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
@@ -617,6 +618,7 @@ impl Mind {
                 .await;
         }
         let owed = self.owed_wording(&talk.id);
+        let due = owed.is_some();
         // What a person asked to be told doesn't wait for the end of their call.
         let busy = self.busy().await;
         if let Some(why) = busy.filter(|why| owed.is_none() || *why != quiet::ON_A_CALL) {
@@ -694,7 +696,11 @@ impl Mind {
             ids: vec![talk.id.clone()],
             before: Vec::new(),
             by,
-            answers: talk.answers.as_ref().map(|answers| answers.line.as_str()),
+            to: if due {
+                SaidFor::Due
+            } else {
+                SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
+            },
             telling,
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
@@ -739,7 +745,7 @@ impl Mind {
             ids,
             before,
             by,
-            answers,
+            to,
             mut telling,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
@@ -864,7 +870,7 @@ impl Mind {
         }
         let within = by.saturating_duration_since(Instant::now());
         let mut sent = words.clone();
-        let said = self.say(id, 1, words, &marked, answers, within).await;
+        let said = self.say(id, 1, words, &marked, to, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
         // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
@@ -905,7 +911,7 @@ impl Mind {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
             let more = words.clone();
-            let said = self.say(id, 2, words, &marked, answers, within);
+            let said = self.say(id, 2, words, &marked, to, within);
             let said = if worded {
                 said.await
             } else {
@@ -974,12 +980,12 @@ impl Mind {
         n: u32,
         text: String,
         marked: &[(Marked, usize)],
-        answers: Option<&str>,
+        to: SaidFor<'_>,
         within: Duration,
     ) -> Result<String, String> {
         let actors = self.actors.clone();
         let (call_id, cause) = (say_id(id, n), id.to_owned());
-        let answers = answers.map(str::to_owned);
+        let (line, due) = (to.line().map(str::to_owned), to == SaidFor::Due);
         let marks: Vec<pai_msgs::WordMark> = marked
             .iter()
             .take(pai_msgs::WordMark::MOST)
@@ -995,7 +1001,12 @@ impl Mind {
             chars: text.chars().count(),
         };
         let taken = tokio::task::spawn_blocking(move || {
-            actors.say(&call_id, &cause, &text, &marks, answers.as_deref(), within)
+            let to = if due {
+                SaidFor::Due
+            } else {
+                SaidFor::answering(line.as_deref())
+            };
+            actors.say(&call_id, &cause, &text, &marks, to, within)
         })
         .await
         .unwrap_or_else(|_| Err("failed".to_owned()));

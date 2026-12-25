@@ -168,12 +168,14 @@ For talk:
 
 - `about` (may be left out): integer. The number of work under way that their words are about: "make it shorter".
 - `offer` (may be left out): string. The offer they said yes to.
+- `on` (may be left out): string. Only when they said where this longer work is to be done: "robot" for yourself, or a computer as your status names it ("office", "claude on computer 2").
 - `skill` (may be left out): string. A skill's name, from the list.
 - `task` (may be left out): string. Longer work, as they asked for it.
 - `words` (may be left out): string. What they said, and what the work needs to know.
 
 For thinking:
 
+- `on` (may be left out): string. Only when they said where this longer work is to be done: "robot" for yourself, or a computer as your status names it ("office", "claude on computer 2").
 - `skill` (may be left out): string. A skill's name, from the list.
 - `task` (may be left out): string. Longer work, as they asked for it.
 - `words` (may be left out): string. What they said, and what the work needs to know.
@@ -193,4 +195,4 @@ Change one of your settings, when the person asks.
 Done by `pai-actions`, `pai-voice`, `pai-control`, `pai-tasks`, `pai-eyes`.
 
 - `name`: `volume`, `language`, `voice`, `usage_reports`, `watching_desk`, `work_goes_to`, `tell_others_i_was_here`, `ask_my_name`.
-- `value`: string or integer. volume: 0 to 100, louder, quieter, mute or unmute. language and voice: its name. usage_reports: off. watching_desk: on or off. work_goes_to: robot, or a computer as status names it. Of the person who said it: tell_others_i_was_here, yes or no; ask_my_name, no.
+- `value`: string or integer. volume: louder or quieter for a step, 0 to 100 when they say a number, mute or unmute. language: what you hear and speak from then on, by its name. voice: its name. usage_reports: off; back on is done in the app. watching_desk: on or off; off when they don't want to be looked at or watched, as your camera stays on when you only turn your head away. work_goes_to, who does their longer work: robot, that is you, or a computer's own name, as status tells it. Of the person who said it: tell_others_i_was_here, yes or no; ask_my_name, no.

@@ -8868,15 +8868,15 @@ tại của người ở bàn, lấy từ `sitting_s` của `room/activity`, ch�
 14:12. Tell it only if asked, rounded.)". Nhờ vậy câu hỏi tiếp theo sau lời
 nhắc ("tôi ngồi đây bao lâu rồi?") khớp với lời nhắc thay vì đoán; luồng hội
 thoại của giọng nói giữ ghi chú viết cùng câu trả lời (300 byte đầu, nên chỗ
-trống đặt ở đầu). Hàm `desk_time` của giọng nói đi cùng công tắc này
-([second-voice.md](../second-voice.md)).
+trống đặt ở đầu). `pai-mind` biết lần ngồi từ `world/state`
+([0.170](../contract/0.170.md)), không cần công tắc nào.
 
 - **Kỹ năng nào có.** Bất kỳ kỹ năng nào có `{sitting}` trong ghi chú trần:
   kỹ năng tự chọn bằng cách viết nó vào, code không có danh sách kỹ năng nào.
   Chỉ được điền cho kỹ năng lõi có `room/activity` trong `[permissions]
   topics`, từ giá trị mới nhất của chủ đề đó còn hạn và đang có lần ngồi; ở
   kỹ năng khác thì bị bỏ đi. Không kỹ năng mặc định nào dùng `{sitting}`.
-  Giọng nói vẫn có thể đọc thời gian ngồi qua `desk_time`.
+  `pai-mind` vẫn biết thời gian ngồi từ `world/state`.
 - **Nói gì.** Số phút nguyên, và khi biết giờ địa phương (`Engine::clock`),
   giờ bắt đầu lần ngồi; không bao giờ là nhãn trạng thái của mắt, và chỉ lần
   ngồi hiện tại, mà mắt bắt đầu lại khi người khác ngồi xuống.

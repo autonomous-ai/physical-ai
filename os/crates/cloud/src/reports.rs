@@ -2218,7 +2218,9 @@ pub fn step(
             was
         });
         put |= stopped;
-        timing.next_state = now;
+        // Said now: whoever asked waits for it, and `pai-skills` may take
+        // seconds to delete its counts below.
+        sources.tell(&shared.with(|reports| reports.state()));
     }
     // After a no, the parts' skill counts deleted: asked again until done,
     // each wait twice the last up to [`FORGET_MOST`]. One ask at a time:
@@ -4285,6 +4287,8 @@ pub(crate) mod tests {
         struct Bus {
             asked: Vec<pai_msgs::ReportsRequest>,
             told: Vec<pai_msgs::ReportsState>,
+            /// What had been told when the counts were asked deleted.
+            told_before_forgetting: Option<pai_msgs::ReportsState>,
         }
         let ask = |share, held| pai_msgs::ReportsRequest { share, held };
         impl Sources for Bus {
@@ -4300,6 +4304,10 @@ pub(crate) mod tests {
             fn tell(&mut self, state: &pai_msgs::ReportsState) {
                 self.told.push(*state);
             }
+            fn forget_skill_counts(&mut self) -> bool {
+                self.told_before_forgetting = self.told.last().copied();
+                true
+            }
         }
         let places = places("bus");
         // From a kept no: the bus's yes turns nothing on.
@@ -4310,6 +4318,7 @@ pub(crate) mod tests {
         let mut bus = Bus {
             asked: vec![ask(true, false)],
             told: Vec::new(),
+            told_before_forgetting: None,
         };
         step(&shared, &mut bus, &mut timing, now, NOW);
         assert!(!shared.with(|r| r.consent().share));
@@ -4329,6 +4338,11 @@ pub(crate) mod tests {
                 held: true,
                 at_s: Some(NOW + 1),
             })
+        );
+        // Said before `pai-skills` is asked, which may take seconds.
+        assert_eq!(
+            bus.told_before_forgetting.map(|s| (s.share, s.at_s)),
+            Some((false, Some(NOW + 1)))
         );
         // A held no beside one heard is the person's: not kept as held.
         yes_again(&places);
