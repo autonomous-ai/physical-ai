@@ -1272,7 +1272,7 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
 /// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
 pub const SEES_NOTHING: &str =
-    "What you have noticed with your eyes by yourself so far: nothing yet.";
+    "What you have noticed with your eyes by yourself in the last minute: nothing.";
 
 /// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
 /// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
