@@ -43,6 +43,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `skills/tasks` | – | `pai-peek` |
 | `tasks/approvals` | – | no program |
 | `tasks/engines` | – | no program |
+| `tasks/progress` | kept | by the design, not seen in the code: `pai-act` |
 | `tasks/status` | – | `pai-control`, `pai-peek`, `pai-skills`, `pai-voice`, `pai-world` |
 | `tasks/step` | – | `pai-control`, `pai-peek` |
 

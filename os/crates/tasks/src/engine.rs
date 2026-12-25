@@ -8,10 +8,14 @@ use crate::{
     protocol::{Guard, MAX_PAGE_SIZE, MAX_REPLY_BYTES, Request},
     store::{MAX_STATE_BYTES, Store},
 };
+use pai_msgs::{TaskWork, TasksProgress, WaitsFor, WorkStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fmt, io};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt, io,
+};
 
 pub const MAX_TASKS: usize = 16;
 pub const MAX_OBSERVATIONS: usize = 4;
@@ -456,6 +460,16 @@ struct Close {
     code: Option<String>,
 }
 
+/// Who asked for a task and when ([`TasksProgress`]), kept from its start.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Asked {
+    line_us: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cause: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    person: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Task {
     id: u64,
@@ -469,6 +483,9 @@ struct Task {
     created: Audit,
     updated: Audit,
     expires_monotonic_ms: u64,
+    /// Who asked for it and when, once it was started. Absent in legacy stores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    asked: Option<Asked>,
     dispatch: Dispatch,
     read: Option<Read>,
     observations: Vec<Observed>,
@@ -2590,6 +2607,7 @@ impl<P: Persistence> Engine<P> {
                     created: at.clone(),
                     updated: at.clone(),
                     expires_monotonic_ms,
+                    asked: None,
                     dispatch: Dispatch::prepared(),
                     read: None,
                     observations: Vec::new(),
@@ -2603,8 +2621,22 @@ impl<P: Persistence> Engine<P> {
             Request::Confirm {
                 id,
                 prepared_digest,
+                cause,
+                line_us,
+                person,
                 ..
             } => {
+                let now_us = pai_bus::monotonic_us();
+                if line_us.is_some_and(|line| line > now_us)
+                    || person
+                        .as_deref()
+                        .is_some_and(|id| !pai_msgs::known::is_person_id(id))
+                {
+                    return Err(err(
+                        "bad_request",
+                        "The line's time or the person's id is not valid.",
+                    ));
+                }
                 let task = &mut next.tasks[find(&self.state, *id)?];
                 if task.dispatch.state != DispatchState::Prepared
                     || task.prepared_digest != *prepared_digest
@@ -2618,6 +2650,11 @@ impl<P: Persistence> Engine<P> {
                 }
                 task.dispatch.state = DispatchState::Queued;
                 task.dispatch.confirmed = Some(at.clone());
+                task.asked = Some(Asked {
+                    line_us: line_us.unwrap_or(now_us),
+                    cause: cause.clone(),
+                    person: person.clone(),
+                });
                 task.updated = at.clone();
             }
             Request::Cancel { id, .. } | Request::Stop { id, .. } => {
@@ -3519,6 +3556,52 @@ impl<P: Persistence> Engine<P> {
                 })
             })
             .collect()
+    }
+
+    /// The work started in this boot and how each stands, for
+    /// `tasks/progress`. Another boot's is left out: its line's time is of
+    /// that boot's clock. Work in `stop_asked`, which a person stopped, is
+    /// over though its engine has yet to end it.
+    pub fn progress(&self, now: &Clock, stop_asked: &BTreeSet<u64>) -> TasksProgress {
+        let tasks = self.state.tasks.iter().filter_map(|task| {
+            let started = task.dispatch.confirmed.as_ref()?;
+            let asked = task.asked.as_ref()?;
+            if started.boot_id != now.boot_id {
+                return None;
+            }
+            let newest = task.observations.last().map(|seen| &seen.data);
+            let end = newest.filter(|seen| settled(seen));
+            let mut waits_for = None;
+            let mut status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
+                (DispatchState::Cancelled, _) | (_, Some("stopped")) => WorkStatus::Stopped,
+                (
+                    DispatchState::NotSent | DispatchState::Uncertain | DispatchState::Invalidated,
+                    _,
+                )
+                | (_, Some("failed")) => WorkStatus::Failed,
+                (_, Some("idle")) => WorkStatus::Done,
+                (_, Some("needs-input")) => {
+                    waits_for = Some(WaitsFor::Person);
+                    WorkStatus::Started
+                }
+                _ => WorkStatus::Started,
+            };
+            if status == WorkStatus::Started && stop_asked.contains(&task.id) {
+                (status, waits_for) = (WorkStatus::Stopped, None);
+            }
+            Some(TaskWork {
+                id: task.id,
+                status,
+                waits_for,
+                line_us: asked.line_us,
+                cause: asked.cause.clone(),
+                person: asked.person.clone(),
+            })
+        });
+        TasksProgress {
+            store_id: self.state.store_id.clone(),
+            tasks: tasks.collect(),
+        }
     }
 
     /// The words each of `watched` was handed over with (its launch's
@@ -4425,7 +4508,76 @@ mod tests {
             session_id: engine.session_id().into(),
             cause: None,
             claim: None,
+            line_us: None,
+            person: None,
         }
+    }
+    /// Who asked and when is told before the hand-over, and how it stands
+    /// after it; another boot's work is not.
+    #[test]
+    fn started_work_is_told_with_who_asked_and_when() {
+        let mut engine = opened().0;
+        let id = prepare(&mut engine, 1);
+        let none = BTreeSet::new();
+        assert!(
+            engine.progress(&clock(1), &none).tasks.is_empty(),
+            "only offered"
+        );
+        let mut yes = confirmation(&engine, id);
+        let Request::Confirm {
+            cause,
+            line_us,
+            person,
+            ..
+        } = &mut yes
+        else {
+            unreachable!()
+        };
+        *cause = Some("line-1".into());
+        *person = Some("p-0123456789abcdef".into());
+        *line_us = Some(u64::MAX);
+        let refused = engine.handle(&yes, &clock(2), true).unwrap_err();
+        assert_eq!(refused.code, "bad_request", "a line that is yet to end");
+        let Request::Confirm { line_us, .. } = &mut yes else {
+            unreachable!()
+        };
+        *line_us = Some(7);
+        engine.handle(&yes, &clock(2), true).unwrap();
+        let told = engine.progress(&clock(2), &none);
+        told.check().unwrap();
+        let mut work = TaskWork {
+            id,
+            status: WorkStatus::Started,
+            waits_for: None,
+            line_us: 7,
+            cause: Some("line-1".into()),
+            person: Some("p-0123456789abcdef".into()),
+        };
+        assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
+        let stopped = engine.progress(&clock(2), &BTreeSet::from([id]));
+        assert_eq!(stopped.tasks[0].status, WorkStatus::Stopped);
+        engine.begin_launch(&clock(3)).unwrap().unwrap();
+        let not_sent = LaunchOutcome::NotSent {
+            code: "busy".into(),
+        };
+        engine.finish_launch(id, not_sent, &clock(4)).unwrap();
+        work.status = WorkStatus::Failed;
+        assert_eq!(engine.progress(&clock(4), &none).tasks, [work]);
+        let other = Clock {
+            boot_id: "another-boot".into(),
+            monotonic_ms: 1,
+        };
+        assert!(engine.progress(&other, &none).tasks.is_empty());
+    }
+
+    /// With no line named, the start itself is when it was asked for.
+    #[test]
+    fn work_with_no_line_was_asked_for_when_it_was_started() {
+        let mut engine = opened().0;
+        let before = pai_bus::monotonic_us();
+        queued(&mut engine, 1);
+        let asked = engine.progress(&clock(1), &BTreeSet::new()).tasks[0].line_us;
+        assert!((before..=pai_bus::monotonic_us()).contains(&asked));
     }
     fn queued(engine: &mut Engine<Memory>, at: u64) -> u64 {
         let id = prepare(engine, at);
