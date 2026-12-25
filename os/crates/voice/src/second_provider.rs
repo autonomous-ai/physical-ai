@@ -933,11 +933,6 @@ struct Shared {
     /// ([`Self::read_once_called`]), newest last.
     may_be_called: Mutex<VecDeque<Ends>>,
 
-    /// When the lamp last asked about a face added from a photo
-    /// ([`crate::photo_faces::is_ask`]): a yes is held for it
-    /// ([`a_yes_held`]) within [`crate::photo_faces::ANSWER_WITHIN`].
-    photo_asked_at: Mutex<Option<Instant>>,
-
     /// A line of nothing but the lamp's own words heard back is held, and
     /// its own words at a line's start or end are taken out
     /// ([`Engine::holding_own_echo`]).
@@ -964,13 +959,6 @@ struct Shared {
     /// start, so a line with no words that cut it before it was heard says
     /// it in its place ([`kept_round::KeptAnswer`]).
     kept_answer: Mutex<Option<kept_round::KeptAnswer>>,
-    /// The kept answer being said in a later line's place
-    /// ([`kept_round::SaidInPlace`]).
-    kept_said: Mutex<Option<kept_round::SaidInPlace>>,
-    /// The newest line a kept answer was said in the place of, and the line
-    /// that answer is to: numbers only, kept past the answer itself, so a
-    /// stop over it is told as that answer's ([`kept_round::answer_of`]).
-    kept_in_place: Mutex<Option<(u64, u64)>>,
     /// The request whose answer was cut last, and how many characters of it,
     /// spaces left out, were played: told to the mind with the next line.
     cut_heard: Mutex<Option<(u64, u32)>>,
@@ -1908,7 +1896,6 @@ impl Engine {
                 unfinished_words: false,
                 keep_listener: false,
                 may_be_called: Mutex::default(),
-                photo_asked_at: Mutex::new(None),
                 own_echo: false,
                 care: None,
                 spare: Arc::default(),
@@ -1918,8 +1905,6 @@ impl Engine {
                 warmed: Mutex::new(None),
                 begun: Mutex::new(None),
                 kept_answer: Mutex::new(None),
-                kept_said: Mutex::new(None),
-                kept_in_place: Mutex::new(None),
                 cut_heard: Mutex::new(None),
                 marked: AtomicU64::new(u64::MAX),
                 answered_request: Mutex::new(None),
@@ -2635,10 +2620,7 @@ impl Engine {
                     })
                     && let Ok(mut told) = self.shared.cut_heard.lock()
                 {
-                    // An answer said in another line's place is told as its
-                    // own line's.
-                    let of = kept_round::answer_of(&self.shared, cut.request);
-                    *told = Some((of, u32::try_from(heard).unwrap_or(u32::MAX)));
+                    *told = Some((cut.request, u32::try_from(heard).unwrap_or(u32::MAX)));
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
@@ -2893,15 +2875,6 @@ impl Engine {
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
                 let begun = Instant::now();
-                // The photo face's ask (`photo_faces::turn`), the coordinator's:
-                // a yes is held for it from now ([`a_yes_held`]), known from the
-                // turn alone.
-                if !quoted
-                    && crate::photo_faces::is_ask(&text)
-                    && let Ok(mut asked) = shared.photo_asked_at.lock()
-                {
-                    *asked = Some(Instant::now());
-                }
                 let task = tokio::spawn(async move {
                     // Quoted data is said as written and never reaches the mind.
                     // Keep it out of look enrichment and resumable speech too.

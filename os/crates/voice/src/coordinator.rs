@@ -12791,25 +12791,6 @@ fn asker_cut(reply: Option<&Reply>, phrases: &crate::phrases::Phrases) -> Option
         })
 }
 
-/// What was not said whole of the mind's own line `reply`, as a newer line
-/// cuts it, kept for that line: with no words, it says the rest (#11514).
-fn keep_rest_of_line(phrases: &crate::phrases::Phrases, reply: Option<&Reply>) {
-    let Some(current) = reply.filter(|reply| reply.notice.origin() == SpeechOrigin::ExactLine)
-    else {
-        return;
-    };
-    let words = current
-        .say
-        .as_ref()
-        .and_then(crate::say::Ticket::minds_words);
-    if let Some(words) = words {
-        let (ends, put) = current.notice.laid();
-        let handed = current.notice.handed();
-        let rest = crate::phrases::rest_of_line(&words, &ends, put, handed);
-        phrases.line_cut(current.owner.turn(), rest);
-    }
-}
-
 /// With `on` (`PAI_SAID_AS_HEARD`), what a Stop that cut `cancelled` keeps
 /// for the next line on its session: how much of it was played, and that
 /// session.

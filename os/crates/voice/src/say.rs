@@ -1883,13 +1883,6 @@ impl Ticket {
         })
     }
 
-    /// [`Self::words`] of a line the mind says of its own ([`MIND_SKILL`]).
-    /// No other asker's: a skill, an app or a computer is told its line was
-    /// dropped and may ask it again.
-    pub(crate) fn minds_words(&self) -> Option<Vec<String>> {
-        (self.skill == MIND_SKILL).then(|| self.words())?
-    }
-
     /// The line this ticket plays, as `voice/line` tells it: an exact or
     /// cached line taken to play. None for a clip, a sound or a model's
     /// turn, whose words the voice does not hold.
