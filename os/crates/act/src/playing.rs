@@ -1184,6 +1184,28 @@ mod tests {
         assert_eq!(lamp.moves(), 0, "stopped");
         let moves = lamp.ended.iter().filter(|end| end.what == "move.nod");
         assert_eq!(moves.count(), 1, "its move has one end");
+
+        // Asked for in the words of the answer ("Sure! [sway]"), which begin while the body still looks to
+        // them: the whole act waits for the end of the look, and isn't lost with it.
+        let mut lamp = Lamp::new("w3", nods);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        let now = pai_ipc::monotonic_us();
+        let marked = json!({"id": "a1", "at_us": now, "cause": "l1", "from": "talk",
+            "action": {"kind": "act", "what": "sway"}, "when": {"of": "l1", "mark": "m1"}});
+        looks(&mut lamp, true);
+        lamp.requests.publish_json(now, &marked).unwrap();
+        looks(&mut lamp, true);
+        lamp.act.phrases.begins("l1", "m1", now);
+        for _ in 0..50 {
+            looks(&mut lamp, true);
+        }
+        assert!(lamp.act.playing.is_none(), "during the look");
+        assert_eq!(lamp.end_of("a1"), []);
+        looks(&mut lamp, false);
+        lamp.until("its move", |lamp| lamp.moves() == 1);
+        lamp.moved(0);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
     }
 
     /// The body takes a move and first ends what it was at: the script hears when its move begins, once, and

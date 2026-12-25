@@ -917,9 +917,12 @@ impl Turns {
             self.passed_over.extend(older);
         }
         // The body's look to someone who called has the head: what a person
-        // asks waits for its end, as "Hey Lamp, do a dance" does.
+        // asks waits for its end, as "Hey Lamp, do a dance" does, and so does
+        // what the answer to that call is marked with.
         if device == Device::Head && gate.head_reflex && !reflex(request) {
-            return self.wait_or_pass(request);
+            return self
+                .mark_follows(request)
+                .unwrap_or_else(|| self.wait_or_pass(request));
         }
         if device == Device::Voice && self.voice_answers(request) {
             return self.wait_or_pass(request);
@@ -968,17 +971,10 @@ impl Turns {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
                 // waits it out, where it was lost, and a second look too: a call asks for two. A gesture marked
                 // before it is finished first as well. The answer's next mark takes its place in the wait.
-                if let Some(speech) = speech_of(request)
-                    && (turn.rank == rank(ActFrom::Attention)
-                        || self.next_mark(request, turn, device))
-                {
-                    self.pass_older_mark(speech);
-                    if (self.following.iter()).all(|waits| waits.phrase().is_none()) {
-                        self.following.push_back(request.clone());
-                        return Taken::Follows;
-                    }
-                }
-                return self.wait_or_pass(request);
+                let waits =
+                    turn.rank == rank(ActFrom::Attention) || self.next_mark(request, turn, device);
+                let follows = waits.then(|| self.mark_follows(request)).flatten();
+                return follows.unwrap_or_else(|| self.wait_or_pass(request));
             }
             // A higher rank: what waited behind the turn it cuts goes too.
             if device == Device::Head {
@@ -1458,6 +1454,17 @@ impl Turns {
         speech.is_some()
             && speech == turn.speech.as_deref()
             && !self.asked.iter().chain(&self.following).any(asked)
+    }
+
+    /// A move marked in words that waits for the head to be free, in the place of an older mark of the
+    /// same words; none for one marked in no words, or while another speech's mark waits.
+    fn mark_follows(&mut self, request: &ActRequest) -> Option<Taken> {
+        self.pass_older_mark(speech_of(request)?);
+        let alone = (self.following.iter()).all(|waits| waits.phrase().is_none());
+        alone.then(|| {
+            self.following.push_back(request.clone());
+            Taken::Follows
+        })
     }
 
     /// The mark of `speech` that still waits, now that the voice is at a newer one.
@@ -5200,6 +5207,20 @@ mod tests {
         assert!(
             matches!(&next, Some(Ask::Move { name, .. }) if name == "nod"),
             "{next:?}"
+        );
+        // The body's own look to them, which no turn here names, is waited out the same way.
+        let looking = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        let mut turns = Turns::new();
+        let laugh = marked("m1", "laugh");
+        assert_eq!(turns.request(&laugh, &looking, no, 10), Taken::Follows);
+        assert!(turns.poll(&looking, no, 500_000).is_empty());
+        let done = turns.poll(&open(), no, 1_000_000);
+        assert!(
+            matches!(&done[..], [(None, Taken::Given(ask))] if laughs(ask)),
+            "{done:?}"
         );
         // The turn is done.
         let mut turns = turned();

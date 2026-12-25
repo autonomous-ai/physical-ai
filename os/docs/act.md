@@ -330,7 +330,8 @@ before that.
   - it waits (`waits`) without holding its device, and its turn and the holds
     are weighed as it goes, at the talker's rank (4);
   - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, 2 s at
-    most): a laugh or a shy look stands on the first words. The answer's next one takes its place there
+    most), and so while the body looks to them by itself, or a move plays that came another way: a laugh, a shy
+    look or a dance stands on the first words. The answer's next one takes its place there
     (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
   - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
     thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). A gesture belongs to
