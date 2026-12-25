@@ -3846,11 +3846,13 @@ def act_sounds(messages, report):
     plays, times = {}, real_ms(messages)
     for m in sorted(on(messages, "body/now"), key=lambda m: m.n):
         plays.setdefault(m.payload.get("ask"), m)
+    moves = {m.payload["id"] for m in given if m.payload.get("kind") == "body"}
     def after_move(end):
-        """Its act asks for the next move once this sound is over: its own is the last given its turn by then."""
-        moves = [m.payload["id"] for m in sorted(given, key=lambda m: m.n) if m.payload.get("kind") == "body"
-                 and m.payload.get("cause") == end.payload["cause"] and m.n < end.n]
-        line, played = lines.get(end.payload["ask"]), plays.get(moves[-1]) if moves else None
+        """The act asks for a move and then its sound, and `pai-act` numbers what it asks as it comes. Messages of two topics can be
+        recorded in another order than they were said, so their places don't tell which move is a sound's."""
+        act, _, number = str(end.payload["ask"]).rpartition("-")
+        line, move = lines.get(end.payload["ask"]), f"{act}-{int(number) - 1}" if number.isdigit() else None
+        played = plays.get(move) if move in moves else None
         return times[line.n] - times[played.n] if line and played and times[line.n] and times[played.n] else None
     return [(m, lines.get(m.payload["ask"]), after_move(m)) for m in ends]
 
@@ -3861,10 +3863,10 @@ def sounds_begin(report, sounds, args):
     alone = [m.payload["ask"] for m, line, ms in sounds if line and ms is None]
     if after:
         report.say("INFO", "sound-after-move", f"{len(after)} sound(s) began {after[0]} to {after[-1]} ms after their move, {after[len(after) // 2]} in the middle")
-    slow = [f"{ms} ms" for ms in after if ms > SOUND_WITHIN_MS]
+    slow = [f"{ms} ms" for ms in after if abs(ms) > SOUND_WITHIN_MS]
     good = bool(after) and not slow and not alone
     report.check(good, "with-its-move", f"all {len(after)} began within {SOUND_WITHIN_MS} ms of their move" if good
-                 else f"{len(slow)} of {len(after)} began later: {', '.join(slow)}; {len(alone)} with no move")
+                 else f"{len(slow)} of {len(after)} began earlier or later: {', '.join(slow)}; {len(alone)} with no move")
 
 
 LOOK_US = 200_000                       # a scene's clock moves by this
@@ -3925,8 +3927,10 @@ def scene_act_sounds_stop(messages, report, args, requests):
         return
     report.check(ends[0].payload.get("outcome") == "cut" and ends[0].recv_us - stop <= STOP_WITHIN_US * args.speed, "act-stopped-within-1s",
                  f"the act ended {ends[0].payload.get('outcome')}, {(ends[0].recv_us - stop) / 1000:.0f} ms after his stop")
-    under = [m for m, line, _ in sounds if line and line.recv_us < stop < m.recv_us]
-    report.say("INFO", "sound-under-way", f"{len(under)} sound(s) under way as he said it" + "".join(f": {m.payload.get('outcome')}, {(m.recv_us - stop) / 1000:.0f} ms after" for m in under))
+    under, times = [m for m, line, _ in sounds if line and line.n < stops[0].n < m.n], real_ms(messages)
+    if need(report, under, "case-sounding", "a sound under way when he said stop"):
+        took = (times[under[0].n] or 0) - (times[stops[0].n] or 0)
+        report.check(under[0].payload.get("outcome") == "cut" and took <= STOP_WITHIN_US / 1000, "sound-stopped", f"the sound under way ended {under[0].payload.get('outcome')}, {took} ms after his stop by the computer's clock")
     by = stop + STOP_WITHIN_US * args.speed
     late = [m.payload["ask"] for m, line, _ in sounds if line and max(line.recv_us, m.recv_us) > by]
     report.check(not late, "nothing-after", "no sound of it was heard after" if not late else f"sounded after his stop: {', '.join(late)}")
