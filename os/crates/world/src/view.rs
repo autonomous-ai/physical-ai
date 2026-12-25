@@ -156,6 +156,8 @@ pub(crate) struct Grown {
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
     /// The work `pai-tasks` last said it has.
     work: Option<Vec<pai_msgs::TaskWork>>,
+    /// The newest sign-in of a person's computer, as `pai-tasks` last said it.
+    sign_in: Option<pai_msgs::TaskSignIn>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -512,7 +514,7 @@ impl Grown {
         }
         // One a look missed keeps its track: whether an id is that face again,
         // or a new one follows it, is the eyes' to say. The oldest out of
-        // view goes for room, the last word of whom the eyes know after all others.
+        // view goes for room, the last one of a person or a number after all others.
         let in_look = |id: &String| {
             faces
                 .faces
@@ -522,7 +524,7 @@ impl Grown {
         while self.tracks.len() > TRACKS_KEPT
             && let Some(gone) = (0..self.tracks.len())
                 .filter(|&at| !in_look(&self.tracks[at].id))
-                .min_by_key(|&at| self.last_of_known(at))
+                .min_by_key(|&at| self.last_of(at))
         {
             self.tracks.remove(gone);
         }
@@ -607,12 +609,16 @@ impl Grown {
         self.known_again(&face, person);
     }
 
-    /// Whether the id at `at` is the newest one kept of somebody the eyes know: with it gone, they
-    /// would be somebody new.
-    fn last_of_known(&self, at: usize) -> bool {
+    /// What goes with the id at `at`: somebody the eyes know, when it is the newest one kept of
+    /// them, and else a number, when it is the newest under it that isn't only guessed. Without it
+    /// they would be somebody new, whether a name or a print knows them again.
+    fn last_of(&self, at: usize) -> (bool, bool) {
         let kept = &self.tracks[at];
-        let mut later = self.tracks.iter().skip(at + 1);
-        kept.person.is_some() && later.all(|other| other.person != kept.person)
+        let later = || self.tracks.iter().skip(at + 1);
+        (
+            kept.person.is_some() && later().all(|other| other.person != kept.person),
+            later().all(|other| other.track != kept.track || other.guessed),
+        )
     }
 
     /// `face` is `person`'s, whom the eyes knew before under another id: they are the one they were
@@ -633,14 +639,13 @@ impl Grown {
     }
 
     /// The face with this passing id was here before under the id `was`, by the eyes' print of it:
-    /// it goes on as that one. Not when the eyes know the two for two people, nor when the number
-    /// `was` had was only guessed: a guess says nothing of another face.
+    /// it goes on as that one. Not once the eyes know whose face it is, for a name beats a print,
+    /// nor when the number `was` had was only guessed: a guess says nothing of another face.
     pub(crate) fn here_before(&mut self, id: &str, was: &str) {
         let (Some(now), Some(before)) = (self.kept(id), self.kept(was)) else {
             return;
         };
-        let two = now.person.is_some() && before.person.is_some() && now.person != before.person;
-        if two || before.guessed {
+        if now.person.is_some() || before.guessed {
             return;
         }
         let (face, track) = (now.face.clone(), before.track.clone());
@@ -987,6 +992,11 @@ impl World {
         self.grown.work = Some(said.tasks);
     }
 
+    /// `tasks/sign_in`, from `pai-tasks`: kept, and said again when anything in it changes.
+    pub fn sign_in(&mut self, said: pai_msgs::TaskSignIn) {
+        self.grown.sign_in = Some(said).filter(|said| said.id.is_some());
+    }
+
     /// `schedule/next`, from `pai-schedule`: every second.
     pub fn next(&mut self, said: pai_msgs::ScheduleNext, at_us: u64) {
         self.grown.timers = Some((at_us, said));
@@ -1250,6 +1260,7 @@ impl World {
     /// `mind/decision`: the cause of the reply to the line it answers.
     pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
         self.grown.outcomes.decision(decision);
+        self.grown.happened.decision(decision);
     }
 
     /// What an act came to, or a skill's run, work or an app's tool, which `robot/outcome` tells.
@@ -1463,6 +1474,7 @@ impl World {
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
                 meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
+                sign_in: grown.sign_in.clone(),
             }),
             touch,
             air,

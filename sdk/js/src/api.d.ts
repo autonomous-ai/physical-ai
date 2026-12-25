@@ -1025,7 +1025,7 @@ export type MindAct = { actor: Actor; verb: string; setting?: string | null };
 export type MindCause = "line" | "moment" | "repair";
 
 /** What the mind decided (`mind/decision`): names and closed settings, no words. */
-export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null };
+export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null; withheld?: Withheld | null };
 
 /** What the mind took of a moment, and whether it said anything. */
 export type MindMomentReply = { taken: Array<string>; said: boolean; why?: string | null; say?: string | null };
@@ -1472,6 +1472,9 @@ export type VoiceTurnTime = { after_ms: number };
 
 /** How an act ended. */
 export type Went = "did" | "dropped" | "failed" | "cut";
+
+/** Whose words a row leaves out: it is of them, or of an answer that was told of them. */
+export type Withheld = "care" | "forgot" | "sign_in";
 
 /** Something that happened, or a change in the picture (`world/events`). */
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };

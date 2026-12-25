@@ -143,10 +143,15 @@ def read(path):
     messages = []
     with open(path, encoding="utf-8") as lines:
         for raw in lines:
-            raw = raw.strip()
+            whole, raw = raw.endswith("\n"), raw.strip()
             if not raw:
                 continue
-            row = json.loads(raw)
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                if whole:
+                    raise
+                break  # the recorder was stopped while it wrote its last line
             header = row.get("header")
             if header is None or "payload_b64" not in row:
                 continue  # the recording's head, declarations, notices, skipped media
@@ -823,10 +828,25 @@ def near(face):
     return (face.get("ymax", 0) - face.get("ymin", 0)) >= NEAR
 
 
+# How wide a whole face's box is by its height, as shares of the picture (`pai_msgs::FACE_WIDE_BY_TALL`).
+FACE_WIDE_BY_TALL = 0.755 * 3 / 4
+
+
+def middle_across(face):
+    """The whole face's middle across the picture, also of one the picture's side cuts (`Face::middle_across`)."""
+    half, middle = (face["ymax"] - face["ymin"]) * FACE_WIDE_BY_TALL / 2, (face["xmin"] + face["xmax"]) / 2
+    left, right = face["xmax"] - half, face["xmin"] + half
+    if right + half > 1 and left - half >= 0:
+        return max(right, middle)
+    if left - half < 0 and right + half <= 1:
+        return min(left, middle)
+    return middle
+
+
 def sight_of(face):
-    """The sight pai-attention makes of a face's box (0 to 1 of the picture): its middle from the picture's
-    middle, -1 to 1, and its height."""
-    return (face["xmin"] + face["xmax"] - 1, face["ymin"] + face["ymax"] - 1, face["ymax"] - face["ymin"])
+    """The sight pai-attention makes of a face's box (0 to 1 of the picture): the whole face's middle from the
+    picture's middle, -1 to 1 and past them where it lies outside, and its height."""
+    return (2 * middle_across(face) - 1, face["ymin"] + face["ymax"] - 1, face["ymax"] - face["ymin"])
 
 
 def face_ids(messages):

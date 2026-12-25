@@ -2,20 +2,21 @@
 //! "wait" and "hold on", and say so at once on `stop/heard`, unless the
 //! lamp is saying the word itself. See `docs/stop-word.md`. It runs until
 //! SIGTERM or SIGINT, and then says that it stops on purpose.
-use pai_bus::{Bus, Message, Notice, Subscriber, monotonic_us};
+use pai_bus::{Bus, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    Acting, Audio, BodyPosture, Diagnostic, Level, LineSource, SaidLine, SkillEvent, Speech,
-    StopHeard, Voice as VoiceIs, VoicePlayout, VoiceSentence, VoiceState,
+    Acting, Audio, BodyPosture, Diagnostic, Level, SkillEvent, StopHeard, Voice as VoiceIs,
+    VoiceState,
 };
 use pai_name::{
     follows::{Follows, Source},
     hear::{Hearer, STEP},
+    own::{self, take},
     quiet::{LEAD, Quiet},
     said::GAP,
 };
 use pai_stop::{
     Bar, LEAST, LEAST_OVER_A_MOVE, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once,
-    STEP_MS, own::Own, speech::Speech as Speaks,
+    STEP_MS, own::stop_words, speech::Speech as Speaks,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -27,15 +28,11 @@ use std::time::{Duration, Instant};
 const NAME: &str = "stop";
 /// What it listens to: the microphone with the lamp's own voice taken out.
 const SOUND: &str = "mic2/audio";
-/// The voice's text topic.
-const SAID: &str = "voice/said";
 const USAGE: &str = "usage: pai-stop --models ABSOLUTE_DIR [--bus-root ABSOLUTE_DIR]\n\
   --models      a directory holding melspectrogram.onnx and embedding_model.onnx, pai-name's\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
 /// How often it says how it is on `diagnostics`.
 const REPORT: Duration = Duration::from_millis(950);
-/// The most messages taken from one topic before looking at the sound.
-const MOST_AT_ONCE: usize = 256;
 /// How far apart the scores are, in milliseconds.
 const SCORE_MS: usize = STEP / 16;
 
@@ -43,27 +40,13 @@ fn log(line: &str) {
     eprintln!("pai-stop: {line}");
 }
 
-/// Gives `feed` what is waiting on a topic, without waiting.
-fn take(subscriber: &mut Subscriber, mut feed: impl FnMut(&Message)) {
-    for _ in 0..MOST_AT_ONCE {
-        match subscriber.recv(Duration::ZERO) {
-            Ok(Some(message)) => feed(&message),
-            _ => break,
-        }
-    }
-}
-
 /// What the lamp says, read before each hearing is judged.
 struct Voice {
-    said: Subscriber,
-    lines: Subscriber,
-    playout: Subscriber,
-    sentences: Subscriber,
+    says: own::Voice,
     state: Subscriber,
     posture: Subscriber,
     skills: Subscriber,
     acting: Acting,
-    own: Own,
     /// Until when the models run ([`LISTENS_ON_US`]).
     listens_until_us: u64,
     speaking: bool,
@@ -74,15 +57,11 @@ struct Voice {
 impl Voice {
     fn on(bus: &Bus) -> std::io::Result<Self> {
         Ok(Self {
-            said: bus.subscribe_typed(SAID, NAME, Speech::TYPE)?,
-            lines: bus.subscribe_typed(SaidLine::TOPIC, NAME, SaidLine::TYPE)?,
-            playout: bus.subscribe_typed(VoicePlayout::TOPIC, NAME, VoicePlayout::TYPE)?,
-            sentences: bus.subscribe_typed(VoiceSentence::TOPIC, NAME, VoiceSentence::TYPE)?,
+            says: own::Voice::on(bus, NAME, stop_words)?,
             state: bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?,
             posture: bus.subscribe_typed(BodyPosture::TOPIC, NAME, BodyPosture::TYPE)?,
             skills: bus.subscribe_typed(SkillEvent::TOPIC, NAME, SkillEvent::TYPE)?,
             acting: Acting::new(),
-            own: Own::new(),
             listens_until_us: 0,
             speaking: false,
             spoke_us: None,
@@ -98,7 +77,12 @@ impl Voice {
 
     /// Whether the lamp speaks.
     fn speaks(&self, now_us: u64) -> bool {
-        self.speaking || self.own.sounds_until_us().is_some_and(|us| now_us <= us)
+        self.speaking
+            || self
+                .says
+                .own
+                .sounds_until_us()
+                .is_some_and(|us| now_us <= us)
     }
 
     /// What the lamp was doing as it heard a word, for the log.
@@ -130,41 +114,7 @@ impl Voice {
                 acting.skill(&event, monotonic_us());
             }
         });
-        let own = &mut self.own;
-        take(&mut self.said, |message| {
-            if let Ok(Speech {
-                request: Some(request),
-                text,
-                ..
-            }) = message.parse()
-            {
-                own.said(request, &text);
-            }
-        });
-        take(&mut self.sentences, |message| {
-            if let Ok(sentence) = message.parse::<VoiceSentence>()
-                && sentence.check().is_ok()
-            {
-                own.sentence(sentence);
-            }
-        });
-        take(&mut self.playout, |message| {
-            if let Ok(piece) = message.parse::<VoicePlayout>()
-                && piece.check().is_ok()
-            {
-                own.sounds(piece.request, piece.start_us, piece.end_us);
-            }
-        });
-        // After its sound: a reply's line comes once it has played.
-        take(&mut self.lines, |message| {
-            if let Ok(line) = message.parse::<SaidLine>() {
-                match (line.source, line.request) {
-                    (LineSource::Reply, Some(request)) if !line.cut => own.played(request),
-                    (LineSource::Reply, _) => {}
-                    _ => own.line(&line.text, monotonic_us()),
-                }
-            }
-        });
+        self.says.read();
         let now_us = monotonic_us();
         if self.speaks(now_us) {
             self.spoke_us = Some(now_us);
@@ -173,7 +123,7 @@ impl Voice {
         if self.speaking || moves || self.acting.runs(now_us) {
             self.listens_until_us = self.listens_until_us.max(now_us + LISTENS_ON_US);
         }
-        if let Some(sounds_us) = self.own.sounds_until_us() {
+        if let Some(sounds_us) = self.says.own.sounds_until_us() {
             self.listens_until_us = self.listens_until_us.max(sounds_us + LISTENS_ON_US);
         }
     }
@@ -351,7 +301,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                     continue;
                                 }
                                 let score = score.name.clamp(0.0, 1.0);
-                                if let Some(own) = voice.own.word_at(monotonic_us()) {
+                                if let Some(own) = voice.says.own.word_at(monotonic_us()) {
                                     counts.own += 1;
                                     log(&format!(
                                         "its own word: score={score:.3} heard_s={:.1} due_s={:.1} pace_learnt={} placed={}",

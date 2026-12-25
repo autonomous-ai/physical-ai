@@ -1,0 +1,179 @@
+name: lampOS bus count
+
+# Whether every message on the bus reached every reader, on the virtual lamp (os/tools/bus-count): push a branch named `bus/count-WHAT` with
+# os/tools/bus-count/plan.json filled in: `machines` (eight at most, so that no release build waits for one), `plays_each`, `first_play`, and
+# the build: `build_run` (a run that built the virtual lamp) with `build` (its head), or neither, and this branch is built here. The rows for
+# the page are in the last job's log and summary. No model, key or network beyond the build: the lamp's models are scripted.
+
+on:
+  push:
+    branches: ['bus/count-*']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: lampos-bus-count-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      machines: ${{ steps.read.outputs.machines }}
+      build_run: ${{ steps.read.outputs.build_run }}
+      build: ${{ steps.read.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: the tool's own tests
+        run: python3 -B -I os/tools/bus-count/test_count.py
+      - id: read
+        run: |
+          python3 -I - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os
+          plan = json.load(open("os/tools/bus-count/plan.json"))
+          print("machines=" + json.dumps(list(range(min(int(plan["machines"]), 8)))))
+          print("build_run=" + str(int(plan.get("build_run") or os.environ["GITHUB_RUN_ID"])))
+          print("build=" + (plan.get("build") or os.environ["GITHUB_SHA"]))
+          PY
+
+  build:
+    needs: plan
+    name: the virtual lamp, built once
+    if: needs.plan.outputs.build_run == github.run_id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: system packages
+        run: |
+          sudo timeout -k 10 180 apt-get update || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rust 1.96.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
+          restore-keys: lampos-sim-registry-
+      - name: the programs run-scene.py builds, and pai-search
+        working-directory: os
+        run: |
+          python3 -B - <<'PY'
+          import importlib.util, subprocess
+          spec = importlib.util.spec_from_file_location("run_scene", "tools/brain-v3-acceptance/run-scene.py")
+          scene = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(scene)
+          build, skills = scene.build_commands("target/release")
+          subprocess.run([*build, "-p", "pai-search"], check=True)
+          subprocess.run(skills, check=True)
+          PY
+          cd target/release
+          find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"
+          echo ./builtin-skills >> "$RUNNER_TEMP/programs"
+          tar -czf "$RUNNER_TEMP/virtual-lamp.tgz" -T "$RUNNER_TEMP/programs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}/virtual-lamp.tgz
+          retention-days: 3
+          compression-level: 0
+
+  play:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled'
+    name: machine ${{ matrix.machine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(needs.plan.outputs.machines) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+          run-id: ${{ needs.plan.outputs.build_run }}
+          github-token: ${{ github.token }}
+      - name: unpack the virtual lamp
+        run: |
+          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
+          # In memory, as a lamp's bus is: on the machine's disk a program waits for it, and reads late.
+          mkdir -m 700 -p "$HOME/.bc"
+          sudo mount -t tmpfs -o "size=8g,mode=0700,uid=$(id -u),gid=$(id -g)" tmpfs "$HOME/.bc"
+          sudo timeout -k 10 180 apt-get update || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace libasound2t64
+          ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
+      - name: play and count
+        env:
+          MACHINE: ${{ matrix.machine }}
+          BUILD: ${{ needs.plan.outputs.build }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, subprocess, sys
+          plan = json.load(open("os/tools/bus-count/plan.json"))
+          each = int(plan["plays_each"])
+          first, failed = int(plan["first_play"]) + int(os.environ["MACHINE"]) * each, 0
+          for number in range(first, first + each):
+              folder = os.path.expanduser(f"~/.bc/{number}")
+              os.mkdir(folder, 0o700)
+              print(f"::group::play {number}", flush=True)
+              played = subprocess.run([sys.executable, "-B", "os/tools/bus-count/play.py", "os/target/release", folder, "--play", str(number)]).returncode
+              counted = subprocess.run([sys.executable, "-B", "-I", "os/tools/bus-count/count.py", folder, "--json", f"{folder}/count-{number}.json",
+                                        "--build", os.environ["BUILD"]]).returncode
+              print("::endgroup::", flush=True)
+              failed += bool(played or counted)
+              # The traces are large: the first play's alone is kept whole.
+              if number != first:
+                  subprocess.run(["rm", "-rf", f"{folder}/trace", f"{folder}/rec.jsonl"])
+          sys.exit(bool(failed))
+          PY
+      - name: pack
+        if: always()
+        run: cd "$HOME/.bc" && tar --exclude='*.sock' --exclude='./*/credentials' --exclude='./*/bus' -czf "$RUNNER_TEMP/plays.tgz" . || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: plays-${{ matrix.machine }}
+          path: ${{ runner.temp }}/plays.tgz
+          retention-days: 2
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: counts-${{ matrix.machine }}
+          path: /home/runner/.bc/*/count-*.json
+          include-hidden-files: true
+          retention-days: 7
+
+  count:
+    needs: [plan, play]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: counts-*
+          path: ${{ runner.temp }}/counts
+      - name: the count
+        env:
+          BUILD: ${{ needs.plan.outputs.build }}
+        run: find "$RUNNER_TEMP/counts" -name 'count-*.json' -print0 | xargs -0 python3 -B -I os/tools/bus-count/count.py --sum --build "$BUILD" | tee -a "$GITHUB_STEP_SUMMARY"
