@@ -22,6 +22,8 @@ The power gone, `power`:
  - something learned before the cut: asked for after it, the lamp's talk has it
  - gone in the middle of its answer, of a dance, or while nobody asks: the first plain question after the start is answered once, and nothing from
    before the cut is said again
+Both: "in the middle of" counts only if the answer or the dance is seen to be going on as it went (`going_on`); else the case is bad, for it
+shows nothing.
 
 A power cut here is every program ended at once (SIGKILL), and the lamp started again on the same folder. That is no cut for the disk: what a
 program has written and the system hasn't put on the disk yet stays, and would be lost on a lamp. Nor is the boot id a new one."""
@@ -57,7 +59,7 @@ FACTS = [("my sister's cat is called Biscuit", "what is my sister's cat called",
          ("my mother plays the cello", "what does my mother play", "cello"), ("my train leaves from platform nine", "where does my train leave", "platform nine"),
          ("my old car was a Beetle", "what was my old car", "Beetle"), ("my team is called the Otters", "what is my team called", "Otters")]
 TIMERS = ("eggs", "tea", "pasta", "laundry", "bread", "soup", "rice", "cake")
-KEPT = ("voice/heard", "voice/said", "voice/line", "robot/outcome", "mind/state", "mind/decision", "schedule/due", "schedule/next", "act/request", "call/verdict", "body/state/moves",
+KEPT = ("voice/heard", "voice/said", "voice/line", "robot/outcome", "mind/state", "mind/decision", "schedule/due", "schedule/next", "act/request", "call/verdict", "act/now",
         "light/show", "light/drawn", "voice/state", "voice/now")   # these four: what a person sees while no answer comes
 MIDDLE = {"talk": "say Hey Lamp, tell me a story.", "dance": "say Hey Lamp, dance for me.", "rest": None, "into": "say Hey Lamp, tell me a story."}
 # How long after it went the first is asked. A cut answer counts as still being written for some 8 s: a question into it is a kind of its own ("into").
@@ -77,6 +79,21 @@ def write(path, text):
 def done(timer, text):
     """Whether `text` tells that timer: the model's sentence, or the lamp's own line when no model answers ("Your timer is done. rice")."""
     return "timer is done" in text and timer in text
+
+
+def going_on(state, gone_us, asked, messages):
+    """What of `state` is missing to have been cut at `gone_us`, or None. A story: the stand was still writing it, or the voice still saying it.
+    A dance: `act/now` had the head at one. Nothing has to go on for `rest`."""
+    if state == "rest":
+        return None
+    last = lambda topic: next((p for when, name, p in reversed(messages) if name == topic and gone_us - 3 * S <= when <= gone_us), {})
+    if state == "dance":
+        now = (last("act/now").get("head") or {}).get("now") or {}
+        return None if "dance" in str(now.get("what")) else "no dance was going on: nothing shown"
+    told = [a for a in asked if a.get("answer", "").startswith(STORY[:9]) and gone_us - 60 * S < a["at_us"] <= gone_us]
+    if any(a["ended_us"] > gone_us or a["end"] != "whole" for a in told) or told and last("voice/state").get("state") == "speaking":
+        return None
+    return "no answer was going on: nothing shown"
 
 
 def children(root):
@@ -228,7 +245,7 @@ class Play:
         for name in glob.glob(self.at("rec-*.jsonl")):
             with open(name) as rows:
                 for row in rows:
-                    if '"voice/line"' in row or '"robot/outcome"' in row or '"mind/state"' in row or '"voice/heard"' in row:
+                    if any(f'"{topic}"' in row for topic in ("voice/line", "robot/outcome", "mind/state", "voice/heard", "voice/state", "act/now")):
                         row = json.loads(row)
                         if "payload_b64" in row:
                             found.append((row["recv_us"], row["header"]["topic"], json.loads(base64.b64decode(row["payload_b64"]))))
@@ -282,7 +299,7 @@ class Play:
                 events.append((now, MIDDLE[state]))
             if state == "into":   # refused, its answer would be over at once
                 one["how"] = "silent"
-            one["gone"] = now + draw.choice((1.5, 2.5, 3.5, 5))
+            one["gone"] = now + max(draw.choice((1.5, 2.5, 3.5, 5)), 2.5 if state == "dance" else 0)   # a dance takes a moment to begin
             one["for"] = 600 if long else draw.choice((45, 55, 60, 70))
             one["back"] = one["gone"] + one["for"]
             for when in (15, 200, 410, 570) if long else (draw.choice(FIRST_ASK[state]), draw.choice((30, 34, 38))):
@@ -316,7 +333,7 @@ class Play:
         beside.append(f"dances on `robot/outcome`: {danced}")
         for number, one in enumerate(outages, 1):
             end, which = self.began + one["end"] * S, f"{one['how']}, {one['for']} s"
-            wrong, at = [], self.began + one["before"][0] * S
+            wrong, at = [w for w in [going_on(one["state"], one["gone_us"], asked, messages)] if w], self.began + one["before"][0] * S
             if sum(1 for when, text in said if at <= when <= at + AFTER_WITHIN and QUESTIONS[one["before"][1]] in text) != 1:
                 wrong.append("the question before it was not answered")
             if any(one["back_us"] < when <= end and text.startswith("Once upon") for when, text in said):
@@ -412,11 +429,14 @@ class Play:
         time.sleep(2)
         for name in ("lamp", "recorder", "stand"):
             self.stop(name)
-        said = [(when, p.get("text", "")) for when, topic, p in self.messages() if topic == "voice/line" and p.get("by") in ("lamp", "skill")]
+        messages = self.messages()
+        with open(self.at("asked.jsonl")) as handle:
+            asked = [json.loads(row) for row in handle]
+        said = [(when, p.get("text", "")) for when, topic, p in messages if topic == "voice/line" and p.get("by") in ("lamp", "skill")]
         cases = []
         for number, one in enumerate(before):
             up, end = one["up_us"], before[number + 1]["cut_us"] if number + 1 < len(before) else 1 << 62
-            both = []
+            both = [w for w in [going_on(one["state"], one["cut_us"], asked, messages)] if w]
             at = up + (one["fact_at"] + 9) * S
             if sum(1 for when, text in said if at <= when <= at + AFTER_WITHIN and QUESTIONS[one["plain"]] in text) != 1:
                 both.append("a plain question after it was not answered once")

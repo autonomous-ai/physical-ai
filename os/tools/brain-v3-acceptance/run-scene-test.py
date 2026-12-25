@@ -343,5 +343,32 @@ class Counts(unittest.TestCase):
             self.assertNotIn("PLANNED", count(2))
             self.assertIn("MORE PLAYS THAN PLANNED: 2, not 1", count(1))
 
+
+class Gone(unittest.TestCase):
+    """gone-play.py: what counts as cut in the middle of something."""
+
+    def test_only_what_was_going_on_was_cut_in_its_middle(self):
+        gone, s = load("gone_play", "gone-play.py"), 1_000_000
+        dances = lambda at, what="dance_529": (at * s, "act/now", {"head": {"now": {"what": what}, "waiting": []}})
+        story = lambda begun, ended, end="whole": {"at_us": begun * s, "ended_us": ended * s, "end": end, "answer": gone.STORY[:80]}
+        for state, asked, messages, shown in (
+                ("rest", [], [], True),
+                ("dance", [], [dances(99)], True),
+                ("dance", [], [dances(98), dances(99, None)], False),   # over just before
+                ("dance", [], [dances(90)], False),                      # too old to be known
+                ("dance", [], [dances(101)], False),                     # begun after it went
+                ("dance", [], [], False),
+                ("talk", [story(97, 104)], [], True),
+                ("talk", [story(97, 100, "broken")], [], True),
+                ("talk", [story(80, 88)], [(99 * s, "voice/state", {"state": "speaking"})], True),
+                ("talk", [story(80, 88)], [(99 * s, "voice/state", {"state": "resting"})], False),
+                ("into", [], [(99 * s, "voice/state", {"state": "speaking"})], False),   # it said something, and no story
+        ):
+            with self.subTest(state=state, asked=asked, messages=messages):
+                missing = gone.going_on(state, 100 * s, asked, messages)
+                self.assertEqual(missing is None, shown, missing)
+                self.assertTrue(shown or missing.endswith("nothing shown"))
+
+
 if __name__ == "__main__":
     unittest.main()
