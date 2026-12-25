@@ -7756,42 +7756,6 @@ async fn the_time_in_another_place_is_asked_and_worded_in_the_same_answer() {
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
 }
 
-/// "What's the weather in Hanoi?" is looked up in the same answer: the model is offered
-/// `web_search`, its call is asked of the search, what was found goes back to it, and its next
-/// round words it. A read: no act joins the decision, and no task is prepared.
-#[tokio::test]
-async fn a_live_fact_is_searched_and_worded_in_the_same_answer() {
-    let model = Scripted::new(vec![
-        Turn::says(&[]).calling(search::NAME, json!({"query": " weather in Hanoi today "})),
-        Turn::says(&["It's 24 degrees and cloudy in Hanoi."]),
-    ]);
-    let senses = Arc::new(Searching(
-        Given {
-            world: Some(standing()),
-            recalled: Vec::new(),
-            recall_wait: Duration::ZERO,
-        },
-        Mutex::new(Vec::new()),
-    ));
-    let kept = Arc::new(Kept::default());
-    let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
-    let started = std::time::Instant::now();
-    let (decision, out) = hear(&mind, line("l-ws", "what's the weather in Hanoi?")).await;
-    assert!(started.elapsed() < Duration::from_secs(1));
-    assert_eq!(*senses.1.lock().unwrap(), ["weather in Hanoi today"]);
-    let asked = model.asked();
-    assert!(asked[0].tools.iter().any(|tool| tool == search::NAME));
-    assert_eq!(
-        told_of_acts(&model),
-        [json!({"ok": true, "results": [
-            {"title": "Hanoi weather", "url": "https://w.invalid/hanoi", "text": "24°C, cloudy."},
-        ]})]
-    );
-    assert_eq!(out.concat(), "It's 24 degrees and cloudy in Hanoi.");
-    assert!(decision.acts.is_empty(), "{:?}", decision.acts);
-    assert!(decision.said);
-}
-
 /// "How loud are you?" is read in the same answer: `status` is asked of the senses, what they say
 /// goes back to the model, and no act joins the decision. One of nothing it knows asks nobody.
 #[tokio::test]
@@ -8209,16 +8173,12 @@ fn a_picture_is_asked_of_the_eyes_and_a_refusal_says_why() {
     }
 }
 
-/// The voice's price guidance comes with the tool: a price found may be out of date, and
+/// The voice's price guidance comes with what was found: a price found may be out of date, and
 /// Autonomous's own only from its own page (lamp-29e7, 30 Oct, #3997; core-loop-m2 on #12185).
 #[test]
-fn the_search_tool_says_a_found_price_may_be_out_of_date() {
-    let description = search::tool()["function"]["description"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert!(description.contains("A price you find may be out of date"));
-    assert!(description.contains("autonomous.ai's own product page"));
+fn what_a_search_found_is_told_with_a_price_may_be_out_of_date() {
+    assert!(search::TELLING.contains("A price you find may be out of date"));
+    assert!(search::TELLING.contains("autonomous.ai's own product page"));
 }
 
 /// One impulse, at most one said decision (the main test lamp's double hello, 21 Dec 14:20): the

@@ -25,6 +25,7 @@ pub mod for_me;
 pub mod held;
 pub mod http;
 pub mod library;
+pub mod looked;
 pub mod marks;
 pub mod model;
 pub mod moment;
@@ -869,6 +870,8 @@ pub struct Mind {
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
     /// The reminder or timer that is due ([`owed`]).
     owed: std::sync::Mutex<Option<owed::Owed>>,
+    /// What is looked up on the web and not told yet ([`looked`]).
+    looked: looked::LookedUp,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).
     owed_line_us: AtomicU64,
 }
@@ -1245,6 +1248,7 @@ impl Mind {
             which: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
+            looked: looked::LookedUp::default(),
             person_line_us: AtomicU64::new(0),
         })
     }
@@ -2809,29 +2813,13 @@ impl Mind {
             .flatten()
     }
 
-    /// A `web_search` the model called: what the search found, as the model is told it, or why
-    /// nothing, inside [`search::WITHIN`]. A read, not an act: nothing joins the decision's acts.
+    /// A `web_search` the model called: begun, and told when it is there ([`looked`]). A read, not an
+    /// act: nothing joins the decision's acts.
     async fn web_search(&self, line: &Line, call: &Call) -> Value {
-        let Some(query) = search::query_of(&call.args) else {
-            return serde_json::json!({"ok": false, "why": search::why::NO_QUERY});
-        };
-        let senses = self.senses.clone();
-        let asked = tokio::task::spawn_blocking(move || senses.web_search(&query));
-        // A little past the search's own wait, so its own late is the one told.
-        let told =
-            match tokio::time::timeout(search::WITHIN + Duration::from_millis(250), asked).await {
-                Ok(Ok(Ok(told))) => told,
-                Ok(Ok(Err(why))) => serde_json::json!({"ok": false, "why": why}),
-                Ok(Err(_)) => serde_json::json!({"ok": false, "why": search::why::FAILED}),
-                Err(_) => serde_json::json!({"ok": false, "why": search::why::LATE}),
-            };
-        // The query is never logged: only how it went.
-        eprintln!(
-            "pai-mind: line {}: web_search: {}",
-            line.line,
-            told["why"].as_str().unwrap_or("found")
-        );
-        told
+        match search::query_of(&call.args) {
+            Some(query) => self.look_up(line, query).await,
+            None => serde_json::json!({"ok": false, "why": search::why::NO_QUERY}),
+        }
     }
 
     /// A `see` the model called: what it is told beside the picture, or why there is none. A read, as
