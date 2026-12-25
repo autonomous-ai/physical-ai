@@ -8,7 +8,8 @@
 //! - Ready: `GET /health` 200 and `GET /v1/capabilities` (the key accepted,
 //!   the Runs features there).
 //! - A session for each hand-over: `POST /v1/runs {input, session_id}` with
-//!   an `Idempotency-Key` (`lamp-<task>-<n>`), which is the session's id too;
+//!   an `Idempotency-Key` (`work-<number>-<n>`, a run with no number
+//!   `lamp-<task>-<n>`), which is the session's id too;
 //!   202 names the run. Hermes makes the session by itself, and its run's
 //!   thread deletes it at the run's end ([`sessions`]): nothing said in one
 //!   task is there in the next, and runs go on side by side.
@@ -66,6 +67,10 @@ pub const NEEDED_FEATURES: [&str; 6] = [
     "run_approval_response",
     "approval_events",
 ];
+
+/// A numbered task's session is `work-<number>-<n>`: the lamp's plugin in
+/// Hermes reads the number there, for the robot's tools.
+pub const WORK_SESSION: &str = "work-";
 
 /// Longest reconnect backoff.
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
@@ -592,7 +597,10 @@ impl AgentSession for Session {
             None => {
                 let n = self.next_n;
                 self.next_n += 1;
-                format!("lamp-{}-{n}", plain(&turn.task_id))
+                match turn.work {
+                    Some(work) => format!("{WORK_SESSION}{work}-{n}"),
+                    None => format!("lamp-{}-{n}", plain(&turn.task_id)),
+                }
             }
         };
         let body = json!({"input": turn.message, "session_id": key});

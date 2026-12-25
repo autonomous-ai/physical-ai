@@ -2695,6 +2695,18 @@ fn only_a_kept_conversation_has_limits() {
     }
 }
 
+/// A task goes to its engine with the store's number; what has none goes
+/// without.
+#[test]
+fn a_task_is_handed_over_with_its_number() {
+    let lamp = started(Fake::of(Engine::Hermes));
+    until("ready", || lamp.direct.is_ready());
+    let launch = launch(EngineKind::Hermes, "Dance");
+    joined(lamp.direct.launch_work(Some(12), &launch));
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(lamp.fake.state().sent[0].work, Some(12));
+}
+
 /// Two tasks on Hermes at once: the second is handed over while the first
 /// works, and answered first; stopping it leaves the first alone.
 #[test]

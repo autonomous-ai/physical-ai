@@ -657,6 +657,8 @@ struct Run {
     engine: EngineKind,
     /// The store's launch name, or the skill run's id: the turn's id.
     name: String,
+    /// The task's number in the store, if it has one.
+    work: Option<u64>,
     /// Its own agent id (a UUID), as the store follows it.
     agent: String,
     kind: TurnKind,
@@ -1167,6 +1169,7 @@ impl Direct {
     pub(crate) fn ended_for_tests(&self, agent: &str, end: End) {
         let engine = self.engine;
         self.lock().runs.push(Run {
+            work: None,
             engine,
             name: "lamp-test".into(),
             agent: agent.to_owned(),
@@ -1636,13 +1639,15 @@ impl Direct {
 
     /// Queues one turn; its agent id. The pump hands it over in order.
     pub fn enqueue(&self, name: &str, kind: TurnKind, words: &str) -> Result<String, String> {
-        self.enqueue_in(name, kind, words, None)
+        self.enqueue_in(name, None, kind, words, None)
     }
 
-    /// [`Self::enqueue`], its turn working in `folder` (a make's own).
+    /// [`Self::enqueue`] for the store's task `work`, its turn working in
+    /// `folder` (a make's own).
     pub fn enqueue_in(
         &self,
         name: &str,
+        work: Option<u64>,
         kind: TurnKind,
         words: &str,
         folder: Option<&Path>,
@@ -1653,6 +1658,7 @@ impl Direct {
         inner.runs.push(Run {
             engine,
             name: name.to_owned(),
+            work,
             agent: agent.clone(),
             kind,
             folder: folder.map(Path::to_path_buf),
@@ -1713,6 +1719,7 @@ impl Direct {
                 (
                     Turn {
                         task_id: run.name.clone(),
+                        work: run.work,
                         message: run.message.clone(),
                         kind: run.kind,
                         folder: run.folder.clone(),
@@ -2634,11 +2641,16 @@ impl Direct {
     /// Its readiness is waited for before, by the worker's
     /// `gateway::launch_with` with [`Self::gateway`].
     pub fn spoken_launch(&self, launch: &Launch) -> Option<LaunchOutcome> {
+        self.launch_work(None, launch)
+    }
+
+    /// [`Self::spoken_launch`] for the store's task `work`.
+    pub fn launch_work(&self, work: Option<u64>, launch: &Launch) -> Option<LaunchOutcome> {
         if !self.takes(launch) {
             return None;
         }
         Some(
-            match self.enqueue(&launch.name, TurnKind::Spoken, &launch.prompt) {
+            match self.enqueue_in(&launch.name, work, TurnKind::Spoken, &launch.prompt, None) {
                 Ok(agent_id) => LaunchOutcome::Joined {
                     agent_id,
                     session: None,
@@ -2895,7 +2907,7 @@ pub fn skill_turn(
     // folder writable, where a make writes its files and a skill run's
     // fence, started by the launcher inside that namespace, binds the
     // run's folder for its script. A gateway's session takes no folder.
-    let agent = direct.enqueue_in(&name, kind, words, Some(folder))?;
+    let agent = direct.enqueue_in(&name, None, kind, words, Some(folder))?;
     run.started.store(true, Ordering::Release);
     let ended = direct.wait_end(&agent, until, stopped);
     let took = began.elapsed().as_secs();
@@ -3566,6 +3578,7 @@ pub fn listed_of(
     end: Option<&End>,
 ) -> Listed {
     listed_of_run(&Run {
+        work: None,
         engine,
         name: String::new(),
         agent: agent.to_owned(),
@@ -3622,6 +3635,7 @@ fn observation_of_run(run: &Run) -> Observation {
 /// A run's observation as `harness show` gave it ([`observation_of_run`]).
 pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End>) -> Observation {
     observation_of_run(&Run {
+        work: None,
         engine: EngineKind::Openclaw,
         name: String::new(),
         agent: agent.to_owned(),

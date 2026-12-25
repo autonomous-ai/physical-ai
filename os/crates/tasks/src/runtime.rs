@@ -1407,6 +1407,11 @@ impl SessionLane for NoSessions {
 
 pub trait Adapter: Send + 'static {
     fn launch(&self, launch: &Launch) -> LaunchOutcome;
+    /// [`Self::launch`] of the store's task `work`.
+    fn launch_work(&self, work: u64, launch: &Launch) -> LaunchOutcome {
+        let _ = work;
+        self.launch(launch)
+    }
     /// The lamp's OpenClaw Gateway (#6226), started before an OpenClaw
     /// launch and stopped once idle; none when the adapter has none.
     fn openclaw_gateway(&self) -> Option<crate::gateway::Gateway> {
@@ -1691,6 +1696,14 @@ impl Adapter for Production {
             Self::Direct(direct, harness) => direct
                 .spoken_launch(launch)
                 .unwrap_or_else(|| harness.launch(launch)),
+        }
+    }
+    fn launch_work(&self, work: u64, launch: &Launch) -> LaunchOutcome {
+        match self {
+            Self::Direct(direct, harness) => direct
+                .launch_work(Some(work), launch)
+                .unwrap_or_else(|| harness.launch(launch)),
+            _ => self.launch(launch),
         }
     }
     fn observe(&self, machine_id: &str, agent_id: &str) -> Result<Observation, String> {
@@ -6690,7 +6703,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                         crate::gateway::launch_with(
                                             gateway.as_mut(),
                                             &job.launch,
-                                            || adapter.launch(&job.launch),
+                                            || adapter.launch_work(job.task_id, &job.launch),
                                         )
                                     }),
                             ),

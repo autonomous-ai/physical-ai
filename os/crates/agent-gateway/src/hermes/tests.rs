@@ -42,6 +42,7 @@ fn ready(f: &Fake) -> Session {
 fn turn(task: &str, message: &str) -> Turn {
     Turn {
         task_id: task.to_owned(),
+        work: None,
         message: message.to_owned(),
         kind: TurnKind::Spoken,
         folder: None,
@@ -292,6 +293,20 @@ fn events_become_progress_and_the_answer() {
     assert_eq!(text, "It is done.");
     assert_eq!((p.phase, p.tools_done), (Phase::Done, 1));
     assert!(s.running().is_empty());
+}
+
+/// The robot's tools learn whose call it is from the session's id.
+#[test]
+fn a_numbered_tasks_session_names_its_number() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let numbered = Turn {
+        work: Some(12),
+        ..turn("lamp-0123", "x")
+    };
+    s.send(&numbered).unwrap();
+    let id = held(&f)[0].clone();
+    assert!(id.starts_with("work-12-"), "{id}");
 }
 
 /// Two runs side by side, each in its own session: one's end deletes its

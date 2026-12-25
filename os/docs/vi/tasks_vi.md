@@ -3792,7 +3792,8 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   đa 240 s) rồi thất bại `openclaw_gateway_not_ready`; luồng bơm vẫn kết nối
   lại.
 - **Mỗi việc một phiên.** Hermes tạo phiên lúc nhận việc, theo đúng khóa của
-  lần giao (`lamp-<task>-<n>`), và pai-tasks xóa nó khi lượt chạy kết thúc,
+  lần giao (`work-<số>-<n>`, hoặc `lamp-<run>-<n>` cho lượt chạy của kỹ năng
+  hay một make), và pai-tasks xóa nó khi lượt chạy kết thúc,
   cùng mọi phiên Hermes chuyển sang sau khi tự rút ngắn cuộc trò chuyện. Vì
   vậy lời nói trong việc này không có ở việc sau: lời mà giọng nói giao đi
   mang đủ những gì việc đó cần, kể cả khi người dùng thêm ý cho một việc đã
@@ -3802,6 +3803,12 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   trước lúc giao cho tới khi xóa xong: phiên bị bỏ lại do rớt hay khởi động
   lại được xóa ở một lần nhìn sau, cách nhau tối đa 30 s khi rảnh, và cuộc
   trò chuyện duy nhất mà bản trước giữ cũng vậy.
+- **Lời gọi tool là của việc nào.** Hermes giữ một server tool cho mọi phiên
+  và không nói cho nó biết lời gọi là của ai. Vì vậy pai-tasks ghi một plugin
+  nhỏ vào Hermes (`plugins/lamp-task`, bật trong `plugins.enabled`): hook của
+  nó đặt số của việc, đọc từ id của phiên, vào mỗi lời gọi tool của robot
+  dưới tên `_task`, đè lên bất cứ gì mô hình viết ở đó; `null` cho lượt chạy
+  không có số.
 - **Song song.** Một việc được giao trong khi việc khác đang chạy
   (`direct::side_by_side`); các lượt của cùng một việc vẫn đi theo thứ tự.
   Hermes nhận 10 lượt cùng lúc (`max_concurrent_runs` của nó).

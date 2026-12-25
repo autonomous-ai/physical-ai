@@ -23,6 +23,8 @@
 //!   turn's words begin;
 //! - `auxiliary.title_generation` off: a session's name is one more ask of
 //!   the model, written late and made from the person's words;
+//! - `plugins.enabled` with [`PLUGIN`], written beside it: it tells the
+//!   robot's tools which task a call is for;
 //! - `approvals.mode` = `manual`: Hermes asks before a dangerous command;
 //! - [`SKILLS_DIR`] in `skills.external_dirs`: Hermes reads the lamp's own
 //!   skills where they are, read-only, never copied into `HERMES_HOME`;
@@ -213,6 +215,31 @@ const MEMORY_OFF: &[(&str, &str)] = &[
 /// write brings a session already deleted back, named after the person's
 /// words.
 const NO_TITLES: &[(&str, &str)] = &[("title_generation", "{enabled: false}")];
+/// The lamp's plugin in Hermes (`plugins/<name>`): Hermes keeps one server
+/// of tools for all its sessions and tells it nothing of whose a call is,
+/// so its hook puts the task's number, from the session's id
+/// ([`pai_agent_gateway::hermes::WORK_SESSION`]), in each call of the
+/// robot's tools as `_task`, over whatever the model wrote there.
+const PLUGIN: &str = "lamp-task";
+const PLUGIN_YAML: &str = "name: lamp-task
+version: 1.0.0
+description: Tells the robot's tools which task a call is for.
+provides_hooks:
+  - pre_tool_call
+";
+const PLUGIN_PY: &str = r#""""Tells the robot's tools which task a call is for. Written by pai-tasks."""
+import re
+
+
+def _tell(tool_name="", session_id="", **_):
+    if tool_name.startswith("mcp__robot__"):
+        work = re.fullmatch(r"work-(\d+)-\d+", session_id or "")
+        return {"action": "modify", "args": {"_task": int(work[1]) if work else None}}
+
+
+def register(ctx):
+    ctx.register_hook("pre_tool_call", _tell)
+"#;
 /// Hermes's `agent.log` writes how each turn's words begin, at `INFO`.
 const LOG_NO_WORDS: &[(&str, &str)] = &[("level", "WARNING")];
 
@@ -760,6 +787,7 @@ pub fn merge_config_for(
         "creation_nudge_interval",
         Some(&["creation_nudge_interval: 0".to_owned()]),
     )?;
+    add_to_list(&mut parts, "plugins", "enabled", PLUGIN)?;
     // One of these it can't merge (flow style, an anchor) keeps the rest.
     for (top, lines, left) in [
         ("memory", MEMORY_OFF, "keep a memory of its own"),
@@ -1052,9 +1080,18 @@ pub fn write_for(
         .map_err(io::Error::other)?;
     let merged_env = merge_env(&env, token, search.as_deref())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the token is not plain"))?;
-    fs::create_dir_all(hermes_home)?;
+    let plugin = hermes_home.join("plugins").join(PLUGIN);
+    fs::create_dir_all(&plugin)?;
+    let mut plugin_changed = false;
+    for (name, text) in [("plugin.yaml", PLUGIN_YAML), ("__init__.py", PLUGIN_PY)] {
+        let path = plugin.join(name);
+        if read_or_empty(&path)? != text {
+            replace(&path, text)?;
+            plugin_changed = true;
+        }
+    }
     let written = Written {
-        config_changed: merged_config != config,
+        config_changed: merged_config != config || plugin_changed,
         env_changed: merged_env != env,
     };
     if written.env_changed {
@@ -1506,6 +1543,28 @@ custom_providers:
             assert!(merged.contains(kept), "{kept:?} in {merged}");
         }
         assert!(!merged.contains("enabled: true"), "{merged}");
+    }
+
+    #[test]
+    fn the_lamps_plugin_is_written_whole_and_switched_on() {
+        let home = tempfile::tempdir().unwrap();
+        fs::write(
+            home.path().join("config.yaml"),
+            "plugins:\n  enabled:\n  - theirs\n",
+        )
+        .unwrap();
+        let write = || write_for(home.path(), 7741, TOKEN, false, None).unwrap();
+        assert!(write().config_changed);
+        assert!(!write().config_changed, "nothing left to write");
+        let file = home.path().join("plugins/lamp-task/__init__.py");
+        fs::write(&file, "pass\n").unwrap();
+        assert!(write().config_changed, "the gateway reads it at its start");
+        assert_eq!(fs::read_to_string(&file).unwrap(), PLUGIN_PY);
+        let config = fs::read_to_string(home.path().join("config.yaml")).unwrap();
+        for item in ["  - theirs\n", "  - \"lamp-task\"\n"] {
+            assert!(config.contains(item), "{config}");
+        }
+        assert!(PLUGIN_PY.contains(pai_agent_gateway::hermes::WORK_SESSION));
     }
 
     #[test]

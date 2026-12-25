@@ -7150,7 +7150,8 @@ same as OpenClaw's skills. What is Hermes's own:
   most 2 min and ends not ready, a skill run waits to its deadline (at most
   240 s) and fails `openclaw_gateway_not_ready`; the pump keeps reconnecting.
 - **A session for each task.** Hermes makes the session at the hand-over,
-  under the hand-over's own key (`lamp-<task>-<n>`), and pai-tasks deletes it
+  under the hand-over's own key (`work-<number>-<n>`, or `lamp-<run>-<n>` for
+  a skill's run or a make), and pai-tasks deletes it
   when the run ends, with any Hermes went on in after it made the
   conversation shorter. So nothing said in one task is there in the next: the
   words the voice hands over carry what a task needs, also when a person adds
@@ -7160,6 +7161,12 @@ same as OpenClaw's skills. What is Hermes's own:
   `direct::KEPT_FILE`) from before the hand-over until the delete: a session
   left behind by a drop or a restart is deleted at a later look, at most 30 s
   apart while idle, and so is the one conversation an earlier version kept.
+- **Whose a tool call is.** Hermes keeps one server of tools for all its
+  sessions and tells it nothing of whose a call is. So pai-tasks writes a
+  small plugin into Hermes (`plugins/lamp-task`, switched on under
+  `plugins.enabled`): its hook puts the task's number, read from the session's
+  id, in each call of the robot's tools as `_task`, over whatever the model
+  wrote there; `null` for a run with no number.
 - **Side by side.** A task is handed over while another runs
   (`direct::side_by_side`); one task's own turns still go in order. Hermes
   takes 10 runs at once (its `max_concurrent_runs`).
