@@ -1528,6 +1528,16 @@ impl BusOut {
         self.sounded = Some(request);
     }
 
+    /// The reply to `request` was cut, by a line or a stop: told so now, if
+    /// some of it was played and its line wasn't told yet.
+    pub fn cut(&mut self, request: u64, now_us: u64) {
+        let held = self.replying.as_ref().map(|(held, _, _)| *held);
+        if held == Some(request) && held == self.sounded {
+            self.flush_reply(true, now_us);
+            self.told_cut = held;
+        }
+    }
+
     /// The service began to take in the person's words for turn `request`.
     /// The reply before it is over, if its line wasn't told yet: cut by this
     /// one, and told so now, before anybody asks what the lamp said last. One
@@ -1535,9 +1545,8 @@ impl BusOut {
     /// nobody heard it (contract 0.131), and may yet say it in its own place.
     pub fn input_started(&mut self, request: u64, now_us: u64) {
         let before = self.replying.as_ref().map(|(held, _, _)| *held);
-        if before.is_some_and(|held| held != request) && before == self.sounded {
-            self.flush_reply(true, now_us);
-            self.told_cut = before;
+        if let Some(before) = before.filter(|held| *held != request) {
+            self.cut(before, now_us);
         }
         self.heard_in = Some(request);
         self.input_at = Some((request, std::time::Instant::now()));
@@ -3462,6 +3471,13 @@ mod tests {
         assert_eq!(told(), None);
         out.said(4, "Yes?", true, 11);
         assert_eq!(told(), Some(("Unheard.".to_owned(), Some(3), true)));
+        // A stop, with no line after it: told then, not once it is stale.
+        out.sounded(4);
+        out.cut(4, 12);
+        assert_eq!(told(), Some(("Yes?".to_owned(), Some(4), true)));
+        out.said(4, " No.", true, 13);
+        out.settle(false, 13 + REPLY_STALE_US);
+        assert_eq!(told(), None);
         std::fs::remove_dir_all(root).unwrap();
     }
 
