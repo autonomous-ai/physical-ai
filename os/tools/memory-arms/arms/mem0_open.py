@@ -11,7 +11,7 @@ outside answers: Mem0 reports its use to its maker unless told not to, and goes 
 missing or an old key lies in the environment.
 
 - One talk is one `add`, each line as `[date time] who: words`, since the open version takes no date for a talk and would
-  read "yesterday" from today's. Its `created_at` is the talk's own time, which `add` takes from the metadata.
+  read "yesterday" from the day of the run; its own `custom_instructions` say so (DATES). Its `created_at` is the talk's own time, which `add` takes from the metadata.
 - One memory for the whole room (`user_id` = "room"): a question may be about anybody.
 - It can say which talk a memory came from (we put that beside it), not which line, so `ids` stays empty.
 - Forget: every memory of a talk that held such a line goes, by its own `delete`, and the talk's other lines are added
@@ -25,6 +25,8 @@ CACHE = os.environ.get("BENCH_CACHE", os.path.expanduser("~/.cache/memory-arms")
 DENSE, SIZE, TOLD = "BAAI/bge-small-en-v1.5", 384, 20
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 ROOM = {"user_id": "room"}
+DATES = ("Each message begins with the date and time it was said, in square brackets. That is its Observation Date: work out "
+         "'yesterday', 'next week' and the like from it, and from no other date. Leave the brackets out of the memory.")
 
 
 def told(memory):
@@ -48,7 +50,7 @@ class Mem0:
             "llm": {"provider": "openai", "config": {"model": os.environ.get("BENCH_MODEL", "stand-in"), "openai_base_url": url, "api_key": "none"}},
             "embedder": {"provider": "fastembed", "config": {"model": DENSE, "embedding_dims": SIZE}},
             "vector_store": {"provider": "qdrant", "config": {"path": os.path.join(folder, "qdrant"), "on_disk": True, "embedding_model_dims": SIZE}},
-            "history_db_path": os.path.join(folder, "history.db")})
+            "history_db_path": os.path.join(folder, "history.db"), "custom_instructions": DATES})
         if self.memory.vector_store._get_bm25_encoder() is False:
             raise RuntimeError("its word search has no model: run --prepare first")
         self.folder = folder
@@ -95,7 +97,8 @@ class Mem0:
                 with open(os.path.join(folder, name), "rb") as file:
                     places += bool(words) and wanted in file.read().lower()
         return {"places": places, "talks": sum(bool(lines) for lines, _ in self.talks.values()),
-                "empty": sum(bool(lines) and not made for lines, made in self.talks.values())}
+                "empty": sum(bool(lines) and not made for lines, made in self.talks.values()),
+                "told_the_day_of_the_run": sum(f"{datetime.now():%Y-%m-%d}" in row["memory"] for row in self.memory.get_all(filters=ROOM, top_k=100_000)["results"])}
 
 
 def main():
