@@ -1113,6 +1113,8 @@ const PERSON_STORES: [&str; 58] = [
     // `ring_clips::DIR` in crates/voice/src/ring_clips.rs, inside the
     // folder above, which the plan wipes (#7771).
     "/var/lib/pai/voice/schedule-delivery/ring-clips",
+    // What each act says, as sound: `act_sounds::DIR` in crates/voice/src/act_sounds.rs, inside it too.
+    "/var/lib/pai/voice/schedule-delivery/act-sounds",
     "/var/lib/pai/voice/first-output",
     "/run/pai-voice/thread.json",
     // The voice's default for the task news it has told (reviewer, #817):

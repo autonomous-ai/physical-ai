@@ -299,6 +299,45 @@ def test_an_act_asks_line_by_line_and_a_light_goes_beside_a_move(tmp_path):
         assert script.run.wait(10) == 0
 
 
+MEOW = '''
+    async def cat(robot):
+        """It meows."""
+        stretch = robot.move("small")
+        robot.say("[sleepy, soft] Mrrrow?", beside=stretch)
+        end = await robot.say("Prrrr.")
+        robot.say(f"[quiet] {end}, {end.why}")
+'''
+
+
+def test_an_act_says_something_with_its_own_voice(tmp_path):
+    added(tmp_path, "cat", MEOW)
+    with Script(LAMP, tmp_path, act="cat") as script:
+        move, beside = script.hear(), script.hear()
+        assert beside == {"id": beside["id"], "with": move["id"],
+                          "action": {"kind": "talk", "what": "[sleepy, soft] Mrrrow?"}}
+        # One without a move comes after the one before it, and one left out leaves the act going.
+        script.say({"id": beside["id"], "went": "did"})
+        purr = script.hear()
+        assert purr == {"id": purr["id"], "action": {"kind": "talk", "what": "Prrrr."}}
+        script.say({"id": purr["id"], "went": "dropped", "why": "busy"})
+        last = script.hear()
+        assert last["action"]["what"] == "[quiet] dropped, busy"
+        # The act is over when its moves and its sounds are.
+        script.say({"id": move["id"], "went": "did"})
+        script.say({"id": last["id"], "went": "cut", "why": "cancelled"})
+        assert script.hear() == {"done": True}
+
+
+def test_the_list_has_what_an_act_says_itself(tmp_path):
+    added(tmp_path, "cat", MEOW)
+    added(tmp_path, "purr", 'VOICE = "purring"\nasync def purr(robot):\n    """It purrs."""\n    robot.say("Prr.")\n    robot.say("Prr.")\n')
+    told = {act["name"]: act for act in acts(motion.Library(LAMP, tmp_path))}
+    assert told["cat"]["says"] == ["[sleepy, soft] Mrrrow?", "Prrrr."]
+    # It has something to say, so it is played, though it waits for nothing.
+    assert told["purr"]["says"] == ["Prr."] and "voice_only" not in told["purr"]
+    assert "says" not in told["nod"]
+
+
 def test_a_recording_goes_straight_and_a_drawn_move_smoothly():
     for name, path in [("nod", "straight"), ("dance_529", None)]:
         with Script(LAMP, act=name) as script:

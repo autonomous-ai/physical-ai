@@ -602,3 +602,41 @@ fn the_line_answered_is_told_from_its_verdict_to_its_talks_end() {
     until(None);
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// An act's own sound (contract 0.244) is said now, or not at all: told in its words without the tags, left out
+/// while somebody talks, and over the moment it is cancelled.
+#[test]
+fn an_acts_sound_is_said_now_or_not_at_all() {
+    let (dir, bus, mut act) = door("act");
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
+    let mut ends = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
+        .unwrap();
+    let mut end = || -> (String, Went, Option<String>) {
+        let end = ends.recv(Duration::from_secs(25)).unwrap().unwrap();
+        let end: RobotOutcome = end.parse().unwrap();
+        (end.ask, end.outcome, end.why)
+    };
+    let sound = |text: &str| {
+        let claim = minds_claim("skill", 10_000_000);
+        json!({"skill": "act", "text": text, "exact": true, "act": true, "cause": "a1", "claim": claim})
+    };
+    let long = format!("[sleepy, soft] {}", "Mrrrow? ".repeat(20));
+    let goal = first_goal(&mut act, "s1", &sound(&long)).unwrap();
+    let line = lines.recv(Duration::from_secs(25)).unwrap().unwrap();
+    let line: SaidLine = line.parse().unwrap();
+    assert_eq!(
+        (line.text.as_str(), line.by),
+        (long[15..].trim(), LineBy::Lamp)
+    );
+    // Another one's moment is over while this one is heard.
+    let wait = Duration::from_secs(3);
+    assert!(act.goal("s2", &sound("Prr."), wait).unwrap().is_ok());
+    assert_eq!(end(), ("s2".into(), Went::Dropped, Some("speaking".into())));
+    act.cancel("stop", &goal, wait).unwrap();
+    let (ask, went, _) = end();
+    assert_eq!((ask.as_str(), went), ("s1", Went::Cut));
+    let _ = std::fs::remove_dir_all(&dir);
+}

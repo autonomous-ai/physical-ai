@@ -500,6 +500,39 @@ fn each_unit_claims_only_as_the_body_takes_its_claims() {
     );
 }
 
+/// An act's own sound is `pai-act`'s alone to ask (contract 0.244), and one that isn't made is refused as such.
+#[test]
+fn an_acts_sound_is_asked_by_pai_act_alone() {
+    let body = |priority| {
+        let mut body = claimed(Some("a1"), "act", priority, soon());
+        body["exact"] = json!(true);
+        body["act"] = json!(true);
+        body["made_only"] = json!(true);
+        body
+    };
+    let mut mind = Fixture::as_unit(MIND);
+    assert_eq!(
+        mind.client
+            .goal("s1", &body(Priority::Conversation), WAIT)
+            .unwrap(),
+        Err("not allowed".to_owned())
+    );
+    mind.no_outcome();
+    let mut act = Fixture::as_unit(ask::ACT);
+    let taken = act.client.goal("s2", &body(Priority::Person), WAIT);
+    assert!(taken.unwrap().is_ok());
+    until(|| {
+        act.says.poll(pai_ipc::monotonic_us());
+        act.client.result(Duration::ZERO).unwrap().is_some()
+    });
+    let outcome = act.outcome();
+    assert_eq!(
+        (outcome.ask.as_str(), outcome.outcome),
+        ("s2", Went::Dropped)
+    );
+    assert_eq!(outcome.cause.as_deref(), Some("a1"));
+}
+
 /// A line that ends while the action waits for its next goal holds no claim
 /// that goal must give way to (the review's P3 on #11909): finished says
 /// are let go before a goal is taken.

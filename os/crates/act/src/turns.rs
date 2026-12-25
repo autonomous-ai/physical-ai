@@ -216,7 +216,16 @@ pub enum Ask {
         id: String,
         piece: Box<pai_msgs::TalkPiece>,
     },
-    /// Stops the talk asked under `of`, which its asker took back.
+    /// What an act of the library says itself (contract 0.244), with the tags its file gives it.
+    /// `made`: it begins with a move, so it is said only if it is made already.
+    Sound {
+        id: String,
+        cause: Option<String>,
+        words: String,
+        made: bool,
+        priority: Priority,
+    },
+    /// Stops the talk or the sound asked under `of`, which its asker took back.
     Hush { id: String, of: String },
     Skill {
         id: String,
@@ -319,6 +328,7 @@ impl Ask {
             | Self::Say { id, .. }
             | Self::More { id, .. }
             | Self::Hush { id, .. }
+            | Self::Sound { id, .. }
             | Self::Skill { id, .. }
             | Self::Timer { id, .. }
             | Self::Call { id, .. }
@@ -961,6 +971,12 @@ impl Turns {
         self.poses.over()
     }
 
+    /// The voice says something to a person now, or is about to: an act's sound gives way to it.
+    pub fn speaks_to_someone(&self) -> bool {
+        let turn = self.held.get(&Device::Voice);
+        self.answer.is_some() || turn.is_some_and(|turn| turn.asked)
+    }
+
     /// The voice answers `line`, as it said at `at_us`, or nobody (`voice/now`): told, never asked.
     /// Said again each second, an answer keeps the time it was first told.
     pub fn answering(&mut self, line: Option<(&str, u64)>) {
@@ -1032,7 +1048,10 @@ impl Turns {
     ) -> Taken {
         let kind = request.action.kind;
         let move_ = kind == ActionKind::Body;
-        if !matches!(kind, ActionKind::Body | ActionKind::Light) {
+        if !matches!(
+            kind,
+            ActionKind::Body | ActionKind::Light | ActionKind::Talk
+        ) {
             return Taken::Passed("not_carried");
         }
         if request.action.check().is_err() || !pai_msgs::is_id(&request.id) {
@@ -1048,6 +1067,12 @@ impl Turns {
         if let Some(why) = held(request, gate) {
             return Taken::Passed(why);
         }
+        // The voice says one thing at a time, and what it says to somebody goes before an act's sound.
+        // It takes no turn itself: nobody's words wait for it ([`crate::Act::hush_sounds`]).
+        let speaks = self.answer.is_some() || self.held.contains_key(&Device::Voice);
+        if kind == ActionKind::Talk && speaks {
+            return Taken::Passed("busy");
+        }
         if move_ && gate.head_reflex {
             return Taken::Passed("busy");
         }
@@ -1061,6 +1086,15 @@ impl Turns {
             self.saw(request);
         } else if kind != ActionKind::Light {
             return Taken::Passed("seen");
+        }
+        if kind == ActionKind::Talk {
+            return Taken::Given(Ask::Sound {
+                id: request.id.clone(),
+                cause: request.cause.clone(),
+                words: request.action.what.trim().to_owned(),
+                made: false,
+                priority: claim_of(request),
+            });
         }
         let Some(mut ask) = self.ask(request, now_us) else {
             return Taken::Passed(if move_ { "unknown_move" } else { "empty" });
