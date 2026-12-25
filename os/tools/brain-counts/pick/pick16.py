@@ -4,7 +4,7 @@ Counted by which call is made and what it holds; for a fact: no call to look it 
 import base64, collections, concurrent.futures as cf, json, os, re, statistics as st, time, urllib.request
 import asks as A, sixteen as S
 MIND = os.environ.get("MIND", "talk"); RUNS = int(os.environ.get("RUNS", "3")); DRY = os.environ.get("DRY"); T = S.T
-ASKS = A.TALK if MIND == "talk" else A.THINK
+ASKS = {"thirty": A.TALK if MIND == "talk" else A.THINK, "fresh": A.FRESH}[os.environ.get("SET", "thirty")]
 GESTURE = {"move", "light", "body", "note", "talk", "intention"}  # may go with any answer
 def spoken(t): return re.sub(r"\s+", " ", re.sub(r"\[[^\]]*(\]|$)|<[^>]*(>|$)", "", t)).strip()
 def stream(body):
@@ -55,7 +55,7 @@ def talk(side, words):
         ms += [{"role": "tool", "tool_call_id": k, "content": json.dumps(back(x["name"], load(x["args"])))} for k, x in zip(ids, calls)]
     return dict(text=first, calls=rounds[0], later=[c for r in rounds[1:] for c in r], rounds=len(rounds), word=word, act=act)
 def back(name, i):
-    if name == "timer" and i.get("op") == "set" and not (i.get("seconds") or i.get("time") or i.get("every")): return {"status": "failed", "why": "no seconds and no time"}
+    if name == "timer" and i.get("op") == "set" and not (i.get("seconds") or i.get("time") or any(str(k).startswith("every") and v for k, v in i.items())): return {"status": "failed", "why": "no seconds and no time"}
     if name == "recall" and "party" in str(i): return {"lines": ["last Sunday, Marit: the party is on the 12th, I bring the cake"]}
     return BACK.get(name, {"status": "done"})
 # ---- the thinking
@@ -64,7 +64,7 @@ def sixteen_record(words=None):
     r = REC; lines = r.split("\n"); out = []; words = words or {}
     for l in lines:
         if l.startswith("- body: one move"): l = "- move: one or more of your own moves, by name: {\"moves\": [\"look_left\"]}." + l.split("and nothing after it:")[1].split('what you look at goes in your thought.')[1]
-        elif l.startswith("- light: warm, dim"): l = "\n".join(f"- {n}: {words.get(n, d)} " + json.dumps({k: ([x for x, _ in S.SKILLS] if words and k == "skill" else v.get("enum", v["type"])) for k, v in p.items() if not (words and (n, k) == ("start_task", "offer"))}) for n, d, p, _, own in S.LIST if not own and n != "move")
+        elif l.startswith("- light: warm, dim"): l = "\n".join(f"- {n}: {words.get(n, d)} " + json.dumps({k: ([x for x, _ in S.SKILLS] if words and k == "skill" else v.get("enum", v["type"])) for k, v in p.items() if not (words and n == "start_task" and k in ("offer", "about"))}) for n, d, p, _, own in (S.SETTLED if words else S.LIST) if not own and n != "move")
         elif re.match(r"- (skill|task|timer): ", l): continue
         l = {"- body: happy wiggle": '- move: {"moves": ["happy_wiggle"]}', "- body: lean": '- move: {"moves": ["lean"]}', "- light: lift": '- light: {"to": "brighter"' + (', "seconds": 20}' if words else "}"), "- light: dim": '- light: {"to": "dimmer"' + (', "seconds": 60}' if words else "}")}.get(l, l); out.append(l)
     r = "\n".join(out); a = 'Each action is one line, "- kind: what", one of these kinds:'; b = "At most one body, one light and one talk action in a step."; assert r.count(a) == r.count(b) == 1
@@ -102,6 +102,10 @@ JOBS = [(n, w, s, r) for r in range(RUNS) for n in ASKS for w in (0, 1) if ASKS[
 def one(j):
     n, w, s, _ = j; a = talk(s, ASKS[n][1 + w]) if MIND == "talk" else think(s, ASKS[n][1 + w], w)
     return dict(n=n, kind=ASKS[n][0], w=w, s=s, **(a or {"failed": True}), **({} if a is None else {"way": way(s, n, a)}))
+def beside(r):
+    """What a right answer called besides the right call: gestures and reading left out, as they change nothing."""
+    want = ASKS[r["n"]][3:]; fit = (want[1 if r["s"] == "today" else 0] or {}) if r["kind"] in ("tool", "skill", "more", "status", "timer") else {}
+    return [(n, i) for n, i in r["calls"] + r["later"] if n not in fit and n not in GESTURE and n not in ("look", "see", "recall", "status", "note", "talk")] if r["way"].startswith("right") and r["kind"] != "fact" else []
 def report(R):
     print("asks that failed, left out:", sum("failed" in r for r in R)); R = [r for r in R if "failed" not in r]; med = lambda v: f"{st.median(v):.2f} (18 of 20 by {sorted(v)[int(.9 * len(v))]:.2f}, n {len(v)})" if v else "-"
     for s in WHO:
@@ -115,6 +119,7 @@ def report(R):
         if th: print(f"{'':14} moments with nothing to do: any act at all {sum(any(c[0] not in ('note',) for c in r['calls']) for r in th)}/{len(th)}, a remark {sum(any(c[0] == 'talk' for c in r['calls']) for r in th)}")
         if MIND == "think" and s != "today":
             li = [i for r in R if r["s"] == s for n, i in r["calls"] if n == "light" and isinstance(i, dict)]; print(f"{'':14} light asked {len(li)}, without seconds (refused, section 4) {sum(not i.get('seconds') for i in li)}")
+    for s in WHO: print(f"{s}: right, but something else was changed or begun beside it:", [(r["n"], beside(r)) for r in R if r["s"] == s and beside(r)])
     two = [r for r in R if r["kind"] == "two"]
     for n in dict.fromkeys(r["n"] for r in two):
         for w in (0, 1): print(f"two ways · \"{ASKS[n][1 + w]}\"", " || ".join(f"{s}: {dict(collections.Counter(r['way'] for r in two if (r['n'], r['w'], r['s']) == (n, w, s)))}" for s in WHO))

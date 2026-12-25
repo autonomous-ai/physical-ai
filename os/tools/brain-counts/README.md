@@ -28,7 +28,10 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/lean2.py` | does it say "sit back" again, once it has said it? |
 | `stream/pick3.py` | hello and music, chosen by the mind itself |
 | `stream/night.py`, `night2.py` | does the night find a routine, and only where there is one? (the talker's route) |
-| `pick/pick16.py` | does each mind pick the right way, a fact, a tool or a skill, and how soon does the talk speak and act? `MIND=talk` (the talker's route) or `think` (the stream's, needs `PERSON`, a picture). `thirty.json`: the thirty requests with their right way. Run it in its own folder |
+| `pick/pick16.py` | does each mind pick the right way, a fact, a tool or a skill, and how soon does the talk speak and act? `MIND=talk` (the talker's route) or `think` (the stream's, needs `PERSON`, a picture). `thirty.json`: the thirty requests with their right way. `SET=fresh`: lines written after the tools' fuller words, which nobody tuned on. `rescore.py FILE.json` scores saved answers again. Run it in its own folder |
+| `pick/status_test.py` | is `status` called for the nine lines that ask what is set up and left alone for six others, and is its answer told truly? `MENDED=1`: with the agents named, and a part that is away told as not known |
+| `pick/zone_test.py` | does the time zone in the world view end "where are you?", and does the lamp name the city unasked? |
+| `stream/feels.py` | how long does the thinking name a feeling, and does it end? `OLD` and `NEW`: two folders with the opening's four files |
 | `talk/asked_test.py` | `from_now_on` and `not_any_more` |
 | `talk/calm.py` | does "You feel calm." change the answers? |
 
