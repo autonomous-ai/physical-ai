@@ -369,13 +369,20 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
             step.why
         ));
     }
-    let what = outcome.what.clone();
+    let ended_work =
+        matches!(outcome.who, Actor::Tasks | Actor::Skills) && outcome.outcome != Went::Dropped;
+    let what = if ended_work && outcome.who == Actor::Tasks {
+        "job".to_owned()
+    } else {
+        outcome.what.clone()
+    };
     let own = outcome.ask.starts_with(&format!("{run}-"));
     if own {
         went.push_str(", your ask");
     }
     fresh.did.push(stream::Did {
-        at_us: now_us,
+        ended_work,
+        at_us: if ended_work { outcome.at_us } else { now_us },
         ask: outcome.ask.clone(),
         what,
         went,
@@ -1187,6 +1194,7 @@ fn run(args: Args) -> Result<(), String> {
                                     start.id
                                 );
                                 not_sent.push(stream::Did {
+                                    ended_work: false,
                                     at_us: now,
                                     ask: start.id,
                                     what: start.skill,
@@ -1514,6 +1522,21 @@ mod tests {
                 ("set_timer", "failed, no_answer"),
             ]
         );
+        // A skill that was cut ran. A refused job never began and cannot replace the last end.
+        for (who, what, went, why, ran) in [
+            ("tasks", "run", "did", None, true),
+            ("tasks", "run", "failed", Some("failed"), true),
+            ("tasks", "run", "dropped", Some("held"), false),
+            ("skills", "dance", "cut", Some("stop"), true),
+            ("body", "move.nod", "did", None, false),
+        ] {
+            outcome_told(&ended("run-6", who, what, went, why), "run", 9, &mut fresh);
+            let told = fresh.did.last().unwrap();
+            assert_eq!(told.ended_work, ran);
+            if ran {
+                assert_eq!(told.at_us, 5);
+            }
+        }
         // None is among those that start a step.
         assert!(fresh.events.is_empty() && fresh.own.is_empty());
         // A skill's run says what of it wasn't done.

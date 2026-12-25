@@ -751,6 +751,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
     }
     // The question said and an ask of it refused twice, while the fourth runs.
     let asked = |went: &str| Did {
+        ended_work: false,
         at_us: 4_100_000,
         ask: "1-0".into(),
         what: "say".into(),
@@ -838,6 +839,7 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
         Fresh {
             said: vec![Said::told(&serde_json::from_value(line).unwrap(), at_us)],
             did: vec![Did {
+                ended_work: false,
                 at_us: at_us + 1,
                 ask: format!("{step}-0"),
                 what: "talk".into(),
@@ -896,6 +898,7 @@ async fn a_step_is_sent_what_it_did_and_none_of_its_own_records() {
     for at in 2..=4 {
         until_said(&mut stream, at * 1_000_000, &awake()).await;
         let did = crate::stream::Did {
+            ended_work: false,
             at_us: at * 1_000_000 + 1,
             ask: format!("{}-0", at - 1),
             what: "shift".into(),
@@ -1627,13 +1630,14 @@ async fn work_a_person_asked_for_is_left_to_the_talker() {
 }
 
 /// A skill it asked for is told from the very next moment on: as asked for, as begun, once, and as
-/// under way for as long as it is, in its own words. A person's is told by its name alone: what
+/// under way for as long as it is, then by its end and age. A person's is told by its name alone: what
 /// they said stays on the lamp.
 #[tokio::test]
-async fn a_skill_it_asked_for_is_told_until_it_is_over() {
+async fn a_skill_it_asked_for_is_told_under_way_then_with_its_end_and_age() {
     let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
     let rest = "seeing: a desk\nlistening: nothing\nactions: none";
-    let turns = [own, rest, rest, rest, rest].map(|said| Turn::says(&[said]));
+    let turns =
+        [own, rest, rest, rest, rest, rest, rest, rest, rest].map(|said| Turn::says(&[said]));
     let model = Scripted::new(turns.to_vec());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let work = |status: &str| View {
@@ -1649,14 +1653,39 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
     stream.poll(1_000_000, &awake(), Fresh::default());
     let mut told = Vec::new();
     // Each poll takes the last step's answer and begins the next step at once.
-    for (at_us, view) in [
-        (2_000_000, awake()),
-        (5_000_000, work("started")),
-        (9_000_000, work("started")),
-        (13_000_000, work("done")),
+    for (at_us, view, outcome) in [
+        (2_000_000, awake(), None),
+        (5_000_000, work("started"), None),
+        (9_000_000, work("started"), None),
+        (
+            13_000_000,
+            work("done"),
+            Some(("1-0", "did, your ask", true)),
+        ),
+        (
+            16_000_000,
+            work("done"),
+            Some(("other", "dropped, held", false)),
+        ),
+        (
+            17_000_000,
+            work("done"),
+            Some(("line-4-1", "cut, cancelled", true)),
+        ),
+        (21_000_000, work("done"), None),
     ] {
         tokio::time::sleep(Duration::from_millis(20)).await;
-        stream.poll(at_us, &view, Fresh::default());
+        let mut fresh = Fresh::default();
+        if let Some((ask, went, ended_work)) = outcome {
+            fresh.did.push(crate::stream::Did {
+                ended_work,
+                at_us,
+                ask: ask.into(),
+                what: "job".into(),
+                went: went.into(),
+            });
+        }
+        stream.poll(at_us, &view, fresh);
         tokio::time::sleep(Duration::from_millis(20)).await;
         told.push(model.asked().last().unwrap().words.clone());
     }
@@ -1669,7 +1698,7 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
              look-for-things (a person asked for it, for {theirs}).\n"
         )
     };
-    let [first, second, third, over] = told.as_slice() else {
+    let [first, second, third, over, later, cut, last] = told.as_slice() else {
         panic!("{told:?}");
     };
     assert!(first.contains(asked), "{first}");
@@ -1679,12 +1708,42 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
     assert!(!third.contains(began), "{third}");
     assert!(third.contains(&going("7 s", "6 s")), "{third}");
     assert!(!over.contains("under way"), "{over}");
+    let end = "your act: task be a storm (did, your ask, act-it-out)";
+    assert!(over.contains(&format!("0 s ago, {end}")), "{over}");
+    assert!(!over.contains("Last work ended"), "{over}");
+    assert!(
+        later.contains(&format!("Last work ended 3 s ago, {end}")),
+        "{later}"
+    );
+    let stopped = "your act: job (cut, cancelled, look-for-things)";
+    assert!(cut.contains(&format!("0 s ago, {stopped}")), "{cut}");
+    assert!(
+        last.contains(&format!("Last work ended 4 s ago, {stopped}")),
+        "{last}"
+    );
+    assert!(!last.contains("storm"), "{last}");
     let history: String = stream.history().into_iter().map(|(told, _)| told).collect();
-    assert_eq!(history.matches(began).count(), 1, "{history}");
+    // Adjacent moments can share one history entry, grouping both outcomes under the same act.
+    assert_eq!(
+        history.matches("began, act-it-out, your ask").count(),
+        1,
+        "{history}"
+    );
+    assert_eq!(
+        history.matches("did, your ask, act-it-out").count(),
+        1,
+        "{history}"
+    );
+    assert!(!history.contains("Last work ended"), "{history}");
     let all = told.concat() + &history;
     for theirs in ["letter", "poem", "p-1"] {
         assert!(!all.contains(theirs), "{all}");
     }
+    stream.forget_said();
+    stream.poll(22_000_000, &work("done"), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let after = &model.asked().last().unwrap().words.clone();
+    assert!(!after.contains("Last work ended"), "{after}");
 }
 
 /// One that `pai-tasks` took and lost as it restarted is told as lost: the new one, which began
@@ -1787,6 +1846,7 @@ async fn a_skill_that_never_began_is_no_longer_told_as_asked_for() {
             stream.afresh("opening".into());
         } else {
             fresh.did.push(crate::stream::Did {
+                ended_work: false,
                 at_us: 3_000_000,
                 ask: "1-0".into(),
                 what: "act-it-out".into(),
@@ -2932,6 +2992,7 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
     );
     let mut stream = Stream::new(model.clone(), "opening".into());
     let did = |at_us: u64, ask: &str, what: &str, went: &str| Did {
+        ended_work: false,
         at_us,
         ask: ask.into(),
         what: what.into(),
@@ -3052,6 +3113,7 @@ async fn what_people_did_after_its_acts_follows_them_in_order() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     let first = Fresh {
         did: vec![Did {
+            ended_work: false,
             at_us: 10_000_000,
             ask: "s1-0".into(),
             what: "move.lean".into(),
@@ -5118,6 +5180,7 @@ async fn what_came_late_is_new_to_the_step_after_with_its_own_time() {
     stream.poll(5_000_000, &awake(), Fresh::default());
     let late = Fresh {
         did: vec![Did {
+            ended_work: false,
             at_us: 4_000_000,
             ask: "s1-0".into(),
             what: "move.nod".into(),
@@ -5249,6 +5312,7 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
         ..awake()
     };
     let expired = crate::stream::Did {
+        ended_work: false,
         at_us: 6_000_000,
         ask: "1-0".into(),
         what: "say".into(),

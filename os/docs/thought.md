@@ -195,6 +195,15 @@ began, in 1 of 20 (#12831 c8064839297). That it began is told once,
 where the acts' ends are: `your act: task be a storm (began, act-it-out, your ask)`; one that never began, there too,
 with why, also when `pai-tasks` lost it in a restart (`since_us` is after the ask). With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
 #12831 c8063165055).
+
+**The last skill or job to end** carries its age into the next moments. The first moment tells
+the outcome once in what happened. Once it moves into the history, which gives the minute,
+the current moment says, for example, `Last work ended 3 s ago, your act: task be a storm
+(did, your ask, act-it-out).` The time comes from `robot/outcome`. An ask ID on
+`tasks/progress` can supply the skill name. A person's goal and note stay private. A cut or
+failed run has an end too. A dropped request never ran, so it leaves the last end in place.
+This reads the existing history and goes with it on a forget. The model decides what to do next.
+
 **What it asked its voice to say** is told among what has happened, in its own words, until it is said or let go
 (`Stream::not_said_yet`): `3 s ago, your talk: ask what the noise was (asked, not said yet)`. It is said once
 `pai-act` names it no more in `act/now`'s `voice`, and let go once its end is told, with why. The clock's next step begins

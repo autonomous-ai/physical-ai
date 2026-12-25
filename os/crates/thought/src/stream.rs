@@ -328,6 +328,8 @@ impl Said {
 /// One act of the lamp and what came of it, as `robot/outcome` gives it: no words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Did {
+    /// A skill or task that ran and ended, even if interrupted. A refusal never began.
+    pub ended_work: bool,
     pub at_us: u64,
     /// The act's ask.
     pub ask: String,
@@ -1429,6 +1431,7 @@ impl Stream {
             .find(|(ask, _)| *ask == did.ask)
             .map(|(_, words)| words.clone());
         if let Some(What::Act(last)) = self.past.back_mut().map(|past| &mut past.what)
+            && last.did.ended_work == did.ended_work
             && (&last.did.what, &last.did.went, &last.asked) == (&did.what, &did.went, &asked)
         {
             last.did = did;
@@ -1461,6 +1464,7 @@ impl Stream {
                 false => return true,
             };
             told.push(Did {
+                ended_work: false,
                 at_us: now_us,
                 ask: start.ask.clone(),
                 what: start.skill.clone(),
@@ -1662,6 +1666,17 @@ impl Stream {
         text.push_str(&format!("The picture: {}\n", view.picture));
         text.push_str(&view.now.words(now_us));
         text.push_str(&self.under_way(view, now_us));
+        // Once the end is in the history, its entry only dates it to the minute.
+        // Keep its age with the work itself, even when the world reports another event.
+        let since = self.conversation.until_us();
+        if let Some((came, act)) = self.past.iter().rev().find_map(|past| match &past.what {
+            What::Act(act) if act.did.ended_work => Some((past.came_us, act)),
+            _ => None,
+        }) && since.is_some_and(|until| came <= until)
+        {
+            let when = ago(now_us.saturating_sub(act.did.at_us));
+            text.push_str(&format!("Last work ended {when}, {}.\n", act.words()));
+        }
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
             text.push('\n');
@@ -1761,7 +1776,6 @@ impl Stream {
                 text.push_str(&format!("  - {kept}\n"));
             }
         }
-        let since = self.conversation.until_us();
         let mut happened = self.happened(since, now_us, "is answering them now");
         happened.extend(self.not_said_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
@@ -1973,7 +1987,18 @@ impl Stream {
         for began in self.begun(view, now_us) {
             self.keep_act(now_us, began);
         }
-        for did in std::mem::take(&mut fresh.did) {
+        for mut did in std::mem::take(&mut fresh.did) {
+            // A task's outcome says only "run". Its ask identifies the skill, without the person's words.
+            if did.ended_work
+                && let Some(skill) = view
+                    .works
+                    .iter()
+                    .flat_map(|works| &works.tasks)
+                    .find(|work| work.ask.as_deref() == Some(&did.ask))
+                    .and_then(|work| work.skill.as_deref())
+            {
+                did.went.push_str(&format!(", {}", quoted(skill)));
+            }
             // One that never began, or began and ended between two looks.
             self.starting.retain(|start| start.ask != did.ask);
             self.saying.retain(|say| say.ask != did.ask);
@@ -2228,6 +2253,7 @@ impl Stream {
                             // other's is (contract 0.115): once, in the next moment.
                             for (ask, why) in record.dropped {
                                 let dropped = Did {
+                                    ended_work: false,
                                     at_us: now_us,
                                     ask: String::new(),
                                     what: ask,
