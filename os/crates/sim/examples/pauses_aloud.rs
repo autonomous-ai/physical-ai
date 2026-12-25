@@ -13,7 +13,7 @@
 //! Prints a line for each ask and, for each kind, how long after the last word its line ended and its answer began.
 use pai_bus::Bus;
 use pai_model_standin::{Script, Standin};
-use pai_msgs::{Audio, NameHeard, Room, SlideState, TalkingTo, WorldState};
+use pai_msgs::{Audio, NameHeard, Room, SlideState, StopHeard, TalkingTo, WorldState};
 use pai_sim::{keys, kit_parts, listen, mic_feed, real_voice, speech, units, units::SpawnPart};
 use serde_json::{Value, json};
 use std::{
@@ -487,6 +487,7 @@ fn main() -> io::Result<()> {
     units::standing_in("pai-name.service", "root");
     units::standing_in("pai-ears.service", "root");
     units::standing_in("pai-world.service", "pai");
+    units::standing_in("pai-stop.service", "pai");
     let bus = Bus::new(&bus_root)?;
     let feed = mic_feed::start(&bus)?;
 
@@ -776,6 +777,10 @@ fn main() -> io::Result<()> {
     let rising =
         bus.publisher_declared(NameHeard::RISING_TOPIC, &NameHeard::declaration(), "name")?;
     let rising = Arc::new(Mutex::new(rising));
+    // Somebody says "stop" into each answer over a radio: heard by its sound, its words never written down.
+    let stops = std::env::var_os("PAUSES_STOP").is_some();
+    let mut stop =
+        bus.publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")?;
     let mut counts: std::collections::BTreeMap<String, Vec<Went>> =
         std::collections::BTreeMap::new();
     for (number, clip) in asks.iter().enumerate() {
@@ -844,6 +849,8 @@ fn main() -> io::Result<()> {
         // Until its answer is over and the speaker is quiet; whatever comes, 16 s.
         let mut began = None;
         let mut quiet = (Instant::now(), sound_us.load(Ordering::Relaxed));
+        // When it was stopped, and what had sounded by then.
+        let mut stopped: Option<(Instant, u64)> = None;
         while ended.elapsed() < Duration::from_secs(16) {
             thread::sleep(Duration::from_millis(10));
             let sound = sound_us.load(Ordering::Relaxed);
@@ -851,9 +858,31 @@ fn main() -> io::Result<()> {
                 quiet = (Instant::now(), sound);
                 began.get_or_insert_with(|| ended.elapsed().as_secs_f64());
             }
+            if stops
+                && clip.kind == "radio"
+                && stopped.is_none()
+                && began.is_some_and(|began| ended.elapsed().as_secs_f64() > began + 1.0)
+            {
+                let heard = StopHeard {
+                    score: 0.95,
+                    ago_ms: 0,
+                    word: None,
+                };
+                stop.publish_json(pai_ipc::monotonic_us(), &heard)
+                    .map_err(io::Error::other)?;
+                stopped = Some((Instant::now(), sound));
+            }
             if quiet.0.elapsed() > BETWEEN && began.is_some() {
                 break;
             }
+        }
+        if let Some((at, sound)) = stopped {
+            println!(
+                "STOP {:3}: its sound ended {} ms after, {} ms more of it",
+                number + 1,
+                quiet.0.saturating_duration_since(at).as_millis(),
+                (quiet.1 - sound) / 1_000
+            );
         }
         // The lines with words that ended, each by when, from the last word.
         let after = |at: &Instant| {
