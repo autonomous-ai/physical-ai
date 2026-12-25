@@ -6279,12 +6279,20 @@ impl TakesOver {
 
     /// When it took the line over: Nova's words of the whole of it, or none
     /// if it is down, late or heard nothing, waited for as a re-read is.
-    /// `kept` is the line's sound, for a listener that is open only now.
-    async fn finish(self, request: u64, kept: &[i16]) -> Option<ReadAgain> {
+    /// `kept` is the line's sound from `from_us`, for a listener that is open
+    /// only now. Its stream got the line's start in one go and is behind by
+    /// that at a short line's end, so the whole sound is asked in one request
+    /// beside it: whichever has words first.
+    async fn finish(
+        self,
+        shared: &Shared,
+        request: u64,
+        (kept, from_us): (&[i16], Option<u64>),
+    ) -> Option<ReadAgain> {
         if matches!(self, Self::No | Self::Failed) {
             return None;
         }
-        let words = async {
+        let stream = async {
             let hears = match self {
                 Self::Opening(opening) => Self::hearing(opening.await, request, kept),
                 other => other,
@@ -6294,13 +6302,52 @@ impl TakesOver {
             };
             listener.finish(request).await.ok()
         };
-        let words = tokio::time::timeout(REREAD_WITHIN, words).await;
+        let whole = async {
+            // Kept to its limit, its end is missing.
+            let all_kept = !kept.is_empty() && kept.len() < REREAD_MOST_SAMPLES;
+            if !all_kept || !shared.services.reads_recorded() {
+                return None;
+            }
+            let mut open = crate::hearing::SttOpen::reread(request, from_us);
+            let words = shared.services.read_whole(request, kept.to_vec()).await;
+            let words = words.ok()?;
+            if !words.trim().is_empty() {
+                open.used();
+            }
+            Some(words)
+        };
+        let words = tokio::time::timeout(REREAD_WITHIN, first_with_words(stream, whole)).await;
         let words = words.ok().flatten();
         Some(ReadAgain {
             none_heard: words.as_ref().is_some_and(|words| words.trim().is_empty()),
             words: words.unwrap_or_default(),
         })
     }
+}
+
+/// The words of whichever of two readings of one line has any first; with none
+/// in either, that they were read, if one was.
+async fn first_with_words(
+    one: impl Future<Output = Option<String>>,
+    other: impl Future<Output = Option<String>>,
+) -> Option<String> {
+    let has = |words: &Option<String>| words.as_ref().is_some_and(|words| !words.trim().is_empty());
+    tokio::pin!(one, other);
+    let (first, last) = tokio::select! {
+        words = &mut one => {
+            if has(&words) {
+                return words;
+            }
+            (words, other.await)
+        }
+        words = &mut other => {
+            if has(&words) {
+                return words;
+            }
+            (words, one.await)
+        }
+    };
+    if has(&last) { last } else { first.or(last) }
 }
 
 /// A spoken turn: listen until the queue closes, then answer the words.
@@ -6656,7 +6703,10 @@ async fn spoken(
         drop(stt_open);
         finished
     };
-    let (finished, novas) = tokio::join!(finish, takes_over.finish(request, &kept_sound));
+    let (finished, novas) = tokio::join!(
+        finish,
+        takes_over.finish(&shared, request, (&kept_sound, kept_from_us))
+    );
     // Called as it was said, its words are Nova's: nothing is left to read
     // again. With none of Nova's, Parakeet's stand, and it isn't asked twice.
     let novas_own = heard_by == Some(crate::second_config::SttModel::Nova)

@@ -989,6 +989,104 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
     }
 }
 
+/// A line called while it is said is also asked whole, in one request, as its stream has the line's
+/// start to catch up on: whichever has words first answers, and one that failed or heard nothing is
+/// not waited for once the other has words.
+#[tokio::test(start_paused = true)]
+async fn under_the_split_a_called_lines_first_words_of_two_readings_answer() {
+    let ms = Duration::from_millis;
+    let failed = || Err(net::Error::Transport("speech-to-text upload"));
+    for (request, stream, whole, asked, after) in [
+        (
+            9_971,
+            (ms(900), "stream"),
+            (ms(500), Ok("whole".to_owned())),
+            "whole",
+            500,
+        ),
+        (
+            9_972,
+            (ms(300), "stream"),
+            (ms(500), Ok("whole".to_owned())),
+            "stream",
+            300,
+        ),
+        (
+            9_973,
+            (ms(900), "stream"),
+            (ms(500), failed()),
+            "stream",
+            900,
+        ),
+        (
+            9_974,
+            (ms(900), "stream"),
+            (ms(500), Ok(String::new())),
+            "stream",
+            900,
+        ),
+        (
+            9_975,
+            (ms(300), ""),
+            (ms(500), Ok("whole".to_owned())),
+            "whole",
+            500,
+        ),
+        (
+            9_976,
+            (ms(300), ""),
+            (ms(500), Ok(String::new())),
+            "parakeet",
+            500,
+        ),
+    ] {
+        let _thread = thread_held();
+        let script = Arc::new(Script {
+            splits: true,
+            recorded: Some(whole),
+            finish_each: Mutex::new([None, Some(stream.0)].into()),
+            heard: Mutex::new(
+                ["parakeet", stream.1]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            chats: Mutex::new([vec![text("Sunny."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let told = settled.clone();
+        let line = format!("settled-line-{request}");
+        let said = line.clone();
+        let mut engine = engine
+            .telling_every_line(Arc::new(move |request, _| {
+                crate::hearing::line_is(request, Some(&said));
+                told.take(verdict(&said, Some(CalledWhy::Name), None));
+            }))
+            .settling(settled.clone());
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        tokio::time::sleep(ms(50)).await;
+        crate::hearing::opened_as(request, &line);
+        settled.take(CallVerdict {
+            settled: false,
+            ..verdict(&line, Some(CalledWhy::Name), None)
+        });
+        tokio::time::sleep(ms(50)).await;
+        engine.submit(end(request));
+        let ended = tokio::time::Instant::now();
+        until_the_agent_asked(&mut engine, &script, 1).await;
+        let took = ended.elapsed().as_millis();
+        assert_eq!(
+            *script.asked.lock().unwrap(),
+            [vec![Message::user(asked.to_owned())]],
+            "{request}"
+        );
+        assert!((after..after + 100).contains(&took), "{request}: {took} ms");
+        assert_eq!(script.recorded_asked.load(Ordering::SeqCst), 1, "{request}");
+    }
+}
+
 /// Under the split, a line the lamp is called by while it is still being said is
 /// Nova's from there: it gets all of the line, its words are the line's, and
 /// nothing is read again. With none of Nova's words, Parakeet's answer, and the

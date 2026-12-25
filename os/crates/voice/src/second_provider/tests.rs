@@ -90,6 +90,9 @@ struct Script {
     warmed: Arc<AtomicUsize>,
     /// The final words come this long after the line's end, as `Finalize`'s
     /// answer does.
+    /// How long each listener's final words take, in the order opened; past
+    /// its end, `finish_after`.
+    finish_each: Mutex<VecDeque<Option<Duration>>>,
     finish_after: Option<Duration>,
     /// A deterministic pause while this line's final words are in flight.
     finish_gate: Option<Arc<FinishGate>>,
@@ -98,6 +101,11 @@ struct Script {
     listened: AtomicUsize,
     /// Speech to text is the split (`Services::splits`).
     splits: bool,
+    /// What one request with the whole sound of a line brings, and after how
+    /// long (`Services::reads_recorded`); none for services that have no such.
+    recorded: Option<(Duration, net::Result<String>)>,
+    /// How often that was asked.
+    recorded_asked: AtomicUsize,
     /// Each model a listener was opened for by `listen_as`, in order.
     models: Mutex<Vec<crate::second_config::SttModel>>,
     /// Models whose listener can't be opened, as one down.
@@ -287,6 +295,22 @@ impl Services for Script {
         self.splits
     }
 
+    fn reads_recorded(&self) -> bool {
+        self.recorded.is_some()
+    }
+
+    fn read_whole(&self, request: u64, sound: Vec<i16>) -> BoxFuture<'static, net::Result<String>> {
+        let Some((after, words)) = self.recorded.clone() else {
+            let listener = self.listen_as(crate::second_config::SttModel::Nova);
+            return super::services::read_whole_live(listener, request, sound);
+        };
+        self.recorded_asked.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move {
+            tokio::time::sleep(after).await;
+            words
+        })
+    }
+
     fn read_again(&self, request: u64, read: ReadAgain, care: bool) {
         self.read_again.lock().unwrap().push((request, read, care));
     }
@@ -319,7 +343,8 @@ impl Services for Script {
                     .unwrap_or_else(|| Ok(String::new())),
                 samples: self.samples_heard.clone(),
                 recording: self.recording.clone(),
-                finish_after: self.finish_after,
+                finish_after: (self.finish_each.lock().unwrap().pop_front())
+                    .unwrap_or(self.finish_after),
                 finish_gate: self.finish_gate.clone(),
                 closed: self.closed.clone(),
                 drops_after: self.drops_after.lock().unwrap().pop_front().flatten(),

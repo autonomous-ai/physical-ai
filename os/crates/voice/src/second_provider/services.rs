@@ -52,6 +52,11 @@ pub trait Services: Send + Sync + 'static {
             sound,
         )
     }
+    /// Whether [`Self::read_whole`] is one request with the whole sound, which
+    /// is over sooner than a live stream that has the line's start to catch up on.
+    fn reads_recorded(&self) -> bool {
+        false
+    }
     /// Whether speech to text is the product owner's split
     /// (`SttModel::Split`): Parakeet for the room, Nova for a conversation's
     /// lines and to re-read a line called after it began. False for services
@@ -139,7 +144,7 @@ pub trait Listener: Send {
 }
 
 /// `sound` sent at once to the live socket `listener` opens.
-fn read_whole_live(
+pub(super) fn read_whole_live(
     listener: BoxFuture<'static, net::Result<Box<dyn Listener>>>,
     request: u64,
     sound: Vec<i16>,
@@ -1299,6 +1304,10 @@ impl Services for Net {
             request,
             sound,
         )
+    }
+
+    fn reads_recorded(&self) -> bool {
+        self.upload.is_some()
     }
 
     fn splits(&self) -> bool {
