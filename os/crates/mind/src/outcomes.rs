@@ -112,7 +112,9 @@ impl Kept {
     /// Which of `decisions` had its words cut by the person, the newest kept: the voice's
     /// outcome of the words caused by it ended `cut`, by `person` (a say the person cut in on),
     /// or a reply the voice said for it and stopped (pai-world's `reply`, which names no one).
-    /// A cut by a higher claim or by the mind's own cancel is no person's.
+    /// A cut by a higher claim or by the mind's own cancel is no person's. Nor is such a reply once the
+    /// voice said the decision's words to their end: a talk that made room was cut there by the mind,
+    /// and its rest said after it (contract 0.275).
     pub fn cut_of(&self, decisions: &[String]) -> Option<String> {
         let said = self.said.lock().ok()?;
         said.outcomes
@@ -124,6 +126,7 @@ impl Kept {
                     .cause
                     .as_ref()
                     .filter(|cause| decisions.contains(cause))
+                    .filter(|cause| outcome.what != crate::repair::REPLY || !said.whole(cause))
                     .cloned()
             })
     }
@@ -133,6 +136,18 @@ impl Said {
     fn of(&self, ask: &str) -> Option<&RobotOutcome> {
         let mut newest = self.outcomes.iter().rev();
         newest.find(|outcome| outcome.ask == ask)
+    }
+
+    /// Whether the words of `decision` were said to their end, by the voice's own word of the last of them.
+    fn whole(&self, decision: &str) -> bool {
+        let mut newest = self.outcomes.iter().rev();
+        newest
+            .find(|end| {
+                end.who == pai_msgs::Actor::Voice
+                    && end.what != crate::repair::REPLY
+                    && end.cause.as_deref() == Some(decision)
+            })
+            .is_some_and(|end| end.outcome == Went::Did)
     }
 }
 

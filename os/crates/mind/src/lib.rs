@@ -43,6 +43,7 @@ pub mod rules;
 pub mod search;
 pub mod see;
 pub mod sign_in;
+pub mod sounding;
 pub mod status;
 pub mod tasks;
 pub mod time;
@@ -853,6 +854,16 @@ pub trait Senses: Send + Sync + 'static {
     /// default, or once it is gone.
     fn voice_asks(&self) -> Vec<String> {
         Vec::new()
+    }
+    /// Whether something a person asked for, and not in `line`, has the voice's turn or waits for it,
+    /// by `pai-act`'s word (`act/now`): never by default, or once it is gone.
+    fn asked_beside(&self, _line: &str) -> bool {
+        false
+    }
+    /// The sentence of the lamp's that sounds now: how many characters of its answer's words there
+    /// are up to its end, and how long until then ([`sounding::Sounding::ends`]). None by default.
+    fn sentence_ends(&self) -> Option<(u32, std::time::Duration)> {
+        None
     }
     /// The last pause or stop `pai-call` judged (`call/verdict`): none by default.
     fn judged(&self) -> Option<held::Judged> {
@@ -2165,24 +2176,23 @@ impl Mind {
                 .marks_out
                 .as_ref()
                 .filter(|_| answer.said && mark.timed());
-            let when = out.map(|out| {
-                if let Ok(mut out) = out.lock() {
-                    out.push(pai_msgs::WordMark {
-                        id: name.clone(),
-                        at,
-                        voice,
-                    });
-                }
-                pai_msgs::ActPhrase {
-                    of: answer.cause_id.clone(),
-                    mark: name.clone(),
-                }
+            let when = out.map(|_| pai_msgs::ActPhrase {
+                of: answer.cause_id.clone(),
+                mark: name.clone(),
             });
-            if begun.is_some() {
-                continue;
-            }
             let id = format!("{}-{name}", answer.id);
-            if let Some(request) = mark.request(id, &answer.cause_id, when) {
+            let request = (begun.is_none())
+                .then(|| mark.request(id, &answer.cause_id, when))
+                .flatten();
+            if let Some(Ok(mut out)) = out.map(|out| out.lock()) {
+                let mark = pai_msgs::WordMark {
+                    id: name,
+                    at,
+                    voice,
+                };
+                out.push((mark, request.clone()));
+            }
+            if let Some(request) = request {
                 self.actors.request(&request);
                 answer.acts.extend(mark.act());
             }
@@ -3194,8 +3204,10 @@ fn end_of(ended: &str) -> pai_msgs::AnswerEnd {
     }
 }
 
-/// Where an answer's marked phrases begin, for who gives the voice its words.
-pub type WordMarks = Arc<std::sync::Mutex<Vec<pai_msgs::WordMark>>>;
+/// Where an answer's marked phrases begin, for who gives the voice its words, each with what was
+/// asked of `pai-act` to go with it, if anything was.
+pub type WordMarks = Arc<std::sync::Mutex<Vec<Marked>>>;
+pub(crate) type Marked = (pai_msgs::WordMark, Option<pai_msgs::ActRequest>);
 
 /// The most a stopped answer waits for the rest of its model's round: what its words promised
 /// is asked within this, or not at all.

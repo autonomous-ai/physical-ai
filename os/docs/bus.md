@@ -1174,7 +1174,7 @@ that owns it:
 | `voice/care` | the voice: its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, and whether it just did ([brain-v3-contract.md](brain-v3-contract.md)) | pai-mind |
 | `voice/now` | the voice: the id of the person's line it answers now, or none; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act, pai-mind |
 | `voice/phrase` | the voice: when each marked phrase of the lamp's words starts at the speaker, and when those words end; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act |
-| `voice/sentence` | the voice: where each sentence of its answer lies in that answer's sound, as it begins to come and once more with its end; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-stop, pai-name |
+| `voice/sentence` | the voice: where each sentence of its answer lies in that answer's sound, as it begins to come and once more with its end; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-stop, pai-name, pai-mind |
 | `light/test` | the self-test (#812) | the voice's ring worker |
 | `light/drawn` | the voice's ring worker, from its own write receipts ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the self-test; `pai-world`, for `self.light`'s `drawn` ([world.md](world.md)) |
 | `light/request` | `pai-cloud`, the app's preview ([cloud.md](cloud.md)); `pai-act`, an act's light ([act.md](act.md)) | `pai-light` ([light.md](light.md)) |

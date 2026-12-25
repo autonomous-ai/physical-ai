@@ -238,6 +238,11 @@ of are said at the next ask as they were written, but not past a forget or a mut
 (`voice/link`), the plain words are said, which it has rendered already. Until it was heard to its end, a line's own call
 is told that it is due, so "is my tea ready?" has an answer.
 
+**A long talk makes room for it** (`aloud.rs`, `sounding.rs`; contract 0.275). While something a person asked for waits for the
+voice (`act/now`), the mind ends its own talk as the sentence under way ends (`voice/sentence`, `voice/playout`). What waits has its
+turn, and the rest of the talk is said after it as it was written, with the moves that go with it. An answer to words that may mean harm
+makes no room.
+
 **What came of a person's work** (`owed.rs`; contract 0.261) goes the same way, with the same code: `tasks/progress` has the number
 of its last word (`untold`) until `tasks/work_told` gives it back. It is asked for once somebody is there to hear it, and not over
 their call. The work's own words are for whoever asked, once they are in view, or for whoever is there in a private room; else only
