@@ -318,15 +318,30 @@ fn person_of(line: &Line, world: Option<&Value>) -> Option<String> {
     person_at(line.face.as_deref(), world)
 }
 
-/// The same for a face: the eyes' own id of it.
+/// The same for a face that is there now: the eyes' own id of it.
 fn person_at(face: Option<&str>, world: Option<&Value>) -> Option<String> {
+    person_with(number_of(face, world), world)
+}
+
+/// The number of the very face the eyes have under the id `face` now (`people[].face`, contract
+/// 0.270). What is kept of who said a line is this: the id is another's once the eyes begin again,
+/// and `people[].ids` has it for whoever sits down there next, by the time alone.
+fn number_of(face: Option<&str>, world: Option<&Value>) -> Option<u64> {
     let face = face?;
-    let people = world?["people"].as_array()?;
     let has = |person: &&Value| {
-        let ids = person["ids"].as_array();
-        person["track"] == face || ids.is_some_and(|ids| ids.iter().any(|id| id == face))
+        let ids = person["face"]["ids"].as_array();
+        ids.is_some_and(|ids| ids.iter().any(|id| id == face))
     };
-    let person = people.iter().find(has)?["person"].as_str()?;
+    let people = world?["people"].as_array()?;
+    people.iter().find(has)?["face"]["n"].as_u64()
+}
+
+/// Memory's id of the known person who has the face numbered `n`, while it is there.
+fn person_with(n: Option<u64>, world: Option<&Value>) -> Option<String> {
+    let n = n?;
+    let people = world?["people"].as_array()?;
+    let theirs = people.iter().find(|person| person["face"]["n"] == n)?;
+    let person = theirs["person"].as_str()?;
     pai_msgs::known::is_person_id(person).then(|| person.to_owned())
 }
 
@@ -508,6 +523,8 @@ struct LineKept {
     id: String,
     words: String,
     face: Option<String>,
+    /// That face's number as the line came ([`number_of`]).
+    face_n: Option<u64>,
     /// As [`Own::misnamed`].
     misnamed: bool,
     at_us: u64,
@@ -915,6 +932,8 @@ pub struct Mind {
     held: held::Held,
     /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
     said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// The lines written down for a face nobody knew, until the eyes know it ([`Unnamed`]).
+    unnamed: Arc<std::sync::Mutex<Vec<Unnamed>>>,
     /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
     lines: std::sync::Mutex<std::collections::VecDeque<LineKept>>,
@@ -1205,6 +1224,34 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
     }
 }
 
+/// A line in memory whose speaker's face nobody knew. Once the eyes know whose that very face is,
+/// the line is theirs; until then, and once the stay it was said in is over, it is the room's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Unnamed {
+    face_n: u64,
+    /// Memory's id of the line and its time.
+    id: u64,
+    at: u64,
+    /// The last forget when it was written: none is told whose it was across one.
+    forgot_us: u64,
+    /// Since when somebody was there, as it was written (`here.since_us`).
+    stay_us: Option<u64>,
+}
+
+/// Which of `unnamed` the `world` now knows the speaker of, by person.
+fn named(
+    unnamed: &[Unnamed],
+    world: Option<&Value>,
+) -> std::collections::BTreeMap<String, Vec<Unnamed>> {
+    let mut named = std::collections::BTreeMap::<String, Vec<Unnamed>>::new();
+    for line in unnamed {
+        if let Some(person) = person_with(Some(line.face_n), world) {
+            named.entry(person).or_default().push(line.clone());
+        }
+    }
+    named
+}
+
 /// A line and what was said to it, as memory keeps it (`memory/remember`'s `append`): with the
 /// room's lines, and with who said it when that is known.
 pub fn journal_line(
@@ -1327,6 +1374,7 @@ impl Mind {
             spoken: repair::Spoken::default(),
             held: held::Held::default(),
             said_impulses: std::sync::Mutex::default(),
+            unnamed: Arc::default(),
             lines: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
             saying: std::sync::Mutex::default(),
@@ -1511,12 +1559,15 @@ impl Mind {
         let _answering = aloud::Counted::begin(&self.answering);
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
         self.person_said(&line);
+        let world = self.senses.world();
+        let face_n = number_of(line.face.as_deref(), world.as_ref());
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
                 lines.push_back(LineKept {
                     id: earlier.line.clone(),
                     words: earlier.words.clone(),
                     face: earlier.face.clone(),
+                    face_n: number_of(earlier.face.as_deref(), world.as_ref()),
                     misnamed: misnamed(earlier.called.why, &earlier.words),
                     at_us: clock::now_us(),
                 });
@@ -1525,6 +1576,7 @@ impl Mind {
                 id: line.line.clone(),
                 words: line.words.clone(),
                 face: line.face.clone(),
+                face_n,
                 misnamed: misnamed(line.why, &line.words),
                 at_us: clock::now_us(),
             });
@@ -1563,6 +1615,7 @@ impl Mind {
             started: asked,
             which: None,
             person: None,
+            face_n,
             kept: Vec::new(),
             heard: false,
             stopped: None,
@@ -1686,7 +1739,7 @@ impl Mind {
             } else {
                 &answer.text
             };
-            self.journal(&line, self.still_known(&answer), said);
+            self.journal(&line, self.still_known(&answer), face_n, said);
         }
         if let Ok(mut saying) = self.saying.lock() {
             let text = answer.text.trim();
@@ -2107,7 +2160,7 @@ impl Mind {
     /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
     /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
     /// nothing but the journal's line. Of an answer whose words no record may have, `said` is empty.
-    fn journal(&self, line: &Line, person: Option<String>, said: &str) {
+    fn journal(&self, line: &Line, person: Option<String>, face_n: Option<u64>, said: &str) {
         let heard = line.all_words();
         let heard = heard.trim();
         if heard.is_empty() || line.is_note() || line.care {
@@ -2117,13 +2170,43 @@ impl Mind {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_millis() as u64);
         let (heard, said) = (heard.to_owned(), said.trim().to_owned());
-        let (actors, senses, face) = (self.actors.clone(), self.senses.clone(), line.face.clone());
+        let (actors, senses) = (self.actors.clone(), self.senses.clone());
+        let unnamed = self.unnamed.clone();
         tokio::task::spawn_blocking(move || {
+            // One at a time: a person's earlier lines are theirs before their next is written.
+            let Ok(mut unnamed) = unnamed.lock() else {
+                return;
+            };
+            let (world, forgot_us) = (senses.world(), senses.forgot_us());
+            let stay_us = world.as_ref().and_then(|w| w["here"]["since_us"].as_u64());
+            unnamed.retain(|line| line.forgot_us == forgot_us && line.stay_us == stay_us);
+            for (person, lines) in named(&unnamed, world.as_ref()) {
+                let ids: Vec<(u64, u64)> = lines.iter().map(|line| (line.id, line.at)).collect();
+                let whose = serde_json::json!({"op": "whose", (acts::SPEAKER): person,
+                                               "lines": ids});
+                match actors.journal(&new_id("whose"), &whose) {
+                    Ok(_) => unnamed.retain(|line| !lines.contains(line)),
+                    // Kept: it is told again with the next line.
+                    Err(why) => eprintln!("pai-mind: earlier lines not told whose: {why}"),
+                }
+            }
             // One whose face was given a name only while the lamp answered is known now.
-            let now = || person_at(face.as_deref(), senses.world().as_ref());
-            let body = journal_line(at_unix_ms, &heard, &said, person.or_else(now));
-            if let Err(why) = actors.journal(&new_id("journal"), &body) {
-                eprintln!("pai-mind: a line not journalled: {why}");
+            let person = person.or_else(|| person_with(face_n, world.as_ref()));
+            let nobody = person.is_none();
+            let body = journal_line(at_unix_ms, &heard, &said, person);
+            match actors.journal(&new_id("journal"), &body) {
+                Ok(kept) => {
+                    if let (true, Some(face_n), Some(id)) = (nobody, face_n, kept["id"].as_u64()) {
+                        unnamed.push(Unnamed {
+                            face_n,
+                            id,
+                            at: at_unix_ms,
+                            forgot_us,
+                            stay_us,
+                        });
+                    }
+                }
+                Err(why) => eprintln!("pai-mind: a line not journalled: {why}"),
             }
         });
     }
@@ -2289,7 +2372,7 @@ impl Mind {
                 continue;
             }
             if call.name == remembered::RECALL {
-                let person = self.who_said(line, answer).await;
+                let person = self.who_said(answer).await;
                 let found = self
                     .think_back(line, person, &call.args, &mut answer.kept)
                     .await;
@@ -2321,7 +2404,7 @@ impl Mind {
                 settings.to_vec(),
                 call.clone(),
             );
-            let call = self.kept_for(line, call, answer).await;
+            let call = self.kept_for(call, answer).await;
             let done = tokio::task::spawn_blocking(move || {
                 acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
             })
@@ -2384,9 +2467,9 @@ impl Mind {
 
     /// A call that keeps something, with who said it when the lamp knows and, for a correction, the
     /// numbers this answer was told: never the model's word for either.
-    async fn kept_for(&self, line: &Line, mut call: Call, answer: &Answer) -> Call {
+    async fn kept_for(&self, mut call: Call, answer: &Answer) -> Call {
         if acts::keeps(&call.name) && call.args.is_object() {
-            call.args[acts::SPEAKER] = serde_json::json!(self.who_said(line, answer).await);
+            call.args[acts::SPEAKER] = serde_json::json!(self.who_said(answer).await);
             call.args[acts::SHOWN] = serde_json::json!(answer.kept);
         }
         call
@@ -2400,10 +2483,10 @@ impl Mind {
 
     /// Memory's id of who said `line`: as found when it came, or, when nobody was, as the world has
     /// them now.
-    async fn who_said(&self, line: &Line, answer: &Answer) -> Option<String> {
+    async fn who_said(&self, answer: &Answer) -> Option<String> {
         match self.still_known(answer) {
             Some(person) => Some(person),
-            None => person_of(line, self.world().await.as_ref()),
+            None => person_with(answer.face_n, self.world().await.as_ref()),
         }
     }
 
@@ -2802,6 +2885,16 @@ impl Mind {
             .unwrap_or_default()
     }
 
+    /// The number of the face that said `line` as it came ([`LineKept::face_n`]); the outer none is
+    /// a line this program doesn't hold.
+    fn face_n_of(&self, line: &str) -> Option<Option<u64>> {
+        let lines = self.lines.lock().ok()?;
+        lines
+            .iter()
+            .find(|kept| kept.id == line)
+            .map(|kept| kept.face_n)
+    }
+
     /// `line` as the voice told it; none once it is let go of, by a forget or a new start.
     async fn line_told(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let (senses, line) = (self.senses.clone(), line.to_owned());
@@ -2937,6 +3030,8 @@ struct Answer {
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,
+    /// The number of the face that said its line, as it came ([`number_of`]).
+    face_n: Option<u64>,
     /// Memory's numbers of the kept things it was told ([`remembered::CORRECT`]).
     kept: Vec<u64>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.

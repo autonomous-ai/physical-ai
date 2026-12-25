@@ -374,9 +374,10 @@ impl acts::Actors for Stage {
     fn unsay(&self, _call_id: &str, goal: &str) {
         self.unsaid.lock().unwrap().push(goal.to_owned());
     }
-    fn journal(&self, _call_id: &str, body: &Value) -> Result<(), String> {
-        self.journalled.lock().unwrap().push(body.clone());
-        Ok(())
+    fn journal(&self, _call_id: &str, body: &Value) -> Result<Value, String> {
+        let mut journalled = self.journalled.lock().unwrap();
+        journalled.push(body.clone());
+        Ok(json!({"ok": true, "id": journalled.len()}))
     }
     fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
@@ -406,6 +407,163 @@ fn lamp(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
     };
     let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), Stage::none());
     (mind, model, kept)
+}
+
+/// A world the test sets, and when something was last forgotten.
+#[derive(Default)]
+struct Seen(Mutex<Value>, AtomicU64);
+
+impl Senses for Seen {
+    fn world(&self) -> Option<Value> {
+        Some(self.0.lock().unwrap().clone())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn forgot_us(&self) -> u64 {
+        self.1.load(Ordering::SeqCst)
+    }
+}
+
+/// A line of a visitor's that comes in once somebody known sits where they sat, and is taken for
+/// them by the time (`people[].ids`), is nobody's.
+#[tokio::test]
+async fn a_visitors_last_line_is_not_theirs_who_is_taken_for_them() {
+    let model = Scripted::new(vec![Turn::says(&["I see."])]);
+    let (stage, senses) = (Stage::none(), Arc::new(Seen::default()));
+    *senses.0.lock().unwrap() = json!({"people": [{"track": "f1", "ids": ["f1", "f3"],
+        "person": "p-00000000000000aa", "face": {"n": 2, "ids": ["f3"]}}]});
+    let mind = Mind::new(model, senses, Arc::new(Kept::default()), stage.clone());
+    let theirs = Line {
+        face: Some("f1".into()),
+        ..line("l-1", "I keep bees")
+    };
+    hear(&mind, theirs).await;
+    let written = journalled(&stage, 1).await;
+    assert_eq!(written[0]["speaker"], Value::Null);
+    assert!(mind.unnamed.lock().unwrap().is_empty());
+}
+
+/// Contract 0.239: once the eyes know a face, the lines it said before are told to memory as that
+/// person's, once, before their next is written. Another face's lines aren't, nor those of a face
+/// the eyes no longer hold, nor any from before a forget.
+#[tokio::test]
+async fn what_somebody_said_before_their_face_was_known_becomes_theirs() {
+    const ANA: &str = "p-00000000000000aa";
+    let model = Scripted::new((0..6).map(|_| Turn::says(&["I see."])).collect());
+    let (stage, senses) = (Stage::none(), Arc::new(Seen::default()));
+    let mind = Mind::new(
+        model,
+        senses.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let sees = |people: Value| *senses.0.lock().unwrap() = json!({"people": people});
+    let says = async |id: &str, face: &str, writes: usize| {
+        let line = Line {
+            face: Some(face.into()),
+            ..line(id, "I keep bees")
+        };
+        hear(&mind, line).await;
+        journalled(&stage, writes).await
+    };
+    let there = |ids: &[&str], n: u64, person: Option<&str>| json!({"track": ids[0], "ids": ids, "face": {"n": n, "ids": ids}, "person": person});
+    sees(json!([
+        there(&["f1"], 1, None),
+        there(&["f2"], 2, None),
+        there(&["gone"], 3, None)
+    ]));
+    says("l-1", "f1", 1).await;
+    says("l-2", "f2", 2).await;
+    says("l-3", "gone", 3).await;
+    // Known now, under a new id of the same face.
+    let known = json!([there(&["f1", "f3"], 1, Some(ANA)), there(&["f2"], 2, None)]);
+    sees(known);
+    let written = says("l-4", "f3", 5).await;
+    assert!(
+        written[..3]
+            .iter()
+            .all(|line| line.get("speaker").is_none())
+    );
+    let first = json!([[1, written[0]["at_unix_ms"]]]);
+    assert_eq!(
+        written[3],
+        json!({"op": "whose", "speaker": ANA, "lines": first})
+    );
+    assert_eq!(
+        (&written[4]["op"], &written[4]["speaker"]),
+        (&json!("append"), &json!(ANA))
+    );
+    // Told once; and after a forget nothing from before it is told.
+    senses.1.store(clock::now_us(), Ordering::SeqCst);
+    sees(json!([there(&["f2"], 2, Some("p-00000000000000bb"))]));
+    let written = says("l-5", "f2", 6).await;
+    assert_eq!(written.len(), 6);
+    assert_eq!(written[5]["op"], "append");
+}
+
+/// Reviewer 4's two cases of 26 Dec: Ben, whom nobody knows, says something and leaves. Ana sits
+/// down there within the minute and is taken for him, or the eyes begin again and give her his id.
+/// Nothing of his is hers, also when she comes while he is answered.
+#[tokio::test]
+async fn nothing_a_visitor_said_becomes_theirs_who_sits_down_after_them() {
+    const ANA: &str = "p-00000000000000aa";
+    for (ids, own) in [(["f1", "f3"], "f3"), (["f0", "f1"], "f1")] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&["I see."])).collect());
+        let (stage, senses) = (Stage::none(), Arc::new(Seen::default()));
+        let mind = Mind::new(
+            model,
+            senses.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let ben = json!({"people": [{"track": "f1", "ids": ["f1"],
+            "face": {"n": 1, "ids": ["f1"]}}]});
+        let ana = json!({"people": [{"track": "f1", "ids": ids, "person": ANA,
+            "face": {"n": 2, "ids": [own]}}]});
+        *senses.0.lock().unwrap() = ben;
+        let bens = Line {
+            face: Some("f1".into()),
+            ..line("l-1", "I keep bees")
+        };
+        hear(&mind, bens.clone()).await;
+        journalled(&stage, 1).await;
+        *senses.0.lock().unwrap() = ana;
+        // He was answered only once she was there.
+        mind.journal(&bens, None, Some(1), "I see.");
+        journalled(&stage, 2).await;
+        let anas = Line {
+            face: Some(own.into()),
+            ..line("l-2", "I keep bees")
+        };
+        hear(&mind, anas).await;
+        let written = journalled(&stage, 3).await;
+        let whose: Vec<_> = (written.iter())
+            .map(|line| (line["op"].as_str().unwrap(), line["speaker"].as_str()))
+            .collect();
+        assert_eq!(
+            whose,
+            [("append", None), ("append", None), ("append", Some(ANA))],
+            "{own}"
+        );
+        assert_eq!(mind.unnamed.lock().unwrap().len(), 2);
+        // Once that stay is over nothing of it waits any more.
+        let gone = json!({"here": {"someone": false, "since_us": 9}, "people": []});
+        *senses.0.lock().unwrap() = gone;
+        hear(&mind, line("l-3", "hello")).await;
+        journalled(&stage, 4).await;
+        assert!(mind.unnamed.lock().unwrap().is_empty());
+    }
+}
+
+/// What was journalled, once it is `most` long.
+async fn journalled(stage: &Stage, most: usize) -> Vec<Value> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while stage.journalled.lock().unwrap().len() < most {
+        assert!(std::time::Instant::now() < deadline, "never journalled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    stage.journalled.lock().unwrap().clone()
 }
 
 /// Each line with words is journalled in memory with what was said to it, once its answer ends
@@ -802,7 +960,8 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
         fn world(&self) -> Option<Value> {
             let mut world = standing();
             world["people"] = json!([
-                {"track": "7", "ids": ["7"], "known": true, "person": "p-0123456789abcdef"},
+                {"track": "7", "ids": ["7"], "known": true, "person": "p-0123456789abcdef",
+                    "face": {"n": 1, "ids": ["7"]}},
                 {"track": "8", "ids": ["8"], "known": false}]);
             world["self"]["tasks"] = json!([{"id": 41, "status": "started", "line_us": 0,
                 "cause": "l-1", "person": "p-0123456789abcdef", "goal": "a present for Sam"}]);
@@ -3802,6 +3961,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         started: std::time::Instant::now(),
         which: None,
         person: None,
+        face_n: None,
         kept: Vec::new(),
         heard: false,
         stopped: None,
@@ -5670,7 +5830,10 @@ async fn the_lamp_asks_by_itself_whether_to_sign_in() {
 /// that it is somebody's.
 #[tokio::test]
 async fn the_work_going_is_told_once_asked_and_its_words_only_to_whose_it_is() {
-    let person = |face: &str, id: &str| json!({"track": face, "ids": [face], "person": id});
+    let person = |face: &str, id: &str| {
+        json!({"track": face, "ids": [face], "person": id,
+        "face": {"n": face[1..].parse::<u64>().unwrap(), "ids": [face]}})
+    };
     let people = json!({"people": [person("f1", "p-00000000000000aa"),
         person("f2", "p-00000000000000bb")]});
     let asks = &["The poem or the other one?"][..];
@@ -5728,7 +5891,10 @@ async fn the_work_going_is_told_once_asked_and_its_words_only_to_whose_it_is() {
 #[tokio::test]
 async fn a_talk_begun_early_leaves_the_work_going_for_the_line_that_says_which() {
     const ANA: &str = "p-00000000000000aa";
-    let world = |person: Option<&str>| json!({"people": [{"track": "f1", "ids": ["f1"], "person": person}]});
+    let world = |person: Option<&str>| {
+        json!({"people": [{"track": "f1", "ids": ["f1"], "person": person,
+        "face": {"n": 1, "ids": ["f1"]}}]})
+    };
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Then {
         LetGo,
@@ -11628,6 +11794,7 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 id: "h-1.2-2".to_owned(),
                 words: "in the kitchen".to_owned(),
                 face: None,
+                face_n: None,
                 misnamed: false,
                 at_us: crate::clock::now_us(),
             });
@@ -11685,7 +11852,8 @@ impl Senses for Remembers {
             world["people"] = json!([]);
             return Some(world);
         }
-        world["people"] = json!([{"track": "7", "person": ANA}, {"track": "8"}]);
+        world["people"] =
+            json!([{"track": "7", "person": ANA, "face": {"n": 1, "ids": ["7"]}}, {"track": "8"}]);
         Some(world)
     }
     fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
