@@ -1711,7 +1711,7 @@ pub enum Ask {
     /// Their no: not named to others any more.
     VisitsNo(String),
     Forget(String),
-    /// What the person who said a line asks of their own face (contract 0.201), by memory's id:
+    /// What the person who said a line asks of their own face (contract 0.202), by memory's id:
     /// [`People::called`] says whom the eyes keep under it.
     Theirs(pai_msgs::TheirFace),
     List,
@@ -5595,7 +5595,7 @@ mod tests {
     }
 
     /// What a person asks of their own face reaches the one kept under memory's id, and nobody when no one is
-    /// (contract 0.201): with an id of its own, which a new name keeps, or by the name.
+    /// (contract 0.202): with an id of its own, which a new name keeps, or by the name.
     #[test]
     fn an_ask_for_whoever_said_a_line_is_theirs_by_id() {
         let ask = |id: &str, wish: &str| {
