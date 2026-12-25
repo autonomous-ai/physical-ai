@@ -23,7 +23,7 @@ of the lines addressed to a similar name.
 
 ## The process
 
-    pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]
+    pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--bus-root ABSOLUTE_DIR]
     pai-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...
 
 | Option | What it is | If left out |
@@ -35,7 +35,6 @@ of the lines addressed to a similar name.
 | `--step-ms` | 80, 40, 20 or 10: a step's score is the highest of 80 / `--step-ms` grids of steps, each this much later than the one before, so a name that falls between two steps of 80 ms is scored where it lies ("Where the steps fall", #694). The models' work grows about as many times | 80: one grid, as always |
 | `--wake` (offline `check` only) | With `--step-ms` under 80, a score from 0.01 to 0.5: the later grids run their models only while the first grid's name score is over it, and briefly after, scoring the steps just before as they wake, so a name they hear best comes up to 0.4 s late ("Woken grids", #694). Refused at 80 | off: every grid always runs |
 | `--near` | Publish scores from a lower threshold (0.05 to below `--least`) on `name/near`: for diagnostics, and for `pai-mind`, which takes one of 0.8 or more as a call when the line's words nearly open with one, as "Hey, Lap" ([call.md](call.md)). Alone it does not wake the lamp. | off |
-| `--steps` | A score from 0.05 to under 1: also say every step's score at this or over on `name/step`, as it comes (one about every 80 ms while the score is up), with the time of its sound. No hearing is made of them here: the voice's words rule reads a line's highest step and where the score first rose from them (`PAI_NAME_WORDS`, #9697, [switches.md](switches.md)). During a gesture only steps at or above `--moving-least` are published when that option is set. `name/heard`, `name/rising` and `name/near` are as without it | off |
 | `--bus-root` | The bus's directory | `PAI_BUS_ROOT`, or `/run/pai-bus` |
 
 For a different call, pass the trained classifier at launch. For example,
@@ -58,7 +57,7 @@ end it with 1 before it listens to anything.
 | `name/rising` | `pai_msgs/NameHeard` | Publishes: each hearing's first sign, as soon as the score reaches its bar, with the score so far (#782) |
 | `name/heard` | `pai_msgs/NameHeard` | Publishes: a score and how long ago the name began, once for each hearing, when it is over |
 | `name/near` | `pai_msgs/NameHeard` | Publishes, with `--near`: each hearing that reached the lower bar, when it is over, its highest score and how long before it reached that bar; its window is from then to the message's time. Never a call alone: `pai-mind` takes it with words that nearly open with the call |
-| `name/step` | `pai_msgs/NameHeard` | Publishes, with `--steps`: each step's score at that bar or over, and how long before the message its sound was. Never a call, and no hearing: many a second while the name is said |
+| `name/nearing` | `pai_msgs/NameHeard` | Publishes, with `--nearing` (0.85 on a lamp): the first sign of a hearing at that score, while the word is still being said. Never a call: `pai-world` passes it on, and the light lifts at it and lets go ([alive.md](alive.md)) |
 | `diagnostics` | `pai_msgs/Diagnostic` | Publishes: how it is, about once a second, as `name` |
 
 **Said twice (#782).** A hearing is said on `name/heard` when the score
@@ -397,8 +396,6 @@ how long a step takes it, and how much sound was lost on the way.
 | Quiet calls from a loudspeaker at about 0.5 m, one synthetic voice (52e6, 1 Dec) | 34 of 40 | 19 of 40 |
 
 **Why it ships, and at 0.9 (2 Dec):** on the full played wake test (500 calls and 200 non-calls in 34 voices on lamp-52e6, a lamp no model trained on), heylamp-7 heard 403 calls against the October model's 357 (paired, p = 0.001), with no more false wakes (33 against 29 of 200). Besides that, the lamp sits on a desk beside the person, on their left or right, while they work; calling it from across the room is out of scope (the product owner, 1 Dec, #8907). At the desk, heylamp-7 heard one person's real calls at least as well as the October model, and the lead's own 10 of 10; it wakes on what isn't a call two to five times less. A bar sweep from 0.5 to 0.95 found no bar under 0.9 that keeps the false wakes at half of the October model's at 0.9, so the bar stays 0.9.
-
-**What the words say beside a hearing (`PAI_NAME_WORDS_SHADOW=on`, #9697, off unless set).** On lamp-52e6's own recording of 30 Nov (800 plays in voices no model trained on, replayed offline at the product's settings), heylamp-7 heard 340 of 400 calls and woke on 19 of 400 lines that weren't calls. 36 of the 60 missed calls scored 0.5 to 0.9, and 15 of the 19 false wakes began with other words ("OK Lamp", "Hey Lynn"). The voice's switch counts, for each line with a hearing at its start, the hearing's band and score and what the words began with ([switches.md](switches.md)): a shadow that changes no verdict and writes no words. The replay is `crates/name/examples/name_replay.rs`.
 
 **Still open:** calls said while the lamp is answering (0 of 8 above), with a fix behind a switch that's off (#8907); and quiet real voices, which every model misses more often than loud ones, so the next model learns from real voices.
 

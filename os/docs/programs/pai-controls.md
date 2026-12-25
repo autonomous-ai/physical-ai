@@ -47,7 +47,7 @@ From the hardware: touch pads, button, slide.
 
 | It asks | Answered by |
 |---|---|
-| `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-gate` |
+| `gate/mute` (the design's; not seen in the code) | `pai-gate` |
 
 ## Its code and tests
 

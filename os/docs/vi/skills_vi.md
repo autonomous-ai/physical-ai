@@ -4927,22 +4927,12 @@ cả hai người viết.
   `MakeWaiting`), nên phần phát dừng lại, vòng đèn và thân đèn chuyển sang
   dáng suy nghĩ (`ring_wire::RingPhase::Waiting`) cho tới khi có âm thanh
   tiếp theo; sau đó câu trả lời phát hết dưới một lần phát mới và lượt kết
-  thúc. Micro bị nghẽn cắt lượt giữa lúc chờ không còn làm thân đèn rũ về
-  dáng nghỉ (#7418), và một lần tạo đã chờ tới lượt trong hàng đợi
-  (`run_queued_with`, câu của nó đi qua dịch vụ nói, không có lượt nào chờ
-  nó) cũng suy nghĩ như vậy trong lúc chạy: cả hai trường hợp người dùng
-  đều đang chờ. Worker báo cho coordinator số lần tạo đang chạy
-  (`ProviderOutput::MakesUnderWay`, tính từ lúc công việc bắt đầu tới khi
-  nó trả về, không tính lúc câu của nó chờ trong dịch vụ nói, không tính
-  lần tạo được để chạy tiếp), và khi không có lượt nào thân đèn vẫn suy
-  nghĩ cho tới khi lượt của chính câu đó nói, tối đa `MAKE_WITHIN` từ lần
-  báo bắt đầu nó (chỉ lùi thêm khi số tăng, tức một lần tạo mới); dừng, tắt
-  tiếng, dừng bằng đầu hoặc bằng lời, thân bị đẩy, máy tính kết thúc lượt,
-  micro không được phép và worker của đường thứ hai mất đi thì kết thúc nó
-  (một lần cắt do nghẽn thì không), và sau một lần dừng không số nào bật
-  lại nó cho tới khi số về 0; lượt nào cũng giành lại ngay, kể cả lượt của
-  người nói. Mỗi lần kết thúc đều có trong trace là `make_held_ended` kèm
-  `why`, hết hạn thì là `"bound"`. Qua dáng sâu của nó, đầu đèn trôi chậm
+  thúc. Thân đèn theo `voice/state` như vòng sáng ([body.md](../body.md),
+  "What moves it"), nên khi không có lượt nào thì nó nghỉ: sau khi micro bị
+  nghẽn cắt lượt giữa lúc chờ, và trong lúc một lần tạo đã chờ tới lượt
+  trong hàng đợi (`run_queued_with`) đang chạy. Trước 26/12 giọng nói chỉ
+  giữ riêng thân đèn ở dáng suy nghĩ lúc đó (#7418), còn vòng sáng thì
+  không. Qua dáng sâu của nó, đầu đèn trôi chậm
   quanh dáng đó theo góc ngẩng (pitch), góc nghiêng (roll) và góc xoay của
   đế (yaw), không bao giờ đứng yên quá khoảng 6 giây ở mọi mức năng lượng,
   mỗi bước do một trục mà giới hạn của thân còn chừa chỗ để chuyển động dẫn
@@ -5839,47 +5829,6 @@ chối khi cài.
    là của ánh sáng, âm lượng và Schedule, và mở rộng chúng không nằm trong
    thay đổi này.
 
-   **Chỉ với câu nói với đèn** (#7448; người xây dựng đầu tiên lúc 20:55
-   ngày 17/11). Một kỹ năng bắt đầu khi được nói cần một trong ba điều: tên
-   của đèn trong câu; một khuôn mặt trong tầm nhìn được thấy đang nói câu
-   đó; hoặc một cuộc trò chuyện đang diễn ra với một khuôn mặt trong tầm
-   nhìn. Trên lamp-9adf (17/11, lượt thử của #7448, yêu cầu 18) "Ugh, I am
-   so busy today, nothing but meetings.", nói khi không có ai trong tầm
-   nhìn khoảng 35 giây sau một câu nói với đèn, được cho qua chỉ như cuộc
-   trò chuyện đang diễn ra và đã bật đèn bận. Vì vậy, trên tuyến thứ hai,
-   một câu được cho qua chỉ như cuộc trò chuyện đang diễn ra (không có tên,
-   không có lời gọi đèn, không có khuôn mặt quay về đèn, không nói gần đèn,
-   `Attention::played_only_as_going_on`), kể cả câu trả lời câu hỏi của đèn
-   (`Attention::played_as_going_on_to_its_question`; lamp-9adf, 18/11 lúc
-   07:37, yêu cầu 10: "Honestly, I'm so busy this week, it never stops.",
-   khi không có ai trong tầm nhìn, sau câu hỏi của đèn, đã bật đèn bận), mà
-   không có khuôn mặt nào được thấy đang nói (`Heeding::going_on_unseen`)
-   không bắt đầu kỹ năng loại này, trừ khi có một khuôn mặt trong lần nhìn
-   mới nhất của mắt lúc lời gọi đến (`Heeding::holds_said_start`,
-   `bus_out::faces_in_view`; không có mắt, hoặc camera đóng, là không có
-   khuôn mặt). Câu được cho qua như một từ ngắn nói với đèn, một âm thanh
-   ngắn nói gần đèn, hoặc một câu hỏi về việc của chính đèn, mà không có
-   lời gọi riêng (không có tên, không chạm, không có lời gọi đèn;
-   `Attention::played_on_no_call`, người xây dựng đầu tiên lúc 00:53 ngày
-   18/11) cũng vậy: không điều nào cho thấy câu đó nói với đèn, nên một tên
-   kỹ năng ngắn nói gần đèn chỉ là lời nói. Câu đầu tiên sau tin của chính
-   đèn là trả lời nó, và vẫn bắt đầu kỹ năng (`worker::unseen_line`). Khi
-   đó lời gọi kỹ năng đó, trực tiếp hoặc qua `use_skill`
-   (`tools::starts_said`, theo `SAID_TO_YOU` trong thẻ của nó; không bao
-   giờ là câu hỏi về một kỹ năng), bị giữ như một lời gọi mà quy tắc giữ
-   (`Engine::holding_said_starts`): không chạy, và mô hình được báo là chưa
-   làm (`schedule_holds::HELD`); nó vẫn có thể trả lời bằng lời. Một câu được
-   cho qua vì dấu hiệu riêng của nó (tên của đèn, khuôn mặt quay về đèn,
-   trả lời tin của đèn) không bị giữ, nên "Lamp, I'm
-   busy." từ bên kia phòng vẫn bắt đầu nó. Chỉ dựa trên cấu trúc: không từ
-   nào của câu được so khớp. Khi tắt công tắc, không gì được cài và không
-   gì thay đổi. Kiểm thử:
-   `a_said_start_is_held_on_a_line_only_going_on_with_no_face`,
-   `a_said_start_is_held_on_an_answer_to_the_lamps_question_with_no_face`,
-   `a_said_start_is_held_on_a_short_word_or_a_sound_said_close_with_no_name`,
-   `a_said_start_is_held_on_a_question_about_its_work_and_kept_after_its_news`,
-   `a_held_said_start_is_not_run_and_the_model_is_told_so`,
-   `a_said_start_is_found_by_its_card_itself_or_through_use_skill`.
 4. **Nói lại đúng điều nó làm** (`Said::said_back`): "When you tell me
    you're busy, I'll turn red." (thêm " at level N" trước dấu chấm khi có
    yêu cầu mức sáng), rồi nó được bật ngay như một kỹ năng tự tạo, với
@@ -7165,7 +7114,7 @@ là thời hạn duy nhất được tính, dù bị giữ hay không, và quá 
 hỏi tính theo thời hạn của chính mình sẽ hỏi lại sau đó, nên mỗi lần hỏi đều
 được giữ suốt cuộc trò chuyện và tất cả được nói sau nó: một câu nói tám lần
 trong mười phút, trên một chiếc đèn. Vì vậy kỹ năng nào có câu còn giá trị lâu
-hơn mặc định 30 s thì tự nói ra: Stuffy air và Dusty air đặt `expires = "10m"`,
+hơn mặc định 30 s thì tự nói ra: Stuffy air, Dusty air, Room humidity và Room temperature đặt `expires = "10m"`,
 đúng mười phút `wait` của chính chúng.
 pai-skills chờ câu trả lời của chính giọng nói lâu bằng thời gian giọng nói
 có thể giữ một câu chờ (`SAY_BEGUN_WITHIN`, `expires` dài nhất, một giờ, cộng
@@ -7340,11 +7289,7 @@ camera, so I can't take photos…" với `calls=none`.
 - **Khi đèn đang chờ một câu trả lời, model đọc câu đó:** khi lời mới nhất
   của đèn đã hỏi điều gì (`remarks::lamp_asked`), hoặc một lần đọc lại, một
   xác nhận hay một lời đồng ý đang giữ bất kỳ đang chờ (giữ hay quên, lưu
-  khuôn mặt lúc cài đặt, đổi tên khuôn mặt, một khuôn mặt thêm từ ảnh đã
-  được hỏi mà chưa trả lời (`photo_faces::is_ask`: worker đánh dấu lượt
-  viết của câu hỏi và giữ lời đồng ý cho nó trong
-  `photo_faces::ANSWER_WITHIN`, 120 giây, tới khi `photo_face_yes` hay
-  `photo_face_no` được gọi, dù sau đó đèn có nói thêm gì), lời đồng ý cho việc ghi hay
+  khuôn mặt lúc cài đặt, đổi tên khuôn mặt, lời đồng ý cho việc ghi hay
   task của một kỹ năng, xung đột của một kỹ năng làm ra, một task cho agent
   chờ `confirm_agent_task`, thư của chính giọng nói hay lần ghi đang giữ
   của một lượt chạy kỹ năng chờ được gửi), không câu nào được đọc để tìm

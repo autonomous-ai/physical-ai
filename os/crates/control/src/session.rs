@@ -242,9 +242,6 @@ pub struct Session {
     /// Set beside `run_socket` for the robot's own agent, known by its unit
     /// ([`crate::robot_agent`]): its `hello` needs no token.
     robot_agent: bool,
-    /// The work this session is for, as its `hello` on the run socket named
-    /// it: beside each tool it calls ([`Op::ToolCall`]).
-    task: Option<u64>,
     /// Set for a connection that came by the app socket: the installed app
     /// whose cgroup the socket read (`crate::app_socket`). Its `hello` takes
     /// any well-formed client and signature; the grants are the manifest's.
@@ -843,7 +840,6 @@ impl Door {
             local: None,
             run_socket: false,
             robot_agent: false,
-            task: None,
             app: None,
         };
         use base64::Engine as _;
@@ -1308,13 +1304,7 @@ impl Door {
                 }
                 return outcome;
             }
-            Op::Hello {
-                client,
-                sig,
-                token,
-                task,
-            } => {
-                session.task = task.filter(|_| session.run_socket);
+            Op::Hello { client, sig, token } => {
                 return self.hello(
                     session,
                     re,
@@ -1343,14 +1333,6 @@ impl Door {
         if tool && !agent {
             return refuse(ErrorCode::NoGrant, NOT_THE_AGENT.to_owned());
         }
-        let op = match op {
-            Op::ToolCall { name, args, .. } => Op::ToolCall {
-                name,
-                args,
-                task: session.task,
-            },
-            op => op,
-        };
         // A skill run's linked services: off, nothing else is looked at.
         // A make's tried run's ops are done live within its grants, as its
         // real run's (#8180), but for its `say`: answered at once, below,
@@ -4685,18 +4667,14 @@ mod tests {
                 "{op}: {refused:?}"
             );
         }
-        // Its tools are another matter: they go to the part, with the work its
-        // hello named beside them, never one the call names.
-        let tool = json!({"id": 7, "op": "tool.call", "name": "stop"});
-        let taken = door.handle(&mut agent, &tool.to_string(), &mut fake, S, 2);
-        assert_ne!(reply(&taken)["error"]["code"], "no_grant", "{taken:?}");
-        let forged = json!({"id": 8, "op": "tool.call", "name": "stop", "task": 9});
-        let refused = door.handle(&mut agent, &forged.to_string(), &mut fake, S, 2);
-        assert_eq!(
-            reply(&refused)["error"]["code"],
-            "bad_request",
-            "{refused:?}"
-        );
+        // Its tools are another matter: they go to the part, each call with
+        // the work it names, all on this one session.
+        for task in [7, 9] {
+            let tool = json!({"id": task, "op": "tool.call", "name": "stop", "task": task});
+            let taken = door.handle(&mut agent, &tool.to_string(), &mut fake, S, 2);
+            assert_ne!(reply(&taken)["error"]["code"], "no_grant", "{taken:?}");
+            assert_ne!(reply(&taken)["error"]["code"], "bad_request", "{taken:?}");
+        }
         let (mut run, _) = door.open_robot_agent();
         let said = door.handle(&mut run, &hello(Some("T".repeat(43))), &mut fake, S, 3);
         assert_eq!(reply(&said)["run"], "r1", "{said:?}");

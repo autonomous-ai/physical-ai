@@ -1541,9 +1541,8 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   the person's line must not have begun before the read-back could have been
   said whole (400 ms a word, the lamp's own pace, from its first word) or
   before any of it was said, nor over the lamp's own voice. On the second
-  route the line is timed from when it began (`Heeding::hear`'s `Began`,
-  before its words come → `services::voice_began`), with the rule
-  (`--attention`); without it, from when its first words came. Otherwise the
+  route the line is timed from when it began
+  (`LineVoices::hear`, before its words come → `services::voice_began`). Otherwise the
   model is told `NOT_READ_BACK`, "Not sent, and cancelled: the read-back was
   cut off before they agreed. Say it was not sent, and that they can ask
   again." A refused send forgets the id either way.
@@ -1682,9 +1681,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   language (#10573). The acknowledgment is recorded in place. It cannot
   send, describe or cancel the write. The later answer must still pass the
   usual authorization checks. So too a line that is only the lamp's name ("Hey
-  Lamp", told to the model as only the name and answered as a call, with or
-  without `PAI_SECOND_NAME_CARRIES`), unless said by the name just before:
-  it is answered, and the yes after it still sends. Only the name alone
+  Lamp"): it is answered, and the yes after it still sends. Only the name alone
   counts: a call with a word past it ("Hey Lamp, no.") or one word asked as
   the name ("No.") still drops the write, so a stray "Yes." never sends
   what was just declined. On a tester's lamp on
@@ -1774,9 +1771,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   a refused try never takes another's success, and an older request's slow
   send finishing later never overwrites a newer one's; 512 kept
   (`RECEIPTS_KEPT`), refusals let go first), told the write was sent unless
-  it was refused, and runs no `service_write` in its turn
-  ([second-voice.md](second-voice.md), `PAI_JOIN_CUT_WORDS`'s carried
-  rounds).
+  it was refused, and runs no `service_write` in its turn.
 
 Drafts: a Gmail draft (`save_draft`, above) is saved the same way: the
 model's call with its `send_id` carries the yes, in any words. No word list

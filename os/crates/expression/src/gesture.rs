@@ -113,6 +113,11 @@ fn all() -> &'static [(&'static str, Dials)] {
     })
 }
 
+/// Read the speeds once at startup, off the path of the first spoken word.
+pub fn prepare() {
+    all();
+}
+
 /// The gestures for a feeling made of `felt`, the nearest first.
 pub fn nearest(felt: Dials) -> Vec<&'static str> {
     let ours = OURS.iter().map(|(name, [energy, warmth, direction])| {

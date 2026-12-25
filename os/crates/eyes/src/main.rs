@@ -2226,6 +2226,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .unwrap_or_default(),
                     }),
                     Some(Ask::Forget(name)) => {
+                        if let Some(bus) = bus_out.as_mut() {
+                            bus.forget_who_was_here();
+                        }
                         // "Forget my face" takes a face from a photo too, and
                         // one let go is a face forgotten.
                         // A let-go its store couldn't write is an error, not
@@ -2551,7 +2554,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 light.closed();
             }
             if let Some(bus) = bus_out.as_mut() {
-                bus.activity_forget_prints();
+                bus.forget_prints();
             }
             // A look held for the activity run before the close is not the
             // next open's first look.
@@ -2924,7 +2927,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 light.closed();
             }
             if let Some(bus) = bus_out.as_mut() {
-                bus.activity_forget_prints();
+                bus.forget_prints();
             }
             // A look held for the activity run before the close is not the
             // next open's first look.
@@ -2999,7 +3002,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 light.closed();
             }
             if let Some(bus) = bus_out.as_mut() {
-                bus.activity_forget_prints();
+                bus.forget_prints();
             }
             // A look held for the activity run before the close is not the
             // next open's first look.
@@ -3433,6 +3436,28 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 );
                             }
                         }
+                        // Each face near enough is printed once, for whether it
+                        // was here before (`bus_out::Ids::printed`): the
+                        // recognition below prints only the nearest.
+                        if !lifted_look
+                            && let Some(who) = who.as_ref()
+                            && let Some(bus) = bus_out.as_mut()
+                            && let Some(index) = bus.unprinted(&heights)
+                            && near.is_some_and(|(nearest, _)| nearest != index)
+                            && let began = Instant::now()
+                            && let Some(print) = faces
+                                .get(index)
+                                .and_then(|face| {
+                                    pixels.align(picture.filled, &face.marks, full_crop)
+                                })
+                                .and_then(|aligned| who.recogniser.print(&aligned).ok())
+                        {
+                            bus.printed(index, &print);
+                            eprintln!(
+                                "pai-eyes: a face beside the nearest printed once, {} ms",
+                                began.elapsed().as_millis()
+                            );
+                        }
                         // No print, no remembering and no check from a
                         // lifted look (`dark::look`): a dark face's print is
                         // not the one its person is known by.
@@ -3544,6 +3569,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         .collect()
                                 });
                                 record.checked(likeness, print_ms);
+                            }
+                            // Whether this face was here before under another
+                            // id (`bus_out::Ids::printed`).
+                            if let Some(print) = print.as_deref()
+                                && let Some((index, _)) = near
+                                && let Some(bus) = bus_out.as_mut()
+                            {
+                                bus.printed(index, print);
                             }
                             // The ids a print was read for: an id not among
                             // them is due at once (`PAI_FACE_REFOUND`, #4486).

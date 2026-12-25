@@ -773,15 +773,13 @@ impl ActRequest {
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
-    /// A task's arg that starts work: the id of the ask that offered it.
-    pub const START: &str = "start";
     /// A task's arg that stops work under way: its number, or `true` for the only one going.
     pub const STOP: &str = "stop";
     /// A task's arg, the talk's alone, about signing a person's computer in (contract 0.235): `"start"`
     /// for the code to say, `"state"` for how far it is and the account to ask about, or
     /// `{id, answer: "yes"|"no"}` for what they answered, by their line.
     pub const SIGN_IN: &str = "sign_in";
-    /// An offer's arg: where this one piece of work goes ([`crate::GoesTo::place`]). Absent:
+    /// The arg of work handed over: where this one piece goes ([`crate::GoesTo::place`]). Absent:
     /// `pai-tasks` chooses, by `work_goes_to`.
     pub const ON: &str = "on";
     /// The arg of a step's task that names a skill on the robot. It is asked for on
@@ -829,6 +827,17 @@ impl ActRequest {
     /// felt, renewed under its id, and is no act of its own: its end is told to
     /// nobody, as the head's side of it isn't.
     pub const FEELING: &str = "feeling";
+    /// The `cause` of the light's lift as the lamp is called: at its name, and for a line in an open
+    /// conversation with it (contract 0.258).
+    pub const CALLED: &str = "called";
+
+    /// Whether this is the light answering a call. It goes with the head's turn to who called, so
+    /// over a dance's light and a skill's, and is over with the line.
+    pub fn answers_a_call(&self) -> bool {
+        self.from == ActFrom::Expression
+            && self.action.kind == ActionKind::Light
+            && self.cause.as_deref() == Some(Self::CALLED)
+    }
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -1071,17 +1080,9 @@ impl ActRequest {
             }
         }
         if self.action.kind == ActionKind::Task {
-            match self.action.args.get(Self::START) {
-                Some(serde_json::Value::String(of)) => check_id("args.start", of)?,
-                Some(_) => return invalid("args.start is an ask's id".into()),
-                None => {}
-            }
             let stop = self.action.args.get(Self::STOP);
             if stop.is_some_and(|stop| *stop != true && stop.as_u64().is_none_or(|n| n == 0)) {
                 return invalid("args.stop is a work's number, or true".into());
-            }
-            if stop.is_some() && self.action.args.contains_key(Self::START) {
-                return invalid("a task starts work or stops it".into());
             }
             if let Some(on) = self.action.args.get(Self::ON) {
                 let place = on.as_str().and_then(crate::GoesTo::place);
@@ -1090,11 +1091,11 @@ impl ActRequest {
                         "args.on is the robot or a computer, as status names it".into(),
                     );
                 }
-                if stop.is_some() || self.action.args.contains_key(Self::START) {
-                    return invalid("where work goes is said when it is offered".into());
+                if stop.is_some() {
+                    return invalid("where work goes is said when it is handed over".into());
                 }
             }
-            // Never taken for an offer of work.
+            // Never taken for work of its own.
             if self.action.args.contains_key(Self::SKILL) {
                 return invalid("a skill is asked for on tasks/request".into());
             }
@@ -1105,6 +1106,19 @@ impl ActRequest {
             // Both are a person's line's: the thinking has neither.
             if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
                 return invalid("only the talk stops work or says who asks".into());
+            }
+            // The line that asks is the yes.
+            let hands_over = stop.is_none() && !self.action.args.contains_key(Self::SIGN_IN);
+            if hands_over && (self.from != ActFrom::Talk || self.asked_by.is_none()) {
+                return invalid("work is handed over for a person's line alone".into());
+            }
+            if hands_over
+                && self
+                    .work
+                    .as_deref()
+                    .is_none_or(|work| work.trim().is_empty())
+            {
+                return invalid("no work is said".into());
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());

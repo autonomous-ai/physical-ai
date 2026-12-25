@@ -12,8 +12,8 @@
       "first_ms": 300,
       "calls": [
         {
-          "name": "confirm_agent_task",
-          "arguments": {}
+          "name": "start_agent_task",
+          "arguments": {"task": "Compare small sofas"}
         }
       ]
     },

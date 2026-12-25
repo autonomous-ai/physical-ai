@@ -239,6 +239,13 @@ pub enum LightOwner {
 }
 
 impl LightOwner {
+    /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
+    /// (`ActRequest::CALLED`): a sign over a light, for as long as a line is said and answered.
+    /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
+    pub fn is_a_sign(source: &str) -> bool {
+        source.strip_prefix("expression-") == Some(crate::ActRequest::CALLED)
+    }
+
     /// Whose a request is, by its claim's `source`. The one place that reads
     /// it: every other part takes `self.light`.
     pub fn of(source: &str) -> Self {
@@ -1078,6 +1085,80 @@ impl GateAskStopReply {
     }
 }
 
+/// `gate/mute`: a person's mute or its lift, asked of the gate, which keeps it
+/// before it answers (contract 0.19, 0.21; "A person's mute, and what the
+/// senses may take"). A private call: taken only from
+/// [`GateMuteRequest::CALLERS`]. A mute shuts `gate/senses` at once, is then
+/// synced, and only then answered `kept: true`; refused, the asker keeps its
+/// ask and asks again. Only a person's lift (`muted: false`) clears a mute.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateMuteRequest {
+    pub muted: bool,
+    /// Only while muted: `sleep` for a person putting the lamp to sleep,
+    /// which a tap on the head lifts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<crate::MuteReason>,
+    /// Only while muted: who or what muted, as `voice/mute` says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muted_by: Option<crate::MutedBy>,
+    /// Who asked.
+    pub by: GateMuteBy,
+}
+
+/// Who asks for a mute or its lift on `gate/mute`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GateMuteBy {
+    /// The base's button (`pai-controls`).
+    Button,
+    /// The head (`pai-controls`).
+    Head,
+    /// The app or a paired computer (`pai-control`).
+    Computer,
+}
+
+impl GateMuteRequest {
+    pub const SERVICE: &str = "gate/mute";
+    pub const STEM: &str = "pai_msgs/GateMute";
+    pub const TYPE: &str = "pai_msgs/GateMuteRequest";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "gate/mute/request";
+    /// Its askers, as the kernel names them.
+    pub const CALLERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-controls.service", "pai"),
+        pai_bus::Writer::new("pai-control.service", "pai"),
+    ];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if !self.muted && (self.reason.is_some() || self.muted_by.is_some()) {
+            return invalid("a lift says no reason and no muted_by".into());
+        }
+        Ok(())
+    }
+}
+
+/// `gate/mute`'s answer: the mute as it now is, kept on disk. An ask that
+/// could not be kept is refused instead.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateMuteReply {
+    pub muted: bool,
+    pub kept: bool,
+}
+
+impl GateMuteReply {
+    pub const TYPE: &str = "pai_msgs/GateMuteReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "gate/mute/reply";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+}
+
 /// A scope of `gate/hold` (contract 0.9): what of the lamp's own acts is
 /// held. No scope ever holds what is owed (a reminder, a timer, a task's
 /// news) or what a person asked: [`GateHold::holds`] says so for every
@@ -1290,6 +1371,8 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
         (GateHold::TOPIC, GateHold::declaration()),
         (GateAskStopRequest::TOPIC, GateAskStopRequest::declaration()),
         (GateAskStopReply::TOPIC, GateAskStopReply::declaration()),
+        (GateMuteRequest::TOPIC, GateMuteRequest::declaration()),
+        (GateMuteReply::TOPIC, GateMuteReply::declaration()),
         (MemoryAhead::TOPIC, MemoryAhead::declaration()),
     ]
 }

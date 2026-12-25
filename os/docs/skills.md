@@ -1112,8 +1112,8 @@ reads as unsaid. Until 25 Dec 2026 the voice paused that time while it
 held a say, up to an hour. An asker that counts on its own time asks again
 after it, so each ask was kept through the talk and all were said after it:
 one line eight times in ten minutes, on a lamp. So a skill whose line is
-good for longer than the 30 s default says so itself: Stuffy air and Dusty
-air give `expires = "10m"`, the ten minutes of their own `wait`. pai-skills
+good for longer than the 30 s default says so itself: Stuffy air, Dusty
+air, Room humidity and Room temperature give `expires = "10m"`, the ten minutes of their own `wait`. pai-skills
 waits for the voice's own answer as long as the voice may keep a say waiting
 (`SAY_BEGUN_WITHIN`, the longest `expires`, an hour, and 180 s more), and,
 once the say is begun, 180 s a line, as before (`SAY_TIMEOUT`). The
@@ -1707,11 +1707,7 @@ camera, so I can't take photos…" with `calls=none`.
 - **While the lamp waits for an answer, the model reads the line:** when
   the lamp's newest words asked something (`remarks::lamp_asked`), or a
   read-back, a confirm or a held yes of any kind waits (a keep or a
-  forget, a setup face save, a face rename, a face added from a photo
-  asked about and not yet answered (`photo_faces::is_ask`: the worker marks
-  the ask's written turn and holds its yes for
-  `photo_faces::ANSWER_WITHIN`, 120 s, until `photo_face_yes` or
-  `photo_face_no` is called, however much the lamp said after it), a
+  forget, a setup face save, a face rename, a
   skill's write or task yes, a made skill's clash, an agent task waiting for `confirm_agent_task`, the
   voice's own mail send or a skill run's held write waiting for its
   send), no line is read for a skill by its name or its asks
@@ -8931,22 +8927,12 @@ the same code for both writers.
   generation completes (`GenerationComplete`, then `MakeWaiting`), so its
   playback ends and ring and body show the thinking look
   (`ring_wire::RingPhase::Waiting`) until the next audio; the answer then
-  plays under a new playback to its end and the turn settles. A microphone
-  stall that cuts the turn mid-wait no longer drops the body to rest (#7418),
-  and a make that waited its turn in the queue (`run_queued_with`, its
-  line through the say service, no turn waiting on it) thinks the same way
-  while it runs: the person is waiting in both cases.
-  The worker tells the coordinator how many makes' work runs now
-  (`ProviderOutput::MakesUnderWay`, counted from the work's start until it
-  returns, never while its line waits in the say service, never for a make
-  let run on), and with no turn the body thinks on until the line's own
-  turn speaks, at most `MAKE_WITHIN` from the count that began it (moved
-  on only when the count rises, a new make); a stop, the mute, a head or
-  spoken stop, the body pushed, a computer's end, the microphone not
-  allowed and the second route's worker gone end it (a gap cut doesn't),
-  and after a stop no count re-arms it until the count has gone to 0; any
-  turn, the person's included, takes over at once. Each end is in the
-  trace as `make_held_ended` with its `why`, the bound's as `"bound"`.
+  plays under a new playback to its end and the turn settles. The body
+  goes by `voice/state`, as the ring does ([body.md](body.md), "What moves
+  it"), so with no turn it rests: after a microphone stall that cut the turn
+  mid-wait, and while a make that waited its turn in the queue
+  (`run_queued_with`) runs. Until 26 Dec the voice kept the body alone
+  thinking there (#7418), and the ring did not show it.
   Past its deep pose the head wanders slowly around it in pitch, roll and
   the base's yaw, never still more than about 6 s at any energy level, each
   step led by an axis the body's bounds leave room to move ([body.md](body.md),
@@ -10123,44 +10109,6 @@ made skill is refused at install.
    quiet"): its runs are the light's, volume's and Schedule's own, and
    widening them is not part of this.
 
-   **Only on a line said to the lamp** (#7448; the first builder at 20:55
-   on 17 Nov). A said start needs one of three: the lamp's name in the
-   line; a face in view seen speaking it; or a conversation going on with
-   a face in view. On lamp-9adf (17 Nov, #7448's row, request 18) "Ugh, I
-   am so busy today, nothing but meetings.", said with nobody in view
-   about 35 s after a said line, was let out only as the conversation
-   going on and turned the busy light on. So, on the second route, a line
-   let out only as the conversation going on (no name, no words calling
-   the lamp, no face turned to it, not said close to it;
-   `Attention::played_only_as_going_on`), an answer to the lamp's question
-   among them (`Attention::played_as_going_on_to_its_question`; lamp-9adf,
-   18 Nov at 07:37, request 10: "Honestly, I'm so busy this week, it never
-   stops.", with nobody in view, after the lamp's question, turned the busy
-   light on), with no face seen speaking it (`Heeding::going_on_unseen`) starts no said start unless a
-   face is in the eyes' newest look as the call comes
-   (`Heeding::holds_said_start`, `bus_out::faces_in_view`; no eyes, or the
-   camera closed, is no face). So too a line let out as a short word said
-   to the lamp, a short sound said close to it, or a question about its
-   own work, with no call of its own (no name, no tap, no words calling
-   it; `Attention::played_on_no_call`, `worker::unseen_line`; the first
-   builder at 00:53 on 18 Nov): none shows it was said to the lamp, so a
-   short skill name said near it is talk only. The first line after the
-   lamp's own news answers it, and keeps its start. A call of such a skill, itself or through
-   `use_skill` (`tools::starts_said`, by its card's `SAID_TO_YOU`; never a
-   question about a skill), is then held as a call the rule holds
-   (`Engine::holding_said_starts`): not run, and the model is told it was
-   not done (`schedule_holds::HELD`); it may still answer in words. A line
-   let out for its own sign (its name, a face turned to the lamp, a reply
-   to its news) is not held, so "Lamp,
-   I'm busy." from across the room still starts it. Structural only: no
-   word of the line is matched. With the switch off nothing is installed
-   and nothing changes. Tests:
-   `a_said_start_is_held_on_a_line_only_going_on_with_no_face`,
-   `a_said_start_is_held_on_an_answer_to_the_lamps_question_with_no_face`,
-   `a_said_start_is_held_on_a_short_word_or_a_sound_said_close_with_no_name`,
-   `a_said_start_is_held_on_a_question_about_its_work_and_kept_after_its_news`,
-   `a_held_said_start_is_not_run_and_the_model_is_told_so`,
-   `a_said_start_is_found_by_its_card_itself_or_through_use_skill`.
 4. **Said back exactly as it does** (`Said::said_back`): "When you tell me
    you're busy, I'll turn red." (" at level N" before the stop when a
    level was asked), and it goes on at once, as a made skill does, with
