@@ -477,6 +477,7 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
         harm: false,
         cut_answer: false,
         words_unknown: false,
+        again: None,
     }
 }
 
@@ -534,6 +535,7 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
             harm: false,
             cut_answer: false,
             words_unknown: false,
+            again: None,
         };
         call.words(&line, 100 * S + after_ms * MS);
         (said(&mut call, 100 * S + after_ms * MS), call.to_ask())
@@ -932,6 +934,7 @@ fn a_stop_heard_in_a_sound_with_no_words_was_none() {
         let line = HearingLine {
             cut_answer,
             words_unknown,
+            again: None,
             ..no_words("l-1", 100 * S)
         };
         call.words(&line, 102 * S);
@@ -1270,6 +1273,7 @@ fn a_typed_line_is_called_at_once() {
             harm: false,
             cut_answer: false,
             words_unknown: false,
+            again: None,
         };
         assert_eq!(line.check(), Ok(()));
         call.words(&line, 100 * S);

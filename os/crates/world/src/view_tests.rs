@@ -1879,6 +1879,41 @@ fn a_number_that_was_only_guessed_is_not_handed_on_by_a_print() {
     assert_eq!(track(&mut run, T0 + 130 * S), "f2");
 }
 
+/// Two are lost in one look. The print knows the one, so the other new face is taken for the other
+/// one. That is a guess too: when it was a stranger, their print hands nothing on, and whoever the
+/// number belongs to has it when they are back.
+#[test]
+fn who_was_only_taken_for_the_other_one_hands_no_number_on_by_a_print() {
+    let mut run = Replay::new();
+    let left = |id: &str| face_json(id, 0.2, true, None);
+    let right = |id: &str| face_json(id, 0.3, true, None);
+    let tracks = |run: &mut Replay, at: u64| {
+        let people = run.world.view(at, false).people;
+        people.into_iter().map(|one| one.track).collect::<Vec<_>>()
+    };
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..20 {
+        seen_here(&mut run, T0 + s * S, &[right("f1"), left("f2")]);
+    }
+    for s in 20..28 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    seen_here(&mut run, T0 + 28 * S, &[right("f3"), left("f4")]);
+    let again = json!({ "f3": "f1" });
+    seen_again(&mut run, T0 + 29 * S, &[right("f3"), left("f4")], again);
+    assert_eq!(tracks(&mut run, T0 + 29 * S), ["f1", "f2"]);
+    for s in 30..130 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    let again = json!({ "f5": "f4" });
+    seen_again(&mut run, T0 + 130 * S, &[left("f5")], again);
+    assert_eq!(tracks(&mut run, T0 + 130 * S), ["f5"]);
+    let again = json!({ "f5": "f4", "f6": "f2" });
+    let both = [right("f6"), left("f5")];
+    seen_again(&mut run, T0 + 131 * S, &both, again);
+    assert_eq!(tracks(&mut run, T0 + 131 * S), ["f2", "f5"]);
+}
+
 /// The list of ids is full, and a face is taken for who left for one look, until its print says
 /// otherwise. Whoever that number belongs to still has it when they are back.
 #[test]

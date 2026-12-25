@@ -46,7 +46,6 @@ It keeps no sound: a fraction of a second, then only numbers.
 | `name/near` | – | `pai-mind` |
 | `name/nearing` | – | `pai-world` |
 | `name/rising` | – | `pai-voice`, `pai-world` |
-| `name/step` | – | no program |
 
 ## Its code and tests
 

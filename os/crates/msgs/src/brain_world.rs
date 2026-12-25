@@ -555,6 +555,8 @@ impl WorldView {
     pub const HAPPENED: &str = "happened";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
+    /// Whose very face each one's is (contract 0.270).
+    pub const FACE: &str = "people.face";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const MEMORY: &str = "memory";
@@ -575,6 +577,7 @@ impl WorldView {
             Self::MEMORY,
             Self::SIGNALS,
             Self::PERSON,
+            Self::FACE,
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,
