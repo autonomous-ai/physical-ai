@@ -775,7 +775,7 @@ impl Server {
             if changes_what_was_asked(line) && done(&answer.line) {
                 pages.asked_changed();
             }
-            if forgot_something(line, &answer.line) {
+            if forgets && forgot_something(line, &answer.line) {
                 if pages.forget_list().is_err() {
                     eprintln!("pai-memory: a forget could not reach the learned list");
                 }
@@ -943,6 +943,46 @@ mod tests {
         assert_eq!(call_result(false, true, b""), ServiceResult::WriteFailed);
         assert_eq!(call_result(true, true, b""), ServiceResult::StorageFault);
         assert_eq!(call_result(true, false, b"{}"), ServiceResult::Refused);
+    }
+
+    /// "You can talk to me again" takes one thing back that was asked of the lamp. What it learned and
+    /// the mark by which the others forget stay; a forget of a kept thing takes both.
+    #[test]
+    fn taking_back_what_was_asked_leaves_what_the_lamp_learned() {
+        let root = PathBuf::from(format!("/tmp/lmt{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let mut server = Server::bind(&root.join("m")).unwrap();
+        let pages =
+            crate::pages::Pages::open(&root, crate::store::LocalTime::Offset(0), 30).unwrap();
+        pages
+            .learned(None, &["The kettle whistles.".to_owned()])
+            .unwrap();
+        server.keeping_pages(pages);
+        let pages = server.pages.as_ref().unwrap();
+        let now = 1_800_000_000_000;
+        let options = crate::Options {
+            dir: root.join("store"),
+            keep_days: 30,
+            local: crate::store::LocalTime::Offset(0),
+        };
+        let mut store = crate::days::Days::open(options, now).unwrap();
+        let mut ask = |line: serde_json::Value| -> serde_json::Value {
+            let line = line.to_string();
+            let answer = server.answer(line.as_bytes(), &mut store, &mut || now, None);
+            serde_json::from_str(&answer.line).unwrap()
+        };
+        for (person, forgets) in [("r-everyone", false), ("everyone", true)] {
+            let kept = ask(serde_json::json!({"op": "remember", "person": person,
+                "at_unix_ms": now, "text": "Talk only when asked."}));
+            let mark = pages.forgot();
+            let gone = ask(serde_json::json!({"op": "forget", "person": person, "id": kept["id"]}));
+            assert_eq!(gone["removed"], 1, "{person}: {kept} {gone}");
+            assert_eq!(pages.forgot() != mark, forgets, "{person}");
+            assert_eq!(pages.counts().learned, 1 + u64::from(forgets), "{person}");
+        }
+        drop(store);
+        let _ = fs::remove_dir_all(&root);
     }
 
     /// Every request that forgets empties the day's record, whichever end of its name says so and

@@ -5381,9 +5381,9 @@ def scene_asked_from_then_on(messages, report, args, requests):
         lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
         if not report.check(lines[name] is not None, f"heard-{name}", "he said it" if lines[name] else "that line never came"):
             return
-    said = {m.payload.get("answers") for m in on(messages, "voice/line") if m.payload.get("source") == "reply"}
-    for name in ("asked", "taken-back"):
-        ok = lines[name].payload.get("line") in said
+    said = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("answers")]
+    for name, until in (("asked", "later"), ("taken-back", "after")):
+        ok = any(lines[name].n < m.n < lines[until].n for m in said)
         report.check(ok, f"answered-{name}", "it said that it will" if ok else "it said nothing to that")
     def talk(words):
         line = lambda r: next((str(m.get("content")) for m in reversed(r.get("body", r)["messages"]) if m.get("role") == "user"), "")
