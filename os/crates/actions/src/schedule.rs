@@ -245,9 +245,9 @@ pub struct Caller {
     /// when nobody is sure.
     #[serde(default)]
     pub setter: Option<String>,
-    /// The line sees and changes every item, as the app's own calls do, and
-    /// what it sets is everyone's: the voice's private room
-    /// (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov).
+    /// The line sees and changes every item, as the app's own calls do: the
+    /// private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov). What it
+    /// sets is `setter`'s; with none, as the voice sends it, everyone's.
     #[serde(default)]
     pub everyone: bool,
 }
@@ -375,7 +375,7 @@ impl Adapter {
     /// [`Self::call`] for a voice line: only `caller`'s reminders are
     /// listed, cancelled or snoozed, and one it sets is kept as its setter's.
     pub fn call_for(&self, name: &str, args: &Value, caller: &Caller) -> Value {
-        self.call_with(name, args, true, (!caller.everyone).then_some(caller))
+        self.call_with(name, args, true, Some(caller))
     }
 
     /// Every reminder and timer `person` (a memory person id) set,
@@ -480,7 +480,8 @@ impl Adapter {
         caller: Option<&Caller>,
         deadline: Instant,
     ) -> Result<Value, Failure> {
-        let asker = caller.map(|caller| caller.asker.clone());
+        // With `everyone` the line sees every item; what it sets is still its setter's.
+        let asker = (caller.filter(|caller| !caller.everyone)).map(|caller| caller.asker.clone());
         if let Call::List {
             after_id,
             pending_only,
@@ -621,12 +622,12 @@ impl Adapter {
                     Err(refusal) => return Err(refused(&refusal, false)),
                 }
             }
-            (Call::Set { .. }, Some(asker)) => match self.ask_raw(
+            (Call::Set { .. }, _) if caller.is_some() => match self.ask_raw(
                 &Request::ListSet {
                     after_id: 0,
                     limit: 8,
                     pending_only: false,
-                    asker: Some(asker.clone()),
+                    asker: asker.clone(),
                 },
                 deadline,
             )? {
