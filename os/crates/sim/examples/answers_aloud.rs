@@ -316,6 +316,8 @@ fn main() -> io::Result<()> {
     launch
         .set
         .push(("PAI_VOICE_LOOPBACK_SERVICES".into(), "on".into()));
+    // As the lamp's own unit has it: without it no line is on the bus before it is over.
+    launch.set.push(("PAI_EXPRESSION_OUT".into(), "on".into()));
 
     let mind_settings = dir.join("mind.json");
     let mut own = settings.clone();
@@ -423,6 +425,10 @@ fn main() -> io::Result<()> {
     });
 
     let voice = real_voice::environment(&launch, std::env::vars_os());
+    let names = voice.iter().map(|(name, _)| name.to_string_lossy());
+    let mut names: Vec<_> = names.filter(|name| name.starts_with("PAI_")).collect();
+    names.sort();
+    println!("the voice's settings: {}", names.join(" "));
     running.0.push(start(
         &launch.program,
         &launch.args,
