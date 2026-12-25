@@ -1,7 +1,7 @@
 # Somebody the eyes know comes back after an hour, and a stranger comes in beside them (contract 0.245). The thinking is told how
 # long they were away and what they said last; with the stranger there, only who came. Whether to say hello is the model's: its
 # script answers what it was told. Run it with
-# `pai-sim run DIR --full --brain --mind-script come-back.model.json --thought-script come-back.thought.json`.
+# `pai-sim run DIR --kit --full --brain --mind-script come-back.model.json --thought-script come-back.thought.json`.
 0:03 arrive
 0:03 known p-24d4b96f58da6d4a
 0:10 say Hey Lamp, my driving test is tomorrow.
