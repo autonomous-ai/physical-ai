@@ -245,6 +245,9 @@ SCENES = {
     "seam-need-focus": dict(file="seam-need-focus.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
+    "model-gone": dict(file="model-gone.scene", at="10:00", speed=1,
+                       run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "model-gone.model.json"),
+                                   "--thought-script", os.path.join(SCENE_FILES, "model-gone.thought.json"))),
     "seam-wish-left": dict(file="seam-wish-left.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "seam-wish-left.model.json"),
                                        "--thought-script", os.path.join(SCENE_FILES, "seam-wish-left.thought.json"))),
