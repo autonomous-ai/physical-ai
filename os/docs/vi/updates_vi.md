@@ -2035,6 +2035,9 @@ không đúng như một bản đã ghi (tệp bị sửa hoặc thêm vào, hay
 từ Store), cả thư mục được giữ nguyên. Lần chuyển đầu tiên sang sản phẩm đã
 đổi tên cũng làm như vậy, dùng bản ghi của sản phẩm cũ và đổi chúng sang tên
 mới của thư mục.
+Đèn đã chuyển từ trước đó vẫn còn bản ghi theo tên cũ của thư
+mục (`/var/lib/lampOS/skills/`): mỗi bản ghi được đọc như chính tệp đó dưới tên hiện
+nay (`by_todays_names`), và bị xóa cùng với tệp.
 
 ## Kỹ năng sản phẩm được báo trên bus (#10709)
 

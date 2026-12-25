@@ -99,6 +99,7 @@ pub(crate) fn own_keep_undone_for_test() -> OwnKeepUndone {
     OwnKeepUndone(())
 }
 
+mod in_language;
 mod kept_round;
 pub mod link;
 pub mod name_rule;
@@ -1005,9 +1006,9 @@ struct Shared {
     simple_call: bool,
     /// [`DOWN_LINE_LIMIT`] is said (always on a lamp).
     says_the_limit: bool,
-    /// The owner's language, read at start (`None`: English): every fixed
-    /// line this route says itself is said in it ([`Shared::fixed`], #4473).
-    language: Option<crate::language::Language>,
+    /// The language given in place of the owner's now
+    /// ([`Shared::language`]): a test's.
+    language_given: Option<Option<crate::language::Language>>,
     /// A stop said over the lamp's answer, or just after it, is answered
     /// with [`crate::spoken_stop::LINE`], not asked of the model
     /// (`PAI_SPOKEN_STOP_ENDS`, #3985).
@@ -2331,12 +2332,17 @@ struct StopToTell {
     asked: bool,
 }
 
+/// A fixed line, in English, and what it sounds like.
+type FixedClip = (&'static str, Vec<i16>);
+
 /// The route's fixed answers ([`crate::spoken_stop::LINE`]), each rendered once in the owner's
-/// language as the worker starts and kept in memory, so one is played at
+/// language and voice and kept in memory, so one is played at
 /// once, never rendered after the cut it answers ([`render_fixed`] then).
 #[derive(Default)]
 struct FixedClips {
-    clips: Mutex<Vec<(&'static str, Vec<i16>)>>,
+    /// The [`Services::speaks_in`] they were rendered in, and each line's
+    /// clip: another language or voice begins again.
+    clips: Mutex<(u64, Vec<FixedClip>)>,
     rendering: AtomicBool,
     pause: ahead::Pause,
     /// The lines that failed, the longest ago first, asked for after the
@@ -2354,7 +2360,8 @@ impl FixedClips {
         language: Option<crate::language::Language>,
         mut lines: Vec<&'static str>,
     ) {
-        lines.retain(|line| self.kept(line).is_none());
+        let of = services.speaks_in();
+        lines.retain(|line| self.kept(of, line).is_none());
         if lines.is_empty() || self.pause.on() || self.rendering.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -2371,7 +2378,7 @@ impl FixedClips {
         tokio::spawn(async move {
             let count = lines.len();
             for (at, english) in lines.into_iter().enumerate() {
-                if kept.kept(english).is_some() {
+                if kept.kept(of, english).is_some() {
                     continue;
                 }
                 let clip =
@@ -2389,26 +2396,33 @@ impl FixedClips {
                     break;
                 }
                 kept.pause.end();
-                kept.keep(english, clip);
+                kept.keep(of, english, clip);
             }
             kept.rendering.store(false, Ordering::Release);
         });
     }
 
-    /// `english`'s clip, if rendered.
-    fn kept(&self, english: &str) -> Option<Vec<i16>> {
+    /// `english`'s clip, if rendered in the language and voice `of`.
+    fn kept(&self, of: u64, english: &str) -> Option<Vec<i16>> {
         let clips = self.clips.lock().ok()?;
-        clips
+        (clips.0 == of)
+            .then_some(&clips.1)?
             .iter()
             .find(|(line, _)| *line == english)
             .map(|(_, clip)| clip.clone())
     }
 
-    fn keep(&self, english: &'static str, clip: Vec<i16>) {
+    fn keep(&self, of: u64, english: &'static str, clip: Vec<i16>) {
         if let Ok(mut clips) = self.clips.lock()
-            && !clips.iter().any(|(line, _)| *line == english)
+            // One rendered for what is no longer spoken is not kept.
+            && clips.0 <= of
         {
-            clips.push((english, clip));
+            if clips.0 < of {
+                *clips = (of, Vec::new());
+            }
+            if !clips.1.iter().any(|(line, _)| *line == english) {
+                clips.1.push((english, clip));
+            }
         }
     }
 }
@@ -2509,7 +2523,8 @@ async fn play_fixed(
     kept_words: bool,
 ) -> bool {
     let line = shared.fixed(english);
-    let kept = shared.fixed_clips.kept(english);
+    let speaks_in = shared.services.speaks_in();
+    let kept = shared.fixed_kept(english);
     match play_words(
         shared,
         (request, heard_at),
@@ -2523,7 +2538,7 @@ async fn play_fixed(
         Some((_, whole)) => {
             // Kept for the next time only when said whole.
             if let Some(clip) = whole {
-                shared.fixed_clips.keep(english, clip);
+                shared.fixed_clips.keep(speaks_in, english, clip);
             }
             true
         }
@@ -2855,7 +2870,7 @@ fn name_alone(text: &str) -> bool {
         return robot.alone(text);
     }
     matches!(past_a_greeting(text)[..], [word] if word.eq_ignore_ascii_case(net::key_terms::NAME))
-        || crate::attention::only_the_name_as_written(text, crate::language::at_start())
+        || crate::attention::only_the_name_as_written(text, crate::language::now())
 }
 
 /// The lamp's name as speech-to-text wrote it for a played "Hey Lamp.",
@@ -3049,7 +3064,18 @@ impl Shared {
     /// `english`, a fixed line, in the owner's language
     /// (`language::FIXED_LINES`), English where none is chosen.
     fn fixed(&self, english: &'static str) -> &'static str {
-        crate::language::fixed_in(self.language, english)
+        crate::language::fixed_in(self.language(), english)
+    }
+
+    /// The owner's language now (`None`: English): every fixed line this
+    /// route says itself is said in it ([`Self::fixed`], #4473).
+    fn language(&self) -> Option<crate::language::Language> {
+        self.language_given.unwrap_or_else(crate::language::now)
+    }
+
+    /// `english`'s clip, if it is kept as the lamp speaks now.
+    fn fixed_kept(&self, english: &str) -> Option<Vec<i16>> {
+        self.fixed_clips.kept(self.services.speaks_in(), english)
     }
 
     /// Whether `request` was judged in a busy room: by the rule's hook, or
@@ -3182,7 +3208,7 @@ impl Engine {
                 sound_carries: None,
                 simple_call: false,
                 says_the_limit: false,
-                language: crate::language::at_start(),
+                language_given: None,
                 spoken_stop_ends: false,
                 task_stops: false,
                 private_now: AtomicBool::new(true),
@@ -4416,15 +4442,14 @@ impl Engine {
         self
     }
 
-    /// The owner's language in place of the one read at start (`None`:
-    /// English), for its fixed lines: a test's, as the environment is read
-    /// once per process.
+    /// The owner's language in place of the one kept now (`None`:
+    /// English), for its fixed lines: a test's.
     #[cfg(test)]
     pub(crate) fn in_language(mut self, language: Option<crate::language::Language>) -> Self {
         let shared = Arc::get_mut(&mut self.shared);
         debug_assert!(shared.is_some(), "the language is set before any turn");
         if let Some(shared) = shared {
-            shared.language = language;
+            shared.language_given = Some(language);
         }
         self
     }
@@ -4459,7 +4484,7 @@ impl Engine {
             // The one-face forget's "Okay, I'll keep it." (#8185), the same
             // way: in the owner's language only from its clip.
             (
-                shared.one_face_reads && shared.language.is_some(),
+                shared.one_face_reads && shared.language().is_some(),
                 crate::remember::KEPT_IT_LINE,
             ),
             (shared.says_the_limit, DOWN_LINE_LIMIT),
@@ -4469,13 +4494,14 @@ impl Engine {
         .collect();
         shared
             .fixed_clips
-            .render(&shared.services, shared.language, lines);
+            .render(&shared.services, shared.language(), lines);
         // The care line (`PAI_CARE_LINE`), rendered ahead for the lamp's
         // region and language now, so a voice down later still says it (the
         // first builder's P2 on #7752). Rendered again the next time if not.
         if let Some(care) = &shared.care {
             let line = care.line();
-            if care.clip(&line).is_none() && !shared.care_pause.on() {
+            let speaks_in = shared.services.speaks_in();
+            if care.clip(speaks_in, &line).is_none() && !shared.care_pause.on() {
                 let (care, services) = (care.clone(), shared.services.clone());
                 let pause = shared.care_pause.clone();
                 tokio::spawn(async move {
@@ -4488,7 +4514,7 @@ impl Engine {
                             pause.failed().as_secs()
                         );
                     } else {
-                        care.keep_clip(&line, clip);
+                        care.keep_clip(speaks_in, &line, clip);
                     }
                 });
             }
@@ -6104,7 +6130,7 @@ async fn say_owed_care_line(shared: &Shared, request: u64, heard_at: Instant) {
             (
                 &line,
                 &line,
-                care.clip(&line),
+                care.clip(shared.services.speaks_in(), &line),
                 crate::care_line::MOST_SAMPLES,
             ),
             "the care line, PAI_CARE_LINE",
@@ -6113,7 +6139,7 @@ async fn say_owed_care_line(shared: &Shared, request: u64, heard_at: Instant) {
         .await
     {
         if let Some(clip) = whole {
-            care.keep_clip(&line, clip);
+            care.keep_clip(shared.services.speaks_in(), &line, clip);
         }
         if played == 0 {
             eprintln!(
@@ -6326,7 +6352,7 @@ async fn spoken(
     let begun_at = tokio::time::Instant::now();
     let conversation = shared.in_the_reply_window(monotonic_us()) || marks.over_the_lamps_voice;
     // The listener kept ready for this line, if one is, of this privacy
-    // generation, and still open; otherwise its own, opened now. One found
+    // generation and in the language now, and still open; otherwise its own, opened now. One found
     // closed is dropped without a word.
     // Under the speech split the one kept is Nova's: a conversation's line takes it, and any other
     // leaves it for the next.
@@ -6334,10 +6360,14 @@ async fn spoken(
         .then(|| shared.spare.lock().ok().and_then(|mut spare| spare.take()))
         .flatten();
     let kept = match kept {
-        Some(kept) if kept.generation == marks.privacy => match kept.opening.await {
-            Ok(Ok(listener)) if listener.open() => Some(listener),
-            _ => None,
-        },
+        Some(kept)
+            if kept.generation == marks.privacy && kept.setting == shared.services.setting() =>
+        {
+            match kept.opening.await {
+                Ok(Ok(listener)) if listener.open() => Some(listener),
+                _ => None,
+            }
+        }
         Some(kept) => {
             kept.opening.abort();
             None
@@ -6743,6 +6773,14 @@ async fn spoken(
         }
         finished => finished,
     };
+    // A line that cuts in is Nova's; where Nova couldn't open, Parakeet heard it, which misses a
+    // faint "stop". So none found by it alone is not known to be none.
+    if keep_sound
+        && finished.as_ref().is_ok_and(|words| words.trim().is_empty())
+        && kept_round::cut_in_part(&shared, request).is_some()
+    {
+        crate::hearing::words_unknown(request);
+    }
     // Told as none when the turn is over ([`WordsOwed`]): not a line with none.
     if finished.is_err() {
         crate::hearing::words_unknown(request);
@@ -9243,6 +9281,7 @@ fn unsay_pieces(shared: &Shared, request: u64, carried: &Carried) -> Option<usiz
 /// talks to keeps nothing open ([`Engine::keeping_a_listener_ready`]). Under
 /// the speech split it is Nova's, for a line in the conversation going on.
 fn keep_a_listener(shared: &Shared, generation: u64) {
+    let setting = shared.services.setting();
     let opening = if shared.services.splits() {
         (shared.services).listen_as(crate::second_config::SttModel::Nova)
     } else {
@@ -9253,6 +9292,7 @@ fn keep_a_listener(shared: &Shared, generation: u64) {
         && let Some(old) = spare.replace(Kept {
             number,
             generation,
+            setting,
             opening: tokio::spawn(opening),
         })
     {
@@ -9289,10 +9329,12 @@ fn keep_novas_listener(shared: &Shared) {
 
 /// A listener opening, or open, for the next line
 /// ([`Engine::keeping_a_listener_ready`]): which one it is, the privacy
-/// generation it was opened under, and its connection.
+/// generation and the language ([`Services::setting`]) it was opened under,
+/// and its connection.
 struct Kept {
     number: u64,
     generation: u64,
+    setting: u64,
     opening: JoinHandle<net::Result<Box<dyn Listener>>>,
 }
 

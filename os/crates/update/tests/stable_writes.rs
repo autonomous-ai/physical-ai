@@ -391,7 +391,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // and with them `PAI_REPORTS` and `PAI_SLEEP_ASKED` and their comments.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "bb23e63938918b2c7e631a1a47a087f9c7f8a7a29b02bc81ecb41f41e860e70e",
+            "2d1d39048b8bdfffaa1cbdab70519ed2cd0d2235714c4d06b574c8bd4e217378",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -1501,6 +1501,13 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 (
                     "# and after a new room sounds yes pai-ears' try-restart under the same lock; the privacy light's look\n",
                     "# which pai-voice says on consent/state (#11414); the privacy light's look\n",
+                ),
+                // A new language or voice restarts nothing (#12831).
+                (
+                    "# after a new language (#4473) restarts pai-voice once it rests between turns (5 s, at most 45 s),\n\
+                     # holding the same lock. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts\n",
+                    "# after new character words (#5394) restarts pai-voice once it rests between turns (5 s, at most 45 s),\n\
+                     # holding the same lock; a new language or voice restarts nothing, pai-voice takes it at the next line. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts\n",
                 ),
             ],
         );

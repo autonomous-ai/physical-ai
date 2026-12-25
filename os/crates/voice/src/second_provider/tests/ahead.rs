@@ -77,6 +77,19 @@ async fn only_the_voice_answering_ends_the_wait() {
         crate::make_skill_local::WONT_MAKE_LINE,
         DOWN_LINE_LIMIT,
     ] {
-        assert!(shared.fixed_clips.kept(line).is_some(), "{line}");
+        assert!(shared.fixed_kept(line).is_some(), "{line}");
     }
+}
+
+/// A clip kept in one voice is never played once the lamp speaks in another,
+/// nor is one kept whose rendering the change overtook (#12831).
+#[test]
+fn a_fixed_lines_clip_is_kept_for_the_voice_it_was_rendered_in() {
+    let clips = FixedClips::default();
+    clips.keep(0, DOWN_LINE_LIMIT, vec![1]);
+    assert_eq!(clips.kept(0, DOWN_LINE_LIMIT), Some(vec![1]));
+    assert_eq!(clips.kept(1, DOWN_LINE_LIMIT), None);
+    clips.keep(1, DOWN_LINE_LIMIT, vec![2]);
+    clips.keep(0, DOWN_LINE_LIMIT, vec![3]);
+    assert_eq!(clips.kept(1, DOWN_LINE_LIMIT), Some(vec![2]));
 }

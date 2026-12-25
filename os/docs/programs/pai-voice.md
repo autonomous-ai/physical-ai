@@ -74,6 +74,7 @@
 | `room/state` | – | – |
 | `schedule/due` | – | `pai-schedule` |
 | `selftest/speaker/request` | – | `pai-selftest` |
+| `setup/language` | – | `pai-setup` |
 | `setup/voice` | – | `pai-setup` |
 | `skills/folder` | – | – |
 | `skills/holds` | – | `pai-skills` |

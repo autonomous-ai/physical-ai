@@ -1264,17 +1264,19 @@ def first_minute_test():
            split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True), (50.0, "parakeet", True)]), 0, "PASS deepgram-closed")
     expect("split-conversation: Deepgram never closed fails",
            split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True)]), 1, "FAIL deepgram-closed")
-    def new_lamp(ended_s=38.0, second="You have not yet learned anybody's face or had your head touched."):
+    def new_lamp(ended_s=38.0, began_s=15.2, second="You have not yet learned anybody's face or had your head touched."):
         r = Recording().world(4.0)
         met = {"updating": False}
         def said(at, **more):
             met.update({name: int(at * 1000) for name in more})
             r.add(at, "setup/meeting", dict(met), source="setup")
         said(1.0)
+        if began_s <= 15.0:   # the recorder may write it before a line of the same moment
+            said(began_s, began_ms=1, called_ms=1)
         for at, text in ((15.0, "Hey Lamp, what time is it?"), (60.0, "Hey Lamp, how are you today?")):
             r.add(at, "voice/heard", {"text": text, "finished": True}, source="voice")
-            if at == 15.0:
-                said(15.2, began_ms=1, called_ms=1)
+            if at == 15.0 and began_s > 15.0:
+                said(began_s, began_ms=1, called_ms=1)
         if ended_s:
             said(ended_s, ended_ms=1)
         r.rows[1:] = sorted(r.rows[1:], key=lambda row: row["recv_us"])
@@ -1287,6 +1289,9 @@ def first_minute_test():
         expect(name, (0, printed), 0, needle)
     for wanted in ("new-at-first", "talk-began", "talk-ended", "facts-kept", "told-new-words", "told-what-is-left-words"):
         holds(f"new-lamp: {wanted} passes", new_lamp(), f"PASS {wanted}")
+    for wanted in ("new-at-first", "talk-began"):
+        holds(f"new-lamp: {wanted} passes for a talk begun at the line's own moment", new_lamp(began_s=15.0), f"PASS {wanted}")
+        holds(f"new-lamp: {wanted} fails for a talk begun before the line", new_lamp(began_s=14.0), f"FAIL {wanted}")
     holds("new-lamp: a first talk that never ends fails", new_lamp(ended_s=None), "FAIL talk-ended")
     holds("new-lamp: one that ends in the next talk fails", new_lamp(ended_s=61.0), "FAIL talk-ended")
     holds("new-lamp: still told it is new at the next talk fails", new_lamp(second="You are new here. You have not yet learned."),
@@ -2436,12 +2441,13 @@ def same_ask_test():
            "FAIL told-its-own-line")
     expect("seam-same-ask: a step not told that it waits fails", run(after='{ago} s ago, you said: "do you like the tea?"'), 1,
            "FAIL told-unanswered")
-    expect("seam-same-ask: a step before the words, told nothing of its ask, is told as a count", run(between="nothing new since your last step"), 0,
-           "WARN told-not-said-yet: of 1 steps sent between its ask and the words, 1 are told nothing of it and 0 only")
-    expect("seam-same-ask: nor is one told only that something waits", run(between="asked for and still waiting for its turn: something to say (your own idea, for 1 s)"), 0,
+    expect("seam-same-ask: a step before the words, told nothing of its ask, fails", run(between="nothing new since your last step"), 1,
+           "FAIL told-not-said-yet: of 1 steps sent between its ask and the words, 1 are told nothing of it and 0 only")
+    expect("seam-same-ask: nor is one told only that something waits", run(between="asked for and still waiting for its turn: something to say (your own idea, for 1 s)"), 1,
            "0 are told nothing of it and 1 only that something waits")
     expect("seam-same-ask: one told that it asked and it isn't said yet, passes", run(between="0 s ago, you asked for a talk: it isn't said yet"), 0,
            "PASS told-not-said-yet")
+    expect("seam-same-ask: one told it as Quiet 2's line does passes", run(between='what has happened since: 1 s ago, your talk: something (asked, not said yet)'), 0, "PASS told-not-said-yet")
     expect("seam-same-ask: one told the ask in its own words too", run(between='your own ask, under way: "ask him if he likes the tea"'), 0, "PASS told-not-said-yet")
     expect("seam-same-ask: never said fails", run(times=()), 1, "FAIL said")
     expect("seam-same-ask: asked once is no case", run(asks=1), 1, "FAIL case-asked")

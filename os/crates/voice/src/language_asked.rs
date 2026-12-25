@@ -6,13 +6,11 @@
 //! The change goes to the same root helper the app's does, `pai-setup
 //! change` on [`SOCKET`], as the app's own line, `{"language": code}` or
 //! `{"voice": name}`, and the helper checks it again, writes it with setup's
-//! own writers and restarts the voice once it rests. The voice reads the
-//! language at start and says its changed line in the new language, as after
+//! own writers and says it on the bus. The voice takes it at its next line,
+//! with no restart, and says its changed line in the new language, as after
 //! the app's change.
 //!
-//! Each change restarts the voice. The helper doesn't let such a restart
-//! count towards `pai-voice.service`'s start limit, which is for a voice
-//! that fails, so a person may change it as often as they like.
+//! A person may change it as often as they like.
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Duration;

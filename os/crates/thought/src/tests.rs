@@ -1423,6 +1423,35 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
     }
 }
 
+/// What was left to the talker is told with why, as what is so to the next step and as what was from then on: its
+/// record comes back without it, and with nothing said of it the model wishes it again.
+#[tokio::test]
+async fn what_was_left_to_the_talker_is_told_with_why() {
+    let turns = [
+        "listening: for me: he asks the time\nactions:\n- body: nod\n- talk: tell him the time\n",
+        RECORD,
+        RECORD,
+    ];
+    let model = Scripted::new(turns.map(|said| Turn::says(&[said])).to_vec());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), heard("what time is it?"));
+    for at in 2..=3 {
+        until_said(&mut stream, at * 1_000_000, &awake()).await;
+    }
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let asked = model.asked();
+    let why =
+        "  - 0 s ago, your talk: tell him the time (not said, your voice is answering them now)\n";
+    assert!(asked[1].words.contains(why), "{}", asked[1].words);
+    // From then on its history has it, once, and the moment doesn't say it again.
+    let (moment, history) = asked[2].messages[1..].split_last().unwrap();
+    assert!(!json!(moment).to_string().contains("tell him the time"));
+    let history = json!(history).to_string();
+    let was = "your talk: tell him the time (not said, your voice answered them)";
+    assert_eq!(history.matches("tell him the time").count(), 1, "{history}");
+    assert!(history.contains(was), "{history}");
+}
+
 /// The stream's history shows none of what was left to the talker: the model writes again what it
 /// sees it wrote (core-loop-m2's count on #12831, 24 Dec).
 #[tokio::test]
@@ -1438,8 +1467,10 @@ async fn what_was_left_to_the_talker_is_not_in_the_streams_history() {
     until_said(&mut stream, 2, &awake()).await;
     stream.poll(10_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 10_000_001, &awake()).await;
-    // All but the opening, whose examples have a talk.
-    let told = json!(model.asked()[1].messages[1..]).to_string();
+    // All but the opening, whose examples have a talk, and the moment itself, which says why.
+    let asked = model.asked();
+    let (_moment, history) = asked[1].messages[1..].split_last().unwrap();
+    let told = json!(history).to_string();
     assert!(told.contains("- body: nod"), "{told}");
     assert!(!told.contains("tell him the time"), "{told}");
 }
@@ -1889,6 +1920,10 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         act.check().unwrap();
     }
     assert_eq!(acts[1].action.what, "greet him, one word");
+    // The talk says when its step began: what the lamp said since, the step didn't know.
+    let chosen = |act: &pai_msgs::ActRequest| act.action.args.get("chosen_us").cloned();
+    let when: Vec<_> = acts.iter().map(chosen).collect();
+    assert_eq!(when, [None, Some(json!(step.at_us)), None]);
     // The wire shape `pai-act` reads.
     let wire = serde_json::to_value(&acts[0]).unwrap();
     assert_eq!(wire["from"], "thought");

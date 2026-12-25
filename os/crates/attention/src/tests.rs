@@ -1018,6 +1018,53 @@ fn a_caller_lost_and_found_is_not_turned_to_again_for_the_same_call() {
     assert_eq!(again.as_deref(), Some("called"));
 }
 
+/// Each call by the name is one turn, also while they still talk: a short line can be over before
+/// this part has asked anything for it, and one said over the lamp's own words begins no turn. A
+/// line turned to as it began is turned to again once it calls: only that turn waits for nobody.
+#[test]
+fn every_call_is_one_turn_also_while_they_talk() {
+    let mut attention = Attention::new();
+    let there = || vec![looking(face("f1", 0.3, 0.3))];
+    let look_asked = |attention: &mut Attention, at| {
+        let args = attention.ask(at, "0f3c-boot")?.action.args;
+        Some((args["why"].clone(), args.get("line").cloned()))
+    };
+    let turn = |why: &str, line: &str| Some((json!(why), Some(json!(line))));
+    look(&mut attention, T0, there());
+    attention.line_called("first", T0);
+    assert_eq!(look_asked(&mut attention, T0), turn("called", "first"));
+    attention.conversation(true);
+    // Called and settled before the next ask.
+    let at = T0 + 4 * S;
+    look(&mut attention, at, there());
+    attention.line_called("quick", at);
+    attention.line_settled("quick");
+    assert_eq!(look_asked(&mut attention, at), turn("called", "quick"));
+    assert_eq!(look_asked(&mut attention, at + 100 * MS), None, "once");
+    // Turned to as the line began, and as it calls.
+    let at = T0 + 8 * S;
+    look(&mut attention, at, there());
+    attention.line_heard("heard", at);
+    assert_eq!(look_asked(&mut attention, at), turn("heard", "heard"));
+    attention.line_called("heard", at + 200 * MS);
+    assert_eq!(
+        look_asked(&mut attention, at + 200 * MS),
+        turn("called", "heard")
+    );
+    assert_eq!(look_asked(&mut attention, at + 300 * MS), None, "once");
+    // Over the lamp's own words.
+    let at = T0 + 12 * S;
+    look(&mut attention, at, there());
+    attention.lamp_speaks(true);
+    attention.line_heard("over", at);
+    assert_eq!(look_asked(&mut attention, at), None);
+    attention.line_called("over", at + 200 * MS);
+    assert_eq!(
+        look_asked(&mut attention, at + 200 * MS),
+        turn("called", "over")
+    );
+}
+
 /// A turn for a call names the call's line, also when the caller is found only once it is over and
 /// they say another: `pai-act` then knows whether what plays is its answer. The name's first sign
 /// has no line yet.
