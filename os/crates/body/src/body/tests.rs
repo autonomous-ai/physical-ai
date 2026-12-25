@@ -17387,7 +17387,7 @@ fn an_arm_goal_outside_its_window_is_not_eased_toward() {
         let mut bus = Bus::new(&mut lamp, &mut clock, Some(lamp_4ace_standing()));
         bus.samples().unwrap();
         bus.send_goals(HOME, Some([2_050, 2_047])).unwrap();
-        let goal = bus.eased(Joint::ElbowPitch, 2_047, 4_095, false);
+        let goal = bus.eased(Joint::ElbowPitch, 2_047, 4_095, false, None);
         assert_eq!(goal, 4_095);
         assert!(bus.send_goals(HOME, Some([2_050, goal])).is_err());
         assert_eq!(
@@ -17400,7 +17400,10 @@ fn an_arm_goal_outside_its_window_is_not_eased_toward() {
             })
         );
         // Inside the window it still eases.
-        assert_eq!(bus.eased(Joint::ElbowPitch, 2_047, 2_400, false), 2_097);
+        assert_eq!(
+            bus.eased(Joint::ElbowPitch, 2_047, 2_400, false, None),
+            2_097
+        );
     }
     let elbow: Vec<u16> = lamp
         .goals
@@ -17496,7 +17499,7 @@ fn an_arm_goal_farther_than_a_hold_release_is_refused_not_eased_toward() {
         let mut bus = Bus::new(&mut lamp, &mut clock, Some(lamp_4ace_standing()));
         bus.samples().unwrap();
         bus.send_goals(HOME, Some([2_050, 2_049])).unwrap();
-        let goal = bus.eased(Joint::ElbowPitch, 2_049, 2_900, false);
+        let goal = bus.eased(Joint::ElbowPitch, 2_049, 2_900, false, None);
         assert_eq!(goal, 2_900);
         assert!(bus.send_goals(HOME, Some([2_050, goal])).is_err());
         assert_eq!(
@@ -17509,7 +17512,10 @@ fn an_arm_goal_farther_than_a_hold_release_is_refused_not_eased_toward() {
             })
         );
         // A hold let go, 318 off at most in the runs measured, still eases.
-        assert_eq!(bus.eased(Joint::ElbowPitch, 2_049, 2_367, false), 2_099);
+        assert_eq!(
+            bus.eased(Joint::ElbowPitch, 2_049, 2_367, false, None),
+            2_099
+        );
     }
     let elbow: Vec<u16> = lamp
         .goals
@@ -17519,6 +17525,105 @@ fn an_arm_goal_farther_than_a_hold_release_is_refused_not_eased_toward() {
         .map(|(_, goal)| *goal)
         .collect();
     assert_eq!(elbow, [2_049]);
+}
+
+/// The laptop team's push on #12831 (8059696444): a standing elbow held at 2,947, where a hand carried
+/// it, 447 counts from what is wanted of it now and past `ARM_EASE_REACH`. Its own goal as the hold
+/// took it was 2,520, so it eases back 50 a step. With no hold behind it, or wanted as far from its
+/// own goal, the goal is still left for the guard to refuse.
+#[test]
+fn an_arm_held_where_a_hand_carried_it_far_eases_back_toward_its_own_goal() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(1));
+    lamp.servos[2].status = 0;
+    lamp.servos[2].position = 2_947.0;
+    let mut bus = Bus::new(&mut lamp, &mut clock, Some(lamp_4ace_standing()));
+    bus.samples().unwrap();
+    bus.send_goals(HOME, Some([2_050, 2_947])).unwrap();
+    let back = |own| bus.eased(Joint::ElbowPitch, 2_947, 2_500, false, own);
+    assert_eq!(back(Some(2_520)), 2_897);
+    assert_eq!(back(None), 2_500);
+    assert_eq!(
+        bus.eased(Joint::ElbowPitch, 2_947, 2_000, false, Some(2_520)),
+        2_000
+    );
+}
+
+/// The same push, on lamp-52e6 stood with Build B's unit line, listening: a hand carries the
+/// shoulder, then the elbow, 400 or 500 counts up from its stand (about 35 or 44 degrees) for two
+/// seconds and lets go. At 400 the hold is let go as the listening pose moves on, 465 counts from
+/// where it was; at 500 the hand left it past its window. Before, either goal was refused and the
+/// lamp let go of all five joints (`Stop::Window`). Now it is held there and goes back 50 a step to
+/// its pose within five seconds, and the run goes on, every joint held.
+#[test]
+fn a_standing_arm_a_hand_carried_far_goes_back_and_the_lamp_holds() {
+    for (joint, by) in [(1usize, 400.0f32), (2, 400.0), (1, 500.0), (2, 500.0)] {
+        let stand = [PAI_52E6.stand[3], PAI_52E6.stand[4]][joint - 1];
+        let powered = powered_up_tuned(
+            &PAI_52E6,
+            [2_035, 2_053, 2_069, 2_035, 1_771],
+            |lamp| {
+                lamp.hand_is_load = true;
+                lamp.hands.push((
+                    Duration::from_secs(140),
+                    Duration::from_secs(142),
+                    joint,
+                    f32::from(stand) + by,
+                ));
+            },
+            Duration::from_secs(150),
+            |limits| {
+                let unit = Limits::folded_with(Tuning {
+                    reach: [220, 80, 1, 250],
+                    speed: 800,
+                    servo_speed: 1_000,
+                    servo_acceleration: 150,
+                })
+                .unwrap();
+                *limits = Limits {
+                    force: limits.force,
+                    torque_on: limits.torque_on,
+                    wake: limits.wake,
+                    give_way: limits.give_way,
+                    limp: limits.limp,
+                    refused_let_go: limits.refused_let_go,
+                    rest_glance: limits.rest_glance,
+                    look_at_name: limits.look_at_name,
+                    recover_force: Some(300),
+                    recover_load: Some(250),
+                    recover_speed: Some(100.0),
+                    energy: true,
+                    ..unit
+                };
+            },
+        );
+        let (report, lamp) = (&powered.report, &powered.lamp);
+        assert!(report.stood, "{joint}: {:?}", report.stop);
+        assert_eq!(report.stop, Stop::Cancelled, "{joint}");
+        assert!(held_with_torque_on(lamp), "{joint}");
+        let id = u8::try_from(joint + 1).unwrap();
+        let after: Vec<u16> = lamp
+            .goals
+            .iter()
+            .zip(&lamp.goal_times)
+            .filter(|(_, at)| (Duration::from_secs(142)..Duration::from_secs(147)).contains(*at))
+            .filter_map(|(goals, _)| {
+                goals
+                    .iter()
+                    .find(|(of, _)| *of == id)
+                    .map(|(_, goal)| *goal)
+            })
+            .collect();
+        assert!(
+            after
+                .windows(2)
+                .all(|two| two[0].abs_diff(two[1]) <= ARM_GOAL_STEP),
+            "{joint}: {after:?}"
+        );
+        assert!(
+            after.iter().any(|goal| goal.abs_diff(stand) <= 100),
+            "{joint}: {after:?}"
+        );
+    }
 }
 
 /// The reviewer's 05:51 probe on #1192: a folded elbow at rest asked 2449,
@@ -17534,8 +17639,11 @@ fn a_resting_arm_goal_more_than_a_step_away_is_refused_not_eased_toward() {
         let mut bus = Bus::new(&mut lamp, &mut clock, Some(lamp_4ace_standing()));
         bus.samples().unwrap();
         bus.send_goals(HOME, Some([2_050, 2_049])).unwrap();
-        assert_eq!(bus.eased(Joint::ElbowPitch, 2_049, 2_449, false), 2_099);
-        let goal = bus.eased(Joint::ElbowPitch, 2_049, 2_449, true);
+        assert_eq!(
+            bus.eased(Joint::ElbowPitch, 2_049, 2_449, false, None),
+            2_099
+        );
+        let goal = bus.eased(Joint::ElbowPitch, 2_049, 2_449, true, None);
         assert_eq!(goal, 2_449);
         assert!(bus.send_goals(HOME, Some([2_050, goal])).is_err());
         assert!(matches!(

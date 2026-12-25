@@ -63,6 +63,13 @@ ngoài cửa sổ vẫn được quay về phía cửa sổ, còn khớp bị ta
 tiêu của đầu được ghi khi mô-men đang bật đều được giữ trong cửa sổ ở một chỗ (`bound_head`), và được báo một lần mỗi khi bắt
 đầu. Sau khi đèn sụp xuống, một khớp chỉ được giữ lại ở đầu dải nếu nó vượt không quá 12 đơn vị; xa hơn thì bị từ chối như trước.
 
+**Tay đẩy cánh tay ra xa, thậm chí ra ngoài cửa sổ của nó** (nhóm laptop, #12831): khi đèn đang đứng, vai hoặc khuỷu
+được giữ đúng chỗ tay để. Khi tay buông, khớp quay về tư thế của nó, mỗi bước 50 đơn vị. Khoảng cách được tính từ
+mục tiêu riêng mà khớp có lúc bắt đầu được giữ, không tính từ chỗ tay để, nên tay đẩy xa hơn 400 đơn vị
+(`ARM_EASE_REACH`) vẫn quay về được. Một khớp đã được lần chạy ghi mục tiêu thì cũng được giữ ở ngoài cửa sổ, chỗ tay
+để nó, và quay về từ đó, trong dải của servo và không bao giờ xa hơn (`arm_reach`). Trước đây ở cả hai chỗ đó đèn buông
+cả năm khớp. Cánh tay được thấy nằm ngoài cửa sổ ngay lúc bắt đầu thì vẫn không được giữ ở đó (#6834).
+
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
 ## Chuyển động trong Brain v3

@@ -311,6 +311,15 @@ largest over 378 simulated runs of every clip after a held arm on both
 lamps' flags was 318), is not eased toward: the guard refuses it at once
 (`an_arm_goal_outside_its_window_is_not_eased_toward`,
 `an_arm_goal_farther_than_a_hold_release_is_refused_not_eased_toward`).
+A hand may carry a joint farther than that, and past its window (the laptop
+team's push on #12831): going back from a hold, how far is told from the goal
+the joint had of its own as the hold took it, and a joint the run has already
+given a goal may be held where a hand left it past its window and come back
+from there, inside its stored range and never farther out, as a head joint
+may. Before, the lamp let go of all five joints there. An arm found past its
+window at the start is still not taken hold of there (#6834)
+(`an_arm_held_where_a_hand_carried_it_far_eases_back_toward_its_own_goal`,
+`a_standing_arm_a_hand_carried_far_goes_back_and_the_lamp_holds`).
 Nor is any goal of a folded arm at rest: it has no hold to let go, and its
 way back from a hand is ramped already
 (`a_resting_arm_goal_more_than_a_step_away_is_refused_not_eased_toward`). On lamp-52e6 on 2026-10-17 a standing shoulder held at 2,609, short of

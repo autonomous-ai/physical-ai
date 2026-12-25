@@ -3845,12 +3845,16 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
     /// away, is left as it is for the guard to refuse at once: walking
     /// toward it would carry the arm anywhere in its window. So is any goal
     /// of a folded arm at rest (`resting`): it has no hold to let go, and
-    /// its way back from a hand is already ramped.
-    fn eased(&self, joint: Joint, from: u16, goal: u16, resting: bool) -> u16 {
+    /// its way back from a hand is already ramped. Going back from a hold
+    /// (`own`: the goal it had of its own as the hold took it), how far is
+    /// told from that goal: the rest of the way is where the hold was, and
+    /// a hand may carry a joint farther than `ARM_EASE_REACH` (the laptop
+    /// team's push on #12831, 8059696444).
+    fn eased(&self, joint: Joint, from: u16, goal: u16, resting: bool, own: Option<u16>) -> u16 {
         let (low, high) = self.window(joint);
         if self.goal_refused(joint, goal).is_none()
             || !(low..=high).contains(&goal)
-            || goal.abs_diff(from) > self.ease_reach
+            || goal.abs_diff(own.unwrap_or(from)) > self.ease_reach
             || resting
         {
             goal
@@ -3886,6 +3890,20 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         }
     }
 
+    /// The goals an arm joint the run has given a goal may be given: its window, and of one a hand
+    /// carried past it, the way back toward it from where it was last held or read, inside its stored
+    /// range, never farther out (the laptop team's push on #12831, 8059696444).
+    fn arm_reach(&self, joint: Joint) -> (u16, u16) {
+        let index = joint.index();
+        let (min, max) = self.ranges[index];
+        [self.good[index], self.goals[index]]
+            .into_iter()
+            .flatten()
+            .fold(self.window(joint), |(low, high), at| {
+                (low.min(at.max(min)), high.max(at.min(max)))
+            })
+    }
+
     /// The goals a head or base joint may be given: its window, and of a joint resting past it
     /// (held there, or brought there by a hand) the way back toward it, inside its stored range.
     fn head_window(&self, joint: Joint) -> (u16, u16) {
@@ -3911,7 +3929,9 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
     /// stored range: back toward the window, never farther out (#3504).
     /// Their goals are bounded where they are made, and the head is sent
     /// home in one write at the end. An arm goal must be inside
-    /// its joint's window, and either
+    /// its joint's window, or once the run has given it a goal, between where a hand
+    /// left it past that window and the window (`arm_reach`); an arm
+    /// found past its window is still not taken hold of there (#6834). And either
     /// within `ARM_GOAL_STEP` of the goal last written to it (before one,
     /// of where it was read), or between that goal and where it was last
     /// read, a reading within `ARM_GOAL_STEP` of the one before it: a hold
@@ -3922,9 +3942,11 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         let (low, high) = self.window(joint);
         let read = self.good[joint.index()];
         let from = self.goals[joint.index()].or(read);
+        // Before its first goal (taking hold of an arm found past its window), only the window.
         let (least, most) = match arm {
+            Some(_) if self.goals[joint.index()].is_none() => (low, high),
+            Some(_) => self.arm_reach(joint),
             None => self.head_window(joint),
-            Some(_) => (low, high),
         };
         let inside = (least..=most).contains(&goal);
         let allowed = inside
@@ -8444,6 +8466,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // A shoulder and an elbow taken from a hand's hold into the lean: how
     // far from the pose they are, and whether the hand is above that.
     let mut lean_kept: [Option<(f32, bool)>; 2] = [None; 2];
+    // The goal a shoulder and an elbow had of their own as a stall's hold took them, kept until
+    // they are back at what is wanted of them (`Bus::eased`).
+    let mut arm_own_goal: [Option<u16>; 2] = [None; 2];
     let mut started = bus.runtime.now();
     // The step the schedule counts from: it starts again after a rest, and
     // begins after any step already taken (a start after a wait for a hand
@@ -12451,8 +12476,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // pose, was asked 2683 at once by a nod, and the lamp was let go.
         if standing.is_some() {
             for (index, joint) in ARM.into_iter().enumerate() {
-                arm_goals[index] =
-                    bus.eased(joint, arm_written[index], arm_goals[index], arm_rests);
+                if let Some((was, _)) = stalls[3 + index].hold {
+                    arm_own_goal[index] = Some(was);
+                }
+                let wanted = arm_goals[index];
+                arm_goals[index] = bus.eased(
+                    joint,
+                    arm_written[index],
+                    wanted,
+                    arm_rests,
+                    arm_own_goal[index],
+                );
+                if arm_goals[index] == wanted && stalls[3 + index].hold.is_none() {
+                    arm_own_goal[index] = None;
+                }
             }
         }
         // A holder's limp base (`Asked::limp`): torque off on base yaw while
