@@ -717,11 +717,13 @@ impl ActRequest {
         }
     }
 
-    /// Whether `source` is a name the lamp itself shows light under: the app's, `pai-act`'s or a
-    /// feeling's. A program on a computer has any other.
+    /// Whether `source` is a name the lamp itself shows light under: the app's, its programs', a
+    /// feeling's or its agent's. A program on a computer has any other.
     fn the_lamps(source: &str) -> bool {
         source == Self::APP
             || source == "pai-act"
+            || source == "pai-light"
+            || source.starts_with("agent:")
             || source == "expression"
             || source.starts_with("expression-")
     }

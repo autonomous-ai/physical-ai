@@ -311,7 +311,7 @@ mod tests {
 
     impl Lamp {
         fn new(name: &str, script: &str) -> Self {
-            let root = PathBuf::from(format!("/tmp/pact-{name}-{}", std::process::id()));
+            let root = PathBuf::from(format!("/tmp/pact-play-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(root.join("lib/acts")).unwrap();
             std::fs::write(root.join("lib/acts/sway.py"), "one").unwrap();
@@ -585,10 +585,9 @@ mod tests {
             .subscribe_typed(ActLibrary::TOPIC, "test", ActLibrary::TYPE)
             .unwrap();
         while later.recv(Duration::ZERO).unwrap().is_some() {}
-        // In real time: the bus finds a new reader by its own clock, not by the turn's.
         let from = Instant::now();
         while later.recv(Duration::ZERO).unwrap().is_none() {
-            assert!(from.elapsed() < Duration::from_secs(15), "never told again");
+            assert!(from.elapsed() < Duration::from_secs(15), "never said again");
             lamp.turn();
         }
     }
