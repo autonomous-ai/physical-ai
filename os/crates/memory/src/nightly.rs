@@ -2814,10 +2814,10 @@ mod tests {
         assert_eq!(heard(&rest), ["I was born in Hue."]);
     }
 
-    /// From two lines the room keeps to the two pages the brain is told of a
-    /// person (`crate::told`): who they are, and their newest week.
+    /// From two lines the room keeps to a person's newest week, as the brain is
+    /// told it (`crate::told`), and to the store's own summary of them.
     #[test]
-    fn the_rooms_lines_reach_who_somebody_is_and_their_week() {
+    fn the_rooms_lines_reach_a_persons_week_and_summary() {
         let mut s = Scratch::new("said-pages");
         let then = NOW - 7 * DAY_MS;
         room_line(&mut s, then, "I work at the city library.", Some(MAI));
@@ -2855,13 +2855,13 @@ mod tests {
                 "proposal":{"chapter":{"text":who,"cites":got["ids"]}}}),
             NOW,
         );
-        let written = s.1.written_of(MAI).unwrap();
-        assert_eq!(written.summary, who);
-        assert_eq!(written.week.unwrap().text, who);
+        let mai = Person::new(MAI).unwrap();
+        assert_eq!(s.1.summary(&mai).unwrap().unwrap()["text"], who);
+        assert_eq!(s.1.written_of(MAI).unwrap().week.unwrap().text, who);
         // The line that said so forgotten, neither page tells it.
         s.ask(json!({"op":"forget_about","about":[["library"]]}), NOW);
-        let written = s.1.written_of(MAI).unwrap();
-        assert_eq!((written.summary.as_str(), written.week), ("", None));
+        assert_eq!(s.1.summary(&mai).unwrap(), None);
+        assert_eq!(s.1.written_of(MAI).unwrap().week, None);
     }
 
     /// What the night wrote on a person's pages from the room's lines goes

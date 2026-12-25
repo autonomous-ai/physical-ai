@@ -502,16 +502,10 @@ impl Days {
             .optional()?)
     }
 
-    /// What the night wrote of `id` (`crate::told`): the summary and the newest chapter.
+    /// What the store has of `id` for their topic (`crate::told`): the newest chapter and their last lines.
     pub fn written_of(&mut self, id: &str) -> Result<crate::told::Written> {
         let person = Person::new(id).ok_or_else(|| bad("not a person"))?;
-        let summary = self.summary(&person)?;
         Ok(crate::told::Written {
-            summary: summary
-                .as_ref()
-                .and_then(|summary| summary["text"].as_str())
-                .unwrap_or_default()
-                .to_owned(),
             week: self.newest_chapter(&person)?,
             last: self.last_lines(&person)?,
         })
