@@ -47,9 +47,13 @@ def made_up_reply(asked):
     if "<observations>" in str(asked["messages"][0]["content"]):
         said = re.findall(r"^\W*(?:User|Assistant)?\W*(?:\([^)]*\))?\W*([\w-]+: .+)$", words, re.M)
         return "<observations>\n" + "\n".join(f"* {line}" for line in said or ["nothing said"]) + "\n</observations>"
+    new = re.findall(r"^\s*\[(F\d+)\] (.+?)(?: \(mentioned_at.*)?$", words, re.M)
+    if new:  # Hindsight's folding: each fact is a new one; a fact left out would be asked again and again, alone
+        return json.dumps({"facts": [{"fact_id": name, "about": "", "kind": "lasting", "existing": [], "adds": "yes", "new": [what],
+                                      "same_as_fact": None} for name, what in new], "deletes": []})
     facts = [{"what": line, "when": "N/A", "where": "N/A", "who": line.split(" ")[0], "why": "N/A", "fact_type": "world",
               "fact_kind": "conversation", "entities": [{"text": line.split(" ")[0]}]} for line in said]
-    return json.dumps({"facts": facts, "title": "A talk with the lamp", "content": " ".join(said) or "Nothing was said.",
+    return json.dumps({"facts": facts, "memory": [{"text": line} for line in said], "title": "A talk with the lamp", "content": " ".join(said) or "Nothing was said.",
                        "atomic_facts": {"time": "", "atomic_fact": said}})
 
 
