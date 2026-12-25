@@ -618,19 +618,6 @@ struct JustSaid {
     whole: bool,
 }
 
-/// The lamp's own remark, or something it owed, that the voice took to say: its line is told only once
-/// the voice has begun, and until then nothing else that the mind words knew of it. What was looked up
-/// was told again right after the lamp had said it by itself (the virtual lamp, 26 Dec).
-struct Remark {
-    /// When the voice took it, on [`clock::now_us`]'s clock.
-    taken_us: u64,
-    text: String,
-    /// The ask that says it, as the voice names it on its line and its outcome.
-    say: String,
-    /// What it was said for.
-    of: Vec<String>,
-}
-
 /// A line heard lately: its id, its words, who said it, and when it came.
 struct LineKept {
     id: String,
@@ -720,11 +707,6 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
 /// long an answer is taken as still being said when no [`Senses::own_lines`] tells it is over.
 const SPOKEN_CHARS: u64 = 10;
 const BEGINS_WITHIN: Duration = Duration::from_secs(10);
-
-/// By when `text`, given to the voice, has been said.
-fn spoken_within(text: &str) -> Duration {
-    Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN
-}
 
 /// What the mind reads of the lamp. Blocking: the mind calls it off its answer's task.
 pub trait Senses: Send + Sync + 'static {
@@ -1043,8 +1025,6 @@ pub struct Mind {
     saying: std::sync::Mutex<Option<(u64, String, Option<sign_in::Secret>)>>,
     /// The last answer said by the mind's own asks, until the voice has told its line.
     just_said: std::sync::Mutex<Option<JustSaid>>,
-    /// The last one the voice took.
-    remark: std::sync::Mutex<Option<Remark>>,
     line_ended: tokio::sync::Notify,
     /// The day's record (`record`), once it is kept.
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
@@ -1508,7 +1488,6 @@ impl Mind {
             line_ends: std::sync::Mutex::default(),
             saying: std::sync::Mutex::default(),
             just_said: std::sync::Mutex::default(),
-            remark: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
@@ -3040,36 +3019,8 @@ impl Mind {
         }
         self.held.forget_asked(forgot_us);
         said.extend(self.held.not_done_yet(now));
-        said.extend(self.remark_said(&said, forgot_us, now_us));
         said.sort_by_key(|line| std::cmp::Reverse(line.ago));
         said
-    }
-
-    /// The last [`Remark`], until its line is among `said`, its words must be over, or the voice tells
-    /// that it didn't say them: words nobody heard are no answer they have.
-    fn remark_said(&self, said: &[Own], forgot_us: u64, now_us: u64) -> Option<Own> {
-        let mut remark = self.remark.lock().ok()?;
-        remark.take_if(|remark| {
-            let since = Duration::from_micros(now_us.saturating_sub(remark.taken_us));
-            remark.taken_us <= forgot_us
-                || since > spoken_within(&remark.text)
-                || (said.iter().filter(|line| line.lamps()))
-                    .any(|line| line.of.contains(&remark.say))
-                || (self.actors.outcome(&remark.say, std::time::Instant::now()))
-                    .is_some_and(|end| end.outcome != pai_msgs::Went::Did)
-        });
-        let remark = remark.as_ref()?;
-        let secret = self.untold(&remark.of);
-        Some(Own {
-            ago: Duration::from_micros(now_us.saturating_sub(remark.taken_us)),
-            theirs: false,
-            by: Sayer::default(),
-            text: secret.map_or_else(|| remark.text.clone(), |secret| secret.told().to_owned()),
-            cut: false,
-            as_is: false,
-            of: remark.of.clone(),
-            misnamed: false,
-        })
     }
 
     /// The answer the lamp is still saying, as a last line after [`lately::note`]'s: the lamp's
@@ -3090,8 +3041,8 @@ impl Mind {
         let saying = self.saying.lock().ok().and_then(|saying| saying.clone());
         let (began_us, text, untold) = saying.filter(|(_, text, _)| !text.is_empty())?;
         let since = Duration::from_micros(clock::now_us().saturating_sub(began_us));
-        let over =
-            since > spoken_within(&text) || own.iter().any(|line| line.lamps() && line.ago < since);
+        let lasts = Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
+        let over = since > lasts || own.iter().any(|line| line.lamps() && line.ago < since);
         let text = untold.map_or(text, |secret| secret.told().to_owned());
         (!over).then_some(text)
     }
