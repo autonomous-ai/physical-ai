@@ -39,7 +39,7 @@ def fill(shape, rules, said):
         if either in shape:
             return fill(shape[either][0], rules, said)
     if "const" in shape or "enum" in shape:
-        return shape.get("const", (shape.get("enum") or [None])[0])
+        return "English" if "English" in shape.get("enum", ()) else shape.get("const", (shape.get("enum") or [None])[0])
     kind = shape.get("type")
     kind = kind[0] if isinstance(kind, list) else kind
     if kind == "object":
@@ -56,6 +56,8 @@ def made_up_reply(asked):
     words = asked["messages"][-1]["content"]
     words = words if isinstance(words, str) else " ".join(part.get("text", "") for part in words)
     said = [f"{who} said: {what}" for who, what in re.findall(r"^\W*(?:\[[^\]]+\]\s*)+([\w-]+)[^:\n]{0,40}: (.+)$", words, re.M)]
+    said += [f"{who} said: {what}" for who, what in re.findall(r'"speaker": (.+),\s*"content": (.+)$', words, re.M)]  # EverOS
+    said += re.findall(r"[\w-]+ said: .+?(?= [\w-]+ said: |$)", "".join(re.findall(r"<episode_text>(.*)</episode_text>", words, re.S)).strip())
     schema = ((asked.get("response_format") or {}).get("json_schema") or {}).get("schema")
     if schema and "facts" not in schema.get("properties", {}):
         return json.dumps(fill(schema, schema.get("$defs", {}), said))
@@ -68,7 +70,7 @@ def made_up_reply(asked):
                                       "same_as_fact": None} for name, what in new], "deletes": []})
     facts = [{"what": line, "when": "N/A", "where": "N/A", "who": line.split(" ")[0], "why": "N/A", "fact_type": "world",
               "fact_kind": "conversation", "entities": [{"text": line.split(" ")[0]}]} for line in said]
-    return json.dumps({"facts": facts, "memory": [{"text": line} for line in said], "title": "A talk with the lamp", "content": " ".join(said) or "Nothing was said.",
+    return json.dumps({"facts": facts, "memory": [{"text": line} for line in said], "title": "A talk with the lamp", "content": " ".join(said) or "Nothing was said.", "summary": " ".join(said)[:200],
                        "atomic_facts": {"time": "", "atomic_fact": said}})
 
 
