@@ -877,6 +877,54 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
     assert_eq!(words(&stream).len(), 3, "{:?}", words(&stream));
 }
 
+/// Left alone it can't read its own last quiet record again (one thought 855 times in an hour, 25 Dec,
+/// #12964): the moment says since when nothing came, with its notes. What it made of a sound stays as it
+/// was, and is not written over by the quiet step after it.
+#[tokio::test]
+async fn a_quiet_step_leaves_no_record_and_writes_over_none() {
+    let quiet = |thought: &str| {
+        format!("seeing: a desk\nthought: {thought}\nmy notes: the \"red\" box\nactions: none\n")
+    };
+    let answers = [
+        "he is gone",
+        "still gone",
+        "a bang, where",
+        "gone again",
+        "yes, gone",
+    ];
+    let answers: Vec<String> = answers.iter().map(|thought| quiet(thought)).collect();
+    let model = Scripted::new(answers.iter().map(|said| Turn::says(&[said])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 2_000_000, &awake()).await;
+    let bang = Fresh {
+        events: vec!["sudden_sound".into()],
+        ..Fresh::default()
+    };
+    stream.poll(2_500_000, &awake(), bang);
+    for at in 3..=5 {
+        until_said(&mut stream, at * 1_000_000, &awake()).await;
+    }
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let asked = model.asked();
+    // The second step, after one quiet one: no answer of its own to read, but its notes.
+    let since = "Nothing new has come since 09:32 on Tuesday, and you did nothing in that time.\n\
+        Your notes from it: \"the 'red' box\"\n";
+    assert_eq!(asked[1].messages.len(), 2, "{:?}", asked[1].messages);
+    assert!(asked[1].words.contains(since), "{}", asked[1].words);
+    // The fifth: the quiet before the bang is told with it, then what it made of the bang, once.
+    let last = asked.last().unwrap();
+    assert_eq!(last.messages.len(), 4, "{:?}", last.messages);
+    assert_eq!(
+        last.messages[1]["content"],
+        "At 09:32 on Tuesday, 2 moments alike: nothing new, and you did nothing.\n\
+         At 09:32 on Tuesday, 2 moments alike:\n  - sudden_sound"
+    );
+    let made = last.messages[2]["content"].as_str().unwrap();
+    assert!(made.contains("a bang, where"), "{made}");
+    assert!(last.words.contains(since), "{}", last.words);
+}
+
 /// Memory's pages that come later go into the opening in place: the history stays.
 #[tokio::test]
 async fn a_later_opening_takes_the_place_of_the_first_and_the_history_stays() {
@@ -1353,10 +1401,9 @@ async fn three_hundred_quiet_steps_fold_into_two_exchanges_around_the_arrival() 
     assert_eq!(stream.conversation().exchanges(), 3);
     assert!(stream.chars() < 2_000, "{}", stream.chars());
     let kept = stream.history();
-    // The first run of rests: its count, and the rest's own record, "actions: none".
-    let quiet = "At 09:32 on Tuesday, 150 moments alike: nothing new.";
-    assert_eq!(kept[0].0, quiet);
-    assert!(kept[0].1.contains("actions: none"), "{kept:?}");
+    // The first run of rests: its count, and no record, or the model writes it again.
+    let quiet = "At 09:32 on Tuesday, 150 moments alike: nothing new, and you did nothing.";
+    assert_eq!(kept[0], (quiet.to_owned(), String::new()));
     // The arrival, which acted, between the two runs.
     assert_eq!(kept[1].0, "At 09:32 on Tuesday:\n  - arrived (track-1)");
     assert_eq!(kept[2].0, quiet);
@@ -2808,7 +2855,8 @@ fn steps_alike_with_nothing_new_fold_into_one_entry() {
     let last = conversation.newest().unwrap();
     assert_eq!((last.until_us, last.times), (2, 2));
     assert_eq!(last.when, ("09:32".to_owned(), "09:33".to_owned()));
-    assert_eq!(last.answer, "thought: still quiet\nactions: none");
+    // Its record stays what the first of them wrote.
+    assert_eq!(last.answer, "thought: quiet\nactions: none");
     // A rest that something came to is its own (tests-9674, #12641 c7983976973).
     conversation.keep(rests(3, "09:33", "he's reading to himself"), true);
     assert_eq!(conversation.exchanges(), 2);

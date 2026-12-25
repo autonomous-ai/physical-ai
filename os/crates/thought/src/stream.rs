@@ -555,19 +555,21 @@ pub struct Entry {
     pub times: usize,
     /// What its record did, as the model wrote it.
     pub actions: Vec<(record::Kind, String)>,
-    /// The record of the newest of them, whole.
+    /// Its record, whole: the newest that did something, or what the first of them made of what came. A
+    /// quiet step after it never writes over it ([`Conversation::keep`]).
     pub answer: String,
+    /// The newest of them's own notes, which come back in the next moment ([`Stream::quiet`]).
+    pub notes: String,
 }
 
 impl Entry {
     /// A step begun at `at_us`, told it was `when`, that answered `answer`.
     pub fn new(at_us: u64, when: &str, answer: String) -> Self {
-        let actions = record::parse(&answer).map_or_else(
-            |_| Vec::new(),
+        let (actions, notes) = record::parse(&answer).map_or_else(
+            |_| (Vec::new(), String::new()),
             |record| {
-                (record.actions.into_iter())
-                    .map(|act| (act.kind, act.what))
-                    .collect()
+                let acts = record.actions.into_iter().map(|act| (act.kind, act.what));
+                (acts.collect(), record.answers.notes)
             },
         );
         Self {
@@ -576,6 +578,7 @@ impl Entry {
             times: 1,
             actions,
             answer,
+            notes,
         }
     }
 
@@ -622,10 +625,18 @@ impl Conversation {
     }
 
     /// The request for a step: the opening with the day so far, `history` (each entry's words and its
-    /// record), then the whole new moment.
+    /// record), then the whole new moment. An entry with no record is a quiet time: it is told before
+    /// what ended it, and the one still going on in the moment itself.
     pub fn ask(&self, history: &[(String, String)], moment: &str) -> Ask {
         let mut messages = vec![json!({"role": "system", "content": self.system()})];
+        let mut quiet = String::new();
         for (line, answer) in history {
+            if answer.is_empty() {
+                quiet.push_str(line);
+                quiet.push('\n');
+                continue;
+            }
+            let line = std::mem::take(&mut quiet) + line;
             messages.push(json!({"role": "user", "content": line}));
             messages.push(json!({"role": "assistant", "content": answer}));
         }
@@ -649,7 +660,9 @@ impl Conversation {
     }
 
     /// Keeps a step. One to which nothing `new` had come but what its own acts came to, and which does
-    /// what the newest entry did, is that entry going on: the entry stands for it too, with its record.
+    /// what the newest entry did, is that entry going on: the entry stands for it too. If they did
+    /// nothing, the entry keeps the record it began with: what the lamp made of a sound was gone with
+    /// the next quiet step, and the old thought was back, 11 times of 11 (a lamp, 25 Dec, #12964).
     pub fn keep(&mut self, step: Entry, new: bool) {
         if let Some(last) = self.history.last_mut()
             && !new
@@ -658,7 +671,10 @@ impl Conversation {
             last.until_us = step.until_us;
             last.when.1 = step.when.1;
             last.times += 1;
-            last.answer = step.answer;
+            if !step.actions.is_empty() {
+                last.answer = step.answer;
+            }
+            last.notes = step.notes;
             return;
         }
         self.history.push(step);
@@ -1468,23 +1484,54 @@ impl Stream {
 
     /// The history as it is sent: each entry's words, what had happened by then since the one before
     /// it, and its record. An entry says the time and not how long ago, so it reads the same at the
-    /// next step: the service needn't read it anew, nor the day's record keep it again.
+    /// next step: the service needn't read it anew, nor the day's record keep it again. One to which
+    /// nothing came and that did nothing has no record: read back, the lamp wrote it again, one thought
+    /// 855 times (25 Dec, #12964).
     pub fn history(&self) -> Vec<(String, String)> {
         let mut after_us = None;
         let mut told = Vec::new();
         for entry in &self.conversation.history {
             let mut text = entry.words();
             let happened = self.happened(after_us, entry.until_us);
-            if happened.is_empty() {
+            let quiet = happened.is_empty() && entry.actions.is_empty();
+            if quiet {
+                text.push_str(" nothing new, and you did nothing.");
+            } else if happened.is_empty() {
                 text.push_str(" nothing new.");
             }
             for (_, what) in happened {
                 text.push_str(&format!("\n  - {what}"));
             }
-            told.push((text, entry.answer.clone()));
+            let record = match quiet {
+                true => String::new(),
+                false => entry.answer.clone(),
+            };
+            told.push((text, record));
             after_us = Some(entry.until_us);
         }
         told
+    }
+
+    /// The quiet time still going on: since when nothing new came while it did nothing, and the notes it
+    /// wrote last. None as soon as it does something. After one step alone that something came to, the
+    /// record says it all.
+    fn quiet(&self) -> Option<String> {
+        let entry = self.conversation.newest()?;
+        let alone = entry.times == 1 && !self.history().last()?.1.is_empty();
+        if !entry.actions.is_empty() || alone {
+            return None;
+        }
+        let since = match entry.when.0.as_str() {
+            "" => String::new(),
+            from => format!(" since {from}"),
+        };
+        let mut text = format!("Nothing new has come{since}, and you did nothing in that time.\n");
+        let notes = entry.notes.trim();
+        if !notes.is_empty() {
+            let words = notes.replace('"', "'").replace(['\n', '\r'], " ");
+            text.push_str(&format!("Your notes from it: \"{words}\"\n"));
+        }
+        Some(text)
     }
 
     /// How long the history is, in characters.
@@ -1517,6 +1564,9 @@ impl Stream {
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
         text.push_str(&view.now.words(now_us));
+        if let Some(quiet) = self.quiet() {
+            text.push_str(&quiet);
+        }
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
             text.push('\n');

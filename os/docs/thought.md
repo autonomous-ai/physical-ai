@@ -283,7 +283,7 @@ owner, 24 December, #12831 c8029674363). An entry is its input, what had happene
 before it with what came of it, and its output, the record, both sent back to each step after:
 
 ```
-At 16:55 on Thursday, 14 moments alike: nothing new.
+At 16:55 on Thursday, 14 moments alike: nothing new, and you did nothing.
 At 16:57 on Thursday:
   - they said: "Look at this cake."
   - you said: "Do you have a recipe for that?"
@@ -293,8 +293,8 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 ```
 
 - **A step to which nothing new had come, and which does what the entry before did, is that entry going on**
-  (`Conversation::keep`): one entry stands for them all, with their count, the first and last time and the
-  newest record. Doing the same is the same actions, by kind and words, as the model wrote them; none is the
+  (`Conversation::keep`): one entry stands for them all, with their count and the first and last time, and the
+  newest record if they acted. Doing the same is the same actions, by kind and words, as the model wrote them; none is the
   same as none. A picture alone and a sound with no words are nothing new. So 300 quiet steps around an
   arrival are three entries.
 - **What its own acts came to is the end of those acts, and no news** (`Happening::is_news`): the lamp's own
@@ -305,6 +305,12 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 - **An act is told once, with all it came to,** as are words it said again, when nothing else happened between:
   `your act: talk ask about the recipe (did, your ask; dropped, busy, your ask, 3 times in a row)`.
 - **Another act, or anything new, begins an entry.** What the lamp did is in the entry it ended in.
+- **A quiet step leaves no record, and writes over none.** An entry to which nothing came and that did nothing
+  is told in one line before what ended it, without what the model wrote. The one still going on is told in the
+  moment: `Nothing new has come since 16:58 on Thursday, and you did nothing in that time.`, with its newest
+  `my notes` (`Stream::quiet`). Quiet steps after a sound keep the record of the step that heard it. Read back,
+  the model wrote its last quiet record again: 855 steps with one thought in 44 minutes alone, and after each
+  new thought the old one was back within 3 steps, 11 times of 11 (25 Dec, #12964 c8068256594, c8068533702).
 - **Why:** kept one a step, the history was forty copies of one moment, and the model copied them: on a lamp
   488 of 624 steps heard, noticed and thought word for word what the step before had, and after "I need to
   focus" it asked the same question for 48 s (#12831 c8028512954).
