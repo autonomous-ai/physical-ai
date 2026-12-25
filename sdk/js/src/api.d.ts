@@ -241,8 +241,6 @@ export declare const topics: {
   readonly name_near: Topic<"name/near", NameHeard>;
   /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
   readonly name_rising: Topic<"name/rising", NameHeard>;
-  /** The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finis… */
-  readonly onboarding_pending: Topic<"onboarding/pending", OnboardingPending>;
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   readonly output_caps: Topic<"output/caps", OutputCaps>;
   /** Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… */
@@ -300,6 +298,8 @@ export declare const topics: {
   readonly services_linked_request: Topic<"services/linked/request", ServicesLinkedRequest>;
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   readonly setup_language: Topic<"setup/language", SetupLanguage>;
+  /** What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first updat… */
+  readonly setup_meeting: Topic<"setup/meeting", SetupMeeting>;
   /** The voice the lamp speaks in (`{voice: "Brian" \\| null, own?: "HeyGen"}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser… */
   readonly setup_voice: Topic<"setup/voice", SetupVoice>;
   /** The time zone a person gave the lamp (`{zone: "Asia/Ho_Chi_Minh" \\| null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f… */
@@ -1072,22 +1072,6 @@ export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";
 /** When the self-test ran. */
 export type Occasion = "factory" | "first_boot" | "on_demand";
 
-/** The runner owns these identities. */
-export type OnboardingInvitation = { invitation: number; generation: number; attempt: number; step: OnboardingStep; ready: boolean };
-
-export type OnboardingPending = { invitations: Array<OnboardingInvitation>; walk?: boolean; done_at_unix_ms?: number | null; walk_id?: number | null; steps_ended?: Array<OnboardingStepEnded>; walk_steps?: Array<string>; asking?: OnboardingStepAsked | null };
-
-export type OnboardingStep = "privacy" | "how_you_sound" | "giving_way" | "unknown";
-
-/** The walk step asked (#8871): its name and when, in Unix ms; for "how you sound", when its last accepted call was and the calls counted, so the app shows how many are left. */
-export type OnboardingStepAsked = { step: string; at: number; tries?: OnboardingTries | null };
-
-/** One walk step's end (#5979): its name, its outcome as the walk keeps it (`done`, `skipped`, `failed` or `not_available`) and when, in Unix ms. */
-export type OnboardingStepEnded = { step: string; outcome: string; at: number; tries?: OnboardingTries | null };
-
-/** A step's tries counted (#8871 phase 2): `ok` of `need` accepted. */
-export type OnboardingTries = { ok: number; need: number };
-
 export type Online = { online?: boolean | null; from: string; down_for_s?: number | null };
 
 /** Whether the person is open to a word, as the world view judges it: the opening the choice and the mind act at. */
@@ -1225,6 +1209,9 @@ export type ServicesLinkedRequest = { line: string };
 
 /** The owner's language as setup keeps it. */
 export type SetupLanguage = { language?: string | null };
+
+/** What the lamp has met since it was set up. */
+export type SetupMeeting = { began_ms?: number | null; ended_ms?: number | null; seen_ms?: number | null; face_ms?: number | null; petted_ms?: number | null; called_ms?: number | null; updating?: boolean };
 
 /** The voice the lamp speaks in. */
 export type SetupVoice = { voice?: string | null; own?: string | null };

@@ -11,7 +11,7 @@
 //! lamp's **own** idea with no words; and the four seen reactions (Seen
 //! drink, eat, tired and celebrate), whose remarks are **own** with words,
 //! what was seen as their one fact. Any other skill (a nudge such as Sit
-//! back or Posture, Task news, Onboarding, a reaction) takes its shape from
+//! back or Posture, Task news, a reaction) takes its shape from
 //! what its run would say ([`speech`]): no words is **own** without words;
 //! a note the voice words is **own** with words, the mind wording it from
 //! the note as its brief; words only the skill has (its exact lines, words

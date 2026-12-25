@@ -25,12 +25,6 @@ pub enum Control {
     Authority {
         snapshot: Snapshot,
     },
-    /// Private boot-scoped ring hold for required-face capture. The worker
-    /// acknowledges the completed blank before capture may begin.
-    RingHold {
-        token: u64,
-        held: bool,
-    },
     ConnectReference {
         peer: BootId,
     },
@@ -58,7 +52,6 @@ impl<'de> Deserialize<'de> for Control {
         #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
         enum StrictControl {
             Authority { snapshot: Snapshot },
-            RingHold { token: u64, held: bool },
             ConnectReference { peer: BootId },
             StartCapture {},
             ProviderOutputCapacity { through: u64 },
@@ -66,7 +59,6 @@ impl<'de> Deserialize<'de> for Control {
         }
         Ok(match StrictControl::deserialize(deserializer)? {
             StrictControl::Authority { snapshot } => Self::Authority { snapshot },
-            StrictControl::RingHold { token, held } => Self::RingHold { token, held },
             StrictControl::ConnectReference { peer } => Self::ConnectReference { peer },
             StrictControl::StartCapture {} => Self::StartCapture,
             StrictControl::ProviderOutputCapacity { through } => {
@@ -101,52 +93,6 @@ impl OpenWaited {
     }
 }
 
-/// Physical source evidence already accepted by the Controls switch fence.
-/// This is metadata, never a microphone permission or software-mute report.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct PrivacyReceipt {
-    pub controls_session: String,
-    pub physical: pai_msgs::PrivacySwitch,
-}
-
-impl PrivacyReceipt {
-    pub fn check(&self) -> io::Result<()> {
-        if self.controls_session.len() != 16
-            || !self
-                .controls_session
-                .bytes()
-                .all(|byte| byte.is_ascii_hexdigit())
-            || self.physical.check().is_err()
-            || self.physical.muted.is_none()
-            || self.physical.fault.is_some()
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "invalid physical privacy receipt",
-            ));
-        }
-        Ok(())
-    }
-}
-
-impl<'de> Deserialize<'de> for PrivacyReceipt {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Fields {
-            controls_session: String,
-            physical: pai_msgs::PrivacySwitch,
-        }
-        let fields = Fields::deserialize(deserializer)?;
-        let value = Self {
-            controls_session: fields.controls_session,
-            physical: fields.physical,
-        };
-        value.check().map_err(serde::de::Error::custom)?;
-        Ok(value)
-    }
-}
-
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkerEvent {
@@ -166,11 +112,6 @@ pub enum WorkerEvent {
     Ring {
         report: crate::ring_wire::RingFeedback,
     },
-    RingHeld {
-        token: u64,
-        held: bool,
-        finished_at_us: u64,
-    },
     DiagnosticsStarted {
         started: DiagnosticStarted,
     },
@@ -180,9 +121,6 @@ pub enum WorkerEvent {
     Privacy {
         acquired_at_us: u64,
         muted: bool,
-        /// Legacy direct GPIO has no Controls source identity.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        receipt: Option<PrivacyReceipt>,
     },
     /// The selected worker's acquisition expired. This is not a new physical
     /// reading; the coordinator closes its gate and may ride the bounded gap.
@@ -932,88 +870,5 @@ mod playback_gap_receipt_tests {
             assert!(gap.is_valid_receipt(phase, 101));
             assert!(gap.is_valid_receipt(phase, u64::MAX));
         }
-    }
-}
-
-#[cfg(test)]
-mod privacy_receipt_tests {
-    use super::*;
-    use pai_msgs::{ClockStamp, PrivacySwitch};
-
-    fn receipt() -> PrivacyReceipt {
-        PrivacyReceipt {
-            controls_session: "0123456789abcdef".into(),
-            physical: PrivacySwitch {
-                stamp: ClockStamp {
-                    clock_id: "test-clock".into(),
-                    at_us: 100,
-                    sequence: 7,
-                },
-                reader_session_id: "reader".into(),
-                muted: Some(true),
-                fault: None,
-            },
-        }
-    }
-
-    #[test]
-    fn legacy_privacy_event_remains_receipt_free() {
-        let value: WorkerEvent =
-            serde_json::from_str(r#"{"kind":"privacy","acquired_at_us":100,"muted":true}"#)
-                .unwrap();
-        assert!(matches!(value, WorkerEvent::Privacy { receipt: None, .. }));
-        assert!(
-            !serde_json::to_value(value)
-                .unwrap()
-                .as_object()
-                .unwrap()
-                .contains_key("receipt")
-        );
-    }
-
-    #[test]
-    fn controls_receipt_retains_original_source_and_acquisition() {
-        let original = receipt();
-        let event = WorkerEvent::Privacy {
-            acquired_at_us: 100,
-            muted: true,
-            receipt: Some(original.clone()),
-        };
-        let decoded: WorkerEvent =
-            serde_json::from_slice(&serde_json::to_vec(&event).unwrap()).unwrap();
-        let WorkerEvent::Privacy {
-            acquired_at_us,
-            muted,
-            receipt: Some(decoded),
-        } = decoded
-        else {
-            panic!("missing source evidence")
-        };
-        assert_eq!(decoded, original);
-        assert_eq!(decoded.physical.stamp.at_us, acquired_at_us);
-        assert_eq!(decoded.physical.muted, Some(muted));
-    }
-
-    #[test]
-    fn receipt_decode_rejects_unbounded_identity_and_unknown_physical_state() {
-        let mut invalid = receipt();
-        invalid.controls_session = "x".repeat(129);
-        assert!(
-            serde_json::from_value::<PrivacyReceipt>(serde_json::to_value(invalid).unwrap())
-                .is_err()
-        );
-        let mut invalid = receipt();
-        invalid.physical.reader_session_id = "x".repeat(129);
-        assert!(
-            serde_json::from_value::<PrivacyReceipt>(serde_json::to_value(invalid).unwrap())
-                .is_err()
-        );
-        let mut invalid = receipt();
-        invalid.physical.muted = None;
-        invalid.physical.fault = Some(pai_msgs::ControlFault::Missing);
-        assert!(
-            serde_json::from_value::<PrivacyReceipt>(serde_json::to_value(invalid).unwrap())
-                .is_err()
-        );
     }
 }

@@ -29,10 +29,10 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/care`](#topic-voice-care), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/said`](#topic-voice-said), [`voice/set/reply`](#topic-voice-set-reply), [`voice/set/request`](#topic-voice-set-request), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/stt`](#topic-voice-stt), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/show`](#topic-light-show), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
-- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/approvals`](#topic-tasks-approvals), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
+- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/approvals`](#topic-tasks-approvals), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/outcome`](#topic-robot-outcome), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/library`](#topic-act-library), [`act/now`](#topic-act-now), [`act/progress`](#topic-act-progress), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`brain/calls`](#topic-brain-calls), [`brain/config`](#topic-brain-config), [`brain/cut`](#topic-brain-cut), [`brain/events`](#topic-brain-events), [`brain/reply`](#topic-brain-reply), [`brain/run`](#topic-brain-run), [`brain/turn`](#topic-brain-turn), [`call/verdict`](#topic-call-verdict), [`cloud/model_calls`](#topic-cloud-model_calls), [`consent/state`](#topic-consent-state), [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply), [`gate/ask_stop/request`](#topic-gate-ask_stop-request), [`gate/hold`](#topic-gate-hold), [`gate/senses`](#topic-gate-senses), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/state`](#topic-mind-state), [`mind/turn`](#topic-mind-turn), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in), [`services/linked/reply`](#topic-services-linked-reply), [`services/linked/request`](#topic-services-linked-request), [`setup/language`](#topic-setup-language), [`setup/voice`](#topic-setup-voice), [`setup/zone`](#topic-setup-zone), [`thought/listening`](#topic-thought-listening), [`thought/step`](#topic-thought-step)
+- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/library`](#topic-act-library), [`act/now`](#topic-act-now), [`act/progress`](#topic-act-progress), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`brain/calls`](#topic-brain-calls), [`brain/config`](#topic-brain-config), [`brain/cut`](#topic-brain-cut), [`brain/events`](#topic-brain-events), [`brain/reply`](#topic-brain-reply), [`brain/run`](#topic-brain-run), [`brain/turn`](#topic-brain-turn), [`call/verdict`](#topic-call-verdict), [`cloud/model_calls`](#topic-cloud-model_calls), [`consent/state`](#topic-consent-state), [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply), [`gate/ask_stop/request`](#topic-gate-ask_stop-request), [`gate/hold`](#topic-gate-hold), [`gate/senses`](#topic-gate-senses), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/state`](#topic-mind-state), [`mind/turn`](#topic-mind-turn), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in), [`services/linked/reply`](#topic-services-linked-reply), [`services/linked/request`](#topic-services-linked-request), [`setup/language`](#topic-setup-language), [`setup/meeting`](#topic-setup-meeting), [`setup/voice`](#topic-setup-voice), [`setup/zone`](#topic-setup-zone), [`thought/listening`](#topic-thought-listening), [`thought/step`](#topic-thought-step)
 
 ## Body
 
@@ -4037,7 +4037,6 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`memory/today`](#topic-memory-today) | `pai_msgs/MemoryToday` | latest | as it happens | not seen on the lamp read | Today's page and what the room asked of the lamp (contract 0.150): `day` (`YYYY-MM-DD`), `text`, at most 8 KiB, its newest lines when longer, `asked`, each `{id, text}`, and `forgot`, the newest fo… |
 | [`memory/week`](#topic-memory-week) | `pai_msgs/MemoryWeek` | latest | as it happens | not seen on the lamp read | The lamp's own pages of the seven days before today that have one (contract 0.150): `days`, each `{day, text}`, oldest first, at most 8 KiB together, and `forgot`, the newest forget's mark. |
 | [`messages/out`](#topic-messages-out) | `pai_msgs/MessageOut` | event | each good for 600 s | none in 4 s | A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). |
-| [`onboarding/pending`](#topic-onboarding-pending) | `pai_msgs/OnboardingPending` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finis… |
 | [`policy/decisions`](#topic-policy-decisions) | `pai_msgs/Decision` | event | as it happens | none in 4 s | What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet… |
 | [`reports/request`](#topic-reports-request) | `pai_msgs/ReportsRequest` | event | as it happens | none in 4 s | A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held. |
 | [`reports/state`](#topic-reports-state) | `pai_msgs/ReportsState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… |
@@ -4900,67 +4899,6 @@ Example values (made up from the type, not from a lamp):
   "named": [
     "example"
   ]
-}
-```
-
-<a id="topic-onboarding-pending"></a>
-
-### `onboarding/pending`
-
-**Type** `pai_msgs/OnboardingPending` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** 2.2 a second
-
-The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finished playing (or was cut, #6353) in Unix ms, as committed in its progress file (#5812; kept through a redo, absent while unknown and from an older voice), which pai-cloud tells the app once as `onboarding.done`; and `walk_id`, when the walk began in Unix ms, with `steps_ended`, `[{step, outcome, at}]` of the four walk steps that ended, in end order (#5979; absent from an older voice), which pai-cloud tells the app step by step as `onboarding.step`; and `walk_steps` (#8871), only with the voice's `PAI_ONBOARDING_WALK_V2` on, the walk's steps after Wi-Fi in order, `try_skill` and `make_skill` among them, with which `steps_ended` holds those two too and a step left for later says `later`, and `asking`, `{step, at}`, the step Lamp asks now, which pai-cloud tells the app once as `onboarding.step` with outcome `asked` (both absent otherwise and from an older voice); for `how_you_sound`, `asking` also has `tries`, `{ok, need}`, the calls accepted and needed, with a new `at` on each accepted call (#8871 phase 2; absent for every other step and from an older voice). Said by the voice (onboarding.md). `onboarding_topics()` lists it
-
-Fields of `OnboardingPending` (`crates/msgs/src/onboarding.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `invitations` | list of object, see [`OnboardingInvitation`](#type-onboardinginvitation) | — | — |
-| `walk` | boolean (may be absent) | — | The setup walk is under way (#4367): from its start to its last step's outcome, the gaps between steps and a redo included, whether or not an invitation is pending. |
-| `done_at_unix_ms` | integer (may be absent) | ms since 1970 | When the setup walk's done line finished playing, in Unix ms, as committed in its progress file: kept through a redo, gone after a factory reset, and absent for a walk set up before it was dated or… |
-| `walk_id` | integer (may be absent) | — | This walk's id (#5979): when it began, in Unix ms, as committed in its progress file. |
-| `steps_ended` | list of object, see [`OnboardingStepEnded`](#type-onboardingstepended) (may be absent) | — | The walk's steps that ended this walk, of `where_you_sit`, `who_you_are`, `touch` and `how_you_sound` only (and `try_skill` and `make_skill` with `walk_steps`), in the order they ended. |
-| `walk_steps` | list of string (may be absent) | — | The walk Lamp leads by voice (#8871, `PAI_ONBOARDING_WALK_V2` on in the voice): its steps after Wi-Fi, in order, the ones this lamp offers. |
-| `asking` | object, see [`OnboardingStepAsked`](#type-onboardingstepasked) (may be absent) | — | The walk step Lamp is asking now, or about to ask, and when it was first asked in Unix ms (#8871, with `walk_steps` only): pai-cloud tells the app once as `onboarding.step` with `outcome` `asked`,… |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "invitations": [
-    {
-      "invitation": 1,
-      "generation": 1,
-      "attempt": 1,
-      "step": "privacy",
-      "ready": true
-    }
-  ],
-  "walk": true,
-  "done_at_unix_ms": 1,
-  "walk_id": 1,
-  "steps_ended": [
-    {
-      "step": "example",
-      "outcome": "example",
-      "at": 1,
-      "tries": {
-        "ok": 1,
-        "need": 1
-      }
-    }
-  ],
-  "walk_steps": [
-    "example"
-  ],
-  "asking": {
-    "step": "example",
-    "at": 1,
-    "tries": {
-      "ok": 1,
-      "need": 1
-    }
-  }
 }
 ```
 
@@ -6574,6 +6512,7 @@ Topics no group above takes.
 | [`services/linked/reply`](#topic-services-linked-reply) | `pai_msgs/ServicesLinkedReply` | event | as it happens | not seen on the lamp read | `{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again. |
 | [`services/linked/request`](#topic-services-linked-request) | `pai_msgs/ServicesLinkedRequest` | event | as it happens | not seen on the lamp read | A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}` |
 | [`setup/language`](#topic-setup-language) | `pai_msgs/SetupLanguage` | latest | as it happens | not seen on the lamp read | The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… |
+| [`setup/meeting`](#topic-setup-meeting) | `pai_msgs/SetupMeeting` | latest | as it happens | not seen on the lamp read | What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first updat… |
 | [`setup/voice`](#topic-setup-voice) | `pai_msgs/SetupVoice` | latest | as it happens | not seen on the lamp read | The voice the lamp speaks in (`{voice: "Brian" \\| null, own?: "HeyGen"}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser… |
 | [`setup/zone`](#topic-setup-zone) | `pai_msgs/SetupZone` | latest | as it happens | not seen on the lamp read | The time zone a person gave the lamp (`{zone: "Asia/Ho_Chi_Minh" \\| null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f… |
 | [`thought/listening`](#topic-thought-listening) | `pai_msgs/ThoughtListening` | event | as it happens | not seen on the lamp read | Whether the stream took a line as said to the lamp, by `pai-thought` alone (the writers of `thought/step`): one answer, yes or no, for every line it was given, no later than just before the step's… |
@@ -7905,6 +7844,40 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
+<a id="topic-setup-meeting"></a>
+
+### `setup/meeting`
+
+**Type** `pai_msgs/SetupMeeting` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
+
+What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first update is still owed. Kept by `pai-setup`; read by `pai-world` for `world/state`'s `self.meeting` (brain-v3-first-talk.md). Never said by a lamp set up before it
+
+Fields of `SetupMeeting` (`crates/msgs/src/setup_meeting.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `began_ms` | integer (may be absent) | ms | The first talk with a person in it began. |
+| `ended_ms` | integer (may be absent) | ms | That talk was over: once, for good. |
+| `seen_ms` | integer (may be absent) | ms | A face was well in view. |
+| `face_ms` | integer (may be absent) | ms | Somebody's face is remembered, under their name. |
+| `petted_ms` | integer (may be absent) | ms | The head was touched. |
+| `called_ms` | integer (may be absent) | ms | Somebody called it by its name. |
+| `updating` | boolean (may be absent) | — | The first update after setup is still owed: the lamp starts again when it is in. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "began_ms": 1,
+  "ended_ms": 1,
+  "seen_ms": 1,
+  "face_ms": 1,
+  "petted_ms": 1,
+  "called_ms": 1,
+  "updating": true
+}
+```
+
 <a id="topic-setup-voice"></a>
 
 ### `setup/voice`
@@ -8906,45 +8879,6 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice` | string (may be absent) | — | How the voice says the words the act is marked on, in plain words (`whispers`; contract 0.221). |
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 
-<a id="type-onboardinginvitation"></a>
-
-### `OnboardingInvitation`
-
-The runner owns these identities.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `invitation` | integer | — | — |
-| `generation` | integer | — | — |
-| `attempt` | integer | — | — |
-| `step` | one of `privacy`, `how_you_sound`, `giving_way`, `unknown` | — | — |
-| `ready` | boolean | — | — |
-
-<a id="type-onboardingstepasked"></a>
-
-### `OnboardingStepAsked`
-
-The walk step asked (#8871): its name and when, in Unix ms; for "how you sound", when its last accepted call was and the calls counted, so the app shows how many are left.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `step` | string | — | — |
-| `at` | integer | — | — |
-| `tries` | object, see [`OnboardingTries`](#type-onboardingtries) (may be absent) | — | The step's tries (#8871 phase 2): accepted so far, and needed. |
-
-<a id="type-onboardingstepended"></a>
-
-### `OnboardingStepEnded`
-
-One walk step's end (#5979): its name, its outcome as the walk keeps it (`done`, `skipped`, `failed` or `not_available`) and when, in Unix ms.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `step` | string | — | — |
-| `outcome` | string | — | — |
-| `at` | integer | — | — |
-| `tries` | object, see [`OnboardingTries`](#type-onboardingtries) (may be absent) | — | An `asked` step's tries (`OnboardingStepAsked::tries`): pai-cloud only, never on the heartbeat's ends. |
-
 <a id="type-outcome"></a>
 
 ### `Outcome`
@@ -9707,17 +9641,6 @@ The lamp's one breath: where it was at `at_us`, from 0 (out) through 0.5 (in) to
 | `phase` | number | — | — |
 | `pace` | number | — | — |
 | `at_us` | integer | µs | On the lamp's monotonic clock. |
-
-<a id="type-onboardingtries"></a>
-
-### `OnboardingTries`
-
-A step's tries counted (#8871 phase 2): `ok` of `need` accepted.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `ok` | integer | — | — |
-| `need` | integer | — | — |
 
 <a id="type-pixels"></a>
 

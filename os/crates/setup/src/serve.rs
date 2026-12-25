@@ -807,6 +807,10 @@ pub trait Save {
     /// just before the marker: best effort, it never fails setup. Nothing
     /// by default: only [`Files`] writes it, and [`NetworkOnly`] never does.
     fn first_update(&mut self) {}
+    /// What the new lamp has met, nothing yet ([`crate::meeting`]), just before the marker: best
+    /// effort, it never fails setup. Nothing by default: only [`Files`] writes it, and
+    /// [`NetworkOnly`] never does.
+    fn first_meeting(&mut self) {}
     /// Just after the marker: the parts `pai.target` wants and does not
     /// run, started ([`crate::parts`]), so a part skipped at boot before the
     /// marker was there does not wait for the next reboot. Best effort, it
@@ -1181,6 +1185,16 @@ impl Save for Files<'_> {
             }
         }
     }
+    fn first_meeting(&mut self) {
+        use crate::meeting;
+        let path = meeting::beside(&self.0.marker);
+        if let Err(error) = meeting::write(&path, &pai_msgs::SetupMeeting::default()) {
+            eprintln!(
+                "pai-setup: {} was not written ({error}): the lamp isn't told that it is new",
+                path.display()
+            );
+        }
+    }
     fn start_parts(&mut self) {
         crate::parts::start(
             crate::reset::query::read,
@@ -1387,6 +1401,7 @@ pub fn run(
             // first line is already at it (#5551).
             .map(|()| save.first_volume())
             .map(|()| save.first_update())
+            .map(|()| save.first_meeting())
             .and_then(|()| save.marker())
             // Just after the marker: what pai.target wants and does not
             // run, started, since the path's start of a target already

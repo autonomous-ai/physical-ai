@@ -5,8 +5,7 @@
 written by a script in the format `pai-bus record` writes: `controls/pet`
 as Controls says a pet (told apart, then every 100 ms, each good for
 500 ms, then `ended`); `voice/state` once a second; `expression/state`
-every 400 ms, each good for 500 ms, with `asleep`; and, where a case needs
-it, `onboarding/pending` every 500 ms. Each `expect.toml` sets the local time
+every 400 ms, each good for 500 ms, with `asleep`. Each `expect.toml` sets the local time
 of the case's first message (`clock`) and takes any of the seven lines, as
 one is picked at each run. Re-recording a case on lamp-06c1, at its lamp
 check, replaces the written one.
@@ -23,9 +22,6 @@ check, replaces the written one.
 | `a-long-pet-gets-one-line` | One pet going on for 70 s | Pass: one line, at its start (`rearm`) |
 | `never-while-asleep` | Asleep all through, a pet | Pass: nothing |
 | `not-for-the-pet-that-woke-it` | Asleep until 19 s (the kept hand's wake), the pet told apart at 19.2 s; another pet at 90 s | Pass: nothing for the first, a line at 90 s |
-| `never-during-setup` | An onboarding step pending all through, a pet | Pass: nothing |
-| `a-lamp-done-with-setup-answers` | Setup done: nothing pending and `walk` false, a pet | Pass: one line |
-| `never-in-a-setup-step-without-an-invitation` | The walk under way (`walk` true) in a step led by talk, nothing pending, a pet | Pass: nothing |
 | `never-in-quiet-hours` | From 23:00, a pet | Pass: nothing, and nothing kept for the morning |
 | `never-while-it-thinks` | Thinking from 15 s to 30 s, a pet at 20 s | Pass: nothing, and not later |
 | `never-while-it-speaks` | Speaking from 15 s to 30 s, a pet at 20 s | Pass: nothing, and not later |

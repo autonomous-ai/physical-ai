@@ -130,7 +130,6 @@ fn seen(request: u64, speaker: &str, known: (&str, &str)) -> LineSeen {
         request,
         speakers: vec![speaker.to_owned()],
         known: Some((known.0.to_owned(), known.1.to_owned())),
-        ..LineSeen::default()
     }
 }
 

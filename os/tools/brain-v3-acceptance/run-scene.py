@@ -50,7 +50,7 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-memory", "pai-bus", "pai-update")
+            "pai-mind", "pai-memory", "pai-setup", "pai-bus", "pai-update")
 # The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
 if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
     PACKAGES += ("pai-thought",)
@@ -288,6 +288,8 @@ SCENES = {
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
     "first-arrival": dict(file="first-arrival.scene", at="10:00", speed=1, run=("--brain",)),
     "first-arrival-awake": dict(file="first-arrival-awake.scene", at="10:00", speed=1, run=("--brain",)),
+    # A lamp nobody has talked with yet: the real `pai-setup meeting` beside it (contract 0.212).
+    "new-lamp": dict(file="new-lamp.scene", at="10:00", speed=1, run=("--brain", "--new")),
     "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),

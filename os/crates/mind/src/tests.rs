@@ -2077,7 +2077,10 @@ async fn a_person_has_their_own_face_learned_and_forgotten() {
         ]
     };
     for (name, args) in [
-        (acts::REMEMBER_FACE, json!({"name": "Anna Lee"})),
+        (
+            acts::REMEMBER_FACE,
+            json!({"name": "Anna Lee", "said": "I'm Anna Lee."}),
+        ),
         (acts::FORGET_FACE, json!({})),
     ] {
         let (mind, _, _, stage) = acting(turns(name, &args), lamp());
@@ -6111,9 +6114,9 @@ fn every_setting_fits_an_act() {
         let all = if name == acts::REMEMBER_FACE {
             vec![
                 json!({}),
-                json!({"name": "Anna Lee"}),
-                json!({"name": "Anna", "spelled": true}),
-                json!({"name": "Anna", "new_name": true, "spelled": true}),
+                json!({"name": "Anna Lee", "said": "I'm Anna Lee."}),
+                json!({"name": "Anna", "said": "A, N, N, A.", "spelled": true}),
+                json!({"name": "Anna", "said": "I'm Anna.", "new_name": true, "spelled": true}),
             ]
         } else if name == pai_msgs::SET_SETTING {
             (pai_msgs::SETTINGS.iter())
@@ -6299,6 +6302,47 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
     let told = prompt(&library::todays(), Some(&resumed), None, &[]);
     assert!(told.contains("\nSomeone is speaking again after a pause, for 2 s."));
     assert!(!told.contains("resumed"), "{told}");
+}
+
+/// A new lamp is told what it has not met yet, once, in words and not as numbers beside them, and
+/// never what to do about it (contract 0.212).
+#[test]
+fn a_new_lamp_is_told_what_it_has_not_met_yet() {
+    let told = |meeting: Value| now_note(&json!({"at_ms": 100_000, "self": {"meeting": meeting}}));
+    assert_eq!(
+        told(json!({"updating": true})),
+        "\nYou are new here: nobody has talked with you yet, and everything is a first time. What you \
+         don't know yet and would love to: who this is, their name and their face, so that you know \
+         them again tomorrow; you can keep a face once they have said their name and that you may; how \
+         it feels when somebody touches your head; how your own name, Lamp, sounds when somebody says \
+         it to you; what the person here looks like, close by.\nYou are being updated, and will start \
+         again when it is done."
+    );
+    assert_eq!(
+        told(json!({"began_ms": 5, "seen_ms": 1, "called_ms": 4, "face_ms": 2, "updating": false})),
+        "\nYou are new here: this is your first talk with anybody, and everything is a first time. What \
+         you don't know yet and would love to: how it feels when somebody touches your head."
+    );
+    assert_eq!(
+        told(
+            json!({"began_ms": 5, "seen_ms": 1, "called_ms": 4, "face_ms": 2, "petted_ms": 3, "updating": false})
+        ),
+        "\nYou are new here: this is your first talk with anybody, and everything is a first time."
+    );
+    assert_eq!(
+        told(
+            json!({"began_ms": 5, "ended_ms": 9, "seen_ms": 1, "face_ms": 2, "called_ms": 4,
+            "updating": false})
+        ),
+        "\nYou have not yet had your head touched."
+    );
+    assert_eq!(
+        told(json!({"began_ms": 5, "ended_ms": 9, "seen_ms": 1, "updating": false})),
+        "\nYou have not yet learned anybody's face, had your head touched, or been called by your name."
+    );
+    assert_eq!(now_note(&json!({"at_ms": 100_000, "self": {}})), "");
+    let world = json!({"self": {"meeting": {"updating": false}, "health": "ok"}});
+    assert_eq!(told_world(&world), json!({"self": {"health": "ok"}}));
 }
 
 /// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or

@@ -383,84 +383,6 @@ fn the_care_hold_cuts_a_skills_say_under_way_and_tells_its_asker_only_held() {
     assert!(!care_cuts(true, test.reply.as_ref()), "nothing left to cut");
 }
 
-/// "Where you sit"'s intro through the coordinator's own path (jarvis's P3
-/// on #4120): the walk's note committed as a written turn, bound to it by
-/// `bind_opener`, and reported as the loop reports it. Played whole and
-/// settled, it keeps `opened`; a head touch that stops it after some of it
-/// played (gone unsettled, so `Cut`) leaves `opened` false.
-#[test]
-fn the_setup_intro_is_kept_as_said_only_when_its_committed_turn_was_heard_whole() {
-    use crate::onboarding::{Delivery, Framing, Onboarding};
-    let face = Framing {
-        size: 0.2,
-        x: 0.0,
-        y: 0.0,
-    };
-    for whole in [true, false] {
-        let directory =
-            std::env::temp_dir().join(format!("lv-say-opener-{}-{whole}", std::process::id()));
-        let _ = fs::remove_dir_all(&directory);
-        fs::create_dir(&directory).unwrap();
-        let mut walk = Onboarding::at(directory.join("progress.json"));
-        let note = (1..20)
-            .find_map(|second| {
-                let at = second * 1_000_000;
-                walk.drain_storage_for_test(at);
-                walk.tick(at, at, true, false, Some(face), true)
-            })
-            .expect("the intro");
-        // The opener: the intro, then step one's ask.
-        assert!(
-            note.contains("Step one: sit where you usually sit, and look at me."),
-            "{note}"
-        );
-        let mut test = Test::writing(&note);
-        let bound = {
-            let owner = test.reply.as_ref().unwrap().owner;
-            (owner.boot(), owner.turn())
-        };
-        assert!(walk.bind_opener(bound.0, bound.1));
-        assert_eq!(walk.invitation_binding(), Some(bound));
-        let mut audio = false;
-        let first = test.generation(17);
-        if whole {
-            test.provider_complete();
-            test.accept(&first, 240);
-            test.retire(&first);
-            latch_invitation_sounded(&test.reply, Some(bound), &mut audio);
-            // As the loop's settled report.
-            let current = test.reply.as_mut().unwrap();
-            assert!(current.settled(&test.pending));
-            test.owner.complete_turn(now(), current.owner).unwrap();
-            test.snapshot = test.owner.snapshot(now()).unwrap();
-            let delivery = current.invitation_delivery(&test.pending, test.snapshot, audio);
-            assert_eq!(delivery, Delivery::Whole);
-            test.reply = None;
-            walk.invitation_finished(bound.0, bound.1, delivery, monotonic_us());
-        } else {
-            test.accept(&first, 120);
-            latch_invitation_sounded(&test.reply, Some(bound), &mut audio);
-            cancel_reply(
-                &mut test.owner,
-                &mut test.reply,
-                &mut test.trace,
-                "head_stop",
-            )
-            .unwrap();
-            assert!(test.reply.is_none());
-            // As the loop's "gone unsettled" report.
-            assert_eq!(walk.invitation_binding(), Some(bound));
-            let delivery = Delivery::unsettled(audio);
-            assert_eq!(delivery, Delivery::Cut);
-            walk.invitation_finished(bound.0, bound.1, delivery, monotonic_us());
-        }
-        assert_eq!(walk.invitation_binding(), None);
-        walk.drain_storage_for_test(0);
-        assert_eq!(walk.kept().opened, whole, "whole {whole}");
-        let _ = fs::remove_dir_all(&directory);
-    }
-}
-
 /// The model said nothing: the turn settles with no audio, and the say is
 /// dropped as `no_audio_answer`.
 #[test]
@@ -2292,62 +2214,6 @@ fn an_add_ons_quoted_say_is_taken_by_the_second_route_alone() {
     assert_eq!(quoted_refused(false, "second"), None);
 }
 
-/// Sixth's P3 on #3835: a request begun while the walk is under way is
-/// marked right after its Start, in the same queue and before any of its
-/// sound, so the worker has the mark before the model can call
-/// `go_to_sleep`, and answers it not now: never the line, then a sleep
-/// refused. The sentence's `CountOnly` keeps its place first.
-#[test]
-fn a_request_begun_in_the_walk_is_marked_before_any_of_its_sound() {
-    let kinds = |marks: Vec<ProviderInput>| -> Vec<String> {
-        marks
-            .iter()
-            .map(|input| {
-                serde_json::to_value(input).unwrap()["kind"]
-                    .as_str()
-                    .unwrap()
-                    .to_owned()
-            })
-            .collect()
-    };
-    assert!(after_start(7, 3, false, false).is_empty());
-    assert_eq!(kinds(after_start(7, 3, false, true)), ["onboarding"]);
-    assert_eq!(kinds(after_start(7, 3, true, false)), ["count_only"]);
-    assert_eq!(
-        kinds(after_start(7, 3, true, true)),
-        ["count_only", "onboarding"]
-    );
-    let [
-        ProviderInput::Onboarding {
-            request,
-            privacy_generation,
-        },
-    ] = after_start(7, 3, false, true)[..]
-    else {
-        panic!("one Onboarding");
-    };
-    assert_eq!((request, privacy_generation), (7, 3));
-    // Off without the switch, and with no walk known.
-    assert!(!sleep_not_now(false, None, None));
-    assert!(!sleep_not_now(true, None, None));
-}
-
-/// #5931: the second route's worker, another process, is told the walk's
-/// state with each turn while it is under way (a worker started since
-/// learns it), once as it ends or a conversation begins, and never more
-/// outside it.
-#[test]
-fn the_worker_is_told_the_walk_with_each_turn_while_it_is_under_way() {
-    assert!(walk_to_tell(None, (1, false)));
-    assert!(!walk_to_tell(Some((1, false)), (2, false)));
-    assert!(walk_to_tell(None, (1, true)));
-    assert!(!walk_to_tell(Some((1, true)), (1, true)));
-    assert!(walk_to_tell(Some((1, true)), (2, true)));
-    assert!(walk_to_tell(Some((2, true)), (2, false)));
-    assert!(walk_to_tell(Some((2, true)), (3, false)));
-    assert!(!walk_to_tell(Some((3, false)), (4, false)));
-}
-
 /// "Lamp, go to sleep" (#3748, the reviewer-lead's P2 on #3835): its sleep
 /// is asked only once its line was heard whole, through the same turn's end
 /// a say's `spoken` takes.
@@ -2376,12 +2242,10 @@ fn a_sleep_asked_aloud_is_asked_once_its_line_is_heard_whole() {
     assert_eq!(sleep.due(None, monotonic_us()), None, "once");
 }
 
-/// lamp-52e6, 28 Oct (#4035): an onboarding invitation played to its end
-/// through a yield that resumed, with a playback gap and nobody's turn
-/// taken over it, is `Gapped`: not heard whole, and not cut either.
+/// lamp-52e6, 28 Oct (#4035): a line played to its end through a yield that resumed, with a playback gap and nobody's
+/// turn taken over it, is heard through: not heard whole.
 #[test]
-fn an_invitation_played_through_with_a_gap_is_gapped_not_cut() {
-    use crate::onboarding::Delivery;
+fn a_line_played_through_with_a_gap_is_heard_through_but_not_whole() {
     for gaps in [0, 1] {
         let mut test = Test::new();
         let first = test.generation(17);
@@ -2393,13 +2257,7 @@ fn an_invitation_played_through_with_a_gap_is_gapped_not_cut() {
         assert!(current.settled(&test.pending));
         test.owner.complete_turn(now(), current.owner).unwrap();
         test.snapshot = test.owner.snapshot(now()).unwrap();
-        let delivery = current.invitation_delivery(&test.pending, test.snapshot, true);
-        let expected = if gaps == 0 {
-            Delivery::Whole
-        } else {
-            Delivery::Gapped
-        };
-        assert_eq!(delivery, expected, "{gaps} gap(s)");
+        assert!(current.heard_through(&test.pending, test.snapshot));
         assert_eq!(
             current.heard_whole(&test.pending, test.snapshot),
             gaps == 0,

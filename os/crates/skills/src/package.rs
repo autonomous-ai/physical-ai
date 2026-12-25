@@ -3376,9 +3376,8 @@ fn forget_seen_more(state: &Path, name: &str) -> Result<(), String> {
 }
 
 /// Why the skill `name`, granted `permissions`, can't be turned off, or
-/// nothing: one granted a core operation ([`super::CORE_GRANTS`]: night
-/// sleep, onboarding, prepare-to-unplug, the startle) is part of the lamp itself. The
-/// one rule, for the app's page and for [`turn`].
+/// nothing: one granted a core operation ([`super::CORE_GRANTS`]:
+/// prepare-to-unplug, the startle) is part of the lamp itself. The one rule, for the app's page and for [`turn`].
 pub fn cannot_turn_off(name: &str, permissions: &super::Permissions) -> Option<String> {
     (!permissions.core.is_empty())
         .then(|| format!("{name} is part of how the lamp itself works, so it can't be turned off"))

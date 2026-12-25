@@ -218,7 +218,7 @@ impl SessionPerson {
     }
 
     /// Whether a look asked now goes under `person` (proposal §8, for #8019's
-    /// `look_scope` and `asker_still_alone`): the session is still theirs,
+    /// `look_scope`): the session is still theirs,
     /// in the same face cache generation, not closed and not quiet. No
     /// face-in-view check: a passer-by does not take it.
     pub fn looks_for(&self, person: &str, now: Instant, closed_at: Option<Instant>) -> bool {

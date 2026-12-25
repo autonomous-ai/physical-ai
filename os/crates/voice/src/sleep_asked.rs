@@ -4,8 +4,7 @@
 //! asks (`HandControls::ask_sleep`): the microphones close, the ring shows
 //! its asleep face, and a tap on the head wakes it.
 //!
-//! Never while onboarding is under way (#3767): the model is told so, and
-//! nothing sleeps. Declared only with `PAI_SLEEP_ASKED=on`; never a skill.
+//! Declared only with `PAI_SLEEP_ASKED=on`; never a skill.
 
 // Nothing calls some of this yet: it waits for its home outside the voice.
 #![allow(dead_code)]
@@ -23,28 +22,6 @@ pub const LINE: &str = pai_msgs::SLEEP_LINE;
 /// The latest a sleep is asked after the model was told its line, if the
 /// line's turn never ends: the line takes about 3 s to say.
 pub const LINE_PLAYED_WITHIN_US: u64 = 8_000_000;
-/// What the model is told while onboarding is under way.
-pub const NOT_NOW: &str = "Not now: we are in the middle of getting to know each other. Say so in a few words, and that they can ask again once we are done.";
-
-/// The request that began while onboarding was under way, as the
-/// coordinator marked it (`ProviderInput::Onboarding`): one at a time, as
-/// requests are, kept for the worker's two routes alike.
-static DURING_ONBOARDING: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
-
-/// `request` began while onboarding was under way: its call is not now.
-pub fn mark_onboarding(request: u64) {
-    if let Ok(mut marked) = DURING_ONBOARDING.lock() {
-        *marked = Some(request);
-    }
-}
-
-/// Whether `request` began while onboarding was under way.
-pub fn during_onboarding(request: u64) -> bool {
-    DURING_ONBOARDING
-        .lock()
-        .is_ok_and(|marked| *marked == Some(request))
-}
-
 /// Whether the switch is on in this process's environment.
 pub fn switched_on() -> bool {
     pai_env::var(ENVIRONMENT).as_deref() == Ok("on")
@@ -87,21 +64,16 @@ pub fn tool() -> Tool {
     }
 }
 
-/// What the model is told of its call: the line to say, or, while onboarding
-/// is under way, that it is not now.
-pub fn told(onboarding: bool) -> Value {
-    told_in(onboarding, crate::language::at_start())
+/// What the model is told of its call: the line to say.
+pub fn told() -> Value {
+    told_in(crate::language::at_start())
 }
 
 /// [`told`] with the line in `language`'s words (#4473 (c)); English as
 /// it is.
-fn told_in(onboarding: bool, language: Option<crate::language::Language>) -> Value {
-    if onboarding {
-        json!({ "say": NOT_NOW })
-    } else {
-        let line = crate::language::fixed_in(language, LINE);
-        json!({ "say": format!("Say only this, nothing before or after it: \"{line}\"") })
-    }
+fn told_in(language: Option<crate::language::Language>) -> Value {
+    let line = crate::language::fixed_in(language, LINE);
+    json!({ "say": format!("Say only this, nothing before or after it: \"{line}\"") })
 }
 
 #[cfg(test)]
@@ -128,12 +100,9 @@ mod tests {
     }
 
     #[test]
-    fn the_model_is_told_the_line_or_not_now() {
-        let asleep = told(false);
+    fn the_model_is_told_the_line() {
+        let asleep = told();
         assert!(asleep["say"].as_str().unwrap().contains(LINE));
-        let walking = told(true);
-        assert_eq!(walking["say"], NOT_NOW);
-        assert!(!walking["say"].as_str().unwrap().contains(LINE));
     }
 
     /// #4473 (c): English is told today's words byte for byte; another
@@ -142,24 +111,13 @@ mod tests {
     fn the_model_is_told_the_line_in_the_owners_language() {
         use crate::language::Language;
         assert_eq!(
-            told_in(false, None)["say"],
+            told_in(None)["say"],
             format!("Say only this, nothing before or after it: \"{LINE}\"")
         );
-        let vietnamese = told_in(false, Some(Language::Vietnamese));
+        let vietnamese = told_in(Some(Language::Vietnamese));
         let said = vietnamese["say"].as_str().unwrap();
         assert!(said.contains(Language::Vietnamese.fixed(LINE).unwrap()));
         assert!(!said.contains(LINE));
-        assert_eq!(told_in(true, Some(Language::Korean))["say"], NOT_NOW);
-    }
-
-    #[test]
-    fn only_the_marked_request_is_during_onboarding() {
-        mark_onboarding(41);
-        assert!(during_onboarding(41));
-        assert!(!during_onboarding(42));
-        mark_onboarding(43);
-        assert!(!during_onboarding(41), "one at a time");
-        assert!(during_onboarding(43));
     }
 
     #[test]

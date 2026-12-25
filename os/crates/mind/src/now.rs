@@ -35,6 +35,8 @@ pub struct Now {
     pub light: Option<pai_msgs::WorldLight>,
     /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
     pub waiting: Vec<Waiting>,
+    /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
+    pub meeting: Option<pai_msgs::SetupMeeting>,
 }
 
 /// An act that waits for the body, the voice or a skill's turn.
@@ -126,6 +128,7 @@ impl Now {
             hand,
             light: crate::light_of(world),
             waiting: Vec::new(),
+            meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
         }
     }
 
@@ -160,7 +163,7 @@ impl Now {
     /// In words, at `now_us`: a line for each that is known.
     pub fn words(&self, now_us: u64) -> String {
         let long = |since: u64| for_how_long(now_us.saturating_sub(since));
-        let mut text = String::new();
+        let mut text = self.meeting.as_ref().map(new_here).unwrap_or_default();
         if let Some(since) = self.here {
             text.push_str(&format!(
                 "Someone has been here with you for {}.\n",
@@ -259,6 +262,66 @@ impl Now {
         }
         text
     }
+}
+
+/// What a new lamp has not met yet, in words. Until its first talk is over, as what it would love to
+/// know: told as bare facts, it talked about the mug and asked nobody's name (core-loop-m2's count, 25
+/// Dec). After it, as the facts they are. Only what is still open, in no order, and never a step to take.
+fn new_here(met: &pai_msgs::SetupMeeting) -> String {
+    let open: Vec<(&str, &str)> = [
+        (
+            met.face_ms,
+            "who this is, their name and their face, so that you know them again tomorrow; you can keep a \
+             face once they have said their name and that you may",
+            "learned anybody's face",
+        ),
+        (
+            met.petted_ms,
+            "how it feels when somebody touches your head",
+            "had your head touched",
+        ),
+        (
+            met.called_ms,
+            "how your own name, Lamp, sounds when somebody says it to you",
+            "been called by your name",
+        ),
+        (
+            met.seen_ms,
+            "what the person here looks like, close by",
+            "seen anybody well",
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(at, curious, fact)| at.is_none().then_some((curious, fact)))
+    .collect();
+    let mut text = String::new();
+    if met.ended_ms.is_none() {
+        text.push_str(match met.began_ms {
+            None => "You are new here: nobody has talked with you yet",
+            Some(_) => "You are new here: this is your first talk with anybody",
+        });
+        text.push_str(", and everything is a first time.");
+        if !open.is_empty() {
+            let curious: Vec<&str> = open.iter().map(|(curious, _)| *curious).collect();
+            text.push_str(&format!(
+                " What you don't know yet and would love to: {}.",
+                curious.join("; ")
+            ));
+        }
+        text.push('\n');
+    } else if let Some(((_, last), others)) = open.split_last() {
+        let others: Vec<&str> = others.iter().map(|(_, fact)| *fact).collect();
+        let list = match others.as_slice() {
+            [] => (*last).to_owned(),
+            [one] => format!("{one} or {last}"),
+            _ => format!("{}, or {last}", others.join(", ")),
+        };
+        text.push_str(&format!("You have not yet {list}.\n"));
+    }
+    if met.updating {
+        text.push_str("You are being updated, and will start again when it is done.\n");
+    }
+    text
 }
 
 /// Whether the last face it saw has gone, and isn't only out of view for a moment as somebody looks

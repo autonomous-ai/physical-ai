@@ -139,8 +139,8 @@ impl Naming {
     pub fn read(known: &std::path::Path, sticky: bool) -> NamingRead {
         let now = Instant::now();
         let seen = crate::eyes_known::now(known);
-        let held = sticky && !crate::onboarding::walk_v2::on() && seen.held_fresh(now);
-        let unsure = if crate::onboarding::walk_v2::on() || seen.named.is_some() {
+        let held = sticky && seen.held_fresh(now);
+        let unsure = if seen.named.is_some() {
             None
         } else {
             seen.unsure_fresh(now)
@@ -153,23 +153,11 @@ impl Naming {
             Self::Fresh
         };
         let from = unsure.or(seen.named.as_ref());
-        let (mark, observation) = if crate::onboarding::walk_v2::on() {
-            let observation = crate::known_faces::FaceObservation::read_required(known);
-            (
-                crate::known_faces::KnownMark::required(observation.as_ref()),
-                observation,
-            )
-        } else {
-            (
-                crate::known_faces::KnownMark::of(from, seen.names_rev),
-                crate::known_faces::FaceObservation::of_named(from),
-            )
-        };
         NamingRead {
             naming,
             there: from.is_some(),
-            mark,
-            observation,
+            mark: crate::known_faces::KnownMark::of(from, seen.names_rev),
+            observation: crate::known_faces::FaceObservation::of_named(from),
         }
     }
 
@@ -1218,7 +1206,6 @@ impl RequestScope {
     }
     pub fn revoke(&self) {
         self.context.active.store(false, Ordering::Release);
-        crate::speaking_faces::cancel_enrollment(self.context.key.request);
     }
 }
 impl Drop for RequestScope {
@@ -1415,10 +1402,7 @@ impl ScopeLease {
     /// their thread; its `remember` is written in their scope at once
     /// ([`Self::kept_by_one_face`]). No forget of any kind, no correction,
     /// rule or yes runs on it ([`Self::reads_carried`],
-    /// [`Self::changes_refused`]), but for the
-    /// held face rename's yes behind `PAI_NAMES_RENAME_YES`, taken only
-    /// from its carried person (`second_provider::held_rename`, the memory
-    /// owner's OK on #6859, 13 Nov), and it is
+    /// [`Self::changes_refused`]), and it is
     /// still never journalled or summarised ([`Self::reads_carried`]). Who
     /// counts as carried is unchanged: only a line already carried in full
     /// for `person`'s conversation. Any later narrow makes it the room's.
@@ -1714,11 +1698,7 @@ impl ScopeLease {
     /// ([`Self::take_by_one_face`], [`Self::keep_for_one_face`]), while the
     /// lease is current and no narrow came after. Never a read, a forget or
     /// a yes: only a keep reads it, and the done-already note of a yes after
-    /// that keep (`remember::done_for_yes_in`, a note only). The one named
-    /// exception is the held face rename behind `PAI_NAMES_RENAME_YES`,
-    /// whose yes it may take, as a written risk accepted
-    /// (`second_provider::held_rename`, docs/eyes.md), on a carried line read
-    /// as theirs too ([`Self::read_carried`], #6859).
+    /// that keep (`remember::done_for_yes_in`, a note only).
     pub fn kept_by_one_face(&self) -> Option<String> {
         if !self.is_current() {
             return None;

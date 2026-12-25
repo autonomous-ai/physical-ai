@@ -208,8 +208,7 @@ subscriber's checks: some 30 µs, against the 1.5 s a grant lasts and the
 eyes' loop, which acts on a no at its next turn. A lamp's numbers are its
 kit's.
 
-For the onboarding privacy step the voice may follow its no with a no that
-asks for a receipt (`{"allowed":false,"close_receipt":N}`). Once the camera
+The voice may follow its no with a no that asks for a receipt (`{"allowed":false,"close_receipt":N}`). Once the camera
 is shut, after the device's stop has
 returned and never while it is open, the eyes say so on `eyes/camera_closed`
 (`pai_msgs::CameraClosed`, `{"close":N,"released":true|false}`, with
@@ -217,13 +216,11 @@ returned and never while it is open, the eyes say so on `eyes/camera_closed`
 freed, file closed) returned without a fault; a camera not opened since the
 eyes started is released. An ask that comes while the camera is open waits
 for the next close. The eyes hold one ask at a time: a second ask before the
-first is answered replaces it, and the first is never answered. Onboarding
-then reads the first close as camera not proven when its 2 s wait ends,
-which is the safe side. The publisher is kept alive on every turn of the
+first is answered replaces it, and the first is never answered. Only the setup
+walk ever asked for one; nothing asks since it went. The publisher is kept alive on every turn of the
 eyes' loop, camera open or shut (before, the looks kept only the faces'
 alive, so with the camera open it lapsed), which is how the voice knows
-these eyes give receipts
-([onboarding.md](onboarding.md#physical-privacy-step-841)).
+these eyes give receipts.
 
 This is a narrower arrangement than the camera worker described in
 [camera-runtime.md](camera-runtime.md), which takes its permission from the
@@ -1637,8 +1634,7 @@ tool, camera access or deletion ledger.
 Voice uses the authenticated target read to reconcile its retained v2 setup
 owner/receipt checkpoint. Its receipt-bound notification guard stays intact;
 neither a legacy mailbox message nor a name lookup can authorize cleanup.
-The [checkpoint transaction](onboarding.md#required-face-checkpoint-erasure)
-has its own crash recovery and two exact-head privacy reads. The trial stays
+The checkpoint transaction has its own crash recovery and two exact-head privacy reads. The trial stays
 off pending those reads and the existing run approval.
 
 External retained copies and opaque identifying root metadata are outside the
@@ -1647,7 +1643,7 @@ the lamp holder must erase the participant's identifying records from every
 retained trial copy as well. Keep only aggregates and a non-identifying erasure
 record; never restore an erased snapshot or its old legacy data. The product
 operation preserves opaque root additive metadata rather than guessing which
-person it belongs to. See [the trial erasure procedure](setup-required-face-trial.md#retention-decision-and-rollback).
+person it belongs to.
 This is scoped logical erasure, not forensic storage erasure.
 
 **Recognition after setup.** The runtime recognizes against the complete
@@ -1875,38 +1871,12 @@ this room" until someone asks to be recognised.
   - A forget also lets go a face from a photo by that name, and one let
     go is a face forgotten (`forgot: true`). A let-go its file couldn't be
     written for answers `{"error":"storage"}`, as a failed forget does.
-  - **A forget is the face only, the eyes' side.** The eyes forget the
-    face alone. "Forget my face" at the lamp leaves what memory keeps for
-    that person, unless they also say "forget everything", or the voice has the Days
-    memory (#2850): then, once the eyes forgot the face
-    of the known person whose line it is, the voice empties their memory as
-    their `forget_everything` would (their scope only, never the room's;
-    memory.md). The voice asks the eyes for that person under the name the
-    eyes keep, read from their answer to `{"known":true}`, never the model's guess, and never
-    for anyone else's face (voice-side, `known_faces::forget_name`). A
-    room's line (no known person's) sends a forget only when it is that
-    person's own: the eyes judged speaking through it (`PAI_EYES_SPEAKING=on`,
-    which the voice needs in its own unit too: without it every room's
-    forget is refused; the product's `pai-voice.service` pins it, #3038),
-    the eyes' answer, fresh when the line was heard, named the person the
-    model asked for, and their face (the answer's `face`) was the only
-    one seen saying it. The ids are compared with the eyes' boot: the
-    speaking faces' with the boot their frames came under, and
-    the answer's face, a bare id, with the newest boot the voice
-    read a frame of strictly before the eyes wrote it (its age back from
-    when the answer came), with no tolerance:
-    after the eyes start again a name heard before, or one written at the new
-    boot's first frame, names none of the new faces, and in doubt the forget
-    is refused (#3037, Fourth's P2 on #3038). The eyes' own `known-speaker`
-    file (Fourth's) is to replace this binding. The second route only: Live never records who was seen saying
-    a line, so there a room's forget is always refused. A visitor or a screen saying it while they sit
-    nearest, two faces speaking, no face read speaking, a line not judged,
-    or an eyes' name stale when it was heard sends nothing, and the model
-    hears that only the asker's face, seen at the lamp, can be forgotten
-    (the first builder on #2602, El's P2 and P3 on #3018). The words are
-    judged at the line's end, so someone who sat down during a slow turn
-    did not say it. Speaking is read from a face's mouth, not its
-    liveness: a photo or a screen showing their face is not told from them.
+  - **A forget is the face only, the eyes' side.** "Forget my face" at the
+    lamp is `{"theirs":ID,"do":"forget"}` from pai-act alone (0.202), for the
+    person who said the line, by memory's id: no name is sent, so a name the
+    model wrote never has somebody's face forgotten, and when nobody can tell
+    who said it the eyes are asked nothing. What memory keeps for that person
+    stays, and the model is told so.
     A remove from the owner's page (`face.remove`) takes their
     memory too (cloud.md, "The faces it knows"). Memory names a person by
     their name's hash, so until person ids are stable (#2176 row 3), a new
@@ -1926,13 +1896,13 @@ this room" until someone asks to be recognised.
 
   | Request | Who may ask | Why |
   |---|---|---|
-  | `remember` (plain) | the voice; the kit's bridge | the kit's documented `eyes/who` remember |
-  | `remember` with `one_face` | the voice; the kit's bridge; pai-act | `remember_face`, asked of pai-act (contract 0.202) |
+  | `remember` (plain) | the kit's bridge | the kit's documented `eyes/who` remember |
+  | `remember` with `one_face` | the kit's bridge; pai-act | `remember_face`, asked of pai-act (contract 0.202) |
   | `theirs` with `do`: `forget`, `tell` or `dont_tell` | pai-act | `forget_face` and `tell_others_i_was_here`, for whoever said the line, by memory's id; no name is sent |
   | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
   | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
-  | `forget` | the voice; pai-cloud; the kit's bridge | `forget_my_face`; the app's `face.remove`; the kit's forget |
+  | `forget` | pai-cloud; the kit's bridge | the app's `face.remove`; the kit's forget |
   | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
   | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
   | `who` | the voice; the kit's bridge | the voice's who is here; the kit's who |
@@ -2057,14 +2027,6 @@ this room" until someone asks to be recognised.
 - **The voice** (`crates/voice/src/known_faces.rs`, when
   `PAI_EYES_WHO_SOCKET` is set, its on-switch for the eyes: it asks them
   on the bus, #10152):
-  - The model has two functions, `remember_my_face` and `forget_my_face`,
-    each with the name. They are called only when the person asks.
-  - A forget that waits for set-aside files (#1586) is told as what it is,
-    never "My eye could not do that just now": forgotten, or not known by
-    that name, and that a few old face records the lamp couldn't read are
-    kept apart, forgotten in too if they ever come back, and cleared by a
-    factory reset (`known_faces::FORGOTTEN_SOME_KEPT_APART`,
-    `NOT_KNOWN_SOME_KEPT_APART`).
   - The hello for someone known is by name. With no known face, it is by
     the name typed at setup, when `PAI_PERSON_NAME` gives one
     ([speaking-first.md](speaking-first.md), #806).
@@ -2862,406 +2824,33 @@ They do not demonstrate a bounded kernel-I/O time, device behavior or a live
 account-to-lamp repair flow. Native ARM64 and full runtime acceptance remain
 separate gates.
 
-### One name for one face, and only a name they said (`PAI_NAMES=checked`)
+### One name for one face
 
-Off unless `PAI_NAMES=checked` in the voice's environment, beside
-`PAI_EYES_WHO_SOCKET` (the worker's `--names-checked`, right after
-`--who-bus`, or after an older coordinator's `--who-socket`, taken and
-ignored since #10152); built by the fourth builder on 16 October.
+What a person asks about their own face goes from the mind through `pai-act`
+to the eyes (contract 0.202, `crates/act/src/own_face.rs`): `remember_face
+{name?, said?, spelled?, new_name?}`, `forget_face` and the setting
+`tell_others_i_was_here`. The eyes judge the face and the name; `pai-act`
+gives the model their answer, and with a refusal the words for what to ask.
 
-**Why** (the first builder, #705, 13:24): on lamp-4ace at 12:11, "How do
-you spell my name?" was answered "It's just the single letter …". Then
-"No, my name is …" was heard as Spanish words, and the lamp answered
-that it would know them by a second name, made up from those words.
-Without the switch:
-- Any 1 to 40 letters are kept as a name, a lone letter among them; nothing
-  checks that the person said it.
-- Remembering replaces only a record with the *same* name. A second name
-  for a face kept as "A" is a second person with the same face, and from then
-  on recognition takes whichever is the closer match each time: the lamp
-  may call them either, and their memory, kept by name
-  ([memory.md](memory.md#each-persons-own-764)), is split in two.
-
-With the switch:
-- **Only a name they said.** `remember_my_face` is refused, before the
-  eyes are asked, unless the name is in the person's own words, as the
-  service wrote them (`Thread::names_window`, `known_faces::name_heard`):
-  - in the turn in hand: what is being heard, or, once the lamp has begun
-    to answer, the newest exchange;
-  - or in one of the two exchanges before it, if the lamp said it back
-    in its last answer and the turn in hand agrees ("Shall I call you
-    Jim?" "Yes."), not a yes to something asked since. Agreeing is an
-    ordinary yes ("yes", "sure", "of course", "go ahead", "uh-huh",
-    "that's it", "vâng", "dạ", "có", "đúng rồi", …) with nothing anywhere
-    in the turn that takes it back ("no", "not", "không", "sai", …), but in
-    a yes that holds one ("no problem", "no worries", "why not", "don't
-    mind"). "Sure, no problem!" agrees; "Yeah, no, it's …", "Of course
-    not." and "Dạ không." don't (Ten and the reviewer on #1208: a
-    correction mostly comes right after the yes word).
-
-  Each of the name's words must be among theirs, or its letters spelled
-  one by one ("J-I-M"), the run being the name's word itself. One letter
-  said again and again ("It's Q. Q. Q.") spells only that letter. A word
-  with an apostrophe is kept whole, so "It's cold" spells no "S". Accents
-  count for nothing ("Jose" is "José", Vietnamese's marks too, and the
-  comma below of "ș" and "ț"), whether written as one letter or as a
-  letter and its mark, and "double N" is two N, but "double U" is W. A name whose letters they counted otherwise, in
-  the turn it came from or the turn in hand ("three letters", seven
-  taken), is refused. The model is told to say the name back and ask them
-  to spell it (`known_faces::said_by_them`). A "yes" alone never passes,
-  so a name the model made up is asked for again.
-
-  A name the model gives as its letters only ("J-A-N-E", "J A N E"), of
-  three letters or more, is checked and kept as the word they make, the
-  first letter capital ("Jane"; `known_faces::letters_as_word`), so the
-  eyes keep, and the lamp says back and greets them by, a name, never its
-  letters (lamp-3e83, #5564: "Jane or J-A-N-E?"). Two letters ("A J",
-  "T.J.") may be initials and stay as given, except on a rename right
-  after the lamp asked for a spelling with `PAI_NAME_LEARN_FIX=on` (#7331),
-  where "A l" is "Al". The model's words say a
-  spelled name back as a name only, never as letters nor as a choice
-  between the name and its spelling (`SAY_IT_BACK`, `NOT_HEARD`,
-  `NOT_HEARD_SPELLED`, `NEAR_TO`); `NOT_HEARD_SAY_AGAIN` says no name back.
-  At setup, with the onboarding nudge off, a person's line that spells
-  their name is told the read-back to say beside it, the name as a word
-  ([onboarding.md](onboarding.md), #5580 row 2).
-
-  Why the turn in hand, from lamp-4ace on 16 October at 16:46 (the first
-  builder on #1057, the records described without the words): a
-  three-letter name was kept after "Sure." and a lone digit, the turn
-  before those a one-letter name corrected with that letter three times.
-  Another was kept from "Hey, I'm …" heard wrong while the person was
-  still correcting it. And seven letters were put together from four
-  spelled letters, an ordinary first name said twice between them, and
-  "three letters".
-- **The first name at setup is said back for a yes** (#5140, lamp-0c4e on
-  3 Nov: the face was kept under the first name heard, misheard, and a
-  misheard name could never pass the check above). While the walk has not
-  yet ended "who you are" (`onboarding::who_you_are_open`, read only for a
-  `remember_my_face` with names checked; `FaceSwitches::at_setup`), two
-  more rules hold before anything is sent to the eyes
-  (`known_faces::run_switched`):
-  - **Said back:** a name is kept only once they said it, the lamp said
-    it back in one of the exchanges the check holds, and their next line
-    was a plain yes to it (`known_faces::plain_yes`;
-    `known_faces::said_back_and_agreed`), or once they spelled it in the
-    turn in hand. So the usual walk, "Marie, right?" "Yes.", then "May I
-    remember your face?" "Yes.", keeps the name in that one call. The yes
-    may carry the save's own ask, as people say it: "Yes. That's right.
-    Please remember my face." (`known_faces::BESIDE_THE_SAVE`: remember,
-    face, save, keep, and, now, go ahead, can you; stable 10226 on
-    lamp-52e6, 5 Nov, kept no face on it and ended the walk with the name
-    only). Only here: a rename's yes keeps the plain words. A
-    correction after the read-back ("No, it's Loren.") is no yes to it,
-    and a yes to the face question with no read-back before it is no yes
-    to the name. A read-back folded into the face question ("Nice to meet
-    you, Marie! May I remember your face?" "Yes.") is no read-back, since
-    its yes may answer only the face (`known_faces::said_back`). Otherwise
-    nothing is sent and the model is told to say the name back and ask if
-    it is right (`SAY_IT_BACK`). The voice keeps that refused save
-    (`second_provider::HeldSave`, as a held forget is kept) and runs it
-    itself once the person agrees to their face being kept
-    (`known_faces::face_agreed`): a plain yes to the face question after
-    the name's yes, or a yes to the read-back whose own words ask for the
-    face ("Yes. That's right. Please remember my face."). A plain yes to
-    the read-back alone keeps it held and the model is told to ask "May I
-    remember your face, so I know you next time?" first; anything but a
-    plain yes to that drops it (the first builder's HOLD on #5700: the
-    walk keeps a face only after a clear yes to that question). The name
-    is judged as `known_faces::held_save_verdict` judges it (a name held
-    as letters, "J-A-N-E", as the word they make, "Jane", as the run
-    does: Fifth's P2 on #5580). It runs through the same runner
-    and check as a model call, so it counts as the walk's face save; the
-    model is told the face is kept, or, when the eyes keep nothing, that it
-    was not kept and why, and a model call after it gets
-    `ALREADY_KEPT`, never a second save. A correction, a spelling, another
-    name, a no, a new save call, a second face seen speaking the yes, a
-    line held by a face's gap, another session or 45 s (`HELD_SAVE_FOR`)
-    drops it (lamp-52e6, 5 Nov, #5391's check: "Walter. Have I got that
-    right?" "Yes, that's my name." made no call and kept no face). A yes
-    no face was seen saying, even with no face in view, still runs it
-    (the lead, 9 Nov: the owner may not face the lamp; when the eyes then
-    find no face, the model is told it was not kept, and why). With
-    `PAI_KEEP_QUIETLY_ONE_FACE=on`, a line held by a face's gap or carried
-    does not drop it when it is theirs by the face-in-view rule and the
-    scope's known person is the one the save keeps
-    (`second_provider::theirs_by_face`, memory.md). A plain
-    yes dropped for the second face is told to the model as a face not
-    kept, and why, so it makes up no reason of its own (lamp-52e6, 5 Nov,
-    Fifth's run B on #5415: "I need to know who you are first"). With nothing held, while "who you are"
-    is still open and no face was kept in the last 45 s, a plain yes to
-    the name the lamp's last answer said back, the name the person's line
-    before gave (`known_faces::read_back_name`), has the model told to ask
-    the face question, and a plain yes to that question (or a yes to the
-    read-back that asks for the face itself) runs the same save with no
-    model call at all, through the same gates (`second_provider::yes_save`,
-    `known_faces::face_agreed_name`); a model save of that name within
-    45 s after it gets `ALREADY_KEPT` (#5684: "Name is Walter.", "Walter,
-    did I get that right?", "Yes. That's my name." with no call ended the
-    step with the name only). The face question is known in English and
-    Vietnamese; in another language its yes still waits on the model's
-    call. It is a line that asks leave to remember their face ("May I",
-    "Can I", "Shall I", "Do you want me to" … then "remember your face"
-    or "remember the face"), with nothing in it that turns it round or
-    makes it a choice ("not", a "n't" word, "never", "forget", "rather",
-    "unless", "instead", "or", "without", "skip", "no"; in Vietnamese
-    "nhớ khuôn mặt" with "đừng", "quên", "chẳng", "hay" or "hoặc"
-    anywhere, or "không"/"chưa" before that "nhớ"), so a yes to "Would
-    you rather I didn't remember your face?" or "May I remember just
-    your name, without your face?" keeps nothing (Fourteen's HOLDs on
-    #5720). A read-back and the face question in one line
-    ("Walter, did I get that right? May I remember your face?" "Yes.")
-    is neither, so its face waits on the model's call. While
-    it is held, the onboarding walk keeps "who you are" open for it, up to
-    45 s (`onboarding::face_save_held`, `FACE_SAVE_HELD_US`), instead of
-    ending it done with the name only 15 s after the lamp's read-back
-    (the Reviewer-lead's P1 on #5415). The walk's own script
-    (`skills/onboarding/skill.toml`, `who_you_are`) says the name back as
-    a question on its own and waits for its yes before it asks the face
-    question, so the usual walk reaches the eyes in one call; it asked the
-    face question with the name folded in before, which was refused every
-    time (Fifth on #5415). The name's window leaves out a wordless cut-in
-    (no words of theirs, and the lamp silent or answering with its fixed
-    line), so it never pushes the read-back out; a lamp line of other
-    words in a turn with no words of theirs stays in it.
-    The speaker check holds only where the eyes read speaking
-    (`PAI_EYES_SPEAKING=on`). There, the yes must be seen spoken: a
-    still face, such as a photo or a paused clip on a screen, never is,
-    so a test kit needs a talking face (the Reviewer-lead's P2 on #5415).
-    With it off, a yes said off camera by someone else while the person
-    who asked is alone in view keeps the asker's face, as a model's own
-    second save call would (#5391's path has the same gap).
-    `replace` still needs the read-back in the
-    lamp's last answer (`known_faces::agreed_to`).
-  - **Spelled:** a name not heard is asked for spelled out (`NOT_HEARD`),
-    once: when the lamp already asked them to spell in an exchange the
-    check holds, a name still not heard never asks again
-    (`known_faces::not_heard`; lamp-3e83, #5564: the lamp asked for
-    spellings too often). If they spelled after that ask, it is told
-    `NOT_HEARD_SPELLED`, which has the model say back the name the letters
-    make, as a name only, and wait for a yes. If they gave no letters, it
-    is told `NOT_HEARD_SAY_AGAIN`, which has the model ask for the name
-    once more and say no name back: a name they never said or spelled
-    can't pass a read-back's yes, so "Lauren?" and "Yes." would only loop
-    (Jarvis's P2 on #5580).
-    When the lamp's last answer asked them to spell
-    (`known_faces::spelling_asked`) and the turn in hand spells a name
-    letter by letter, the letters are the person's own words: the face is
-    kept under the name as spelled (each run of letters capitalised, the
-    runs joined by a space), not the model's guess, and it needs no yes.
-    There must be as many spelled runs as the model's name has words.
-    Letters said without that ask ("I work at I B M", "I'm from the U S")
-    are no name, and the name goes through the read-back above (El's HOLD
-    on #5159). With `PAI_NAME_LEARN_FIX=on` (on in the product unit, #7331) a
-    rename (`replace`) takes the letters the same way: spelled in the turn
-    in hand right after the lamp asked for a spelling, they are the name
-    and its yes, two letters joined as a word ("A d a", "A, d, a" and
-    "A l" send `{"remember":"Ada","replace":true}` and "Al"); on lamp-74ff
-    such a rename was refused as not heard or not agreed
-    (`known_faces::tests::a_spelled_short_name_is_heard_on_a_rename`).
-    With the same switch, a name that sounds like a letter is one name
-    however it was heard (`known_faces::as_said`, V2 on lamp-74ff): speech
-    to text writes such a name as the letter, so for the name checks and a
-    rename's yes (here and in the held rename) a lone letter not in a
-    spelled run is read as the word it is said as when that is the name's
-    ("J" is "Jay", "B" "Bee", "L" "El"), and a name that is a lone letter
-    is judged as that word. Heard "J", said "Jay" and spelled "J a y" agree;
-    the eyes still get the model's name, and an alias the eyes keep is left
-    as it is (`a_name_heard_as_its_letter_is_the_same_name`).
-    With the same switch, a name kept from letters spelled to it, at the
-    first save at setup and on a rename alike (spelled in the turn in hand
-    after a spell ask, or a correction below), is said back as a
-    statement, not a question: the eyes' answer gets `say_back`, the word
-    and its letters ("Ama: A, M, A. Got it.", `known_faces::spelled_back`),
-    and the model is told to say exactly that and ask nothing more
-    (`SPELLED_KEPT`). A misheard letter (B/D, M/N) is then the person's to
-    hear. The line right after that read-back may correct it, though the
-    lamp's last words were no spell ask: the read-back is found in the
-    lamp's last answer as a word right before its own letters
-    (`spelled_back_in`), and the turn in hand either spells the new name
-    (`spelled_by_them`) or names letters by a word ("No, N as in nose.",
-    "N for nose", `letters_named`) and the new name is the read-back's
-    with only those letters changed, at most as many as it names
-    (`corrects_spelled_back`). Such a line is the rename's yes and passes
-    the name checks and setup's read-back gate; any other name, another
-    letter changed, or no such line is refused as before, and
-    `rename_agreed`'s guards still judge every other yes
-    (`a_spelled_name_kept_is_said_back_and_one_line_corrects_it`). The
-    walk's own read-back of a spelled name before the face question
-    (`onboarding::spelled_name_note`, "…, did I get that right?") is
-    unchanged. Letters that disagree with a count
-    they gave ("four letters", five spelled) are refused, as above.
-
-  Past setup, the
-  check is as before. Nobody is known yet at setup, so the line is the
-  room's: another voice's "Yes." or spelling counts the same as theirs
-  ([onboarding.md](onboarding.md), step 2).
-- **A new face only on a yes to keeping it** (`PAI_NAME_LEARN_FIX=on`,
-  on in the product unit, #7331). Past setup, a `remember_my_face` with no
-  `replace` is sent to the eyes only when the turn in hand asks for their
-  own face ("remember my face") or agrees to the lamp's face question in
-  its last answer ("Shall I remember your face as Ada?"; both
-  `known_faces::speaker_gave_face_leave`). Anything else, a name alone, a
-  no or another answer, sends nothing, before the name's own checks, and
-  the model is told to ask that question (`ASK_FACE_FIRST`). A name is no
-  yes to keeping a face (the first builder on #7331). Setup asks its own
-  face question, and a rename takes its own yes. While the eyes' answer
-  names a face at the lamp (`known_faces::known_now`, the answer the
-  second voice's rename force reads), the save goes to the eyes as before:
-  a known face's "Call me Jay." is answered "known as" and the rename is
-  held for their yes, and two faces are the eyes' own refusal (#7653,
-  row-7422c on lamp-52e6;
-  `a_known_face_giving_another_name_reaches_the_eyes_and_is_asked_to_rename`).
-  A line keeping the face out
-  (face words with "out", "off" or "forget" and no refusal word: "Keep my
-  face out of this, I'm Kesh.") keeps nothing and asks nothing, never the
-  face question it just refused (`FACE_KEPT_OUT`, at setup
-  `SETUP_NOT_KEPT_NO_ASK`; Heron's HOLD on #7622); "Don't forget my face"
-  is asked first as before. Off, a new face is kept
-  on the call as before
-  (`known_faces::tests::a_new_face_is_kept_only_on_a_yes_to_keeping_it`).
-- **A known face only, when the eyes' name let the save past the face
-  question** (always, #7704). The eyes' name stays fresh up to its 4 s
-  (`FRESH`) after a
-  known face leaves, so a stranger who steps in and gives a name in that
-  gap was saved as a new person with no face question. Now
-  that save alone (the face question skipped only because the eyes
-  named a face) is sent with
-  `"known_only":true`. The eyes refuse a capture recognised as nobody,
-  under a name nobody is kept under, with `{"error":"not_known"}` before
-  the new-person save (`who::People::remember_one_known_only`,
-  `Refused::NotKnown`; the journal says "asked for a known face only, it is
-  known as nobody"), and the voice tells it as the face question
-  (`ASK_FACE_FIRST`), nothing kept. A known face is still answered "known
-  as" and the rename held (#7653), and their own name on their own face is
-  still kept in place
-  (`a_save_for_a_known_face_only_refuses_a_face_known_as_nobody`,
-  `with_known_only_a_face_the_eyes_do_not_know_is_asked_the_face_question`).
-  `known_only` is sent only when true: eyes from before it refuse a field
-  they don't know, so voice and eyes ship in one build.
-- **A question is no ask, and a known face is told so**
-  (`PAI_FACE_QUESTION_NOT_ASK=on`, on in the product unit; lamp-74ff,
-  19 Nov: "Did you remember my face then?" and "Do you remember my face?",
-  right after the face was kept, called `remember_my_face`, and the name
-  checks answered that the lamp couldn't take the look). The function's
-  description, names checked or not, says that a question of whether the
-  lamp knows or remembers them ("Do you remember me?", "Did you remember my
-  face?", "Do you know my face?") is no ask: answer it from who you see now,
-  never with this call. With names checked (`PAI_NAMES=checked`, as in the
-  product), before that line it says every clear ask to
-  remember them is a call in any turn, also when their face was kept
-  earlier in the conversation (the handler answers that it already knows
-  them, below) and before they said their name (with an empty name, told
-  `There was no name in that for me to keep.` before any look) (#8053,
-  row-8053q on lamp-52e6, 21 Nov: such asks called it 17 of 30 after a
-  save, and an ask with no name rarely after a greeting or after the lamp
-  asked a name; `known_faces::ASK_IS_A_CALL`). The line's words are never judged in the handler:
-  whether a line asks or only wonders is the model's call. In the handler
-  (`known_faces::run_switched`), before any name check, a call with no
-  `replace` past setup's first save, whatever the line says:
-  - for the face the eyes name now (`{"known":true}`), under that same name
-    (case, accents and spaces folded, `known_faces::already_known`), only
-    as a fresh real match (the owner, 20 Nov 02:18): the eyes' name within
-    4 s (`FRESH`), the eyes marking held names (`PAI_FACE_STICKY=on` in the voice,
-    #7933's held mark, the answer's `held`) and no fresh held mark. A held name, or eyes whose
-    held names can't be told (`PAI_FACE_KNOWN_HOLD` renews the name
-    with no mark), goes to the eyes, whose fresh look answers `already` or
-    `not_like_them`. Otherwise it
-    answers `{"already_known": <name>}` with a note to say the lamp already
-    knows them (`ALREADY_KNOWN_NOTE`). Nothing is sent to the eyes and
-    nothing saved.
-  - any other call, a question or not, goes on as before.
-
-  A face known by another name, a rename and the setup walk's first save
-  go as before; "Remember my face." from an unknown face still saves. The
-  voice's journal names this the check here, not the eyes'
-  (`known_faces::answered_here`). Off, as before
-  (`with_face_question_a_known_face_sends_nothing_and_any_other_call_goes_as_before`).
-
-  The description is scored on the real model by `pai-voice probe-tools
-  PROVIDER_CONFIG SECOND_CONFIG [RUNS] --face`
-  (`second_provider/probe/face_question.rs`): 32 made-up lines, 16
-  questions whether the lamp knows them and 16 asks to remember them, half
-  English and half Vietnamese, each asked as the next turn after a face was
-  kept, with the description as the switch off (`before`) and on (`now`),
-  names checked. It prints only how many requests called
-  `remember_my_face`, per arm, line, kind and language. Run it on a lamp as
-  `probe-tools` is run (docs/second-voice.md), through the relay:
-
-  ```sh
-  systemd-run --pty --wait \
-    -E PAI_SECOND_DEEPSEEK_BASE_URL=https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek \
-    /opt/pai/voice/current/pai-voice probe-tools \
-    /etc/pai/voice/provider.json /etc/pai/voice/second.json 1 --face
-  ```
-
-  With the same switch, two more (lamp-74ff, 19 Nov):
-  - **A name confirmed this session is reused** for a later save of the
-    same face, not heard again (requests 27 and 28 were refused as "name
-    not heard" right after the name was confirmed). A save whose name was
-    said back and agreed, or spelled, keeps it in memory with the one near
-    face in view then (`known_faces::note_confirmed`, before any refusal;
-    a forget clears it). A later save of that name stands as heard only
-    when all hold (`known_faces::reused_name`): the same name, folded;
-    exactly one face at least 0.10 of the frame tall in the eyes' newest
-    look within 1.2 s (`speaking_faces::SpeakingFaces::one_near_face`,
-    `NEAR_FACE_HEIGHT`, the eyes' own `NEAR_ENOUGH`); and that face is the
-    same track as at the confirmation, the same passing id or one the eyes
-    said follows it (`SpeakingFaces::same_track`). A held or carried name
-    is never one. The save then goes to the eyes' own checks as any other:
-    a name kept for another face is refused there, told as `NOT_LIKE_THEM`,
-    which never says the name is kept. The faces are the second worker's
-    own reader (`second_provider::worker`, `known_faces::sees_tracks_with`).
-  - **A face kept again is said to be known already.** The eyes answer a
-    remembering of a name already kept, the face matched as theirs as a
-    whole (`SAME_PERSON`) and no `replace`, with `"already":true` beside
-    `remembered` (`who::Remembered::already`, always; a voice that does not
-    read it ignores it). The voice then tells the model to say it already
-    knows their face ("I already know your face, Ana."), never "I'll know
-    you now", and drops the visits line said at the first save
-    (`ALREADY_KNOWN_NOTE`). Off, as a first save.
-  - **A rename is not told the visits line again.** A `replace` the eyes
-    made (their `replaced` not empty, Ana renamed Ben) is never told known
-    already, but the visits line (`VISITS_LINE`) is taken out of its
-    `also_say`, since the person heard it when the face was first kept;
-    the other lines, `ok` and `remembered` stay
-    (`known_faces::told_already`). A replace that replaced nothing is a
-    first save and keeps the line. Off, as before.
-- **The word that called the lamp is not their name**
-  (`known_faces::only_the_call`, 25 Oct).
-  - **What's refused:** a name heard only as the line's opening word, past any greeting and set off by a comma or a
-    stop with more said after it, when that word is the lamp's name or one the service writes for it
-    (`attention::written_for_the_name`: "Man", "Helen", "Lynn", "Louvre" and the rest). The model is told to ask them
-    their name.
-  - **Why:** on lamp-4ace on 24 October the owner's "Lamp, remember my face, and I'm …" was heard as "Man. Remember my
-    face and do", and their face was kept as "Man" and greeted by it.
-  - **Still a name:** a line that is only the name ("Helen."), or the name said again as theirs ("Helen, remember my
-    face. I'm Helen.").
-- **One name for one face.** The voice asks the eyes
+- **No name, no face.** `remember_face` with no name asks the eyes nothing:
+  the model is told to ask for it. A name comes with `said`, the words they
+  said it in, so that a model fills in a name it remembers less often; a name
+  without them asks the eyes nothing either.
+- **One name for one face.** `pai-act` asks the eyes
   `{"remember":"Jim","one_face":true}`. Prints already someone's under
   another name are refused with `{"error":"known_as","known_as":"A"}`
   (every name they are known by: "A and C", since `replace` forgets
-  them all), and
-  the model is told to say the new name back and ask whether they want to
-  be known by it instead. Only once they say yes does it call again with
-  `replace` true (`"replace":true`), and the eyes then forget "A" and keep
-  "Jim" in its place (`People::remember_one`), answering
-  `{"remembered":"Jim","replaced":["A"]}` (`People::remember_one_replacing`,
-  `who::Remembered`): the voice moves the setup owner on a rename only on this,
-  when it is exactly the owner (Reviewer-three's P1 on #5149, [second-voice.md](second-voice.md)). `replace` is refused before
-  the eyes are asked unless the lamp said the new name in its last answer
-  and the turn in hand is a plain yes to it: yeses, the name itself and
-  words that stand beside a yes ("please", "that's fine", "call me …",
-  "go for it", "I'd like that", "gọi tôi là …"), and nothing else, not
-  said as a question ("Yes?", "Dạ?", which is "sorry, what?")
-  (`known_faces::plain_yes`). "Yes, but it's Kess.",
-  "Sure, why not Kess?" and a spelled correction are asked about again
-  (the reviewer on #1208). A misheard name is never put in place of one
-  they have while they are still correcting it. A name kept from an
-  earlier exchange needs the same plain yes. The journal says "did not
-  remember a face: it is known by another name", without the name.
-  - **Never to the typed name by voice:** a rename to the owner's typed
-    name is refused by #5483 (#5519).
+  them all), and the model is told to ask whether they want to be called by
+  the new name from now on. Only once they say yes does it call again with
+  `new_name`, which goes as `"replace":true`. The eyes then forget "A" and
+  keep "Jim" in its place (`People::remember_one`), under the same memory id,
+  answering `{"remembered":"Jim","replaced":["A"]}`
+  (`People::remember_one_replacing`, `who::Remembered`).
+- **Two questions, and a yes to each of its own.** `spelled` is only for a
+  name spelled after the lamp asked, `new_name` only for a yes to being
+  called by it. A look that raises the other question asks it.
+- **A face kept again** under its own name is answered with
+  `"already":true`, so the model can say it knew them.
   - **The old name is kept as an alias** (#5485). A rename keeps the names
     it replaced, and their own aliases, in the person's `aliases`
     (`who::Person`), each once in any case and never the name now kept; a
@@ -3279,113 +2868,6 @@ With the switch:
     as an alias takes it from that record, so no two records hold one name.
     Still to do in the reader's PR: a live name wins over an alias, and a
     rename away from the owner's typed name is guarded with #5519's.
-  - **A rename's yes by its guards** (`PAI_NAMES_RENAME_YES=on`, off
-    unless set, on in the product unit since #6859 after 9 of 9 on
-    lamp-52e6 on 9 Nov and the re-run on 15 Nov, #5485; only with `PAI_NAMES=checked`; the second route; #5485).
-    On lamp-29e7 on 6 Nov a known face B asked to be called A, and every
-    yes was refused: "Yes. Please forget the name B, and this is my face,
-    the face of A." held words outside the list, and "Okay. Can you repeat
-    my name again?" is a question, which the model also answered with no
-    call. The lamp then said it would use A, while the face was still B.
-    With the switch, `replace` takes `known_faces::rename_agreed` in place
-    of the plain yes: the lamp said A in its last answer; a sentence of
-    the turn that is no question agrees (`agrees`); nothing takes it back
-    (the no words, plus "but", "actually", "though", a maybe:
-    "maybe", "perhaps", "có lẽ", a hesitant yes: "wait", "hold on",
-    "hang on", "let me think", and the Vietnamese "nhưng" (but) and
-    "khoan" (wait), each as whole words, so "Okay, wait.", "Yes, hold
-    on.", "Ừ, nhưng thôi." and "Khoan đã." are asked once more, as #5572
-    asks an unclear yes); and the turn names no
-    one else: no name given once A's own words are taken out
-    (`gives_a_name`), no spelled run but A's, and no word one letter from
-    a word of A's of four letters or more ("Dạ, Kess ạ." to "Kesh"). No
-    word is judged by its capital letter, which is the transcript's. A
-    said in an exchange before and agreed to so is heard for the rename
-    (`heard_for_rename`). Every #1208 correction is still asked about
-    again. The voice also holds the rename (`second_provider::held_rename`,
-    as the held setup save): when a `remember_my_face` answer asks about
-    it (the eyes' `known_as`, or a `replace` refused before the yes), it
-    keeps `{"name":A,"replace":true}` with the asker (the line's own known
-    person, or theirs by the one-face rule; never a gap-held line, nor a
-    carried line unless it is read as its carried person's, below). The
-    same session's next spoken turn, within 60 s, runs it with
-    no model round when that turn is a yes by the guards above and either
-    their face is the one seen saying it, or no face was seen saying it
-    and theirs is alone in view with no other voice heard
-    (`ScopeLease::by_one_face`). That last way is a risk accepted, and
-    the one place the one-face rule counts for a yes: with no face seen
-    saying it, a yes is taken from the known face alone in view when no
-    other voice is heard, so a voice off camera could rename that face.
-    It is kept because on lamp-a63e on 6 Nov the mouth read came back
-    unread in 96% of looks at a known face, so "seen saying it" alone
-    would almost never pass. The first builder accepted the risk for the
-    switch-on (#6594, #6859). It runs through the same runner as a
-    model call, so every name and owner check still applies, and the
-    model is told the result. Any other turn drops it: a no, another name,
-    another face seen saying the yes (told), a carried line not read as
-    the asker's, another session, a new save call. With
-    `PAI_NAME_LEARN_FIX=on` (on in the product unit, #7331), one turn that is no
-    yes only because the question was cut before its name was heard (the
-    thread holds the question's answer as the one cut last, and what played
-    of it does not say A, `crate::said_as_heard`; `Thread::cut_played`) keeps
-    the hold instead, once, and the model is told the question was not
-    heard and to ask it again (`held_rename::ask_again_note`); the 60 s and
-    every other guard stand, and nothing is renamed without the yes to the
-    question asked again. On lamp-74ff a line began over the question,
-    none of it played, and the rename was dropped in silence
-    (`a_rename_question_cut_before_its_name_keeps_the_hold`). With
-    `PAI_RENAME_SHORT_YES` too (off in the product until its ROW with a
-    person), a yes no face was read saying is read again by the
-    short-line rule of `PAI_VOICE_SHORT_LINE_SPEAKER` (whether or not that
-    switch is on; `held_rename::yes_speakers`,
-    `SpeakingFaces::short_line_speakers_with_boot`): a one- or two-word
-    yes spans under the three looks a line needs, so on lamp-52e6 (13658,
-    17 Nov) the asker's yes was nobody's, the one-face count (also three
-    looks) took no one either, and the rename ran only on the third try
-    (#7419). Their face read still before it and speaking in it now says
-    it; another face's short yes is still "another face was seen saying
-    the yes", and nobody in view is still nobody's
-    (`a_short_yes_from_the_askers_face_runs_the_rename_with_the_fix`).
-    Only the held rename's sight and its asked note read it. A line carried into the
-    asker's conversation going on and read as theirs
-    (`PAI_CONVERSATION_CARRIED_MEMORY`, `ScopeLease::read_carried`: their
-    own face the one face in view, none seen saying it, no other voice
-    shown) may ask the rename and give the yes, the carried person being
-    the asker (`ScopeLease::kept_by_one_face`,
-    `held_rename::carried_one_face`); its journal line says the yes ran
-    on a carried line read as theirs, with request ids only. This extends
-    the one-face risk above to a rename on a carried line, accepted by the
-    memory owner on 13 Nov (#6859, lamp-52e6: the yes and the second ask
-    were carried lines and were dropped). Still refused: a carry for a keep
-    only or whose keep waits for a yes (`saves_carried`), a gap-held line,
-    a carried line with `PAI_CONVERSATION_CARRIED_MEMORY` off or narrowed
-    after (another voice), and another person's line. No forget runs on a
-    carried line (`forgets_need_mouth`), as before. While a rename asked
-    has not run, each turn
-    of its session by the asker, for as long as the thread remembers the
-    conversation, is told the face is still B (the asker by the same test
-    as the yes: their face seen saying it, or none seen and theirs alone
-    in view), nothing was renamed, and never to say it changed. A turn
-    not proven the asker's (no face seen saying it and not theirs alone
-    in view, as with two faces or another voice; their face seen saying
-    it beside another; or faces seen saying it while the eyes know no
-    one in view) is told only that no rename has run and never to say
-    it changed, without the old name, which can't be shown to whoever
-    is speaking. A turn proven someone else's (faces seen saying it while
-    the eyes know who is in view and none is the asker's, or another
-    known face alone in view) is told nothing. A forget (`forget`,
-    `forget_everything` or `forget_my_face`) ends the held rename and this
-    note once it is let run, before it is awaited, on that turn and every
-    later one, even if the turn is then revoked or dropped
-    (`held_rename::forgot`). The eyes read who said
-    each line while the note waits. The only wait left on a yes is the eyes' own (`DEADLINE`, 6
-    s; about 2 s on 29e7), under the wait sound. Off, everything is byte
-    for byte as before. Tests: `known_faces::tests::the_29e7_yeses_to_a_rename_are_agreed_by_their_guards`,
-    `every_1208_correction_is_still_refused_by_the_rename_guards`,
-    `a_hesitant_yes_to_a_rename_is_asked_again`,
-    `the_rename_gate_takes_the_guards_only_with_the_switch`,
-    `second_provider::held_rename::tests` and
-    `second_provider::tests::held_rename`.
 - **A near face with a near name is asked to spell it** (#2176 row 4). On
   lamp-4ace on 20 Oct a person known since 16 Oct was saved again under
   their name misheard by one letter: the new prints came to at most 0.359
@@ -3399,24 +2881,15 @@ With the switch:
   once lower-cased with accents and tone marks taken off. A near name with
   a far face changes nothing, so a Linh is never asked about unless their
   face is near Minh's too.
-  - **No known name is said back.** The model is told only that it may
-    have misheard, and to ask them to spell their name. A name the person
-    hasn't said or spelled never passes (`known_faces::name_heard`), so a
-    "yes" to a name the lamp said can't stand in for it. Without that, a
+  - **No known name is said back.** `pai-act` tells the model only that it
+    may have misheard, and to ask them to spell their name. Without that, a
     sibling who said yes to "are you Minh?" would have taken Minh's face,
     and with it Minh's memory (the reviewer's P1 on #2202). It also keeps
     a known person's name from someone who isn't them (P2).
   - **Once spelled,** the model calls again with the spelled name and
-    `"apart":true`, whatever the first call held, so the person is asked
-    once (Reviewer-lead's P3 on #2252). The known name spelled: judged
-    against theirs, as below. Another name: kept beside the near one. The
-    voice takes `apart` only when the turn in hand spells the name letter
-    by letter (`known_faces::spelled_by_them`), a name of two words spelled
-    as one run ("M A R Y A N N") included. A name said again can be
-    misheard again as exactly the near name, so it goes without `apart`,
-    as does a yes, and is asked about again (both reviewers' P2 on #2269).
-    `apart` is sent only when true, since eyes from before it refuse a
-    field they don't know.
+    `spelled`, which goes to the eyes as `"apart":true`. The known name
+    spelled: judged against theirs, as below. Another name: kept beside the
+    near one.
 - **A new name for a face near someone kept is asked about** (#3739). On a
   tester's lamp on 27 Oct one person was remembered under their name and,
   21 s later, under a name misheard far from it; the second capture wasn't
@@ -3424,17 +2897,15 @@ With the switch:
   no print recognised as anyone, a capture whose **median** print is at or
   over `NEAR_PERSON` to someone kept under another name is refused with
   `{"error":"near_to","near_to":NAME}` whatever the name, and nothing is
-  kept. The voice answers it as above: no known name is said, and they
+  kept. It is told as above: no known name is said, and they
   are asked to spell their name.
   - **Their own name spelled** (`apart`) is judged against theirs, as
     below: the near prints go beside theirs, still one person.
-  - **Another name** goes in only with `apart`, as a new person: spelled
-    in the turn in hand, as below. "I'm someone else" alone sends nothing
-    (Third's 18:02 HOLD on #3792). Siblings who look alike spell it once.
+  - **Another name** goes in only with `apart`, as a new person. Siblings
+    who look alike spell it once.
   - **A yes renames nobody.** `replace` on a face not recognised is
     refused the same way, so a relative's yes never takes the kept
-    person's name or memory id (the HOLDs on #3792). A plain no sends
-    nothing.
+    person's name or memory id (the HOLDs on #3792).
   - A rename stays for a face **recognised** under another name
     (`known_as` above), and keeps only the new prints at `SAME_PERSON` to
     them, under their memory id.
@@ -3467,92 +2938,17 @@ With the switch:
 - A face confirmed from a photo keeps its path as before (`apart`). The
   journal says "did not remember a face: it is near someone known by a
   near name", or "its name is someone's whose face it isn't", naming
-  nobody. It's part of `PAI_NAMES=checked`, which the product's unit
-  sets, with no switch of its own.
-- **A name told is a name kept** (the first builder, #705, 13:43). The
-  lamp-4ace records showed no face asked to be kept on 15 October at all:
-  the model had only said it would remember. With the switch,
-  `remember_my_face` is to be called when someone tells their name, not
-  only when they ask. And once what they said in a request gives their
-  name ("my name is Jim", "my name's Jim", "call me Jim", "I am called
-  Jim", "I'm Jim", "I am Jim", "this is Jim speaking", "this is Jim
-  here", "Jim's my name", "Jim is my name", or "this is Jim" and "it's
-  Jim" where the request speaks of "my name", "Will you remember my name?
-  It's Jim."; not "Lamp, this is Jim.", "This is Jim, my colleague." nor
-  "What's his name? It's Bob.", which at a desk mostly name someone else,
-  whose name the eyes would file on the one face they see, nor "He said
-  Jim is my name." (Ten and the reviewer on #1224); the name capitalised
-  and not a word that
-  is no one's, such as "OK", a day or "American"; not after "what", and
-  not in a question, except one that asks the lamp to call them so or to
-  remember it, "Could you call me Jim?" or "Do you remember my name is
-  Jim?"; `known_faces::gives_a_name`), the worker puts one note beside
-  that request (`known_faces::NAME_TOLD_NOTE`): if they have just told
-  their own name, call `remember_my_face` now, as they said it or as the
-  name their letters make; if not sure of it, say it back as a name and
-  ask if it is right, asking for its spelling only if they say it is
-  wrong, and only once (#5564); and never only say it will be remembered. It is a
-  condition, so that a match that is no name ("I'm Irish.") costs
-  nothing. The journal says "they gave their
-  name, and the model is told to keep it".
-  A save by the model checks the name and that one
-  face is in view, but not that the face is the speaker's.
-- **On the second route, a known face giving another name asks first**
-  (`PAI_NAMES_RENAME_ASKED=on`, off unless set, #5485; on in the product
-  unit since #6859, after 9 of 9 on lamp-52e6 on 9 Nov and the re-run on
-  15 Nov). Without it, "Call
-  me Tove." from a face known as Kess called nothing, since the ask above
-  needs "remember" said too. With the switch, names checked and the eyes
-  asked on the bus, a line that gives a name (`gives_a_name`) not
-  the one the eyes name (`said_by_them`), while the eyes'
-  newest fresh look holds exactly one face, has its first round sent with
-  `tool_choice` naming `remember_my_face`
-  (`known_faces::gives_another_name`, `worker::rename_asks`; both read
-  when the round is asked). The eyes answer `known_as`, so the model says
-  the new name back and asks; only their yes (`PAI_NAMES_RENAME_YES`, or
-  the model's call with `replace`) renames. Their own name, an unknown
-  face, two faces or none, no fresh look and a round after a call are
-  asked as before. The ask to remember is forced first; the journal says
-  once at start that it is on. A line that is no name but reads as one
-  ("I'm Irish.") is asked about, and nothing changes on a no.
-- The eyes take the plain `{"remember":"A"}` as before, so an older
-  voice is unchanged. The other way round, a voice with the switch talking
-  to older eyes gets `not_understood` for every remember (they take no
-  field they don't know), so the switch needs both parts of this change.
+  nobody.
+- **The plain `{"remember":"A"}`** is taken as before, from the kit's bridge.
 
-What it doesn't do (the reviewer on #1057):
-- **The note is the Live worker's only.** The second route gets the check
-  and one name for one face, but no note.
-- **The note goes only if the name's words reach the worker before the
-  request ends,** and the service's text often trails the speech. On
-  lamp-4ace, the "they gave their name" lines are to be counted against
-  the names given.
-- **A first name heard wrong, for a face with no name yet, is kept as
-  heard:** the first time, "Hey, I'm …" heard wrong is a name they said.
-  A wrong one is corrected by "No, it's …", which goes through the read-back.
-- **The check needs the turn's own words in the thread when the call
-  runs.** A call that comes before its transcript is refused and asked
-  again, and the service's text often trails the speech. Not measured: the
-  refusals of a name the person had just said, in lamp-4ace's journal.
-- **After `replace`, the person's memory stays under the old name's id**
-  (`remember.rs`, a hash of the name). It isn't recalled for the new name,
-  and their forget doesn't reach it.
+What the voice did for a face before (a name checked against their words, a
+rename or a save held for a yes, the name asked for at setup) is gone with its
+two functions, `remember_my_face` and `forget_my_face`: the mind answers a
+person, and has their words. How it worked, and why, is in this page's history.
 
 Tests: `who::tests::one_face_keeps_one_name_and_another_is_taken_only_in_its_place`,
 `a_face_known_by_two_names_is_refused_with_both_and_replaced_for_both`
-and the ask's two new lines (the eyes);
-`known_faces::tests::a_name_counts_only_when_the_person_said_it_or_spelled_it`,
-`a_name_given_is_told_from_talk_that_only_mentions_a_name`,
-`the_three_names_of_16_46_are_refused_or_read_back`,
-`a_name_said_before_is_kept_once_said_back_and_agreed_to`,
-`a_yes_is_any_ordinary_one_and_any_no_takes_it_back`,
-`a_yes_to_the_read_back_holds_nothing_but_the_yes_and_the_name` and
-`with_names_checked_only_a_name_they_said_reaches_the_eyes_and_one_face_keeps_one`
-(the voice, against a stand-in for the eyes on a bus root);
-`provider_worker::tests::names::with_names_checked_a_name_given_is_told_to_be_kept_and_plain_talk_is_not`
-(through the worker's own loop). Not
-exercised: a played name in a busy room on a lamp, and how often the
-service writes a name said once right.
+and the ask's two new lines (the eyes); `own_face`'s (pai-act).
 
 ### Face enrollment
 
@@ -4208,11 +3604,8 @@ product.
   not recognised, on `humans/familiar` (`pai_msgs::HumanFamiliar`, good
   for 5 s), declared whenever the recogniser runs. No name is in it.
 - **Told:** when someone asks to be remembered while visits are counted,
-  the eyes' answer carries `"visits": true`, and the voice tells the model to say in one short
-  sentence that the lamp will notice how often they come by, so it can
-  greet them more warmly (`known_faces.rs`, `VISITS_LINE`); with
-  `PAI_FACE_QUESTION_NOT_ASK`, not again on a save already kept or a
-  rename (above).
+  the eyes' answer carries `"visits": true`, and `pai-act` tells the model to say in a few
+  words that the lamp notices how often they come by (`own_face::remembered`).
 
 Tests (a lamp at UTC+7): counted once in 16 hours with nothing written;
 written only once 03:00 local has passed, once, scored as of that 03:00; `regular` on the

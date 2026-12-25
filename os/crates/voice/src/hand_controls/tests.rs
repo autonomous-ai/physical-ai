@@ -1366,85 +1366,12 @@ fn asleep_by_a_hold(directory: &Directory) -> (HandControls, TestHead, u64) {
     (owner, head, START + 4_800_000)
 }
 
-/// #3747 (the lead on #1711): while the onboarding walk is under way, a
-/// hand kept 3.5 s on the head asks no sleep: no mute, nothing saved, the
-/// latch open, so the voice keeps saying it is open and Expression doesn't
-/// fold. Once the walk is over, the same hold sleeps as before.
-#[test]
-fn a_hold_while_onboarding_is_under_way_asks_no_sleep() {
-    let directory = Directory::new();
-    let (mut owner, sender) = fixture(head_options(Some(&directory)));
-    owner.set_onboarding(true);
-    let mut head = TestHead::new(CLOCK, START);
-    feed(&mut owner, &sender, head.run(START + 500_000, false), false);
-    // A hand from 1.51 s, kept 3.5 s: Controls asks for sleep at 4.51 s.
-    let held = feed(
-        &mut owner,
-        &sender,
-        head.run(START + 4_000_000, true),
-        false,
-    );
-    assert!(
-        held.iter().all(|(_, seen, _)| !seen.mute_changed
-            && !seen.muted
-            && !seen.asleep
-            && seen.acquired_at_us.is_none()),
-        "{held:?}"
-    );
-    assert!(
-        held.iter()
-            .any(|(_, seen, _)| seen.head_touch_at_us.is_some())
-    );
-    assert_eq!(owner.shared.latch.load(Ordering::Acquire), LATCH_OPEN);
-    assert_eq!(
-        latch_message(owner.shared.latch.load(Ordering::Acquire)),
-        Some(VoiceMute {
-            muted: false,
-            reason: None,
-            muted_by: None,
-            control: false,
-            hears_name: false,
-        }),
-        "said open"
-    );
-    owner.persist_muted().unwrap();
-    assert!(!directory.file().exists(), "no mute to save");
-    let lifted = feed(
-        &mut owner,
-        &sender,
-        head.run(START + 5_000_000, false),
-        true,
-    );
-    assert!(
-        lifted
-            .iter()
-            .all(|(_, seen, allowed)| *allowed && !seen.muted)
-    );
-    // The walk over: the same hold sleeps at its three seconds.
-    owner.set_onboarding(false);
-    let held = feed(
-        &mut owner,
-        &sender,
-        head.run(START + 8_500_000, true),
-        false,
-    );
-    let (slept_at, seen, _) = held
-        .iter()
-        .find(|(_, seen, _)| seen.mute_changed)
-        .copied()
-        .expect("the hold puts it to sleep");
-    assert!(seen.muted && seen.asleep);
-    assert_eq!(slept_at, START + 5_010_000 + 3_000_000);
-    assert_eq!(owner.shared.latch.load(Ordering::Acquire), LATCH_ASLEEP);
-}
-
 /// #3748: a sleep the person asked for aloud (`go_to_sleep`) is the same
 /// sleep a hand's hold asks: the durable mute with the reason `sleep`,
-/// saved and woken as that one is. Never while onboarding is under way,
-/// never over a mute already in force, never without head sleep (a tap
+/// saved and woken as that one is. Never over a mute already in force, never without head sleep (a tap
 /// on the head is how it is woken), and asked once.
 #[test]
-fn a_sleep_asked_aloud_is_a_hands_sleep_but_never_during_onboarding() {
+fn a_sleep_asked_aloud_is_a_hands_sleep() {
     // Without head touch, nothing could wake it as it says: not taken.
     let directory = Directory::new();
     let (mut owner, _sender) = fixture(options(false, Some(&directory.file())));
@@ -1453,18 +1380,6 @@ fn a_sleep_asked_aloud_is_a_hands_sleep_but_never_during_onboarding() {
     assert!(!seen.mute_changed && !seen.muted, "{seen:?}");
     let directory = Directory::new();
     let (mut owner, _sender) = fixture(head_options(Some(&directory)));
-    // Under way, it is not taken, and nothing is left asked after.
-    owner.set_onboarding(true);
-    owner.ask_sleep();
-    let seen = owner.poll_at(START + 1_000_000).unwrap();
-    assert!(
-        !seen.mute_changed && !seen.muted && !seen.asleep,
-        "{seen:?}"
-    );
-    owner.set_onboarding(false);
-    let seen = owner.poll_at(START + 1_100_000).unwrap();
-    assert!(!seen.mute_changed, "{seen:?}");
-    // Asked with the walk over: asleep at once.
     owner.ask_sleep();
     let seen = owner.poll_at(START + 2_000_000).unwrap();
     assert!(seen.mute_changed && seen.muted && seen.asleep, "{seen:?}");
@@ -3755,20 +3670,6 @@ fn the_slide_leaves_a_mute_with_no_reason() {
     );
 }
 
-/// The onboarding walk never sleeps (#3747), and the slide doesn't change it.
-#[test]
-fn the_slide_does_not_sleep_the_onboarding_walk() {
-    let directory = Directory::new();
-    let (mut owner, _sender) = fixture(head_options(Some(&directory)));
-    owner = owner.with_test_slide_wakes();
-    owner.set_onboarding(true);
-    owner.quiescent_at(START).unwrap();
-    owner.slide_said(PrivacyState::Muted);
-    assert!(!owner.slide_look(START + 1));
-    assert!(owner.quiescent_at(START + 2).unwrap());
-    assert!(!owner.muted());
-}
-
 /// With the switch off nothing the slide does touches the record.
 #[test]
 fn without_the_switch_the_slide_asks_nothing() {
@@ -3819,12 +3720,7 @@ fn a_close_after_the_wait_ended_still_asks_sleep() {
     let (mut owner, _sender) = fixture(head_options(Some(&directory)));
     owner = owner.with_test_slide_wakes();
     owner.quiescent_at(START).unwrap();
-    owner.set_onboarding(true);
     owner.slide_said(PrivacyState::Muted);
-    assert!(!owner.slide_look(START + 500));
-    owner.quiescent_at(START + 1_000).unwrap();
-    assert!(!owner.muted(), "the walk asked no sleep");
-    owner.set_onboarding(false);
     owner.slide_wait_ended();
     owner.slide_said(PrivacyState::Muted);
     assert!(!owner.slide_look(START + 1_003_000));
@@ -4671,10 +4567,9 @@ fn an_owed_note_of_an_earlier_boot_is_removed_unlanded() {
     assert!(!owed_note_path(&directory).exists());
 }
 
-/// #9998 (a): the note goes once the owed sleep lands in this run, and when
-/// it is dropped (onboarding under way).
+/// #9998 (a): the note goes once the owed sleep lands in this run.
 #[test]
-fn the_owed_note_goes_once_its_sleep_lands_or_is_dropped() {
+fn the_owed_note_goes_once_its_sleep_lands() {
     let directory = Directory::new();
     let (mut owner, sender) = armed_owner(head_options(Some(&directory)));
     let hold_at = owe_a_head_hold(&mut owner, &sender);
@@ -4683,17 +4578,6 @@ fn the_owed_note_goes_once_its_sleep_lands_or_is_dropped() {
     assert!(landed.asleep && landed.mute_changed);
     owner.persist_muted().unwrap();
     assert!(!owed_note_path(&directory).exists(), "landed: no note");
-
-    let directory = Directory::new();
-    let (mut owner, _sender) = armed_owner(head_options(Some(&directory)));
-    owner.owe_sleep(START + 1_000_000);
-    owner.sleep_cue_sounding(START + 1_100_000);
-    owner.poll_at(START + 1_100_000).unwrap();
-    assert!(owed_note_path(&directory).is_file());
-    owner.set_onboarding(true);
-    assert!(!owner.poll_at(START + 1_200_000).unwrap().muted);
-    assert!(owner.hold_owed.is_none(), "dropped: onboarding");
-    assert!(!owed_note_path(&directory).exists(), "dropped: no note");
 }
 
 /// The reviewer on #11576: a press during the stop's release keeps the

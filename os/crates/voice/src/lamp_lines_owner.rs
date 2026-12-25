@@ -12,8 +12,8 @@
 //!   another known person set, or the switch off.
 //!
 //! A written turn that goes on from a person's own line is never the
-//! lamp's: a look, a skill's search, an add-on's quoted line, the walk's ask
-//! for a name, the ask again after a cut-in and a holding answer's go-on
+//! lamp's: a look, a skill's search, an add-on's quoted line, the ask
+//! again after a cut-in and a holding answer's go-on
 //! ([`written_own`]). The scope is a sticky one
 //! (`memory_scope::ScopeSnapshot::lamp_line_of`): read and kept as the
 //! owner's, but no forget, correction, rule or yes runs on it, since no one
@@ -51,9 +51,7 @@ pub(crate) fn set_on_for_test(on: bool) {
 /// Whether a written turn is the lamp's own line, not one going on from a
 /// person's: see the module's list.
 pub fn written_own(text: &str, quoted: bool) -> bool {
-    !(quoted
-        || text == crate::speak_up::ASK_AGAIN_NOTE
-        || crate::onboarding::learn_later::is_ask(text))
+    !(quoted || text == crate::speak_up::ASK_AGAIN_NOTE)
 }
 
 /// Whose a line is: `owner`'s memory id for the lamp's own line (`own`)

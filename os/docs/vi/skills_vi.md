@@ -1062,9 +1062,7 @@ sau:
      (`PAI_MEMORY_KEEP_ASKED`), yêu cầu hẹn giờ, câu hỏi về lời nhắc
      (cả hai luôn bật), yêu cầu kỹ năng
      (`tools::skill_asked`, luôn bật) đều đi qua nó, và `make_asked` đọc
-     cùng `past_the_name`. Tên khác của một khuôn mặt đã biết
-     (`PAI_NAMES_RENAME_ASKED`) đọc cả dòng, không chỉ phần mở đầu, nên
-     không đổi. Một dòng nói với một người ("Hey, Anna, …") được đọc như
+     cùng `past_the_name`. Một dòng nói với một người ("Hey, Anna, …") được đọc như
      đã nói. Test:
      `forces_past_name::each_force_reads_its_ask_past_the_lamps_name_set_off_or_misheard`,
      `forces_past_name::a_misheard_name_is_read_past_only_while_the_line_names_the_lamp`.
