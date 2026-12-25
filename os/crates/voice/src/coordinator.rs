@@ -9442,6 +9442,10 @@ fn conversation_with_gate_inner(
                 });
             let turn = reply.as_ref().map(|current| current.owner.turn());
             bus.phrases(phrases.tick(turn, playing, clock), clock);
+            // The first route's text comes apart from its sound, so it says no sentence's place.
+            if agent_route(&rig.provider.role) {
+                bus.sentences(phrases.sentences(turn), clock);
+            }
             bus.answers(phrases.answering(turn), clock);
         }
         if let Some(out) = expression_out.as_mut() {
