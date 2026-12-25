@@ -3252,10 +3252,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceSentence` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to_ms` once all its sound has come. No words. The voice says it with `PAI_BUS=on`; read by `pai-stop` (brain-v3-contract.md, 0.236)
+Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to_ms` once all its sound has come. No words. The voice says it with `PAI_BUS=on`; read by `pai-stop` and `pai-name` (brain-v3-contract.md, 0.236)
 
 - **Published by:** the voice: where each sentence of its answer lies in that answer's sound, as it begins to come and once more with its end; no words (brain-v3-contract.md)
-- **Listened to by:** pai-stop
+- **Listened to by:** pai-stop, pai-name
 
 Fields of `VoiceSentence` (`crates/msgs/src/phrase.rs`):
 
