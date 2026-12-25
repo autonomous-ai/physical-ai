@@ -4057,7 +4057,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`skills/tools`](#topic-skills-tools) | `pai_msgs/SkillTools` | latest | as it happens | not seen on the lamp read | Where `pai-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. |
 | [`tasks/approvals`](#topic-tasks-approvals) | `pai_msgs/TaskApproval` | event | as it happens | not seen on the lamp read | An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. |
 | [`tasks/engines`](#topic-tasks-engines) | `pai_msgs/TaskEngines` | latest | as it happens | not seen on the lamp read | The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… |
-| [`tasks/progress`](#topic-tasks-progress) | `pai_msgs/TasksProgress` | latest | as it happens | not seen on the lamp read | The work started since the lamp's start, open or ended (contract 0.184): the store, and for each its number (`id`), `status` (`started`, `done`, `failed`, `stopped`), `waits_for` (`person`, or abse… |
+| [`tasks/progress`](#topic-tasks-progress) | `pai_msgs/TasksProgress` | latest | as it happens | not seen on the lamp read | The work started since the lamp's start, open or ended (contract 0.184): the store, `since_us` (when this `pai-tasks` began, 0.217), and for each its number (`id`), `status` (`started`, `done`, `fa`… |
 | [`tasks/request`](#topic-tasks-request) | `pai_msgs/TasksRequest` | event | as it happens | not seen on the lamp read | A skill either mind asks for (contract 0.217): `id`, `at_us`, `from` (`talk` or `thought`), `skill`, `words`, and only with the person's line it was asked in: `cause` (that line's id), `line_us` (w… |
 | [`tasks/status`](#topic-tasks-status) | `pai_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
 | [`tasks/step`](#topic-tasks-step) | `pai_msgs/TaskStep` | event | as it happens | none in 4 s | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… |
@@ -5652,13 +5652,14 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/TasksProgress` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The work started since the lamp's start, open or ended (contract 0.184): the store, and for each its number (`id`), `status` (`started`, `done`, `failed`, `stopped`), `waits_for` (`person`, or absent), `line_us` (when the line that asked for it ended, on the bus's clock; with no line, when it was started, or for a skill when it was asked for), `ask` (the `tasks/request` that started a skill), `cause` (that line's id) and `person` (memory's id of who asked), both absent when not known, `goal` (what it is for, in the words it was started with) and `note` (its own last word: what it asks while it waits, what came of it once done or failed), each at most 300 characters. A forget clears `person`, `goal` and `note`. It stays on the lamp
+The work started since the lamp's start, open or ended (contract 0.184): the store, `since_us` (when this `pai-tasks` began, 0.217), and for each its number (`id`), `status` (`started`, `done`, `failed`, `stopped`), `waits_for` (`person`, or absent), `line_us` (when the line that asked for it ended, on the bus's clock; with no line, when it was started, or for a skill when it was asked for), `ask` (the `tasks/request` that started a skill), `cause` (that line's id) and `person` (memory's id of who asked), both absent when not known, `goal` (what it is for, in the words it was started with) and `note` (its own last word: what it asks while it waits, what came of it once done or failed), each at most 300 characters. A forget clears `person`, `goal` and `note`. It stays on the lamp
 
 Fields of `TasksProgress` (`crates/msgs/src/tasks.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `store_id` | string | — | The tasks part's store: task numbers belong to it. |
+| `since_us` | integer (may be absent) | µs | When this tasks part began, on the bus's clock: an ask from before it that no work here names was lost as the part before it ended. |
 | `tasks` | list of object, see [`TaskWork`](#type-taskwork) | — | — |
 
 Example values (made up from the type, not from a lamp):
@@ -5666,6 +5667,7 @@ Example values (made up from the type, not from a lamp):
 ```json
 {
   "store_id": "example",
+  "since_us": 1,
   "tasks": [
     {
       "id": 1,

@@ -3751,6 +3751,8 @@ impl<P: Persistence> Engine<P> {
         });
         TasksProgress {
             store_id: self.state.store_id.clone(),
+            // The loop that tells it knows when it began.
+            since_us: None,
             tasks: tasks.collect(),
         }
     }

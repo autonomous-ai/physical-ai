@@ -427,6 +427,10 @@ pub struct TaskWork {
 pub struct TasksProgress {
     /// The tasks part's store: task numbers belong to it.
     pub store_id: String,
+    /// When this tasks part began, on the bus's clock: an ask from before it
+    /// that no work here names was lost as the part before it ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
     pub tasks: Vec<TaskWork>,
 }
 

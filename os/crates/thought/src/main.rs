@@ -452,6 +452,9 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         view.now.chosen(&act);
         view.now.waits(&act);
     }
+    view.works = fresh_latest(bus, pai_msgs::TasksProgress::TOPIC)
+        .and_then(|works| serde_json::from_value::<pai_msgs::TasksProgress>(works).ok())
+        .filter(|works| works.check().is_ok());
     view
 }
 

@@ -114,6 +114,7 @@ impl Store {
         }
         let said = TasksProgress {
             store_id: STORE.to_owned(),
+            since_us: None,
             tasks,
         };
         let told = said.check().is_ok()

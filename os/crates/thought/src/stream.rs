@@ -137,10 +137,9 @@ pub struct View {
     pub picture: String,
     /// How long things have been as they are, from the same `world/state`.
     pub now: Now,
-    /// The work there is, from the same `world/state` (`self.tasks`); none while nobody knows. Of
-    /// it only a skill's name is told, and its own words of what it asked for itself: a person's
-    /// stay on the lamp.
-    pub works: Option<Vec<pai_msgs::TaskWork>>,
+    /// The work there is, from `tasks/progress`; none while nobody says. Of it only a skill's name
+    /// is told, and its own words of what it asked for itself: a person's stay on the lamp.
+    pub works: Option<pai_msgs::TasksProgress>,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
@@ -210,7 +209,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         now: Now::of(state),
-        works: pai_mind::work::of(state),
+        works: None,
         time: String::new(),
         due: Vec::new(),
         kept: Vec::new(),
@@ -1395,20 +1394,31 @@ impl Stream {
         self.happens(came_us, at_us, What::Act(act));
     }
 
-    /// The skills its own steps asked for that have begun since the last look, each told once.
+    /// The skills its own steps asked for that have begun since the last look, each told once, and
+    /// those lost as `pai-tasks` ended: one that began after the ask never had it.
     fn begun(&mut self, view: &View, now_us: u64) -> Vec<Did> {
-        let works = view.works.as_deref().unwrap_or_default();
-        let begun = |start: &mut Starting| {
-            (works.iter()).any(|work| work.ask.as_deref() == Some(start.ask.as_str()))
+        let Some(works) = &view.works else {
+            return Vec::new();
         };
-        (self.starting.extract_if(.., begun))
-            .map(|start| Did {
+        let mut told = Vec::new();
+        self.starting.retain(|start| {
+            let began = (works.tasks.iter()).any(|work| work.ask.as_ref() == Some(&start.ask));
+            let went = match began {
+                true => format!("began, {}, your ask", start.skill),
+                false if works.since_us > Some(start.at_us) => {
+                    "dropped, lost in a restart, your ask".to_owned()
+                }
+                false => return true,
+            };
+            told.push(Did {
                 at_us: now_us,
-                went: format!("began, {}, your ask", start.skill),
-                ask: start.ask,
-                what: start.skill,
-            })
-            .collect()
+                ask: start.ask.clone(),
+                what: start.skill.clone(),
+                went,
+            });
+            false
+        });
+        told
     }
 
     /// What a step of its own wrote as it asked for `ask`, its kind first.
@@ -1423,7 +1433,8 @@ impl Stream {
     /// with nothing said of it, it asked again there in half the runs (core-loop-m2, #12831
     /// c8063165055).
     fn under_way(&self, view: &View, now_us: u64) -> String {
-        let going = (view.works.iter().flatten())
+        let going = (view.works.iter())
+            .flat_map(|works| &works.tasks)
             .filter(|work| work.status == pai_msgs::WorkStatus::Started)
             .filter_map(|work| {
                 let skill = work.skill.as_deref()?;

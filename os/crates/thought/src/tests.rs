@@ -1498,12 +1498,12 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
     let model = Scripted::new(turns.to_vec());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let work = |status: &str| View {
-        works: serde_json::from_value(json!([
+        works: serde_json::from_value(json!({"store_id": "5".repeat(32), "since_us": 1, "tasks": [
             {"id": 1, "status": status, "ask": "1-0", "line_us": 2_000_000, "skill": "act-it-out",
                 "goal": "be a storm"},
             {"id": 2, "status": status, "ask": "line-4-1", "line_us": 3_000_000, "cause": "line-4",
                 "skill": "look-for-things", "person": "p-1", "goal": "find my secret letter"},
-            {"id": 3, "status": status, "line_us": 1_000_000, "goal": "a poem for Ann"}]))
+            {"id": 3, "status": status, "line_us": 1_000_000, "goal": "a poem for Ann"}]}))
         .unwrap(),
         ..awake()
     };
@@ -1545,6 +1545,36 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
     let all = told.concat() + &history;
     for theirs in ["letter", "poem", "p-1"] {
         assert!(!all.contains(theirs), "{all}");
+    }
+}
+
+/// One that `pai-tasks` took and lost as it restarted is told as lost: the new one, which began
+/// after the ask, names no work for it. The one that was there at the ask may still begin it.
+#[tokio::test]
+async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
+    let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
+    for (since_us, lost) in [(1_500_000, false), (2_500_000, true)] {
+        let model = Scripted::new(
+            [own, RECORD, RECORD]
+                .map(|said| Turn::says(&[said]))
+                .to_vec(),
+        );
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(1_000_000, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        stream.poll(2_000_000, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let said = json!({"store_id": "5".repeat(32), "since_us": since_us, "tasks": []});
+        let view = View {
+            works: serde_json::from_value(said).unwrap(),
+            ..awake()
+        };
+        stream.poll(3_000_000, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let told = &model.asked()[2].words;
+        let dropped = "your act: task be a storm (dropped, lost in a restart, your ask)";
+        assert_eq!(told.contains(dropped), lost, "{told}");
+        assert_eq!(told.contains("not begun yet"), !lost, "{told}");
     }
 }
 
