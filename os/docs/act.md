@@ -438,6 +438,9 @@ them into the parts' names. That is translation, not meaning:
   (contract 0.148): another way of sitting at rest, the body's choice.
   A `stand` may say how high, `args.share`, 1 to 100 percent of the lamp's own height (contract 0.211):
   it is kept on `body/stand_asked`, and the `stand` is `did` once the lamp is there, up or down.
+  A `pose` (`args.name`, `reading`, with `toward` and `lasts_ms`; contract 0.211) takes no turn and moves are
+  made over it: `poses.rs` says it to the body on `body/request` each second, until its time is over, its asker
+  takes it back, a stop, or another's pose. The same id again renews it.
 - **light:** `warm` (level 3, or the person's own level when that is higher), `dim` (two levels down) and `lift`
   (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`). With that one off, a `dim` asks nothing (`empty`).
   Until 24 Dec they went from the one last asked, or 3, so on a lamp resting at 1 a `dim` was brighter. A light marked in

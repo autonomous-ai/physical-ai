@@ -31,6 +31,7 @@ pub mod opening;
 pub mod phrases;
 mod pieces;
 mod playing;
+pub mod poses;
 mod record;
 mod settings;
 mod talks;
@@ -44,7 +45,7 @@ use pai_bus::{
 };
 use pai_msgs::{
     ActAskReply, ActNow, ActRequest, ActTurn, ActionKind, BodyLease, BodyNow, GateHold, LeaseState,
-    Priority, Went, memory_note,
+    Priority, Went, body_command, memory_note,
 };
 use serde_json::{Value, json};
 use std::{
@@ -195,7 +196,11 @@ impl Ended {
         let (who, what) = match request.action.kind {
             ActionKind::Body => {
                 let word = turns::body_word(what);
-                (Actor::Body, named(RobotOutcome::MOVE, word.as_deref()))
+                let what = match request.pose() {
+                    Some(pose) => named(ActRequest::POSE, Some(pose.name)),
+                    None => named(RobotOutcome::MOVE, word.as_deref()),
+                };
+                (Actor::Body, what)
             }
             ActionKind::Act => (Actor::Body, named("act", Some(what.trim()))),
             ActionKind::Light => (Actor::Light, "light".to_owned()),
@@ -291,6 +296,8 @@ pub struct Act {
     voice_at: u64,
     stops: Subscriber,
     lights: pai_bus::Publisher,
+    /// `body/request`: the pose held, said to the body.
+    posed: pai_bus::Publisher,
     told: pai_bus::Publisher,
     /// `act/now`, and what it last said and when.
     now: pai_bus::Publisher,
@@ -456,6 +463,11 @@ impl Act {
             lights: bus.publisher_declared(
                 pai_msgs::LightRequest::TOPIC,
                 &pai_msgs::LightRequest::declaration(),
+                BUS_NAME,
+            )?,
+            posed: bus.publisher_declared(
+                body_command::REQUESTS_TOPIC,
+                &body_command::request(),
                 BUS_NAME,
             )?,
             told: bus.publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), BUS_NAME)?,
@@ -682,7 +694,30 @@ impl Act {
             self.taken(&request, turns::Taken::Passed(why), now_us);
         }
         self.fold_alone(&gate, now_us);
+        self.pose(now_us);
         self.say_now(now_us);
+    }
+
+    /// Says the pose held to the body when that is due, and tells the end of each that is over.
+    fn pose(&mut self, now_us: u64) {
+        if let Some(say) = self.turns.pose_due(now_us) {
+            let sent = self.posed.publish_json(pai_ipc::monotonic_us(), &say);
+            let heard = sent.is_ok()
+                && self.posed.subscribers().iter().any(|reader| {
+                    reader.socket.split('.').next() == Some(body_command::REQUESTS_READER)
+                        && reader.delivered > 0
+                });
+            if !heard {
+                self.turns.pose_unheard();
+            }
+        }
+        for over in self.turns.poses_over() {
+            if let Some(ended) = Ended::of(&over.request) {
+                let mut end = ended.outcome(over.went, over.why, now_us);
+                end.took_ms = now_us.saturating_sub(over.began_us) / 1_000;
+                self.tell_end(&end, now_us);
+            }
+        }
     }
 
     /// Asks the lamp down when nobody can think for it and nobody is there ([`fold`]).
@@ -807,7 +842,7 @@ impl Act {
         let taken = self.weigh(&request, gate, now_us);
         // The part's own answer is the asker's, but the light has none: the
         // ring is told on a topic. An act is played here.
-        let by_its_part = matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. } | turns::Ask::Act(_)));
+        let by_its_part = matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. } | turns::Ask::Pose { .. } | turns::Ask::Act(_)));
         let reply = match &taken {
             turns::Taken::Given(_) | turns::Taken::Renewed(_) => given(),
             turns::Taken::Follows | turns::Taken::Waits => ActAskReply {
@@ -951,6 +986,7 @@ impl Act {
                 });
                 Ok(true)
             }
+            turns::Withdrawn::Posed => Ok(false),
             turns::Withdrawn::Holds(_) => Err("not_carried"),
             // An agent's light with a time is held by `pai-light`, which says whether it is over.
             turns::Withdrawn::Over => {
@@ -1070,6 +1106,8 @@ impl Act {
                 }
             }
             turns::Ask::Act(request) => self.begin(*request, now_us),
+            // Said to the body as its time comes, now first ([`Self::pose`]).
+            turns::Ask::Pose { .. } => {}
             mut ask => {
                 if matches!(ask, turns::Ask::Talk { .. }) {
                     self.talks.asked();
@@ -1791,6 +1829,7 @@ impl Parts {
             turns::Ask::Move { .. }
             | turns::Ask::End { .. }
             | turns::Ask::Light { .. }
+            | turns::Ask::Pose { .. }
             | turns::Ask::Act(_) => &self.body,
         };
         let _ = part.send(ask);
@@ -2182,7 +2221,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             }
         }
         // The light is sent at once, and an act is played here.
-        Ask::Light { .. } | Ask::Act(_) => Replied::refused("not_here"),
+        Ask::Light { .. } | Ask::Pose { .. } | Ask::Act(_) => Replied::refused("not_here"),
     }
 }
 
@@ -3465,6 +3504,75 @@ mod tests {
 
     /// A light a person asked for by name goes to `pai-light` on `light/call`, whole, and its answer
     /// back to the asker. `pai-actions` is asked nothing of it.
+    /// A pose is said to the body as it is asked, and is over with one end when its asker takes it
+    /// back. With no body there it is told as not sent.
+    #[test]
+    fn a_pose_is_said_to_the_body_and_ends_when_taken_back() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-pos-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut ends = bus
+            .subscribe(pai_msgs::RobotOutcome::TOPIC, "ends")
+            .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let ask = |act: &mut Act, id: &str, now_us: u64| {
+            let request: ActRequest = serde_json::from_value(json!({
+                "id": id, "at_us": 5, "cause": "w", "from": "skill",
+                "action": {"kind": "body", "what": "pose", "args": {"name": "reading"}}
+            }))
+            .unwrap();
+            let taken = act.weigh(&request, &gate, now_us);
+            act.taken(&request, taken, now_us);
+            act.pose(now_us);
+            request
+        };
+        let mut end = || -> pai_msgs::RobotOutcome {
+            let told = ends.recv(Duration::from_secs(5)).unwrap();
+            let end: pai_msgs::RobotOutcome = told.expect("an end").parse().unwrap();
+            end.check().unwrap();
+            assert_eq!(end.what, "pose.reading");
+            end
+        };
+        ask(&mut act, "p-1", 7);
+        let lost = end();
+        assert_eq!(
+            (lost.ask.as_str(), lost.outcome, lost.why.as_deref()),
+            ("p-1", Went::Failed, Some("not_sent"))
+        );
+        let mut body = bus
+            .subscribe_typed(
+                body_command::REQUESTS_TOPIC,
+                body_command::REQUESTS_READER,
+                body_command::REQUESTS_TYPE,
+            )
+            .unwrap();
+        let mut back = ask(&mut act, "p-2", 8);
+        let said = body.recv(Duration::from_secs(5)).unwrap().expect("said");
+        assert_eq!(
+            said.parse::<Value>().unwrap(),
+            json!({"mood": "reading", "level": 0})
+        );
+        back.action.kind = pai_msgs::ActionKind::Withdraw;
+        back.action.what = std::mem::replace(&mut back.id, "p-3".into());
+        assert_eq!(act.withdraw(&back, 9), Ok(false));
+        act.pose(9);
+        let over = end();
+        assert_eq!(
+            (over.ask.as_str(), over.outcome, over.why.as_deref()),
+            ("p-2", Went::Cut, Some("withdrawn"))
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A `stand` at a height: the height is kept for the body before the body is asked to stand, and
     /// the ask is the body's own, whose end is the body's to tell.
     #[test]

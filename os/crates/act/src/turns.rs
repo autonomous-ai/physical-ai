@@ -24,6 +24,7 @@
 //!   the head of `what`, the light's words. That's the stream's own
 //!   vocabulary, not the meaning of the rest.
 
+use crate::poses::{Over, Poses};
 use pai_msgs::{
     ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
     Drawn, DrawnLight, DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, Went,
@@ -256,6 +257,8 @@ pub enum Ask {
         source: String,
         of: Option<String>,
     },
+    /// A pose to hold, which is kept here ([`Turns::pose_due`]) and said to the body again and again.
+    Pose { id: String },
     /// A note memory keeps (`memory/note`).
     Note(Note),
     /// What the lamp feels (`expression/feel`).
@@ -313,6 +316,7 @@ impl Ask {
             | Self::Call { id, .. }
             | Self::End { id, .. }
             | Self::Unlight { id, .. }
+            | Self::Pose { id }
             | Self::Feel { id, .. }
             | Self::Task { id, .. } => id,
             Self::Note(note) => &note.id,
@@ -348,6 +352,8 @@ pub enum Withdrawn {
     /// It holds this device: its part ends it, and its outcome frees the
     /// device.
     Holds(Device),
+    /// It was a pose, which is let go, and its end told.
+    Posed,
     /// Neither: it has ended, was never asked, or is another's.
     Over,
 }
@@ -415,6 +421,8 @@ pub struct Turns {
     stopped_works: Vec<u64>,
     /// The names of the library's acts.
     library: BTreeSet<String>,
+    /// The pose held, which takes no turn.
+    poses: Poses,
 }
 
 /// Work for an agent, as it was started.
@@ -653,7 +661,11 @@ impl Turns {
     pub fn acts_of(&self, task: u64) -> Vec<String> {
         let its = self.of_work.iter().filter(|(_, of)| *of == task);
         its.map(|(id, _)| id.clone())
-            .filter(|id| self.has(id) || self.following.iter().any(|waits| waits.id == *id))
+            .filter(|id| {
+                self.has(id)
+                    || self.poses.has(id)
+                    || self.following.iter().any(|waits| waits.id == *id)
+            })
             .collect()
     }
 
@@ -744,9 +756,11 @@ impl Turns {
         {
             return Taken::Passed("not_a_turn");
         }
+        let pose = drawn_move(request).is_none() && request.pose().is_some();
         if action.kind == ActionKind::Body
             && drawn_move(request).is_none()
-            && body_word(&action.what).is_none()
+            && !pose
+            && (body_word(&action.what).is_none() || request.is_no_height())
         {
             return Taken::Passed(if action.what.trim().is_empty() {
                 "empty"
@@ -759,6 +773,9 @@ impl Turns {
         }
         if device == Device::Head && gate.head_leased && gives_way(request) {
             return Taken::Passed("leased");
+        }
+        if pose {
+            return self.pose(request, now_us);
         }
         self.lapse(now_us);
         if device == Device::Head && says_what_now(request) {
@@ -851,6 +868,34 @@ impl Turns {
             },
         );
         Taken::Given(ask)
+    }
+
+    /// A pose lies under the moves and takes no turn: it holds until it is taken back, its time is
+    /// over, a stop, or another's of its rank or before it.
+    fn pose(&mut self, request: &ActRequest, now_us: u64) -> Taken {
+        let until_us = now_us.saturating_add(lasts_us(request));
+        let (rank, asked_us) = (rank_of(request), self.line_us(request));
+        if !(self.poses).hold(request, rank, asked_us, now_us, until_us) {
+            return Taken::Passed("busy");
+        }
+        Taken::Given(Ask::Pose {
+            id: request.id.clone(),
+        })
+    }
+
+    /// What the body is to be told of the pose held, when that is due.
+    pub fn pose_due(&mut self, now_us: u64) -> Option<Value> {
+        self.poses.due(now_us)
+    }
+
+    /// The body didn't hear of the pose.
+    pub fn pose_unheard(&mut self) {
+        self.poses.unheard();
+    }
+
+    /// The poses that ended since last asked, for their ends to be told.
+    pub fn poses_over(&mut self) -> Vec<Over> {
+        self.poses.over()
     }
 
     /// The voice answers `line`, as it said at `at_us`, or nobody (`voice/now`): told, never asked.
@@ -1118,6 +1163,9 @@ impl Turns {
         }
         let device = device_of(kind)?;
         let until = now_us.saturating_add(lasts_us(request));
+        if request.pose().is_some() {
+            return (self.poses.renew(request, until)).then_some(Taken::Renewed(None));
+        }
         let turn = self
             .held
             .get_mut(&device)
@@ -1297,7 +1345,8 @@ impl Turns {
         let asked_at = &self.asked_at;
         let stays = |id: &str| found(asked_at, id).is_some_and(|us| us >= stopped.said_us);
         let cut = self.held.values().map(|turn| turn.act.id.clone());
-        let cut: Vec<_> = cut.filter(|id| !stays(id)).collect();
+        let mut cut: Vec<_> = cut.filter(|id| !stays(id)).collect();
+        cut.extend(self.poses.stop(stopped.said_us));
         self.held.retain(|_, turn| stays(&turn.act.id));
         for run in &mut self.runs {
             run.stopped |= !stays(&run.id);
@@ -1359,6 +1408,9 @@ impl Turns {
         };
         if let Some(request) = waited {
             return Withdrawn::Waited(Box::new(request));
+        }
+        if self.poses.withdraw(id, from) {
+            return Withdrawn::Posed;
         }
         self.held
             .iter()
@@ -3684,9 +3736,10 @@ mod tests {
         let share = |what: &str, args: Value| {
             let mut stand = req("c1", "c", "skill", "body", what);
             stand.action.args = serde_json::from_value(args).unwrap();
-            stand.check().ok()?;
-            match given(&Turns::new().request(&stand, &open(), &unjudged, 0)) {
-                Ask::Move { name, share, .. } if name == what => Some(*share),
+            assert_eq!(stand.check(), Ok(()));
+            match Turns::new().request(&stand, &open(), &unjudged, 0) {
+                Taken::Given(Ask::Move { name, share, .. }) if name == what => Some(share),
+                Taken::Passed("unknown_move") => None,
                 other => panic!("{other:?}"),
             }
         };
@@ -3695,6 +3748,86 @@ mod tests {
         assert_eq!(share("nod", json!({"share": 60})), Some(None));
         for not in [json!(0), json!(101), json!("low")] {
             assert_eq!(share("stand", json!({"share": not})), None);
+        }
+    }
+
+    /// A pose takes no turn: a move is made over it, and it is said again each second, toward where
+    /// its asker says now. Each ends once: by its time, its asker, a stop, or another's place.
+    #[test]
+    fn a_pose_is_held_under_the_moves_and_ends_once() {
+        const S: u64 = 1_000_000;
+        let pose = |id: &str, from: &str, args: Value| {
+            let mut pose = req(id, "run-1", from, "body", "pose");
+            pose.action.args = serde_json::from_value(args).unwrap();
+            assert_eq!(pose.check(), Ok(()));
+            pose
+        };
+        let reading = |id: &str, toward: f64| {
+            let args = json!({"name": "reading", "toward": toward, "lasts_ms": 3_000});
+            pose(id, "skill", args)
+        };
+        let ends = |turns: &mut Turns| -> Vec<_> {
+            let over = turns.poses_over().into_iter();
+            over.map(|over| (over.request.id, over.went, over.why))
+                .collect()
+        };
+        let mut turns = Turns::new();
+        let ask = |turns: &mut Turns, request: &ActRequest, at: u64| {
+            turns.request(request, &open(), &unjudged, at)
+        };
+        let given = |id: &str| Taken::Given(Ask::Pose { id: id.into() });
+        assert_eq!(ask(&mut turns, &reading("p1", 0.5), S), given("p1"));
+        let said = json!({"mood": "reading", "level": 0, "toward": 0.5});
+        assert_eq!(turns.pose_due(S), Some(said));
+        assert_eq!(turns.pose_due(S + S / 2), None);
+        // The head is free for a move meanwhile.
+        let nod = ask(
+            &mut turns,
+            &req("n1", "run-1", "skill", "body", "nod"),
+            S + 1,
+        );
+        assert!(matches!(nod, Taken::Given(Ask::Move { .. })), "{nod:?}");
+        // Renewed under the same id, and no longer once that is over.
+        assert_eq!(
+            ask(&mut turns, &reading("p1", -0.5), 3 * S),
+            Taken::Renewed(None)
+        );
+        assert_eq!(turns.pose_due(3 * S).unwrap()["toward"], json!(-0.5));
+        assert!(turns.pose_due(5 * S).is_some() && ends(&mut turns).is_empty());
+        assert_eq!(turns.pose_due(6 * S), None);
+        assert_eq!(ends(&mut turns), [("p1".to_owned(), Went::Did, "")]);
+        assert_eq!(
+            ask(&mut turns, &reading("p1", 0.0), 6 * S),
+            Taken::Passed("seen")
+        );
+        // Another's takes its place, unless its asker goes before.
+        ask(&mut turns, &reading("p2", 0.0), 7 * S);
+        assert_eq!(ask(&mut turns, &reading("p3", 0.0), 7 * S), given("p3"));
+        assert_eq!(ends(&mut turns), [("p2".to_owned(), Went::Cut, "replaced")]);
+        let idle = pose("p4", "expression", json!({"name": "reading"}));
+        assert_eq!(ask(&mut turns, &idle, 7 * S), Taken::Passed("busy"));
+        // Its own asker takes it back, and nobody else.
+        assert_eq!(turns.withdraw("p3", ActFrom::Computer), Withdrawn::Over);
+        assert_eq!(turns.withdraw("p3", ActFrom::Skill), Withdrawn::Posed);
+        assert_eq!(
+            ends(&mut turns),
+            [("p3".to_owned(), Went::Cut, "withdrawn")]
+        );
+        assert_eq!(turns.pose_due(8 * S), None);
+        // A stop.
+        ask(&mut turns, &reading("p5", 0.0), 8 * S);
+        turns.stop(9 * S, 9 * S);
+        assert_eq!(ends(&mut turns), [("p5".to_owned(), Went::Cut, "stopped")]);
+        assert_eq!(turns.pose_due(9 * S), None);
+        // One there isn't.
+        for args in [
+            json!({}),
+            json!({"name": "sleeping"}),
+            json!({"name": "reading", "toward": 2}),
+        ] {
+            let none = pose("p6", "skill", args);
+            let taken = ask(&mut Turns::new(), &none, S);
+            assert_eq!(taken, Taken::Passed("unknown_move"));
         }
     }
 
