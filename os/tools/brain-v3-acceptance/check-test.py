@@ -1233,7 +1233,7 @@ def first_minute_test():
         r.rows[1:] = sorted(r.rows[1:], key=lambda row: row["recv_us"])
         for n, row in enumerate(r.rows[1:], 1):
             row["n"] = n
-        first = "You are new here: nobody has talked with you yet.\nYou have not yet learned anybody's face.\nHey Lamp, what time is it?"
+        first = "You are new here: nobody has talked with you yet, and everything is a first time. What you don't know yet and would love to: who this is.\nHey Lamp, what time is it?"
         r.files = {"asked.jsonl": stream_asked([ask(15.1, first), ask(60.1, second + "\nHey Lamp, how are you today?")])}
         return r.run("new-lamp", "--asked", "{dir}/asked.jsonl")[1]
     def holds(name, printed, needle):
