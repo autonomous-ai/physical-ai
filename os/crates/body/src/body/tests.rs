@@ -7758,8 +7758,9 @@ fn a_resting_head_dipped_by_a_glance_is_led_back_up_where_it_stops_short_lifting
     );
 }
 
-/// A standing head with 102 counts free above it glances 49 up and gets there: the room the head's own
-/// posture leaves for a move (`MOVE_HEADROOM`) is no bound of a glance.
+/// A standing head with 102 counts free above it glances 49 up, led by `GLANCE_LIFT_LEAD`, and gets there:
+/// the room the head's own posture leaves for a move (`MOVE_HEADROOM`) is no bound of a glance. As a
+/// bound it leaves 12 of the 49.
 #[test]
 fn a_resting_head_glances_up_into_the_room_its_posture_leaves() {
     let until = GLANCE_FROM + Duration::from_secs(2);
@@ -7770,7 +7771,8 @@ fn a_resting_head_glances_up_into_the_room_its_posture_leaves() {
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let at = |when: Duration| i32::from(seen.iter().rfind(|step| step.0 < when).unwrap().2);
     let up = at(GLANCE_FROM) - at(until);
-    assert!((40..=60).contains(&up), "{up} up of 49");
+    let led = 49 + GLANCE_LIFT_LEAD as i32;
+    assert!((led - 9..=led + 9).contains(&up), "{up} up of {led}");
 }
 
 /// How far the goal is above where the head was read: led, it is more than
