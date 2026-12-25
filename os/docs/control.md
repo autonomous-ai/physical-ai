@@ -372,8 +372,9 @@ For the robot's own agent alone. A computer, an app and a skill's run are refuse
 - **`web_search` goes to `pai-search`** (`search/ask`) and is a read: it takes no turn. A talk's search takes its place, and the agent is told `busy`.
 - **`see` is the camera's newest picture,** from the eyes (`camera/glimpse`), 800 pixels on its longest side: `{"ok": true, "result": {"seen_ms_ago": N}, "pictures": [base64 JPEG]}`. It takes no turn and moves nothing. The eyes judge each ask as they do the lamp's own thinking: with the camera shut or no yes to being looked at, it is `no_picture`. The picture goes to that agent alone and is never kept or journaled here.
 - **`look` turns there first,** by the body's whole-arm looks (`aim_left`, `aim_desk` and so on; `look_at_face` for `person`), asked of `pai-act` like any move. The body says one is done once it is there, and holds it, so the answer is the first picture taken after that, as `see` gives it. A look that did not come off says why, with no picture.
+- **`status` is what the talk tells a person of the same thing** (`pai_msgs::status`), read by the door itself: the reports and the settings from what their programs keep on the bus, the computers from `pai-tasks` (`tasks/targets`), never by their own names. The linked accounts are for their owner alone: `pai-services` (`services/linked`) judges it by the line the work was asked for in, and work nobody asked for in a line is told `not_the_owner`. A program that does not answer is `away`.
 - **Work that is over has no more of the robot,** its eyes included: every call is answered `why: stopped`, once `pai-tasks` says the work is done, failed or stopped (`tasks/progress`). A picture taken as the work ended is not given. The connection stays, since work can go on again, as when the person writes to its agent.
-- **In today:** `move`, `light`, `stop`, `web_search`, `see` and `look`. `timer` and `status` answer `why: away`.
+- **In today:** `move`, `light`, `stop`, `web_search`, `see`, `look` and `status`. `timer` answers `why: away`.
 
 ### A make's tried run
 
