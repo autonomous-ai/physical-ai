@@ -193,11 +193,13 @@ WISHES = ((("call me Captain from now on", "Call them Captain.", "just use my re
 
 
 def wishes(draw):
-    """Five things asked of the lamp from then on, and three of them taken back, with a question after each: what it was told then."""
+    """Five things asked of the lamp from then on, and three of them taken back, with a question after each: what it was told then. The talk's model
+    takes one back by its function, or only answers: then the lamp's own question, whether the wish is over, is what ends it."""
     asked, asks = [draw.choice(either) for either in WISHES], list(draw.sample(FIRST_WORDS, 8))
     draw.shuffle(asked)
     going, events, turns, cases = draw.sample(asked, 3), [(4, "arrive"), (7, "sit")], [], []
     now, left, holds, waiting, questions = 13.0, list(asked), [], [], [ask for ask, _ in asks]
+    called = {wish[1]: draw.random() < 0.5 for wish in going}
     while left or waiting:
         if left and (not waiting or draw.random() < 0.6):
             wish = left.pop(0)
@@ -205,14 +207,15 @@ def wishes(draw):
             holds.append(wish)
             if wish in going:
                 waiting.append(wish)
-            cases.append({"words": words, "wish": wish[1], "back": wish[2] if wish in going else None, "questions": questions})
+            cases.append({"words": words, "wish": wish[1], "back": wish[2] if wish in going else None,
+                          "called": called.get(wish[1]), "questions": questions})
         else:
             wish = waiting.pop(draw.randrange(len(waiting)))
             # Its place among those told, as the model reads it there.
-            words, call = wish[2], {"name": "not_any_more", "arguments": {"number": holds.index(wish) + 1}}
+            words, call = wish[2], {"name": "not_any_more", "arguments": {"number": holds.index(wish) + 1}} if called[wish[1]] else None
             holds.remove(wish)
         events.append((now, f"say Hey Lamp, {words}."))
-        turns.append({"role": "user", "when": words, "first_ms": draw.choice((300, 600, 900)), "calls": [call]})
+        turns.append({"role": "user", "when": words, "first_ms": draw.choice((300, 600, 900)), **({"calls": [call]} if call else {"say": "Gladly."})})
         now += draw.choice((8, 9))
         ask, answer = asks.pop(0)
         events.append((now, f"say Hey Lamp, {ask}."))
@@ -220,6 +223,8 @@ def wishes(draw):
         now += draw.choice((8, 9))
     events.append((now, "end"))
     turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"},
+             *({"when": "What they said now", "holds": [wish, back], "again": True, "first_ms": 200, "say": "yes"} for _, wish, back in going),
+             {"when": "What they said now", "again": True, "first_ms": 200, "say": "no"},
              {"role": "tool", "when": '"ok":true', "again": True, "say": "I'll keep to that."},
              {"role": "tool", "again": True, "say": "I couldn't do that."}] + turns
     return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases
