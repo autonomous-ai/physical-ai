@@ -2534,6 +2534,50 @@ def made_mutes_test():
     expect("made-mutes: a mute that wasn't played is no count", run(mutes=()), 1, "FAIL every-mute-played")
 
 
+def made_reminders_test():
+    A, B = "15:26", "15:27"
+    cases = [{"case": "at a time", "text": "call Ana", "told": "It's time to call Ana.", "clock": A},
+             {"case": "every day", "text": "take my pills", "told": "It's time to take your pills.", "clock": B, "again": True},
+             {"case": "tomorrow", "text": "book the dentist", "told": "It's time to book the dentist.", "never": True, "stays": True},
+             {"case": "called off", "text": "feed the cat", "told": "It's time to feed the cat.", "never": True},
+             {"case": "put off", "text": "tea", "told": "Your tea timer is done.", "twice_s": 30},
+             {"case": "how long is left", "text": "cake", "told": "Your cake timer is done.", "left": True}]
+
+    def run(ana=(121.0,), pills_after=True, dentist=True, cat_until=60, cat_told=False, tea=(36.0, 82.0), left="4 min 0 s", ana_due=A + ":00"):
+        # Set at 10 s; the clock's minute A begins at 120 s, B at 180 s.
+        r, day = Recording().world(4.0), 86_400_000
+        for n in range(10, 250):
+            here = [("call Ana", 120_000, False)] if n < 120 else []
+            here += [("take my pills", 180_000, True)] if n < 180 else [("take my pills", 180_000 + day, True)] if pills_after else []
+            here += [("book the dentist", day, False)] if dentist or n < 50 else []
+            here += [("feed the cat", 120_000, True)] if n < cat_until else []
+            here += [("tea", 34_000, False)] if n < 34 else [("tea", 80_000, False)] if 50 <= n < 80 else []
+            here += [("cake", 310_000, False)]
+            r.add(float(n), "schedule/next", {"items": [{"text": t, "set_unix_ms": 10_000, "due_unix_ms": due, "again": again} for t, due, again in here], "more": 0})
+        lines = [(at, "It's time to call Ana.") for at in ana] + [(182.0, "It's time to take your pills.")] + [(at, "Your tea timer is done.") for at in tea]
+        for at, text in sorted(lines + ([(122.0, "It's time to feed the cat.")] if cat_told else [])):
+            r.add(at, "voice/line", {"text": text, "by": "lamp"})
+        tell = lambda text, local: {"role": "user", "content": 'Something the person asked you to tell them is due now: {"kind":"reminder","local":"2026-12-25T%s.000+00:00[Etc/UTC]","text":"%s"}' % (local, text)}
+        asked = [(121.0, [tell("call Ana", ana_due)]), (181.0, [tell("take my pills", B + ":00")]),
+                 (70.0, [{"role": "system", "content": f'- "cake": a timer, {left} left, at 10:05 on 2026-12-25 (id 6)'},
+                         {"role": "user", "content": "Hey Lamp, how long is left on the cake?"}])]
+        r.files = {"cases.json": json.dumps({"cases": cases}), "asked.jsonl": stream_asked([{"scene_us": int(at * S), "body": {"messages": m}} for at, m in asked])}
+        return r.world(251.0).run("made-reminders", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+    for line in ("CASE ok at a time: told at 15:26, 1.0 s after its time", "CASE ok every day: told at 15:27, 2.0 s after its time, and there for tomorrow",
+                 "CASE ok tomorrow: kept, and not told today", "CASE ok called off: gone, and never told", "CASE ok put off: told, and told again, 2.0 s and 2.0 s after its time",
+                 "CASE ok how long is left: the model was told 240 s left, of 240"):
+        expect("made-reminders: " + line, run(), 0, line)
+    expect("made-reminders: never told is bad", run(ana=()), 1, "CASE bad at a time: told 0 time(s), not 1")
+    expect("made-reminders: told late is bad", run(ana=(135.0,)), 1, "CASE bad at a time: told 15.0 s after its time")
+    expect("made-reminders: told early is bad", run(ana=(100.0,)), 1, "CASE bad at a time: told 20.0 s early")
+    expect("made-reminders: due at another minute is bad", run(ana_due="15:25:00"), 1, "CASE bad at a time: due at 15:25:00, not 15:26")
+    expect("made-reminders: a daily one gone after its first is bad", run(pills_after=False), 1, "CASE bad every day: not still to come for tomorrow")
+    expect("made-reminders: tomorrow's gone is bad", run(dentist=False), 1, "CASE bad tomorrow: gone before the end")
+    expect("made-reminders: called off and told is bad", run(cat_told=True), 1, "CASE bad called off: told 1 time(s)")
+    expect("made-reminders: put off and not told again is bad", run(tea=(36.0,)), 1, "CASE bad put off: told 1 time(s), not 2")
+    expect("made-reminders: a wrong time left is bad", run(left="5 min 0 s"), 1, "CASE bad how long is left: told 300 s left of 240")
+
+
 def made_forgets_test():
     cases = [{"thing": "canoe", "forgotten": True}, {"thing": "violin", "forgotten": False}]
 
@@ -3235,6 +3279,7 @@ def main():
     power_gone_test()
     made_timers_test()
     made_mutes_test()
+    made_reminders_test()
     made_forgets_test()
     same_ask_test()
     need_focus_test()

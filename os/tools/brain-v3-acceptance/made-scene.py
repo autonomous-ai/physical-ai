@@ -9,6 +9,7 @@ import json
 import os
 import random
 import sys
+import time
 
 THINGS = ("eggs", "tea", "pasta", "laundry", "bread", "soup", "rice", "oven", "plants", "cake", "pizza", "coffee", "dishes", "potatoes",
           "phone", "window", "stretch", "heater")
@@ -111,7 +112,65 @@ def forgets(draw):
     return events, turns, [{"thing": thing, "forgotten": thing in going} for thing in things]
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets}
+CHORES = (("call Ana", "call Ana"), ("feed the cat", "feed the cat"), ("take my pills", "take your pills"), ("water the plants", "water the plants"),
+          ("send the invoice", "send the invoice"), ("take the bread out", "take the bread out"), ("book the dentist", "book the dentist"),
+          ("turn off the heater", "turn off the heater"), ("drink some water", "drink some water"), ("write to Marta", "write to Marta"))
+
+
+def reminders(draw, now_s=None):
+    """What a hundred timers don't show, one of each: two reminders at a time of the day, one moved to another time, one for every day, one for
+    tomorrow, a daily one called off, a timer put off once it was told, and "how long is left?". `pai-schedule` reads the times of the day on
+    the host's own clock, so they are written from it as the scene is made."""
+    clock = lambda s: time.strftime("%H:%M", time.localtime(s))
+    now_s = time.time() if now_s is None else now_s
+    # Set by then on a slow machine too: the lamp starts in between, and the last is asked for a minute and a half into the scene.
+    first = (int(now_s + 200) // 60 + 1) * 60
+    chores, things = draw.sample(CHORES, 6), draw.sample(THINGS, 2)
+    (one, two, moved, daily, tomorrow, off), (put_off, long) = chores, things
+    when = {one[0]: first, two[0]: first + 60 * draw.choice((0, 1)), moved[0]: first + 60, daily[0]: first + 60 * draw.choice((0, 1))}
+    asks = [
+        (f"remind me at {clock(when[one[0]])} to {one[0]}.", "set_reminder", {"text": one[0], "time": clock(when[one[0]])}),
+        (f"remind me at {clock(when[two[0]])} to {two[0]}.", "set_reminder", {"text": two[0], "time": clock(when[two[0]])}),
+        (f"remind me at {clock(first + 3600)} to {moved[0]}.", "set_reminder", {"text": moved[0], "time": clock(first + 3600)}),
+        (f"remind me every day at {clock(when[daily[0]])} to {daily[0]}.", "repeat_reminder",
+         {"text": daily[0], "every": "daily", "time": clock(when[daily[0]])}),
+        (f"remind me tomorrow at nine to {tomorrow[0]}.", "set_reminder", {"text": tomorrow[0], "time": "09:00", "day": "tomorrow"}),
+        (f"remind me every day at {clock(first)} to {off[0]}.", "repeat_reminder", {"text": off[0], "every": "daily", "time": clock(first)}),
+        (f"set a timer of five minutes for the {long}.", "set_timer", {"text": long, "seconds": 300}),
+    ]
+    draw.shuffle(asks)
+    # The first one set has the store's first number, which putting it off names.
+    asks.insert(0, (f"set a timer of twenty seconds for the {put_off}.", "set_timer", {"text": put_off, "seconds": 20}))
+    asks += [(f"make the reminder to {moved[0]} {clock(when[moved[0]])}.", "move_reminder", {"text": moved[0], "time": clock(when[moved[0]])}),
+             (f"stop reminding me to {off[0]}.", "cancel_reminder", {"text": off[0]})]
+    events, turns, at_s = [(4, "arrive"), (7, "sit")], [], 14.0
+    for number, (words, name, arguments) in enumerate(asks):
+        if number == 4:
+            # Told at 34 s or soon after, and asked for once more.
+            events.append((at_s, f"say Hey Lamp, tell me again about the {put_off} in thirty seconds."))
+            turns.append({"when": f"tell me again about the {put_off}", "first_ms": 400, "say": "Okay, once more.",
+                          "calls": [{"name": "snooze_reminder", "arguments": {"id": 1, "seconds": 30}}]})
+            at_s += 8
+        events.append((at_s, f"say Hey Lamp, {words}"))
+        turns.append({"when": words, "first_ms": 400, "say": "Okay.", "calls": [{"name": name, "arguments": arguments}]})
+        at_s += draw.choice((7, 8))
+    events += [(at_s, f"say Hey Lamp, how long is left on the {long}?"), (max(at_s + 15, first + 60 - now_s + 40), "end")]
+    say = {f'"text":"{text}"': (f"It's time to {told}.", text, "reminder") for text, told in (one, two, moved, daily, tomorrow, off)}
+    say |= {f'"text":"{thing}"': (f"Your {thing} timer is done.", thing, "timer") for thing in things}
+    had = [{"when": f'What is due: a {kind}: "{text}"', "holds": [words.rstrip(".")], "again": True, "first_ms": 200, "say": "yes"}
+           for words, text, kind in say.values()]
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [{"when": key, "say": words[0]} for key, words in say.items()]},
+        {"again": True, "first_ms": 300, "say": "A while yet."}]
+    case = lambda name, text, **more: {"case": name, "text": text, "told": next(w[0] for w in say.values() if w[1] == text), **more}
+    cases = [case("at a time", one[0], clock=clock(when[one[0]])), case("at another time", two[0], clock=clock(when[two[0]])),
+             case("moved", moved[0], clock=clock(when[moved[0]])), case("every day", daily[0], clock=clock(when[daily[0]]), again=True),
+             case("tomorrow", tomorrow[0], never=True, stays=True), case("called off", off[0], never=True),
+             case("put off", put_off, twice_s=30), case("how long is left", long, left=True)]
+    return events, turns, cases
+
+
+KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "reminders": reminders}
 
 
 def make(kind, seed, folder):

@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-forgets",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-reminders", "made-mutes", "made-forgets",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4586,6 +4586,72 @@ def scene_made_timers(messages, report, args, requests):
         one_case(report, name, wrong, f"told once, {late[-1]:.1f} s after its time" if told else "")
     if late:
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
+
+
+TELLS_WHAT_IS_DUE = "you to tell them is due now"
+
+
+def scene_made_reminders(messages, report, args, requests):
+    """One of each kind of reminder and timer. One at a time of the day is told once, within ten seconds of that minute's beginning: one moved,
+    at its new time alone, and one for every day is still to come after it. One for tomorrow is kept and one called off is gone, neither
+    told. A timer put off is told a second time, as long after as was asked. "How long is left?" is asked of the model with the time left."""
+    nexts, lines, spans = on(messages, "schedule/next"), lines_of_its_own(messages), speaking_spans(messages)
+    asks = [(r["scene_us"], "\n".join(texts(r))) for r in requests or [] if r.get("scene_us") is not None]
+    for case in the_cases(report, args):
+        text, wrong, right = case["text"], [], ""
+        kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == text]
+        told = [m for m in lines if case["told"].rstrip(".").lower() in m.payload["text"].lower()]
+        if not kept:
+            one_case(report, case["case"], [f"never set; told {len(told)} time(s)"], "")
+            continue
+        last_there = kept[-1][0].n == nexts[-1].n
+        # The first list with it was said as it was set, so any time of it is known on the recording's clock.
+        since_us = kept[0][0].at_us - kept[0][1]["set_unix_ms"] * 1000
+        due_us = sorted({item["due_unix_ms"] * 1000 + since_us for _, item in kept})
+        due_us = [at for at in due_us if at <= messages[-1].at_us]
+        if case.get("never"):
+            if told:
+                wrong.append(f"told {len(told)} time(s)")
+            if bool(case.get("stays")) != last_there:
+                wrong.append("still to come at the end" if last_there else "gone before the end")
+            right = "kept, and not told today" if case.get("stays") else "gone, and never told"
+        elif case.get("left"):
+            asked_us, said = next(((at, t) for at, t in asks if f"how long is left on the {text}" in t), (None, ""))
+            found = re.search(rf'"{re.escape(text)}": a timer, (?:(\d+) min )?(\d+) s left', said)
+            if not found:
+                wrong.append("the model wasn't told how long is left" if said else "the model wasn't asked")
+            else:
+                left = int(found.group(1) or 0) * 60 + int(found.group(2))
+                true = (kept[0][1]["due_unix_ms"] * 1000 + since_us - asked_us) / 1e6
+                if abs(left - true) > 3:
+                    wrong.append(f"told {left} s left of {true:.0f}")
+                right = f"the model was told {left} s left, of {true:.0f}"
+        else:
+            wants = 2 if case.get("twice_s") else 1
+            if len(told) != wants:
+                wrong.append(f"told {len(told)} time(s), not {wants}")
+            if len(due_us) != wants:
+                wrong.append(f"fell due {len(due_us)} time(s), not {wants}")
+            if case.get("clock"):
+                due = [re.search(rf'"local":"[0-9-]+t(\d\d:\d\d:\d\d)[^{{}}]*"text":"{re.escape(text.lower())}"', t) for _, t in asks if TELLS_WHAT_IS_DUE in t]
+                due = next((found.group(1) for found in due if found), None)
+                if due != case["clock"] + ":00":
+                    wrong.append(f"due at {due}, not {case['clock']}")
+            if case.get("again") and not (last_there and kept[-1][1].get("again")):
+                wrong.append("not still to come for tomorrow")
+            waits = []
+            for at, line in zip(due_us, told):
+                pause = next((end for start, end in spans if start <= at < end), at)
+                waits.append((line.at_us - pause) / 1e6)
+                if line.at_us < at - 1_500_000:
+                    wrong.append(f"told {(at - line.at_us) / 1e6:.1f} s early")
+                elif waits[-1] > TIMER_TOLD_WITHIN_US / 1e6:
+                    wrong.append(f"told {waits[-1]:.1f} s after its time")
+            if case.get("twice_s") and len(due_us) == 2 and due_us[1] - due_us[0] < case["twice_s"] * 1_000_000:
+                wrong.append(f"put off by {(due_us[1] - due_us[0]) / 1e6:.0f} s, not {case['twice_s']}")
+            right = (f"told at {case['clock']}, " if case.get("clock") else "told, and told again, ") + " and ".join(f"{w:.1f} s" for w in waits) + \
+                " after its time" + (", and there for tomorrow" if case.get("again") else "")
+        one_case(report, case["case"], wrong, right)
 
 
 def scene_made_mutes(messages, report, args, requests):
