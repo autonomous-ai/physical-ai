@@ -76,8 +76,6 @@ fn keeps_name(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-worker_global! {}
-
 /// The provider worker's argument for the switch in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
     arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
