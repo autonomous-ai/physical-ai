@@ -212,8 +212,8 @@ before that.
   the body kept a program's gesture asked at a talk's level, or a person's
   dance, and dropped the look (the laptop team on #12831, 8061082778). An app's
   own move says nothing of it, nor does a move asked while one plays that a
-  sender asked of the body itself, as the skills still do: their claims rank
-  the two.
+  sender asked of the body itself, as the skills still do, a call included
+  (`body/now`'s `other`): their claims rank the two.
 - **A person's newer move takes the older one's place at once** (0.161), as
   people change their minds: it cuts the move that plays, and what still waited
   of the older line is told `withdrawn`. Newer is the line that ended later

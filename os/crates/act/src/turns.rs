@@ -845,8 +845,10 @@ impl Turns {
         // Attention's turn to a caller cuts whatever plays here. By its claim alone the body would
         // keep a program's gesture at a talk's level, or a person's dance, and drop the look, so it
         // says what it takes the place of, as any turn given here does (the laptop team on #12831,
-        // 8061082778). An app's own move still says nothing of it, as before.
-        self.say_instead(&mut ask, !reflex(request) || called(request), gate);
+        // 8061082778). Not while a move plays that came another way, which no ask can name: the
+        // claims rank the two, as before (Reviewer 4, 8061375493). Nor an app's own move.
+        let names_it = !reflex(request) || called(request) && !gate.head_reflex;
+        self.say_instead(&mut ask, names_it, gate);
         self.held.insert(
             device,
             Turn {
@@ -2756,6 +2758,17 @@ mod tests {
                 Ask::Move { priority: Priority::Conversation, instead: Some(Some(gesture)), .. }
                     if gesture == "p1"
             ),
+            "{taken:?}"
+        );
+        // While a move plays that came another way (`body/now`'s `other`), no ask can name it: the
+        // call says nothing, and the claims rank the two, as a talk's goes before a socket's.
+        let other = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        let taken = Turns::default().request(&turn_to("a3", Some("called")), &other, &judged, 20);
+        assert!(
+            matches!(given(&taken), Ask::Move { instead: None, .. }),
             "{taken:?}"
         );
         // Attention's other turns given here already said so; the call was the one that didn't.
