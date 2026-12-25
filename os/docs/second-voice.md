@@ -12,12 +12,18 @@ lamp-52e6 with Gemini made unreachable (the last kept in
 second route answered eight of eight questions there. A switch mid-line and
 Gemini's return have run on the host only.
 
-## Local agent as the mind (#10529)
+## `pai-mind` answers (#10529)
 
-Select `PAI_SECOND_CHAT=agent` and set `PAI_SECOND_AGENT_URL` to the adapter
-base, for example `http://127.0.0.1:18454/v1`. The only other accepted host
-is `[::1]`. An explicit nonzero port is required. A personal chat credential
-conflicts with this route. The product default remains unchanged.
+The voice hears and speaks; it has no chat of its own for what is said to the
+lamp or typed on it. (Texts from the app, `PAI_MESSAGES`, off in the product,
+still have theirs: [messages.md](messages.md).) Every line it lets through goes to `pai-mind` on the bus: by the private ask `mind/hear`, under
+the line's own id from `hearing/turn` (matched by the voice's request number;
+a typed line, or one the person has already followed with another, goes under
+an id of the voice's own), and the answer's words come back by `mind/words` as
+they are written ([mind.md](mind.md), "What it answers"). A line is at most
+4,000 bytes there. `PAI_SECOND_AGENT_URL=bus:mind/hear` names it. The only
+other value taken is the one below. Without either, or without the bus, the voice
+does not start: it never falls back to another mind.
 
 `PAI_SECOND_AGENT_URL=bus:voice/say` asks the mind for nothing: a mind that
 hears the line on `hearing/line` answers it by `voice/say`, a piece at a time
@@ -27,30 +33,24 @@ much of it was heard. A line only the stream called (`for_me` on
 `call/verdict`) and a remark have no turn of the voice: one is opened for
 their talk. A typed line has no answer this way yet. The product does not use it yet.
 
-`PAI_SECOND_AGENT_URL=bus:mind/hear` hands the line to `pai-mind` on the bus
-instead: by the private ask `mind/hear`, under the line's own id from
-`hearing/turn` (matched by the voice's request number; a typed line, or one
-the person has already followed with another, goes under an id of the voice's
-own), with the answer's words taken by `mind/words` as they are
-written ([mind.md](mind.md), "What it answers"). It needs the bus, and the
-voice does not start without one. A line is at most 4,000 bytes there. What
-follows holds for both, but for the form of the request.
-
 After the wake, echo, privacy and stop checks, the voice sends the final
-spoken line as one user message to `POST /v1/chat/completions` with model
-`lamp-mind` and streaming enabled. No preliminary transcript, tool list,
-camera frame, memory note or relay credential goes with it. A rejected or
-empty line cannot replay a previous action. An adapter error cannot send
-the request to a different mind. The speech services keep their own routes.
+spoken line. No early words, tool list, camera frame, memory note or key goes
+with it. A rejected or empty line cannot replay a previous action. The speech
+services keep their own routes.
 
-The agent owns the answer. The voice preserves literal function names and
-does not infer a camera request from the reply. Conversation history still
-respects the current person's identity, forgetting and privacy rules. The
-regional support line remains separate and care turns stay out of memory.
-See the first 37 agent rows in the [rule audit](cleanup-1214/old-rules-audit.md)
-for the claim checks, memory prompts, picture handling and speech filters
-that the agent path bypasses. See [speech from the agent](agent-reply.md)
-for rows 38–74, stream handling and playback tests.
+Three things the voice says without asking the mind: a due reminder and a line
+another program gave it word for word, both said as written, and nothing at all
+for a running app's own trigger, which goes to the app.
+
+The mind owns the answer. The voice's conversation history still respects the
+current person's identity, forgetting and privacy rules. The regional support
+line remains separate and care turns stay out of memory. See
+[speech from the agent](agent-reply.md) for the stream's handling and the
+playback tests.
+
+The voice's own chat, its tools, its rounds and its checks of what a reply
+claimed were removed on 24 December 2026. Where this page still describes them,
+it records what was measured or decided while they were there.
 
 ## Why
 
@@ -71,10 +71,9 @@ service's environment (`SECOND_CONFIG_ENV`). Unset or empty: the voice does
 not start. The coordinator passes the path to the worker as
 `worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [flags]`,
 where the flags are the provider worker's
-after this route's own `--wait-cue`, `--down-line`, `--only-voice`,
-`--deepseek-chat`, `--gemini-speech`, and one of `--deepseek-search` and
-`--exa-search` (each only when switched on, in that order; `RouteFlags` in
-`second_provider/worker.rs`).
+after this route's own `--only-voice` and one of `--gemini-speech`,
+`--elevenlabs-speech` and `--openai-speech` (each only when chosen;
+`RouteFlags` in `second_provider/worker.rs`).
 
 The field names are V1's (`system/domain/device.go`, `hal/models.py`), so
 whatever carries V1's settings over can copy them. The one change: each
@@ -105,8 +104,8 @@ refused (unknown fields are refused).
 | `search_extra` | no | fields of the search request of its own (Exa's `type`, say) |
 | `openrouter_model` | no | still accepted, and used by no switch since `PAI_SECOND_CHAT=openrouter` was removed |
 | `openrouter_reasoning_effort` | no | as `openrouter_model`: still accepted, not used |
-| `deepseek_model` | no | the model `PAI_SECOND_CHAT=deepseek` asks of DeepSeek's own API; absent: `deepseek-flash` (DeepSeek-V4.1-Flash-1017). DeepSeek's peak hours, 01:00–04:00 and 06:00–10:00 UTC on weekdays, cost double; no switch for them |
-| `deepseek_base_url` | no | the relay `PAI_SECOND_CHAT=deepseek` and `PAI_SECOND_SEARCH=deepseek` go through instead of DeepSeek's own API (#1934): `<base>/chat/completions`, `<base>/v1/tools/search` and `/v1/tools/fetch`, with the relay's credential (`llm_credential_file`) as the bearer, and no `deepseek.key`; absent: the company relay's own DeepSeek (`llm_base_url` on `campaign-api.autonomous.ai` gives `…/api/v1/ai/v1/deepseek`, #2978) when `llm_base_url` is on the company relay, else DeepSeek's own API with `deepseek.key`. `PAI_SECOND_DEEPSEEK_BASE_URL` in the unit's environment goes over it. The product unit no longer sets that variable, so the relay's routes may take the chat to a nearer address (#2882) |
+| `deepseek_model` | no | the model the memory's nightly pass asks; `pai-mind` reads it here too ([mind.md](mind.md), "The model"); absent: `deepseek-flash` (DeepSeek-V4.1-Flash-1017). DeepSeek's peak hours, 01:00–04:00 and 06:00–10:00 UTC on weekdays, cost double; no switch for them |
+| `deepseek_base_url` | no | the relay these go through instead of DeepSeek's own API (#1934): `<base>/chat/completions`, `<base>/v1/tools/search` and `/v1/tools/fetch`, with the relay's credential (`llm_credential_file`) as the bearer, and no `deepseek.key`; absent: the company relay's own DeepSeek (`llm_base_url` on `campaign-api.autonomous.ai` gives `…/api/v1/ai/v1/deepseek`, #2978) when `llm_base_url` is on the company relay, else DeepSeek's own API with `deepseek.key`. `PAI_SECOND_DEEPSEEK_BASE_URL` in the unit's environment goes over it. The product unit no longer sets that variable, so the relay's routes may take the chat to a nearer address (#2882) |
 
 Always (#2882; its switch removed on 11 Dec) the second worker asks the relay which
 of its services this lamp should reach at a nearer address:
@@ -271,13 +270,9 @@ each line plays exactly as before.
 | Offline, service down, back online | `language::PROVIDER_UNAVAILABLE`, `VOICE_SERVICE_UNREACHABLE`, `BACK_ONLINE` | the notices release's English file | the cache's line when kept (`FailureNotices::owners_line`), the English file otherwise |
 | A failed turn | `language::TURN_LOST` ("Sorry, I couldn't answer that. Could you ask me again?", #4883) | the notices release's file (none in the product: the sigh) | the cache's line when kept (`FailureNotices::owners_line`), the release's file or the sigh otherwise |
 | No Wi-Fi, recovery hotspot | `language::WIFI_LOST`, `WIFI_RECOVERING` | the notices release's English file, asked by name through the say service | the same (`Recordings::samples`) |
-| The second route's own words before a look, and before a search with `PAI_SECOND_CHECKING_LINE` | `second_provider::LOOKING` ("Let me look."), `CHECKING` ("Let me check.") | said as the turn's text, in English | the owner's words (`language::fixed_in`), and the next round is told those words were said (Thirteen's P2 on #4707) |
-| The second route's down lines, and a look that never began | `second_provider::DOWN_LINE` ("Sorry, my thoughts are slow just now. Ask me again in a moment."), `DOWN_LINE_AGAIN`, `DOWN_LINE_CANNOT`, `DOWN_LINE_LIMIT` ("I've hit my usage limit."); `COULD_NOT_LOOK` ("I couldn't get a good look."); `STILL_LOOKING` ("Still looking.") | the down lines rendered by this route's voice after a turn and kept in memory (always on); the look's said as the turn's text (`PAI_SECOND_LOOK`, on), and the holding line once at 5 s with `PAI_LOOK_WAITS_LONGER` | rendered and said in the owner's words (`DownLine`'s language, read at start; `language::fixed_in`) |
+| The mind's model at its usage limit | `second_provider::DOWN_LINE_LIMIT` ("I've hit my usage limit."), with when it comes back when the service said | rendered by this route's voice as its worker starts and kept in memory (`FixedClips`, always on); the timed line when it is said | the owner's words (`language::fixed_in`, `usage_limit::line_at`) |
 | The second route's answer to a stop said to it while it is quiet with a skill run under way (#8475); a stop said over its answer, or within 3 s after it, says nothing | `spoken_stop::LINE` ("Okay, I'll stop there.") | rendered by this route's voice as its worker starts, played at once as the lamp's words and kept in the thread (`PAI_SPOKEN_STOP_ENDS`, on; `FixedClips`, #4710); `ProviderOutput::StopAnswered` tells the coordinator first, so a reminder's ring the line cut is held, not rung once more (always, schedule.md) | the owner's words, rendered ahead and kept in the thread (`language::fixed_in`); the stop itself is still heard by its English words (`spoken_stop::is_stop_request`) |
 | The second route's question after a cut-in that ended its answer with no words | `cut_in_wordless::LINE` ("Um, excuse me, did anyone say something?") | rendered ahead as the stop line, quiet room only (`PAI_CUT_IN_WORDLESS_ASKS`, on in the product by the memory owner's call, 4 Nov; the lamp's own echo can still be asked, #4710, #4938) | the owner's words, rendered ahead (`language::fixed_in`) |
-| The second route's line when a line by name gets no words twice | `second_provider::NO_WORDS_LINE` ("Sorry, I lost my words there. Could you ask me again?") | said as the turn's text (`PAI_NO_WORDS_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
-| The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (the action-claim check, always on, #5215) | the owner's words (`language::fixed_in`) |
-| The second route's line when a live figure could not be looked up | `live_fact::COULD_NOT_LINE` ("Sorry, I couldn't look that up just now.") | said as the turn's text (`PAI_LIVE_FACT_CHECKED`, on in the product, #7605) | the owner's words (`language::fixed_in`) |
 | The second route's line when a look's figure asked again from the picture alone came to nothing | `live_fact::CANT_READ_LINE` ("Sorry, I can't read that from here.") | said as the turn's text when the picture-only ask again said nothing, failed before any words, or had not begun within `LOOK_BEGIN_WITHIN` (5 s); after `live_fact::BRIDGE` when a piece said before the hold dangles (`PAI_LOOK_FIGURES_SEEN`, #9900) | the owner's words (`language::fixed_in`) |
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`PAI_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
 | The second route's word when each sentence of a reply was an offer to keep left out | `keep_quietly::GOT_IT` ("Got it.") | said as the turn's text (`PAI_KEEP_QUIETLY`, on in the product, a known person's own scope) | the owner's words (`language::fixed_in`) |
@@ -324,10 +319,7 @@ Tests: `language::tests::each_fixed_line_has_its_words_in_each_language`,
 `failure_notice::offline_lines_are_said_in_the_owners_language_when_kept_and_english_otherwise`,
 `notices::loading_tests::the_owners_language_adds_no_notice_kind_and_keys_the_product_words`,
 `sleep_asked::tests::the_model_is_told_the_line_in_the_owners_language`,
-`second_provider::tests::the_down_lines_are_said_in_the_owners_language`,
-`a_stop_that_ends_a_run_is_answered_in_the_owners_language`,
-`a_look_that_never_began_is_said_in_the_owners_language` and
-`no_words_twice_is_said_in_the_owners_language`. The route reads the
+`a_stop_that_ends_a_run_is_answered_in_the_owners_language`. The route reads the
 language once, at start, into one field (`Shared::fixed`), which a test sets
 (`Engine::in_language`).
 Not heard yet: no line has been rendered or listened to on a lamp, and the
@@ -459,10 +451,10 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   keeps its own speech-to-text language.
 
 - **Text model** (`net/chat.rs`): `POST <base>/chat/completions`,
-  `Authorization: Bearer <key>`, `"stream": true`, with `tools` when any are
-  declared. They are declared as they stand at each request, as a Live
-  session is told them when it opens, so the executive's actions come and
-  go with the executive (one that starts after the voice is not missed).
+  `Authorization: Bearer <key>`, `"stream": true`. It answers nobody who
+  speaks to the lamp: `pai-mind` does ("`pai-mind` answers", above). It is for
+  texts from the app, a skill made in the app, the memory's nightly pass and
+  the probes.
   The answer is read as server-sent events and cut into sentences as it
   arrives (`net/sentences.rs`). The voice never says list markup (Queue
   #6811, lamp-9adf, 17 Nov: a web answer was said "this week: - New
@@ -481,319 +473,35 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   the lamp's words get the same text. It is whole at `[DONE]`, or at the
   stream's end after a chunk with a `finish_reason`; a stream that ends
   before either was cut, and fails the turn (`TurnFailed`, as any chat
-  failure) rather than leaving a half answer as the whole one. A turn's
-  first round that has not begun (no word, no call) within 3 s of speech to
-  text giving the words is given up and the turn ends unanswered, nothing
-  said (`BEGIN_WITHIN`; journal: `chat round 1 had not begun in … ms`): on
-  lamp-4ace on 2026-10-16 first events came 1.6 to 20.5 s after the words,
-  and an answer 12 s late is worse than none. A line given up so is no
-  talk the lamp left alone: it was said to the lamp, so the room holds it
-  as it holds the rule's holds, and it ends no conversation. Only a line
-  the model answers with nothing (`not_for_me`) counts toward the two that
-  end one (#1712, the first builder at 16:04). A round after a tool ran is
-  not bounded: what was done (a timer set, the light changed) has to be
-  said, or it is asked for and done again.
-  A finished task's news, which the lamp writes itself (`lamp_tells_news`,
-  its short line or the whole), always gives its first round 7 s
-  (`WRITTEN_NEWS_BEGIN_WITHIN`), with no switch: nobody asked and nobody
-  waits, and a news turn given up is news lost (#10162: on lamp-b028 on
-  11 Dec task 70's news had not begun in 3006 ms, ended unanswered and was
-  never told). The coordinator marks that turn (`ProviderInput::Written`'s
-  `news`); every other turn the lamp writes keeps its own bound (3 s,
-  5 s in mainland China; a look 5 s, below).
-  A look's first round may take 5 s (`LOOK_BEGIN_WITHIN`): a picture is
-  slower to read, and on lamp-52e6 one of two real looks went past 3 s.
-  Past it the lamp says "I couldn't get a good look." (`COULD_NOT_LOOK`;
-  journal: `look round had not begun in … ms`) rather than nothing after
-  "Let me look." (the first builder, 2026-10-16 21:25). With
-  `PAI_LOOK_WAITS_LONGER=on` (off unless set), a look's first round whose
-  still is in the chat (a look's turn only: a spoken line carrying a
-  still is no look and keeps its own bound; with #9756 a carried line that
-  times out puts its look back, and that look then goes on as its own look
-  turn, which gets this wait) and
-  has not begun within those 5 s says "Still looking." (`STILL_LOOKING`,
-  in the owner's language, from its clip rendered ahead when there is one)
-  once a turn and waits up to 12 s from the same start
-  (`LOOK_WAITS_WITHIN`) before `COULD_NOT_LOOK`. From its clip the line
-  goes as a wait sound goes (`spoken: false`, `unspoken`), never counted as
-  the look's answer, so with `PAI_LOOK_ANSWER_OUTLASTS` a line that cuts
-  the look's turn after it alone still has the look parked
-  (`coordinator::Reply::answer_played`; the Reviewer-lead's P2 on #9930);
-  with no clip yet its words go through the voice and count as played.
-  Begun meanwhile, its answer follows that line, and a still refused after it is asked again
-  without it within the same 12 s with no second line. A spoken line with
-  the owner's app photo (`PAI_ATTACHMENTS`) is no look, since the photo
-  rides on any next line: it keeps its own bound and the slow line. Never
-  two holding lines, none once a newer line began; a stop, a privacy close
-  or a newer line that ends the turn ends the wait with it. The chat's watchdog (`net::STALL`, 30 s)
-  never cuts first. Journal: `picture round had not begun in N ms; said it
-  is still looking[ from its clip rendered ahead, A ms of audio], waits to
-  12000 ms`, then `began in N ms, M ms after it
-  said it is still looking` or `had not begun in N ms either; the lamp
-  says it could not look`. Before, 5 s and "I couldn't get a good look.";
-  after, "Still looking." at 5 s and an answer up to 12 s: on the lamp
-  this trades a "couldn't get a good look" at 5 s for an answer up to
-  12 s (lamp-6baf, 9 Dec 07:17: 12 of 82 look turns ended at 5 s, and
-  the 60 that began had their first token at p90 3.90 s, against 0 of 55
-  ended and p90 2.46 s on 48 begun the night before; counted from the
-  journals in
-  [verification/look-waits-longer-20261211](verification/look-waits-longer-20261211/README.md)).
-  A written
-  onboarding line of the fixed form (`(Say only this, nothing before or
-  after it: "…")`, `onboarding::fixed_words`) not begun in time, or whose
-  first round fails before any word (an HTTP 402, lamp-52e6 29 Oct 07:35),
-  says its quoted words as they are rather than nothing (journal: `the
-  onboarding line's own words are said`; lamp-52e6, 28 Oct 16:42; `docs/onboarding.md`,
-  "Exact lines"). One the walk marks as its own (`onboarding::own_words`,
-  how_you_sound's sentence prompts, #3769; a face from a photo's ask in
-  English, `photo_faces::turn`, #5907) asks no chat at all: its words are said at
-  once. A full look
-  whose still never came arrives as the no-look note
-  without `look`, and is a look all the same: 5 s, then the line.
-  Always (sixth-P3), a spoken turn whose first
-  round has not begun 1.5 s after the words makes one soft sound ("Hmm.",
-  "Mm." or "Hm.", the next never the last one played), and is then given up
-  7 s after that scheduled sound (`BEGIN_WITHIN_AFTER_CUE`), or 8.5 s from
-  the words (#10046). This leaves the relay 4.5 s to answer after the
-  4 s own-key timeout (`OWN_HEAD_WITHIN`).
-  A lamp the backend places in mainland China (#6414: `CN` in the region
-  file, `PAI_REGION_FILE`, default `/var/lib/pai-cloud/region`, which
-  pai-cloud keeps from the ping's reply; see `cloud.md`) waits 5 s for a
-  spoken turn's first round without a cue (`CN_BEGIN_WITHIN`). An empty,
-  missing or unreadable region file gives 3 s. Both regions allow 7 s
-  after the cue. The sounds are said once by this route's own
-  voice at its first spoken turn,
-  kept in memory, cut to 0.6 s with a 30 ms fade, at half the
-  reply's level. They go as audio only: nothing is kept in the thread, the 120 s
-  announcement still comes before the first real answer, and a written
-  turn never makes one. On lamp-4ace on 2026-10-16, 9 of 10 backup turns
-  waited past 1.5 s.
-  After a lead-in (#8615 item 2, a customer: "speech pauses at random"):
-  a spoken turn that has said some words, has asked a further chat round
-  (its calls running, or a round asked, an ask again included), and whose
-  next audio has not begun `GAP_CUE_AFTER` (1 s) after the audio given so
-  far ends (no next piece handed on, or one whose first audio byte has not
-  come) makes the same sound once, whether or not the next round's words
-  have come: row-8646 (26 Nov) had round 2's words in time and its first
-  audio 1.3 s after the lead-in's ended. Never twice in a reply, never over
-  a newer line, never right after another wait sound with no words
-  between. It
-  marks the request cued, so neither `PAI_BUSY_FOLLOW_UP_RENEWS`'s sound
-  nor a connected service's follows it in the same wait. On 70 journals
-  of 24-25 Nov, 113 of 122 sentence boundaries had no gap; those of
-  300 ms or more were nearly all such a round (7 cases, p50 1.4 s, p90
-  4.0 s: weather 1.4 s, list_reminders 0.9 s, an ask again for a live
-  figure 3.5 to 4 s, make_skill 82 s), each of its waits under 1.5 s.
-  The audio's end is when the pieces handed on would have played, as
-  `Shared::said_through` counts it. Nothing waits for it: it races the next
-  piece, then that piece's first audio packet, in the saying half. Journal: `made a sound: its next chat round
-  was still out 1000 ms after its lead-in's audio ended`. Each piece of
-  the answer is journalled once all its audio went to the speaker:
-  `request N piece K handed to the speaker: M ms of audio`; each playback
-  gap too, from the coordinator (`docs/duplex-listening.md`). Test:
-  `a_lead_in_whose_next_round_is_out_makes_one_sound`.
-  Known limit: it covers a gap after the answer's own words only, not one
-  before the first piece. A turn whose chat did not begin in 1.5 s makes
-  the first wait sound, which also spends `PAI_BUSY_FOLLOW_UP_RENEWS`'s
-  one sound a round, so a slow call and a slow next round after it make
-  none, and a second sound there would come right after the first with no
-  words between. kit-8646 (26 Nov) w1: the sound at 1.5 s, weather 2.1 s,
-  round 2's first audio at 5.8 s, a 3.7 s gap.
-  The wait sound is scheduled 1.5 s after the words. The first-chat
-  deadline is the same with or without a ready clip (4.5 s normally,
-  8.5 s with the product's longer wait). Before
-  #3755 it was the later of that time and the plain 3 s, so the first turn
-  after a restart, its clips not rendered yet and its chat connection
-  coldest, had the least time and was given up at 3.0 s (the tester's
-  7071 lamp, 27 Oct 13:53; on lamp-75c9 a cold chat's first event came
-  1.2 s later than a warm one's). The sounds and the down lines are also
-  rendered as the worker starts and as each line begins, not only once its
-  words are heard, so the first turn's "hmm" is usually ready. These bounds end the wait for the first chat
-  event, not for speech playback to begin. Fourth's breakdown of lamp-4ace's
-  silences (#2602, 21 Oct 20:41): the first answer audio now comes at p50
-  1.99 s and p90 3.47 s over 96 turns, so at 1.5 s the sound came in about
-  40% of turns, most of them about to answer. The gap after it was 13 of
-  the 21 gaps over 300 ms that resumed (terminal-event recount: 25 other
-  gaps ended in cancellation, including one without a matching journal
-  turn). Replayed over those
-  turns, at 3.0 s it would come in 10, with 3 gaps over 300 ms after it.
-  A person who only paused hears the sound and goes on over it (lamp-4ace,
-  21 Oct 18:36: 130 ms after it began). A line begun over nothing of the
-  lamp's but the last request's wait sound, sounding still or not, is
-  taken as begun in the clear (`Shared::only_its_wait_sound`; the journal:
-  `began over only request N's wait sound`): no cut-in, no cut-in note,
-  counted as the room's talk, so the join (#2620) can take it as the
-  request going on; but no same-voice print is asked for it, since the
-  sound is in its first samples (`Heard::BeganOverTheWaitSound`): on
-  lamp-52e6 on 21 Oct (22:14-22:16, the Mac's played follow-ups), three
-  such lines read 0.78, 0.59 and 0.17 against the conversation's voice, and
-  the one at 0.17 was held as another voice. Once an answer piece has
-  sounded, a line over it is a cut-in as before.
-  Always, a spoken turn whose first round has not
-  begun within its bound, or whose chat refuses it before any word with a
-  status that passes (429 or a 5xx; #1844's B, then the turn fails as
-  before), says "Sorry, my thoughts are slow just now. Ask me again in a
-  moment."
-  (`DOWN_LINE`) instead of nothing. Said again within a minute
-  (`DOWN_LINE_EVERY`) of that line, it says the shorter "Still slow,
-  sorry." (`DOWN_LINE_AGAIN`), and after that one `DOWN_LINE` again: never
-  the same line twice in a row (#3755: "I can't think right now" read as
-  broken to the tester on a 7071 lamp, 27 Oct 13:53, so a slow moment, not a
-  fault, and each person who asks is answered, where it used to fall silent
-  for the rest of the minute). Any other status before any word (401, 402,
-  403, 400, 404: a wrong or expired key, no credit, a request refused)
-  says "Sorry, I can't answer just now." (`DOWN_LINE_CANNOT`) on each
-  spoken request when the clip is ready, even within the same minute.
-  The route sends `DownLineSaid` after the audio to avoid an additional
-  `turn_lost` notice. The journal records
-  `said it can't answer just now`. A usage limit says so, not "slow"
-  (#7346: lamp-74ff's relay answered 429 for over an hour on 16 Nov, and
-  the lamp said "slow" and "still slow" the whole time). It is recognised
-  first by the relay's own word: a 429 whose body has `error.code`
-  `usage_limit` (Backend, #1711; `net::usage_limit`, read from the first
-  4 KiB of the body, `REFUSAL_BYTES`, so a large body is never read whole)
-  is a usage limit at once (`net::Error::UsageLimit`). Its time back is the
-  body's `reset_at` (RFC 3339), else `now + retry-after` seconds (at most
-  30 days). The journal: `the service's usage limit (HTTP 429, usage_limit)
-  resets at <unix s> (in N s)`, with no key and no account. Without that
-  word (an older relay, another service, a body that isn't JSON), the
-  fallback is persistence: the route keeps when the first 429 before any
-  word came, and a 429 that comes `LIMIT_AFTER` (2 min) or more after it,
-  with no chat round begun between, is a usage limit too (a rate burst's
-  per-minute window passes well within 2 min). Either says "I've hit my
-  usage limit." (`DOWN_LINE_LIMIT`, V1's `PhraseLLMLimit`) instead of the
-  slow line, and with a time back it says when, in the lamp's local time
-  (`local_time::offset_here`) and the owner's language
-  (`usage_limit::line_at`): "I've hit my usage limit. It comes back at
-  7 AM." ("Mình hết hạn mức rồi, 7 giờ sáng sẽ có lại."), and for a time
-  more than a day away the day only ("It comes back on Tuesday."). That
-  line can't be rendered ahead, so it is rendered when it is said, within
-  3 s (`LIMIT_RENDER_WITHIN`); if the voice can't render it (it may be at
-  the same limit), the plain line rendered ahead with the other down lines
-  is said instead, and with no local time known, the plain line too. It is
-  said to the first line heard in a run of 429s. On subsequent chat refusals, only a line
-  that names the lamp hears it again, at most once in five minutes
-  (`LIMIT_AGAIN_NAMED`); every other line hears no words at all, not the
-  limit line, the slow line nor the no-answer line (the first builder's
-  ruling on #7362, 23:56: a line to every heard line announces the limit to
-  a busy room all evening, and silence to every ask leaves an owner who
-  asks twenty minutes on thinking it broke; on lamp-52e6 at 23:21 and 23:24
-  it was said twice in one run). A line names the lamp when the model isn't
-  needed to tell: the name in its words (`attention::called_by_name_on`),
-  or the name detector's note beside it (`called::NOTE`, `NOTE_HEARD_AS`). A
-  quiet ask still sends `DownLineSaid`, so the coordinator says no
-  `turn_lost` over it (the Reviewer-lead's question on #7362: `turn_lost`
-  is an audible recording). Any chat round that begins, or a refusal with
-  another status, ends the run, and the next run's first line hears it
-  again. Until the plain line is rendered the slow line is said as before.
-  A sentence the lamp's own voice refuses with that same word is not asked
-  once more.
-  What is made ahead (the wait's sounds, these lines, the fixed answers, the
-  care line) and fails waits before the voice is asked for it again
-  (`second_provider::ahead::Pause`): 10 s, then twice as long at each
-  failure, up to 10 min, and the fixed answers end a pass at their first
-  failure. An answer's first sound ends the wait, so a limit raised before
-  its reset is found at the next line. Before, every missing
-  one was asked for twice at every line heard (lamp-a63e, 23 Dec: 2,124
-  refused sentences in under half an hour).
-  Its journal: `said it has hit its usage limit (429s for N s)`, `, with
-  when it comes back` when timed, and `heard nothing: its usage limit was
-  said earlier in this run (not named)` or `(named within 5 min of it)` for
-  the quiet asks. For an English owner (#7346), what needs no model is still
-  done at the limit: a heard line that is plainly a light or volume ask
-  (`limit_local::matched`: on, off, a colour, brighter, dimmer, warmer,
-  cooler, louder, quieter; once the name, a greeting and politeness are set
-  aside every word left must be the ask's, and a question never is one; the
-  name and greeting read as a call reads them, `attention::called` and
-  `called_by_name_on`, so "Hey Lampy, make it brighter." or "Lynn, turn
-  the light red." is an ask, while "Make the plan brighter." is not)
-  runs the same `pai-actions` function the model would call, through the
-  route's own runner, and the lamp says that function's own short line
-  ("Brighter.", "Done.", "I'm already as dim as I go.", one of
-  `action_claim::SAID_LINES`) from its clip, rendered with the fixed answers
-  at start, since the relay renders no new speech at the limit; with none
-  kept, the change alone answers. Only a line said to the lamp is done
-  so: one that names it, or one not let out only as the conversation going
-  on (told `CONVERSATION_ALONE` or `FOLLOW_UP_NOTE`), which only the model
-  could judge not for the lamp ("Louder." from the TV is left alone). It is
-  tried at the run's refused chat, and once the run is known to be the
-  limit (`DownLine::limited`: the last refusal was the limit, less than
-  `LIMIT_TRY_AGAIN`, 60 s, ago) before any chat is asked, so the answer
-  waits only on the speech to text and the function (the host test holds
-  the line's end to its first audio under 0.7 s with a 300 ms function).
-  At the known limit, any other line ends as the limit does with no chat
-  asked, since the relay would only refuse it; 60 s after the last refusal
-  a line asks the chat again, to find whether the limit has passed. It sends `DownLineSaid` as the limit line
-  does, so no `turn_lost`, limit line or other line follows it, and it is
-  still a refused turn to the coordinator. Any other line, or an ask its
-  function refuses (run once, never again after the chat), hears the limit
-  as above. A spent daily allowance can advance the notice to the first
-  plain 429 without permitting a local action on the next request.
-  During the local minute of backoff, a directed request that
-  local actions cannot answer always gets the cached limit line (#10573).
-  Conversation alone cannot trigger this repeat. No chat or speech render
-  is needed. Only the relay's own word keys it (its `usage_limit` 429,
-  #7642): 429s that last `LIMIT_AFTER` without it still say the limit
-  line, but a plain ask is then the model's, its chat asked as before. With the refusal hold (always on since 11 Dec), a spoken line held only for
-  429s is sent all the same (`model_refusing::only_rate_limited`), so the
-  route can match it; any other refusal still holds it. **The time
-  (#7642):** a line that plainly asks the lamp's time and nothing more
-  (`limit_local::asks_the_time`: "what time is it", "what's the time",
-  "tell me the time"; not "what time is it in London" or "what time does
-  it close") is answered, by the same rules, from the lamp's own clock
-  (`local_time::clock_here`), said from word pieces rendered with the fixed
-  answers at start (`limit_local::time_pieces`, 38 clips: "It's one" to
-  "It's twelve", "oh", one to nineteen, twenty to fifty, "a.m.", "p.m."),
-  joined end to end: "It's seven" "fifty" "two" "p.m.". With the clock not
-  set or a piece not kept, the limit's own way. A due timer or
-  reminder (#7642, V2's ruling A) is rung in place of the chat turn the
-  limit refuses, at the known limit before any chat and at its own chat's
-  limit refusal (only the relay's `usage_limit` 429: a run of plain 429s
-  rings nothing, the turn failing as before for the item to be offered
-  again, `plain_429s_that_last_ring_no_due_timer`): a timer with "Your
-  timer is done.", a reminder (or a
-  timer said with others as late) with "You have a reminder.", both
-  rendered at start with the fixed answers (`LIMIT_TIMER_DONE`,
-  `LIMIT_REMINDER_DUE`). The turn ends answered, with `OwnWordsSaid` first
-  so its `GenerationComplete` ends no refusal, and the coordinator
-  completes the item as said: rung once, never held by the no-audio
-  retries ([schedule.md](schedule.md)). With its clip not kept, the chat is
-  asked as before. Setting a timer is not done yet: its line carries a
-  time and can't be rendered at the limit. The journal: `at the usage
-  limit <function> was done without the model, its own line said in N ms`, `at the usage limit the time was said without
-  the model`, `at the usage limit the due timer was rung with "Your timer
-  is done.", no chat asked`, and for a line said
-  to the lamp that is no plain ask, `limit_local: no plain ask matched (N
-  words)`, its word count only, never its words. The journal: `said its thoughts are slow`,
-  and `(again, the shorter line)` for the second. Once the slow line (either
-  one) or the usage-limit line has been handed over, or a quiet ask in a
-  limit run has ended, the route sends `DownLineSaid` for the request,
-  before its `TurnFailed`, and the coordinator then says no `turn_lost` over
-  it (#4332, failure-notices.md): one failure line a turn. The four lines are
-  rendered together, each until it is kept: one whose render failed is asked
-  again at the next line or turn after its wait (`ahead::Pause`, below), and until the short one is kept the long one is
-  said in its place, never silence (Third's P2 on #3771). With an owner's
-  language other than English they are rendered in its words ("The fixed
-  lines", #4473), as is `COULD_NOT_LOOK`. The line is said once by this route's own voice as the first spoken line
-  begins (before its chat, #1195's run on lamp-52e6, 21 Oct: the first turn
-  after a start was silent otherwise), or after a turn is out, while the
-  relay answers. The first can overlap one turn once a start: a line said
-  over the lamp's voice also begins one, and a short line can end before a
-  slow relay's render does. It is
-  kept in memory (at most 8 s, so the longest line, about 6 s in Japanese,
-  is never cut before "ask me again"; the old 4 s cut the English on
-  lamp-c0a4 on 30 Oct, Reviewer-three's P2 on #4723), so it can still be said when the chat no
-  longer answers. A render that fails is journaled (`the down line could
-  not be said`) and tried again after its wait. A minute counts from
-  when it was played, not from a try that failed. It goes as audio only,
-  like the wait's sound. A written turn, the lamp's own (a hello, a skill's
-  say, the news), never says it: said unasked it reads as a broken machine
-  (the reviewer on #1195). A look keeps its own line. A speech that never rendered (the speech service down too since start)
-  leaves the turn silent, as before. Lamp-52e6, 21 Oct: with the chat's relay
-  hung the line was said at 3.0 s; a refused connection says nothing here, as
-  a network loss is the link's check's (below). On 2026-10-17 from 02:29 the
-  relay's chat timed out at 40 s, then gave 401 after 60 s, while its
-  speech to text answered in under a second (the sixth's relay log).
+  failure) rather than leaving a half answer as the whole one.
+- **When the mind can't answer** (`second_provider/agent_reply.rs`): one
+  failure line a turn, said to a person who spoke.
+  - **At its model's usage limit** `pai-mind` says so on `mind/words`
+    (`why: "usage_limit"`, and `back_at` when the service gave a time;
+    contract 0.93), and the voice says it (`say_the_limit`): "I've hit my
+    usage limit. It comes back at 7 AM.", in the lamp's local time and the
+    owner's language, or the day alone when it is more than a day away
+    (`usage_limit::line_at`). That line is rendered as it is said, within 3 s
+    (`LIMIT_RENDER_WITHIN`). With no time known, or when the voice can't render
+    it, the plain "I've hit my usage limit." (`DOWN_LINE_LIMIT`), rendered at
+    start with the other fixed lines (`FixedClips`), is said instead. Every
+    spoken line let in hears it, each time, and each still goes to the mind.
+    It goes as audio only, never an answer in the thread. The route then sends
+    `DownLineSaid`, so the coordinator says no `turn_lost` over it. The journal:
+    `said it has hit its usage limit`, `, with when it comes back` when timed.
+  - **Any other failure before a word** (no answer in time, the mind out of
+    reach, an error of its model), or a limit line that couldn't be made: the
+    turn fails and the coordinator says `turn_lost`, "Sorry, I couldn't answer
+    that. Could you ask me again?" ([failure-notices.md](failure-notices.md)).
+  - A line the lamp writes itself hears neither.
+  - Nothing is done for the person without the mind at the limit: no light,
+    volume, timer or time of day. The voice's own way to do these went with its
+    chat (24 Dec 2026).
+  - What is made ahead and fails waits before the voice is asked for it again
+    (`second_provider::ahead::Pause`): 10 s, then twice as long at each
+    failure, up to 10 min; an answer's first sound ends the wait. Before, every
+    missing line was asked for twice at every line heard (lamp-a63e, 23 Dec:
+    2,124 refused sentences in under half an hour).
 - **Speech** (`net/tts.rs`), 24 kHz mono 16-bit PCM:
   - `openai`: `POST <base>/audio/speech`, `Authorization: Bearer <key>`,
     model `tts-1`, `response_format: pcm`.
@@ -835,7 +543,8 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   24 kHz 16-bit PCM (another rate is refused), and is passed on as it
   comes, at its own level: no +6 dB
   (not measured on a lamp).
-- **DeepSeek's text model** (`PAI_SECOND_CHAT=deepseek`, `Chat::deepseek`):
+- **DeepSeek's text model** (`Chat::deepseek`; now for the memory's nightly
+  pass, texts from the app and the probes):
   `POST https://api.deepseek.com/chat/completions`, `Authorization: Bearer
   <key>`, `thinking: {"type": "disabled"}`, set always and never left to
   DeepSeek's default (on). A chat that replies to a person (the three
@@ -849,105 +558,9 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   Pictures as `image_url` parts; a model that takes
   none (`deepseek-v4-pro`, DeepSeek's pricing page) is never sent one: a
   look asked of it is told it saw nothing (`Services::sees`).
-- **Web search** (`PAI_SECOND_SEARCH`, `net/search.rs`), declared to the
-  model beside the lamp's tools, within this route's own bound of 64
-  functions (`second_provider::MAX_TOOLS`; Live's is 32, Gemini Live's own;
-  the chat models take more, DeepSeek's API up to 128; it was 48 until
-  17 Nov, when a product lamp's 52 left out the fetch, the time elsewhere,
-  `reports_state` and the weather on every turn, #7433), cut
-  in the order `worker::chat_cut` declares: the fetch, the time elsewhere,
-  `reports_state` with `PAI_REPORTS=on`, the skills' functions not a core
-  skill's (the last first), the weather, then
-  the search, and never a core skill's
-  function, `use_skill`, `reports_stop` or the actions part's (#2614,
-  #2644, `worker::chat_tools`). What is cut is said once, on a plain
-  journal line (`past the bound of 64, left out: …`). A description has this route's own
-  bound too, not Live's 1,024: `second_provider::MOST_DESCRIPTION_BYTES`, 16,384 bytes,
-  the largest one probe through the relay measured (lamp-52e6, build 16345, 26 Nov 20:35, 56 tools a request, DeepSeek through the relay with thinking off, `probe.sh` 049beb521f7c, [#8756](https://github.com/autonomous-ai/physical-ai/issues/8756#issuecomment-7193573590); first byte 177 to
-  224 ms at 1,024 to 16,384 bytes, no growth with size; [tools.md](tools.md), "Each route
-  has its own bound for a description"). On lamp-4ace on 22 Oct the lamp's own,
-  its skills' and the search's came to 37, and Live's bound had left out the time, the
-  light scenes and the search; at 37 the chat's first answer began a median 856 ms after
-  it was asked against 1031 ms at 32 (6 and 210 requests, the request 5% larger, its
-  functions in the cached prefix). A turn waits 3 s for a call (`WITHIN`), then goes
-  on with "the search did not answer in time".
-  - `deepseek`: DeepSeek's Search & Fetch API (api-docs.deepseek.com/api/search,
-    read 19 Oct). `web_search(query)` is `POST <deepseek>/v1/tools/search`
-    with `{"query", "count": 3}`; each result's title, its `summary` (written
-    for models) cut at 500 characters and its date go back. `fetch_page(url)`
-    is `POST <deepseek>/v1/tools/fetch` with `{"url"}`; the page's title and
-    its Markdown cut at 2,000 characters go back. $0.75 a thousand
-    successful calls of each from 1 Nov 2026; 5 a second an account.
-    `fetch_page` is told it reads a page a search found, so the model is
-    never steered to an address it writes itself. `web_search`'s
-    description says that asked what a site or page says, the model
-    searches for it at once and answers from what it finds, never offering
-    to search or asking first (Queue #6811, lamp-9adf, 17 Nov: "what does
-    the front page of the BBC say right now?" got "I can't browse… Want me
-    to search for the latest BBC headlines instead?").
-  - **Prices** (Migrate's finding 5 on #3997: on lamp-29e7 on 30 Oct a
-    searched $399 was given as the ErgoChair Pro's price, and argued for when
-    the person said the page showed $499). `web_search`'s description says a
-    price found may be out of date, that Autonomous's own products are priced
-    only from autonomous.ai's own product page, and that someone looking at
-    the page is believed, never argued with. A search whose query or results
-    speak of a price (the word, "how much", Vietnamese's "giá" or "bao
-    nhiêu", or an amount with `$ € £ ¥ ₫ ₹`, USD or VND) carries `note` saying the same (`SEARCHED_PRICE_NOTE`), and a
-    result on autonomous.ai carries its `url`. Such a search also reads the
-    first two of those pages itself, at once, as below, each within another
-    3 s after the results, and carries the `price` of the first in the
-    results' order that has one. Its `note` says to give that price for that
-    product, never one in the results, and never a price for another of our
-    products from a search, only from its own page (`SEARCHED_OWN_PRICE_NOTE`).
-    With none read it is `SEARCHED_PRICE_NOTE` and `OWN_PRICE_UNREAD_NOTE`.
-    So a search the model asks for can wait up to 6 s in all; one begun early
-    from the words heard waits mostly behind the model's first round. The
-    model needn't call `fetch_page` for it: on lamp-4ace on 31 Oct (build
-    9063) "How much is the Autonomous ErgoChair Pro?" was searched, not
-    fetched, and answered "449 euro on Autonomous's own page" from the
-    results' text, where the page said $499 (the first builder on #4593).
-    `fetch_page` of an autonomous.ai page (`autonomous.ai` or
-    `www.autonomous.ai`, no port; never the relay's `campaign-api`) also
-    reads the page itself, `GET https://www.autonomous.ai<path>`, beside the
-    fetch and within the same 3 s. Either read drops a locale's first
-    segment (`/de-DE/…`, `/en-GB/…`, which give 534.31 EUR and 466.8 GBP for
-    the ErgoChair Pro on 31 Oct) for the default page, takes at most 2 MiB,
-    and follows at most two
-    redirects and only while they stay on autonomous.ai (on 30 Oct a
-    trailing slash answered 308 and an old product name,
-    `office-chairs/ergochair-pro`, 301, both to the page): the price is from the
-    page's own schema.org data, the first `Product` or `ProductGroup`'s
-    `Offer`s (`AggregateOffer`'s low and high too), never a related
-    product's and never the page's text, as `price: {product, currency,
-    price}` or `{…, from, to}` when its options differ (the ErgoChair Pro's
-    page on 30 Oct: 499 USD, 410 KB), with `note` to give that price and
-    believe the person (`OWN_PRICE_NOTE`). No price read, or offers in two
-    currencies: `note` says to give none from elsewhere
-    (`OWN_PRICE_UNREAD_NOTE`).
-  - **Saying it checks** (`PAI_SECOND_CHECKING_LINE=on`, off unless set;
-    #4684). On lamp-4ace on 31 Oct (build `7fa975266f`, the first builder's
-    run of #4684) "How much is the Autonomous ErgoChair Pro?" got its right
-    price 4.5 s after the words, with nothing said before: round 1's
-    `web_search` call came with no words, then the search, our page's read
-    and round 2. With the switch, a round with no words of its own that
-    calls `web_search` or `fetch_page`, with nothing said yet in the turn,
-    is begun with the lamp's own "Let me check." (`CHECKING`), said as the
-    search runs, and the next round is told it was said
-    (`said_once_note`). It is the lamp's line, spoken only when a search
-    really runs, so it never promises a search that isn't made (#4595's
-    case, line 3 of the same run). Each search also says in the journal how
-    long it took, and our page's read when there was one:
-    `web_search answered in N ms; our page's price read in M ms (read)`.
-  - `exa`: the search service `search_url` names, in Exa's `/search` shape
-    (`x-api-key`, `query`, `numResults` 3, text cut at 500 characters,
-    `search_extra` added). Ready for Exa, whose key the lamp does not have.
 
-  DeepSeek's runs on every product lamp (`PAI_SECOND_SEARCH=deepseek` in
-  `deploy/product/pai-voice.service`): on lamp-4ace from 19 Oct (#1712's
-  last-season Formula One answer, which led to the dated query) and on
-  lamp-29e7 on 30 Oct, where its `web_search` and `fetch_page` gave the
-  searched $399 of Migrate's finding 5 (the price rules above).
-  Exa's was never run against its service.
+The voice searches nothing any more: `net/search.rs` and `PAI_SECOND_SEARCH`
+went with its chat. `pai-mind` looks things up ([mind.md](mind.md)).
 
 A service's answer becomes the turn's failure reason (`fault`): 401 and 403
 Authentication, 402 QuotaExceeded, 429 RateLimited, 5xx ServerUnavailable,
@@ -955,6 +568,13 @@ other statuses ServerRejected; a connect timeout ConnectTimeout, any other
 timeout ResponseTimeout.
 
 ## A turn on the second route
+
+> **History since 24 Dec 2026.** Much of this section tells how the voice's own
+> chat answered: its rounds, tools, looks, lead-ins and the lines it said when it
+> was slow. That chat is gone and `pai-mind` answers ("`pai-mind` answers",
+> above). What it says of hearing, speaking, cut-ins and the switch between
+> workers still holds. Where it names a function or a `PAI_*` setting the code
+> no longer has, the code is right.
 
 `Started` at once, and speech to text opened while the person is still
 talking. Up to 30 s of microphone audio waits while it connects, the
@@ -3457,6 +3077,13 @@ and its authority kept fresh during the rest of startup.
 
 ## Second only
 
+> **History since 24 Dec 2026.** Much of this section tells how the voice's own
+> chat answered: its rounds, tools, looks, lead-ins and the lines it said when it
+> was slow. That chat is gone and `pai-mind` answers ("`pai-mind` answers",
+> above). What it says of hearing, speaking, cut-ins and the switch between
+> workers still holds. Where it names a function or a `PAI_*` setting the code
+> no longer has, the code is right.
+
 The owner, 19 October: Gemini Live is expensive; this route is cheaper and
 slower; test it alone and compare the two. The lamps have run it since that
 day, and on 23 December the Live route, its provider and its session code
@@ -3478,7 +3105,7 @@ whose unit still asks for Live says why it is silent:
 
 **The lamps' voice since 19 October** (the owner, #1712). The product unit
 (`deploy/product/pai-voice.service`), lamp-52e6's, the repo's lamp-4ace
-unit and the attended pilot set `PAI_VOICE_ROUTE=second`, as lamp-4ace runs
+unit and the attended pilot set `PAI_VOICE_ROUTE=second`, as lamp-4ace ran
 it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=deepseek`, `PAI_SECOND_SEARCH=deepseek`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
@@ -3486,8 +3113,8 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
 drop-in set them before. The voice hands every line it would answer to `pai-mind`
 over the bus's private ask and speaks the mind's words; `pai-mind`, `pai-thought`
-and `pai-call` are product units beside it ([mind.md](mind.md)). The per-lamp units
-above keep `deepseek` until the voice's own chat is removed.
+and `pai-call` are product units beside it ([mind.md](mind.md)). The voice's own chat, and
+`PAI_SECOND_CHAT` with it, was removed on 24 December.
 
 **A product lamp needs nothing a person adds** (the first builder at 21:08
 and 21:14). Every service goes through the Autonomous relay with the one key
@@ -3596,8 +3223,14 @@ record is written.
   Before, such a worker missed 300 ms in about one mute in five while it
   was answering (a computer's mute, measured on 14967), the cleanup failure
   dropped the mute from the run's result, the voice exited 1 and the restart
-  guard left the lamp muted until the owner unmuted it. A kill or reap that
-  failed is still a failure. Speech to text,
+  guard left the lamp muted until the owner unmuted it. Once reaped, its
+  own two sockets (`second.c.w`, `second.d.w`), which a killed worker can't
+  remove, are removed, only while each is a socket
+  (`Worker::remove_reaped_sockets`); before, they stayed in the cycle's
+  directory, its removal failed (`Directory not empty`) and the voice exited
+  1 all the same (lamp-bde1, 24 Dec 08:52, a physical mute; any board). A
+  path there that isn't a socket keeps the kill a failure. A kill or reap
+  that failed is still a failure. Speech to text,
   the chat and the voice are tasks inside this one process, not children of
   their own; the endpoint is the session's, on either route. Tested
   mid-request and for a worker that ignores Stop
@@ -3697,8 +3330,7 @@ record is written.
   Live worker's is since 40de19327 (`WorkerChannels::taking_late_input`): its
   input is checked against fresh authority when used, and its end would end
   the voice. Standing by it keeps the bound, as before.
-- The wait's sound and the down line (always on), `PAI_SECOND_CHAT` and
-  `PAI_SECOND_SPEECH` work as with a standby.
+- The wait's sound and the down line (always on) and `PAI_SECOND_SPEECH` work as with a standby.
 
 **What differs from Gemini Live**, for the A/B to watch. All of it is as
 after a take-over, but now for every turn:
@@ -7060,30 +6692,11 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   their face silent and alone in view, is told their memory, and its
   words are filed in their record, which their day recall may take as theirs
   ([memory.md](memory.md), [switches.md](switches.md)).
-- **A look's picture from `camera/image`** (#10152: the eyes own the camera
-  and say each frame on `camera/image`, and every other program takes its
-  pictures from that topic; shipped on by #10242, with no switch, under the
-  rule that a change ships switched on in the PR that adds it). Code:
-  `look_topic.rs`, `body_link::EyesLink::look_full`,
-  `sight::{looks, arguments_from_environment, Look::from_environment}`. A
-  voice given eyes (`PAI_EYES_PERMIT_SOCKET`, `sight::looks`) takes a look,
-  and a look is always a full look whose still is the voice's own
-  (`/run/pai-voice/look.jpg`): the coordinator never sends the eyes
-  `{"look_full":ID}`, and the worker is started with `--eyes-look
-  /run/pai-voice/look.jpg --eyes-look-full`, so the voice reads neither
-  the eyes' sight file nor their old full-look file. The retired camera
-  file settings have no aliases. Neither prefix can enable a look or
-  redirect its picture. On the virtual lamp a voice built with its
-  `sim-paths` feature (never a product build) keeps the still and reads the
-  eyes' frame under the folder
-  `PAI_SIM_RUN_DIR` names in place of `/run` (`look_topic::still_file`,
-  `look_topic::eyes_image`; pai-sim names its `DIR/run`), where pai-sim's
-  stand-in eyes say `camera/image` frames from its camera's picture by the
-  eyes' own code (simulator-lamp.md, "Take a look"). A `PAI_SIM_RUN_DIR`
-  not taken is said once at the keeper's start (`look_topic::say_sim_run`):
-  by a `sim-paths` voice, a folder refused (not absolute, with `..`, or a
-  path over 200 bytes) and the `/run` paths used instead; by any other
-  build, that the variable is ignored. Gone from the eyes since (#10152):
+- **A look's picture is no longer the voice's** (24 Dec 2026): its look,
+  `look_topic.rs` and the still it kept (`/run/pai-voice/look.jpg`) went with
+  its chat. `pai-mind` asks the eyes ([mind.md](mind.md)). The voice only says
+  when the camera may be open, on `voice/camera_permit`
+  (`PAI_EYES_PERMIT_SOCKET`, `body_link::EyesLink`). Gone from the eyes since (#10152):
   their own still for a look. A `{"look_full":ID}` (or
   `{"look_full":ID,"side":N}`) on their permit socket (itself gone since
   #10152: the grant is `voice/camera_permit`) asked nothing, and
@@ -8210,23 +7823,15 @@ service.
 ## DeepSeek
 
 The owner, 19 October (08:5x and 09:0x): test DeepSeek's models and its web
-search. `PAI_SECOND_CHAT` takes `deepseek`, or `agent` (above); `gemini` and
-`openrouter` were removed on 23 December and are refused like any other
-value:
+search. The chat they chose, `PAI_SECOND_CHAT=deepseek`, is gone with the voice's
+own chat; `pai-mind` asks the same model ([mind.md](mind.md)). What is left here:
 
-- **`PAI_SECOND_CHAT=deepseek`:** the text model on DeepSeek's own API,
-  `deepseek_model` (absent: `deepseek-flash`, which DeepSeek serves with
-  DeepSeek-V4.1-Flash-1017; its docs give no dated name to ask for), thinking
-  off. `deepseek-v4-pro` (V4-Pro-0813, no pictures) is a probe candidate:
-  set, it is never sent a look's picture.
 - **`PAI_SECOND_SEARCH`:** `deepseek` (DeepSeek's Search & Fetch as
   `web_search` and `fetch_page`, with any chat) or `exa` (`search_url`). The
   journal at start: `pai-voice second: the model may search the web
   (web_search, fetch_page; PAI_SECOND_SEARCH)`.
 
-Any other value of either is refused at start, and the voice does not start:
-`pai-voice: PAI_SECOND_CHAT is deepseek, agent or nothing, not "…": the voice
-does not start`.
+Any other value is refused at start, and the voice does not start.
 
 **The keys** are the voice unit's systemd credentials, never in a
 configuration file, a log, a test or this page. The unit loads each with
@@ -8243,7 +7848,6 @@ drop-in for lamp-4ace's unit:
 [Service]
 LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key
 LoadCredential=gemini.key:/etc/pai/voice/gemini.key
-Environment=PAI_SECOND_CHAT=deepseek
 Environment=PAI_SECOND_SEARCH=deepseek
 Environment=PAI_SECOND_SPEECH=gemini
 ```

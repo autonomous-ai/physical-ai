@@ -100,6 +100,9 @@
 //! finished or asks something, and [`CHECK`] answers "how's it going?" from
 //! what was last seen, at once. What the person heard through [`CHECK`] is
 //! kept as told, so it is not told again unasked.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{

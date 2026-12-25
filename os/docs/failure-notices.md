@@ -196,7 +196,7 @@ call on #8235, 22 November). No time limit is added and no words are new:
 | Cause | Line | From |
 |---|---|---|
 | No internet (`provider_unavailable`) | "Sorry, I can't reach the internet right now. I'll be back soon." | the release's file, as before |
-| The internet up, the service alone down (`voice_service_unreachable`) | "Sorry, my thoughts are slow just now. Ask me again in a moment." (`second_provider::DOWN_LINE`, what a turn the service fails says) | the speech cache, warmed at start in the lamp's voice on an English lamp too (`TtsCache::keeping_outage_lines`), in the owner's language when kept; recorded under `voice_service_unreachable` with `wav_sha256` `speech-cache:<key>`. Not kept yet, the release's service line, as before |
+| The internet up, the service alone down (`voice_service_unreachable`) | "Sorry, my thoughts are slow just now. Ask me again in a moment." (`second_provider::DOWN_LINE`, the outage's line) | the speech cache, warmed at start in the lamp's voice on an English lamp too (`TtsCache::keeping_outage_lines`), in the owner's language when kept; recorded under `voice_service_unreachable` with `wav_sha256` `speech-cache:<key>`. Not kept yet, the release's service line, as before |
 
 A turn still says one failure line at most (#4332). A sound let through still
 gets nothing.
@@ -380,10 +380,8 @@ which the loader follows (#5362). A lamp moved from V1 gets no install, and its
 package carries no notices, so `pai-keeper prepare` places the same six
 files, by install's own fetch and check, in `/var/lib/pai/voice/notices`
 (#2943, [keeper.md](keeper.md)): only a missing one, and a failed fetch is
-said, never a refusal. The generic voice unit (`deploy/units`) names that
-folder, in the product unit's language, held to both by `lamp-update`'s
-unit test. Not the product's folder: the package's packager takes every
-`/opt/pai` path in a unit for one it carries. The manifest lists every kind, so it goes only
+said, never a refusal. (That package is no longer made; its voice unit named
+that folder.) The manifest lists every kind, so it goes only
 onto a voice that knows them all: `wifi_lost` is known from `a441fea06`,
 build 4142 on, and `wifi_recovering` and the 15 s limit from stable 8389 on.
 A moved lamp that already holds the `notices-2026-10-20` manifest and
@@ -435,24 +433,16 @@ another playback occurrence under the same owner, never another model request.
 Its attempted latch is set before transport dispatch. A failed or ambiguous
 send is not retried. No worker or cue queue is added.
 
-One failure line a turn (#4332). The second route can play its slow
-line or its usage-limit line. During local backoff a direct request that
-local actions cannot answer gets the cached limit line again (#10573).
-This includes a refused local action. In English, a
-successful light or volume ask gets its own short line and the lamp reads
-the time from its clock. The route sends `DownLineSaid` after the audio
-and before `TurnFailed`, so the coordinator skips `turn_lost`. It also
-sends this signal for suppressed repeats such as room conversation.
-Before, on
+One failure line a turn (#4332). When the mind's model is at its usage limit,
+the second route says its usage-limit line itself
+([second-voice.md](second-voice.md), "When the mind can't answer"). It sends
+`DownLineSaid` after the audio and before `TurnFailed`, so the coordinator
+skips `turn_lost`. Before, on
 lamp-e82d, a 503 said the slow line and, 1.83 s after `provider_turn_failed`
 and right after `speech_queue_drained`, `turn_lost` too. Only that line is
 the key, not whether the turn had audio: a turn that played part of its
 answer and then failed mid-sentence still says `turn_lost`, since nothing
-told the person it broke, and so does a turn with nothing played. The route also
-sends `DownLineSaid` after "Sorry, I can't answer just now."
-(`DOWN_LINE_CANNOT`) on each eligible spoken refusal. A due timer or reminder rung at the usage limit in English
-("Your timer is done.", "You have a reminder.",
-#7642) is no failure: its turn ends answered, so no notice is selected.
+told the person it broke, and so does a turn with nothing played.
 
 `failure_notice_selected`, `failure_notice_attempted`,
 `failure_notice_first_write` and `failure_notice_final_sample_retired` describe

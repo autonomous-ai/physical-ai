@@ -47,9 +47,9 @@ pub(crate) const SPOKEN_STOP: &str = "spoken_stop";
 /// A pause `pai-call` heard over the lamp's voice (`crate::pause_in`): cut
 /// as a spoken stop, and the conversation stays open.
 pub(crate) const SPOKEN_PAUSE: &str = "spoken_pause";
-/// A push on the body while a skill's search goes on (`body/hand`, #2904):
-/// the search's turn in hand is cut as a spoken stop cuts it.
-pub(crate) const BODY_PUSHED: &str = "body_pushed";
+/// `pai-act` is gone (`crate::pause_in`), and nobody else can end what the
+/// lamp is saying: cut as for a pause, and the conversation stays open.
+pub(crate) const ACT_GONE: &str = "act_gone";
 /// A computer ended the turn it opened through pai-control
 /// (`crate::control_turn`, `turn: "end"`): cut as the button's stop cuts.
 pub(crate) const CONTROL_ENDED: &str = "control_ended";
@@ -81,7 +81,7 @@ pub(crate) const LOCAL_CANCELS: [&str; 14] = [
     CAPTURE_GAP,
     SPOKEN_STOP,
     SPOKEN_PAUSE,
-    BODY_PUSHED,
+    ACT_GONE,
     CONTROL_ENDED,
     ASKER_STOPPED,
     STREAM_REPLACED,

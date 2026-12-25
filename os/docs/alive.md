@@ -527,8 +527,8 @@ Smallest first. Nothing below moves the lamp until step 3.
    before the lamp restarts, or give that boot's id.)
 2. **Install the catalogue** (copied to
    `/opt/pai/expression/catalogues/alive-lamp-4ace.json`) and add to
-   the `pai-expression serve` command lamp-4ace runs (the unit made from
-   `deploy/units/pai-expression.service`, with `--enable`):
+   the `pai-expression serve` command lamp-4ace runs (`pai-expression.service`,
+   with `--enable`):
    `--catalogue /opt/pai/expression/catalogues/alive-lamp-4ace.json --utc-offset-minutes 420`.
    The body keeps `PAI_EXPRESSION_BODY=on` and `--rest-glance on` (without
    it a resting lamp takes nothing from Expression). For one idle author,

@@ -23,16 +23,17 @@ The lamp's words, and what it does because a person asked.
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
 | `call/verdict` | kept | `pai-call` |
-| `gate/stop` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
+| `reports/state` | – | `pai-cloud` |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
@@ -47,11 +48,12 @@ The lamp's words, and what it does because a person asked.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-skills`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-learn`, `pai-world` |
+| `reports/request` | – | `pai-cloud` |
 
 ## Asks
 
@@ -65,6 +67,7 @@ The lamp's words, and what it does because a person asked.
 |---|---|
 | `act/ask` | `pai-act` |
 | `actions/call` | `pai-actions` |
+| `consent/ask` | `pai-voice` |
 | `eyes/who` (not yet) | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
 | `memory/forget` | `pai-memory` |
@@ -83,7 +86,7 @@ The lamp's words, and what it does because a person asked.
 - **On a lamp:** `os/deploy/product/pai-mind.service`
 - **Tests:** beside the code and in `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-joke`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-joke`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
 
 <!-- /facts -->
 

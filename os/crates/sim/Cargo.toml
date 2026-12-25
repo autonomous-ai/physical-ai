@@ -21,6 +21,9 @@ pai-model-standin = { path = "../model-standin" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+# The ring as the lamp draws it (`ring_film.rs`): the lamp's own face, no worker and no device.
+pai-ring = { path = "../ring" }
+pai-ring-loop = { path = "../ring-loop" }
 # The lamp's local time (`scene-clock DIR --at HH:MM`): the hour of the day as the parts read it, from the system's zone.
 pai-local-time = { path = "../local-time" }
 serde.workspace = true
@@ -66,6 +69,8 @@ pai-tasks = { path = "../tasks" }
 # The tasks stand-in's run, played against the action layer's own client (`tasks/run/tests.rs`): tested
 # against, never linked into pai-sim.
 pai-act = { path = "../act" }
+# The mind reads the keys' `second.json` too: a test of real_voice.rs holds the file to it.
+pai-mind = { path = "../mind" }
 # A stand-in mind on a test bus: `mind/hear` is private, and only a test names its caller.
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # body_entrances.rs: who sent a SIGTERM to a test (the origin's pid), which the runner's orphan cleanup cannot say.

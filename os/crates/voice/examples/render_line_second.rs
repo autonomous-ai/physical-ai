@@ -1,8 +1,8 @@
 //! One line rendered in the second route's configured voice (ElevenLabs on
 //! the product, #1712), at build time, for a recording the lamp plays when
-//! it cannot reach its voice (#1844: the failure notices). It is
-//! `lamp-gemini`'s `render_line` for the voice every lamp speaks with now,
-//! so an offline lamp sounds as it does online. It runs only when named.
+//! it cannot reach its voice (#1844: the failure notices), in the voice
+//! every lamp speaks with now, so an offline lamp sounds as it does online.
+//! It runs only when named.
 //!
 //! ```sh
 //! PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo \
@@ -18,8 +18,7 @@
 //! and its audio is kept as the lamp plays it (24 kHz mono 16-bit, with the
 //! route's own gain), with the silence before and after it cut, as
 //! `KIND.en-US.wav` in NEW_FOLDER, which it makes and which must not exist.
-//! Beside it, the failure-notice manifest (`docs/failure-notices.md`), as
-//! `render_line` writes it: the voice's name as `voice` and its model as
+//! Beside it, the failure-notice manifest (`docs/failure-notices.md`): the voice's name as `voice` and its model as
 //! `voice_revision`. It prints what it rendered, never a credential, and
 //! opens no microphone or speaker.
 use pai_voice::second_config::load_from_path;
@@ -69,7 +68,7 @@ fn trimmed(samples: &[i16]) -> &[i16] {
     &samples[first.saturating_sub(keep)..(last + keep + 1).min(samples.len())]
 }
 
-/// The arguments' own checks, as `render_line` makes them.
+/// The arguments' own checks.
 fn checked(kind: &str, words: &str, approval: &str) -> Outcome<()> {
     if words.trim().is_empty() || words.len() > 240 || words.chars().any(char::is_control) {
         return Err("the words are 1 to 240 bytes with no control characters".into());
@@ -111,7 +110,7 @@ struct Notice<'a> {
 }
 
 impl Notice<'_> {
-    /// The manifest of this notice alone, as `render_line` writes it.
+    /// The manifest of this notice alone.
     fn manifest(&self, sha: &str, frames: usize) -> serde_json::Value {
         serde_json::json!({"schema_version": 1, "notices": [{
             "kind": self.kind, "language": LANGUAGE, "transcript": self.words,

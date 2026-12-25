@@ -28,6 +28,7 @@ pub mod outcomes;
 pub mod own;
 mod record;
 pub mod repair;
+pub mod reports;
 pub mod rules;
 pub mod search;
 pub mod tasks;
@@ -486,6 +487,11 @@ pub trait Senses: Send + Sync + 'static {
     fn heard_line(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
         None
     }
+    /// The line `line`, over with no words in it (`hearing/line`): none by default, or for one with
+    /// words, too old, or forgotten.
+    fn heard_sound(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
+        None
+    }
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
     /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
     /// forgets in.
@@ -755,7 +761,8 @@ const FULL_SHARE: u64 = 95;
 const NOT_TOLD: [&str; 4] = ["/signals", "/happened", "/memory", "/self/motors"];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
-/// face has had (0.139), which is for the programs that match a line to its person.
+/// face has had (0.139) and memory's id for them (0.159), which are for the programs that match a
+/// line to its person.
 fn told_world(world: &Value) -> Value {
     let mut told = world.clone();
     for path in NOT_TOLD {
@@ -768,6 +775,7 @@ fn told_world(world: &Value) -> Value {
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             person.remove("ids");
+            person.remove("person");
         }
     }
     told
@@ -1177,7 +1185,7 @@ impl Mind {
         let ended = if wordless && line.cut.is_none() {
             quiet::NO_WORDS
         } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
-            self.answer_no_words(turn, cut, &mut answer).await
+            self.answer_no_words(turn, &line, cut, &mut answer).await
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
@@ -1354,11 +1362,14 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&settings, &skills);
-        // A program's note is only worded: nobody asked for anything to be forgotten, or to stop.
+        // A program's note is only worded: nobody asked for anything to be forgotten, to stop,
+        // not to be looked at, or about the reports.
         if line.is_note() {
             tools.retain(|tool| {
                 let name = &tool["function"]["name"];
-                name != acts::FORGET && name != acts::STOP
+                ![acts::FORGET, acts::STOP, acts::WATCHING, reports::NAME]
+                    .iter()
+                    .any(|asked| name == asked)
             });
         }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
@@ -1459,12 +1470,16 @@ impl Mind {
     async fn answer_no_words(
         &self,
         turn: u64,
+        line: &Line,
         cut: &pai_msgs::CutHeard,
         answer: &mut Answer,
     ) -> &'static str {
         // The last lines first: they let go of an answer from before a forget.
         let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
-        let Some(asked) = self.held.for_no_words(cut) else {
+        // The voice tells the line before it asks, so it is here by now.
+        let heard = self.senses.heard_sound(&line.line);
+        let sound = held::sound(heard.as_ref(), line.was.as_ref());
+        let Some(asked) = self.held.for_no_words(cut, &sound) else {
             return quiet::NO_WORDS;
         };
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
@@ -1840,7 +1855,11 @@ impl Mind {
             let promised = answer.stopped.is_some()
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
-            let not_asked = if line.is_note() && call.name == acts::FORGET {
+            let not_asked = if line.is_note()
+                && matches!(
+                    call.name.as_str(),
+                    acts::FORGET | acts::WATCHING | reports::NAME
+                ) {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)

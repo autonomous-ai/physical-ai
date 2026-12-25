@@ -1,4 +1,4 @@
-//! A person's stop (`gate/stop`, contract 0.57, `docs/skills.md`, "Ended by a
+//! A person's stop (on `act/request` since contract 0.151, `docs/skills.md`, "Ended by a
 //! person's stop"): every run under way when it comes ends, a person's own
 //! included. The body and the voice end a move or a line themselves; this is
 //! for what only the run holds: a light kept for a while, a pose asked again
@@ -8,7 +8,7 @@
 //! it began at ([`Stops`]). It is taken from `pai-gate.service` alone. A
 //! warning (`gate::WARNINGS`) goes on: a stop is never for safety's acts.
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::GateStop;
+use pai_msgs::{ActRequest, GateStop};
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -50,9 +50,9 @@ impl Taker {
 pub fn listen(bus: &Bus) -> io::Result<()> {
     count(
         bus.subscribe_from(
-            GateStop::TOPIC,
+            ActRequest::TOPIC,
             "skills_stop",
-            GateStop::TYPE,
+            ActRequest::TYPE,
             GateStop::WRITERS,
         )?,
         &TAKEN,
@@ -68,7 +68,7 @@ fn count(mut stops: Subscriber, taken: &'static AtomicU64) -> io::Result<()> {
             loop {
                 match stops.recv(Duration::from_secs(60)) {
                     Ok(Some(message)) => {
-                        if let Ok(stop) = message.parse::<GateStop>()
+                        if let Some(stop) = GateStop::read(&message)
                             && taker.take(&stop)
                         {
                             // Before the count: a run that sees the one knows the other.
@@ -81,7 +81,7 @@ fn count(mut stops: Subscriber, taken: &'static AtomicU64) -> io::Result<()> {
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        eprintln!("pai-skills: {} not received: {error}", GateStop::TOPIC);
+                        eprintln!("pai-skills: {} not received: {error}", ActRequest::TOPIC);
                         std::thread::sleep(Duration::from_secs(1));
                     }
                 }
@@ -170,9 +170,9 @@ mod tests {
         let naming = Arc::clone(&gate);
         let stops = bus
             .subscribe_from_naming(
-                GateStop::TOPIC,
+                ActRequest::TOPIC,
                 "skills_stop",
-                GateStop::TYPE,
+                ActRequest::TYPE,
                 AS_ROOT,
                 Box::new(move |_| {
                     let unit = if naming.load(Ordering::Acquire) {
@@ -191,7 +191,7 @@ mod tests {
         count(stops, &COUNT).unwrap();
         let run = Stops::counted(&COUNT, false);
         let mut out = bus
-            .publisher_declared(GateStop::TOPIC, &GateStop::declaration(), "gate")
+            .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
             .unwrap();
         let mut say = |id: &str| {
             let stop = GateStop {
@@ -200,7 +200,7 @@ mod tests {
                 at_us: 7,
                 said_us: None,
             };
-            out.publish_json(7, &stop).unwrap();
+            out.publish_json(7, &stop.asks()).unwrap();
         };
         say("line-1");
         std::thread::sleep(Duration::from_millis(300));

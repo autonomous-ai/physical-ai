@@ -1028,10 +1028,8 @@ A skill that passes loading but lacks a part gives, for example,
 for known missing parts and proceeds if nothing else blocks the switch.
 An unmet unknown requirement blocks in any position, even after a missing sensor.
 
-`deploy/units/pai-skills.service` stays the template for a lamp set up by hand.
 The product unit passes `--zone system`, the zone setup saved (#820), across
-summer time (#1384). lamp-4ace's passes neither yet, so there a skill with
-`[quiet]` hours never starts itself. Install puts Stuffy air on a home lamp;
+summer time (#1384). Install puts Stuffy air on a home lamp;
 lamp-4ace's folder doesn't have it.
 lamp-4ace's folder carries `pai-skills.service`, and its voice unit has the
 say service on. Welcome back is the lamp's only hello on an arrival: the
@@ -11038,7 +11036,7 @@ The hold is read from the bus as a run begins: one read of a kept topic. A hold 
 
 ## Ended by a person's stop (Brain v3)
 
-A person's stop (`gate/stop`, [the contract](brain-v3-contract.md)) ends every run under way, one a person asked for included (`src/stops.rs`). It is taken from `pai-gate.service` alone, each stop once. A run whose `skills/run` ask says when a person asked for it (`said_us`, contract 0.122) goes by that: a stop asked later ends it, or refuses it (`stop`) if it hadn't begun, and one asked no later leaves it. Its gestures and moves carry the same time, so the body leaves them too. The body ends the move and the voice ends the line themselves; a run ends what only it holds:
+A person's stop (on `act/request`, [the contract](brain-v3-contract.md)) ends every run under way, one a person asked for included (`src/stops.rs`). It is taken from `pai-gate.service` alone, each stop once. A run whose `skills/run` ask says when a person asked for it (`said_us`, contract 0.122) goes by that: a stop asked later ends it, or refuses it (`stop`) if it hadn't begun, and one asked no later leaves it. Its gestures and moves carry the same time, so the body leaves them too. The body ends the move and the voice ends the line themselves; a run ends what only it holds:
 
 - **A light** kept for a while (`for`) or until its trigger ends: given back within 0.2 s.
 - **A pose** held each second: not asked again, so it doesn't come back once the stop's 3 s are over.

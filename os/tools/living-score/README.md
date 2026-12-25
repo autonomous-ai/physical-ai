@@ -13,6 +13,8 @@ A clip is right when two of its three tries name what was asked. Luck alone give
 
 `DIR` stays on the bench computer. `film` and `judge` go on where they stopped when run again.
 
-**Not here yet:** whether the light moves first, whether movement and light agree, and the idle half hour (moves and poses that come back, the longest stillness, the motors' warmth).
+**The idle half hour:** `python3 os/tools/living-score/idle.py RECORDING.jsonl` counts, from a bus recording, what the body did with nobody asking it anything: how much of the time it moved, how often it turned back, how many moves and poses came again, and the longest stretch of breath alone. It passes or fails nothing.
 
-Tests: `python3 -B os/tools/living-score/score-test.py`.
+**Not here yet:** whether the light moves first, whether movement and light agree, and the motors' warmth.
+
+Tests: `python3 -B os/tools/living-score/score-test.py` and `python3 -B os/tools/living-score/idle-test.py`.

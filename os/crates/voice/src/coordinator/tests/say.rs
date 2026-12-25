@@ -37,8 +37,6 @@ struct Test {
     answered: mpsc::Receiver<Answer>,
     /// The news the last turn ended with as heard (#1390).
     heard: Vec<String>,
-    /// The skill of the say the last turn answered `spoken` (#8773).
-    spoken: Option<String>,
 }
 
 impl Test {
@@ -79,7 +77,6 @@ impl Test {
             &mut reply,
             &mut queue,
             written,
-            false,
             "skill_says",
             1,
             PlayoutStart::default(),
@@ -90,7 +87,7 @@ impl Test {
         reply.as_mut().unwrap().say = Some(ticket);
         let turn = reply.as_ref().unwrap().owner;
         assert!(matches!(queue.front(), Some(ProviderInput::Written {
-            request, session: 1, text, look: false, ..
+            request, session: 1, text, ..
         }) if *request == turn.turn() && text == written));
         let mut cloud = CloudAvailability::default();
         cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
@@ -124,7 +121,6 @@ impl Test {
             cursor: 0,
             answered,
             heard: Vec::new(),
-            spoken: None,
         }
     }
 
@@ -261,61 +257,11 @@ impl Test {
         self.speaker
             .publish_speaker_snapshot(self.snapshot)
             .unwrap();
-        self.spoken = current.answer_say(&self.pending, self.snapshot);
+        current.answer_say(&self.pending, self.snapshot);
         self.heard = current.heard_news(&self.pending, self.snapshot);
         self.reply = None;
         true
     }
-}
-
-/// #8773 (`PAI_AIR_FACTS` with `PAI_SKILL_SAY_WAITS`): a say answered
-/// `spoken` names its skill as its turn ends; the Stuffy air skill's tells
-/// the provider workers the air's note is told, with both switches on, and
-/// no other skill's does, nor one cut short. With either switch off it tells
-/// nothing: `PAI_AIR_FACTS` alone, on in the product, is today's.
-#[test]
-fn only_the_stuffy_air_skills_line_said_whole_tells_the_air_told() {
-    for (skill, tells) in [
-        (crate::air_told::SKILL, true),
-        ("posture", false),
-        ("reminders", false),
-    ] {
-        let mut test = Test::writing_for(skill, "Suggest a window.");
-        let first = test.generation(17);
-        test.provider_complete();
-        test.accept(&first, 240);
-        test.retire(&first);
-        assert!(test.finish_if_settled());
-        assert_eq!(test.answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-        assert_eq!(test.spoken.as_deref(), Some(skill));
-        assert_eq!(
-            tells_air_said(true, true, test.spoken.as_deref()),
-            tells,
-            "{skill}"
-        );
-        for (air_facts, skill_say_waits) in [(true, false), (false, true), (false, false)] {
-            assert!(
-                !tells_air_said(air_facts, skill_say_waits, test.spoken.as_deref()),
-                "{skill}: {air_facts} {skill_say_waits}"
-            );
-        }
-    }
-    let mut cut = Test::writing_for(crate::air_told::SKILL, "Suggest a window.");
-    let first = cut.generation(17);
-    cut.accept(&first, 120);
-    cancel_reply(
-        &mut cut.owner,
-        &mut cut.reply,
-        &mut cut.trace,
-        "user_interrupted",
-    )
-    .unwrap();
-    assert!(matches!(
-        cut.answered.try_recv(),
-        Ok(Answer::Done(Outcome::Dropped(_)))
-    ));
-    assert_eq!(cut.spoken, None, "cut short: nothing to tell");
-    assert!(!tells_air_said(true, true, None));
 }
 
 /// Two generations, each accepted and retired, then the provider's
@@ -354,7 +300,13 @@ fn a_say_played_to_its_end_through_gaps_is_spoken() {
         let current = test.reply.as_mut().unwrap();
         current.playback_gaps = 2;
         current.gap_zeros.total = zeros;
+        assert!(!test.reply.as_ref().unwrap().said_whole(), "more may come");
         test.provider_complete();
+        let current = test.reply.as_mut().unwrap();
+        assert!(current.said_whole(), "its line is told whole");
+        current.had_audio = false;
+        assert!(!current.said_whole(), "words with no sound");
+        current.had_audio = true;
         assert!(test.finish_if_settled());
         assert_eq!(
             test.answered.try_recv(),
@@ -1009,7 +961,6 @@ fn sound_now(
             submission_draining: false,
             heard_quiet: true,
             heard_pause: true,
-            reply_owed: false,
             reminder_waiting: false,
             since_turn_us: crate::say::QUIET_US,
         },
@@ -1310,7 +1261,7 @@ fn an_exact_line_waits_for_the_person_then_is_played_to_spoken() {
 /// model's own last words ("I'm preparing to fold") with no call. Once
 /// spoken, the line is the lamp's own in the next chat request's history.
 #[test]
-fn an_exact_skill_line_said_is_in_the_next_chat_requests_history() {
+fn an_exact_skill_line_said_is_kept_in_the_thread() {
     let line = "My arm is folded. Shall I turn myself off now? Say yes, and I will.";
     let (mut says, answered) = crate::say::Says::words_for_test(
         "unplug",
@@ -1367,14 +1318,15 @@ fn an_exact_skill_line_said_is_in_the_next_chat_requests_history() {
     // looked for among the room's history, not as the whole of it.
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     current.answer_say(&pending, snapshot);
-    let (_, history) = crate::second_provider::worker::thread_and_history(0, None, None, None);
     assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-    assert!(
-        history.contains(&crate::second_provider::net::Message::assistant(line)),
-        "{history:?}"
+    let kept = crate::thread::THREAD.lock().unwrap().recent_for(
+        None,
+        std::time::Instant::now(),
+        std::time::Duration::from_secs(600),
+        12,
     );
+    assert!(kept.iter().any(|said| said.lamp == line), "{kept:?}");
 }
-
 /// Waits up to 2 s for `what`.
 fn until(what: impl Fn() -> bool) {
     for _ in 0..400 {
@@ -1731,10 +1683,9 @@ fn a_run_made_in_the_worker_lets_its_failure_answer_the_conversation() {
     assert!(answered.try_recv().is_err(), "still waiting");
     // The worker's side: the run's own answer to the model, as `made_run`
     // makes it, told the coordinator over the worker's channel.
-    let told = json!({crate::made_run::RUN: skill, "ran": true, "says": false});
     let output = ProviderOutput::MadeRunNow {
         request: 40,
-        skill: crate::made_run::ran_of(&told).unwrap(),
+        skill: skill.into(),
     };
     let wire = serde_json::to_string(&output).unwrap();
     let ProviderOutput::MadeRunNow {
@@ -1876,10 +1827,6 @@ fn the_minds_own_line_is_said_within_a_conversation() {
             crate::say::SoundNow {
                 speaking: true,
                 playing: true,
-                ..talking
-            },
-            crate::say::SoundNow {
-                reply_owed: true,
                 ..talking
             },
         ] {
@@ -2039,7 +1986,6 @@ fn a_skill_sound_is_refused_while_a_reply_or_a_candidate_is_open() {
         &mut reply,
         &mut queue,
         "Remind them to call the bank.",
-        false,
         "skill_says",
         1,
         PlayoutStart::default(),
@@ -2151,7 +2097,6 @@ fn the_shutdowns_last_words_play_where_another_sound_is_refused() {
         &mut reply,
         &mut VecDeque::new(),
         "Remind them to call the bank.",
-        false,
         "skill_says",
         1,
         PlayoutStart::default(),
@@ -2770,7 +2715,6 @@ fn only_a_tasks_news_turn_is_queued_marked_as_news() {
             &mut reply,
             &mut queue,
             "(Nobody has spoken. News from work you handed over.)",
-            false,
             basis,
             1,
             PlayoutStart::default(),

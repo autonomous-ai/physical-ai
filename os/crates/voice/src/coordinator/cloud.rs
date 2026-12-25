@@ -181,8 +181,6 @@ impl CloudRequest {
             | ProviderInput::Onboarding { .. }
             | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
-            | ProviderInput::LookHeld { .. }
-            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::End { .. }
                 if self.start_submitted && !self.input_end_submitted =>
@@ -222,8 +220,6 @@ impl CloudRequest {
             | ProviderInput::Onboarding { .. }
             | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
-            | ProviderInput::LookHeld { .. }
-            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. } => {}
             ProviderInput::Written { .. }
@@ -581,7 +577,6 @@ mod tests {
             news: Vec::new(),
             news_not_heard: None,
             down_line_said: false,
-            make_waiting: false,
             stayed_quiet: false,
             owner: turn,
             cloud: CloudRequest::new(1).unwrap(),
@@ -594,7 +589,6 @@ mod tests {
             input_sequence: 0,
             setup_input: None,
             had_audio: false,
-            unspoken_lead: 0,
             voice_level: 0,
             told_stop: None,
             final_chunk: None,

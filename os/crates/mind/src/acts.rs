@@ -8,6 +8,10 @@
 //!   list to be read, `run_skill` itself is offered.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
 //! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
+//! - `reports`: whether health and crash reports are sent, and stopping them, asked of
+//!   `pai-cloud` on `reports/request` ([`crate::reports`]).
+//! - `watching`: the person asked the lamp to stop looking at them, or to look again,
+//!   `consent/ask` to `pai-voice`, which keeps the lamp's yeses (contract 0.168).
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
 //!   function (contract 0.15): its `args` are the function's.
 //! - the settings: each function `pai-actions` offers now (its `tools.json`: volume, light,
@@ -19,6 +23,7 @@
 //! never words (a thing remembered is no actor's act, and is not listed).
 use crate::Act;
 use crate::model::Call;
+use crate::reports;
 use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
@@ -65,6 +70,8 @@ pub const CLAIM_US: u64 = 10_000_000;
 /// Forgets one thing the lamp was told: `memory/forget`'s `forget_about` to `pai-memory`
 /// (contract 0.105).
 pub const FORGET: &str = "forget";
+/// The person asked the lamp to stop looking at them, or to look again.
+pub const WATCHING: &str = "watching";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
@@ -147,6 +154,11 @@ pub const MEMORY_FORGET: Service = Service {
     stem: "pai_msgs/Forget",
     private: true,
 };
+pub const CONSENT_ASK: Service = Service {
+    name: pai_msgs::ConsentAskRequest::SERVICE,
+    stem: pai_msgs::ConsentAskRequest::STEM,
+    private: true,
+};
 pub const GATE_ASK_STOP: Service = Service {
     name: pai_msgs::GateAskStopRequest::SERVICE,
     stem: pai_msgs::GateAskStopRequest::STEM,
@@ -194,6 +206,14 @@ pub trait Actors: Send + Sync + 'static {
     /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
     /// says how it went on `robot/outcome`.
     fn request(&self, _request: &pai_msgs::ActRequest) {}
+    /// Whether health and crash reports are sent (`reports/state`), while `pai-cloud` says it.
+    fn reports(&self) -> Option<pai_msgs::ReportsState> {
+        None
+    }
+    /// `pai-cloud` asked to stop them (`reports/request`): refused when nobody took it.
+    fn stop_reports(&self) -> Result<(), String> {
+        Err("not_there".to_owned())
+    }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`): on
@@ -345,6 +365,16 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
                                 said and with no filler: \"the recheck party\" is recheck, party"}},
                 "required": ["words"]}),
         ),
+        function(
+            WATCHING,
+            "Whether you look at the people here, only when the person asks: \"stop looking at me\" \
+             and \"stop watching\" are \"stop\"; \"you can look again\" is \"start\". Stopped, you \
+             see no more pictures of the room until someone asks you to look again; your head may \
+             still turn to a voice or a face. Turning your head away or to somebody is a move.",
+            json!({"type": "object", "properties": {"do": {"type": "string",
+                   "enum": ["stop", "start"]}}, "required": ["do"]}),
+        ),
+        function(reports::NAME, reports::description(), reports::parameters()),
     ];
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
@@ -384,14 +414,14 @@ fn forget_words(given: &Value) -> Vec<String> {
 fn fixed(name: &str) -> bool {
     matches!(
         name,
-        "move" | "run_skill" | "remember" | FORGET | SET_POSE | STOP
+        "move" | "run_skill" | "remember" | FORGET | SET_POSE | STOP | WATCHING | reports::NAME
     )
 }
 
-/// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height
-/// or a stop.
+/// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
+/// a stop or the reports.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(name, "move" | SET_POSE | STOP)
+    matches!(name, "move" | SET_POSE | STOP | WATCHING | reports::NAME)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -521,6 +551,7 @@ pub fn act(
             drawn: None,
             work: None,
             piece: None,
+            said_us: None,
         }))
     };
     let refused = |why: &str| (None, json!({"ok": false, "why": why}));
@@ -577,6 +608,31 @@ pub fn act(
             }
             (None, result)
         }
+        WATCHING => {
+            let looking = match call.args["do"].as_str() {
+                Some("stop") => false,
+                Some("start") => true,
+                _ => return refused("unknown_ask"),
+            };
+            let body = json!({"line": cause, "looking": looking});
+            let result = match actors.ask(CONSENT_ASK, ask, &body) {
+                Ok(kept) => {
+                    let mut told = json!({"ok": true, "looking": kept["looking"],
+                        "changed": kept["changed"]});
+                    // The lamp's line on what it looks for follows by itself.
+                    if kept["said_back"] == true {
+                        told["said"] = json!("what you look for is being said in your voice");
+                    }
+                    told
+                }
+                Err(why) => json!({"ok": false, "why": why}),
+            };
+            (None, result)
+        }
+        reports::NAME => (
+            None,
+            reports::run(actors, &call.args, reports::STOPPED_WITHIN),
+        ),
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();
             let part = match pai_msgs::ActionServer::of_setting(name) {
@@ -615,10 +671,13 @@ fn servers(service: Service) -> &'static [Writer] {
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const ACT: &[Writer] = &[Writer::new("pai-act.service", "pai")];
     const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
+    const CONSENTS: &[Writer] = pai_msgs::ConsentState::WRITERS;
     if service == ACT_ASK {
         ACT
     } else if service == GATE_ASK_STOP {
         GATE
+    } else if service == CONSENT_ASK {
+        CONSENTS
     } else {
         MEMORY
     }
@@ -683,6 +742,7 @@ impl BusActors {
             ActAskReply::SERVICE => private(bus, ActAskReply::SERVICE, ACT_ASK.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
+            "consent/ask" => private(bus, "consent/ask", CONSENT_ASK.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
@@ -724,6 +784,39 @@ impl Actors for BusActors {
         if let Err(error) = self.send_request(request) {
             eprintln!("pai-mind: act/request {}: not sent: {error}", request.id);
         }
+    }
+
+    fn reports(&self) -> Option<pai_msgs::ReportsState> {
+        let message = self
+            .bus
+            .latest(pai_msgs::ReportsState::TOPIC)
+            .ok()
+            .flatten()?;
+        if message.expired {
+            return None;
+        }
+        message.parse().ok()
+    }
+
+    /// Asked so seldom that its publisher isn't kept.
+    fn stop_reports(&self) -> Result<(), String> {
+        let ask = pai_msgs::ReportsRequest {
+            share: false,
+            held: false,
+        };
+        let sent = self
+            .bus
+            .publisher_declared(
+                pai_msgs::ReportsRequest::TOPIC,
+                &pai_msgs::ReportsRequest::declaration(),
+                crate::bus_door::SOURCE,
+            )
+            .and_then(|mut out| out.publish_json(pai_bus::monotonic_us(), &ask))
+            .map_err(|error| code(&error))?;
+        if sent.delivered == 0 {
+            return Err("not_there".to_owned());
+        }
+        Ok(())
     }
 
     fn ask(&self, service: Service, call_id: &str, body: &Value) -> Result<Value, String> {

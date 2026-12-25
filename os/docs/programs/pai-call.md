@@ -12,7 +12,7 @@ One question for each line heard: was it for the lamp? The answer is `call/verdi
 ## What it never does
 
 - It does not hear anything itself. `pai-name` hears the name in the sound, `pai-stop` hears a stop, `pai-voice` makes the words.
-- It does not stop anything. `pai-gate` turns a stop into `gate/stop`, and `pai-voice` cuts the speech.
+- It does not stop anything. `pai-gate` asks a stop on `act/request`, and `pai-voice` cuts the speech.
 - It does not answer a line or write words. That is `pai-mind`.
 - It does not think about a line with no name in it. That is `pai-thought`; `pai-call` only takes its yes.
 

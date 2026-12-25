@@ -203,7 +203,9 @@ impl Ended {
                 (who, name.unwrap_or_else(|| "call".to_owned()))
             }
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
-            ActionKind::Note | ActionKind::Withdraw | ActionKind::Intention => return None,
+            ActionKind::Note | ActionKind::Withdraw | ActionKind::Stop | ActionKind::Intention => {
+                return None;
+            }
         };
         Some(Self {
             ask: request.id.clone(),
@@ -429,8 +431,8 @@ impl Act {
             // asked before it goes.
             stops: one_writer(
                 bus,
-                pai_msgs::GateStop::TOPIC,
-                pai_msgs::GateStop::TYPE,
+                ActRequest::TOPIC,
+                ActRequest::TYPE,
                 pai_msgs::GateStop::WRITERS,
             )?,
             lights: bus.publisher_declared(
@@ -549,6 +551,10 @@ impl Act {
                     continue;
                 }
             };
+            // A stop has ended what was asked before it already (`read`), taken from `pai-gate` alone.
+            if request.action.kind == ActionKind::Stop {
+                continue;
+            }
             if request.action.kind == ActionKind::Withdraw {
                 let _ = self.withdraw(&request, now_us);
                 continue;
@@ -1112,19 +1118,11 @@ impl Act {
             }
         }
         // Read after the verdicts, which say when each line ended.
-        if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
-            && stop.check().is_ok()
-            && self.stopped.as_deref() != Some(stop.id.as_str())
-        {
-            // The kept stop found at the start counts only if it is fresh
-            // (`GateStop::FRESH`), so a late start never stops for an old one.
-            // A stop said while running is new by its id: it is judged by
-            // that alone, since on a scene the gate's clock is the scene's.
-            let first = self.stopped.is_none();
-            if !first || stop.fresh(now_us) {
+        while let Ok(Some(message)) = self.stops.recv(Duration::ZERO) {
+            if let Some(stop) = pai_msgs::GateStop::read(&message)
+                && self.stopped.as_deref() != Some(stop.id.as_str())
+            {
                 self.stop(&stop, now_us);
-            } else {
-                self.stopped = Some(stop.id);
             }
         }
         if let Some(voice) = newest::<pai_msgs::VoiceNow>(&mut self.voice, &*self.note)
@@ -1228,8 +1226,7 @@ impl Act {
         }
     }
 
-    /// A person's stop (`gate/stop`): every turn ends and nothing asked
-    /// before it goes; what a person asked for since stays (0.122). What waited (a step's later moves, a talk waiting for
+    /// A person's stop: every turn ends and nothing asked before it goes; what a person asked for since stays (0.122). What waited (a step's later moves, a talk waiting for
     /// its verdict, a move waiting for its phrase) is told passed over as `held`, as the gate holds `all`
     /// just after a stop.
     fn stop(&mut self, stop: &pai_msgs::GateStop, now_us: u64) {
@@ -1240,7 +1237,7 @@ impl Act {
         self.pieces.stop(|ask| turns.has(ask));
         dropped.extend(self.phrases.let_go(|request| turns.ended_by_stop(request)));
         (self.note)(format!(
-            "gate/stop {}: every turn asked before it ends, {} waiting passed over",
+            "stop {}: every turn asked before it ends, {} waiting passed over",
             stop.id,
             dropped.len()
         ));
@@ -1262,10 +1259,7 @@ impl Act {
             if let Err(error) = light_request(&stop.id, None, shown, priority)
                 .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
             {
-                (self.note)(format!(
-                    "gate/stop {}: light not given back: {error}",
-                    stop.id
-                ));
+                (self.note)(format!("stop {}: light not given back: {error}", stop.id));
             }
         }
     }

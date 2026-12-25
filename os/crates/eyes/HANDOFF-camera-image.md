@@ -96,7 +96,7 @@ Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
 > **15 Dec: the sight file is gone (#10152).** Every reader takes
 > `camera/image` now, and the eyes write no `sight.jpg`: `--sight-file` and
 > `--sight-from-look` are taken once and ignored, and no unit in
-> `deploy/product` or `deploy/units` passes them (docs/eyes.md, "What the
+> `deploy/product` passes them (docs/eyes.md, "What the
 > model sees"). What follows is how it was at the handoff.
 
 `--sight-file /run/lampos-eyes/sight.jpg` (product unit) was written by the

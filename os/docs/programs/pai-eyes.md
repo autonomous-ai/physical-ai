@@ -50,7 +50,7 @@ From the hardware: the camera.
 | Topic | Kind | Read by |
 |---|---|---|
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
-| `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen`, `pai-voice` |
+| `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
 | `eyes/camera_closed` | – | `pai-voice` |
 | `eyes/light` | – | no program |
 | `eyes/near` | – | `pai-body`, `pai-voice` |
@@ -91,7 +91,7 @@ From the hardware: the camera.
 - **On a lamp:** `os/deploy/product/pai-eyes.service`
 - **Tests:** beside the code and in `os/crates/eyes/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-eyes`
-- **Scenes that check a topic it writes:** `first-arrival-awake`, `seam-nobody-told`
+- **Scenes that check a topic it writes:** `first-arrival-awake`, `mind-arrives`, `seam-nobody-told`
 
 <!-- /facts -->
 

@@ -24,11 +24,11 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 | Topic | Kind | Written by |
 |---|---|---|
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
-| `light/command` | kept | `pai-cloud`, `pai-voice`; by the design, not seen in the code: `pai-actions` |
-| `light/drawn` | – | `pai-voice` |
+| `light/command` | kept | `pai-cloud`; by the design, not seen in the code: `pai-actions` |
+| `light/drawn` | – | – |
 | `light/reached` | – | `pai-voice` |
 | `light/request` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills` |
-| `light/state` | – | `pai-voice` |
+| `light/state` | – | – |
 | `voice/level` (not yet) | kept | not yet: `pai-voice` |
 | `voice/progress` (not yet) | kept | `pai-voice` |
 
@@ -36,7 +36,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `light/command` | kept | `pai-peek`, `pai-selftest`, `pai-voice`, `pai-world` |
+| `light/command` | kept | `pai-peek`, `pai-selftest`, `pai-world` |
 | `light/outranked` | – | `pai-skills` |
 | `light/show` | kept | `pai-act`, `pai-voice`, `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
@@ -53,7 +53,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 - **On a lamp:** `os/deploy/product/pai-light.service`
 - **Tests:** beside the code and in `os/crates/light/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-light`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

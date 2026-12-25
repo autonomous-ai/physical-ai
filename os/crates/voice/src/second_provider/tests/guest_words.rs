@@ -81,14 +81,10 @@ fn admitted_after(matched: Option<Duration>, refreshes: Refreshes) -> (Engine, S
     if let Some(ago) = matched {
         cache.matched_ago(ago);
     }
-    let (engine, _, _) = scripted(Arc::new(Script::default()));
-    let runner: ScopedToolRunner =
-        Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
+    let (engine, _) = scripted(Arc::new(Script::default()));
     let mut engine = engine.with_memory_scope(
         pai_turn_owner::BootId::new([86; 16]).unwrap(),
         cache.clone(),
-        runner,
-        None,
     );
     engine.memory_camera(true, 1);
     for (seen, in_view) in refreshes {

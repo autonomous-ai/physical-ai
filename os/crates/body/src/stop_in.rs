@@ -1,12 +1,12 @@
-//! A person's stop (`gate/stop`, contract 0.57, `docs/body.md`), straight
-//! from `pai-gate`: the motors stop on it without waiting on any other part.
+//! A person's stop (on `act/request` since contract 0.151, `docs/body.md`), straight
+//! from `pai-gate` and not by `pai-act`: the motors stop on it without waiting on any other part.
 //! Looked at once a step and never waited for. Taken from `pai-gate.service`
 //! alone (`GateStop::WRITERS`), by datagram only: a writer-checked subscriber
 //! never reads the kept value, so a stop said before the body started is
 //! never acted on.
 
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::GateStop;
+use pai_msgs::{ActRequest, GateStop};
 use std::{io, time::Duration};
 
 /// What the body keeps of the stops it was told: the last one acted on, and
@@ -61,7 +61,7 @@ pub struct When {
     pub said_us: u64,
 }
 
-/// The body's end of `gate/stop`.
+/// The body's end of a person's stop.
 pub struct StopIn {
     stops: Subscriber,
     kept: Stops,
@@ -71,9 +71,9 @@ impl StopIn {
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             stops: bus.subscribe_from(
-                GateStop::TOPIC,
+                ActRequest::TOPIC,
                 crate::bus_out::SOURCE,
-                GateStop::TYPE,
+                ActRequest::TYPE,
                 GateStop::WRITERS,
             )?,
             kept: Stops::default(),
@@ -88,7 +88,7 @@ impl StopIn {
             let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
                 break;
             };
-            if let Ok(stop) = message.parse::<GateStop>() {
+            if let Some(stop) = GateStop::read(&message) {
                 stopped |= self.kept.take(&stop, now_us);
             }
         }
@@ -170,9 +170,9 @@ mod tests {
         let on = |bus: &Bus, name: &str| StopIn {
             stops: bus
                 .subscribe_from_naming(
-                    GateStop::TOPIC,
+                    ActRequest::TOPIC,
                     name,
-                    GateStop::TYPE,
+                    ActRequest::TYPE,
                     GATE_AS_ROOT,
                     Box::new(|_| {
                         Some(Caller {
@@ -187,10 +187,16 @@ mod tests {
         };
         let (mut by_host, mut by_scene) = (on(&host, "by_host"), on(&scene, "by_scene"));
         let mut gate = scene
-            .publisher_declared(GateStop::TOPIC, &GateStop::declaration(), "gate")
+            .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
             .unwrap();
         assert!(gate.stamp_monotonic_clock());
-        gate.publish_json(2_000_000, &stop("line-1")).unwrap();
+        // The gate asks nothing else today; if it did, that is no stop.
+        let mut other = stop("line-0").asks();
+        other.action.what = "nod".into();
+        gate.publish_json(2_000_000, &other).unwrap();
+        assert!(by_scene.stopped(8_000_000).is_none());
+        gate.publish_json(2_000_000, &stop("line-1").asks())
+            .unwrap();
         assert!(by_host.stopped(9_000_000).is_none());
         assert!(by_scene.stopped(9_000_000).is_some());
         assert!(by_scene.stopped(9_020_000).is_none());

@@ -1359,7 +1359,7 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
         std::thread::sleep(Duration::from_millis(10));
     }
     let now = pai_bus::monotonic_us;
-    let lease = MicrophonePrivacy {
+    let lease = move || MicrophonePrivacy {
         stamp: ClockStamp {
             clock_id: "boot".into(),
             at_us: now(),
@@ -1374,8 +1374,18 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
         physical_muted: Some(false),
         no_slide: false,
     };
-    slide.publish_json(now(), &lease).unwrap();
-    std::thread::sleep(Duration::from_millis(100));
+    // Said again every 10 ms, as the lamp does: one lasts 50 ms, and the
+    // thread may rest longer than that when nothing else is said.
+    let sliding = {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                slide.publish_json(now(), &lease()).unwrap();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        })
+    };
+    std::thread::sleep(Duration::from_millis(300));
     speaking
         .publish_json(now(), &activity(1, true, now()))
         .unwrap();
@@ -1390,6 +1400,7 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
     std::thread::sleep(Duration::from_millis(500));
     stop.store(true, Ordering::Relaxed);
     thread.join().unwrap().unwrap();
+    sliding.join().unwrap();
     let mut finals = Vec::new();
     while let Some(message) = lines.recv(Duration::ZERO).unwrap() {
         let line = message.parse::<HearingLine>().unwrap();

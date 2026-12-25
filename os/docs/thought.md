@@ -162,8 +162,8 @@ one still face in 7 minutes), and what it was refused. The same act with the sam
 between, is counted on the one before. A line that was said is told by its words, not as an act too.
 They start no step. `pai-world`'s own `outcome` event, which has only the id, is left out.
 An action the record leaves out, a move the body doesn't have or a timer without its seconds, reaches
-no part, so the stream tells its end itself, the same way: `your ask: body somersault (dropped,
-unknown_move)`.
+no part, so the stream tells its end itself, the same way: `your act: body somersault (dropped,
+unknown move, your ask)`.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`

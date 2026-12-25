@@ -109,11 +109,7 @@ fn yes_seen(
 }
 
 fn engine() -> Engine {
-    Engine::new(
-        Arc::new(Script::default()),
-        Told::default,
-        Arc::new(|_, _, _, _| panic!("no call runs here")),
-    )
+    Engine::new(Arc::new(Script::default()))
 }
 
 /// #7148's failing case: a yes 40 s after a 30 s say-back, the person's

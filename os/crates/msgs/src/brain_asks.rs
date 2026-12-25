@@ -160,7 +160,7 @@ impl EarlierLine {
 pub struct CutHeard {
     /// The line it answered.
     pub line: String,
-    /// The characters of it played to their end, spaces left out.
+    /// How many of its characters were played, to the last word before the cut, spaces left out.
     pub heard: u32,
     /// None of it was played at all, as the line came first (0.131). `heard` 0 without it is an
     /// answer cut in its first words.
@@ -664,7 +664,7 @@ pub struct BodyMoveRequest {
     pub drawn: Option<DrawnMove>,
     /// When what it was made for was asked, on the lamp's one clock
     /// (`act/request`'s `at_us`; stage 1, seam 1): a move asked before a
-    /// person's stop (`gate/stop`'s `at_us`) never plays after it. Absent,
+    /// person's stop ([`crate::GateStop::at_us`]) never plays after it. Absent,
     /// not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_at_us: Option<u64>,
