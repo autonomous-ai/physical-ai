@@ -28,8 +28,6 @@ pub enum Job {
 const UNREAD: &str = "I could not tell what my light is showing.";
 const OFF: &str = "My light is off. The faint glow that is left shows I am still listening.";
 pub const NO_SUCH: &str = "That is not something my light can do.";
-/// What a pattern the light is too low for, or off for, is answered.
-pub const NO_PATTERN: &str = "My light would have to be on, and brighter, to move like that.";
 /// The tool's name.
 pub const LIGHT: &str = "light";
 /// What `to` takes beside the ten colours and the levels.
@@ -152,15 +150,18 @@ fn level_of(to: &str) -> Option<u8> {
     (1..=Light::BRIGHTEST).find(|level| level.to_string() == to)
 }
 
-/// How `light` moves as `kind`, at the kind's own time, a breath down to the lowest level. None
-/// where the light is off or too low for it to be seen.
-pub fn pattern(kind: PatternKind, light: &Light) -> Option<LightPattern> {
+/// How `light` moves as `kind`, at the kind's own time, a breath down to the lowest level, and the
+/// light it moves in: `light`, raised where it is too low to the level the kind is seen at. None
+/// where the light is off.
+pub fn pattern(kind: PatternKind, light: Light) -> Option<(LightPattern, Light)> {
     let pattern = LightPattern {
         kind,
         period_ms: LightPattern::default_ms(kind),
         low: 1,
     };
-    (light.on && pattern.check(light.level).is_ok()).then_some(pattern)
+    let seen = |level: &u8| pattern.check(*level).is_ok();
+    let level = (light.level..=Light::BRIGHTEST).find(seen)?;
+    light.on.then_some((pattern, Light { level, ..light }))
 }
 
 /// What a light that ends by itself is answered with.

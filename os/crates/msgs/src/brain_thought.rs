@@ -834,6 +834,29 @@ impl ActRequest {
         format!("agent:{task}")
     }
 
+    /// The end of the work `task`, as its own door asks it: all it has under way goes back.
+    pub fn work_over(task: u64, at_us: u64) -> Self {
+        Self {
+            id: format!("work-over-{task}"),
+            at_us,
+            cause: None,
+            asked_by: None,
+            work: None,
+            piece: None,
+            from: ActFrom::Agent,
+            task: Some(task),
+            action: StepAction {
+                kind: ActionKind::Withdraw,
+                what: task.to_string(),
+                answers: None,
+                args: BTreeMap::new(),
+            },
+            drawn: None,
+            when: None,
+            said_us: None,
+        }
+    }
+
     /// The priority a computer's program names for its act, if it names one.
     pub fn priority(&self) -> Option<crate::Priority> {
         let named = self.action.args.get(Self::PRIORITY);
