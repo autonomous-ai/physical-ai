@@ -802,7 +802,7 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
                 {"track": "8", "ids": ["8"], "known": false}]);
             world["self"]["tasks"] = json!([{"id": 41, "status": "started", "line_us": 0,
                 "cause": "l-1", "person": "p-0123456789abcdef", "goal": "a present for Sam"}]);
-            // How far a sign-in is, with no word of what to do about it.
+            // How far a sign-in is, as `pai-tasks` says it.
             world["self"]["sign_in"] = json!({"stands": "asking", "id": 7, "since_us": 9});
             Some(world)
         }
@@ -834,7 +834,9 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
             "{face:?}: {told}"
         );
         assert!(!told.contains("p-0123456789abcdef") && !told.contains("\"tasks\""));
-        assert!(!told.contains("sign_in") && !told.contains("asking"));
+        // The sign-in is told in words to anybody, with no account in them.
+        assert!(told.contains("It waits for their yes to the account"));
+        assert!(!told.contains("\"sign_in\""), "{told}");
     }
 }
 
@@ -1038,6 +1040,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             said: true,
             says: vec![],
             quiet: None,
+            withheld: None,
         }
     );
     assert_eq!(kept.all(), std::slice::from_ref(&decision));
@@ -3139,6 +3142,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         said: true,
         says: vec![],
         quiet: None,
+        withheld: None,
     };
     let said = bus_door::contract(&decision).unwrap();
     said.check().unwrap();
@@ -3501,6 +3505,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         sent_chars: 0,
         marks_out: None,
         forgot: false,
+        secret: None,
         telling: crate::record::Telling::default(),
     };
     let ended = mind
@@ -3873,6 +3878,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             said: true,
             says: vec![format!("{}-s1", decision.id)],
             quiet: None,
+            withheld: None,
         }]
     );
     bus_door::contract(&decision).unwrap().check().unwrap();
@@ -4928,6 +4934,17 @@ impl Tasks for Handed {
             why,
         })
     }
+    fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String> {
+        let kept = ("sign_in", ask.clone(), what.to_string());
+        self.asks.lock().unwrap().push(kept);
+        Ok(match what.as_str() {
+            Some("start") => {
+                json!({"sign_in": "code", "id": 7, "code": "12345678", "expires_in": 540})
+            }
+            Some(_) => json!({"sign_in": "asking", "id": 7, "email": "someone@example.com"}),
+            None => json!({"sign_in": "answered", "id": 7}),
+        })
+    }
     /// Two works are going, 7 and 9: one has to be named.
     fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped> {
         let named = task.map(|task| task.to_string()).unwrap_or_default();
@@ -5073,6 +5090,87 @@ async fn work_is_stopped_once_the_person_has_said_which() {
     assert_eq!(acts[0], [task("stop", "which")]);
     assert_eq!(acts[1], [task("stop", "accepted")]);
     assert!(acts[2].is_empty());
+}
+
+/// "Connect my computer": the code to say, then the account they are asked about once they approved
+/// it, then their yes with their own line. No row of the day's record has the code or the account, and
+/// each decision whose words may say them tells so before they are heard.
+#[tokio::test]
+async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
+    use pai_msgs::memory_record::Withheld;
+    struct Open(Mutex<Value>);
+    impl Senses for Open {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["self"]["sign_in"] = self.0.lock().unwrap().clone();
+            Some(world)
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    let handed = Handed::answering(Ok(()));
+    let call = |args: Value| Turn::says(&[]).calling(crate::sign_in::SIGN_IN, args);
+    let model = Scripted::new(vec![
+        Turn::says(&["Sunny."]),
+        call(json!({"answer": "yes"})),
+        Turn::says(&["I haven't asked you anything yet."]),
+        call(json!({})),
+        Turn::says(&["Type 1 2 3 4, 5 6 7 8."]),
+        call(json!({})),
+        Turn::says(&["Sign in as someone@example.com?"]),
+        call(json!({"answer": "yes"})),
+        Turn::says(&["On its way."]),
+    ]);
+    let senses = Arc::new(Open(Mutex::new(Value::Null)));
+    let mind = Mind::with_tasks(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        handed.clone(),
+    );
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    let asking = json!({"stands": "asking", "id": 7, "since_us": 1});
+    let mut marked = Vec::new();
+    for (id, words, open) in [
+        ("l-1", "How is the weather?", Value::Null),
+        ("l-2", "Yes.", Value::Null),
+        ("l-3", "Connect my computer.", Value::Null),
+        ("l-4", "I typed it.", asking.clone()),
+        ("l-5", "Yes.", asking),
+    ] {
+        *senses.0.lock().unwrap() = open;
+        let (decision, _) = hear(&mind, line(id, words)).await;
+        let published = crate::bus_door::contract(&decision).unwrap();
+        assert_eq!(published.check(), Ok(()), "{id}");
+        marked.push(published.withheld);
+    }
+    let secret = Some(Withheld::SignIn);
+    assert_eq!(marked, [None, None, secret, secret, None]);
+    let asks: Vec<_> = (handed.asks().into_iter())
+        .map(|(verb, ask, what)| (verb, ask.cause.unwrap(), what))
+        .collect();
+    let answer = json!({"id": 7, "answer": "yes"}).to_string();
+    assert_eq!(
+        asks,
+        [
+            ("sign_in", "l-3".to_owned(), "\"start\"".to_owned()),
+            ("sign_in", "l-4".to_owned(), "\"state\"".to_owned()),
+            ("sign_in", "l-5".to_owned(), answer),
+        ]
+    );
+    // The model has them to say, and is told what waits only while something does.
+    let asked = model.asked();
+    assert!(!asked[0].system.contains("connecting their computer"));
+    assert!(asked[5].system.contains("they approved it there"));
+    let rows: Vec<_> = rows.try_iter().collect();
+    let kept = json!(rows).to_string();
+    assert!(kept.contains("How is the weather?"), "{kept}");
+    for words in ["1 2 3 4", "12345678", "someone@example.com"] {
+        assert!(!kept.contains(words), "{words}: {kept}");
+    }
 }
 
 /// The work going is told with the next line only once the lamp really asked which, and never after

@@ -7523,7 +7523,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindDecision` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says `accepted` or its refusal's code and never its target, contract 0.6), `said`, `says` (the `voice/say` asks that carry a moment's or a talk's words, in order, absent when there is none, 0.115), `quiet` (why it stayed quiet, never with `said`). No words
+What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `stop`, `cancel`, `sign_in`) says `accepted` or its refusal's code and never its target, contract 0.6), `said`, `says` (the `voice/say` asks that carry a moment's or a talk's words, in order, absent when there is none, 0.115), `quiet` (why it stayed quiet, never with `said`), `withheld` (why its own words may be in no record: `sign_in`, 0.235). No words
 
 Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7537,6 +7537,7 @@ Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 | `said` | boolean | — | It said something. |
 | `says` | list of string (may be absent) | — | The `voice/say` asks that carry the words of a moment or a talk, in order: it is over when each has ended (contract 0.115). |
 | `quiet` | string (may be absent) | — | Why it stayed quiet, as a short code: never with `said`. |
+| `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | Its own words may be in no record, and why: it was given a sign-in's code or account to say (contract 0.235). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7559,7 +7560,8 @@ Example values (made up from the type, not from a lamp):
   "says": [
     "example"
   ],
-  "quiet": "example"
+  "quiet": "example",
+  "withheld": "care"
 }
 ```
 
@@ -7991,7 +7993,7 @@ Fields of `ThoughtStep` (`crates/msgs/src/brain_thought.rs`):
 | `last_saw` | object, see [`StepSaw`](#type-stepsaw) (may be absent) | — | What it last saw, for a step that was shown no picture (0.123): the camera is shut, or gave none for a while. |
 | `felt` | object, see [`StepFelt`](#type-stepfelt) (may be absent) | — | The feeling it holds after this step, and since when (0.116). |
 | `attends` | object, see [`StepAttends`](#type-stepattends) (may be absent) | — | What it attends to after this step, and since when (0.143). |
-| `withheld` | one of `care`, `forgot` (may be absent) | — | It was told of a care turn's words, or may have been: it, and each act it asks, may say them again, so no record keeps their words (0.124). |
+| `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | It was told of a care turn's words, or may have been: it, and each act it asks, may say them again, so no record keeps their words (0.124). |
 | `cause` | one of `change`, `clock` | — | — |
 | `cause_id` | string (may be absent) | — | What changed, for a `StepCause::Change`: the line's, the event's or the outcome's id. |
 | `answers` | object, see [`StepAnswers`](#type-stepanswers) | — | — |

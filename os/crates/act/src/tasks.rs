@@ -348,7 +348,18 @@ impl Work {
                 )
             }
         };
-        let mut told = self.ask(Instant::now() + TASK_LIMIT, &ask.id, op, &body)?;
+        let until = Instant::now() + TASK_LIMIT;
+        let mut told = self.ask(until, &ask.id, op, &body)?;
+        // The code comes from outside a moment after the start: waited for as long as one ask may be.
+        let mut looks = 0;
+        while told["sign_in"] == "starting"
+            && until.saturating_duration_since(Instant::now()) > AGAIN_AFTER
+        {
+            std::thread::sleep(AGAIN_AFTER);
+            looks += 1;
+            let call = format!("{}-l{looks}", ask.id);
+            told = self.ask(until, &call, "sign_in_state", &json!({}))?;
+        }
         if let Some(told) = told.as_object_mut() {
             told.remove("ok");
         }
@@ -565,7 +576,7 @@ mod tests {
                 ),
                 (
                     bind("sign_in_start", "pai_msgs/TasksSignInStart"),
-                    "sign_in",
+                    "sign_in_start",
                 ),
                 (
                     bind("sign_in_state", "pai_msgs/TasksSignInState"),
@@ -769,6 +780,8 @@ mod tests {
     #[test]
     fn a_sign_ins_answer_goes_with_the_persons_line() {
         let agent = Agent::new("sign", |what, id| match (what, id) {
+            // The code isn't there at once.
+            ("sign_in_start", _) => Ok(json!({"ok": true, "sign_in": "starting", "id": 7})),
             ("sign_in", _) => {
                 Ok(json!({"ok": true, "sign_in": "code", "id": 7, "code": "12345678"}))
             }

@@ -210,7 +210,10 @@ pub fn every_tool() -> Vec<Value> {
         does: String::new(),
         camera_waits: false,
     };
-    tools(true).into_iter().chain(skill_tool(&[any])).collect()
+    (tools(true).into_iter())
+        .chain(skill_tool(&[any]))
+        .chain([crate::sign_in::tool()])
+        .collect()
 }
 
 /// One ask about work: its id, its cause (the line it answers, or the lamp's own act it goes
@@ -261,6 +264,9 @@ pub trait Tasks: Send + Sync + 'static {
     /// Work under way stopped: the one numbered `task`, or the only one going. What came of it, or a
     /// short code, with the work going when the person has to say which.
     fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped>;
+    /// The person's computer signed in ([`ActRequest::SIGN_IN`]): what `pai-tasks` says of it now, the
+    /// code or the account with it, or a short code.
+    fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String>;
 }
 
 /// Work prepared and read back, waiting for its person's yes.
@@ -464,6 +470,17 @@ impl Tasks for ActTasks {
                 waits: reply.result.is_some_and(|result| result["waits"] == true),
                 why: reply.why.unwrap_or_else(|| "refused".to_owned()),
             }),
+        }
+    }
+
+    fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String> {
+        let mut args = by(ask);
+        args[ActRequest::SIGN_IN] = what;
+        let action = json!({"kind": "task", "what": "sign_in", "args": args});
+        let reply = self.ask(ask, json!({"action": action}))?;
+        match reply.turn.as_str() {
+            "given" => reply.result.ok_or_else(|| "no_answer".to_owned()),
+            _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
         }
     }
 

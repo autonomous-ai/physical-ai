@@ -11,7 +11,7 @@ use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
     earlier_note, early_note, learned_note, over_note, own_lines_note, person_of, prompt, repair,
-    rules, search, status, tasks, timed, timers, who_note, work,
+    rules, search, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -371,6 +371,11 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&work::told(&work, to, clock::now_us()));
         }
+        let open = world.and_then(sign_in::of);
+        if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
+            system.push_str("\n\n");
+            system.push_str(&told);
+        }
         system.push_str(&learned_note(&read.learned));
         system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
@@ -431,6 +436,7 @@ impl Mind {
             tools.extend(tasks::tools(left.waiting.is_some()));
             // Only a person's line starts one: their ask is the yes.
             if !line.is_note() {
+                tools.push(sign_in::tool());
                 tools.extend(tasks::skill_tool(&read.paged));
             }
             // Nobody asked for anything to be stopped.

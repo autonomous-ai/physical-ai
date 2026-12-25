@@ -8,8 +8,9 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, Online, RobotOutcome, SaidLine,
-    SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindDecision, Online, RobotOutcome,
+    SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind,
+    WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -305,6 +306,21 @@ fn event_told(event: &WorldEvent) -> String {
         Some(reference) => format!("{kind} ({reference})"),
         None => kind,
     }
+}
+/// Keeps which line a decision answers, and its asks, when no record may have its words: the line the
+/// lamp says then names one of them.
+fn secret_told(decision: MindDecision, secrets: &mut std::collections::VecDeque<String>) {
+    if decision.withheld.is_some() {
+        secrets.extend(std::iter::once(decision.cause_id).chain(decision.says));
+        while secrets.len() > MOST_AT_ONCE {
+            secrets.pop_front();
+        }
+    }
+}
+
+/// Whether `line` is of such a decision: it answers its line, or is one of its asks.
+fn is_secret(line: &SaidLine, secrets: &std::collections::VecDeque<String>) -> bool {
+    (line.answers.iter().chain(&line.ask)).any(|of| secrets.contains(of))
 }
 
 /// How an act ended, whichever part's, and one that never began too: told in every moment, once,
@@ -641,6 +657,9 @@ fn run(args: Args) -> Result<(), String> {
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
+    // Which of those words no record may have, told before they are heard (contract 0.235).
+    let mut decisions = subscribe(MindDecision::TOPIC, MindDecision::TYPE)?;
+    let mut secrets = std::collections::VecDeque::<String>::new();
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
     let mut out = bus
@@ -803,11 +822,17 @@ fn run(args: Args) -> Result<(), String> {
                 eprintln!("pai-thought: {}: it {}", found.ask.id, found.journal());
                 fresh.found.push(found);
             }
+            for message in take(&mut decisions) {
+                if let Ok(decision) = message.parse::<MindDecision>() {
+                    secret_told(decision, &mut secrets);
+                }
+            }
             for message in take(&mut said) {
                 if let Ok(line) = message.parse::<SaidLine>()
                     && !line.text.trim().is_empty()
                     && !(line.answers.as_ref()).is_some_and(|of| lines_forgotten.contains(of))
                 {
+                    fresh.secret |= is_secret(&line, &secrets);
                     fresh.said.push(stream::Said::told(&line, now));
                 }
             }
@@ -1158,6 +1183,28 @@ fn run(args: Args) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The lamp's line is known for one no record may have by the line it answers, or by its own ask,
+    /// as the decision told them; any other answer's isn't.
+    #[test]
+    fn a_line_with_a_sign_ins_code_is_known_by_its_decision() {
+        let decision = |id: &str, withheld: Option<&str>| -> MindDecision {
+            let told = serde_json::json!({"id": id, "cause": "line", "cause_id": format!("{id}-line"),
+                "said": true, "says": [format!("{id}-say")], "withheld": withheld});
+            serde_json::from_value(told).unwrap()
+        };
+        let mut secrets = std::collections::VecDeque::new();
+        secret_told(decision("d-1", None), &mut secrets);
+        secret_told(decision("d-2", Some("sign_in")), &mut secrets);
+        let line = |by: &str, of: &str| -> SaidLine {
+            let mut said = serde_json::json!({"text": "1 2 3 4", "by": "lamp", "source": "reply"});
+            said[by] = serde_json::json!(of);
+            serde_json::from_value(said).unwrap()
+        };
+        assert!(is_secret(&line("answers", "d-2-line"), &secrets));
+        assert!(is_secret(&line("ask", "d-2-say"), &secrets));
+        assert!(!is_secret(&line("answers", "d-1-line"), &secrets));
+    }
 
     /// The voice says a line again to a `pai-call` that came back: the model is
     /// told once of what the person said once.

@@ -37,6 +37,7 @@ pub mod repair;
 pub mod route;
 pub mod rules;
 pub mod search;
+pub mod sign_in;
 pub mod status;
 pub mod tasks;
 pub mod time;
@@ -380,6 +381,9 @@ pub struct Decision {
     /// Why it said nothing: one of [`quiet`]'s codes, never with `said` (the contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
+    /// Its words may be in no record, and why (contract 0.235).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<Withheld>,
 }
 
 /// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
@@ -1376,6 +1380,7 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            secret: None,
             telling: self.telling(
                 &id,
                 serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
@@ -1501,6 +1506,7 @@ impl Mind {
             said: answer.said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
+            withheld: answer.secret,
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Said once its first words went: again, whole, only if it acted after them.
@@ -1849,6 +1855,7 @@ impl Mind {
                 said: true,
                 says: Vec::new(),
                 quiet: None,
+                withheld: answer.secret,
             });
         }
         if answer.first.is_none() && visible {
@@ -2029,7 +2036,11 @@ impl Mind {
             if let Some(tasks) = &self.tasks
                 && matches!(
                     call.name.as_str(),
-                    tasks::START_TASK | tasks::START_SKILL | tasks::CONFIRM_TASK | tasks::STOP_TASK
+                    tasks::START_TASK
+                        | tasks::START_SKILL
+                        | tasks::CONFIRM_TASK
+                        | tasks::STOP_TASK
+                        | sign_in::SIGN_IN
                 )
             {
                 let ask = format!("{id}-a{}", at + 1);
@@ -2271,6 +2282,31 @@ impl Mind {
             },
         };
         let tasks = tasks.clone();
+        if call.name == sign_in::SIGN_IN {
+            let open = self.senses.world().as_ref().and_then(sign_in::of);
+            let asked = open.filter(|open| open.stands == pai_msgs::SignInStands::Asking);
+            let what = match (call.args["answer"].as_str(), asked.and_then(|open| open.id)) {
+                (Some(said), id) => serde_json::json!({"id": id, "answer": said}),
+                // They approved it: which account it is, and no new one, should it end meanwhile.
+                (None, Some(_)) => "state".into(),
+                (None, None) => "start".into(),
+            };
+            let said = match what["id"].is_null() && what.is_object() {
+                true => Err("not_asking".to_owned()),
+                false => blocking(move || tasks.sign_in(&ask, what)).await,
+            };
+            if sign_in::holds_a_secret(&said) {
+                answer.secret = Some(Withheld::SignIn);
+                self.withhold(Withheld::SignIn);
+                answer.telling.withhold(Withheld::SignIn);
+            }
+            let setting = match &said {
+                Ok(_) => "accepted".to_owned(),
+                Err(code) => tasks::short_code(code),
+            };
+            let told = sign_in::answered(&said);
+            return (Some(Act::new("tasks", "sign_in", Some(setting))), told);
+        }
         if call.name == tasks::STOP_TASK {
             // A number that is none is never taken as "the only one going".
             let task = match &call.args["task"] {
@@ -2735,6 +2771,8 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// It was itself given words no record may have ([`sign_in::holds_a_secret`]), and which.
+    secret: Option<Withheld>,
     /// Its rows of the day's record.
     telling: record::Telling,
 }

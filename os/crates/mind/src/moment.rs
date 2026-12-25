@@ -475,6 +475,7 @@ impl Mind {
             said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
+            withheld: None,
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -596,6 +597,7 @@ impl Mind {
             said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
+            withheld: None,
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
