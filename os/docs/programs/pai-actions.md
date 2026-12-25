@@ -45,7 +45,7 @@ It changes the lamp's settings when asked: its light. It takes one named call wi
 - **On a lamp:** `os/deploy/product/pai-actions.service`
 - **Tests:** beside the code and in `os/crates/actions/tests/it/gate.rs`, `os/crates/actions/tests/it/outcome.rs`, `os/crates/actions/tests/it/server.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-actions`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

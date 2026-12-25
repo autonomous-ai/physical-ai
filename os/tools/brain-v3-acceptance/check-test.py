@@ -1601,6 +1601,38 @@ def act_nod_called_test():
     expect("act-nod-called: the turn over before the nod is asked is no case", run(look_s=32.1), 1, "FAIL case-in-the-turn")
 
 
+def thought_skill_test():
+    def run(asked=False, told=True, by="thought", whose=None, cause=None, ends=("did",) * 4, over=((27, 28), (28.1, 30), (30.1, 41), (41.1, 42)), nod="did", work="cut", work_s=45.3):
+        r = Recording().world(4.0)
+        action = {"kind": "task", "what": "be a cat waking up", "args": {"skill": "act-it-out"}}
+        r.add(26.0, "act/request", {"id": "s-1", "cause": "t-1", "from": by, **({"asked_by": whose} if whose else {}), "action": action})
+        r.add(26.1, "tasks/progress", {"store_id": "5" * 32, "tasks": [{"id": 1, "status": "started", "line_us": 26 * S, "skill": "act-it-out", **({"cause": cause} if cause else {})}]})
+        for n, (name, how, (start, end)) in enumerate(zip(check.SKILL_MOVES, ends, over)):
+            r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": "agent", "kind": "body", "turn": "given", "why": None, "at_us": int(start * S)})
+            r.outcome(end, f"skill-moves-{n}", "s-1", took_ms=int((end - start) * 1000), who="body", what=f"move.{name}", outcome=how)
+        if asked:
+            r.add(35.5, "voice/heard", {"text": "Hey Lamp, nod for me.", "finished": True})
+            if nod:
+                r.outcome(38.0, "d-1-a1", "l1", who="body", what="move.nod", outcome=nod)
+            r.add(45.2, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
+            r.outcome(work_s, "s-1", "t-1", who="tasks", what="run", outcome=work)
+        opening = "The skills that take you a while.\n- act-it-out: Acts a thing out." if told else "Nothing."
+        r.files = {"thought.jsonl": stream_asked([{"scene_us": 9 * S, "body": {"messages": [{"role": "system", "content": opening}]}}])}
+        return r.world(58.0).run("thought-skill-asked" if asked else "thought-skill", "--thought-asked", "{dir}/thought.jsonl")
+    his = dict(asked=True, ends=("did", "did", "cut"), over=((27, 28), (28.1, 30), (30.1, 34.9)))
+    expect("thought-skill: its own idea, four moves, passes", run(), 0, "PASS its-own-idea")
+    expect("thought-skill: never told of the skill fails", run(told=False), 1, "FAIL skill-told")
+    expect("thought-skill: started by the talk fails", run(by="talk"), 1, "FAIL its-own-idea")
+    expect("thought-skill: asked for by a line fails", run(whose="l1"), 1, "FAIL its-own-idea")
+    expect("thought-skill: its step told as who asked fails", run(cause="t-1"), 1, "FAIL nobody-asked")
+    expect("thought-skill: a move dropped fails", run(ends=("did", "dropped")), 1, "FAIL danced-whole")
+    expect("thought-skill-asked: it gives way, he gets his nod, passes", run(**his), 0, "PASS gives-way")
+    expect("thought-skill-asked: played on to its end fails", run(asked=True, ends=("did",) * 3, over=((27, 28), (28.1, 30), (30.1, 41))), 1, "FAIL gives-way")
+    expect("thought-skill-asked: no nod fails", run(**his, nod=None), 1, "FAIL his-nod: his nod: never made")
+    expect("thought-skill-asked: a nod dropped fails", run(**his, nod="dropped"), 1, "FAIL his-nod")
+    expect("thought-skill-asked: work his stop leaves going fails", run(**his, work="did", work_s=55.0), 1, "FAIL work-ends-on-stop")
+
+
 def cut_by_sound_test():
     first, rest = "Once there was a small lamp. ", "It lived on the desk of an old clockmaker who mended every watch."
     def run(heard=first + "It lived on the desk of", lasted="what sounded like speech in it lasted 0.8 s; somebody was turned to you as it came. ",
@@ -2871,6 +2903,7 @@ def main():
     skill_dance_test()
     skill_start_test()
     act_nod_called_test()
+    thought_skill_test()
     skill_look_test()
     act_dance_test()
     exact_lines_test()
