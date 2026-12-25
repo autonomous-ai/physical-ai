@@ -2,6 +2,7 @@
 //! drops or changes one.
 pub mod line;
 mod net;
+pub mod reading;
 pub mod stream;
 pub mod turn;
 pub mod whole;
