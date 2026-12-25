@@ -25,7 +25,7 @@ use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
 use crate::owed::Wording as Owed;
 use crate::remembered::alone_in_view;
-use crate::{Decision, Mind, new_id, person_at, person_with, prompt_remembering};
+use crate::{Decision, Mind, Sayer, new_id, person_with, prompt_remembering};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
 use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest};
@@ -602,7 +602,11 @@ impl Mind {
             &recalled.lines,
         );
         system.push_str(&crate::learned_note(&learned));
-        system.push_str(&crate::own_lines_note(&own, None, world.as_ref()));
+        system.push_str(&crate::own_lines_note(
+            &own,
+            &Sayer::default(),
+            world.as_ref(),
+        ));
         system.push_str(&self.saying_note(&own));
         let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
         let wording = Wording {
@@ -746,12 +750,12 @@ impl Mind {
         };
         let (world, told) = tokio::join!(self.world(), told);
         let face = told.as_ref().and_then(|told| told.face.as_deref());
+        // One it heard itself goes by the face as the line came, which may be long over.
+        let sayer = (talk.answers.as_ref())
+            .and_then(|answers| self.sayer_of(&answers.line))
+            .unwrap_or_else(|| Sayer::seen(face, world.as_ref()));
         let person = match &talk.answers {
-            // One it heard itself goes by the face as the line came, which may be long over.
-            Some(answers) => match self.face_n_of(&answers.line) {
-                Some(face_n) => person_with(face_n, world.as_ref()),
-                None => person_at(face, world.as_ref()),
-            },
+            Some(_) => person_with(sayer.face_n, world.as_ref()),
             None => alone_in_view(world.as_ref()),
         };
         let (time, own, aware, (remembered, recalled), learned, had) = tokio::join!(
@@ -812,7 +816,7 @@ impl Mind {
             &recalled.lines,
         );
         system.push_str(&crate::learned_note(&learned));
-        system.push_str(&crate::own_lines_note(&own, face, world.as_ref()));
+        system.push_str(&crate::own_lines_note(&own, &sayer, world.as_ref()));
         let saying = self.saying_note(&own);
         system.push_str(&saying);
         if let Some(aware) = aware {
