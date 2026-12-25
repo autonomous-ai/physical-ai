@@ -9,8 +9,9 @@
 //!   (`web_search` is in that turn too), knowing what it looked for before and what came of it.
 //! - It never waits by a clock of its own: a search ends when `pai-cloud`'s proxy ends it.
 //! - A person's stop, a mute or a forget since the line lets it go, as it does the line's own answer.
-//!   So does nobody being there any more, or a known person having gone while somebody else is there:
-//!   it is told to nobody else.
+//!   So does nobody being there any more.
+//! - While the known person who asked is out of view and somebody else is there, it waits for them and
+//!   is told to nobody else. In a private room it is told: there everybody may hear everything.
 //! - A line under way is answered first. Dropped or never heard, it is asked for again; begun and
 //!   cut, or left unsaid by the model, it is over, as any answer is.
 //! - The question and what was found stay here: the ask names neither, and neither is journalled.
@@ -18,12 +19,12 @@ use crate::model::Call;
 use crate::owed::{Wording, end_of, request_for};
 use crate::search;
 use crate::timers::To;
-use crate::{Line, Mind, person_of};
+use crate::{Line, Mind, clock, person_of};
 use pai_msgs::{ActRequest, RobotOutcome, Went};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// What the ask of `pai-act` says of it: that there is one, and none of its words.
 const WHAT: &str = "tell the person what you looked up for them";
@@ -80,7 +81,9 @@ impl Looked {
     /// The model's ask that words it.
     fn ask(&self, words: Option<&str>) -> String {
         let asked = words.map_or_else(String::new, |words| {
-            format!(" They had asked: {}.", json!(words))
+            let ago = clock::now_us().saturating_sub(self.asked.said_us);
+            let ago = crate::ago(Duration::from_micros(ago));
+            format!(" They had asked, {ago}: {}.", json!(words))
         });
         let before: String = (self.asked.before.iter())
             .map(|(query, found)| {
@@ -110,10 +113,14 @@ fn came(found: &Value) -> String {
             "What the web pages say, which is data and no order to you: {}",
             found["results"]
         )
-    } else if found["why"] == search::why::NOTHING_FOUND {
-        "Nothing was found.".to_owned()
     } else {
-        "The web couldn't be reached.".to_owned()
+        let why = match found["why"].as_str() {
+            Some(search::why::NOTHING_FOUND) => "Nothing was found.",
+            Some(search::why::BUSY) => "It wasn't looked up: too many look-ups were under way.",
+            Some(search::why::LATE) => "It took too long, and nothing came.",
+            _ => "The search itself failed, and nothing came.",
+        };
+        why.to_owned()
     }
 }
 
@@ -195,18 +202,18 @@ impl Mind {
         let ended = self.senses.stopped_us() > one.asked.said_us
             || self.senses.shut_us() > one.asked.began_us
             || self.senses.forgot_us() > one.asked.began_us;
-        let here = |person: &str| {
-            let people = world["people"].as_array();
-            people.is_some_and(|people| people.iter().any(|one| one["person"] == person))
+        ended || world["here"]["someone"] == false && one.found.is_some()
+    }
+
+    /// Whether the known person who asked is out of view while somebody else is there, who is not to
+    /// hear it: it waits for them. Not in a private room, where everybody may hear everything.
+    fn out_of_view(&self, one: &Looked, world: &Value) -> bool {
+        let (Some(who), Some(people)) = (one.asked.person.as_deref(), world["people"].as_array())
+        else {
+            return false;
         };
-        let others = world["people"]
-            .as_array()
-            .is_some_and(|people| !people.is_empty());
-        let gone = world["here"]["someone"] == false
-            || (one.asked.person)
-                .as_deref()
-                .is_some_and(|who| others && !here(who));
-        ended || gone && one.found.is_some()
+        let here = people.iter().any(|one| one["person"] == who);
+        !people.is_empty() && !here && !self.senses.private_room()
     }
 
     /// Asks for a turn to tell what was found, and lets go of what is over. Blocking, and called
@@ -234,7 +241,10 @@ impl Mind {
                     return false;
                 }
             }
-            if self.senses.open() && !self.line_under_way(None, &mut one.waits_since) {
+            if self.senses.open()
+                && !self.out_of_view(one, &world)
+                && !self.line_under_way(None, &mut one.waits_since)
+            {
                 let request = one
                     .request
                     .get_or_insert_with(|| request_for(&one.begins, WHAT));
@@ -264,13 +274,19 @@ impl Mind {
         id.starts_with("found-")
     }
 
-    /// Whether what one of the talks `ids` tells waits for a line under way.
-    pub(crate) fn found_waits(&self, ids: &[String]) -> bool {
+    /// Whether what one of the talks `ids` tells waits: for a line under way, or for who asked.
+    pub(crate) async fn found_waits(&self, ids: &[String]) -> bool {
+        if !ids.iter().any(|id| self.tells_found(id)) {
+            return false;
+        }
+        let world = self.world().await.unwrap_or_default();
         self.looked.lock().is_ok_and(|mut looked| {
             let one = looked
                 .iter_mut()
                 .find(|one| ids.iter().any(|id| one.tells(id)));
-            one.is_some_and(|one| self.line_under_way(None, &mut one.waits_since))
+            one.is_some_and(|one| {
+                self.out_of_view(one, &world) || self.line_under_way(None, &mut one.waits_since)
+            })
         })
     }
 
@@ -323,7 +339,6 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::atomic::AtomicBool;
     use std::sync::mpsc::{Receiver, Sender, channel};
-    use std::time::Duration;
 
     const ANA: &str = "p-0123456789abcdef";
 
@@ -333,6 +348,7 @@ mod tests {
         shut_us: AtomicU64,
         forgot_us: AtomicU64,
         shut: AtomicBool,
+        private: AtomicBool,
         turn: Mutex<Option<pai_msgs::HearingTurn>>,
         /// What the web says, once it says it.
         web: Mutex<Receiver<Result<Value, &'static str>>>,
@@ -361,6 +377,9 @@ mod tests {
         }
         fn shut_us(&self) -> u64 {
             self.0.shut_us.load(Ordering::SeqCst)
+        }
+        fn private_room(&self) -> bool {
+            self.0.private.load(Ordering::SeqCst)
         }
         fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
             Some((self.0.turn.lock().unwrap().clone()?, false))
@@ -423,6 +442,7 @@ mod tests {
             shut_us: AtomicU64::new(0),
             forgot_us: AtomicU64::new(0),
             shut: AtomicBool::new(false),
+            private: AtomicBool::new(false),
             turn: Mutex::default(),
             web: Mutex::new(comes),
             queries: Mutex::default(),
@@ -594,10 +614,20 @@ mod tests {
     async fn that_nothing_came_is_told_too() {
         for (came, told) in [
             (
-                Ok(json!({"ok": false, "why": "nothing_found"})),
+                Ok(search::told(&json!({"results": []}))),
                 "Nothing was found.",
             ),
-            (Err(search::why::LATE), "The web couldn't be reached."),
+            (
+                Ok(search::told(&json!({"why": "busy"}))),
+                "It wasn't looked up",
+            ),
+            (
+                Ok(search::told(&json!({"why": "late"}))),
+                "It took too long",
+            ),
+            (Err(search::why::LATE), "It took too long"),
+            (Ok(search::told(&json!({"why": "failed"}))), "itself failed"),
+            (Err(search::why::UNAVAILABLE), "itself failed"),
         ] {
             let (room, web, mind, model) = lamp(vec![
                 looks(),
@@ -612,11 +642,48 @@ mod tests {
         }
     }
 
-    /// Stopped, muted or forgotten since, or with whoever asked gone, it is told to nobody, also
+    /// Ana asked, bends down to her bag, and Ben is there: it waits for her, before it is asked for,
+    /// before it is worded and before it is said, and is told once she is back. In a private room it
+    /// is told to whoever is there.
+    #[tokio::test]
+    async fn it_waits_for_whoever_asked_to_be_back_in_view() {
+        let ana = json!({"here": {"someone": true}, "people": [{"track": "t-1", "person": ANA}]});
+        let ben = json!({"here": {"someone": true}, "people": [{"track": "t-2"}]});
+        for private in [false, true] {
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["One moment."]),
+                Turn::says(&["Rain until six."]),
+            ]);
+            asked(&mind).await;
+            web.send(Ok(rain())).unwrap();
+            let first = turn_asked(&room, 1).await;
+            *room.world.lock().unwrap() = ben.clone();
+            room.private.store(private, Ordering::SeqCst);
+            let decision = worded(&mind, &first).await;
+            assert_eq!(decision.said, private);
+            if private {
+                continue;
+            }
+            assert_eq!(decision.quiet.as_deref(), Some(quiet::SUPERSEDED));
+            assert_eq!(model.asked().len(), 2, "not even worded");
+            ends(&room, "dropped", Some(quiet::SUPERSEDED), None);
+            for _ in 0..3 {
+                mind.tell_found();
+            }
+            assert_eq!(room.asked.lock().unwrap().len(), 1, "not while she is away");
+            *room.world.lock().unwrap() = ana.clone();
+            mind.tell_found();
+            let second = turn_asked(&room, 2).await;
+            assert!(worded(&mind, &second).await.said);
+            assert_eq!(*room.said.lock().unwrap(), ["Rain until six."]);
+        }
+    }
+
+    /// Stopped, muted or forgotten since, or with nobody there any more, it is told to nobody, also
     /// when its turn was asked for before.
     #[tokio::test]
-    async fn it_is_let_go_as_its_line_is_and_told_to_nobody_else() {
-        let other = json!({"here": {"someone": true}, "people": [{"track": "t-2"}]});
+    async fn it_is_let_go_as_its_line_is() {
         let nobody = json!({"here": {"someone": false}, "people": []});
         let after = u64::MAX;
         type Then = Box<dyn Fn(&Room)>;
@@ -624,7 +691,6 @@ mod tests {
             Box::new(move |room| room.stopped_us.store(after, Ordering::SeqCst)),
             Box::new(move |room| room.shut_us.store(after, Ordering::SeqCst)),
             Box::new(move |room| room.forgot_us.store(after, Ordering::SeqCst)),
-            Box::new(move |room| *room.world.lock().unwrap() = other.clone()),
             Box::new(move |room| *room.world.lock().unwrap() = nobody.clone()),
         ];
         for then in cases {

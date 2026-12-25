@@ -20,6 +20,7 @@
 //! never words (a thing remembered is no actor's act, and is not listed).
 use crate::Act;
 use crate::model::Call;
+use crate::remembered::CORRECT;
 use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
@@ -206,6 +207,7 @@ pub use pai_msgs::{FORGET_FACE, REMEMBER_FACE};
 pub fn is_a_persons(name: &str) -> bool {
     [
         FORGET,
+        CORRECT,
         SET_SETTING,
         REMEMBER_FACE,
         FORGET_FACE,
@@ -339,6 +341,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                     crate::search::NAME
                         | crate::see::NAME
                         | crate::status::NAME
+                        | crate::remembered::RECALL
                         | crate::time::THERE
                 )
                 || matches!(
@@ -376,6 +379,16 @@ pub fn as_run(call: Call, skills: &[SkillFunction]) -> Call {
         },
         None => call,
     }
+}
+
+/// The fields `memory/remember` takes beside the words: who said them, and the numbers of what the
+/// asker was told. The mind writes both ([`crate::Mind`]); a model's own are written over.
+pub(crate) const SPEAKER: &str = "speaker";
+pub(crate) const SHOWN: &str = "shown";
+
+/// Whether `name` has something kept in a person's words.
+pub(crate) fn keeps(name: &str) -> bool {
+    ["remember", CORRECT].contains(&name)
 }
 
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
@@ -427,6 +440,16 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             "Keep something the person asked you to remember, in their words.",
             json!({"type": "object", "properties": {"text": {"type": "string"}},
                    "required": ["text"]}),
+        ),
+        function(
+            CORRECT,
+            "Keep what is right, when someone tells you that a thing you said or keep is wrong or has \
+             changed. It takes the old one's place.",
+            json!({"type": "object", "properties": {
+                "text": {"type": "string", "description": "what is right, as one whole sentence"},
+                "number": {"type": "integer", "description": "the number of the kept thing it \
+                    corrects, when what you were told gives one"}},
+                "required": ["text"]}),
         ),
         function(
             FORGET,
@@ -484,14 +507,17 @@ fn forget_words(given: &Value) -> Vec<String> {
 fn fixed(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | "run_skill" | "remember" | FORGET | SET_POSE | STOP
+        ACT | LOOK | "run_skill" | "remember" | CORRECT | FORGET | SET_POSE | STOP
     )
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
 /// a stop or a look at what is there.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(name, ACT | LOOK | SET_POSE | STOP | crate::see::NAME)
+    matches!(
+        name,
+        ACT | LOOK | SET_POSE | STOP | crate::see::NAME | crate::remembered::RECALL
+    )
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -674,7 +700,7 @@ pub fn act(
             let act = Act::new("skills", "run", Some(POSE_SKILL.to_owned()));
             (Some(act), by_act(ActionKind::Skill, POSE_SKILL, args))
         }
-        "remember" => {
+        name @ ("remember" | CORRECT) => {
             let Some(text) = call.args["text"]
                 .as_str()
                 .map(str::trim)
@@ -685,8 +711,24 @@ pub fn act(
             let at_unix_ms = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis() as u64);
-            let body = json!({"op": "remember", "at_unix_ms": at_unix_ms, "text": text});
-            (None, told(actors.ask(MEMORY_REMEMBER, ask, &body)))
+            let mut body = json!({"op": "remember", "at_unix_ms": at_unix_ms, "text": text});
+            if let Some(speaker) = call.args[SPEAKER].as_str() {
+                body[SPEAKER] = speaker.into();
+            }
+            let plainly = |ask: &str| told(actors.ask(MEMORY_REMEMBER, ask, &body));
+            let Some(old) = call.args["number"].as_u64().filter(|_| name == CORRECT) else {
+                return (None, plainly(ask));
+            };
+            let mut linked = body.clone();
+            linked["replaces"] = old.into();
+            linked[SHOWN] = call.args[SHOWN].clone();
+            let result = told(actors.ask(MEMORY_REMEMBER, ask, &linked));
+            // Memory keeps nothing by that number to put it in place of: what is right is kept all
+            // the same, and is the newer of the two.
+            if result["error"] == "refused" {
+                return (None, plainly(&format!("{ask}-n")));
+            }
+            (None, result)
         }
         FORGET => {
             let words = forget_words(&call.args["words"]);

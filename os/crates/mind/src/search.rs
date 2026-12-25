@@ -41,6 +41,8 @@ pub mod why {
     pub const LATE: &str = "late";
     /// `pai-search` said it couldn't, or its answer couldn't be read.
     pub const FAILED: &str = "failed";
+    /// As many are looked up already as `pai-cloud` allows, so it wasn't.
+    pub const BUSY: &str = "busy";
     /// The search found nothing.
     pub const NOTHING_FOUND: &str = "nothing_found";
 }
@@ -106,6 +108,7 @@ pub fn told(answer: &Value) -> Value {
     if results.is_empty() {
         let why = match answer["why"].as_str() {
             Some(why::LATE) => why::LATE,
+            Some(why::BUSY) => why::BUSY,
             Some(_) => why::FAILED,
             None => why::NOTHING_FOUND,
         };

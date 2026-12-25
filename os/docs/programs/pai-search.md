@@ -8,7 +8,7 @@ Quick web lookups, for `pai-mind`, `pai-voice`, `pai-thought` and an agent at it
 - **How long:** until the proxy in `pai-cloud` answers, which ends a slow one by itself, or until its asker no longer waits (`late`). No limit of its own.
 - **Several at once:** a slow one holds up no other. The proxy says how many: two that somebody asked for, and one of the thinking's own or an agent's, in a place of its own. One too many gets `busy`; it never waits in a queue.
 
-It keeps nothing between questions.
+It keeps nothing between questions. Its journal has one line for each: who asked, how many pages came or why none did, and after how long. Never the question or what a page says.
 
 ## What it never does
 

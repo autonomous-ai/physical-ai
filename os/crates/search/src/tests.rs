@@ -375,3 +375,24 @@ async fn a_slow_question_is_answered_when_its_answer_comes_and_holds_up_no_other
     assert_eq!(own["results"][0]["text"], "own, its own");
     assert!(quick_at < slow_at && own_at < slow_at);
 }
+
+/// The journal has who asked, what came and how long it took, and none of the words.
+#[test]
+fn the_journal_has_one_line_for_a_question_and_none_of_its_words() {
+    let page = json!({"title": "Hue", "url": "https://w.invalid/hue", "text": "Rain."});
+    for (said, came) in [
+        (json!({"results": [page, page]}), "2 pages"),
+        (json!({"results": [page]}), "1 page"),
+        (json!({"results": []}), "nothing found"),
+        (json!({"why": "busy"}), "none (busy)"),
+    ] {
+        assert_eq!(
+            journalled(
+                Some("pai-mind.service"),
+                &said,
+                Duration::from_millis(1_234)
+            ),
+            format!("pai-search: asked by pai-mind.service: {came}, after 1234 ms")
+        );
+    }
+}

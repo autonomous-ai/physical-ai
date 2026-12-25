@@ -410,6 +410,23 @@ impl Server {
             }
             return false;
         }
+        // All that is told (contract 0.239), as it is now: to the talk alone, from the pages and
+        // the store. The unit is checked again here, as for a page.
+        if op == Operation::Page
+            && request.caller.unit.as_deref() == Some(MIND.unit)
+            && let Some(who) = pai_msgs::MemoryTold::asked(&request.body)
+        {
+            let result = match self.pages.as_deref() {
+                Some(pages) => crate::told::now(pages, store, who.as_deref(), clock())
+                    .and_then(|told| Ok(serde_json::to_value(told)?))
+                    .map_err(|_| "failed".to_owned()),
+                None => Err("none".to_owned()),
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return false;
+        }
         // A page (piece 13): to the stream, and to `pai-mind` and
         // `pai-learn` (contract 0.100), from the pages, never the store. No
         // page is an empty text, not an error.
