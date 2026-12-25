@@ -56,6 +56,8 @@ pub(crate) struct First {
     pub kept: Vec<(u64, String)>,
     /// What takes back each wish it tells.
     pub wishes: Vec<pai_msgs::memory_asked::TakeBack>,
+    /// What it tells that no record may have.
+    pub unwritten: String,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -428,9 +430,11 @@ impl Mind {
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         // Such words themselves come with how to answer them.
-        if !line.care {
-            system.push_str(&self.hard_note(person.as_deref()));
-        }
+        let hard = match line.care {
+            true => String::new(),
+            false => self.hard_note(&now, world),
+        };
+        system.push_str(&hard);
         system.push_str(&earlier_note(line, world, clock::now_us()));
         system.push_str(&over_note(line));
         system.push_str(name_note(line));
@@ -517,6 +521,7 @@ impl Mind {
             person,
             forgot_us: read.forgot_us,
             kept: read.recalled.kept,
+            unwritten: hard,
             took: read.took,
         }
     }

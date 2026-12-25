@@ -764,7 +764,7 @@ impl Mind {
             self.time(),
             self.last_lines(&answering),
             self.aware(),
-            self.remembered_and(person.clone(), self.recall(&id, &talk.what, person.clone())),
+            self.remembered_and(person.clone(), self.recall(&id, &talk.what, person)),
             self.learned(),
             had
         );
@@ -832,7 +832,13 @@ impl Mind {
             system.push_str(&crate::care::note(false, Some(&place), false));
         }
         // Its own words too, after such words: what fits then is the model's to judge.
-        system.push_str(&self.hard_note(person.as_deref()));
+        let now = match face {
+            Some(_) => crate::Sayer::seen(face, world.as_ref()),
+            None => crate::Sayer::alone(world.as_ref()),
+        };
+        let hard = self.hard_note(&now, world.as_ref());
+        system.push_str(&hard);
+        telling.leave_out(hard);
         // Of a line the voice's telling of is gone, nobody can say whether its face was seen.
         if let Some(told) = &told {
             let why = told.called.why;
