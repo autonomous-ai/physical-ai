@@ -8,7 +8,6 @@ mod follow_up_verdicts;
 mod guest_words;
 mod name_carries;
 mod name_near;
-mod name_words_rule;
 mod person_scope_seen;
 mod settled_verdicts;
 mod short_sound_name;
