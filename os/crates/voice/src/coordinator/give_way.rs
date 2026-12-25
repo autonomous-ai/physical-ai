@@ -227,19 +227,10 @@ impl GiveWay {
     /// The line owed now: the done line, else the updating one.
     pub(super) fn note(&self) -> Option<String> {
         if self.done.is_some() {
-            crate::onboarding::said_as_is(crate::language::update_done(crate::language::at_start()))
+            crate::own_line::said_as_is(crate::language::update_done(crate::language::at_start()))
         } else {
             Self::line()
         }
-    }
-
-    /// The line a heard line is answered with while the round gives way:
-    /// told to the worker as the first update's hold is.
-    /// Auto update with its switch off: none.
-    pub(super) fn active_line(&self) -> Option<String> {
-        self.round
-            .filter(|_| !self.silent())
-            .and_then(|_| Self::line())
     }
 
     /// Auto update's round with [`SAY_SWITCH`] off: nothing is said for it.
@@ -249,7 +240,7 @@ impl GiveWay {
 
     /// The line, in the owner's language, as the walk's own lines are said.
     pub(super) fn line() -> Option<String> {
-        crate::onboarding::said_as_is(crate::language::updating_now(crate::language::at_start()))
+        crate::own_line::said_as_is(crate::language::updating_now(crate::language::at_start()))
     }
 
     /// Whether the line is owed now: a round giving way, someone near, and
@@ -324,7 +315,6 @@ mod tests {
         let mut way = told();
         way.take(Some(&switching(auto, give, 9)), false, 0);
         assert!(way.owed(false), "by day, said with nobody near");
-        assert!(way.active_line().is_some());
         way.said();
         assert!(!way.owed(true), "said once a round");
     }
@@ -337,10 +327,6 @@ mod tests {
         way.take(Some(&switching(auto, give, 9)), true, 0);
         assert!(!way.owed(false), "at night, nothing to an empty room");
         assert!(way.owed(true), "someone talking is told");
-        assert!(
-            way.active_line().is_some(),
-            "a line heard is answered with it"
-        );
     }
 
     /// A give-way with Auto update's unasked lines on.
@@ -362,7 +348,6 @@ mod tests {
         );
         assert!(!way.owed(false), "by day, nothing to an empty room");
         assert!(!way.owed(true), "nor to someone talking");
-        assert_eq!(way.active_line(), None, "a line heard is answered as any");
         way.take(
             Some(&switching(auto, Some(UpdateRound::WAITING_GIVE_WAY), 9)),
             true,
@@ -376,7 +361,6 @@ mod tests {
             0,
         );
         assert!(way.owed(true), "Update now's line is not this switch's");
-        assert!(way.active_line().is_some());
         let mut watching = switching(auto, None, 9);
         watching.now = "watching".into();
         way.take(Some(&watching), false, 0);
@@ -414,7 +398,7 @@ mod tests {
         assert!(way.done_owed());
         let note = way.note().expect("the done line");
         assert_eq!(
-            crate::onboarding::own_words(&note),
+            crate::own_line::own_words(&note),
             Some(crate::language::update_done(crate::language::at_start()))
         );
         way.said();
@@ -512,18 +496,15 @@ mod tests {
         let now = Some(UpdateRound::ASKED_NOW);
         let give = Some(UpdateRound::WAITING_GIVE_WAY);
         assert!(!way.owed(true));
-        assert_eq!(way.active_line(), None);
         way.take(Some(&switching(now, give, 7)), false, 0);
-        // Nobody near: not owed, but a line heard is still answered with it.
+        // Nobody near: not owed.
         assert!(!way.owed(false));
-        assert!(way.active_line().is_some());
         assert!(way.owed(true));
         way.said();
         assert!(!way.owed(true), "said once a round");
         // The give-way over: nothing more, and nothing told.
         way.take(None, false, 0);
         assert!(!way.owed(true));
-        assert_eq!(way.active_line(), None);
         // A later round's Update now is its own.
         way.take(Some(&switching(now, give, 9)), false, 0);
         assert!(way.owed(true));
@@ -542,7 +523,7 @@ mod tests {
     fn the_line_is_the_owners_language_said_as_written() {
         let line = GiveWay::line().expect("a line the route says as it is");
         assert_eq!(
-            crate::onboarding::own_words(&line),
+            crate::own_line::own_words(&line),
             Some(crate::language::updating_now(crate::language::at_start()))
         );
         for language in [
@@ -554,7 +535,7 @@ mod tests {
         ] {
             let words = crate::language::updating_now(language);
             assert!(
-                crate::onboarding::said_as_is(words).is_some(),
+                crate::own_line::said_as_is(words).is_some(),
                 "{language:?}: {words}"
             );
         }

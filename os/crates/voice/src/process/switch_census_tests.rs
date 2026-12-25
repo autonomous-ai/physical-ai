@@ -84,11 +84,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "the coordinator's, given as an argument",
     ),
     ("PAI_NAMES", "the coordinator's, given as an argument"),
-    ("PAI_ONBOARDING", "the coordinator's, given as an argument"),
-    (
-        "PAI_ONBOARDING_FILE",
-        "the coordinator's, given as an argument",
-    ),
     ("PAI_USE_SKILL", "the coordinator's, given as an argument"),
     ("PAI_REPORTS", "the coordinator's, given as an argument"),
     (
@@ -700,14 +695,9 @@ fn session_read_access_is_owned_by_the_coordinator_and_never_given_to_a_worker()
 }
 
 #[test]
-fn remember_speaker_arguments_survive_both_workers_cleared_environments() {
+fn the_eyes_arguments_survive_both_workers_cleared_environments() {
     let boot = super::new_boot().unwrap();
-    let flags = [
-        "--who-bus",
-        "/tmp/eyes.sock",
-        "--names-checked",
-        crate::remember_speaker::FLAG,
-    ];
+    let flags = ["--who-bus", "/tmp/eyes.sock", "--names-checked"];
     for role in ["provider", "second"] {
         let command = super::worker_command(
             Path::new("/bin/true"),
@@ -723,7 +713,7 @@ fn remember_speaker_arguments_survive_both_workers_cleared_environments() {
             .collect();
         let at = args.iter().position(|arg| arg == "--who-bus").unwrap();
         let (settings, rest) = crate::tools::take(&args[at..]).unwrap();
-        assert!(settings.remember_speaker && settings.names_checked);
+        assert!(settings.names_checked);
         assert!(rest.is_empty());
     }
 }

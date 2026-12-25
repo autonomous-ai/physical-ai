@@ -168,13 +168,8 @@ impl CloudRequest {
             | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::StopWords { .. }
-            | ProviderInput::CountOnly { .. }
-            | ProviderInput::StepCall { .. }
-            | ProviderInput::SetupInput { .. }
-            | ProviderInput::Onboarding { .. }
             | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
-            | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::End { .. }
                 if self.start_submitted && !self.input_end_submitted =>
             {
@@ -205,14 +200,8 @@ impl CloudRequest {
             | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::StopWords { .. }
-            | ProviderInput::CountOnly { .. }
-            | ProviderInput::StepCall { .. }
-            | ProviderInput::SetupInput { .. }
-            | ProviderInput::Onboarding { .. }
             | ProviderInput::LampSaid { .. }
-            | ProviderInput::TurnOpened { .. }
-            | ProviderInput::WalkUnderWay { .. }
-            | ProviderInput::LongMakeHeard { .. } => {}
+            | ProviderInput::TurnOpened { .. } => {}
             ProviderInput::Written { .. } | ProviderInput::Talk { .. } => {
                 self.start_submitted = true;
                 self.input_end_submitted = true;
@@ -575,7 +564,6 @@ mod tests {
             generation_done: false,
             provider_idle: false,
             input_sequence: 0,
-            setup_input: None,
             had_audio: false,
             voice_level: 0,
             told_stop: None,

@@ -1264,6 +1264,38 @@ def first_minute_test():
            split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True), (50.0, "parakeet", True)]), 0, "PASS deepgram-closed")
     expect("split-conversation: Deepgram never closed fails",
            split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True)]), 1, "FAIL deepgram-closed")
+    def new_lamp(ended_s=38.0, began_s=15.2, second="You have not yet learned anybody's face or had your head touched."):
+        r = Recording().world(4.0)
+        met = {"updating": False}
+        def said(at, **more):
+            met.update({name: int(at * 1000) for name in more})
+            r.add(at, "setup/meeting", dict(met), source="setup")
+        said(1.0)
+        if began_s <= 15.0:   # the recorder may write it before a line of the same moment
+            said(began_s, began_ms=1, called_ms=1)
+        for at, text in ((15.0, "Hey Lamp, what time is it?"), (60.0, "Hey Lamp, how are you today?")):
+            r.add(at, "voice/heard", {"text": text, "finished": True}, source="voice")
+            if at == 15.0 and began_s > 15.0:
+                said(began_s, began_ms=1, called_ms=1)
+        if ended_s:
+            said(ended_s, ended_ms=1)
+        r.rows[1:] = sorted(r.rows[1:], key=lambda row: row["recv_us"])
+        for n, row in enumerate(r.rows[1:], 1):
+            row["n"] = n
+        first = "You are new here: nobody has talked with you yet, and everything is a first time. What you don't know yet and would love to: who this is.\nHey Lamp, what time is it?"
+        r.files = {"asked.jsonl": stream_asked([ask(15.1, first), ask(60.1, second + "\nHey Lamp, how are you today?")])}
+        return r.run("new-lamp", "--asked", "{dir}/asked.jsonl")[1]
+    def holds(name, printed, needle):
+        expect(name, (0, printed), 0, needle)
+    for wanted in ("new-at-first", "talk-began", "talk-ended", "facts-kept", "told-new-words", "told-what-is-left-words"):
+        holds(f"new-lamp: {wanted} passes", new_lamp(), f"PASS {wanted}")
+    for wanted in ("new-at-first", "talk-began"):
+        holds(f"new-lamp: {wanted} passes for a talk begun at the line's own moment", new_lamp(began_s=15.0), f"PASS {wanted}")
+        holds(f"new-lamp: {wanted} fails for a talk begun before the line", new_lamp(began_s=14.0), f"FAIL {wanted}")
+    holds("new-lamp: a first talk that never ends fails", new_lamp(ended_s=None), "FAIL talk-ended")
+    holds("new-lamp: one that ends in the next talk fails", new_lamp(ended_s=61.0), "FAIL talk-ended")
+    holds("new-lamp: still told it is new at the next talk fails", new_lamp(second="You are new here. You have not yet learned."),
+          "FAIL told-what-is-left-words")
     def alone_rec(asleep=False, talk=False, gap_s=None, busy=False):
         r = Recording().world(4.0)
         r.add(45.0, "world/events", {"kind": "left", "at_us": int(45 * S)})
@@ -3006,6 +3038,14 @@ def main():
     r = line_scene()
     r.files = {"asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": "Hey Lamp, what time is it?"}]}}) + "\n"}
     expect("line: one model call passes", r.run("line", "--asked", "{dir}/asked.jsonl"), 0, "PASS one-model-call")
+    ask = {"body": {"messages": [{"role": "user", "content": "Hey Lamp, what time is it?"}]}}
+    later = {"body": {"messages": [{"role": "system", "content": 'they said: "Hey Lamp, what time is it?"'},
+                                   {"role": "user", "content": "Hey Lamp, how are you today?"}]}}
+    for name, asked, code, want in (("told again to a later talk passes", later, 0, "PASS one-model-call"),
+                                    ("asked twice fails", ask, 1, "FAIL one-model-call")):
+        r = line_scene()
+        r.files = {"asked.jsonl": json.dumps(ask) + "\n" + json.dumps(asked) + "\n"}
+        expect("line: " + name, r.run("line", "--asked", "{dir}/asked.jsonl"), code, want)
     expect("line: no asked file is no model call, not a crash",
            line_scene().run("line", "--asked", "{dir}/asked.jsonl"), 1, "FAIL one-model-call")
     r = line_scene()

@@ -2,8 +2,8 @@
 //!
 //! The real `conversation()` runs on the stepped scenario clock, its setup
 //! made slow by the test hook: each stretch between two of the prologue's
-//! lease keeps takes 40 ms of logical time, ~0.9 s in all, as a cold lamp's
-//! first start after boot did; or 60 ms, ~1.3 s in all and ~1.1 s of it
+//! lease keeps takes 44 ms of logical time, ~0.8 s in all, as a cold lamp's
+//! first start after boot did; or 64 ms, ~1.2 s in all and ~1 s of it
 //! after the prologue's third keep, where the privacy start window's second
 //! used to begin: it counts from the loop's start.
 //! Each fixture peer is read at every step and notes when each authority
@@ -16,10 +16,10 @@
 use super::*;
 use std::{cell::RefCell, rc::Rc};
 
-/// 2 ms steps a prologue stretch takes: 40 ms.
-const STRETCH_STEPS: u32 = 20;
-/// And in the longer prologue: 60 ms, each still well inside a lease.
-const LONG_STRETCH_STEPS: u32 = 30;
+/// 2 ms steps a prologue stretch takes: 44 ms.
+const STRETCH_STEPS: u32 = 22;
+/// And in the longer prologue: 64 ms, each still well inside a lease.
+const LONG_STRETCH_STEPS: u32 = 32;
 /// Steps the whole run, the prologue's included, is let go before the
 /// test ends it: 2.4 s.
 const RUN_STEPS: u32 = 1_200;
@@ -45,7 +45,6 @@ impl LeasePeer {
                     self.channels
                         .control
                         .send(WorkerEvent::Privacy {
-                            receipt: None,
                             acquired_at_us: monotonic_us(),
                             muted: false,
                         })
@@ -146,7 +145,6 @@ fn slow_prologue_run(stretch_steps: u32, least_ms: u32) {
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         camera: None,
         motor: None,

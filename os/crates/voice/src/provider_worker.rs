@@ -336,38 +336,6 @@ pub enum ProviderInput {
         privacy_generation: u64,
         words: String,
     },
-    /// Coordinator proof that every original microphone read in this input
-    /// was outside speaker playback and its tail. Sent before the actual End;
-    /// absent or stale proof cannot authorize setup controls.
-    SetupInput {
-        request: u64,
-        privacy_generation: u64,
-        camera_generation: u64,
-        capture: SetupCapture,
-    },
-    /// The request in hand is onboarding's sentence (#1803), sent just
-    /// after its Start: its words are counted by the coordinator and kept
-    /// nowhere else, neither in the thread, the memory's journal nor a
-    /// later prompt, and no answer to it is kept either
-    /// ([`crate::thread::count_only`]).
-    CountOnly {
-        request: u64,
-        privacy_generation: u64,
-    },
-    /// The request in hand began while onboarding's `how_you_sound` waits
-    /// for a call (#3504). The second route reports the name alone to
-    /// the step and proceeds normally. The Live worker ignores this mark.
-    StepCall {
-        request: u64,
-        privacy_generation: u64,
-    },
-    /// The request in hand began while onboarding is under way, with
-    /// `PAI_SLEEP_ASKED=on` (#3748), sent just after its Start: a
-    /// `go_to_sleep` it calls is answered not now ([`crate::sleep_asked`]).
-    Onboarding {
-        request: u64,
-        privacy_generation: u64,
-    },
     /// The request in hand began in a turn a computer opened through
     /// pai-control (`crate::control_turn`), sent just after its Start:
     /// the busy-room rule takes it as a call, as a tap on the head
@@ -389,35 +357,6 @@ pub enum ProviderInput {
         request: u64,
         privacy_generation: u64,
         until_us: u64,
-    },
-    /// Whether the walk is under way (`onboarding::set_under_way`), told
-    /// the worker with each turn in hand while it is, and once as it ends:
-    /// the second route's replies drop the walk's step words in its own
-    /// process, which never reads the coordinator's (#5931). The Live
-    /// worker takes nothing from it.
-    WalkUnderWay {
-        request: u64,
-        privacy_generation: u64,
-        on: bool,
-        /// The first update's waiting line while it holds the walk (#6284,
-        /// `onboarding::set_updating`), for the worker's process: a person's
-        /// line is answered with it, no chat. Absent otherwise.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        updating: Option<String>,
-        /// Where the walk Lamp leads by voice stands (#8871,
-        /// `onboarding::walk_v2`): its own lines for "which step?", "how
-        /// many more?" and "is setup done?", said as they are, no chat.
-        /// Absent with its switch off.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        state: Option<Box<crate::onboarding::walk_v2::StateLines>>,
-    },
-    /// Trusted whole playback of the exact long-make news in this admitted
-    /// request. The provider retains the original make/person/walk binding;
-    /// this message alone cannot grant it or revive a retired request.
-    LongMakeHeard {
-        request: u64,
-        privacy_generation: u64,
-        key: String,
     },
     /// A whole request in writing, for a turn the lamp begins itself: it is
     /// a start and an end at once and carries no sound.
@@ -455,19 +394,6 @@ pub enum ProviderInput {
         privacy_generation: u64,
         name: String,
     },
-}
-/// First and last microphone read completions of one setup-control input.
-/// These are capture times, never transcript-delivery times.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SetupCapture {
-    pub first_read_us: u64,
-    pub last_read_us: u64,
-}
-impl SetupCapture {
-    pub(crate) fn valid(self) -> bool {
-        self.first_read_us != 0 && self.last_read_us >= self.first_read_us
-    }
 }
 /// Device monotonic microseconds on an explicitly instrumented second-route turn.
 /// POST timing is the first poll of the HTTP client, before any network receipt.
@@ -514,14 +440,6 @@ pub enum ProviderOutput {
         request: Option<u64>,
         text: String,
         finished: bool,
-    },
-    /// Final, original captured words from the Second route after its input
-    /// checks. The coordinator must join this to its own current capture proof.
-    PersonTranscript {
-        request: u64,
-        privacy_generation: u64,
-        capture: SetupCapture,
-        text: String,
     },
     GenerationComplete {
         request: u64,
@@ -579,7 +497,7 @@ pub enum ProviderOutput {
     },
     /// The model called `go_to_sleep` for `request` and was told the line
     /// to say (#3748, [`crate::sleep_asked`]): the coordinator asks the
-    /// sleep once that turn has played, and never during onboarding.
+    /// sleep once that turn has played.
     SleepAsked {
         request: u64,
     },
@@ -592,14 +510,7 @@ pub enum ProviderOutput {
         request: u64,
         skill: String,
     },
-    /// A line begun while onboarding's `how_you_sound` waits for a call
-    /// (`ProviderInput::StepCall`) whose words were the lamp's name alone
-    /// (#3923): the coordinator gives the step its start, as a call heard by
-    /// speech to text. Sent before the transcript.
-    StepCallHeard {
-        request: u64,
-    },
-    /// An onboarding fixed line's own words were said for `request`, its
+    /// A line's own words, written by a program ([`crate::own_line`]), were said for `request`, its
     /// chat having failed or not begun in time (#4263): its
     /// `GenerationComplete` is no answer of the model's, so it ends no
     /// refusal (the Reviewer-lead's P2 on #4279). Sent before it; nothing is
@@ -663,12 +574,6 @@ pub enum ProviderOutput {
     MakesUnderWay {
         count: u32,
         within_ms: u64,
-    },
-    /// A whole-news activation/check attempt has settled. This is only a
-    /// teardown acknowledgement, not a success or step-completion receipt.
-    LongMakeFinished {
-        request: u64,
-        key: String,
     },
     /// The second route's times for `request` (19 Oct: an A/B is scored on
     /// each request's first answer audio, never a wait cue), sent once,

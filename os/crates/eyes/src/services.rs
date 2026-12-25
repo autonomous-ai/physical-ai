@@ -568,7 +568,14 @@ mod tests {
             memory: None,
         };
         let cases: Vec<(Caller, Value, &str)> = vec![
-            (voice(), json!({"forget":"Ada"}), "ask"),
+            (voice(), json!({"who":true}), "ask"),
+            // A person's own face is asked of `pai-act` (contract 0.202), no longer of the voice.
+            (voice(), json!({"forget":"Ada"}), "authority"),
+            (
+                caller("pai-cloud.service", 0),
+                json!({"forget":"Ada"}),
+                "ask",
+            ),
             (
                 caller("pai-skills.service", 0),
                 json!({"forget":"Ada"}),

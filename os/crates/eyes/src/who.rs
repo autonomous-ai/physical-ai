@@ -3228,7 +3228,7 @@ pub struct Remembered {
     /// The name was kept before this remembering and the face matched as
     /// theirs as a whole (`SAME_PERSON`), not on a `replace`: their prints
     /// kept in place, no new person. Said as `"already": true`; a voice that
-    /// doesn't read it ignores it (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff).
+    /// doesn't read it ignores it.
     pub already: bool,
 }
 

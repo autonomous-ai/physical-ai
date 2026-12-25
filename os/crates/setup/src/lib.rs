@@ -7,6 +7,7 @@ pub mod keys;
 pub mod kit;
 pub mod language_topic;
 pub mod light;
+pub mod meeting;
 pub mod parts;
 pub mod recover;
 pub mod reset;

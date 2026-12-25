@@ -8,8 +8,7 @@
 //!   conversation, and a `skills/run` ask whose claim says `person` (the mind
 //!   for a line said to the lamp).
 //! - **Owed:** an owed impulse's run, or a run that says what is owed (a
-//!   task's news, an onboarding invitation:
-//!   [`Call::SayFrom`]).
+//!   task's news: [`Call::SayFrom`]).
 //! - **The lamp's own** is every other run. `own` and `all` hold it; `speak`,
 //!   `move` and `light` hold it when it would speak, move or light.
 //! - **A warning is never held**, by any scope, `all` included (Smoky air:
@@ -76,8 +75,7 @@ pub fn held() -> Option<GateHold> {
     })
 }
 
-/// A run that says what is owed: a task's news, an
-/// onboarding invitation.
+/// A run that says what is owed: a task's news.
 pub fn owed(calls: &[Call]) -> bool {
     calls.iter().any(|call| matches!(call, Call::SayFrom(..)))
 }
@@ -149,9 +147,7 @@ mod tests {
         for scope in ["own", "all", "speak"] {
             assert!(held_by(scope, ActFor::Own, "water", &nudge), "{scope}");
         }
-        for source in [Source::Tasks, Source::Onboarding] {
-            assert_eq!(lamps(&[Call::SayFrom(source, None)]), ActFor::Owed);
-        }
+        assert_eq!(lamps(&[Call::SayFrom(Source::Tasks, None)]), ActFor::Owed);
         for scope in SCOPES {
             for act in [ActFor::Owed, ActFor::Person] {
                 assert!(!held_by(scope, act, "water", &nudge), "{scope} {act:?}");

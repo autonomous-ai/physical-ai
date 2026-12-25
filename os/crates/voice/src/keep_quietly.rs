@@ -139,7 +139,6 @@ pub fn saw(
         request,
         speakers: speakers.to_vec(),
         known,
-        enrollment: None,
     };
     let by_mouth = crate::remember::speaker_of(Some(&line)).as_deref() == Some(person);
     let by_one_face = !by_mouth && alone && speakers.is_empty() && one_face_on();

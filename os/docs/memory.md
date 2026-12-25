@@ -728,7 +728,7 @@ socket is refused before the eyes forget anything.
   and the room's unchanged; the narrow socket's refusals, modes and bus
   telling), and the protocols' `forget_person` unit tests.
 
-### The owner's face and typed name (#7501, `PAI_OWNER_LINK`)
+### The owner's face and typed name (#7501)
 
 On a lamp set up before onboarding kept an `owner` (29 Oct), or whose
 owner's face was saved outside "who you are", the owner is the typed name
@@ -741,37 +741,9 @@ name leaves the typed name, place, voice print, tasks and every service
 record and contact under the typed name's id
 (`remember::owner_forgets_rows_of`). Seen on lamp-06c1 (build 13706).
 
-With `PAI_OWNER_LINK=on` (off unless set, in no product unit; the second
-route only) the owner links the two by their own words. Their "I'm <the
-typed name>", which a known face giving another name already sends as
-`remember_my_face` (`PAI_NAMES_RENAME_ASKED`), is taken as the link in
-place of a rename (`owner_link::taken`, `tools::run_call_routed`'s
-face route): the face name is posted as the owner
-(`onboarding::owner_linked`), and from the next owner refresh (within
-`OWNER_EVERY`, 10 s) `owner_ids` holds both ids. The name is then given, the
-owner's services reach both, and their forget everything clears the rows
-under both ids. Only when all of these hold (`owner_link::judge`), else the
-call goes on to the face paths as before and the journal says why, with no
-name:
-
-- a typed name, and no owner kept: set once, never over one;
-- the typed name in their own words this turn (`known_faces::said_by_them`);
-- the known face seen saying the line, alone in it and not by voice only
-  (`services::seen_saying_owner`); the private room grants nothing here;
-- the line's own scope that face's: never the room's, another person's, a
-  held one, one by the one-face rule, or one carried;
-- the one face in view (`known_faces::most_faces_lately`);
-- in the owner's enrolled voice, when they have a print
-  (`services::owners_voice_now`).
-
-Nothing is ever linked silently: the eyes keep no record of which face "who
-you are" saved, and the only face they know may be a guest's. A face
-forgotten drops the link as any owner (`known_faces::refresh_owner`), and a
-redo or a reset clears it.
-
-Whatever the switch, the voice says once a run, when the eyes first answer
+The voice says once a run, when the eyes first answer
 their names, `pai-voice: owner: typed name only, no face linked (N known
-faces; PAI_OWNER_LINK on|off)` when a typed name has no owner kept and no
+faces)` when a typed name has no owner kept and no
 known face is kept under it (`owner_link::startup_line`), with no name, so
 the lamps in this state can be counted. Tests: `owner_link::tests`,
 `person::tests::the_owners_face_under_another_name_is_theirs_only_once_linked`,
@@ -1714,11 +1686,7 @@ changes: no forget of any kind, no correction (`replaces`), no rule kept,
 listed or forgotten and no yes runs on it, and the lamp is told nothing was
 forgotten or changed, and to say it again when only they are in front of it
 (`ScopeLease::reads_carried`, `changes_refused`,
-`second_provider::one_face_refused`); it holds no forget for a yes. One
-exception, with `PAI_NAMES_RENAME_YES`: a face rename asked on it is held
-for P, and P's yes on it runs a rename held for P
-(`held_rename::carried_one_face`, docs/eyes.md; the memory owner's OK on 13
-Nov, #6859). Its
+`second_provider::one_face_refused`); it holds no forget for a yes. Its
 exchange is still kept out of the journal, the rolling summary and talk
 notes (`ScopeLease::reads_carried`). It needs the one-face rule's tracker
 (`PAI_PERSON_SCOPE_ONE_FACE` on and acting) showing no other voice in the
@@ -2443,10 +2411,6 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
 - `at_unix_ms` outside the years 1970 to 9999: `bad_time`.
 
 ## How the voice uses it
-
-The first five minutes ([onboarding.md](onboarding.md)) has the model ask a
-new person their name and their preferences, and keep them with these
-functions.
 
 `crates/voice/src/remember.rs`, switched on by naming the socket in the
 voice unit (`PAI_MEMORY_SOCKET`, the provider worker's `--memory-socket`).
@@ -5573,38 +5537,6 @@ then use that person's scope:
   **Face refusals** return the existing error without adding a `kept` field
   containing a face record. See
   `known_faces::tests::a_face_refusal_does_not_disclose_the_kept_name`.
-  **A rename asked about is held for the yes** (`PAI_NAMES_RENAME_YES=on`,
-  off unless set, on in the product unit since #6859 after 9 of 9 on
-  lamp-52e6 on 9 Nov and the re-run on 15 Nov, #5485; only with `PAI_NAMES=checked`; the second route;
-  #5485). On lamp-29e7 on 6 Nov a known face B asked to be called A six
-  times; each yes was refused by the yes word list, answered with no call,
-  or answered with `remember` in place of `remember_my_face`, and the lamp
-  then said it would use A. With the switch, a `remember_my_face` answer
-  that asks about the rename holds `{"name":A,"replace":true}` for the
-  asker (the line's own known person, or theirs by the one-face rule;
-  never a gap-held or carried line). Their next spoken turn of the same
-  session, within 60 s, runs it through `run_tool` with no model round,
-  when it is a yes by its guards (`known_faces::rename_agreed`,
-  [eyes.md](eyes.md)) and their face is the one seen saying it, or no face
-  was seen saying it and theirs is alone in view with no other voice
-  heard. That last way is a risk accepted: with no face seen saying it, a
-  yes is taken from the known face alone in view when no other voice is
-  heard, so a voice off camera could rename that face. It is kept because
-  on lamp-a63e on 6 Nov the mouth read came back unread in 96% of looks at
-  a known face; the first builder accepted the risk for the switch-on
-  (#6594, #6859). Carried lines stay refused unless read as the asker's
-  (`held_rename::carried_one_face`, #6927). Any other turn drops it; a yes
-  dropped for another face is told so. While the rename has not run,
-  each turn of its session by the asker (by the same test as the yes) is
-  told the face is still B and nothing was renamed; a turn not proven
-  theirs (two faces, another voice) is told only that no rename has run,
-  without B; one proven someone else's is told nothing. So the lamp never
-  says it changed. A forget (`forget`, `forget_everything` or
-  `forget_my_face`) ends both the held rename and the note once it is let
-  run, before it is awaited, on that turn and every later one, even if the
-  turn is then revoked or dropped: the proposed name is discarded too. The memory's own side of a
-  rename (`PAI_MEMORY_STABLE_ID`) is unchanged. Off, everything is as
-  before.
 - **With nobody known**, or without eyes, every line to the memory is
   exactly what it was: no `person` field, the same limits, the same note
   (`remember::tests::with_nobody_known_every_line_to_the_memory_is_as_before`

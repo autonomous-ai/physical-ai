@@ -100,7 +100,6 @@ fn run_with_notice_policy(
         privacy: spawn("privacy"),
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         camera: None,
         motor: None,
@@ -298,7 +297,6 @@ fn run_with_notice_policy(
                         peer.channels
                             .control
                             .send(WorkerEvent::Privacy {
-                                receipt: None,
                                 acquired_at_us: monotonic_us(),
                                 muted: false,
                             })
@@ -373,12 +371,6 @@ fn run_with_notice_policy(
                                     | ProviderInput::Voiced { .. }
                                     | ProviderInput::Paused { .. }
                                     | ProviderInput::StopWords { .. }
-                                    | ProviderInput::CountOnly { .. }
-                                    | ProviderInput::StepCall { .. }
-                                    | ProviderInput::SetupInput { .. }
-                                    | ProviderInput::Onboarding { .. }
-                                    | ProviderInput::LongMakeHeard { .. }
-                                    | ProviderInput::WalkUnderWay { .. }
                                     | ProviderInput::LampSaid { .. }
                                     | ProviderInput::TurnOpened { .. },
                                 ) => {}

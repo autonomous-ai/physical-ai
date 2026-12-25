@@ -3614,7 +3614,7 @@ fn the_apps_removal_leaves_no_app_code_data_mark_or_staged_package_and_nothing_e
 
 /// The package install and reset removal together: Desk tutor put on from
 /// its package, as the Store and a made skill are, is removed, and
-/// Onboarding, which comes with the lamp as a folder, stays and still loads.
+/// Head pat, which comes with the lamp as a folder, stays and still loads.
 #[test]
 fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays() {
     fn copy(from: &Path, to: &Path) {
@@ -3633,7 +3633,7 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let skills = root.path("skills");
     fs::create_dir_all(&skills).unwrap();
-    copy(&repository.join("onboarding"), &skills.join("onboarding"));
+    copy(&repository.join("head-pat"), &skills.join("head-pat"));
     copy(
         &repository.join("desk-tutor"),
         &root.path("tutor/desk-tutor"),
@@ -3646,7 +3646,7 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
     let removed = reset::remove_installed_skills(&skills).unwrap();
     assert_eq!(removed, [skills.join("desk-tutor")]);
     assert!(!skills.join("desk-tutor").exists());
-    assert!(pai_skills::load(&skills.join("onboarding")).is_ok());
+    assert!(pai_skills::load(&skills.join("head-pat")).is_ok());
 }
 
 /// Hermes's and OpenClaw's real layouts on lamp-c0a4 (Hermes 0.22.2,

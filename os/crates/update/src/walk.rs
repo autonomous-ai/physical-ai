@@ -3,6 +3,10 @@
 //! then being walked through onboarding by its first voice. The quiet gate
 //! keeps a switch off a sentence, not off a walk waiting for someone to sit.
 //!
+//! A lamp with `pai-setup`'s own record of its first talk (`pai_msgs::SetupMeeting`, contract 0.212)
+//! goes by that alone: under way from setup's end until that talk is over. What follows of the voice's
+//! file is for a lamp with no such record.
+//!
 //! Looked at twice: before the fetch, and at each look of the switch's quiet
 //! wait, so a walk that began while the round fetched or waited, in its
 //! first step before its file, still holds the round before anything is
@@ -24,6 +28,7 @@ use crate::{
     round::{Config, VOICE_UNIT},
     setup_lifecycle, unit,
 };
+use pai_msgs::SetupMeeting;
 use std::{fs, path::Path};
 
 /// The legacy voice's default onboarding file.
@@ -37,6 +42,9 @@ const HELD: &str = "walk-held";
 pub fn under_way(config: &Config) -> bool {
     if !setup_lifecycle::done(&config.root) {
         return false;
+    }
+    if let Some(met) = met(config) {
+        return met.is_some_and(|met| met.ended_ms.is_none());
     }
     let (walks, progress) = file(config);
     let bytes = match fs::read(config.on(&progress)) {
@@ -53,6 +61,16 @@ pub fn under_way(config: &Config) -> bool {
     pai_msgs::ONBOARDING_STEPS
         .iter()
         .any(|step| !steps.contains_key(*step))
+}
+
+/// The lamp's own record of its first talk: none on a lamp without one, and `Some(None)` for one that
+/// can't be read, which is no walk.
+fn met(config: &Config) -> Option<Option<SetupMeeting>> {
+    match fs::read(config.on(SetupMeeting::FILE)) {
+        Ok(bytes) => Some(serde_json::from_slice(&bytes).ok()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => Some(None),
+    }
 }
 
 /// Whether the walk holds the agents' installs (Hermes, OpenClaw and the
@@ -82,8 +100,12 @@ pub fn holds(config: &Config) -> bool {
 }
 
 /// Whether the walk has begun: its progress file keeps at least one step's
-/// outcome. A walk not yet begun has none, or no file.
+/// outcome. A walk not yet begun has none, or no file. By the lamp's own
+/// record, whether its first talk began.
 pub fn begun(config: &Config) -> bool {
+    if let Some(met) = met(config) {
+        return met.is_some_and(|met| met.began_ms.is_some());
+    }
     let (_, progress) = file(config);
     fs::read(config.on(&progress))
         .ok()
@@ -126,10 +148,14 @@ fn file(config: &Config) -> (bool, String) {
 /// voice's onboarding file's `done_at_unix_ms`, which the walk sets once,
 /// once its first done line has played, and keeps through a redo. None
 /// while a walk is under way, before it ended, for a walk ended before it
-/// was dated, or a file that can't be read.
+/// was dated, or a file that can't be read. By the lamp's own record, when
+/// its first talk was over.
 pub fn ended_at_unix_ms(config: &Config) -> Option<u64> {
     if under_way(config) {
         return None;
+    }
+    if let Some(met) = met(config) {
+        return met?.ended_ms;
     }
     let (_, progress) = file(config);
     let bytes = fs::read(config.on(&progress)).ok()?;

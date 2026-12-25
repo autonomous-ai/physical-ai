@@ -176,6 +176,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // The owner's language on the bus at each start of the lamp (#10709's
     // A41): a one-shot in the target, setup/language kept for pai-skills.
     embedded!("pai-setup-language.service"),
+    // What a new lamp has met, until it has met all of it (contract 0.212).
+    embedded!("pai-setup-meeting.service"),
     embedded!("pai-setup-done.path"),
     // Root's helpers for what the app changes after setup, without a reset
     // (#1959, #2853): the names' and zone's, and the Wi-Fi's with its boot
@@ -263,6 +265,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
     "pai-setup-language.service",
+    "pai-setup-meeting.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
     "pai-setup-wifi-restore.service",
@@ -293,7 +296,6 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 pub const PRODUCT_SKILLS: &[&str] = &[
     "welcome-back",
     "task-news",
-    "onboarding",
     // Done by the agent, by its page alone, with the robot's own tools (#12831).
     "act-it-out",
     "bedtime-morning",
@@ -541,8 +543,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("welcome-back", "lights/warm_glow.toml"),
     skill_file!("task-news", "skill.toml"),
     skill_file!("task-news", "SKILL.md"),
-    skill_file!("onboarding", "skill.toml"),
-    skill_file!("onboarding", "SKILL.md"),
     skill_file!("act-it-out", "SKILL.md"),
     skill_file!("act-it-out", "skill.toml"),
     skill_file!("bedtime-morning", "skill.toml"),
@@ -616,6 +616,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "c562c7d18c8d3ac5732fa08300eb33802a7a5a74029d9fff87e0758b7d939c18", // what a new lamp has met, /var/lib/pai-setup/meeting.json
     "cb95e6617bc64500dba654315f43bb94f657a216b36e2cf7c48dfae1dda03cac", // the acts somebody added on the lamp
     "7fae6c3c99fd97f3fd365b7a42cd0c16aab1066a03c14f1f16289f4452dcca5b", // the stream's descriptions of what it saw today, /var/lib/pai-thought
     "7791b1ec131bbfc1a34dec3b047fb3d004a5fb6c4d5e5ed72063cbefadabd643", // contract 0.19: a person's mute kept by the gate, /var/lib/pai-gate, wiped as the voice's
@@ -4271,9 +4272,9 @@ mod tests {
             assert!(part(text).is_some(), "{name} starts through a current link");
         }
         // Setup, its reset, the waking face, its recovery (#3020) and
-        // setup's five helpers (the names', the Wi-Fi's and its boot
-        // restore, the own keys', #8367, and the owner's language at boot,
-        // #10709's A41) share one binary, and so do the air and its bus clock,
+        // setup's six helpers (the names', the Wi-Fi's and its boot
+        // restore, the own keys', #8367, the owner's language at boot,
+        // #10709's A41, and what a new lamp has met, contract 0.212) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
         // helper (#2892), pai-act and the unit of one act under way (contract 0.197), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
@@ -4281,7 +4282,7 @@ mod tests {
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 18,
+            services - 19,
             "every product service is a part"
         );
         for part in &parts {
@@ -4976,8 +4977,8 @@ mod tests {
     /// skill the product installs ([`PRODUCT_SKILLS`]), by its title (its
     /// folder's name in words, "watch-you-leave" as "Watch you leave") or
     /// its folder's name in backticks, so a skill added there is said where
-    /// a reader of the skills looks: Onboarding, Startle, Watch you leave
-    /// and Music sway had no row.
+    /// a reader of the skills looks: Startle, Watch you leave and
+    /// Music sway had no row.
     #[test]
     fn skills_md_has_a_row_for_every_product_skill() {
         let doc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/skills.md");
