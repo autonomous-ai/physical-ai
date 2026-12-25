@@ -6306,6 +6306,14 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
     assert_eq!(now_note(&json!({"at_ms": 100_000, "self": {}})), "");
     let world = json!({"self": {"meeting": {"updating": false}, "health": "ok"}});
     assert_eq!(told_world(&world), json!({"self": {"health": "ok"}}));
+    // Whose a face is, and how long they had been away before (0.245), is for the programs and the
+    // thinking.
+    let world = json!({"people": [{"track": "f1", "ids": ["f1"], "near": true,
+        "person": "p-0123456789abcdef", "away_s": 3_600}]});
+    assert_eq!(
+        told_world(&world),
+        json!({"people": [{"track": "f1", "near": true}]})
+    );
 }
 
 /// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or
@@ -10428,6 +10436,79 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
         stage.said.lock().unwrap().is_empty(),
         "nothing said through the voice"
     );
+}
+
+/// The words the lamp finds for its own thought know what the one it is alone with said last before
+/// they came (0.245): asked only to "say hello", it can ask how it went. Nobody else hears of it:
+/// not with somebody beside them, and an answer or what somebody asked to be told has no need of it.
+#[tokio::test]
+async fn its_own_words_know_what_they_said_last() {
+    struct Back {
+        beside: bool,
+        asked_ms: u64,
+    }
+    impl Senses for Back {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            let ana = json!({"track": "7", "person": ANA, "here_s": 2});
+            world["people"] = match self.beside {
+                true => json!([ana, {"track": "8", "here_s": 1}]),
+                false => json!([ana]),
+            };
+            Some(world)
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+            let line = |ago_ms: u64, heard: &str| pai_msgs::LastLine {
+                at_unix_ms: self.asked_ms - ago_ms,
+                heard: heard.into(),
+                said: String::new(),
+            };
+            crate::remembered::Remembered {
+                person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {
+                    name: Some("Ana".into()),
+                    last: vec![
+                        line(3_600_000, "my driving test is at nine"),
+                        line(500, "hello lamp"),
+                    ],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+        }
+    }
+    for (beside, answers, knows) in [
+        (false, false, true),
+        (true, false, false),
+        (false, true, false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["How did it go?"])]);
+        let asked_ms = crate::clock::wall_ms().unwrap();
+        let senses = Arc::new(Back { beside, asked_ms });
+        let stage = Arc::new(Stage::default());
+        let mind = Mind::new(model.clone(), senses, Arc::new(Kept::default()), stage);
+        let talk = moment::Talk {
+            id: "t-1.2-0".into(),
+            what: "say hello to Ana".into(),
+            answers: answers.then(|| moment::Answers {
+                line: "h-1.2-3".into(),
+                words: "hello".into(),
+            }),
+            with: String::new(),
+            chosen_us: None,
+            task: None,
+            forgot_us: None,
+        };
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        mind.talk_by(talk, by, |_| {}).await;
+        let told = &model.asked()[0].system;
+        let last = "The last you know they said to you, before they came now, was 1 h ago";
+        assert_eq!(told.contains(last), knows, "{told}");
+        assert_eq!(told.contains("my driving test is at nine"), knows, "{told}");
+        assert!(!told.contains("hello lamp"), "said since they came: {told}");
+    }
 }
 
 /// Heard is not answered: when the talker's own answer came to nothing (its model failed or came

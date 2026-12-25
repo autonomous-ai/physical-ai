@@ -11,10 +11,12 @@ pub mod find;
 pub mod glimpse;
 pub mod lookup;
 pub mod moment;
+pub mod people;
 pub mod record;
 pub mod seen;
 pub mod stream;
 pub mod thinking;
+pub mod who;
 
 /// Why the program can't go on, in words for its journal.
 pub type Failed = String;

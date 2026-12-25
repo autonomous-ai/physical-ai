@@ -7,23 +7,25 @@ use crate::pages::{CLOCK_SET_UNIX_MS, Pages};
 use crate::server::Memory;
 use pai_bus::{Bus, Declaration, Publisher};
 use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES, MemoryTold};
-use pai_msgs::{Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
+use pai_msgs::{Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Memory's source on the bus.
 const SOURCE: &str = "memory";
 
-/// What the night wrote of a person, from the store ([`Memory::written_of`]).
+/// What the store has of a person for their topic: what the night wrote, and their last lines ([`Memory::written_of`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Written {
     /// Who they are, in a few sentences.
     pub summary: String,
     /// Their newest week.
     pub week: Option<Chapter>,
+    /// The newest lines between them and the lamp, oldest first.
+    pub last: Vec<LastLine>,
 }
 
 /// One topic and what was last said on it.
@@ -44,6 +46,25 @@ pub struct ToldOut {
     followed: BTreeSet<String>,
     /// The day of the last look, none while the clock wasn't set.
     day: Option<String>,
+    /// The bus the eyes answer on, on the host's clock.
+    eyes: PathBuf,
+    /// As the eyes last said it.
+    names: Names,
+    /// No eyes were there when they were last asked, as when the lamp starts: they still owe the names.
+    owed: bool,
+}
+
+/// Everybody in the eyes' answer to `{"list": true}`, by memory's id; none when it is no such answer.
+fn named(said: &Value) -> Option<Names> {
+    let list = |part: &str| said[part].as_array();
+    let both = list("ids")?.iter().zip(list("people")?);
+    let known = both.filter_map(|(id, name)| Some((id.as_str()?, name.as_str()?)));
+    Some(
+        known
+            .filter(|(id, _)| known::is_person_id(id))
+            .map(|(id, name)| (id.to_owned(), name.to_owned()))
+            .collect(),
+    )
 }
 
 impl ToldOut {
@@ -65,12 +86,20 @@ impl ToldOut {
             people,
             followed: BTreeSet::new(),
             day: None,
+            eyes: root.to_owned(),
+            names: Names::new(),
+            owed: false,
         })
     }
 
     /// Whether `now_unix_ms` is on another day than the last look was, so another page is today's.
     pub fn day_turned(&self, pages: &Pages, now_unix_ms: u64) -> bool {
         now_unix_ms >= CLOCK_SET_UNIX_MS && self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
+    }
+
+    /// Everybody the eyes have a name for, as they last said it.
+    pub fn names(&self) -> &Names {
+        &self.names
     }
 
     /// From now on `id`'s topic is said too: the talk asked for their page and follows it. Somebody
@@ -109,8 +138,8 @@ impl ToldOut {
             });
             failed = today.and(week);
         }
-        let owner = pages.owner_name();
-        let owner = owner.map(|name| (known::person_id(&name), name));
+        self.ask_the_eyes();
+        let owner = owner_of(pages, &self.names);
         match known_people(pages, store, now_unix_ms) {
             Ok(ids) => {
                 for id in ids {
@@ -124,34 +153,100 @@ impl ToldOut {
             self.people.entry(id.clone()).or_default();
         }
         for (id, said) in &mut self.people {
-            let name = owner
-                .as_ref()
-                .filter(|(owner, _)| owner == id)
-                .map(|(_, name)| name.as_str());
-            let told = person(pages, store, id, name, now_unix_ms).and_then(|now| {
-                let topic = pai_msgs::person_topic(id).ok_or(io::ErrorKind::InvalidInput)?;
-                if said.is_none()
-                    && now.nothing_known()
-                    && !self.followed.contains(id)
-                    && self.bus.latest(&topic)?.is_none()
-                {
-                    return Ok(());
-                }
-                let forgot = forgot.clone();
+            let who = who_is(id, owner.as_ref(), &self.names);
+            let now = person(pages, store, id, who, now_unix_ms);
+            let read = said.is_some() || self.followed.contains(id);
+            let forgot = forgot.clone();
+            let told = now.and_then(|now| {
                 let now = MemoryOfPerson { forgot, ..now };
-                say(
-                    &self.bus,
-                    &topic,
-                    &MemoryOfPerson::declaration(),
-                    said,
-                    now,
-                    at,
-                )
+                say_of(&self.bus, id, said, read, now, at)
             });
             failed = failed.and(told);
         }
         failed
     }
+
+    /// Asks the eyes for everybody's name: whether they said them. Eyes that don't answer have told
+    /// nothing new.
+    fn ask_the_eyes(&mut self) -> bool {
+        let within = crate::ahead::EYES_WITHIN;
+        let said = pai_ipc::eyes_who::ask(&self.eyes, SOURCE, &json!({"list": true}), within);
+        self.owed = matches!(&said, Err(error) if error.kind() == io::ErrorKind::NotConnected);
+        let names = said.ok().as_ref().and_then(named);
+        let answered = names.is_some();
+        self.names = names.unwrap_or_else(|| std::mem::take(&mut self.names));
+        answered
+    }
+
+    /// Whether eyes that weren't there when they were asked are there now, and have said the names.
+    /// While they aren't, the ask ends at once.
+    pub fn eyes_came(&mut self) -> bool {
+        self.owed && self.ask_the_eyes()
+    }
+
+    /// Says `id`'s topic alone, if it is no longer what is known of them: after a line of theirs was
+    /// kept, which changes nothing else that is told. The eyes are asked only for somebody who has
+    /// no name yet, as they may have met since.
+    pub fn tell_of(
+        &mut self,
+        id: &str,
+        pages: &Pages,
+        store: &mut (impl Memory + ?Sized),
+        now_unix_ms: u64,
+    ) -> io::Result<()> {
+        if !self.names.contains_key(id) {
+            self.ask_the_eyes();
+        }
+        let at = self.clock.now_us();
+        let forgot = pages.forgot();
+        let owner = owner_of(pages, &self.names);
+        let who = who_is(id, owner.as_ref(), &self.names);
+        let now = person(pages, store, id, who, now_unix_ms)?;
+        let now = MemoryOfPerson { forgot, ..now };
+        let said = self.people.entry(id.to_owned()).or_default();
+        let read = said.is_some() || self.followed.contains(id);
+        say_of(&self.bus, id, said, read, now, at)
+    }
+}
+
+/// Says `now` on `id`'s topic, unless it is what was last said there, or nothing ever was known and
+/// nobody reads it (`read`: it was said before, or the talk follows it).
+fn say_of(
+    bus: &Bus,
+    id: &str,
+    said: &mut Option<Said<MemoryOfPerson>>,
+    read: bool,
+    now: MemoryOfPerson,
+    at: u64,
+) -> io::Result<()> {
+    let topic = pai_msgs::person_topic(id).ok_or(io::ErrorKind::InvalidInput)?;
+    if !read && now.nothing_known() && bus.latest(&topic)?.is_none() {
+        return Ok(());
+    }
+    say(bus, &topic, &MemoryOfPerson::declaration(), said, now, at)
+}
+
+/// Everybody the eyes have a name for, by memory's id.
+pub type Names = BTreeMap<String, String>;
+
+/// The owner's id and name. The eyes keep a person's id under a new name, so theirs goes first.
+fn owner_of(pages: &Pages, names: &Names) -> Option<(String, String)> {
+    let name = pages.owner_name()?;
+    let same = |of: &str| of.trim().to_lowercase() == name.trim().to_lowercase();
+    let kept = names.iter().find(|(_, of)| same(of));
+    let id = kept.map_or_else(|| known::person_id(&name), |(id, _)| id.clone());
+    Some((id, name))
+}
+
+/// The name of `id`, if there is one, and whether they are the owner.
+fn who_is<'a>(
+    id: &str,
+    owner: Option<&'a (String, String)>,
+    names: &'a Names,
+) -> (Option<&'a str>, bool) {
+    let own = owner.filter(|(owner, _)| owner == id);
+    let name = own.map(|(_, name)| name).or_else(|| names.get(id));
+    (name.map(String::as_str), own.is_some())
 }
 
 /// All of it as it is at `now_unix_ms`, `who`'s too when asked for: read as the topics' are, and
@@ -160,13 +255,14 @@ pub fn now(
     pages: &Pages,
     store: &mut (impl Memory + ?Sized),
     who: Option<&str>,
+    names: &Names,
     now_unix_ms: u64,
 ) -> io::Result<MemoryTold> {
     let forgot = pages.forgot();
+    let owner = owner_of(pages, names);
     let person = who.map(|id| {
-        let owner = pages.owner_name();
-        let name = owner.filter(|name| known::person_id(name) == id);
-        person(pages, store, id, name.as_deref(), now_unix_ms).map(|now| MemoryOfPerson {
+        let who = who_is(id, owner.as_ref(), names);
+        person(pages, store, id, who, now_unix_ms).map(|now| MemoryOfPerson {
             forgot: forgot.clone(),
             ..now
         })
@@ -237,7 +333,7 @@ fn asked(
         .ok_or_else(|| io::Error::other("what was asked could not be read"))
 }
 
-/// Memory's ids of everybody the store or a page knows.
+/// Memory's ids of everybody the store or a page knows, or who was seen saying a line.
 fn known_people(
     pages: &Pages,
     store: &mut (impl Memory + ?Sized),
@@ -249,6 +345,8 @@ fn known_people(
         .as_array()
         .ok_or_else(|| io::Error::other("the people could not be read"))?;
     let mut ids = pages.people()?;
+    // Somebody may have only talked: no page, and nothing kept of their own.
+    ids.extend(store.heard_people()?);
     ids.extend(
         people
             .iter()
@@ -259,18 +357,27 @@ fn known_people(
     Ok(ids)
 }
 
-/// What is known of `id`, whose name is `name` when memory has it. Nothing known, or all of it
-/// forgotten, is nothing at all: the name isn't told alone.
+/// What is known of `id`, whose name is `name` when there is one, and who is the owner or not.
+/// Nothing known, or all of it forgotten, is nothing at all: the name isn't told alone.
+/// Of an answer the one person alone, for the thinking (contract 0.245): the day and the week are the
+/// talk's.
+pub fn one_alone(told: MemoryTold) -> MemoryTold {
+    MemoryTold {
+        person: told.person,
+        ..MemoryTold::default()
+    }
+}
+
 fn person(
     pages: &Pages,
     store: &mut (impl Memory + ?Sized),
     id: &str,
-    name: Option<&str>,
+    (name, owner): (Option<&str>, bool),
     now_unix_ms: u64,
 ) -> io::Result<MemoryOfPerson> {
     let mut page = String::new();
     // The owner's page is kept as the owner's, not by their id.
-    if name.is_some() {
+    if owner {
         page.push_str(&pages.page_of("owner")?);
     }
     page.push_str(&pages.page_of(id)?);
@@ -278,6 +385,8 @@ fn person(
     let known = MemoryOfPerson {
         about: about(&page, &written.summary),
         week: written.week,
+        last: written.last,
+        owner,
         asked: asked(store, Some(id), now_unix_ms)?,
         ..MemoryOfPerson::default()
     };

@@ -480,6 +480,10 @@ impl Memory for Looks {
         }
         self.0.answer(line, now_unix_ms)
     }
+
+    fn written_of(&mut self, id: &str) -> io::Result<crate::told::Written> {
+        Memory::written_of(&mut self.0, id)
+    }
 }
 
 /// The mind keeps a line of every answer, and a recall may wait behind it: memory doesn't read all
@@ -547,6 +551,15 @@ fn a_line_kept_reads_nothing_again_and_the_first_ask_of_a_day_tells_it() {
     assert_eq!(remember.call("line1", &line, WAIT).unwrap()["ok"], true);
     settled(&mut recall, "after a line");
     assert_eq!(looked(), 1, "a line kept changes nothing of it");
+    // Whoever said one has it on their own topic at once, and nothing else is read for it.
+    let line = json!({"op":"append","at_unix_ms":NOW,"heard":"my test is tomorrow","said":"Good luck!",
+        "speaker":PERSON});
+    assert_eq!(remember.call("line2", &line, WAIT).unwrap()["ok"], true);
+    settled(&mut recall, "after a line of somebody's");
+    assert_eq!(looked(), 1, "their topic alone");
+    let theirs = bus.latest(&pai_msgs::person_topic(PERSON).unwrap());
+    let theirs = theirs.unwrap().unwrap().json().unwrap();
+    assert_eq!(theirs["last"][0]["heard"], "my test is tomorrow");
     let keep = json!({"person":PERSON,"at_unix_ms":NOW,"text":"takes tea with honey"});
     assert_eq!(remember.call("keep1", &keep, WAIT).unwrap()["ok"], true);
     settled(&mut recall, "after a thing kept");
@@ -1089,6 +1102,10 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
             // All that is told before a talk is the talk's alone.
             let told = pai_msgs::MemoryTold::ask(None);
             assert_eq!(page.call("told", &told, WAIT).is_ok(), unit == MIND.unit);
+            // Of one person the thinking is told too (0.245), and no more (`told::one_alone`).
+            let ana = pai_msgs::MemoryTold::ask(Some("p-0123456789abcdef"));
+            let told = page.call("ana", &ana, WAIT).unwrap();
+            assert!(told["person"].is_object(), "{told}");
         } else {
             // Anyone but the stream is refused, with nothing said.
             assert!(page.call("v1", &today, WAIT).is_err());

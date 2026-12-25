@@ -118,6 +118,8 @@ struct FaceKept {
     came: u64,
     /// Memory's id for whose `face` is, as the eyes last knew it.
     person: Option<String>,
+    /// How long that person had been out of view before this stay, when they were here before.
+    away: Option<u64>,
 }
 
 /// Music in the room: its times, and its likeliest styles.
@@ -475,18 +477,19 @@ impl Grown {
             };
             let held = self.kept(&id);
             let followed = || self.kept(&to_code(face.follows.as_deref()?)?);
-            let (face_of, track, since, came, person) = held
+            let (face_of, track, since, came, person, away) = held
                 .or_else(followed)
                 .map(|kept| {
                     let (face, track) = (kept.face.clone(), kept.track.clone());
-                    (face, track, kept.since, kept.came, kept.person.clone())
+                    let person = kept.person.clone();
+                    (face, track, kept.since, kept.came, person, kept.away)
                 })
                 .or_else(|| {
                     // Taken for the one lost: the same stay, and never whose face it is.
-                    let (track, since) = lost.clone()?;
-                    Some((id.clone(), track, since, at_us, None))
+                    let (track, since, away) = lost.clone()?;
+                    Some((id.clone(), track, since, at_us, None, away))
                 })
-                .unwrap_or_else(|| (id.clone(), id.clone(), at_us, at_us, None));
+                .unwrap_or_else(|| (id.clone(), id.clone(), at_us, at_us, None, None));
             match self.tracks.iter_mut().find(|kept| kept.id == id) {
                 Some(kept) => kept.seen = at_us,
                 None => self.tracks.push_back(FaceKept {
@@ -497,6 +500,7 @@ impl Grown {
                     seen: at_us,
                     came,
                     person,
+                    away,
                 }),
             }
             seen.push(FaceSeen {
@@ -552,10 +556,11 @@ impl Grown {
         face.shows_someone() || had(Some(&face.id)) || had(face.follows.as_deref())
     }
 
-    /// Whose stay the one new face in this look goes on with, and since when: theirs who was lost
+    /// Whose stay the one new face in this look goes on with, since when, and how long they had been
+    /// away before it: theirs who was lost
     /// last, in this stay and less than [`STAY_US`] ago. Nobody's when two are new, or two were
     /// lost in the same look: it may be either's.
-    fn lost(&self, faces: &Faces, at_us: u64) -> Option<(String, u64)> {
+    fn lost(&self, faces: &Faces, at_us: u64) -> Option<(String, u64, Option<u64>)> {
         let kept = |id: Option<&str>| self.kept(&to_code(id?)?);
         let known =
             |face: &pai_msgs::Face| kept(Some(&face.id)).or_else(|| kept(face.follows.as_deref()));
@@ -577,7 +582,7 @@ impl Grown {
         let one = theirs.next()?;
         let alone = theirs.all(|other| other.track == one.track);
         let lately = last > self.stay_over && at_us.saturating_sub(last) < STAY_US;
-        (alone && lately).then(|| (one.track.clone(), one.since))
+        (alone && lately).then(|| (one.track.clone(), one.since, one.away))
     }
 
     /// The eyes know whose `face` is. One taken for a lost face that was somebody else's is told
@@ -638,9 +643,15 @@ impl Grown {
         };
         let same_stay =
             before.seen > self.stay_over && now.came.saturating_sub(before.seen) < STAY_US;
-        let since = if same_stay { before.since } else { now.came };
+        let (since, away) = match same_stay {
+            true => (before.since, before.away),
+            false => (now.came, Some(now.came.saturating_sub(before.seen))),
+        };
         let (track, gone) = (before.track.clone(), before.seen);
         self.tell_as(face, &track, since);
+        for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
+            kept.away = away;
+        }
         if same_stay {
             self.the_other_one(gone);
         }
@@ -657,18 +668,21 @@ impl Grown {
         let in_look = |track: &str| seen.iter().any(|face| face.track == track);
         let mut lost = (self.tracks.iter())
             .filter(|kept| kept.seen == gone && !in_look(&kept.track))
-            .map(|kept| (kept.track.clone(), kept.since));
+            .map(|kept| (kept.track.clone(), kept.since, kept.away));
         let mut new = (self.tracks.iter())
             .filter(|kept| seen.iter().any(|face| face.id == kept.id))
             .filter(|kept| kept.track == kept.face && kept.person.is_none())
             .filter(|kept| kept.came > gone && kept.came - gone < STAY_US)
             .map(|kept| kept.face.clone());
-        let ((Some((track, since)), None), (Some(face), None)) =
+        let ((Some((track, since, away)), None), (Some(face), None)) =
             ((lost.next(), lost.next()), (new.next(), new.next()))
         else {
             return;
         };
         self.tell_as(&face, &track, since);
+        for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
+            kept.away = away;
+        }
     }
 
     /// `face`, taken for a lost one, is told as itself from now on, since it came.
@@ -677,6 +691,10 @@ impl Grown {
             (self.tracks.iter().find(|kept| kept.face == face)).map(|kept| kept.came)
         {
             self.tell_as(face, face, came);
+            // How long the lost one was away is not theirs.
+            for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
+                kept.away = None;
+            }
         }
     }
 
@@ -1531,7 +1549,10 @@ impl World {
             .map(|(at, face)| {
                 let nearest = at == 0;
                 // By their own face: a number from before the eyes began again may be given anew.
-                let since = self.grown.kept(&face.id).map_or(now_us, |kept| kept.since);
+                let kept = self.grown.kept(&face.id);
+                let since = kept.map_or(now_us, |kept| kept.since);
+                let person = self.person_of(&face.id);
+                let away = kept.and_then(|kept| kept.away);
                 let ids: Vec<String> = self
                     .grown
                     .tracks
@@ -1542,7 +1563,10 @@ impl World {
                 WorldPerson {
                     track: face.track.clone(),
                     // Theirs by the face the eyes matched, wherever they are in the picture.
-                    person: self.person_of(&face.id),
+                    away_s: away
+                        .filter(|_| person.is_some())
+                        .map(|away| u32::try_from(away / 1_000_000).unwrap_or(u32::MAX)),
+                    person,
                     ids,
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
