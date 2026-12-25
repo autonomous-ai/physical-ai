@@ -11,6 +11,7 @@ fn piece(n: u32, text: &str) -> TalkPiece {
         ended: None,
         why: None,
         back_at: None,
+        withheld: None,
     }
 }
 
@@ -59,6 +60,7 @@ async fn a_talk_is_said_as_it_is_written_whichever_of_the_two_comes_first() {
         };
         let marked = TalkPiece {
             marks: vec![mark.clone()],
+            withheld: Some(pai_msgs::memory_record::Withheld::SignIn),
             ..last(2, "three.", AnswerEnd::Whole)
         };
         talks.take(marked, None, None, 2).unwrap();
@@ -66,6 +68,7 @@ async fn a_talk_is_said_as_it_is_written_whichever_of_the_two_comes_first() {
         assert_eq!(
             rest,
             [
+                Ok(ChatEvent::Withheld),
                 Ok(ChatEvent::Mark("h-1.2-3".into(), mark)),
                 text("three."),
                 Ok(ChatEvent::Done)

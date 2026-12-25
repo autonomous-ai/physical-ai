@@ -14,11 +14,13 @@ mind/care.rs never say you are calling or telling anyone;	safety	the safety read
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
 mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
+mind/lib.rs UNTOLD_KEPT	plumbing	the room for the ids of words with a sign-in's code or account in them; the lines they stand for are gone long before it is full
 mind/lib.rs \n\nYou didn't see who this line is from, so you don't know who is speaking.	plumbing	a fact told beside the line: the eyes saw no face saying it; it asks for nothing and forbids nothing
 mind/lib.rs \n\nYou saw who said this line, and you don't know whose face it is.	plumbing	a fact told beside the line: the eyes saw the face saying it and know it as nobody's; it asks for nothing and forbids nothing
 mind/marks.rs STORY	plumbing	not new: the example that was in the talk's text, as lines. A line is told only while the lamp has the acts it marks, so no example names an act that has no file
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/now.rs What you don't know yet and would love to:	signal	what a new lamp has not met yet, told as its own wish (0.212); it forbids nothing and gives no order or step, and the model picks (counted 25 Dec: the name asked in 20 of 20 first talks, as bare facts in 6 of 15)
+mind/owed.rs Words that tell only of another one, however like it, don't tell this one.	plumbing	what the question "have they had it?" asks; the model answers it, and a no tells it once more (near-alike ones taken for told: 43 of 85 without it and what else was due, 0 with both)
 mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/see.rs ARRIVED	plumbing	the most a picture waits for the end of a turn asked before it; the turn's own outcome ends the wait
 mind/see.rs FRAME	plumbing	the pause before the eyes are asked again for a picture newer than the turn's end

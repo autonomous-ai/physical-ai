@@ -305,6 +305,9 @@ impl Talks {
         }
         talk.next += 1;
         let ended = piece.ended;
+        if piece.withheld.is_some() {
+            let _ = talk.out.send(Ok(ChatEvent::Withheld));
+        }
         // Before the words they stand in, so that none of these plays untold.
         for mark in piece.marks {
             let _ = talk.out.send(Ok(ChatEvent::Mark(talk.line.clone(), mark)));
@@ -345,6 +348,7 @@ impl Talks {
             ended: Some(AnswerEnd::Failed),
             why: None,
             back_at: None,
+            withheld: None,
         };
         let _ = self.take(failed, Some(line), Some(now_us + stall_us), now_us);
     }

@@ -567,7 +567,7 @@ window.LampFeatures = {
       "title": "Sign in answer",
       "source": "crates/voice/src/sign_in.rs",
       "line": 306,
-      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_SIGN_IN (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_SIGN_IN (product: off); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -576,7 +576,7 @@ window.LampFeatures = {
       "title": "Sign in computer",
       "source": "crates/voice/src/sign_in.rs",
       "line": 290,
-      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_SIGN_IN (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_SIGN_IN (product: off); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
