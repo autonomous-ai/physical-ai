@@ -636,6 +636,7 @@ impl Shared {
         let Some(settled) = self.settled.clone() else {
             return;
         };
+        self.telling_owed.call_once(|| self.tell_the_owed());
         let shared = Arc::clone(self);
         let task = tokio::spawn(async move { judged(&shared, &settled, line).await });
         if let Ok(mut kept) = self.may_be_called.lock() {
@@ -645,6 +646,27 @@ impl Shared {
                 kept.pop_front();
             }
         }
+    }
+
+    /// Tells the newest of the lines that wait for an answer, each time that is another one. The
+    /// queue may be full for a while: what is so now is told once it isn't, however many changes
+    /// went by.
+    fn tell_the_owed(&self) {
+        let (mut owed, out) = (self.owed.subscribe(), self.out.clone());
+        tokio::spawn(async move {
+            let mut told = None;
+            while owed.changed().await.is_ok() {
+                let newest = owed.borrow_and_update().last().copied();
+                if newest == told {
+                    continue;
+                }
+                told = newest;
+                let event = ProviderOutput::AnswersOwed { newest };
+                if out.send(event).await.is_err() {
+                    return;
+                }
+            }
+        });
     }
 }
 
@@ -671,30 +693,49 @@ struct AnswerOwed<'a> {
 
 impl<'a> AnswerOwed<'a> {
     fn new(shared: &'a Shared, request: u64) -> Self {
-        let owed = Self { shared, request };
-        owed.tell(|owed| owed.insert(request));
-        owed
-    }
-
-    /// Changes the lines that wait, and tells the newest of them.
-    fn tell(&self, change: impl FnOnce(&mut std::collections::BTreeSet<u64>) -> bool) {
-        let owed = self.shared.owed.lock();
-        let mut owed = owed.unwrap_or_else(std::sync::PoisonError::into_inner);
-        change(&mut owed);
-        let newest = owed.last().copied();
-        // Told under the lock, so the last told is what is so.
-        let _ = (self.shared.out).try_send(ProviderOutput::AnswersOwed { newest });
+        shared.owed.send_if_modified(|owed| owed.insert(request));
+        Self { shared, request }
     }
 }
 
 impl Drop for AnswerOwed<'_> {
     fn drop(&mut self) {
-        self.tell(|owed| owed.remove(&self.request));
+        (self.shared.owed).send_if_modified(|owed| owed.remove(&self.request));
+    }
+}
+
+/// Until the answer to `request` has come: the lamp thinks of it, and a lost one is told, so that
+/// the person is. `sure`: an answer is certain, or the word that there is none, so that a mind
+/// that tells nothing of it has lost it.
+async fn answer_awaited(shared: &Shared, request: u64, sure: bool) {
+    let _owed = AnswerOwed::new(shared, request);
+    if let Some(line) = shared.services.answer_lost(request, sure).await {
+        eprintln!("pai-voice second: request {request}: its answer is lost");
+        shared.emit(ProviderOutput::AnswerLost { line }).await;
     }
 }
 
 /// [`Shared::once_judged`]'s own.
 async fn judged(shared: &Shared, settled: &crate::settled::Settled, line: LineOver) {
+    // Words of self-harm wait for no verdict, here as in the mind: with either of the two gone
+    // the person still gets an answer, and the line with a place to turn after it.
+    let harm = harm_said(shared, &line.words);
+    let request = line.request;
+    let answer = async {
+        if harm {
+            answer_awaited(shared, request, true).await;
+        }
+    };
+    tokio::join!(answer, once_settled(shared, settled, line, harm));
+}
+
+/// What waits for `pai-call`'s verdict on the line. `awaited`: its answer is waited for already.
+async fn once_settled(
+    shared: &Shared,
+    settled: &crate::settled::Settled,
+    line: LineOver,
+    awaited: bool,
+) {
     let LineOver {
         request,
         words,
@@ -765,10 +806,9 @@ async fn judged(shared: &Shared, settled: &crate::settled::Settled, line: LineOv
         }
     };
     let answer = async {
-        let _owed = AnswerOwed::new(shared, request);
-        if let Some(line) = shared.services.answer_lost(request).await {
-            eprintln!("pai-voice second: request {request}: the mind that had it is gone");
-            shared.emit(ProviderOutput::AnswerLost { line }).await;
+        if !awaited {
+            // A "wait" and its like get no answer, and nothing says so.
+            answer_awaited(shared, request, verdict.kind.is_none()).await;
         }
     };
     tokio::join!(again, app, answer);
@@ -893,7 +933,9 @@ struct Shared {
     services: Arc<dyn Services>,
     clock: Clock,
     /// The lines that wait for the mind's answer ([`AnswerOwed`]).
-    owed: Mutex<std::collections::BTreeSet<u64>>,
+    owed: tokio::sync::watch::Sender<std::collections::BTreeSet<u64>>,
+    /// The task that tells them runs ([`Self::tell_the_owed`]).
+    telling_owed: std::sync::Once,
     /// When the words sent so far will have been played ([`Did::Said`]).
     said_until_us: AtomicU64,
     /// The newest request answering a spoken line whose chat rounds all
@@ -2118,6 +2160,7 @@ impl Engine {
                 services,
                 clock,
                 owed: Default::default(),
+                telling_owed: std::sync::Once::new(),
                 said_until_us: AtomicU64::new(0),
                 words_whole: AtomicU64::new(0),
                 unstarted: Mutex::new((0, std::collections::VecDeque::new())),

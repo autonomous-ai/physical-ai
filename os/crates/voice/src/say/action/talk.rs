@@ -184,7 +184,11 @@ impl Talks {
             }
         };
         let claim = ask.as_ref().and_then(|ask| ask.claim.as_ref());
-        let refused = if gate.keeps(unit, claim.map(|claim| claim.priority)) {
+        // One with no words makes no sound for a hold or a claim to keep back: it tells that its
+        // line gets no answer, which is so just after a stop most of all.
+        let refused = if piece.has_nothing() {
+            None
+        } else if gate.keeps(unit, claim.map(|claim| claim.priority)) {
             Some((gate::HELD, End::held()))
         } else {
             let above = held.iter().filter_map(|pending| pending.ask.as_ref());

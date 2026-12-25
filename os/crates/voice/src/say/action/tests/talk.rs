@@ -223,6 +223,20 @@ fn a_talk_with_nothing_to_say_is_over_at_once() {
     assert_eq!(words(&mut talks.answer(LINE)), None);
 }
 
+/// Under the gate's hold, as just after a stop, an answer's words are held back, and the word that
+/// a line gets none is not.
+#[test]
+fn a_talk_with_nothing_to_say_is_taken_under_a_hold() {
+    let (mut lamp, talks) = lamp();
+    lamp.gate(&["all"]);
+    let held = lamp.client.goal("d-1", &first("The "), WAIT).unwrap();
+    assert_eq!(held, Err("held".into()));
+    let mut nothing = first("");
+    nothing["ended"] = json!("whole");
+    lamp.client.goal("d-2", &nothing, WAIT).unwrap().unwrap();
+    assert_eq!(words(&mut talks.answer(LINE)), None);
+}
+
 #[test]
 fn a_piece_missing_or_from_another_part_is_refused() {
     let (mut lamp, _talks) = lamp();

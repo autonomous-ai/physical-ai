@@ -177,6 +177,14 @@ impl TalkPiece {
     /// The most bytes one piece's words have, as any `voice/say`'s.
     pub const MOST_BYTES: usize = 900;
 
+    /// Whether it is a whole answer with no words and no marks: its line gets none.
+    pub fn has_nothing(&self) -> bool {
+        self.n == 1
+            && self.text.is_empty()
+            && self.marks.is_empty()
+            && self.ended == Some(AnswerEnd::Whole)
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.talk)?;
         if self.n == 0 {

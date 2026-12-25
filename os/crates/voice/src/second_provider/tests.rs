@@ -300,7 +300,7 @@ impl Services for Script {
         self.answer_as_written()
     }
 
-    fn answer_lost(&self, request: u64) -> BoxFuture<'static, Option<String>> {
+    fn answer_lost(&self, request: u64, _sure: bool) -> BoxFuture<'static, Option<String>> {
         self.waited.lock().unwrap().push(request);
         let (after, lost) = (self.answers_after, self.answers_lost);
         Box::pin(async move {

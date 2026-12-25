@@ -427,8 +427,9 @@ impl Talks {
 
     /// Whether the answer to `line` is lost, once that is known: false when its
     /// talk has come, or a newer line's, which it goes along with, and when the
-    /// mind tells nothing of it for [`net::STALL`]. The turn opened to say so finds a failed answer.
-    pub(crate) async fn lost(&self, bus: &Bus, line: &str) -> bool {
+    /// mind tells nothing of it for [`net::STALL`], unless it is `sure` that it would have. The turn
+    /// opened to say so finds a failed answer.
+    pub(crate) async fn lost(&self, bus: &Bus, line: &str, sure: bool) -> bool {
         const LOOK_EVERY: Duration = Duration::from_millis(250);
         let asked = minds(bus);
         let by = Instant::now() + net::STALL;
@@ -453,7 +454,12 @@ impl Talks {
             }
             tokio::select! {
                 () = begun => continue,
-                () = tokio::time::sleep_until(by) => return false,
+                () = tokio::time::sleep_until(by) => {
+                    if sure {
+                        self.no_answer(line);
+                    }
+                    return sure;
+                }
                 () = tokio::time::sleep(LOOK_EVERY) => {}
             }
             if let (Some(asked), Some(now)) = (&asked, minds(bus))

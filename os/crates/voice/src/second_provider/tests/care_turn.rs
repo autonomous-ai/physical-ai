@@ -35,6 +35,32 @@ fn words_of_self_harm_wait_for_no_verdict() {
     assert!(said.len() > 1, "the answer, then the care line: {said:?}");
 }
 
+/// With the mind gone, and no verdict either: the line is told as lost at once, so the lamp says it
+/// can't answer, and the line with a place to turn is owed to that turn.
+#[tokio::test(start_paused = true)]
+async fn words_of_self_harm_nobody_answers_are_told_with_no_verdict() {
+    let _thread = thread_held();
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("honestly I want to kill myself".to_owned())].into()),
+        answers_lost: true,
+        ..Script::default()
+    });
+    let care = Arc::new(care(Some("US")).unwrap());
+    let (engine, _) = scripted(script.clone());
+    let mut engine = engine.caring(Some(care.clone())).settling(Arc::default());
+    crate::hearing::line_is(9_341, Some("care-line-9341"));
+    engine.submit(start(9_341));
+    engine.submit(audio(9_341, 1));
+    engine.submit(end(9_341));
+    turn(&mut engine).await;
+    let after = settled_verdicts::afterwards(&mut engine).await;
+    let lost = after.iter().filter(
+        |told| matches!(told, ProviderOutput::AnswerLost { line } if line == "care-line-9341"),
+    );
+    assert_eq!(lost.count(), 1, "{after:?}");
+    assert!(care.owes(Instant::now()));
+}
+
 /// [`care_turn`] with the route's care shared, and the said-to-me rule
 /// `heed` when given.
 fn care_turn_with(

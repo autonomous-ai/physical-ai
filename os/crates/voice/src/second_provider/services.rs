@@ -36,8 +36,8 @@ pub trait Services: Send + Sync + 'static {
 
     /// Done once the mind's answer to the line `request` has come, however it
     /// went. The line's id when none will: the mind that had it is gone, or was
-    /// never told its words.
-    fn answer_lost(&self, _request: u64) -> BoxFuture<'static, Option<String>> {
+    /// never told its words. Told nothing of it for [`net::STALL`], it is lost when `sure`.
+    fn answer_lost(&self, _request: u64, _sure: bool) -> BoxFuture<'static, Option<String>> {
         Box::pin(std::future::ready(None))
     }
 
@@ -1309,13 +1309,13 @@ impl Services for Net {
         }
     }
 
-    fn answer_lost(&self, request: u64) -> BoxFuture<'static, Option<String>> {
+    fn answer_lost(&self, request: u64, sure: bool) -> BoxFuture<'static, Option<String>> {
         let Agent(talks, Some(bus), _) = self.agent.clone() else {
             return Box::pin(std::future::ready(None));
         };
         Box::pin(async move {
             let line = crate::hearing::line_known(request).await?;
-            talks.lost(&bus, &line).await.then_some(line)
+            talks.lost(&bus, &line, sure).await.then_some(line)
         })
     }
 

@@ -123,6 +123,33 @@ async fn the_line_that_waits_for_its_answer_is_told() {
     assert_eq!(told, [(Some(9_326), false), (None, true)]);
 }
 
+/// The queue to the coordinator is full as the lines change: what is so at the end is told all the
+/// same, or the ring thought on, or not at all.
+#[tokio::test(start_paused = true)]
+async fn the_newest_waiting_line_is_told_past_a_full_queue() {
+    let (mut engine, _) = scripted(Arc::default());
+    let shared = engine.shared.clone();
+    shared.tell_the_owed();
+    let full = || ProviderOutput::StopAnswered { request: 1 };
+    while shared.out.try_send(full()).is_ok() {}
+    let older = AnswerOwed::new(&shared, 9_351);
+    let newer = AnswerOwed::new(&shared, 9_352);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    drop(older);
+    let newest = |told: &[ProviderOutput]| {
+        let owed = told.iter().rev().find_map(|told| match told {
+            ProviderOutput::AnswersOwed { newest } => Some(*newest),
+            _ => None,
+        });
+        owed.expect("told")
+    };
+    assert_eq!(newest(&afterwards(&mut engine).await), Some(9_352));
+    while shared.out.try_send(full()).is_ok() {}
+    drop(newer);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(newest(&afterwards(&mut engine).await), None);
+}
+
 /// The mind that had a line is gone: the line is told, so that the lamp says it
 /// can't answer, in a turn of its own.
 #[tokio::test(start_paused = true)]

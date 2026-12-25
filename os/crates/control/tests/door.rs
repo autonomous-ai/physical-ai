@@ -4105,6 +4105,7 @@ async fn an_apps_say_takes_a_trigger_only_when_the_door_accepts_it() {
     assert_eq!(app_ask(&mut socket, hello).await["ok"], true);
     let said = |turn: u64| pai_msgs::AppTrigger {
         turn,
+        line: None,
         app: "demo".into(),
         trigger: "start english practice".into(),
         phrase: "start english practice".into(),
