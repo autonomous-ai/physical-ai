@@ -85,6 +85,8 @@ const VERDICTS_KEPT: usize = 32;
 pub const TALK_WITHIN_MS: u64 = 3_000;
 /// The talker answers by its deadline; past this more, its answer is lost.
 const TALK_ANSWER_GRACE_MS: u64 = 1_500;
+/// A part that didn't answer in time: it may have taken the ask.
+const NO_ANSWER: &str = "no_answer";
 /// The talker answered, and left the talk unsaid.
 const NOT_SAID: &str = "not_said";
 /// The refusals of a talk's first piece the voice tells the end of itself, on `robot/outcome`.
@@ -163,7 +165,7 @@ impl Replied {
     fn failed(error: &io::Error) -> Self {
         Self::refused(match error.kind() {
             io::ErrorKind::NotConnected => "not_there",
-            io::ErrorKind::TimedOut => "no_answer",
+            io::ErrorKind::TimedOut => NO_ANSWER,
             io::ErrorKind::PermissionDenied => "not_allowed",
             io::ErrorKind::WouldBlock => "busy",
             _ => return Self::refused(&error.to_string()),
@@ -1980,6 +1982,14 @@ fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
     }
 }
 
+/// The height kept on `body/stand_asked`: with none, the lamp's own.
+fn height(bus: &Bus) -> io::Result<u8> {
+    use pai_msgs::StandAsked;
+    let kept = bus.latest(StandAsked::TOPIC)?;
+    let kept = kept.and_then(|kept| kept.parse::<StandAsked>().ok());
+    Ok(kept.map_or(StandAsked::MOST, |kept| kept.share))
+}
+
 /// The height the lamp stands at from now on, kept on `body/stand_asked` until the next.
 fn keep_height(bus: &Bus, share: u8) -> io::Result<()> {
     use pai_msgs::StandAsked;
@@ -2008,10 +2018,12 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             // The height first: the body reads it as it takes the `stand`, and is there once the
             // lamp is.
-            if let Some(share) = share
-                && let Err(error) = keep_height(bus, share)
-            {
-                return Replied::failed(&error);
+            let mut before = None;
+            if let Some(share) = share {
+                match height(bus).and_then(|was| keep_height(bus, share).map(|()| was)) {
+                    Ok(was) => before = Some(was),
+                    Err(error) => return Replied::failed(&error),
+                }
             }
             // A move holds its claim long enough to play whole from a fold.
             let mut claim = claim_for(priority, turns::MOVE_HOLDS_US);
@@ -2034,7 +2046,15 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)
             })
             .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            taken(reply, clients.body)
+            let replied = taken(reply, clients.body);
+            // A `stand` the body doesn't take leaves the height as it was, unless another asked since.
+            // One it didn't answer may have been taken.
+            if let Some(was) = before.filter(|_| !replied.accepted && replied.why != NO_ANSWER)
+                && height(bus).is_ok_and(|kept| Some(kept) == share)
+            {
+                let _ = keep_height(bus, was);
+            }
+            replied
         }
         Ask::Say { .. } | Ask::More { .. } | Ask::Hush { .. } => {
             voice::ask(bus, clients.voice, ask)
@@ -3504,8 +3524,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A light a person asked for by name goes to `pai-light` on `light/call`, whole, and its answer
-    /// back to the asker. `pai-actions` is asked nothing of it.
     /// A pose is said to the body as it is asked, and is over with one end when its asker takes it
     /// back. With no body there it is told as not sent.
     #[test]
@@ -3609,7 +3627,12 @@ mod tests {
             ..turns::Gate::default()
         };
         // One without a height leaves the last one kept.
-        for (n, share, kept) in [(1, Some(60), 60), (2, None, 60), (3, Some(100), 100)] {
+        for (n, share, kept, takes) in [
+            (1, Some(60), 60, true),
+            (2, None, 60, true),
+            (3, Some(100), 100, true),
+            (4, Some(30), 30, false),
+        ] {
             let mut request: ActRequest = serde_json::from_value(json!({
                 "id": format!("w-{n}"), "at_us": 5, "cause": "w", "from": "skill",
                 "action": {"kind": "body", "what": "stand"}
@@ -3633,13 +3656,30 @@ mod tests {
             let height = bus.latest(pai_msgs::StandAsked::TOPIC).unwrap().unwrap();
             let height: pai_msgs::StandAsked = height.parse().unwrap();
             assert_eq!(height.share, kept);
-            body.reply(call, Ok(json!({"accepted": true}))).unwrap();
+            let reply = if takes {
+                json!({"accepted": true})
+            } else {
+                json!({"accepted": false, "why": "playing"})
+            };
+            body.reply(call, Ok(reply)).unwrap();
             // Over, so that the next has the head.
             act.turns.outcome(&request.id, &Went::Did, &gate, 7);
+        }
+        // The last wasn't taken, so the height is again what it was.
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while height(&bus).unwrap() != 100 {
+            assert!(
+                std::time::Instant::now() < until,
+                "still {:?}",
+                height(&bus)
+            );
+            thread::sleep(Duration::from_millis(10));
         }
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// A light a person asked for by name goes to `pai-light` on `light/call`, whole, and its answer
+    /// back to the asker. `pai-actions` is asked nothing of it.
     #[test]
     fn a_light_by_name_is_asked_of_the_light() {
         let root = std::path::PathBuf::from(format!("/tmp/pact-lc-{}", std::process::id()));

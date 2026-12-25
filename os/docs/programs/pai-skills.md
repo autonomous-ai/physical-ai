@@ -78,7 +78,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 |---|---|---|
 | `body/gaze_command` | kept | `pai-body` |
 | `body/request` | – | `pai-body` |
-| `body/stand_asked` | – | `pai-body`, `pai-posture` |
+| `body/stand_asked` | – | `pai-act`, `pai-body`, `pai-posture` |
 | `body/unplug_cancel` | – | `pai-body` |
 | `body/unplug_request` | – | `pai-body`, `pai-expression` |
 | `brain/calls` | – | no program |
