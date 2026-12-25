@@ -46,19 +46,21 @@ notifications. Callers that still use sockets need no changes.
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
-| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or an `asked`, below |
+| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
+| `memory/remember` | same | pai-mind.service as pai (contract 0.239) | A correction: `{op: remember, at_unix_ms, text, replaces, shown, speaker?}`. `replaces` is the `id` a `with_room` recall gave a kept thing, `shown` those the answer was given. The text takes its place in whosever scope it is. Refused `not_shown`, `unknown`, `not_kept` or `inactive`, and then nothing is written |
 | `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
+| `memory/recall` | same | pai-mind.service as pai (contract 0.239) | With `with_room: true`: the lines of `person` and the room's in one list by time, the room's alone with no `person`; never another person's own. At most 200 lines and 32 KiB of words, and no more than one message of the bus takes; `more` says that there was more. With `fused: true` they are found by meaning, words and names together (`semantic.rs`); `words_first: true` beside it gives what words and names find at once, and begins the question's meaning for the ask that follows. `id` is the line's number in the whole store, as each person's ids are counted from 1 by themselves. `speaker` is `this` (the `person` asked for), `other` (another one memory knows), or absent (nobody knows, or a guest) |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]]}`: the room's talk, kept things and page lines with all of a subject's words ([0.105](contract/0.105.md)) |
 | `memory/forget` | same | pai-mind.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
-| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages") |
+| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages"); and, to pai-mind alone, all that is told in one answer (`told`, contract 0.239) |
 | `memory/remember` | same | pai-thought.service as root (contract 0.103) | Only `{op: moment, at_unix_ms, feeling?, text}` with its JPEG attached, at most 512 KiB: kept for good as `Pages/moments/<unix ms>.jpg` and `.md`, never the store. Refused `no_picture`, `bad_picture`, `bad_moment`, or `full` at 512 MiB of moments |
 | `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the lists' mark, and `{op: learned, from: mark, list: [text]}`, at most 40, with `person` for one person's: that `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
-| `memory/recall` | same | pai-learn.service as root (contract 0.100) | Only `{op: exchanges_after, after, limit, person?}`: the talk after an exchange's id, oldest first (`memory-days.md`); the room's when no person is named |
+| `memory/recall` | same | pai-learn.service as root (contracts 0.100 and 0.239) | Only `{op: said_after, after, limit, person?}`: what that person said after the line with that number in the whole store, oldest first, the room's lines of theirs among them; with no person, all that stands with the room. And `{op: said_by, back}`: everybody who said something, each with the number their newest `back` lines come after |
 
 Use the socket request fields inside the service body. All five services
 are private, forget too (the PM's 14 Dec ruling, a deletion request is
@@ -82,7 +84,7 @@ error code. The caller's unit and UID come from the kernel.
 bus also says `speaker`, where `pai-mind` reads it. Every request is for one person, so all of an
 answer is one person's: `"this"` when the ask names a person (every entry is theirs), `"unknown"`
 when it names none, `everyone` or every person (`null`), since the room's lines carry no speaker.
-Memory never says `"other"` yet. The socket's answers are unchanged.
+A recall `with_room` says it of each line instead, as the table above has it (contract 0.239). The socket's answers are unchanged.
 
 ### The owner's name
 
@@ -437,6 +439,8 @@ wrote it, and what they asked). Everything longer stays in memory, and
   missed the event still finds it. A person's topic
   from an earlier run is looked at too, and emptied when memory no longer knows
   them.
+- **Asked for:** `memory/page` with `{page: "told", who?}` answers the same in
+  one reply, read at the ask, to `pai-mind` alone (contract 0.239).
 - **A lamp whose clock isn't set** says no day.
 - **A bus that can't be written to:** the journal says "what is remembered could
   not all be told on the bus", and it is tried again at the next look.
@@ -1177,9 +1181,8 @@ conversation beyond its exchanges, and for how long:
   person's remember in a room talk, nor a remember in a request that
   also forgets, or is a reminder, app call or care line. A talk ended by a
   forget still keeps no note.
-- **How long:** **until it is forgotten. Talk notes never expire**, not even
-  after their own exchanges age out at 30 days (the pai-memory owner's
-  decision 1a).
+- **How long:** **until it is forgotten. Talk notes never expire** (the pai-memory owner's
+  decision 1a), and nor do their own exchanges.
 - **Who finds it:** only a `recall` finds it (never a session's note, a hit
   or the observation pass's previous): the asker's own, marked theirs, and
   the room's, told as the room's. **The room's talk note can be found by
@@ -1454,12 +1457,8 @@ pattern's source (`INSERT OR IGNORE`), always, with no cap, so a forget of
 any record of any day it counted takes it; it is used now and the day joins
 its `detail.days`. It counts as an accepted pattern with its own id. Its
 day already there, the records are still linked and the answer is
-`restates`. What bounds the sources is what already bounds the records:
-only the person's own records of the job's day are linked (7 an item, at
-most a batch's 128), and exchanges expire at 30 days with their links, so
-a habit holds at most the cited records of its last 30 days (about 210 at
-one item of 7 a night; kept things, which never expire, are the person's
-own and few). The queries that read a pattern's sources go by
+`restates`. Only the person's own records of the job's day are linked, 7 an
+item and at most a batch's 128, and they stay as long as the talk does. The queries that read a pattern's sources go by
 `sources`' primary key (`child`) or its `sources_parent` index: the note's
 count (`days::note_habits`), the forget walk (`nightly::with_doomed`) and
 the fade check; a prepare's `existing` reads none. Known limit: the cites are not checked for
@@ -1468,9 +1467,7 @@ day cited with the pattern adds that day and keeps the habit told.
 It is never written again as a new row, and a cite of another person's
 pattern is an `unknown_source`. A forget of any record it gained takes it
 (`nightly::with_doomed`), as for its first cites; a record forgotten
-before the apply adds no day (`forgotten`). Exchanges expire at 30 days
-and their `sources` links with them, so without this a habit older than a
-month fell under the note's two-source bar.
+before the apply adds no day (`forgotten`).
 
 Told at session open as before (memory-days.md, "Habits in a person's
 note"), owner only, never spoken, listed or treated as an order. A pattern
@@ -1875,12 +1872,12 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
   Whitespace and control characters become single spaces first; an entry with
   nothing left is refused (`empty`).
 - 200 kept things for a person: the oldest is dropped as the next arrives.
-  With `--memory-days`, the next write is refused as `full` instead;
-  explicit memories are never silently evicted.
+  With `--memory-days` there is no such number: nothing is dropped and no
+  write is refused for want of room, neither a kept thing nor a line.
 - `--keep-days N` (default 30): a journal day is deleted once it is more than
   N days before today by the lamp's clock, at start and at the first request
-  of a new local day. Kept things have no age. A clock set far ahead empties
-  the journal.
+  of a new local day. Kept things have no age. With `--memory-days` this holds
+  only for what a guest said: the talk stays until it is forgotten.
 - `recall`: `limit` 8 unless given, at most 50; `max_bytes` 4096 unless given,
   at most 16384; more is lowered, not refused. Bytes are of text; the first
   entry that does not fit whole ends the answer. A query's words are those of
@@ -2947,7 +2944,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
 - **`forget` is not yet all of forgetting.** A bare `forget` removes the
   last kept thing, clears the note and the conversation thread, and that is
   what the lamp says ("it is off my list"). A later conversation in which the thing
-  came up is still in the journal until it is 30 days old. Forgetting that
+  came up is still in the journal. Forgetting that
   reaches everything derived from a thing needs each entry to say what it
   came from. The opt-in store supports those links and transitive deletion;
   the legacy client does not send them or use frozen snapshots.
@@ -4524,8 +4521,8 @@ night away).
   `memory-days.md`) at the thread's first look, when the local day turns
   and after each day read, so a restart or a busy week loses no day; with no
   answer (Days not listening yet, at boot) it asks again at each later look.
-  An older pai-memory answers `unknown_op`, and the list is this run's. An
-  exchange is kept 30 days: a day still unread then goes with it.
+  An older pai-memory answers `unknown_op`, and the list is this run's. The
+  talk stays until it is forgotten, so an unread day waits as long as it has to.
 - **Who:** only a known person's own scope (`p-` and 16 hex,
   `pai_msgs::known::is_person_id`), never the room, a rules scope or a
   guest. At each minute's look after someone spoke or a line was handed
@@ -6217,7 +6214,7 @@ scope. What follows is how a marked line is kept and told.
 (the 30-day raw exchange, and a room kept fact), now marked: the room's
 `append_linked` and `remember` carry `"speaker":"guest"`, a row of the
 memory's `speakers` table. A person's own write never carries it. A guest's
-kept fact expires after 30 days, with the exchanges. A guest's correction
+kept fact expires after 30 days, as a guest's lines do. A guest's correction
 retires only a guest's kept fact: the household's stays active, and the
 guest's words are kept beside it as the guest's (the Reviewer-lead's P2 on
 #8903). A household keep never reuses a guest's kept fact: with

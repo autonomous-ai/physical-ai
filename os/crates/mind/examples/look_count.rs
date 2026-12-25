@@ -1,0 +1,208 @@
+//! Asks the real mind questions it has to look up, one new lamp each, through the real `pai-search`
+//! and `pai-cloud`'s proxy, and writes down what it said, what it looked for and what came
+//! (`tools/look-count/README.md`). A desk's tool, never on a lamp: nothing is heard or said aloud.
+//!
+//! `look_count --bus-root DIR --search-pid PID --second-config FILE --key-file FILE --questions FILE --out FILE`
+use pai_bus::Bus;
+use pai_bus::sim_units::{TABLE_FILE, Table};
+use pai_mind::acts::{Actors, SaidFor, Service};
+use pai_mind::bus_door::BusSenses;
+use pai_mind::model::ChatModel;
+use pai_mind::{Decision, Decisions, Line, Mind, Senses, search};
+use pai_msgs::{ActAskReply, ActRequest, MindTalk, RobotOutcome, WordMark};
+use serde_json::{Value, json};
+use std::error::Error;
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
+
+/// One question's wait: past it, it is written down as not over.
+const MOST: Duration = Duration::from_secs(60);
+/// `pai-act` gives a talk this long to its first words.
+const TALK_WITHIN: Duration = Duration::from_secs(3);
+/// How long after a turn a look it began is waited for to show.
+const SETTLED: Duration = Duration::from_millis(300);
+
+/// What one question came to.
+#[derive(Default)]
+struct Seen {
+    looks: Mutex<Vec<Value>>,
+    begun: AtomicUsize,
+    said: Mutex<Vec<(f64, String)>>,
+}
+
+struct Eyes {
+    bus: Arc<BusSenses>,
+    seen: Arc<Seen>,
+    began: Instant,
+}
+
+impl Senses for Eyes {
+    fn world(&self) -> Option<Value> {
+        Some(json!({"here": {"someone": true}, "people_in_view": 1, "people": [{"track": "t-1"}]}))
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn time(&self) -> Option<String> {
+        pai_mind::time::told_now()
+    }
+    fn web_search(&self, query: &str) -> Result<Value, &'static str> {
+        self.seen.begun.fetch_add(1, Ordering::SeqCst);
+        let asked = self.began.elapsed().as_secs_f64();
+        let found = self.bus.web_search(query);
+        let came = found.clone().unwrap_or_else(|why| json!({"why": why}));
+        let took = self.began.elapsed().as_secs_f64() - asked;
+        let look = json!({"at_s": asked, "took_s": took, "query": query, "came": came});
+        self.seen.looks.lock().unwrap().push(look);
+        found
+    }
+}
+
+struct Hands {
+    seen: Arc<Seen>,
+    began: Instant,
+    turns: mpsc::UnboundedSender<ActRequest>,
+}
+
+impl Actors for Hands {
+    fn ask(&self, _: Service, _: &str, _: &Value) -> Result<Value, String> {
+        Err("not_there".into())
+    }
+    fn act(&self, _: &ActRequest) -> Result<ActAskReply, String> {
+        Err("not_there".into())
+    }
+    fn settings(&self) -> Vec<Value> {
+        pai_mind::acts::settings()
+    }
+    fn request(&self, request: &ActRequest) {
+        let _ = self.turns.send(request.clone());
+    }
+    fn say(
+        &self,
+        id: &str,
+        _: &str,
+        text: &str,
+        _: &[WordMark],
+        _: SaidFor,
+        _: Duration,
+    ) -> Result<String, String> {
+        let at = self.began.elapsed().as_secs_f64();
+        self.seen.said.lock().unwrap().push((at, text.to_owned()));
+        Ok(id.to_owned())
+    }
+    fn outcome(&self, _: &str, _: Instant) -> Option<RobotOutcome> {
+        None
+    }
+}
+
+struct Nowhere;
+impl Decisions for Nowhere {
+    fn publish(&self, _: &Decision) {}
+}
+
+/// One question, asked of a lamp that has heard nothing before it.
+async fn asked(bus: &Bus, model: &ChatModel, n: usize, words: &str) -> Value {
+    let (seen, began) = (Arc::new(Seen::default()), Instant::now());
+    let (turns, mut turn) = mpsc::unbounded_channel();
+    let mind = Mind::new(
+        Arc::new(model.clone()),
+        Arc::new(Eyes {
+            bus: Arc::new(BusSenses::new(bus.clone())),
+            seen: seen.clone(),
+            began,
+        }),
+        Arc::new(Nowhere),
+        Arc::new(Hands {
+            seen: seen.clone(),
+            began,
+            turns,
+        }),
+    );
+    let line = Line {
+        line: format!("count-{n}"),
+        words: words.to_owned(),
+        why: None,
+        who: None,
+        face: Some("t-1".into()),
+        start_us: pai_mind::clock::now_us(),
+        cut: None,
+        earlier: Vec::new(),
+        care: false,
+        was: None,
+        early: false,
+    };
+    let (out, mut pieces) = mpsc::channel(16);
+    let said = seen.clone();
+    let gather = async move {
+        while let Some(text) = pieces.recv().await {
+            let at = began.elapsed().as_secs_f64();
+            said.said.lock().unwrap().push((at, text));
+        }
+    };
+    let (heard, ()) = tokio::join!(mind.hear(line, out), gather);
+    let (mut told, mut quiet) = (0, Vec::new());
+    let telling = async {
+        loop {
+            tokio::time::sleep(SETTLED).await;
+            if seen.begun.load(Ordering::SeqCst) <= told {
+                return;
+            }
+            let Some(request) = turn.recv().await else {
+                return;
+            };
+            let talk = json!({"id": request.id, "what": request.action.what});
+            let talk: MindTalk = serde_json::from_value(talk).expect("a talk");
+            let by = Instant::now() + TALK_WITHIN;
+            let ended = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+            quiet.push(ended.quiet);
+            told += 1;
+        }
+    };
+    let over = tokio::time::timeout(MOST, telling).await.is_ok();
+    let said: Vec<Value> = (seen.said.lock().unwrap().iter())
+        .map(|(at, text)| json!({"at_s": at, "text": text}))
+        .collect();
+    let looks = seen.looks.lock().unwrap().clone();
+    json!({"n": n, "asked": words, "at": pai_mind::clock::wall_ms(), "over": over, "ended": heard.ended,
+        "said": said, "looks": looks, "turns_quiet": quiet})
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let mut given = std::env::args().skip(1);
+    let mut named = std::collections::BTreeMap::new();
+    while let (Some(name), Some(value)) = (given.next(), given.next()) {
+        named.insert(name, PathBuf::from(value));
+    }
+    let named = |name: &str| named.get(name).ok_or(format!("{name} is needed"));
+    let root = named("--bus-root")?;
+    // Each side checks who the other is by the parts' table: this process is the mind.
+    let search = named("--search-pid")?.to_string_lossy().parse()?;
+    let mut table = Table::at(root.join(TABLE_FILE))?;
+    table.started(std::process::id(), "pai-mind.service", "pai")?;
+    table.started(search, "pai-search.service", "pai")?;
+    let bus = Bus::new(root)?;
+    let model =
+        ChatModel::from_config_keyed(named("--second-config")?, Some(named("--key-file")?))?;
+    let questions: Vec<Value> = serde_json::from_slice(&std::fs::read(named("--questions")?)?)?;
+    let mut out = std::fs::File::create(named("--out")?)?;
+    eprintln!(
+        "look_count: {} questions, {} results of {} characters told",
+        questions.len(),
+        search::RESULTS,
+        search::TEXT_CHARS
+    );
+    for (n, question) in questions.iter().enumerate() {
+        let words = question["ask"].as_str().ok_or("a question with no `ask`")?;
+        let mut row = asked(&bus, &model, n + 1, words).await;
+        row["kind"] = question["kind"].clone();
+        writeln!(out, "{row}")?;
+        let looks = row["looks"].as_array().map_or(0, Vec::len);
+        eprintln!("{}: {looks} looked, over {}", n + 1, row["over"]);
+    }
+    Ok(())
+}

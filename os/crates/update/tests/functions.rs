@@ -67,7 +67,7 @@ const SERVICES: &str = "services";
 /// of 64. The voice's five for its settings went last (the language, the
 /// voice, sleep and the two for reports: `pai-act` does them since contract
 /// 0.167), and before them its four about a person's own face (0.202);
-/// its two for the sign-in with contract 0.235, and the two for a photo's face with 0.256.
+/// its two for the sign-in with contract 0.235, and the two for a photo's face with 0.268.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull

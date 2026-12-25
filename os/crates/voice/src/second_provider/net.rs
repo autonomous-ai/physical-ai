@@ -36,7 +36,7 @@ pub use tts::{
     REFUSED_BY_GRADIUM, REFUSED_BY_HEYGEN, REFUSED_BY_NONE, TTS_SAMPLE_RATE, Tts, Turn,
     default_model, voice_name, voice_told,
 };
-pub(crate) use tts::{OwnVoiceLost, own_voice_lost};
+pub(crate) use tts::{OwnVoiceLost, own_voice_lost, without_tags};
 /// A piece of speech's request as `Tts` makes it, for `probe-cascade --wire
 /// --speech`.
 pub(crate) use tts::{
