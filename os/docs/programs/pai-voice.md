@@ -38,7 +38,6 @@
 | `apps/took` | – | `pai-control` |
 | `apps/triggers` | – | `pai-control` |
 | `attachments/arrived` | – | `pai-cloud` |
-| `body/hand` | – | `pai-body` |
 | `body/joint_states` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
 | `body/unplug_state` | – | `pai-body` |
@@ -52,7 +51,6 @@
 | `devices/answer` | – | `pai-cloud` |
 | `ears/level` | – | `pai-ears` |
 | `expression/state` | kept | `pai-expression` |
-| `eyes/camera_closed` | – | `pai-eyes` |
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
@@ -105,7 +103,6 @@ From the hardware: microphone 2.
 | `memory/rules` | – | `pai-skills` |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest`, `pai-stop` |
-| `onboarding/pending` | – | `pai-cloud`, `pai-skills` |
 | `reports/request` | – | `pai-cloud` |
 | `robot/outcome` | event | `pai-act`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `room/state` | – | `pai-body`, `pai-skills`, `pai-world` |

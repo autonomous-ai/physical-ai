@@ -10,8 +10,8 @@ pub const FILE: &str = "/var/lib/pai/voice/onboarding/progress.json";
 const FIELD: &str = "owner";
 /// The most the file may hold, and what was left beside it.
 const MOST: u64 = 16 * 1024;
-/// The longest name kept, in bytes.
-const LONGEST: usize = 64;
+/// The longest name kept, in bytes: as long as the eyes keep a face's name.
+const LONGEST: usize = 160;
 
 /// The owner kept in `file`: none without the file or the field, or when it can't be read.
 pub fn of(file: &Path) -> Option<String> {
