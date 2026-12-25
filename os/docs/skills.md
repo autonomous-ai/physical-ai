@@ -3871,8 +3871,8 @@ and nothing here changes it.
 A tap on the head, a startle at a bang, giving way to a hand must answer in
 under 150 ms. They stay built into the parts that own the body and the
 light. A skill may add a clip for a reflex as data: the startle's move is
-the Startle skill's `[startle]`, which Expression reads and plays itself
-(#2822). Behaviours that unfold
+the Startle skill's `[startle]`, which Expression reads and asks `pai-act`
+for itself (#2822). Behaviours that unfold
 over seconds are skills.
 
 ### Building one

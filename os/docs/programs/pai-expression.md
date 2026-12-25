@@ -2,12 +2,12 @@
 
 ## What it owns
 
-It plans the lamp's small body language, every 20 ms. It asks for head offsets on `expression/body` and for light, and a strong feeling's move, on `act/request`; all run out by themselves if it stops.
+It plans the lamp's small body language, every 20 ms. It asks for head offsets on `expression/body`, and on `act/request` for light, a strong feeling's move and the glance at a sudden sound; all run out by themselves if it stops.
 
 - **The turn's signs:** the listening, thinking and speaking postures, and the nods while it speaks. The sizes are in `os/deploy/product/settings/expression.json`.
 - **Idle life in the head:** the breath, a slow drift, the sleep posture and waking.
 - **What the lamp feels:** held here once the mind names it, shown in the head and the ring together, and said as `expression/state`'s `mood`.
-- **The first answer:** the ring lifts when someone comes or looks back, and the lamp starts at a sudden sound.
+- **The first answer:** the ring lifts when someone comes or looks back, and the lamp glances up at a sudden sound.
 
 ## What it never does
 

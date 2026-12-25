@@ -926,10 +926,15 @@ impl ActRequest {
             }
         }
         if let Some(drawn) = &self.drawn {
-            let draws = matches!(self.from, ActFrom::Skill | ActFrom::Computer);
+            let draws = matches!(
+                (self.from, drawn),
+                (ActFrom::Skill | ActFrom::Computer, _) | (ActFrom::Expression, Drawn::Move(_))
+            );
             match (drawn, self.action.kind) {
                 _ if !draws => {
-                    return invalid("only a skill or a computer draws a move or a light".into());
+                    return invalid(
+                        "only a skill, a computer or expression (a move) draws one".into(),
+                    );
                 }
                 (Drawn::Move(drawn), ActionKind::Body) => drawn.check()?,
                 (Drawn::Light(drawn), ActionKind::Light) => drawn.check()?,
