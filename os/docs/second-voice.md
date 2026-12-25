@@ -381,6 +381,12 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
     when it has a tasks part (on lamp-4ace on 19 Oct "ask Codex" came back
     "Next to write").
 
+  **The names of the acts the lamp can do come last** (#12831), read off
+  `act/library` as they are when a line opens, an act added on the lamp too:
+  `music_chill` as "music chill". The name alone, never an act's line, which
+  may hold what a person said. All of these together are at most 49 beside
+  the lamp's name (`key_terms::MOST`), and the ones before the acts stay.
+
   Never the known faces' names. The list of everyone the lamp remembers
   would leave the house with every line, including people who asked only
   to be recognised and haven't spoken (the reviewer on #1818). A name said
