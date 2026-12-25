@@ -19,8 +19,8 @@ EACH = 2 * TOLD
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 END = "~~end~~"
 EMBED = os.environ.get("EMBED_URL", "")
-# How Qwen3-Embedding wants a question put; a line goes in as it is.
-ASKED_AS = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+# How Qwen3-Embedding wants a question put; a line goes in as it is. EMBED_ASKED_AS is another model's way, or none.
+ASKED_AS = os.environ["EMBED_ASKED_AS"] if "EMBED_ASKED_AS" in os.environ else ("Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:")
 
 
 class Meaning:
