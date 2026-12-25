@@ -20,9 +20,6 @@ token của pai-tasks, và `{"notes_forget_skills": true}` → `{"forgot": N}`:
 xoá ghi chú của mọi kỹ năng tự tạo khi chủ đèn nói "quên hết", #7245) và
 socket cho skill run. Cả hai đều tắt thì nó báo vậy
 và thoát với mã 0.
-Trước khi việc tắt được trả lời, mọi thứ mỗi máy tính đang giữ hay đã yêu cầu
-(lease, luồng âm thanh) đều được buông, và không yêu cầu nào nó đã gửi còn được
-thực hiện sau đó, kể cả với máy không đọc gì.
 
 Trong giai đoạn đổi tên, cả hai trình chạy tập lệnh đều truyền cùng một
 socket và mã dùng một lần qua `PAI_CONTROL_SOCKET`, `PAI_CONTROL_TOKEN`

@@ -656,43 +656,18 @@ impl Shared {
         }
     }
 
-    /// Ends every connection that came by the network, and all that each of
-    /// their computers holds or asked for. It waits for none of them: one that
-    /// reads nothing can keep its connection's own end waiting. The door's lock
-    /// is held, so no request is being handled, and none of theirs is after it.
+    /// Ends every connection that came by the network, as a revoke ends one.
     fn shut_network(&self) {
         self.set_listening(false);
-        let now = self.now_us();
-        let mut door = self.door.lock().expect("door");
-        let mut ended = Vec::new();
-        {
-            let mut open = self.open.lock().expect("open");
-            self.network_shut.store(true, Ordering::SeqCst);
-            let mut reasons = self.close_reasons.lock().expect("close reasons");
-            open.retain(|id, each| {
-                if each.network {
-                    reasons.insert(*id, NETWORK_SHUT);
-                    ended.push((*id, each.client.take()));
-                }
-                !each.network
-            });
-        }
-        let clients: BTreeSet<String> =
-            (ended.iter().filter_map(|(_, client)| client.clone())).collect();
-        let mut changes = Vec::new();
-        for client in &clients {
-            changes.extend(door.leases().client_gone(
-                client,
-                crate::protocol::LeaseWhy::Released,
-                now,
-            ));
-            self.parts.lock().expect("parts").gone(client, now);
-        }
-        drop(door);
-        if let Some(speaker) = self.speaker.get() {
-            ended.iter().for_each(|(id, _)| speaker.end_conn(*id));
-        }
-        self.tell(changes);
+        let mut open = self.open.lock().expect("open");
+        self.network_shut.store(true, Ordering::SeqCst);
+        let mut reasons = self.close_reasons.lock().expect("close reasons");
+        open.retain(|id, each| {
+            if each.network {
+                reasons.insert(*id, NETWORK_SHUT);
+            }
+            !each.network
+        });
     }
 
     /// Whether the door listens on the network.
@@ -2446,11 +2421,6 @@ async fn connection<S>(
                         .and_then(|frame| frame.get("id").and_then(Value::as_u64));
                     let mut outcome = {
                         let mut door = shared.door.lock().expect("door");
-                        // Ended already (the switch, a revoke): nothing more
-                        // of it is done, only what is queued for it goes out.
-                        if !shared.open.lock().expect("open").contains_key(&id) {
-                            continue;
-                        }
                         let mut parts = shared.parts.lock().expect("parts");
                         door.handle(&mut session, &door_text, parts.as_mut(), now, wall)
                     };
