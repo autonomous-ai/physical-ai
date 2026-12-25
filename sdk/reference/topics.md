@@ -6213,7 +6213,7 @@ Fields of `RobotOutcome` (`crates/msgs/src/brain_v3.rs`):
 |---|---|---|---|
 | `ask` | string | — | The ask's id. |
 | `cause` | string (may be absent) | — | The ask's cause, as the ask carried it. |
-| `who` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule` | — | — |
+| `who` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule`, `apps` | — | — |
 | `what` | string | — | The act, by name (`is_act_name`, contract 0.10): the verb, then after a dot what it acted on where it names one (`say`, `say.<skill>`, `move.nod`, `set_reminder`). |
 | `outcome` | one of `did`, `dropped`, `failed`, `cut` | — | — |
 | `why` | string (may be absent) | — | Why, as a short code. |
@@ -8728,7 +8728,7 @@ One act the mind asked for: the actor, the verb, and a closed setting: one short
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `actor` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule` | — | — |
+| `actor` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule`, `apps` | — | — |
 | `verb` | string | — | — |
 | `setting` | string (may be absent) | — | — |
 
