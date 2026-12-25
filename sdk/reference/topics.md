@@ -6205,7 +6205,7 @@ Example, as a lamp sent it (redacted):
 ```json
 {
   "clock_synced": true,
-  "cpu_load": 0.2845,
+  "cpu_load": 0.2825,
   "disk_free": 0.63952696,
   "memory_used": 0.30500263,
   "temperature_c": {
