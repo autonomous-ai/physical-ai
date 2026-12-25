@@ -13,7 +13,7 @@ use std::{io, sync::Arc, thread, time::Duration};
 /// The switch the voice and `pai-skills` read too (`docs/switches.md`).
 pub const PRIVATE_ROOM: &str = "PAI_PRIVATE_ROOM";
 /// This program on the bus.
-const SOURCE: &str = "pai-services";
+const SOURCE: &str = "services";
 /// One wait for an ask.
 const WAIT: Duration = Duration::from_millis(250);
 /// Between two tries for a bus that isn't there yet.

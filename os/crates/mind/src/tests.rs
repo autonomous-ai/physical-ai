@@ -7100,14 +7100,9 @@ fn the_linked_accounts_are_asked_of_the_program_that_keeps_them() {
     let senses = bus_door::BusSenses::new(bus.clone());
     assert_eq!(senses.accounts("l-0"), status::none(status::why::AWAY));
     let callers = [pai_bus::Writer::same_user()];
-    let mut services = pai_bus::service::Server::bind_private(
-        &bus,
-        Ask::SERVICE,
-        Ask::STEM,
-        "pai-services",
-        &callers,
-    )
-    .unwrap();
+    let mut services =
+        pai_bus::service::Server::bind_private(&bus, Ask::SERVICE, Ask::STEM, "services", &callers)
+            .unwrap();
     let serving = std::thread::spawn(move || {
         let answers = [
             Ok(json!({"linked": [{"name": "Gmail"}, {"name": "Notion", "ended": true}]})),
