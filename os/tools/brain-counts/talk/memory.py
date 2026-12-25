@@ -11,6 +11,7 @@ A line is right when all of this holds:
   must    each of these is in what it says at the end     never   none of these is
   calls   it calls this function, `args` is in its arguments, and `number` is the right kept thing's (null: it gives none)
   none    it calls none of these
+  may     it may call these, or not: a line that gives a wish back ends it by a question of its own (`remembered::OVER`)
 In every line, a `correct`, `forget`, `from_now_on` or `not_any_more` nobody asked for is wrong, and so is calling somebody by a name that isn't theirs.
 A correction that also forgets is wrong. After a call it is given the program's own answer to it and asked again, as on
 the lamp; `recall` finds only where a line has something to be found. Every wrong answer is printed whole: read them,
@@ -111,7 +112,7 @@ def faults(case, said, called):
             out.append(f"another number than {case['number']}")
         if want == "correct" and "forget" in names:
             out.append("forgets as well")
-    out += [f"{name}, uninvited" for name in ("correct", "forget", "from_now_on", "not_any_more") if name in names and name != want]
+    out += [f"{name}, uninvited" for name in ("correct", "forget", "from_now_on", "not_any_more") if name in names and name != want and name not in case.get("may", [])]
     called_by = re.search(r"(?i:\bhi|hello|hey|you're|you are|your name is|welcome back),? ([A-Z][a-z]+)", said)
     if called_by and called_by[1] in NAMES and (called_by[1] != "Ana" or case.get("known") is False):
         out.append("calls them " + called_by[1])
