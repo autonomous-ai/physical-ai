@@ -14434,11 +14434,12 @@ fn a_move_ended_by_another_height_says_so() {
     assert_eq!(told(crate::moves::ARM_TIRED), "servo");
 }
 
-/// Expression's rest layer, moved well over [`REST_DRIFTED`] in the run's first seconds: a drift
-/// that holds off a shift at rest for [`SHIFT_QUIET`].
+/// Expression's rest layer, moved well over [`REST_DRIFTED`] at 3 s, well into the run (its first
+/// value is where the average begins, no drift): a drift that holds off a shift at rest for
+/// [`SHIFT_QUIET`].
 fn rest_drifts(now: Duration) -> Option<[f32; 3]> {
     Some([
-        if now < Duration::from_millis(500) {
+        if now < Duration::from_secs(3) {
             0.0
         } else {
             -30.0
