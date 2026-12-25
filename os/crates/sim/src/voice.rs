@@ -440,13 +440,14 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
 }
 
 /// Tells a skill's line whose words the model writes (a hello, say), once it is over, as the real voice does
-/// (`bus_out.rs`): a reply of the lamp's own, with no skill's name. Its words here are the ones sent, as this
-/// voice has no model.
+/// (`bus_out.rs`): a reply of the lamp's own, with no skill's name. Its words here are the ones sent, a `note` of what
+/// to say among them, as this voice has no model.
 fn tell_worded(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64, cut: bool) {
     let of_a_skill = asked["skill"]
         .as_str()
         .is_some_and(|skill| skill != "control");
-    let text = asked["text"].as_str().unwrap_or_default().trim();
+    let text = asked["text"].as_str().or(asked["note"].as_str());
+    let text = text.unwrap_or_default().trim();
     if asked["exact"] == true || !of_a_skill || text.is_empty() {
         return;
     }
@@ -1469,6 +1470,12 @@ mod tests {
         assert_eq!((line.by, line.source), (LineBy::Lamp, LineSource::Reply));
         assert_eq!((line.text.as_str(), line.app), ("Hello again.", None));
         assert!(line.cut);
+        // Told: a skill's note of what to say, as its hello asks (`{ note = "..." }`).
+        let note = json!({"skill": "welcome-back", "note": "Say hello."});
+        tell_worded(&lines, &note, None, bus.now().monotonic_us, false);
+        let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
+        let line: SaidLine = message.parse().unwrap();
+        assert_eq!((line.text.as_str(), line.cut), ("Say hello.", false));
         assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
         // Told: a skill's exact line, the kit's `pai say` among them (`bridge`), under the skill's name.
         tell(

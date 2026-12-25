@@ -1545,7 +1545,7 @@ def cut_then_go_on_test():
     expect("cut-then-go-on: silence after it fails", run(called=False, again=False), 1, "FAIL answered")
     expect("cut-then-go-on: called after six seconds fails", run(settled_s=59.0), 1, "FAIL called-at-once")
     expect("cut-then-go-on: called for another reason isn't this fact", run(why="for_me"), 1, "FAIL called-by-the-window: the line is called by for_me")
-    expect("cut-then-go-on: not told as over its words fails", run(over=()), 1, "FAIL told-as-over-its-words")
+    expect("cut-then-go-on: not told as over its words waits for contract 0.184", run(over=()), 0, "WARN told-as-over-its-words")
     expect("cut-then-go-on: a story of ten seconds is no case", run(began_s=42.0), 1, "FAIL case-long-story")
     expect("cut-then-go-on: a voice still speaking as he begins is no case", run(quiet_first=False), 1, "FAIL case-quiet-first")
 
@@ -2714,7 +2714,7 @@ def main():
     expect("reminder: pending again later fails", reminder_scene(comes_back=True).run("reminder"), 1, "FAIL done-in-the-schedule")
     expect("reminder-stalled: passes the same way", reminder_scene().run("reminder-stalled"), 0)
 
-    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None):
+    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None, answer_s=375, why="window"):
         r = Recording()
         event = {"skill": "welcome-back", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
@@ -2735,7 +2735,15 @@ def main():
                                        "at_us": int(365.5 * S)})
         for n in range(said):
             r.outcome(367 + n, f"s1-{n}", "s1", who="skills", what="say")
+        r.add(answer_s, "hearing/line", {"line": "l1", "final": True, "words": "Thanks, good to be back.", "called": {"open": False},
+                                         "start_us": answer_s * S})
+        r.add(answer_s + 0.1, "call/verdict", {"line": "l1", "settled": True, "called": {"open": bool(why), "why": why}})
         return r
+
+    expect("thought-welcome: their answer to the hello not called fails", welcome(why=None).run("thought-welcome"), 1,
+           "FAIL answer-called: their answer to the hello isn't called by the window")
+    expect("thought-welcome: called by the thinking alone fails", welcome(why="for_me").run("thought-welcome"), 1, "FAIL answer-called")
+    expect("thought-welcome: an answer long after it is no case", welcome(answer_s=390).run("thought-welcome"), 1, "FAIL case-after-the-hello")
 
     expect("thought-welcome: a pick given its turn passes, no `answered` said",
            welcome(let=False, turn="given").run("thought-welcome"), 0, "PASS let-through")
