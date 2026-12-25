@@ -11541,6 +11541,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         look[axis] -= left.clamp(turn.min(0.0), turn.max(0.0));
                     }
                 }
+            } else if !asked_now.held
+                && playing.is_some_and(|(clip, _)| crate::aim_run::is_look(clip))
+            {
+                // A whole-arm look has the head: the gaze waits, and goes on where it was once
+                // that is over or a look at someone is laid over it. Following them meanwhile, it
+                // pulled the base against the end of its reach, and aimed beside them.
+                gaze.held(seen, now.as_micros().try_into().unwrap_or(u64::MAX));
             } else if !asked_now.held {
                 // A look at the face begins: the turn is measured now and not
                 // as it was asked. The lamp may have risen in between, or the
@@ -11560,7 +11567,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         })
                     {
                         gaze.look_to(turn);
-                    } else if let Some((clip, from)) = playing.as_mut() {
+                    } else if let (Some((clip, from)), None) = (playing.as_mut(), carry) {
+                        // Laid over another look, it lasts as long as that one's way back.
                         *from = now.saturating_sub(Duration::from_micros(clip.duration_us()));
                     }
                 }

@@ -389,9 +389,10 @@ impl Gaze {
         self.offset
     }
 
-    /// One step while the gate holds the head still: nothing turns, and nothing is measured for a
-    /// turn, but who is there is still seen. So a look asked as the hold ends (a call just after
-    /// "stop") follows them from there, and isn't given up for want of a sight.
+    /// One step while something else has the head, the gate's hold or a whole-arm look: nothing
+    /// turns, and nothing is measured for a turn, but who is there is still seen. So a look asked
+    /// as that ends (a call just after "stop") follows them from there, and isn't given up for
+    /// want of a sight.
     pub fn held(&mut self, seen: Option<Seen>, now_us: u64) {
         self.last_us = Some(now_us);
         self.forget();
