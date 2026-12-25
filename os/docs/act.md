@@ -103,8 +103,11 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   right.
 - **After a person's stop** an agent's act is refused as `stopped` when its work was asked for before the
   stop, also when the act is asked after it and however long ago the work was. Nothing here says which
-  work is "acting now": the time of the line decides, as for every other act. The work itself is
-  `pai-tasks`' to end.
+  work is "acting now": the time of the line decides, as for every other act.
+- **The stop ends the work too**, in its agent: the work whose move, light or act of the library it cut,
+  and any skill on the robot (`args.skill`), also between two moves, before its first, or before it has
+  a number. `pai-act` asks `tasks/stop` for each, by its number, and its end is told as any stop's is.
+  Other work, with nothing on the robot just then, goes on.
 - An act for work that `pai-act` didn't start, or no longer knows after a restart, is refused as
   `unknown_work`: nobody could tell whether a stop has ended it.
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
@@ -398,7 +401,8 @@ turn: `pai-tasks` keeps its own queue.
   (`no_such_computer`, `no_agent_there`, or `pai-tasks`' own code) and prepared nowhere else.
 - An answer that can't say whether a change was made is asked again, whole, under a new call id. A
   start is tried once, under the ask's own id, which its `robot/outcome` names.
-- A person's stop ends the lamp's own acts, not work already with the agent.
+- A person's stop ends the lamp's own acts, a skill on the robot, and the work whose act it cut. Other work with an
+  agent goes on, until somebody asks for that work to stop.
 
 ## What holds
 

@@ -409,6 +409,8 @@ pub struct Turns {
     works: VecDeque<Work>,
     /// The agents' newest acts, each with its work's number.
     of_work: VecDeque<(String, u64)>,
+    /// The works a person's stop ended, for `pai-tasks` to end in their agents.
+    stopped_works: Vec<u64>,
     /// The names of the library's acts.
     library: BTreeSet<String>,
 }
@@ -425,8 +427,13 @@ struct Work {
     /// When that line ended, else when it was asked to start: a stop said since holds its acts,
     /// however long ago the line was.
     asked_us: u64,
-    /// It ended, or a person stopped it.
+    /// A skill on the robot: the robot's own doing, so a person's stop ends it between two moves
+    /// too, and before its first.
+    skill: bool,
+    /// Nothing asked for it gets a turn: its agent has let go of it, or a person stopped it.
     over: bool,
+    /// Its end was told.
+    ended: bool,
 }
 
 /// A skill's run, as it was started.
@@ -594,7 +601,31 @@ impl Turns {
     pub fn work_started(&mut self, id: &str, task: u64) {
         if let Some(work) = self.works.iter_mut().rev().find(|work| work.id == id) {
             work.task = Some(task);
+            // Stopped before it had a number.
+            if work.over {
+                self.stopped_works.push(task);
+            }
         }
+    }
+
+    /// A person's stop ended the act `id`: the work it was for ends with it.
+    pub fn stop_work_of(&mut self, id: &str) {
+        let task = found(&self.of_work, id);
+        self.stop_works(|work| task.is_some() && work.task == task);
+    }
+
+    fn stop_works(&mut self, ends: impl Fn(&Work) -> bool) {
+        for work in &mut self.works {
+            if !work.over && !work.ended && ends(work) {
+                work.over = true;
+                self.stopped_works.extend(work.task);
+            }
+        }
+    }
+
+    /// The works a person's stop ended since last asked, by number.
+    pub fn stopped_works(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.stopped_works)
     }
 
     /// The work `task` is over: nothing asked for it gets a turn from now on.
@@ -606,7 +637,9 @@ impl Turns {
                 task: Some(task),
                 asked_by: None,
                 asked_us: 0,
+                skill: false,
                 over: true,
+                ended: false,
             });
         }
         for work in &mut self.works {
@@ -1098,6 +1131,9 @@ impl Turns {
     /// send, if any.
     pub fn outcome(&mut self, id: &str, went: &Went, gate: &Gate, now_us: u64) -> Option<Ask> {
         self.sent.take_if(|sent| *sent == id);
+        for work in self.works.iter_mut().filter(|work| work.id == id) {
+            work.ended = true;
+        }
         let device = self
             .held
             .iter()
@@ -1247,7 +1283,8 @@ impl Turns {
     /// `held` (the gate holds `all` just after a stop). A request made before the stop gets no turn
     /// after it. **What a person asked for in a line that ended no earlier than `said_us` stays**
     /// (contract 0.122): the model judges a stop about a second after its words, and what was asked
-    /// meanwhile isn't what they stopped.
+    /// meanwhile isn't what they stopped. The work whose act it ends is over too, and so is a skill
+    /// on the robot ([`Self::stopped_works`]); work with nothing on the robot goes on.
     pub fn stop(&mut self, said_us: u64, at_us: u64) -> Vec<ActRequest> {
         let was = self.stopped.unwrap_or(StoppedAt { said_us, at_us });
         let stopped = StoppedAt {
@@ -1257,6 +1294,8 @@ impl Turns {
         self.stopped = Some(stopped);
         let asked_at = &self.asked_at;
         let stays = |id: &str| found(asked_at, id).is_some_and(|us| us >= stopped.said_us);
+        let cut = self.held.values().map(|turn| turn.act.id.clone());
+        let cut: Vec<_> = cut.filter(|id| !stays(id)).collect();
         self.held.retain(|_, turn| stays(&turn.act.id));
         for run in &mut self.runs {
             run.stopped |= !stays(&run.id);
@@ -1285,6 +1324,10 @@ impl Turns {
             }
         }
         waited.extend(self.remark.take());
+        for id in cut {
+            self.stop_work_of(&id);
+        }
+        self.stop_works(|work| work.skill && work.asked_us < stopped.said_us);
         waited
     }
 
@@ -1490,7 +1533,9 @@ impl Turns {
                 task: None,
                 asked_by: heard_line(request),
                 asked_us: line_us.unwrap_or(request.at_us),
+                skill: action.args.contains_key(ActRequest::SKILL),
                 over: false,
+                ended: false,
             });
             while self.works.len() > SEEN_MOST {
                 self.works.pop_front();
@@ -2363,6 +2408,76 @@ mod tests {
             turns.request(&late, &open(), &judged, stop_us + 5_000),
             Taken::Passed("stopped")
         );
+    }
+
+    /// A person's stop ends the work whose act it cuts, and a skill on the robot also between two
+    /// moves and before its first. Work with nothing on the robot goes on, and so does what was
+    /// asked for since; what ended by itself is not ended again.
+    #[test]
+    fn a_stop_ends_the_work_it_cuts_and_a_skill_on_the_robot() {
+        const LINE_US: u64 = 100;
+        const STOP_US: u64 = 1_000;
+        // Work 7, started from a line that ended at `line_us`, by its yes or as a skill.
+        let started = |arg: &str, line_us: u64| {
+            let mut turns = Turns::new();
+            turns.line_ended("line-1", line_us);
+            let mut start = req("d1-a1", "line-1", "talk", "task", "Do the dance.");
+            start.action.args.insert(arg.into(), json!("a-dance"));
+            start.asked_by = Some("line-1".into());
+            start.at_us = line_us + 1;
+            let taken = turns.request(&start, &open(), &judged, line_us + 1);
+            assert!(matches!(taken, Taken::Given(Ask::Task { .. })), "{taken:?}");
+            turns
+        };
+        let moves = |turns: &mut Turns, now_us: u64| {
+            let mut act = req("s1", "run-1", "thought", "body", "bob");
+            (act.from, act.task, act.at_us) = (ActFrom::Agent, Some(7), now_us);
+            let taken = turns.request(&act, &open(), &judged, now_us);
+            assert!(matches!(taken, Taken::Given(Ask::Move { .. })), "{taken:?}");
+        };
+        let ends = |turns: &mut Turns| {
+            turns.stop(STOP_US, STOP_US + 5);
+            let ended = turns.stopped_works();
+            // A second stop finds nothing more to end.
+            turns.stop(STOP_US + 10, STOP_US + 15);
+            assert_eq!(turns.stopped_works(), Vec::<u64>::new());
+            ended
+        };
+        let (yes, skill) = (ActRequest::START, ActRequest::SKILL);
+        for (arg, moved, over, ended) in [
+            (yes, true, false, vec![7]),
+            (skill, true, false, vec![7]),
+            // Its move is over, and the next one not asked yet.
+            (yes, true, true, vec![]),
+            (skill, true, true, vec![7]),
+            // It hasn't moved yet.
+            (yes, false, false, vec![]),
+            (skill, false, false, vec![7]),
+        ] {
+            let mut turns = started(arg, LINE_US);
+            turns.work_started("d1-a1", 7);
+            if moved {
+                moves(&mut turns, 200);
+            }
+            if over {
+                turns.outcome("s1", &Went::Did, &open(), 300);
+            }
+            assert_eq!(ends(&mut turns), ended, "{arg}, {moved}, {over}");
+        }
+        // One without a number yet is ended as its number comes.
+        let mut turns = started(skill, LINE_US);
+        assert_eq!(ends(&mut turns), Vec::<u64>::new());
+        turns.work_started("d1-a1", 7);
+        assert_eq!(turns.stopped_works(), [7]);
+        // Done before the stop, or asked for after its words.
+        let mut turns = started(skill, LINE_US);
+        turns.work_started("d1-a1", 7);
+        turns.outcome("d1-a1", &Went::Did, &open(), 300);
+        assert_eq!(ends(&mut turns), Vec::<u64>::new());
+        let mut turns = started(skill, STOP_US + 50);
+        turns.work_started("d1-a1", 7);
+        turns.stop(STOP_US, STOP_US + 60);
+        assert_eq!(turns.stopped_works(), Vec::<u64>::new());
     }
 
     /// The lamp's own move, begun between the words of a stop and the stop, ends with it: its ask
