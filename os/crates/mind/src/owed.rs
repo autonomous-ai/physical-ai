@@ -318,20 +318,23 @@ impl Mind {
     /// before that answer (the virtual lamp, 25 Dec). In a room that is never quiet it waits no
     /// longer than an answer's acts do ([`crate::NEWER_LINE_WAIT_MOST`]).
     fn line_first(&self, owed: &mut Owed) -> bool {
-        let answered = self.aloud.load(Ordering::SeqCst) > 0;
-        if owed.told_in.is_some() && answered {
-            return true;
-        }
-        self.line_under_way(owed.told_in.as_ref(), &mut owed.waits_since)
+        self.answer_first(owed.told_in.as_ref(), &mut owed.waits_since)
     }
 
-    /// Whether a line is open, or isn't judged yet, or its answer, made knowing what is to be told
-    /// (`told_in`), isn't over; `waits_since` is since when it was so.
-    pub(crate) fn line_under_way(
+    /// Whether what is to be told waits for an answer: one made knowing it (`told_in`) that is being
+    /// said, or a line under way ([`Self::line_under_way`]).
+    pub(crate) fn answer_first(
         &self,
         told_in: Option<&String>,
         waits_since: &mut Option<Instant>,
     ) -> bool {
+        let answered = self.aloud.load(Ordering::SeqCst) > 0;
+        told_in.is_some() && answered || self.line_under_way(told_in, waits_since)
+    }
+
+    /// Whether a line is open, or isn't judged yet, or its answer, made knowing what is to be told
+    /// (`told_in`), isn't over; `waits_since` is since when it was so.
+    fn line_under_way(&self, told_in: Option<&String>, waits_since: &mut Option<Instant>) -> bool {
         let line = self.senses.voice_line();
         let verdict = (line.as_ref().and_then(|(turn, _)| turn.request))
             .and_then(|request| self.senses.voice_verdict(request));
@@ -580,6 +583,8 @@ mod tests {
         /// What `pai-schedule` was told.
         told: Mutex<Vec<Value>>,
         said: Mutex<Vec<String>>,
+        /// Under which ids.
+        says: Mutex<Vec<String>>,
         /// How the newest ask ended.
         end: Mutex<Option<(Went, Option<&'static str>)>>,
         /// How much of its words the voice says were heard.
@@ -642,10 +647,12 @@ mod tests {
             self.0.asked.lock().unwrap().push(request.clone());
         }
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
-            // The end is the ask's own. Its words have an id of their own (`say_id`), and the mind
-            // looks for their end meanwhile: that look must not take this one.
-            let words = ask.contains("-s");
-            let (went, why) = self.0.end.lock().unwrap().take_if(|_| !words)?;
+            // The mind waits for the end of a telling's words too ([`Mind::until_said`]): `end` is
+            // the telling's own, by the id it was asked under, or the end of an answer's words.
+            if self.0.says.lock().unwrap().iter().any(|say| say == ask) {
+                return None;
+            }
+            let (went, why) = self.0.end.lock().unwrap().take()?;
             Some(
                 serde_json::from_value(json!({"ask": ask, "who": "voice", "what": "talk",
                     "outcome": went, "why": why, "at_us": 1, "took_ms": 1,
@@ -673,6 +680,7 @@ mod tests {
         ) -> Result<String, String> {
             let due = [acts::SaidFor::Due, acts::SaidFor::Ring];
             assert!(due.contains(&to), "what a person asked to be told of");
+            self.0.says.lock().unwrap().push(id.to_owned());
             self.0.said.lock().unwrap().push(text.to_owned());
             Ok(id.to_owned())
         }

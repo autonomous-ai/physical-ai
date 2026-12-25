@@ -41,13 +41,14 @@ fn read_request(listener: &TcpListener) -> (std::net::TcpStream, String) {
 
 #[test]
 fn only_short_public_fields_are_returned() {
-    let item = json!({"title":"越".repeat(600),"url":"https://example.org","content":"x".repeat(900),"debug":"private"});
+    let item = json!({"title":"越".repeat(600),"url":"https://example.org","content":"x".repeat(900),"publishedDate":"2026-11-20","debug":"private"});
     let body =
         json!({"query":"private","results":[{},{"url":"file:///tmp/a"},item,item,item,item]});
     let reply = results(&body).unwrap();
     assert_eq!(reply["results"].as_array().unwrap().len(), 3);
     assert_eq!(reply["results"][0]["title"], "越".repeat(500));
     assert_eq!(reply["results"][0]["text"], "x".repeat(500));
+    assert_eq!(reply["results"][0]["date"], "2026-11-20");
     assert!(!reply.to_string().contains("private"));
     assert_eq!(results(&json!({"results":[]})), Some(json!({"results":[]})));
     assert!(results(&Value::Null).is_none());
@@ -373,4 +374,25 @@ async fn a_slow_question_is_answered_when_its_answer_comes_and_holds_up_no_other
     assert_eq!(quick["results"][0]["text"], "quick, asked");
     assert_eq!(own["results"][0]["text"], "own, its own");
     assert!(quick_at < slow_at && own_at < slow_at);
+}
+
+/// The journal has who asked, what came and how long it took, and none of the words.
+#[test]
+fn the_journal_has_one_line_for_a_question_and_none_of_its_words() {
+    let page = json!({"title": "Hue", "url": "https://w.invalid/hue", "text": "Rain."});
+    for (said, came) in [
+        (json!({"results": [page, page]}), "2 pages"),
+        (json!({"results": [page]}), "1 page"),
+        (json!({"results": []}), "nothing found"),
+        (json!({"why": "busy"}), "none (busy)"),
+    ] {
+        assert_eq!(
+            journalled(
+                Some("pai-mind.service"),
+                &said,
+                Duration::from_millis(1_234)
+            ),
+            format!("pai-search: asked by pai-mind.service: {came}, after 1234 ms")
+        );
+    }
 }

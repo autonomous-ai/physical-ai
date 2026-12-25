@@ -109,11 +109,18 @@ fn results(body: &Value) -> Option<Value> {
             {
                 return None;
             }
-            Some(json!({
+            let mut told = json!({
                 "title": cut(item["title"].as_str().unwrap_or(url)),
                 "url": url,
                 "text": cut(item["content"].as_str().unwrap_or_default())
-            }))
+            });
+            // As the engine gives it: which of two pages that disagree is the newer.
+            if let Some(date) = item["publishedDate"].as_str().map(cut)
+                && !date.is_empty()
+            {
+                told["date"] = json!(date);
+            }
+            Some(told)
         })
         .take(3)
         .collect();
@@ -140,7 +147,7 @@ async fn answer(provider: &impl Provider, body: &Value, own: bool, deadline: Ins
 }
 
 /// The questions being looked up, each with the request it answers.
-type Looking = JoinSet<(Request, Value)>;
+type Looking = JoinSet<(Request, Value, Instant)>;
 
 /// Takes the questions that came and answers those whose lookup is over: one round, which waits
 /// up to a second for a question when nothing is looked up. Whether it answered one. Runs in a
@@ -160,18 +167,39 @@ async fn serve_round<P: Provider + 'static>(
         wait = Duration::ZERO;
         let (provider, own) = (provider.clone(), thinking(&request));
         looking.spawn_local(async move {
+            let began = Instant::now();
             let by = request.deadline.checked_sub(WAY_BACK);
             let by = by.unwrap_or(request.deadline);
             let said = answer(&*provider, &request.body, own, by).await;
-            (request, said)
+            (request, said, began)
         });
     }
     let over = tokio::time::timeout(READ_EVERY, looking.join_next());
-    if let Ok(Some(Ok((request, said)))) = over.await {
+    if let Ok(Some(Ok((request, said, began)))) = over.await {
+        eprintln!(
+            "{}",
+            journalled(request.caller.unit.as_deref(), &said, began.elapsed())
+        );
         let _ = server.reply(request, Ok(said));
         return Ok(true);
     }
     Ok(false)
+}
+
+/// The journal's line of a question that is over: who asked, what came and how long it took. Never the
+/// question, nor a page's words or address.
+fn journalled(asker: Option<&str>, said: &Value, took: Duration) -> String {
+    let asker = asker.unwrap_or("?");
+    let came = match said["results"].as_array().map(Vec::len) {
+        Some(0) => "nothing found".to_owned(),
+        Some(1) => "1 page".to_owned(),
+        Some(pages) => format!("{pages} pages"),
+        None => format!("none ({})", said["why"].as_str().unwrap_or("failed")),
+    };
+    format!(
+        "pai-search: asked by {asker}: {came}, after {} ms",
+        took.as_millis()
+    )
 }
 
 /// Whether the thinking or an agent asked, for itself: pai-cloud lets it go after a talk's.
