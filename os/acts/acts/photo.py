@@ -1,42 +1,44 @@
+# Learned from: https://commons.wikimedia.org/wiki/File:High_Speed_Flash_Photography.webmhd.webm
+# Seconds 135.875–142.875, by Mechelelewis, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+# Half-second beats. Adapt the hands setting the flash, the lights dimming at 2.5,
+# the outstretched hold and the white frame at 10. Add a small test click first.
 import random
 
-from pai_act.flow import LEAN, TALL, Flow, burst, glow, run
+from pai_act.flow import LEAN, TALL, Flow, glow, run
 
 
 async def photo(robot, size=1.0, speed=1.0):
-    """Frames a pretend portrait, snaps it twice with a white flash, then lifts up proudly in gold."""
+    """Tries the shutter, leans in to frame a portrait, holds still for a big flash and lifts up in gold."""
     side = random.choice((-1, 1))
-    focus = LEAN | {"turn": 0, "tilt": 0}
-    portrait = LEAN | {"tilt": 26 * side}
-    white = glow((1, 1, 1))
+    aim = LEAN | {"turn": 0, "tilt": 0}
     shutter = Flow(
         body=[
-            (1.6, {"shoulder": -10, "elbow": -8, "turn": 15 * side, "tilt": -12 * side}),
-            (3.5, focus), (4.3, focus),
-            (5.5, {"shoulder": 6, "elbow": 12, "nod": 8}),
-            (7, portrait), (8.3, portrait),
-            (9.8, {"shoulder": 0, "elbow": 14, "nod": 10, "tilt": 4 * side}),
-            (11.8, TALL | {"nod": 10, "tilt": -10 * side}),
-            (12.7, {"nod": 6}), (15, {}),
+            (1.4, {"shoulder": -9, "elbow": -4, "turn": 12 * side, "tilt": -12 * side}),
+            (2.8, {"shoulder": 6, "elbow": 3, "turn": 4 * side, "tilt": 16 * side}),
+            (3.8, {"shoulder": 0, "elbow": 10, "nod": 8}),
+            (5.5, {"shoulder": -8, "elbow": -10, "nod": -9, "turn": -9 * side, "tilt": 9 * side}),
+            (7.9, aim), (10.3, aim),
+            (12.2, TALL | {"nod": 7, "tilt": -10 * side, "turn": -6 * side}),
+            (14.4, {}),
         ],
         light=[
-            (0, run("cyan", 2, way=side)), (2.2, glow("green", 0.35), 1),
-            (3.85, white, 0.15), (4.4, glow("off"), 0.16),
-            (4.9, run("cyan", 1.7, way=-side), 0.6), (6.6, glow("green", 0.35), 0.5),
-            (7.85, white, 0.15), (8.4, glow("off"), 0.16),
-            (9.3, burst("yellow", 4), 1), (10.6, glow("yellow", 0.95), 1.2),
-            (12.3, glow("warm", 0.4), 2.7),
+            (0, run("cyan", 2, way=side)), (2.1, glow("green", 0.23), 0.65),
+            (2.85, glow("white", 0.48), 0.15), (3.25, glow("off"), 0.15),
+            (4, run("cyan", 2.5, way=-side), 0.6), (7.1, glow("green", 0.32), 0.8),
+            (9.15, glow("off"), 0.35), (9.8, glow((1, 1, 1)), 0.2),
+            (10.45, glow("off"), 0.15), (10.8, glow("yellow"), 1.4),
+            (12.5, glow("warm", 0.4), 2),
         ],
-        beat=random.uniform(0.45, 0.49) / speed, size=size * random.uniform(0.95, 1),
+        beat=random.uniform(0.493, 0.503) / speed, size=size * random.uniform(0.96, 1),
     )
     going = shutter.play(robot, "white")
-    await shutter.at(2)
+    await shutter.at(3)
+    robot.say("[soft shutter click] Chick.")
+    await shutter.at(7.8)
     if side > 0:
         robot.say("[playful, smiling] Cheese!")
     else:
         robot.say("[bright, playful] Smile!")
-    await shutter.at(4)
-    robot.say("[sharp camera shutter] Ka-chick!")
-    await shutter.at(8)
-    robot.say("[camera shutter, crisp] Ka-click!")
+    await shutter.at(10)
+    robot.say("[crisp camera shutter] Ka-CLICK!")
     await going
