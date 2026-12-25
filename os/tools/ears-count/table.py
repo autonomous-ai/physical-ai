@@ -6,11 +6,8 @@ Same: each window pai-ears scored, given to the model again off the bus: the sam
 import collections, csv, json, sys, wave
 import numpy as np, onnxruntime as ort
 from pathlib import Path
-M, R, W0 = map(Path, sys.argv[1:4]); N = (Path(__file__).parents[2] / 'crates/ears/src/named_kinds.txt').read_text().splitlines(); PLACE = {494, 520, *range(500, 507)}; ix = {n: i for i, n in enumerate(N)}
-few = lambda *w: {i for i, n in enumerate(N) if any(k in n.lower() for k in w)}; own = lambda *n: {ix[x] for x in n}
-G = {'music': set(range(132, 277)), 'knock': own('Knock', 'Tap', 'Thump, thud', 'Thunk'), 'door': own('Door', 'Sliding door', 'Slam', 'Cupboard open or close', 'Drawer open or close', 'Squeak', 'Creak'), 'cough': own('Cough', 'Throat clearing', 'Sneeze'), 'laughter': set(range(13, 19)),
-     'keys': own('Keys jangling', 'Coin (dropping)', 'Jingle, tinkle'), 'cups': own('Dishes, pots, and pans', 'Cutlery, silverware', 'Chink, clink', 'Glass', 'Clang', 'Ding'), 'alarm': few('alarm', 'siren', 'buzzer', 'beep', 'bleep', 'ringtone', 'telephone', 'bell'),
-     'dog': own('Dog', 'Bark', 'Yip', 'Howl', 'Bow-wow', 'Growling', 'Whimper (dog)', 'Domestic animals, pets', 'Animal'), 'speech': set(range(13)), 'typing': own('Typing', 'Typewriter', 'Computer keyboard'), 'steps': own('Walk, footsteps', 'Run')}
+from names import G, N, PLACE
+M, R, W0 = map(Path, sys.argv[1:4])
 o = ort.SessionOptions(); o.intra_op_num_threads = 4; S = ort.InferenceSession(str(W0 / 'yamnet.onnx'), o); I = S.get_inputs()[0].name
 mel = lambda f: 1127 * np.log(1 + f / 700); fb = np.arange(257) * 16000 / 512; e = 700 * (np.exp(np.linspace(mel(125), mel(7500), 66) / 1127) - 1)
 F = np.maximum(0, np.minimum((fb[:, None] - e[None, :-2]) / (e[1:-1] - e[:-2]), (e[None, 2:] - fb[:, None]) / (e[2:] - e[1:-1]))); H = np.zeros(512); H[56:456] = .5 - .5 * np.cos(2 * np.pi * np.arange(400) / 400)
