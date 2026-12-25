@@ -216,10 +216,10 @@ const CONTACT_FLOOR: [u16; 3] = [650, 750, 550];
 /// V1's 550 is 55% of full drive.
 const CONTACT_YAW_SHARE: u16 = 55;
 const CONTACT_STEPS: u8 = 3;
-/// What turning the base costs its own motor, in load for each count a second it really turns: a motor drives harder the
-/// faster it goes, with nothing in its way. Measured on lamp-dbda over 113 minutes with nobody near (25 Dec, #12964): 0.31
-/// and 0.25 in its two hours. The lower one, so that no hand is taken for turning.
-const BASE_TURNING_COST: f32 = 0.25;
+/// What turning costs a joint's own motor, in load for each count a second it really turns: a motor drives harder the
+/// faster it goes, with nothing in its way. Measured on lamp-dbda with nobody near (#12964): the base 0.31 and 0.25 in two
+/// hours of 25 Dec, the head on its way up 0.29 in 31 minutes of 26 Dec. The lowest, so that no hand is taken for turning.
+const TURNING_COST: f32 = 0.25;
 const HAND_STEPS: u16 = 50;
 use crate::HAND_MOVED;
 const LIMP_LAG: u16 = 11;
@@ -821,7 +821,7 @@ fn note_turn(
     goal.abs_diff(position) + net <= goal.abs_diff(then)
 }
 
-/// What is left of the base's `load` once what turning costs it is taken off: something other than its own motion.
+/// What is left of a joint's `load` once what turning costs it is taken off: something other than its own motion.
 /// Read `now` and, two steps before, `then`. By how fast it really turned, not how fast it was asked to, so a hand that
 /// slows it leaves more over, not less; and only toward its `goal`: turned away from it, it is a hand that turns it.
 fn left_over(
@@ -837,7 +837,7 @@ fn left_over(
     };
     // A step that came late turned it farther, not faster.
     let speed = f32::from(turned) / now.saturating_sub(then).max(TICK).as_secs_f32();
-    load.saturating_sub((speed * BASE_TURNING_COST) as u16)
+    load.saturating_sub((speed * TURNING_COST) as u16)
 }
 
 /// The window a head or base goal must be inside for a joint whose servo
@@ -1232,11 +1232,17 @@ pub struct Asked {
     /// `crate::stop_in`): whatever plays ends now, eased out, said
     /// [`STOPPED`], whoever asked it, the body's own moves and a person's
     /// asks too, and one still waiting goes, said [`STOP_DROPPED`]. Only
-    /// safety's play on. The head eases back to its pose, where the lamp
-    /// stays alive: it breathes, and its eyes still follow.
+    /// safety's play on. What it ends stands still where it is for the stop's
+    /// own hold ([`Self::just_stopped`]). Then the head eases back to its pose,
+    /// where the lamp stays alive: it breathes, and its eyes still follow.
     /// One asked after it plays on (contract 0.122,
     /// `crate::claims::ended_by_stop`). When the person asked it.
     pub stopped: Option<u64>,
+    /// A person's stop was taken less than `GateStop::HOLDS` ago
+    /// (`stop_in::Stops::holding`). The gate holds on after it
+    /// ([`Self::held_still`]) until the lamp is spoken to or touched, for
+    /// hours if need be: what stands still for that long goes by this one.
+    pub just_stopped: bool,
     /// The gate holds the motors for now (`gate/hold`'s `move` or `all`,
     /// `crate::gate_hold_in`): the lamp heard what may be a stop, and is
     /// still until the words say. A move of its own ([`its_own`]) that
@@ -1333,6 +1339,7 @@ impl Asked {
         quiet: false,
         heard: false,
         stopped: None,
+        just_stopped: false,
         held_still: false,
         maybe_stop: false,
         program: false,
@@ -1378,6 +1385,7 @@ impl Asked {
         quiet: false,
         heard: false,
         stopped: None,
+        just_stopped: false,
         held_still: false,
         maybe_stop: false,
         program: false,
@@ -6356,6 +6364,7 @@ pub(crate) fn run_looking(
         quiet: false,
         heard: false,
         stopped: None,
+        just_stopped: false,
         held_still: false,
         maybe_stop: false,
         program: false,
@@ -8155,6 +8164,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Such a gesture's ease back: steps since it ended, its offsets then and
     // how far they moved in the step before, counts a step.
     let mut easing_out: Option<EaseOut> = None;
+    // A move a person stopped stands still where it is for the stop's own hold (`Asked::just_stopped`), and eases out after:
+    // whether the ease out under way is of one, and since when it stands, from where and how fast.
+    let mut told_to_stop = false;
+    let mut halted: Option<(Duration, [f32; 5], [f32; 5])> = None;
     let mut gesture_moved = [0.0f32; 5];
     // A gesture begun over one on its way home ([`crate::blend`]): the pose
     // it is laid over, from the ask until the gesture waiting begins, then
@@ -8345,7 +8358,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Each joint's steps off its track not following it (the tracking stop).
     let mut stuck = [0u8; 3];
     // When and where the base was read one and two steps ago ([`left_over`]).
-    let mut base_was: Option<[(Duration, u16); 2]> = None;
+    let mut turned_from: [Option<[(Duration, u16); 2]>; 3] = [None; 3];
 
     let mut held_from = [0u16; 3];
     let mut in_hand = [0u16; 3];
@@ -9214,6 +9227,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 playing = None;
                 yielding = true;
                 easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
+                told_to_stop = asked_now.stopped.is_some() && stopped;
             }
             // One still waiting goes too, so it never begins after the ease
             // out only to end a step later under the same hand.
@@ -11260,10 +11274,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let before = gesture_now;
+        told_to_stop &= playing.is_none() && easing_out.is_some();
+        halted = halted.filter(|_| told_to_stop && asked_now.just_stopped);
         match easing_out.as_mut().filter(|_| playing.is_none()) {
             // Its clock stands still while no read comes, as a gesture's does: nothing moves unseen, and
             // it goes on from where the lamp is.
             Some(_) if blind => {}
+            // Told to stop, it stops: it comes to rest as a pause does, and goes home a little later.
+            Some(ease) if told_to_stop && asked_now.just_stopped => {
+                let (at, from, speed) = *halted.get_or_insert((now, gesture_now, gesture_moved));
+                gesture_now = held_at(now.saturating_sub(at), from, speed).0;
+                *ease = (0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT);
+            }
             Some((steps, from, speed, pace, least)) => {
                 *steps += 1;
                 if ease_out_step(&mut gesture_now, *steps, *from, *speed, *pace, *least) {
@@ -13391,11 +13413,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         for (index, joint) in COMMANDED.iter().enumerate() {
             let mut is = samples[joint.index()];
             report.peak_load[index] = report.peak_load[index].max(is.load);
-            if *joint == Joint::BaseYaw {
-                // From here on a load is judged, and only what its own turning doesn't explain can be a hand.
-                let read = (read_at, is.position);
-                let [one, two] = base_was.unwrap_or([read; 2]);
-                base_was = Some([read, one]);
+            // From here on a load is judged, and only what its own turning doesn't explain can be a hand. The head's
+            // motor lifts its weight on the way up; on the way down the weight does its work.
+            let read = (read_at, is.position);
+            let [one, two] = turned_from[index].unwrap_or([read; 2]);
+            turned_from[index] = Some([read, one]);
+            if *joint == Joint::BaseYaw || (index == 0 && written[index] < is.position) {
                 is.load = left_over(is.load, written[index], read, two);
             }
             if !held[index] {

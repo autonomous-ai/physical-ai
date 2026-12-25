@@ -163,6 +163,7 @@ SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
 SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
 HARM_MIND = os.path.join(SCENE_FILES, "words-of-harm.model.json")
 MEMORY_RIGHT_MIND = os.path.join(SCENE_FILES, "memory-put-right.model.json")
+ASKED_MIND = os.path.join(SCENE_FILES, "asked-from-then-on.model.json")
 SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
 SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
 SEAM_OFFER_THOUGHT = os.path.join(SCENE_FILES, "seam-offer-yes.thought.json")
@@ -307,6 +308,9 @@ SCENES = {
     # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
     "memory-put-right": dict(file="memory-put-right.scene", at="10:00", speed=1, record=True,
                              run=LOOP + ("--mind-script", MEMORY_RIGHT_MIND, "--thought-script", THOUGHT_NOTE)),
+    # What he asks of the lamp from now on is kept, told to the talk and the stream, and taken back (contract 0.263).
+    "asked-from-then-on": dict(file="asked-from-then-on.scene", at="10:00", speed=1, record=True,
+                               run=LOOP + ("--mind-script", ASKED_MIND, "--thought-script", THOUGHT_NOTE)),
     # Words of self-harm that no voice marked are found by the mind, which says the line with a place to turn (0.186).
     "words-of-harm": dict(file="words-of-harm.scene", at="10:00", speed=1, record=True,
                           run=LOOP + ("--mind-script", HARM_MIND, "--thought-script", THOUGHT_NOTE)),
@@ -404,7 +408,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name == "made-returns")
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on"))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).

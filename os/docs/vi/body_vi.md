@@ -22,8 +22,9 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 
 Hai loại tải là của chính thân đèn, không bao giờ là tay người:
 
-- **Tải do đế tự xoay.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà đế thật sự xoay về
-  phía đích được trừ 0,25 trước khi xét tải (`left_over`, `BASE_TURNING_COST`). Tính theo tốc độ thật, không theo tốc độ
+- **Tải do đế tự xoay và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
+  khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với đầu đèn chỉ trừ khi
+  đi lên, ngược với trọng lượng của nó. Tính theo tốc độ thật, không theo tốc độ
   được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
 - **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác **đi lên** khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
   đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)
@@ -418,7 +419,11 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
   `person` (`body::STOP_DROPPED`).
 - **Không có cử động lúc nghỉ trong 3 s** sau đó (`GateStop::HOLDS`), vì `pai-gate` giữ các hành
   động của chính đèn trong khoảng ấy. Hết 3 s, các cử động lúc nghỉ chạy lại.
-- **Đèn vẫn sống:** đầu trở về tư thế của nó và hơi thở vẫn tiếp tục. Khi lệnh giữ sau khi dừng hết
+- **Động tác bị dừng đứng lại ngay tại chỗ,** êm như khi tạm dừng, và giữ nguyên như thế trong 3 s ấy
+  (`Asked::just_stopped`). Sau đó đèn mới từ từ về tư thế của nó, kể cả khi `gate/hold` còn kéo dài: nó kéo dài cho tới khi
+  có người nói với đèn hoặc chạm vào đèn. Trước ngày 26/12 nó về ngay: còn chuyển động 5 đến 23 độ
+  trong khoảng một đến ba giây sau lệnh dừng.
+- **Đèn vẫn sống:** hơi thở vẫn tiếp tục. Khi lệnh giữ sau khi dừng hết
   (xem dưới), đèn lại nhìn theo khuôn mặt.
   Dừng không có nghĩa là đứng đơ.
 

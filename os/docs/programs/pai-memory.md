@@ -23,7 +23,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `hearing/line` | event | `pai-voice` |
+| `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `mind/thread` (not yet) | kept | not yet: `pai-mind` |
 | `world/state` | kept | `pai-world` |
 
@@ -60,7 +60,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 - **On a lamp:** `os/deploy/product/pai-memory.service`
 - **Tests:** beside the code and in `os/crates/memory/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-memory`
-- **Scenes that check a topic it writes:** `seam-forget`
+- **Scenes that check a topic it writes:** `asked-from-then-on`, `seam-forget`
 
 <!-- /facts -->
 

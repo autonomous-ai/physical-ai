@@ -9,7 +9,7 @@ The page is at http://127.0.0.1:8770/ (this computer only). What it is served:
   /events       server-sent events: every message kept (the last 10 minutes), then each newer one
   /kept.json    the same at once (a test)
   /media...     the pictures, the sound's level and the words (media.py)
-  /say          a line typed on the page, handed to pai-voice on the robot
+  /say          a line typed on the page, handed to pai-mind on the robot
 
 The robot is reached the way os/tools/lamp-lock.sh reaches it: PAI_SSH (the ssh command; default ssh with
 BatchMode, a 15 s connect timeout and a keepalive), PAI_SSH_OPTS (extra options, such as -J for a jump host),
@@ -62,13 +62,13 @@ STALL_S = 20            # no line for this long: the session is taken for dead
 # 30 turns each way, so they are judged by their publisher entries instead (README: "The listener").
 EXCLUDE = ("voice/", "mic2/")
 A_LAMP = r"^lamp-[0-9a-z]+$"
-# Typing to the lamp (the PM's 15:14 on #12464): a typed line handed to pai-voice on the lamp itself, which puts it
-# on hearing/line marked typed (Builder 2b's side). Only from this page (Handler.from_this_page),
-# one at a time. The command ends with the line as JSON; it prints one line, pai-voice's answer.
-# It is the running voice's own program that is asked, not the installed one: on a trial build they differ, and the
-# installed one may not know `type`. It answers {accepted, line, request, why} (#12673).
-SAY_COMMAND = ("v=/proc/$(systemctl show -p MainPID --value pai-voice.service)/exe; case \"$(sudo -n readlink $v)\" in "
-               "*/pai-voice|*/pai-voice' (deleted)') ;; *) echo 'pai-voice is not running' >&2; exit 3;; esac; exec sudo -n $v type")
+# Typing to the lamp (the PM's 15:14 on #12464): a typed line handed to pai-mind on the lamp itself, which puts it
+# on hearing/line marked typed (contract 0.272). Only from this page (Handler.from_this_page),
+# one at a time. The command ends with the line as JSON; it prints one line, pai-mind's answer.
+# It is the running mind's own program that is asked, not the installed one: on a trial build they differ, and the
+# installed one may not know `type`. It answers {accepted, line, why} (#12673).
+SAY_COMMAND = ("v=/proc/$(systemctl show -p MainPID --value pai-mind.service)/exe; case \"$(sudo -n readlink $v)\" in "
+               "*/pai-mind|*/pai-mind' (deleted)') ;; *) echo 'pai-mind is not running' >&2; exit 3;; esac; exec sudo -n $v type")
 SAY_MOST = 300
 SAY_TIMEOUT_S = 15
 SAY_LOCK = threading.Lock()
@@ -527,7 +527,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             and (self.headers.get("Content-Type") or "").startswith("application/json")
 
     def say(self, text):
-        """pai-voice's typed line, run once over SSH; its one line back, as a dict. In a replay: a made-up answer."""
+        """pai-mind's typed line, run once over SSH; its one line back, as a dict. In a replay: a made-up answer."""
         if REPLAY:
             return {"accepted": True, "line": "typed-%d" % now_ms(), "why": None, "replay": True}
         if not BESIDE_LOCK and lock_state(LAMP) == "held":

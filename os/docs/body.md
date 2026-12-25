@@ -205,8 +205,9 @@ servo stuck short of its goal still ends on tracking
 
 Two loads are the body's own, and never a hand:
 
-- **What turning costs the base.** Its motor drives harder the faster it goes, so 0.25 for each count a second it really
-  turns toward its goal is taken off before the load is judged (`left_over`, `BASE_TURNING_COST`). By the real speed, not
+- **What turning costs the base, and lifting the head.** A motor drives harder the faster it goes, so 0.25 for each count
+  a second it really turns toward its goal is taken off before the load is judged (`left_over`, `TURNING_COST`). The
+  head's only on its way up, against its weight. By the real speed, not
   the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
   quick turns said 59 hands in two hours with nobody near (25 Dec).
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
@@ -1951,8 +1952,10 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
   `person` (`body::STOP_DROPPED`).
 - **No shift at rest for 3 s** after it (`GateStop::HOLDS`), as `pai-gate` holds the lamp's own acts
   that long. After that, the shifts start again.
-- **It stays alive:** the head eases back to its pose, its breath goes on, and the face is still
-  followed. A stop is not a freeze.
+- **What it ended comes to rest where it is,** as a pause does, and stands so for those 3 s (`Asked::just_stopped`). Only
+  then the lamp eases back to its pose, also when `gate/hold` goes on, as it does until somebody speaks to the lamp or
+  touches it. It went home at once until 26 Dec: 5 to 23 degrees of moving, between one and three seconds after the word.
+- **It stays alive:** its breath goes on, and the face is still followed. A stop is not a freeze.
 
 Each stop's `id` is acted on once. A body without the bus takes none and plays as before. On a virtual
 lamp's scene `pai-gate` runs on the scene's clock, so the body reads its stop and its hold on that clock.

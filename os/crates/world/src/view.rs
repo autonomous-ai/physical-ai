@@ -239,52 +239,6 @@ pub(crate) struct Grown {
     news: VecDeque<(WorldEventKind, u64)>,
 }
 
-/// How `news` tells a change; nothing for the lamp's own doing, and for what the rest of the
-/// picture says better (where a line is, how long since anyone spoke).
-fn news_of(kind: WorldEventKind) -> Option<&'static str> {
-    use WorldEventKind as Kind;
-    Some(match kind {
-        Kind::Arrived => "someone arrived",
-        Kind::Left => "everyone left",
-        Kind::Touch => "you were touched",
-        Kind::HandOn => "a hand took hold of you",
-        Kind::HandOff => "the hand let go",
-        Kind::FaceCame => "a face came into view",
-        Kind::FaceGone => "a face went out of view",
-        Kind::Known => "you recognised someone",
-        Kind::Facing => "someone turned to you",
-        Kind::FacingAway => "someone turned away",
-        Kind::Near => "someone came close",
-        Kind::MovedBack => "someone moved back",
-        Kind::Laughed => "someone laughed",
-        Kind::HandRaised => "someone raised a hand",
-        Kind::SuddenSound => "there was a sudden sound",
-        Kind::Called => "someone said your name",
-        Kind::Conversation => "a talk with you began",
-        Kind::ConversationOver => "the talk with you ended",
-        Kind::RoomQuiet => "the room went quiet",
-        Kind::RoomBusy => "the room got busy",
-        Kind::Air => "the air changed",
-        Kind::TaskEnded => "a task ended",
-        Kind::Muted => "you were muted",
-        Kind::Unmuted => "you were unmuted",
-        Kind::SlideShut => "your microphone was shut",
-        Kind::SlideOpen => "your microphone was opened",
-        Kind::QuietHours => "quiet hours began",
-        Kind::QuietHoursOver => "quiet hours ended",
-        Kind::Outcome
-        | Kind::TaskBegan
-        | Kind::Paused
-        | Kind::Talking
-        | Kind::TalkingOver
-        | Kind::FacedLine
-        | Kind::Heard
-        | Kind::Judged
-        | Kind::Said
-        | Kind::Health => return None,
-    })
-}
-
 impl Grown {
     /// A person's words heard at `at_us`.
     pub(crate) fn spoke(&mut self, at_us: u64) {
@@ -300,8 +254,8 @@ impl Grown {
                 let ago = now_us.saturating_sub(*at);
                 let ago = (ago <= NEWS_US).then_some(ago / 1_000_000)?;
                 Some(match ago {
-                    0 => format!("{} just now", news_of(*kind)?),
-                    s => format!("{} {s} s ago", news_of(*kind)?),
+                    0 => format!("{} just now", kind.in_words()?),
+                    s => format!("{} {s} s ago", kind.in_words()?),
                 })
             })
             .collect();
@@ -320,7 +274,7 @@ impl Grown {
         reference: Option<String>,
         since_us: u64,
     ) {
-        if news_of(kind).is_some() {
+        if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
             self.news.push_back((kind, at_us));
             if self.news.len() > NEWS_KEPT {
