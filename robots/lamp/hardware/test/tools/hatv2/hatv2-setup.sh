@@ -32,6 +32,8 @@
 #     is plugged in, so it held its last colour on a lamp that was off (the lead, 17 Dec)
 #   - on the old names, the reset button, BT_3 (PL5): held 5 s and let go on a set-up lamp, a factory
 #     reset, as v1's under lampOS (lamp-hatv2-reset)
+#   - a login on UART7, header pins 8 and 10 (serial-getty@ttyS7, serial-getty-uart7.conf; the lead, 25 Dec: on by
+#     default, the connector is fitted on demand)
 # The reset and lampOS updates keep all of it: reset-plan.json lists none of these files, and an
 # update writes the image's files only with LAMP_UPDATE_IMAGE=on, keeping a lamp's own. The lamp's
 # own files are kept as *.before-hatv2-dev*. Run again any time: it ends in the same state.
@@ -119,6 +121,7 @@ else
   } > $SD/lamp-hatv2-reset.service.d/zz-hatv2.conf || fail "lamp-hatv2-reset's drop-in"
   rm -f $SD/lamp-hatv2-reset.service.d/zz-hatv2.conf.before-pai   # both names there and the rename leaves it as it is
 fi
+install -m 644 -D "$HERE/serial-getty-uart7.conf" $SD/serial-getty@ttyS7.service.d/uart7-115200.conf || fail "the login on UART7"
 rm -f "$CTL_HOLD"
 for u in $OWN; do rm -f /run/systemd/system/$u.service.d/zz-factory-hat-v2.conf; done
 systemctl daemon-reload; udevadm control --reload-rules
@@ -136,6 +139,8 @@ systemctl enable -q lamp-amp-auto.service && systemctl restart lamp-amp-auto || 
 bash "$HERE/code/services/install_fan.sh" >/dev/null 2>&1 || fail "lamp-fan: install_fan.sh failed"
 sleep 3; systemctl is-active -q lamp-fan || fail "lamp-fan is not running: $(systemctl show -p Result --value lamp-fan)"
 fan=active
+systemctl enable -q serial-getty@ttyS7.service || fail "the login on UART7 (serial-getty@ttyS7) cannot be switched on"
+[ ! -e /dev/ttyS7 ] || systemctl start serial-getty@ttyS7.service   # not restarted: somebody may be logged in there
 # Each daemon-reload above has lampos-setup-done.path start what lampos.target wants again, on a
 # lamp set up from the app: lamp-voice was back on the speaker within a second (lamp-fd08, 10 Dec).
 systemctl stop $PRE-voice
@@ -204,6 +209,13 @@ else
   privacy=$(cat /run/lamp-dev/privacy 2>/dev/null)
 fi
 [[ $privacy == open || $privacy == closed ]] || fail "the privacy slide reads '${privacy:-nothing}'"
+uart="login from the next power-on (this boot has not read uart7's overlay)"
+if [ -e /dev/ttyS7 ]; then
+  uart_is=$(systemctl is-active serial-getty@ttyS7) uart_baud=$(stty -F /dev/ttyS7 speed 2>/dev/null)
+  [ "$uart_is $uart_baud" = "active 115200" ] || fail "no login on UART7: serial-getty@ttyS7 is $uart_is, the port at ${uart_baud:-no} baud"
+  uart="login on ttyS7 at 115200, header pins 8 (TX) and 10 (RX)"
+fi
+echo "RECORD HATV2_UART=$uart"
 echo "RECORD HATV2_AUDIO=$VARIANT (asound: $ASOUND; lamp-amp-auto on $AMP_CARDS${dac_level:+; DAC $DAC_NAME $DAC_USBID, $dac_level})"
 echo "RECORD HATV2_MICS=mic 1 (room): $MIC1; mic 2 (voice): $MIC2"
 echo "RECORD HATV2_GPIOD=$GPIOD"
