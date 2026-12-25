@@ -125,6 +125,17 @@ const CHANGED: &[(&str, &str, &str)] = &[
         "# `pose` (#7415, docs/npu.md): asked of pai-npu on the bus's private call npu/app (#10152), the app's JPEG\n\
          # attached as a sealed memory file; the bus root is already writable here (--bus-root).\n",
     ),
+    // #12831: the app's Connect SDK switch has pai-control read the setting
+    // again, with no restart, so the robot's own agent keeps its body.
+    (
+        "product/pai-control.service",
+        "Restart=on-failure\nRestartSec=5s\n# The local agent's socket file",
+        "# The app's Connect SDK switch: the owner's setting is read again, and the network's door shut or opened, with no other\n\
+         # socket touched and no restart, so the robot's own agent keeps its body (docs/control.md, \"The owner's developer\n\
+         # setting\"). It ends well only once the door is as the setting says.\n\
+         ExecReload=/opt/pai/control/current/pai-control reread --admin-socket /run/pai-control/admin.sock\n\
+         Restart=on-failure\nRestartSec=5s\n# The local agent's socket file",
+    ),
     // #11536 (#10751): with no setup account (a robot set up on the network it
     // is already on), pai-cloud runs the agents' forwarder alone with the
     // voice's key: no account condition, an empty account credential, and
@@ -484,10 +495,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The docs' copies of the control schema, the hardware sheet and the
         // model name the new settings, paths and `pai_msgs` (#9961); the
         // gone app tools switch is no longer named. Text only.
-        // #11312: the control schema names the grokbot service.
+        // #11312: the control schema names the grokbot service. #12831: and an
+        // agent's tools.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "af2bd0a8d26a031772f8ee1affe7fffaeb4e56907134d550ee585b983e980a13",
+            "173ae84612bb886caeb8ce0a3caee42768f21c877fa6ae0e5b87781c2560ce57",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",

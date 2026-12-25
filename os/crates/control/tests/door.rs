@@ -114,8 +114,7 @@ async fn connect_over(
     let name = rustls::pki_types::ServerName::try_from("lamp-test.local").unwrap();
     let tls = tokio_rustls::TlsConnector::from(Arc::new(config))
         .connect(name, tcp)
-        .await
-        .unwrap();
+        .await?;
     let url = format!("wss://lamp-test.local:{}{path}", lamp.address.port());
     tokio_tungstenite::client_async(url, tls)
         .await
@@ -2708,6 +2707,7 @@ async fn the_owners_switch_shuts_the_networks_door_alone_and_opens_it_again() {
         Some(Ok(Message::Close(Some(frame)))) => assert_eq!(frame.reason, "connect_sdk_off"),
         other => panic!("{other:?}"),
     }
+    // Shut before the door took it up, it gets no further than its TLS.
     if let Ok(mut late) = connect_over(&lamp, half, "/v1").await {
         let ended = async {
             while let Some(Ok(message)) = late.next().await {
@@ -4895,4 +4895,62 @@ async fn a_key_paired_again_without_agent_gets_no_confirm_and_no_task_news() {
         );
     }
     let _ = std::fs::remove_dir_all(&tasks);
+}
+
+/// Off means off for a computer that has stopped reading too: what it holds is
+/// free once the switch is answered.
+#[tokio::test]
+async fn the_owners_switch_frees_what_a_computer_that_stopped_reading_holds() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut lamp = lamp("switch-stalled").await;
+    let free = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    lamp.address = free.local_addr().unwrap();
+    drop(free);
+    let on = Arc::new(AtomicBool::new(true));
+    let setting = on.clone();
+    let network = server::Network::new(
+        lamp.address.to_string(),
+        server::acceptor(&lamp.identity).unwrap(),
+        move || setting.load(Ordering::SeqCst),
+    );
+    assert_eq!(lamp.shared.open_network(network).await, Ok(true));
+
+    let mut computer = paired(&lamp, json!(["body", "light"]), 31).await;
+    let (path, _) = agent_socket(&lamp, "agent", my_uid(&lamp)).await;
+    let mut agent = agent_connect(&path).await.unwrap();
+    assert_eq!(agent_hello(&mut agent).await["ok"], true);
+    let took = send(
+        &mut computer,
+        json!({"id": 3, "op": "lease.take", "parts": ["light"], "for_ms": 30000}),
+    )
+    .await;
+    assert_eq!(took["ok"], true, "{took}");
+    // Asks and never reads, until the lamp's send to it waits.
+    let (mut sink, stream) = computer.split();
+    let writer = tokio::spawn(async move {
+        for i in 0..2_000_000u64 {
+            let asked = json!({"id": 100 + i, "op": "get", "state": ["lamp"]}).to_string();
+            if sink.send(Message::text(asked)).await.is_err() {
+                break;
+            }
+        }
+        sink
+    });
+    tokio::time::sleep(Duration::from_secs(6)).await;
+
+    on.store(false, Ordering::SeqCst);
+    assert_eq!(
+        admin(&lamp, json!({"reread": true})).await,
+        json!({"listening": false})
+    );
+    agent
+        .send(Message::text(
+            json!({"id": 4, "op": "lease.take", "parts": ["light"], "for_ms": 1000}).to_string(),
+        ))
+        .await
+        .unwrap();
+    let theirs = agent_next(&mut agent).await.unwrap();
+    assert_eq!(theirs["ok"], true, "{theirs}");
+    writer.abort();
+    drop(stream);
 }
