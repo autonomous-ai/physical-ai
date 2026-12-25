@@ -1170,6 +1170,7 @@ impl Mind {
             fresh: None,
             read_back: false,
             heard: false,
+            aloud: aloud.is_some(),
             stopped: None,
             text: String::new(),
             back_at: None,
@@ -1351,7 +1352,11 @@ impl Mind {
         system.push_str(&over_note(line));
         system.push_str(early_note(line));
         // Read last, as the voice says it before it hands a line over.
-        system.push_str(&care::note(line.care, self.senses.care().as_ref()));
+        system.push_str(&care::note(
+            line.care,
+            self.senses.care().as_ref(),
+            !answer.aloud,
+        ));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         let cut = self.take_cut(line);
@@ -2418,6 +2423,8 @@ struct Answer {
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
     heard: bool,
+    /// Its words go out by the mind's own asks ([`aloud`]), not in a turn of the voice's.
+    aloud: bool,
     /// Superseded once its words were heard: it reads the model's round to its end and asks the
     /// acts it called, which its words promised ([`PROMISED_WITHIN`]), unless a newer line took
     /// it back ([`repair::takes_back`]); and it says no more.

@@ -648,6 +648,10 @@ impl Mind {
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
         }
+        if talk.answers.is_some() {
+            let voice = self.senses.care();
+            system.push_str(&crate::care::note(false, voice.as_ref(), false));
+        }
         let wording = Wording {
             id: &id,
             system,
