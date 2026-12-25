@@ -296,6 +296,8 @@ export const topics = Object.freeze({
   selftest_speaker_request: new Topic("selftest/speaker/request"),
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   setup_language: new Topic("setup/language"),
+  /** The voice the lamp speaks in (`{voice: "Brian" \\| null, own?: "HeyGen"}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser… */
+  setup_voice: new Topic("setup/voice"),
   /** The time zone a person gave the lamp (`{zone: "Asia/Ho_Chi_Minh" \\| null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f… */
   setup_zone: new Topic("setup/zone"),
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
@@ -376,6 +378,10 @@ export const topics = Object.freeze({
   voice_progress: new Topic("voice/progress"),
   /** Text, whether it is finished, and the locale and the request's number if known. */
   voice_said: new Topic("voice/said"),
+  /** What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
+  voice_set_reply: new Topic("voice/set/reply"),
+  /** A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` */
+  voice_set_request: new Topic("voice/set/request"),
   /** Optional committed playout interval belonging to one matching audio generation */
   voice_sound: new Topic("voice/sound"),
   /** Resting, listening, thinking or speaking */

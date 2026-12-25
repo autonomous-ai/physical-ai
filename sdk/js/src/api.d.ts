@@ -296,6 +296,8 @@ export declare const topics: {
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   readonly setup_language: Topic<"setup/language", SetupLanguage>;
+  /** The voice the lamp speaks in (`{voice: "Brian" \\| null, own?: "HeyGen"}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser… */
+  readonly setup_voice: Topic<"setup/voice", SetupVoice>;
   /** The time zone a person gave the lamp (`{zone: "Asia/Ho_Chi_Minh" \\| null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f… */
   readonly setup_zone: Topic<"setup/zone", SetupZone>;
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
@@ -376,6 +378,10 @@ export declare const topics: {
   readonly voice_progress: Topic<"voice/progress", VoiceProgress>;
   /** Text, whether it is finished, and the locale and the request's number if known. */
   readonly voice_said: Topic<"voice/said", Speech>;
+  /** What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
+  readonly voice_set_reply: Topic<"voice/set/reply", VoiceSetReply>;
+  /** A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` */
+  readonly voice_set_request: Topic<"voice/set/request", VoiceSetRequest>;
   /** Optional committed playout interval belonging to one matching audio generation */
   readonly voice_sound: Topic<"voice/sound", VoiceSound>;
   /** Resting, listening, thinking or speaking */
@@ -1200,6 +1206,9 @@ export type ServiceResult = 0 | 1 | 2 | 3;
 /** The owner's language as setup keeps it. */
 export type SetupLanguage = { language?: string | null };
 
+/** The voice the lamp speaks in. */
+export type SetupVoice = { voice?: string | null; own?: string | null };
+
 /** The time zone a person gave the lamp. */
 export type SetupZone = { zone?: string | null };
 
@@ -1430,6 +1439,12 @@ export type VoicePlayout = { stamp: ClockStamp; session_id: string; turn: number
 
 /** Opt-in replacement for `voice/timing` for a planner that understands a temporarily held turn. */
 export type VoiceProgress = { audio_generation: number; held: boolean } & VoiceTiming & RingTurn;
+
+/** `voice/set`'s answer, once the setting is kept. */
+export type VoiceSetReply = { value: string; changed: boolean; note?: string | null };
+
+/** One of the settings `pai-voice` keeps, asked for a person's line (`voice/set`, contract 0.167). */
+export type VoiceSetRequest = { line: string; name: string; value: string };
 
 /** An actual committed playout interval belonging to exactly one generation of a resumable Voice turn. */
 export type VoiceSound = { audio_generation: number } & VoicePlayout;
