@@ -1,0 +1,88 @@
+# `pai-hear`: sound into words
+
+A page before the code. Nothing here is built yet. It replaces the hearing half of `pai-voice`, and runs
+beside it until both have been compared on the same sound.
+
+## Its one job
+
+It says that somebody began to speak, what they have said so far, and when they ended, with the words.
+
+It never says whether a line was for the lamp, never holds, drops or changes a line, never cuts the
+lamp's voice, and has no switch. A line with no words is said as one with no words.
+
+## What it reads
+
+| Topic | From | For |
+|---|---|---|
+| `mic2/audio` | `pai-voice` today, the sound card's own program later | the sound, with the lamp's own voice taken out. `pai-name` and `pai-stop` read the same |
+| `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
+| `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below) |
+| `call/pause` | `pai-mind` | whether the person has finished (hear-m2's contract, not joined yet) |
+| `act/library`, `skills/tools` | `pai-act`, `pai-skills` | the names speech to text is told to listen for |
+
+## What it says
+
+| Topic | When |
+|---|---|
+| `hearing/turn` | each 100 ms while a line is open, and once as it ends |
+| `hearing/line` | as it opens, each time its words so far grow, at a pause (`until_us`), and once final |
+| `voice/stt` | as each speech to text opens and closes |
+| `diagnostics` | that it runs, and what is wrong |
+
+While it runs beside the old one it says the first two as `hear/turn` and `hear/line`, the same types. Nobody
+acts on those; only the comparison reads them.
+
+## Each field of a line
+
+| Field | Whose | Today |
+|---|---|---|
+| `line`, `final`, `start_us`, `words`, `words_unknown`, `until_us` | `pai-hear` | `pai-voice` |
+| `sound.for_ms`, `sound.heard_by`, `sound.early`, `sound.voice` | `pai-hear` | `pai-voice` |
+| `sound.over_room_db` | whoever needs it, from `ears/level` | `pai-voice` copies it |
+| `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
+| `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
+| `care`, `harm` | **open**, see below | `pai-voice`, by a list of phrases |
+| `cut_answer` | goes: the mind knows which answer was cut, from `pai-speak` | `pai-voice` |
+| `opened` | `person` always. A touch, a typed line and a computer's aren't sound, and go to the mind by their own way | `pai-voice` |
+
+## How a line goes
+
+1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
+2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova
+   (the product owner's split). A room's line that is called is read again whole by Nova. That second
+   reading begins at the call, not after it, and doesn't hold back the words there are.
+3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
+   has listened that far.
+4. **It ends** when the mind says the person has finished. With no answer from the mind, Smart Turn's
+   judgement of the sound ends it, or the longest quiet does.
+5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
+   later line never waits for an earlier one's words.
+6. **Speech to text failed:** `words_unknown`, at once, and the next line opens a new connection.
+
+**The words speech to text is told to listen for** are counted, never cut by the alphabet, and the journal says how
+many were left out.
+
+## What is taken over as it is
+
+| Part | From |
+|---|---|
+| The speech detector | `sonora-agc2`, the version `pai-voice` pins |
+| Smart Turn, in its own process | `pai-turn-end-wire`, `pai-turn-end` |
+| Deepgram's and Parakeet's stream, and the one-request reading | `voice/src/second_provider/net/stt.rs`, `stt_upload.rs`, without their switches |
+| Whose voice it was | `pai-same-voice` |
+
+## Open
+
+1. **Words of self-harm.** Today `pai-voice` finds them by a list of phrases, marks the line, and the mind
+   answers at once with care. This must never be missed by the change-over. The mind has the same words at the same
+   moment, so the check can move there as it is. **It has to be in the mind and tested before the old voice goes.**
+2. **The lamp's own words heard back.** `pai-voice` compares a line with what it is saying and drops it. `pai-hear` drops
+   nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
+3. **`mic2/audio` is cut into blocks of 20 ms** and has no word on whether the lamp was speaking. `pai-hear`
+   needs none so far. If the comparison shows otherwise, that fact belongs on the sound's own topic.
+
+## The comparison
+
+The same recordings through both: every line a person said, how many each opened, how many words were right, when the
+first word came and when the line was final. As good or better in each, on all of this week's nights, before anything
+is deleted.
