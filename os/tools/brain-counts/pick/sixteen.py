@@ -75,3 +75,7 @@ def next_told(now):
                  (FACTS[2], 'Timers and reminders that are set:\n- "tea": a timer, 4 min 10 s left, at 10:46 on 2026-12-24 (id 12)')):
         assert now.count(a) == 1, (now.count(a), a); now = now.replace(a, b)
     return now
+def only_the_call(now):
+    """One true fact more, where the talk is told to call: that words alone change nothing."""
+    a = "one of your functions does, you call it, and a few words go with it."; assert now.count(a) == 1
+    return now.replace(a, a + " Only the call does it: when you just say it, nothing has changed.")

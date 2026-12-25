@@ -4,7 +4,7 @@ Counted by which call is made and what it holds; for a fact: no call to look it 
 import base64, collections, concurrent.futures as cf, json, os, re, statistics as st, time, urllib.request
 import asks as A, sixteen as S
 MIND = os.environ.get("MIND", "talk"); RUNS = int(os.environ.get("RUNS", "3")); DRY = os.environ.get("DRY"); T = S.T
-ASKS = {"thirty": A.TALK if MIND == "talk" else A.THINK, "fresh": A.FRESH, "memo": A.MEMO, "tea": A.TEA}[os.environ.get("SET", "thirty")]
+ASKS = {"thirty": A.TALK if MIND == "talk" else A.THINK, "fresh": A.FRESH, "memo": A.MEMO, "tea": A.TEA, "claim": A.CLAIM}[os.environ.get("SET", "thirty")]
 GESTURE = {"move", "light", "body", "note", "talk", "intention"}  # may go with any answer
 def spoken(t): return re.sub(r"\s+", " ", re.sub(r"\[[^\]]*(\]|$)|<[^>]*(>|$)", "", t)).strip()
 def stream(body):
@@ -37,7 +37,7 @@ POSE = "You call set_pose with normal"; assert NOW.count(POSE) == 1
 ASKABLE = [s["tool"] for s in T["skills"] if "tool" in s and s["name"] not in ("move", "pose")]
 SIDES = {"sixteen": (NOW.replace(POSE, "You call move with stand") + "\n\n" + S.TOLD, S.TOOLS), "worded": (NOW.replace(POSE, "You call move with stand") + "\n\n" + S.TOLD_WORDED, S.WORDED), "today": (NOW, T["tools"] + ASKABLE)}
 ON16 = NOW.replace(POSE, "You call move with stand") + "\n\n" + S.TOLD
-SIDES |= {"narrow": (ON16, S.NARROW), "kept": (ON16, S.KEPT), "facts": (S.more_told(ON16), S.KEPT), "next": (S.next_told(ON16), S.NARROW), "today next": (S.next_told(NOW), T["tools"] + ASKABLE)} | ({"list": (ON16, S.of_catalog(os.environ["LIST"]))} if os.environ.get("LIST") else {})
+SIDES |= {"narrow": (ON16, S.NARROW), "kept": (ON16, S.KEPT), "facts": (S.more_told(ON16), S.KEPT), "next": (S.next_told(ON16), S.NARROW), "today next": (S.next_told(NOW), T["tools"] + ASKABLE), "today call": (S.only_the_call(NOW), T["tools"] + ASKABLE), "narrow call": (S.only_the_call(ON16), S.NARROW)} | ({"list": (ON16, S.of_catalog(os.environ["LIST"]))} if os.environ.get("LIST") else {})
 BACK = {"look": {"done": True, "you_see": "a green plant and a pile of books"}, "see": {"you_see": "a person at a desk, holding up a blue pen"}, "web_search": {"results": ["Hue, Friday: light rain in the morning, 24 degrees, dry after noon."]}, "recall": {"lines": ["last Wednesday, Marit: we go to Lisbon in March, by train from Porto"]},
         "status": {"computer": {"connected": True}}, "start_task": {"status": "started"}, "timer": {"status": "set", "seconds": 600}}
 def talk(side, words):
