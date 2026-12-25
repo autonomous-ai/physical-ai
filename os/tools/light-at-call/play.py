@@ -5,9 +5,10 @@ import json,os,signal,socket,subprocess,sys,tempfile,threading,time
 def stop(*_): raise SystemExit("stopped by the alarm")
 signal.signal(signal.SIGALRM,stop); signal.signal(signal.SIGTERM,stop)
 HERE=os.path.dirname(os.path.abspath(__file__)); OS=os.path.dirname(os.path.dirname(HERE)); BIN=OS+"/target/release"
-PLAN=[(k,n) for n in(1,2) for k in("asleep","dim")]+[(k,n) for n in(1,2,3,4) for k in("view","unseen","set","talks","others")]
+# Nothing in this build puts the lamp to sleep by time, so what was "asleep" is played as dim too: 3 and 4 are new ones.
+PLAN=[("dim",3),("dim",1),("dim",4),("dim",2)]+[(k,n) for n in(1,2,3,4) for k in("view","unseen","set","talks","others")]
 # One of the four long ones or none on each machine: three plays a machine, by the seed.
-ORDER=[0,4,5, 2,6,7, 1,8,9, 3,10,11, 12,13,14, 15,16,17, 18,19,20, 21,22,23]
+ORDER=[0,2,4,5,6,7, 1,8,9, 3,10,11, 12,13,14, 15,16,17, 18,19,20, 21,22,23]
 def option(name,other): return sys.argv[sys.argv.index(name)+1] if name in sys.argv else other
 K,S=PLAN[ORDER[int(option("--seed","1"))-1]]; S=str(S); ROOT=os.path.expanduser(option("--root","~/.lampsim")); os.makedirs(ROOT,mode=0o700,exist_ok=True)
 with socket.socket() as free: free.bind(("127.0.0.1",0)); PORT=free.getsockname()[1]
