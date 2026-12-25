@@ -4965,6 +4965,7 @@ def scene_made_together(messages, report, args, requests):
         began = [m for m in starts if normal(m.payload.get("text")) == normal(text)]
         if len(began) != 1:
             wrong.append(f"{text[:26]} began {len(began)} times")
+        if not began:
             return None
         first = began[0]
         lines = [m for m in said if m.n > first.n and m.payload.get("request") == first.payload.get("request")]
@@ -5000,8 +5001,12 @@ def scene_made_together(messages, report, args, requests):
             wrong.append(f"{len(ids)} dances, expected one with movement")
         speech("Here I go.", heard[0 if kind == 0 else -1] if heard else None)
         if kind == 0:
-            other = heard[1] if len(heard) == 2 else None
-            answer = speech(case["answer"], other)
+            # A name and its words share a scene tick. The name can already have
+            # stopped the dance before the recorder drains the words' topic.
+            line = heard[1] if len(heard) == 2 else None
+            calls = [m for m in on(messages, "name/heard") if line and m.at_us == line.at_us]
+            other = min([line, *calls], key=lambda m: m.n) if line else None
+            answer = speech(case["answer"], line)
             if answer and other and answer[0].recv_us - other.recv_us > 3_000_000:
                 wrong.append("no reply within three seconds of call")
         else:
