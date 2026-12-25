@@ -10962,6 +10962,9 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   what came of it once it is done or failed. Work a person stopped has none.
   Each is at most 300 characters and ends in `…` when cut; the whole answer
   is in `tasks/read`.
+- **`why`** (contract 0.261) is the dispatch's `code` for work that failed
+  before its agent had it, which has no `note`: `folder_missing`,
+  `engine_not_signed_in`, `start_unsure`.
 - **A forget** (`forget_sessions`, or memory's own word, contract 0.242) clears `person`, `goal` and `note` of the
   work it held. How the work stands is still told, as its acts need that.
 - **Before the hand-over.** Work is told in the pass that starts it, before
@@ -10971,8 +10974,9 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   once its engine has ended the run: from then on none of its acts holds the
   robot.
 - **Kept.** It is in the store with the task, so a restart of pai-tasks tells
-  it again. Work of an earlier start of the lamp is left out: its time is of
-  that start's clock.
+  it again. Work of an earlier start of the lamp is left out, but for what
+  whoever asked aloud is still owed (contract 0.261): its `line_us` is 0, as
+  its time was of that start's clock.
 - It says who asked and what for, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no
   skill reads it (`NEVER_READ`).
 
@@ -10998,23 +11002,10 @@ gateway's error (the Lead's ruling on #10724: no words on brain topics):
   memory, and the default as the agent switch's look last read it, once a
   second; no file is read) and publishes only when it changed: a value at
   start, then one per change.
-- **`brain/events`** (`BrainEvent`, event, step 2): for each task in the
-  store whose revision moved (its hand-over's state changed, a result was
-  kept, or anything else of it changed), one message: the store, the
-  task's number, its engine, the store's revision at its change, its
-  hand-over (`prepared` … `invalidated`) and its newest result kept
-  (`observation`, the agent's `AgentState` in it, and the answer's size
-  in bytes). Every task at pai-tasks' start, then once each change
-  (`publish_brain_events`; one that failed to publish is tried again no
-  sooner than 250 ms later, `ENGINES_LOOK_EVERY`). The voice reads its news at once on each
-  ([Telling](#the-lamp-as-chief-of-staff-watching-and-telling-2026-10-15)),
-  in place of its ten-second read while the topic is live; a message the
-  bus dropped for it wakes the read too. The words stay on the tasks
-  part's socket.
-- **Never a skill's:** both topics are in `pai-skills`' `NEVER_READ`
-  ([skills.md](skills.md)). The engines and the tasks handed to them are
-  the owner's brain state, and a skill whose run hands work to a brain
-  would be woken by its own hand-over and result on `brain/events`.
+- **Gone: `brain/events`** (step 2). It woke the voice to read its news; the
+  brain tells what came of work from `tasks/progress` (contract 0.261).
+- **Never a skill's:** `tasks/engines` is in `pai-skills`' `NEVER_READ`
+  ([skills.md](skills.md)): the engines are the owner's brain state.
 
 ## Real Harness and Voice qualification still required
 

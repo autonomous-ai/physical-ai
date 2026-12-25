@@ -1,7 +1,6 @@
 use pai_bus::Bus;
 use pai_msgs::{
-    AgentState, BrainEvent, Diagnostic, HandOver, Level, Sign, TaskEngines, TaskStatus,
-    TasksProgress, WorkStatus,
+    AgentState, Diagnostic, Level, Sign, TaskEngines, TaskStatus, TasksProgress, WorkStatus,
 };
 use pai_tasks::{
     engine::{CLOSE_RETRY_MS, CLOSE_TRIES, Clock as Sample, START_LOOK_EVERY_MS, WATCH_EARLY_MS},
@@ -1687,22 +1686,16 @@ fn no_words(value: &Value) -> bool {
     }
 }
 
-/// #10724 steps 1-2: with `--progress`, `tasks/engines` (the lamp's own
-/// engines' readiness and the engine choice, a kept value from the start)
-/// and `brain/events` (each task's hand-over and newest result, at each
-/// change) are declared and published, with ids, numbers and fixed names
-/// only: never the agent's answer.
+/// #10724 step 1: with `--progress`, `tasks/engines` (the lamp's own engines' readiness and the
+/// engine choice, a kept value from the start) is declared and published, with ids, numbers and
+/// fixed names only.
 #[test]
-fn with_progress_the_brain_topics_are_declared_and_published_without_words() {
+fn with_progress_the_engines_are_declared_and_published_without_words() {
     let s = Running::with(false, true);
     let bus = Bus::new(&s.config.bus_root).unwrap();
     assert_eq!(
         bus.declaration(TaskEngines::TOPIC).unwrap(),
         Some(TaskEngines::declaration())
-    );
-    assert_eq!(
-        bus.declaration(BrainEvent::TOPIC).unwrap(),
-        Some(BrainEvent::declaration())
     );
     let begun = Instant::now();
     let engines = loop {
@@ -1715,54 +1708,6 @@ fn with_progress_the_brain_topics_are_declared_and_published_without_words() {
         thread::sleep(Duration::from_millis(10));
     };
     engines.check().unwrap();
-    let mut events = bus
-        .subscribe_typed(BrainEvent::TOPIC, "tasks_test", BrainEvent::TYPE)
-        .unwrap();
-    let prepared = s.prepare();
-    let id = prepared["id"].as_u64().unwrap();
-    assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
-    s.wait(&prepared["id"], |v| {
-        v["task"]["dispatch"]["state"] == "accepted"
-    });
-    assert_eq!(
-        s.ask(json!({"op":"observe","guard":s.guard(),"id":prepared["id"]}))["ok"],
-        true
-    );
-    let task = s.wait(&prepared["id"], |v| {
-        v["observations"].as_array().is_some_and(|v| !v.is_empty())
-    });
-    let observation = task["observations"][0]["id"].as_u64().unwrap();
-    let mut seen: Vec<BrainEvent> = Vec::new();
-    let begun = Instant::now();
-    while !seen.iter().any(|event| event.result.is_some()) {
-        assert!(begun.elapsed() < Duration::from_secs(5), "{seen:?}");
-        if let Some(message) = events.recv(Duration::from_millis(50)).unwrap() {
-            let value: Value = message.parse().unwrap();
-            assert!(no_words(&value), "{value}");
-            assert!(!value.to_string().contains("Private scripted"), "{value}");
-            let event: BrainEvent = serde_json::from_value(value).unwrap();
-            event.check().unwrap();
-            seen.push(event);
-        }
-    }
-    assert!(
-        seen.iter()
-            .all(|event| event.task == id && event.engine == "codex")
-    );
-    let last = seen.last().unwrap();
-    assert_eq!(last.hand_over, HandOver::Accepted);
-    let result = last.result.unwrap();
-    assert_eq!(result.observation, observation);
-    assert_eq!(result.state, AgentState::NeedsInput);
-    assert_eq!(
-        result.answer_bytes as usize,
-        "Private scripted answer".len()
-    );
-    // Each change once: revisions only go up.
-    assert!(
-        seen.windows(2)
-            .all(|pair| pair[0].revision < pair[1].revision)
-    );
 }
 
 #[test]
@@ -2143,9 +2088,9 @@ fn without_progress_nothing_is_listed_the_topic_is_untouched_and_the_report_is_a
     let topic = s.config.bus_root.join(TaskStatus::TOPIC);
     assert!(!topic.join("declaration").exists());
     assert!(!topic.join("pubs").exists());
-    // Nor the brain's (#10724): `brain/events` goes with `--progress` too
+    // Nor the engines' (#10724), which goes with `--progress` too
     // (the brain's mirrors, `brain/turn` and `brain/reply`, are always on).
-    assert!(!s.config.bus_root.join(BrainEvent::TOPIC).exists());
+    assert!(!s.config.bus_root.join(TaskEngines::TOPIC).exists());
     assert!(bus.latest(TaskStatus::TOPIC).unwrap().is_none());
     // Asked for anyway, the words are not there.
     assert_eq!(

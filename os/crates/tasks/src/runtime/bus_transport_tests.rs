@@ -67,7 +67,6 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
         set_up: None,
         watched: vec![],
         prompts: BTreeMap::new(),
-        brain: Vec::new(),
         sign_in: Default::default(),
     });
     (bridge, current)

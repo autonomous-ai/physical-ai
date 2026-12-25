@@ -238,8 +238,12 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
         Some(_) => "you yourself, with your own body and light",
         None => "your agent",
     };
-    json!({"kind": WORK, "stands": stands, "by": by, "asked": words(&work.goal),
-        "text": words(&work.note)})
+    let mut item = json!({"kind": WORK, "stands": stands, "by": by, "asked": words(&work.goal),
+        "text": words(&work.note)});
+    if let Some(why) = &work.why {
+        item["why"] = json!(why);
+    }
+    item
 }
 
 /// Whether somebody is there to be told of `work`, by `world`, and whether its words are theirs: in
@@ -1615,6 +1619,13 @@ mod tests {
         };
         let own = work_item(&skill, true).to_string();
         assert!(own.contains("your own body and light") && !own.contains("agent"));
+        let never = TaskWork {
+            status: WorkStatus::Failed,
+            note: None,
+            why: Some("folder_missing".into()),
+            ..of(None)
+        };
+        assert_eq!(work_item(&never, false)["why"], "folder_missing");
     }
 
     /// A line that isn't for the lamp, or has no words, keeps it no longer than its verdict; and one

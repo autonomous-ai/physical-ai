@@ -342,22 +342,6 @@ fn machine_of(task: &Task) -> &str {
         .map_or(&task.launch.target.machine_id, |on| &on.machine_id)
 }
 
-/// A dispatch state as `brain/events` names it.
-fn hand_over_of(state: DispatchState) -> pai_msgs::HandOver {
-    use pai_msgs::HandOver;
-    match state {
-        DispatchState::Prepared => HandOver::Prepared,
-        DispatchState::Queued => HandOver::Queued,
-        DispatchState::Attempting => HandOver::Attempting,
-        DispatchState::Accepted => HandOver::Accepted,
-        DispatchState::Pending => HandOver::Pending,
-        DispatchState::NotSent => HandOver::NotSent,
-        DispatchState::Uncertain => HandOver::Uncertain,
-        DispatchState::Cancelled => HandOver::Cancelled,
-        DispatchState::Invalidated => HandOver::Invalidated,
-    }
-}
-
 /// The engine a task is told as: its joined machine's target's (#5978),
 /// else its launch's.
 fn engine_of(task: &Task) -> EngineKind {
@@ -2282,28 +2266,6 @@ impl<P: Persistence> Engine<P> {
             .collect()
     }
 
-    /// Each task's hand-over and newest result kept, without a word, for
-    /// `brain/events` (#10724 step 2): pai-tasks publishes one whose
-    /// revision changed.
-    pub fn brain_events(&self) -> Vec<pai_msgs::BrainEvent> {
-        self.state
-            .tasks
-            .iter()
-            .map(|task| pai_msgs::BrainEvent {
-                store_id: self.state.store_id.clone(),
-                task: task.id,
-                engine: engine_of(task).bus_name(),
-                revision: task.updated.revision,
-                hand_over: hand_over_of(task.dispatch.state),
-                result: task.observations.last().map(|kept| pai_msgs::TaskResult {
-                    observation: kept.id,
-                    state: crate::progress::agent_state(&kept.data.state),
-                    answer_bytes: u32::try_from(kept.data.answer.len()).unwrap_or(u32::MAX),
-                }),
-            })
-            .collect()
-    }
-
     pub fn summary(&self) -> Value {
         let count = |state| {
             self.state
@@ -3863,6 +3825,8 @@ impl<P: Persistence> Engine<P> {
                 person: asked.person.clone().filter(|_| kept),
                 goal: shown(&task.launch.prompt).filter(|_| kept),
                 note: note.and_then(shown).filter(|_| kept),
+                why: (task.dispatch.code.clone())
+                    .filter(|_| status == WorkStatus::Failed && end.is_none()),
                 untold,
             })
         });
@@ -4882,6 +4846,7 @@ mod tests {
             person: Some("p-0123456789abcdef".into()),
             goal: Some("Review this project without changing files.".into()),
             note: None,
+            why: None,
             untold: None,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
@@ -4893,6 +4858,7 @@ mod tests {
         };
         engine.finish_launch(id, not_sent, &clock(4)).unwrap();
         work.status = WorkStatus::Failed;
+        work.why = Some("busy".into());
         work.untold = Some(TaskWork::NEVER_BEGAN);
         assert_eq!(
             engine.progress(&clock(4), &none, None).tasks,

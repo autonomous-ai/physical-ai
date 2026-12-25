@@ -8426,9 +8426,8 @@ và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `pai-seen` sẽ phát c
 ([cloud.md](../cloud.md)). Riêng `tasks/step` (các bước của agent),
 `voice/decision` (các tool mà một lượt nói đã gọi), `robot/did` (đèn đã làm gì
 và vì sao, #7757), `voice/exchange` (trao đổi của một lượt với model: các
-tool theo thứ tự gọi và thời gian từng chặng, #9211), `brain/events` và
-`tasks/engines` (việc giao cho brain và độ sẵn sàng của các engine, trạng
-thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chính nó đánh thức,
+tool theo thứ tự gọi và thời gian từng chặng, #9211),
+`tasks/engines` (độ sẵn sàng của các engine, trạng thái brain của chủ,
 #10724) cùng các bản sao của bộ não `brain/turn`, `brain/reply` và
 `brain/run` (#10724, chính `do.task` của một kỹ năng tạo ra cả ba, nên kỹ
 năng bị chúng kích sẽ bị chính lượt chạy của mình kích), các biên nhận của

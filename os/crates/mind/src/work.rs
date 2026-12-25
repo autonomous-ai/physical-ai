@@ -57,6 +57,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Stopped, _) => "stopped, as somebody asked",
     };
+    let note = note.or_else(|| quoted(&work.why));
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
     format!(
         "\n- {whose} (number {}), asked for {since}: {stands}{note}",
@@ -105,6 +106,16 @@ mod tests {
             said.contains("asked for before you last started: done"),
             "{said}"
         );
+    }
+
+    /// Its agent never had it, so there is no last word of its own: the lamp knows why.
+    #[test]
+    fn work_that_never_began_says_why() {
+        let mut work = work().remove(1);
+        work.status = WorkStatus::Failed;
+        work.why = Some("folder_missing".to_owned());
+        let said = told(&[work], To::Room, 12 * MIN_US);
+        assert!(said.ends_with(": failed: \"folder_missing\""), "{said}");
     }
 
     /// Whose work it is may be unknown, and so may who speaks: neither makes them the same person.
