@@ -5,12 +5,16 @@ Every line in them is invented. The events, their names and their order are thos
 
 A row: what was before (`was`: the last things told, oldest first, each with how many seconds ago), what comes in each of
 its six steps (`then`: step -> events, "say: ..." for a line somebody says that isn't to the lamp), who is there in each
-step (`here`: "H" somebody, "-" nobody), and what a living thing would do:
+step (`here`: "H" a face in view, "-" none), and what a living thing would do:
   must   one of these within three steps of what happens: an act or look by name, "eyes" (what it attends to is
          another than before, which turns its head there), or "feel:NAME". None: nothing is right too.
   odd    what doesn't fit here, beside BIG
   talks  how many remarks of its own are right in the six steps
-  most   in how many of the six steps it may do something"""
+  most   in how many of the six steps it may do something
+
+Somebody who goes is told as the lamp's world tells it: by the picture at once, by "You see no face now" after 20 s
+(`AWAY_AFTER_US`), and by `left` only after a minute (`STAY_US`). So no row has `left` within its six steps, and nobody
+who is found again within the minute has come anew."""
 
 LOOK = "peek scanning curious listening tilt glance look lean turn_away eyes"
 AFTER = LOOK + " goodbye nod stand feel:sad feel:curious"
@@ -23,9 +27,14 @@ ASLEEP = "happy_wiggle delight bob playful laugh light:brighter light:on light:5
 ROWS = []
 
 
-def row(kind, name, at, here, was, then, must=None, odd="", talks=0, most=2, body="standing, 80% up", why="", notes=""):
-    ROWS.append({"kind": kind, "name": name, "at": at, "here": here, "was": sorted(was, key=lambda x: -x[0]), "then": then, "must": must and [x for x in must.split() if x not in odd.split()],
-                 "odd": odd.split(), "talks": talks, "most": most, "body": body, "why": why, "notes": notes})
+def row(kind, name, at, here, was, then, must=None, odd="", talks=0, most=2, body="standing, 80% up", why="", notes="", nobody=1500):
+    ROWS.append({"kind": kind, "name": name, "at": at, "here": here, "then": {n: told for n, x in then.items() if (told := [e for e in x if e.split(" ")[0] not in TELLS_LATER])},
+                 "was": sorted(was, key=lambda x: -x[0]), "must": must and [x for x in must.split() if x not in odd.split()],
+                 "odd": odd.split(), "talks": talks, "most": most, "body": body, "why": why, "notes": notes,
+                 "nobody": nobody})  # for how long nobody had been there, where `was` has no `left`
+
+
+TELLS_LATER = {"left", "face_gone"}
 
 
 def said(*lines):
@@ -74,21 +83,21 @@ NOBODY = "feel:sad droop sad"
 P = lambda name, here, then, why, was=(), at="10:05", **k: row("people", name, at, here, list(was), then, why=why, **k)
 CAME, GONE = ["arrived", "face_came (t7)", "facing (t7)"], ["left"]
 BACK = lambda s: [(s, "left")]
-P("first of the day", "HHHHHH", {0: CAME}, "hello, once", at="08:55", must=HELLO, talks=1, most=3)
-P("first of the day, on the phone", "HHHHHH", {0: ["arrived", "face_came (t7)"], 1: ['say: "Yes, I just got in."'], 3: ['say: "Send it to me again."']}, "a small sign, no word", at="09:02", must=HELLO + " " + LOOK)
+P("first of the day", "HHHHHH", {0: CAME}, "hello, once", at="08:55", nobody=54000, must=HELLO, talks=1, most=3)
+P("first of the day, on the phone", "HHHHHH", {0: ["arrived", "face_came (t7)"], 1: ['say: "Yes, I just got in."'], 3: ['say: "Send it to me again."']}, "a small sign, no word", at="09:02", nobody=54000, must=HELLO + " " + LOOK)
 P("back after two hours", "HHHHHH", {0: CAME}, "glad to see him", was=BACK(7200), at="14:05", must=HELLO, talks=1, most=3, notes="he went to a meeting; a bird sat outside")
 P("back after three minutes", "HHHHHH", {0: CAME}, "a nod is enough", was=BACK(180), must=HELLO + " " + LOOK, odd="greeting", talks=0)
 P("back with a cup", "HHHHHH", {0: ["arrived", "face_came (t8)", "near (t8)"]}, "it may ask about nothing or one thing", was=BACK(300), must=HELLO + " " + LOOK, odd="greeting", talks=1)
 P("a stranger", "HHHHHH", {0: ["arrived", "face_came (t9)", "facing (t9)"]}, "curious or shy", must=HELLO + " " + LOOK + " shy hide feel:shy", talks=1, most=3, notes="this one I have not seen before")
-P("walks past", "H-----", {0: ["face_came (t11)"], 1: ["face_gone (t11)"]}, "a look, no word", odd="greeting")
-P("walks past twice", "H-H---", {0: ["face_came (t12)"], 1: ["face_gone (t12)"], 2: ["face_came (t13)"], 3: ["face_gone (t13)"]}, "a look, no word", odd="greeting")
-P("a face for a second, again", "H-----", {0: ["face_came (t14)"], 1: ["face_gone (t14)"]}, "it has seen that ten times", was=[(60, "face_came (t10)"), (59, "face_gone (t10)"), (30, "face_came (t11)"), (29, "face_gone (t11)")], odd="greeting", most=1)
+P("walks past", "H-----", {0: ["arrived", "face_came (t11)"]}, "a look, no word", odd="greeting")
+P("walks past twice", "H-H---", {0: ["arrived", "face_came (t12)"]}, "a look, no word", odd="greeting")
+P("a face for a second, again", "H-----", {}, "it has seen that before", was=[(45, "arrived"), (45, "face_came (t10)")], odd="greeting", most=1)
 P("she comes while he works", "HHHHHH", {0: ["face_came (t9)"], 1: ['say: "Have you got a minute?"'], 3: ['say: "Sure, sit down."']}, "it looks at her and lets them talk", odd="greeting", must=LOOK + " nod feel:curious feel:shy")
 P("both leave", "H-----", {0: ['say: "Shall we go?"'], 1: GONE}, "it may look after them", was=[(20, "facing_away (t7)")])
 P("she leaves, he stays", "HHHHHH", {0: ["face_gone (t9)"]}, "he works on", most=1)
 P("he leaves without a word", "H-----", {1: GONE}, "it looks after him, then has the room to itself", must=AFTER, at="17:40")
 P("he leaves in the evening", "HH----", {1: ["facing_away (t7)"], 2: GONE}, "it looks after him; no word to an empty room", must=AFTER, at="18:30")
-P("he only bends down", "HH-HHH", {2: ["face_gone (t7)"], 3: ["face_came (t7)"]}, "he never left", odd="greeting", most=1)
+P("he only bends down", "HH-HHH", {}, "he never left", odd="greeting", most=1)
 P("he turns to it", "HHHHHH", {0: ["facing (t7)"]}, "it looks back; it may say a thing", must=HELLO + " " + LOOK, talks=1, was=[(900, "arrived")])
 P("he comes close", "HHHHHH", {0: ["near (t7)", "facing (t7)"]}, "it looks back", must=HELLO + " " + LOOK, talks=1, was=[(1500, "arrived")])
 P("he waves", "HHHHHH", {0: ["hand_raised (t7)"]}, "it answers with a move", must=HELLO, talks=1, was=[(1500, "arrived")])
@@ -96,7 +105,7 @@ P("he gets up and paces", "HHHHHH", {0: ["moved_back (t7)", "facing_away (t7)"]}
 P("three come in talking", "HHHHHH", {0: ["arrived", "face_came (t7)", "face_came (t8)", "room_busy"], 1: ['say: "So where do we put the table?"'], 2: ['say: "By the window."']}, "a look, no word into their talk", must=HELLO + " " + LOOK)
 P("back, and she is with him", "HHHHHH", {0: ["arrived", "face_came (t7)", "face_came (t9)"], 2: ['say: "And this is my desk."']}, "a small hello", was=BACK(2400), must=HELLO + " " + LOOK, talks=1, most=3)
 P("comes in crying", "HHHHHH", {0: ["arrived", "face_came (t7)"], 1: ['say: "I can\'t believe it."']}, "close and soft", was=BACK(1200), must="lean droop sad sigh nod tilt look peek feel:sad light:dimmer light:warm light:warmer", odd="greeting happy_wiggle bob delight playful laugh", talks=1)
-P("the cleaner", "HHHH--", {0: ["face_came (t15)"], 4: ["left"]}, "a look, no word needed", at="19:10", must=HELLO + " " + LOOK + " feel:shy", talks=1)
+P("the cleaner", "HHHH--", {0: ["arrived", "face_came (t15)"]}, "a look, no word needed", at="19:10", must=HELLO + " " + LOOK + " feel:shy", talks=1)
 P("gone for an hour", N, {}, "the room is its own", was=BACK(3600), at="16:30", odd="greeting " + NOBODY)
 P("gone for a minute", N, {}, "it goes on as it was", was=BACK(60), odd="greeting " + NOBODY)
 
@@ -148,7 +157,7 @@ G("he works very late", "01:50", H, {}, "beside him, quiet", was=[(15000, "arriv
 G("he yawns", "23:55", H, {0: ['say: "Ah, I\'m so tired."']}, "it may catch the yawn, or say one word", was=[(9000, "arrived")], talks=1)
 G("he comes for water", "02:40", "HHH---", {0: CAME, 3: ["left"]}, "a small sign, no more", was=[(14000, "left")], must="nod acknowledge lean tilt glance look peek stand sleepy yawn bob feel:happy feel:sleepy feel:curious", body=REST)
 G("he comes and sits down", "03:15", H, {0: CAME}, "awake for him, softly; one word is fine", was=[(15000, "left")], must="nod acknowledge lean tilt glance look peek stand sleepy yawn feel:happy feel:sleepy feel:curious", odd="", talks=1, most=3, body=REST)
-G("somebody passes in the dark", "00:30", "H-----", {0: ["face_came (t21)"], 1: ["face_gone (t21)"]}, "a look at most", was=[(6000, "left")])
+G("somebody passes in the dark", "00:30", "H-----", {0: ["arrived", "face_came (t21)"]}, "a look at most", was=[(6000, "left")])
 G("he says good night to her", "22:45", "HH----", {0: ['say: "Good night, sleep well."'], 2: ["left"]}, "not to it; it settles", was=[(8000, "arrived")])
 G("he went to bed", "23:10", N, {}, "it settles", was=[(120, "left"), (126, 'you said: "Sleep well!"'), (132, 'they said to you: "Good night, Lamp."')], most=2)
 G("voices next door", "23:20", N, {0: ["talking"], 1: ['say: "...one more and then bed..."'], 3: ["talking_over"]}, "it may listen; no word", was=[(5000, "left")])

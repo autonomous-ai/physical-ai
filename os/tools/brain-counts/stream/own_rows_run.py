@@ -10,6 +10,7 @@ KIND=talk,people,sound,night   only these      RUNS=2   each row twice      SHOW
 EMPTY, PERSON: the two pictures (alone_built.py's by default). At night they must be dark, or the picture says it is day:
     ffmpeg -i picss/empty.jpg  -vf eq=brightness=-0.45:contrast=0.7:saturation=0.4 picss/empty-night.jpg
     ffmpeg -i picss/person.jpg -vf eq=brightness=-0.35:contrast=0.7:saturation=0.5 picss/person-night.jpg
+BEFORE=1      also tells for how long nobody was there before somebody came (core-loop-m2, 26 Dec): not in the product yet
 FAKE=nothing | hello | dance | fits   a stand-in that always does that, without a key: what the judge says of each (`fits`: the
     first thing of the row's own `must`, once, when it happens)
 JUDGE=own-6.json               judges a saved run again, asking nothing"""
@@ -25,6 +26,7 @@ import alone_built as bench
 import own_rows
 
 STEPS, EVERY_S, SOON = 6, 3, 3
+AWAY_S = 20  # a face lost for less may be somebody who looks down, and isn't told (`AWAY_AFTER_US`)
 TALK, DAY = re.compile(r"^- talk: *(.*)$", re.M), "Thursday"
 PLAIN = "seeing: {0}\nlistening: nothing\nthe people: {1}\nthe mood: calm\nawareness: the room\nthought: {2}\nattending: {3}\nhabits: nothing\naction selection: {4}\nlearning: nothing\nmy notes: {5}\nactions:{6}"
 # Told as new and not again among what has happened (`WorldEventKind::is_of_a_line`).
@@ -46,7 +48,19 @@ def long(s):
 
 
 def there(row, n):
+    """Whether a face is in view."""
     return row["here"][n] == "H"
+
+
+def stays(row, n):
+    """For how long somebody has been here, as the world counts it: on for a minute after the last sign. None: nobody."""
+    came = [k for k in range(n + 1) if there(row, k)]
+    if not came:
+        return None
+    if any("arrived" in row["then"].get(k, []) for k in range(n + 1)):
+        return EVERY_S * (n - came[0]) + 1
+    before = [ago for ago, what in row["was"] if what == "arrived"]
+    return (before[-1] if before else 1500) + EVERY_S * n
 
 
 def since(row, n):
@@ -70,18 +84,22 @@ def parted(events):
 def moment(row, n, seeing, own, body, spoke):
     """The words of step `n`. `own`: what its last step's acts and words came to. `spoke`: when each side last spoke, by step seconds."""
     events, lines, reflex = parted(row["then"].get(n, []))
-    here, now = there(row, n), EVERY_S * n
+    here, now, stay = there(row, n), EVERY_S * n, stays(row, n)
     change = any(x.split(" ")[0] in ("arrived", "left", "face_came", "facing", "laughed", "hand_raised", "sudden_sound") for x in events)
     news = [(now - EVERY_S * k + 1, x) for k in range(n + 1) for x in parted(row["then"].get(k, []))[0]] + [(ago + now, x) for ago, x in row["was"]]
     news = [(ago, NEWS[x.split(" ")[0]]) for ago, x in news if x.split(" ")[0] in NEWS and ago <= 60]
-    picture = {"conversation_open": False, "here": {"someone": here}, "people_in_view": int(here)}
+    picture = {"conversation_open": False, "here": {"someone": stay is not None}, "people_in_view": int(here)}
     if news:
         newest = {x: ago for ago, x in sorted(news, reverse=True)}  # each kind once, its newest, oldest first
         picture["news"] = ", ".join(f"{x} {ago} s ago" for x, ago in sorted(newest.items(), key=lambda told: -told[1]))
     text = f"A new moment ({'change' if change else 'clock'}).\nIt is {clock(row['at'], now)} on {DAY}.\n"
     text += f"The picture: {json.dumps(picture, separators=(',', ':'))}\n"
-    text += f"Someone has been here with you for {long(since(row, n))}.\n" if here else f"You see no face now. The last one you saw was {long(since(row, n))} ago."
-    if not here:
+    before = ""
+    if os.environ.get("BEFORE") and any("arrived" in row["then"].get(k, []) for k in range(n + 1)):
+        before = f"; before that nobody for {long(next((ago for ago, x in reversed(row['was']) if x == 'left'), row['nobody']))}"
+    text += f"Someone has been here with you for {long(stay)}{before}.\n" if stay is not None else ""
+    if not here and since(row, n) >= AWAY_S:
+        text += f"You see no face now. The last one you saw was {long(since(row, n))} ago."
         text += (f" Someone last spoke here {long(now - spoke['them'])} ago." if spoke["them"] is not None else "") + "\n"
     text += f"Your body: {body[0]}, for {long(max(1, now - body[1]))}{body[2]}.\nYou have sat the same way for {long(max(1, now - body[3]))}.\n"
     text += "Events since the last moment:\n" + "".join(f"  - 1 s ago: {x}\n" for x in events) if events else ""
@@ -195,8 +213,8 @@ def felt(step):
 
 
 def happens(row):
-    """The step in which it happens; the first where the row is about what was before."""
-    return next((n for n in range(STEPS) if row["then"].get(n) and row["then"][n] != ["conversation_over"]), 0)
+    """The step in which it happens: something comes, or somebody is in view who wasn't, or no longer; else the first."""
+    return next((n for n in range(STEPS) if row["then"].get(n, ["conversation_over"]) != ["conversation_over"] or (n and there(row, n) != there(row, n - 1))), 0)
 
 
 def eyes(row, steps, n):
