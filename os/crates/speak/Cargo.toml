@@ -6,11 +6,18 @@ rust-version.workspace = true
 publish.workspace = true
 
 # Words into sound (docs/hear-and-speak.md): it says what it is given, stops
-# when told, and tells what was heard. No program yet: its parts, each with
-# its tests, as they are written.
+# when told, and tells what was heard.
+[[bin]]
+name = "pai-speak"
+path = "src/main.rs"
 
 [dependencies]
 pai-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-env = { path = "../pai-env" }
+pai-ipc = { path = "../ipc" }
+serde.workspace = true
+signal-hook = "0.4"
 serde_json.workspace = true
 # The voice's service: the versions and the TLS that pai-voice and pai-surround have.
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
@@ -19,6 +26,7 @@ webpki-roots = "1"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"] }
 
 [dev-dependencies]
+pai-bus = { path = "../bus", features = ["test-seam"] }
 # What it must sound like, until the old voice is gone.
 pai-voice = { path = "../voice" }
 tempfile = "3"

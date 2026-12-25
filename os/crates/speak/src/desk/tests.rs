@@ -80,7 +80,7 @@ impl Room {
         }
         for tell in self.desk.tell(self.now) {
             self.told.push(match tell {
-                Tell::Begun { ask, .. } => format!("{ask}: begun"),
+                Tell::Begun { ask, .. } => format!("{}: begun", ask.id),
                 Tell::Phrase { ask, mark, .. } => format!("{ask}: {mark}"),
                 Tell::Over(end) => format!(
                     "{}: {:?} {} {} {}",

@@ -37,7 +37,7 @@ pub struct Outcome {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tell {
     /// The first of it was heard.
-    Begun { ask: String, at_us: u64 },
+    Begun { ask: Box<Ask>, at_us: u64 },
     /// A marked phrase of it begins to sound.
     Phrase {
         ask: String,
@@ -176,7 +176,7 @@ impl Desk {
         if !saying.begun && saying.words.way.heard() > 0 {
             saying.begun = true;
             self.tell.push(Tell::Begun {
-                ask: ask.clone(),
+                ask: Box::new(saying.ask.clone()),
                 at_us: played.start_us,
             });
         }

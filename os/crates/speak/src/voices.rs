@@ -56,7 +56,7 @@ pub fn runtime() -> io::Result<Handle> {
 /// The sound of one ask's words being made: with it gone, so are its requests.
 pub struct Making {
     ask: String,
-    voices: Arc<Vec<Service>>,
+    voices: Arc<Vec<Arc<Service>>>,
     /// Which of them this ask is spoken in.
     speaks: Arc<AtomicUsize>,
     news: mpsc::Sender<News>,
@@ -65,7 +65,12 @@ pub struct Making {
 }
 
 impl Making {
-    pub fn new(ask: &str, voices: Arc<Vec<Service>>, news: mpsc::Sender<News>, on: Handle) -> Self {
+    pub fn new(
+        ask: &str,
+        voices: Arc<Vec<Arc<Service>>>,
+        news: mpsc::Sender<News>,
+        on: Handle,
+    ) -> Self {
         Self {
             ask: ask.to_owned(),
             voices,
@@ -110,7 +115,7 @@ impl Making {
 
 /// `words` in the first voice that can say them, from the first of their sound on.
 async fn begin(
-    voices: &[Service],
+    voices: &[Arc<Service>],
     speaks: &AtomicUsize,
     words: &str,
 ) -> Result<(Sound, Option<Vec<i16>>), Fault> {
@@ -185,7 +190,12 @@ mod tests {
 
     fn made(voices: Vec<Service>, words: &[&str]) -> Vec<(usize, Made)> {
         let (news, told) = mpsc::channel();
-        let mut making = Making::new("a", Arc::new(voices), news, runtime().unwrap());
+        let mut making = Making::new(
+            "a",
+            Arc::new(voices.into_iter().map(Arc::new).collect()),
+            news,
+            runtime().unwrap(),
+        );
         let mut all = Vec::new();
         for (nth, words) in words.iter().enumerate() {
             making.make(nth, (*words).to_owned());

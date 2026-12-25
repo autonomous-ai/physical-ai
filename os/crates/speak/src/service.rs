@@ -14,7 +14,7 @@ pub enum Provider {
 }
 
 /// Where the voice is asked, and how it is to sound.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Setting {
     pub provider: Provider,
     pub base_url: String,

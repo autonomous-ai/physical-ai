@@ -1,0 +1,197 @@
+//! What comes in on `speak/say`, read: who asks, for whom, until when, and the words.
+use crate::desk::Ask;
+use pai_bus::action::Goal;
+use pai_msgs::{ActFor, AnswerEnd, Claim, Priority, TalkPiece, is_id};
+use serde_json::Value;
+
+/// A goal, read.
+#[derive(Debug)]
+pub enum Read {
+    /// The first words of an ask, or all of them.
+    First(Box<Ask>, TalkPiece),
+    /// More of a talk's.
+    More(TalkPiece),
+}
+
+const MIND: [&str; 2] = ["pai-mind.service", "pai-act.service"];
+const SKILLS: &str = "pai-skills.service";
+const SEEN: &str = "pai-seen.service";
+/// They say only what a person asked for: the app's two doors.
+const PERSONS: [&str; 2] = ["pai-cloud.service", "pai-control.service"];
+
+/// Whose the words are that `unit` asks for at `priority`; none where it may not ask at that.
+fn whose(unit: &str, priority: Option<Priority>, caused: bool) -> Option<ActFor> {
+    match (unit, priority) {
+        // A line somebody said to the lamp is what gives its answer a person's rank.
+        (unit, Some(Priority::Person)) if MIND.contains(&unit) => caused.then_some(ActFor::Person),
+        (unit, Some(Priority::Safety)) if MIND.contains(&unit) => None,
+        // Weighed already, by whoever began the act they are said in.
+        (unit, Some(Priority::Skill)) if MIND.contains(&unit) => Some(ActFor::Owed),
+        (unit, _) if MIND.contains(&unit) => Some(ActFor::Own),
+        (SKILLS, None | Some(Priority::Idle | Priority::Skill)) => Some(ActFor::Owed),
+        // Any other names no rank.
+        (_, Some(_)) => None,
+        (SEEN, None) => Some(ActFor::Owed),
+        (unit, None) if PERSONS.contains(&unit) => Some(ActFor::Person),
+        (_, None) => Some(ActFor::Own),
+    }
+}
+
+fn text(body: &Value, field: &str) -> Option<String> {
+    body.get(field)?.as_str().map(str::to_owned)
+}
+
+/// Reads `goal`, which came at `now_us`, or says why it isn't taken.
+pub fn read(goal: &Goal, now_us: u64) -> Result<Read, &'static str> {
+    let unit = goal.caller.unit.as_deref().ok_or("not_allowed")?;
+    of(&goal.body, unit, &goal.call_id, now_us)
+}
+
+fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'static str> {
+    let is_talk = body.get("talk").is_some_and(|talk| !talk.is_null());
+    let piece = if is_talk {
+        serde_json::from_value::<TalkPiece>(body.clone()).map_err(|_| "invalid_piece")?
+    } else {
+        // One line, its words as they are: they are all there.
+        let exact = body.get("exact").and_then(Value::as_bool) == Some(true);
+        let words = text(body, "text")
+            .filter(|words| exact && !words.trim().is_empty())
+            .ok_or("not_a_line")?;
+        TalkPiece {
+            talk: call.to_owned(),
+            n: 1,
+            text: words,
+            marks: serde_json::from_value(body.get("marks").cloned().unwrap_or(Value::Null))
+                .unwrap_or_default(),
+            ended: Some(AnswerEnd::Whole),
+            why: None,
+            back_at: None,
+            withheld: None,
+        }
+    };
+    if is_talk {
+        piece.check().map_err(|_| "invalid_piece")?;
+        if !MIND.contains(&unit) {
+            return Err("not_allowed");
+        }
+    }
+    if piece.n > 1 {
+        return Ok(Read::More(piece));
+    }
+    let cause = text(body, "cause").filter(|cause| is_id(cause));
+    let claim = match body.get("claim").filter(|claim| !claim.is_null()) {
+        None => None,
+        Some(claim) => Some(
+            serde_json::from_value::<Claim>(claim.clone())
+                .ok()
+                .filter(|claim| {
+                    let ours = pai_bus::kernel_boot_id().unwrap_or(&claim.clock_id);
+                    claim.check().is_ok() && claim.holds_at(ours, now_us)
+                })
+                .ok_or("invalid_claim")?,
+        ),
+    };
+    let priority = claim.as_ref().map(|claim| claim.priority);
+    let whose = whose(unit, priority, cause.is_some()).ok_or("claim_not_allowed")?;
+    let number = |field| body.get(field).and_then(Value::as_u64);
+    let waits = number("expires_in_ms").map(|ms| now_us.saturating_add(ms.saturating_mul(1_000)));
+    let by_us = [
+        waits,
+        number("start_before_us"),
+        claim.as_ref().map(|claim| claim.until_us),
+    ];
+    let by_us = by_us.into_iter().flatten().min().ok_or("no_deadline")?;
+    if by_us <= now_us {
+        return Err("expired");
+    }
+    let ask = Ask {
+        id: call.to_owned(),
+        cause,
+        source: claim.map(|claim| claim.source),
+        whose,
+        asked_us: now_us,
+        by_us,
+        waits: waits.is_some(),
+    };
+    Ok(Read::First(Box::new(ask), piece))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const S: u64 = 1_000_000;
+
+    fn first(body: &Value, unit: &str) -> Result<Ask, &'static str> {
+        match of(body, unit, "c-1", S)? {
+            Read::First(ask, _) => Ok(*ask),
+            Read::More(piece) => panic!("{piece:?}"),
+        }
+    }
+
+    fn claim(priority: &str) -> Value {
+        json!({"source": "mind", "priority": priority, "until_us": 4 * S,
+            "clock_id": pai_bus::kernel_boot_id().unwrap_or("here")})
+    }
+
+    #[test]
+    fn a_line_waits_as_long_as_its_asker_said_and_a_talk_does_not() {
+        let line = json!({"skill": "body", "text": "Hi.", "exact": true, "expires_in_ms": 2_000});
+        let ask = first(&line, "pai-body.service").unwrap();
+        assert_eq!(
+            (ask.by_us, ask.waits, ask.whose),
+            (3 * S, true, ActFor::Own)
+        );
+        assert_eq!(
+            first(&line, "pai-cloud.service").unwrap().whose,
+            ActFor::Person
+        );
+        let talk = json!({"talk": "t", "n": 1, "text": "Hi", "start_before_us": 9 * S,
+            "cause": "l-1", "claim": claim("person")});
+        let ask = first(&talk, "pai-act.service").unwrap();
+        assert_eq!(
+            (ask.by_us, ask.waits, ask.whose),
+            (4 * S, false, ActFor::Person)
+        );
+        assert_eq!(ask.source.as_deref(), Some("mind"));
+        assert_eq!(first(&talk, "pai-cloud.service"), Err("not_allowed"));
+        let more = json!({"talk": "t", "n": 2, "text": "there."});
+        assert!(matches!(
+            of(&more, "pai-act.service", "c-2", S),
+            Ok(Read::More(_))
+        ));
+    }
+
+    #[test]
+    fn what_may_not_be_asked_is_refused() {
+        let with = |more: Value| {
+            let mut body = json!({"skill": "x", "text": "Hi.", "exact": true, "expires_in_ms": 9});
+            for (field, value) in more.as_object().unwrap() {
+                body[field] = value.clone();
+            }
+            body
+        };
+        let mind = "pai-mind.service";
+        for (body, unit, why) in [
+            // Words for the mind to word: they are asked of the mind.
+            (with(json!({"exact": false})), mind, "not_a_line"),
+            (with(json!({"expires_in_ms": 0})), mind, "expired"),
+            (with(json!({"expires_in_ms": null})), mind, "no_deadline"),
+            (with(json!({"text": ""})), mind, "not_a_line"),
+            (
+                with(json!({"claim": claim("person")})),
+                mind,
+                "claim_not_allowed",
+            ),
+            (
+                with(json!({"claim": claim("skill")})),
+                "pai-body.service",
+                "claim_not_allowed",
+            ),
+            (with(json!({"claim": {"source": 1}})), mind, "invalid_claim"),
+        ] {
+            assert_eq!(first(&body, unit), Err(why), "{body}");
+        }
+    }
+}
