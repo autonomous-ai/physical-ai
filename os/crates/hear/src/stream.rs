@@ -9,7 +9,7 @@ use crate::{
 };
 use futures_util::{SinkExt, StreamExt};
 use std::{io, sync::Arc, time::Duration};
-use tokio::{sync::mpsc, time::timeout};
+use tokio::{sync::mpsc, task::AbortHandle, time::timeout};
 use tokio_tungstenite::{
     Connector, MaybeTlsStream, WebSocketStream, connect_async_tls_with_config,
     tungstenite::{
@@ -24,8 +24,9 @@ const RATE: f64 = 16_000.0;
 const CONNECT: Duration = Duration::from_secs(5);
 /// The service closes a socket that hears nothing for 10 s.
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
-/// What may wait to be written: about 6 s of sound in blocks of 20 ms. More means the service stopped reading.
-const QUEUE: usize = 300;
+/// What may wait to be written: 6 s of sound in blocks of 10 ms, longer than a connection may take to open. More
+/// means the service stopped reading.
+const QUEUE: usize = 600;
 const MAX_MESSAGE: usize = 1 << 20;
 
 /// Which service, and what it is told once, as the connection opens.
@@ -73,9 +74,14 @@ pub enum Said {
 enum Out {
     Sound(Vec<u8>),
     Ask,
+    /// The line is read: nothing more comes.
+    Close,
 }
 
+/// Dropped, it is cut at once, and sound still waiting to go out goes nowhere: the senses may have shut.
+/// [`Stream::close`] ends one whose line is read.
 pub struct Stream {
+    carries: Option<AbortHandle>,
     out: mpsc::Sender<Out>,
     said: mpsc::UnboundedReceiver<Said>,
     sent: u64,
@@ -96,13 +102,25 @@ impl Stream {
         let (socket, _) = (timeout(CONNECT, opening).await)
             .map_err(|_| io::Error::other("speech to text: no connection in time"))?
             .map_err(told)?;
+        // What the system itself still holds as it is cut isn't sent either.
+        let wire = match socket.get_ref() {
+            MaybeTlsStream::Rustls(secure) => secure.get_ref().0,
+            MaybeTlsStream::Plain(plain) => plain,
+            _ => return Err(io::Error::other("speech to text: no connection")),
+        };
+        wire.set_zero_linger()?;
         let (out, sounds) = mpsc::channel(QUEUE);
         let (says, said) = mpsc::unbounded_channel();
-        tokio::spawn(async move {
+        let carries = tokio::spawn(async move {
             let why = carry(socket, sounds, &says).await;
             let _ = says.send(Said::Gone(why));
         });
-        Ok(Self { out, said, sent: 0 })
+        Ok(Self {
+            carries: Some(carries.abort_handle()),
+            out,
+            said,
+            sent: 0,
+        })
     }
 
     /// Hands on `samples`, 16 kHz mono. False when the service stopped reading or is gone: never waits.
@@ -120,6 +138,13 @@ impl Stream {
         self.out.try_send(Out::Ask).is_ok()
     }
 
+    /// The line is read, so the service is told that this is all.
+    pub fn close(mut self) {
+        if self.out.try_send(Out::Close).is_ok() {
+            self.carries = None;
+        }
+    }
+
     /// Whether the service is still there: one kept open while nobody spoke may have gone.
     pub fn there(&self) -> bool {
         !self.out.is_closed()
@@ -133,6 +158,14 @@ impl Stream {
     /// The next result. `Gone` is the last; none after it.
     pub async fn said(&mut self) -> Option<Said> {
         self.said.recv().await
+    }
+}
+
+impl Drop for Stream {
+    fn drop(&mut self) {
+        if let Some(carries) = &self.carries {
+            carries.abort();
+        }
     }
 }
 
@@ -161,9 +194,10 @@ async fn carry(
                     Ok(Some(Out::Sound(bytes))) => Message::binary(bytes),
                     Ok(Some(Out::Ask)) => Message::text(r#"{"type":"Finalize"}"#),
                     Err(_) => Message::text(r#"{"type":"KeepAlive"}"#),
-                    // Nobody reads its results any more.
-                    Ok(None) => {
+                    Ok(Some(Out::Close) | None) => {
                         let _ = write.send(Message::text(r#"{"type":"CloseStream"}"#)).await;
+                        // It closes its side once it has that.
+                        let _ = timeout(CONNECT, async { while let Some(Ok(_)) = read.next().await {} }).await;
                         return "closed".to_owned();
                     }
                 };
@@ -274,6 +308,61 @@ mod tests {
             opened.ends_with("&keyterm=Lamp&keyterm=Hey%20Lamp Token the-key"),
             "{opened}"
         );
+    }
+
+    /// A service that reads nothing until the line's stream has ended, given `most` bytes of sound or as much as is
+    /// taken: what was given, what it got, and whether it was told that this is all.
+    async fn slow(most: usize, end: impl FnOnce(Stream)) -> (usize, usize, bool) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("ws://{}/ws/listen", listener.local_addr().unwrap());
+        let (ended, end_seen) = tokio::sync::oneshot::channel();
+        let service_end = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+            end_seen.await.unwrap();
+            let (mut bytes, mut told) = (0, false);
+            while let Some(Ok(message)) = socket.next().await {
+                match message {
+                    Message::Binary(sound) => bytes += sound.len(),
+                    Message::Text(text) if text.contains("CloseStream") => {
+                        told = true;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            (bytes, told)
+        });
+        let mut stream = Stream::open(&service(address)).await.unwrap();
+        let mut sent = 0;
+        let mut full = 0;
+        while sent < most && full < 20 {
+            if stream.hear(&[7; 160]) {
+                (sent, full) = (sent + 320, 0);
+            } else {
+                full += 1;
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        end(stream);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        ended.send(()).unwrap();
+        let (got, told) = service_end.await.unwrap();
+        (sent, got, told)
+    }
+
+    #[tokio::test]
+    async fn a_stream_dropped_sends_none_of_the_sound_that_waits() {
+        // Until the way is full: only then does any wait here.
+        let (sent, got, told) = slow(usize::MAX, drop).await;
+        assert!(!told);
+        assert!(got + QUEUE * 320 <= sent, "{got} of {sent}");
+    }
+
+    #[tokio::test]
+    async fn a_stream_closed_sends_all_of_it_and_says_so() {
+        assert_eq!(slow(160_000, Stream::close).await, (160_000, 160_000, true));
     }
 
     #[tokio::test]

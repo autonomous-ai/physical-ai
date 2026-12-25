@@ -205,7 +205,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `tasks/progress` (contract 0.184) says who asked for each piece of work.
 /// `voice/care` (contract 0.186) is for the mind alone.
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
-pub const NEVER_READ: [&str; 33] = [
+/// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
+pub const NEVER_READ: [&str; 34] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -231,6 +232,7 @@ pub const NEVER_READ: [&str; 33] = [
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::HearingLine::TOPIC,
+    pai_msgs::HearingLine::BESIDE,
     pai_msgs::ThoughtListening::TOPIC,
     pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,

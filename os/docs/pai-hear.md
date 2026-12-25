@@ -82,8 +82,12 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
 - While both run beside each other, the old voice's `mind/hear` stays what the mind reads.
 
-**The words speech to text is told to listen for** are counted, never cut by the alphabet, and the journal says how
-many were left out.
+**The words speech to text is told to listen for** are the lamp's name and its acts' names, as many as the service takes
+(100), and the journal says how many it had no room for.
+
+**The sound after a mute.** The live connection is cut, and what still waited to go out is thrown away, in the program and
+in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but
+what the system had already taken of that one request may still go out.
 
 ## What is taken over as it is
 

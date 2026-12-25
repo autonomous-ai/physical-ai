@@ -95,6 +95,7 @@ pub async fn read(
         }
         match why {
             None => {
+                stream.close();
                 let words = words.settled().map(str::to_owned);
                 told(Told::Read(words.map_or(Read::Nothing, Read::Words)));
                 return Some(sound);

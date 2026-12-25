@@ -32,13 +32,12 @@ pub const NAME: &str = "hear";
 /// What it listens to: the microphone with the lamp's own voice taken out.
 pub const SOUND: &str = "mic2/audio";
 pub const TURN: &str = "hear2/turn";
-pub const LINE: &str = "hear2/line";
+pub const LINE: &str = HearingLine::BESIDE;
 /// How long it waits for sound before it looks at the rest: a block's own length.
 const LOOK: Duration = Duration::from_millis(20);
 const REPORT: Duration = Duration::from_millis(950);
-/// The words speech to text is told to listen for beside the lamp's name, at most: the service takes 100, and advises
-/// the 20 to 50 that matter.
-const TERMS: usize = 49;
+/// The words speech to text is told to listen for beside the lamp's name, at most: the service takes 100 in all.
+const TERMS: usize = 98;
 
 /// Where sound becomes words.
 pub struct Services {
@@ -317,8 +316,8 @@ impl Ear {
     }
 }
 
-/// The lamp's own name and its acts' names, as they are said: `music_chill` is "music chill". Counted, never cut by
-/// the alphabet: how many were left out.
+/// The lamp's own name and its acts' names, as they are said: `music_chill` is "music chill". And how many the
+/// service has no room for: the journal says it.
 fn terms(library: &ActLibrary) -> (Vec<String>, usize) {
     let own = ["Lamp".to_owned(), "Hey Lamp".to_owned()];
     let acts = library.acts.iter().map(|act| act.name.replace('_', " "));

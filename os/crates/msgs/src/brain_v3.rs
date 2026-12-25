@@ -956,6 +956,9 @@ impl HearingLine {
     pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";
+    /// Where `pai-hear` says its lines while `pai-voice` still hears for the lamp: the same words, so it stays on
+    /// the lamp as [`Self::TOPIC`] does. It goes with the old voice.
+    pub const BESIDE: &str = "hear2/line";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
