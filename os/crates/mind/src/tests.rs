@@ -7008,10 +7008,15 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
             self.1.lock().unwrap().push(of.to_owned());
             json!({"ok": true, "volume": 40})
         }
+        fn accounts(&self, line: &str) -> Value {
+            self.1.lock().unwrap().push(format!("accounts in {line}"));
+            json!({"ok": true, "linked": ["Gmail"]})
+        }
     }
     let model = Scripted::new(vec![
         Turn::says(&[])
             .calling(status::NAME, json!({"of": "settings"}))
+            .calling(status::NAME, json!({"of": "accounts"}))
             .calling(status::NAME, json!({"of": "the weather"})),
         Turn::says(&["I'm at forty."]),
     ]);
@@ -7030,16 +7035,61 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
         Stage::none(),
     );
     let (decision, out) = hear(&mind, line("l-st", "how loud are you?")).await;
-    assert_eq!(*senses.1.lock().unwrap(), ["settings"]);
+    let asked = senses.1.lock().unwrap().clone();
+    assert_eq!(asked, ["settings", "accounts in l-st"]);
     assert_eq!(
         told_of_acts(&model),
         [
             json!({"ok": true, "volume": 40}),
+            json!({"ok": true, "linked": ["Gmail"]}),
             json!({"ok": false, "why": status::why::UNKNOWN})
         ]
     );
     assert_eq!(out.concat(), "I'm at forty.");
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
+}
+
+/// Which accounts are linked is told for a person's line: a program's note, which nobody said, asks
+/// nobody. What `pai-services` answers comes over the bus, and its refusal in words.
+#[test]
+fn the_linked_accounts_are_asked_of_the_program_that_keeps_them() {
+    use pai_msgs::{ServicesLinkedReply, ServicesLinkedRequest as Ask};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.accounts("l-0"), status::none(status::why::AWAY));
+    let callers = [pai_bus::Writer::same_user()];
+    let mut services = pai_bus::service::Server::bind_private(
+        &bus,
+        Ask::SERVICE,
+        Ask::STEM,
+        "pai-services",
+        &callers,
+    )
+    .unwrap();
+    let serving = std::thread::spawn(move || {
+        let answers = [
+            Ok(json!({"linked": [{"name": "Gmail"}, {"name": "Notion", "ended": true}]})),
+            Err(ServicesLinkedReply::NOT_THE_OWNER.to_owned()),
+        ];
+        answers.map(|answer| {
+            let ask = loop {
+                if let Some(ask) = services.recv(Duration::from_millis(50)).unwrap() {
+                    break ask;
+                }
+            };
+            let line = ask.body["line"].clone();
+            services.reply(ask, answer).unwrap();
+            line
+        })
+    });
+    assert_eq!(
+        senses.accounts("l-1"),
+        json!({"ok": true, "linked": ["Gmail"], "have_to_be_linked_again": ["Notion"]})
+    );
+    let not_theirs = status::none(status::why::NOT_THEIRS);
+    assert_eq!(senses.accounts("l-2"), not_theirs);
+    assert_eq!(serving.join().unwrap(), ["l-1", "l-2"]);
 }
 
 /// The settings and the reports as their programs keep them on the bus; the computer is away with

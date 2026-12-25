@@ -1324,11 +1324,13 @@ impl<H: Http, M: Mail> Services<H, M> {
         Ok(answer)
     }
 
+    /// Every link as the store lists it: its code, its account, and whether it has ended.
+    pub fn links(&self) -> Vec<Value> {
+        self.store.list(crate::now_secs())
+    }
+
     fn connected(&self) -> Value {
-        let connected: Vec<Value> = self
-            .store
-            .list(crate::now_secs())
-            .into_iter()
+        let connected: Vec<Value> = (self.links().into_iter())
             .map(|linked| {
                 let code = linked["code"].as_str().unwrap_or("");
                 json!({

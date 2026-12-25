@@ -179,6 +179,8 @@ switch, and the voice then declares no services' functions.
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Declares the three functions to the model and holds the send gate |
 
+On the bus `pai-services` answers one thing, `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)). In the private room whoever speaks is told; without it nobody is.
+
 `pai-services` has two doors under `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Each takes one JSON line and
 answers one, and each refuses any other peer before reading its line, by

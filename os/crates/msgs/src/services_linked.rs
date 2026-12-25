@@ -1,0 +1,60 @@
+//! `services/linked` (contract 0.191): which of a person's accounts are linked to the lamp, by name,
+//! asked of `pai-services`, which keeps the links. No address and no key is in it.
+use crate::Invalid;
+use pai_bus::{Declaration, Kind, Writer};
+use serde::{Deserialize, Serialize};
+
+/// Asked for a person's line, by the mind alone. Private, as whose accounts are linked is theirs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServicesLinkedRequest {
+    /// The line it was asked in.
+    pub line: String,
+}
+
+impl ServicesLinkedRequest {
+    pub const SERVICE: &str = "services/linked";
+    pub const STEM: &str = "pai_msgs/ServicesLinked";
+    pub const TYPE: &str = "pai_msgs/ServicesLinkedRequest";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "services/linked/request";
+    /// Its one asker, as the kernel names it.
+    pub const CALLERS: &'static [Writer] = &[Writer::new("pai-mind.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        crate::brain_v3::check_id("line", &self.line)
+    }
+}
+
+/// One linked account.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkedAccount {
+    /// The service, as a person says it: `Gmail`.
+    pub name: String,
+    /// Its link has ended: they have to link it again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended: bool,
+}
+
+/// The answer: every one, each service once.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServicesLinkedReply {
+    pub linked: Vec<LinkedAccount>,
+}
+
+impl ServicesLinkedReply {
+    pub const TYPE: &str = "pai_msgs/ServicesLinkedReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "services/linked/reply";
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &'static [Writer] = &[Writer::new("pai-services.service", "root")];
+    /// Refused: nobody can say that the one who asks is the accounts' owner.
+    pub const NOT_THE_OWNER: &str = "not_the_owner";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+}

@@ -563,6 +563,11 @@ pub trait Senses: Send + Sync + 'static {
     fn status(&self, _of: &str) -> Value {
         status::none(status::why::AWAY)
     }
+    /// Which accounts are linked, asked for the person's line `line` ([`status::ACCOUNTS`]): away by
+    /// default. Blocking, as [`Senses::status`].
+    fn accounts(&self, _line: &str) -> Value {
+        status::none(status::why::AWAY)
+    }
     /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
     /// none by default, or where it can't be read.
     fn time(&self) -> Option<String> {
@@ -2564,8 +2569,14 @@ impl Mind {
         else {
             return status::none(status::why::UNKNOWN);
         };
-        let senses = self.senses.clone();
-        let read = tokio::task::spawn_blocking(move || senses.status(of));
+        let (senses, asked_in) = (self.senses.clone(), line.line.clone());
+        // Nobody asked in a program's note, so there is nobody to tell of their accounts.
+        let nobodys = line.is_note();
+        let read = tokio::task::spawn_blocking(move || match of {
+            status::ACCOUNTS if nobodys => status::none(status::why::NOT_THEIRS),
+            status::ACCOUNTS => senses.accounts(&asked_in),
+            _ => senses.status(of),
+        });
         let answer = read
             .await
             .unwrap_or_else(|_| status::none(status::why::FAILED));

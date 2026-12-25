@@ -94,6 +94,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `memory/remember` | `pai-memory` |
 | `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
+| `services/linked` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 | `tasks/prepare` (not yet) | `pai-tasks` |
 | `tasks/run` (not yet) | `pai-tasks` |

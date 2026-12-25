@@ -3673,6 +3673,24 @@ fn a_made_skills_read_is_in_the_private_room_too() {
     );
 }
 
+/// `pai-services` tells which accounts are linked on the same terms, and
+/// reaches the bus to say so.
+#[test]
+fn the_linked_accounts_are_told_in_the_private_room_too() {
+    let services = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "pai-services.service")
+        .unwrap()
+        .1;
+    let service = section(services, "Service");
+    for line in [
+        "Environment=PAI_PRIVATE_ROOM=on",
+        "ReadWritePaths=-/run/pai-bus",
+    ] {
+        assert!(service.contains(&line), "pai-services lacks {line}");
+    }
+}
+
 /// Only faces of people at the desk count as people at the lamp
 /// (`PAI_FACES_AT_DESK_ONLY`): on lamp-a0ae on 2 Nov tiny, unsure faces
 /// beside the owner held their name back on 51 of 79 turns as "more than one

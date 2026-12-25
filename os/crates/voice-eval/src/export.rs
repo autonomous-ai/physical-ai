@@ -876,6 +876,8 @@ const BUS_TOPICS: &[&str] = &[
     "room/stood_up",
     "schedule/due",
     "seen/opt_in",
+    "services/linked/reply",
+    "services/linked/request",
     "selftest/speaker",
     "selftest/speaker/request",
     "setup/language",

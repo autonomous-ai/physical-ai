@@ -203,6 +203,8 @@ kế tiếp, và khi đó giọng nói không khai báo hàm nào của dịch v
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Nhận các kind của ứng dụng, lấy dữ liệu của một liên kết từ backend và chuyển tiếp; xoá khi đăng xuất |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Khai báo ba hàm cho mô hình và giữ cổng gửi |
 
+Trên bus `pai-services` trả lời đúng một việc, `services/linked`: những dịch vụ nào đã liên kết, chỉ bằng tên, do `pai-mind` hỏi cho câu của một người ([0.191](../contract/0.191.md)). Trong phòng riêng thì ai nói cũng được trả lời; ngoài ra thì không ai.
+
 `pai-services` có hai cửa dưới `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Mỗi cửa nhận một dòng JSON và trả
 lời một dòng, và mỗi cửa từ chối mọi peer khác trước khi đọc dòng của nó,

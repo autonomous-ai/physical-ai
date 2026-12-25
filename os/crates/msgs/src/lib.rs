@@ -54,7 +54,9 @@ pub use pai_bus::logging::{Log, LogLevel};
 pub mod kit;
 pub mod lan;
 mod service_call;
+mod services_linked;
 pub use service_call::{ServiceCall, ServiceResult};
+pub use services_linked::*;
 
 mod expression;
 pub use expression::*;

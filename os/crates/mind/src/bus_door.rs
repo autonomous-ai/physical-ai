@@ -89,6 +89,8 @@ pub struct BusSenses {
     search: Mutex<Option<Client>>,
     /// `tasks/targets`' client, made at the first question about the computer.
     computers: Mutex<Option<Client>>,
+    /// `services/linked`'s client, made at the first question about the accounts.
+    accounts: Mutex<Option<Client>>,
     /// What people let it look at (`consent/state`).
     consents: Arc<Consents>,
     calls: AtomicU64,
@@ -662,6 +664,7 @@ impl BusSenses {
             page: Mutex::new(None),
             search: Mutex::new(None),
             computers: Mutex::new(None),
+            accounts: Mutex::new(None),
             consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
@@ -720,6 +723,26 @@ impl BusSenses {
         client
     }
 
+    /// `services/linked`'s client: replies taken only from `pai-services`' unit.
+    fn accounts_client(&self) -> io::Result<Client> {
+        use pai_msgs::{ServicesLinkedReply, ServicesLinkedRequest as Ask};
+        #[cfg(target_os = "linux")]
+        let client = Client::new_private_from(
+            &self.asks,
+            Ask::SERVICE,
+            Ask::STEM,
+            SOURCE,
+            ServicesLinkedReply::WRITERS,
+        );
+        // Off Linux no reply's sender is named, and a named server's reply is never taken.
+        #[cfg(not(target_os = "linux"))]
+        let client = {
+            let _ = ServicesLinkedReply::WRITERS;
+            Client::new_private(&self.asks, Ask::SERVICE, Ask::STEM, SOURCE)
+        };
+        client
+    }
+
     /// The value `topic` keeps, while it is in date.
     fn kept<T: serde::de::DeserializeOwned>(&self, topic: &str) -> Option<T> {
         let message = self.bus.latest(topic).ok()??;
@@ -743,6 +766,16 @@ impl BusSenses {
         #[cfg(not(target_os = "linux"))]
         let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
+    }
+}
+
+/// Why a program asked for a part of `status` gave no answer.
+fn unread(error: &io::Error) -> &'static str {
+    use crate::status::why;
+    match error.kind() {
+        io::ErrorKind::NotConnected => why::AWAY,
+        io::ErrorKind::TimedOut => why::LATE,
+        _ => why::FAILED,
     }
 }
 
@@ -1126,16 +1159,30 @@ impl Senses for BusSenses {
                 || self.computers_client(),
                 |client| match client.call(&crate::new_id("status"), &json!({}), status::WITHIN) {
                     Ok(answer) => status::computer(&answer),
-                    Err(error) => status::none(match error.kind() {
-                        io::ErrorKind::NotConnected => why::AWAY,
-                        io::ErrorKind::TimedOut => why::LATE,
-                        _ => why::FAILED,
-                    }),
+                    Err(error) => status::none(unread(&error)),
                 },
             )
             .unwrap_or_else(|| status::none(why::AWAY)),
             _ => status::none(why::UNKNOWN),
         }
+    }
+
+    fn accounts(&self, line: &str) -> Value {
+        use crate::status::{self, why};
+        use pai_msgs::ServicesLinkedReply;
+        let ask = json!({"line": line});
+        lent(
+            &self.accounts,
+            || self.accounts_client(),
+            |client| match client.call(&crate::new_id("status"), &ask, status::WITHIN) {
+                Ok(answer) => status::accounts(answer),
+                Err(error) if error.to_string() == ServicesLinkedReply::NOT_THE_OWNER => {
+                    status::none(why::NOT_THEIRS)
+                }
+                Err(error) => status::none(unread(&error)),
+            },
+        )
+        .unwrap_or_else(|| status::none(why::AWAY))
     }
 
     fn brief(&self, skill: &str) -> Option<String> {
