@@ -8644,6 +8644,24 @@ async fn an_answer_just_given_is_told_before_the_voice_tells_its_line() {
     assert_eq!(own.len(), 1, "{own:?}");
 }
 
+/// Nobody looked at the last lines while the voice had its line: the answer goes with them all the
+/// same, and isn't told as just said eleven minutes later.
+#[tokio::test]
+async fn an_answer_just_given_goes_with_the_other_last_lines() {
+    let (mind, ..) = in_a_room(Room::default(), Some(Went::Did), Vec::new());
+    for (whole, minutes, told) in [(true, 9, 1), (true, 11, 0), (false, 11, 0)] {
+        let over_us = crate::clock::now_us().saturating_sub(minutes * 60_000_000);
+        *mind.just_said.lock().unwrap() = Some(crate::JustSaid {
+            began_us: over_us.saturating_sub(2_000_000).max(1),
+            over_us,
+            text: "On the shelf.".to_owned(),
+            whole,
+        });
+        let own = mind.last_lines(&[]).await;
+        assert_eq!(own.len(), told, "{minutes} min: {own:?}");
+    }
+}
+
 /// One step says two lines were for the lamp: one answer, told of both, in either order.
 #[tokio::test]
 async fn two_lines_taken_together_get_one_answer_to_both() {

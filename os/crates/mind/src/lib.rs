@@ -2511,9 +2511,11 @@ impl Mind {
             // The voice tells the line of a talk after its end, and the end may be lost: asked in
             // between, the model knew nothing of the answer it had just given, and gave it again
             // (the main test lamp, 25 Dec 14:03:31).
+            // It goes with the other last lines too, when nobody looked while its line was told.
             just_said.take_if(|just| {
                 let since = Duration::from_micros(now_us.saturating_sub(just.began_us));
-                said.iter().any(|line| line.lamps() && line.ago < since)
+                let over = Duration::from_micros(now_us.saturating_sub(just.over_us));
+                over >= OWN_KEEPS || said.iter().any(|line| line.lamps() && line.ago < since)
             });
             said.extend(just_said.as_ref().map(|just| Own {
                 ago: Duration::from_micros(now_us.saturating_sub(just.over_us)),
