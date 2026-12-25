@@ -205,6 +205,47 @@ impl Work {
         })
     }
 
+    /// A skill on the robot started at once with the person's words (contract 0.188): the goal
+    /// under this ask's id, and the work's number, which its acts name.
+    pub fn skill(&mut self, ask: &TaskAsk, skill: &str, words: &str) -> Result<u64, NotStarted> {
+        let not = |why: &str, sent: bool| NotStarted {
+            why: why.to_owned(),
+            sent,
+            waits: false,
+        };
+        let until = Instant::now() + TASK_LIMIT;
+        let left = || until.saturating_duration_since(Instant::now());
+        let mut body =
+            json!({"skill": skill, "words": words, "cause": ask.cause, "claim": ask.claim});
+        if let Some(person) = &ask.person {
+            body["person"] = json!(person);
+        }
+        let mut run =
+            action::Client::new_private(&self.bus, "tasks/run", "pai_msgs/TasksRun", BUS_NAME)
+                .map_err(|_| not("not_there", false))?;
+        let goal = match run.goal(&ask.id, &body, left()) {
+            Ok(Ok(goal)) => goal,
+            Ok(Err(code)) => return Err(not(&code, true)),
+            Err(error) if error.kind() == io::ErrorKind::NotConnected => {
+                return Err(not("not_there", false));
+            }
+            Err(error) => return Err(not(&refusal(&error), true)),
+        };
+        // It has begun. pai-tasks says its number with the first word on how it goes.
+        while !left().is_zero() {
+            match run.feedback(left()) {
+                Ok(Some(said)) if said.goal_id == goal => {
+                    if let Some(task) = said.body["id"].as_u64() {
+                        return Ok(task);
+                    }
+                }
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+        Err(not("uncertain", true))
+    }
+
     /// The person's stop of work under way: what pai-tasks answered, `{stop, work}`.
     pub fn stop(&mut self, ask: &TaskAsk, which: Which) -> Result<Value, NotStopped> {
         let not = |why: &str, going: Option<Value>| NotStopped {
@@ -545,7 +586,10 @@ mod tests {
                             let kept = (goal.call_id.clone(), goal.body.clone());
                             seen.lock().unwrap().push(kept);
                             match says("run", goals) {
-                                Ok(_) => drop(run.accept(goal).unwrap()),
+                                Ok(said) => {
+                                    let key = run.accept(goal).unwrap();
+                                    run.feedback(&key, &said).unwrap();
+                                }
                                 Err(why) => run.refuse(goal, why).unwrap(),
                             }
                             goals += 1;
@@ -726,6 +770,89 @@ mod tests {
         assert_eq!(goals[1].1["cause"], "l-3", "the line with the yes");
         assert_eq!(goals[1].1["id"], 9);
         assert_eq!(goals[1].1["prepared_digest"], "d");
+    }
+
+    /// A skill goes once, as the person said it, with no offer before it; the number pai-tasks says
+    /// it runs under is the work's. A refusal is pai-tasks' own word.
+    #[test]
+    fn a_skill_starts_at_once_and_its_number_comes_back() {
+        let agent = Agent::new("ts", |on, n| match (on, n) {
+            ("run", 0) => Ok(json!({"id": 12, "state": "working"})),
+            _ => Err("camera_not_allowed"),
+        });
+        let mut work = Work::new(agent.bus.clone());
+        let words = "Where are my keys?";
+        let first = work.skill(&ask("k-1", "l-1"), "look-for-things", words);
+        assert_eq!(first, Ok(12));
+        let next = work.skill(&ask("k-2", "l-2"), "look-for-things", words);
+        let next = next.unwrap_err();
+        assert_eq!(
+            (next.why.as_str(), next.sent, next.waits),
+            ("camera_not_allowed", true, false)
+        );
+        let seen = agent.seen();
+        assert_eq!(seen.len(), 2, "one goal each, and nothing prepared");
+        let claim = &seen[0].1["claim"];
+        assert_eq!(claim["source"], crate::SOURCE);
+        assert_eq!(
+            seen[0],
+            (
+                "k-1".to_owned(),
+                json!({"skill": "look-for-things", "words": words, "cause": "l-1",
+                    "claim": claim, "person": ANA})
+            )
+        );
+    }
+
+    /// A person's stop ends a skill in its agent, once, though it came before the skill had a number,
+    /// and the end of that ask names the stop.
+    #[test]
+    fn a_persons_stop_ends_a_skill_in_its_agent() {
+        let agent = Agent::new("person", |what, id| match what {
+            "run" => Ok(json!({"id": 7, "state": "working"})),
+            _ => works(what, id, ["working", "working", "working"]),
+        });
+        let mut act = crate::Act::open(&agent.bus, Box::new(|_| {})).unwrap();
+        let (topic, kind) = (pai_msgs::RobotOutcome::TOPIC, pai_msgs::RobotOutcome::TYPE);
+        let mut ends = agent.bus.subscribe_typed(topic, "world", kind).unwrap();
+        let now = pai_ipc::monotonic_us();
+        (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+        act.turns.line_ended("l-1", now);
+        let start: pai_msgs::ActRequest = serde_json::from_value(json!({"id": "k-1", "at_us": now,
+            "cause": "l-1", "asked_by": "l-1", "from": "talk", "action": {"kind": "task",
+                "what": "Do your dance.", "args": {"skill": "a-dance"}}}))
+        .unwrap();
+        let gate = act.gate(now);
+        let taken = act.turns.request(&start, &gate, &|_| Some(true), now);
+        act.taken(&start, taken, now);
+        for (id, after) in [("l-2", 1), ("l-3", 2)] {
+            let stop = pai_msgs::GateStop {
+                id: id.to_owned(),
+                by: pai_msgs::StopBy::Said,
+                at_us: now + after,
+                said_us: Some(now + after),
+            };
+            act.stop(&stop, now + after);
+        }
+        let mut told = Vec::new();
+        let until = Instant::now() + Duration::from_secs(5);
+        while told.is_empty() && Instant::now() < until {
+            act.poll(pai_ipc::monotonic_us());
+            while let Some(end) = ends.recv(Duration::from_millis(5)).unwrap() {
+                let end: pai_msgs::RobotOutcome = end.parse().unwrap();
+                told.push((end.what, end.cause, end.outcome));
+            }
+        }
+        let seen: Vec<_> = agent.seen().into_iter().map(|(_, body)| body).collect();
+        assert_eq!(seen.len(), 2, "the skill, and one stop: {seen:?}");
+        assert_eq!(seen[0]["skill"], "a-dance");
+        assert_eq!(seen[1]["id"], 7);
+        let stop = (
+            "stop".to_owned(),
+            Some("l-3".to_owned()),
+            pai_msgs::Went::Did,
+        );
+        assert_eq!(told, [stop]);
     }
 
     /// An offer pai-tasks no longer has waits for no yes: the lamp can only offer the work again.
