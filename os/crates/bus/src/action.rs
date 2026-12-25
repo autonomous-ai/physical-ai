@@ -377,11 +377,16 @@ impl Server {
     }
 }
 
+struct Heard {
+    feedback: Subscriber,
+    result: Subscriber,
+}
+
 pub struct Client {
     goals: service::Client,
     cancels: service::Client,
-    feedback: Subscriber,
-    result: Subscriber,
+    /// None of a client that only asks ([`Client::asking_private`]).
+    heard: Option<Heard>,
     bus: Bus,
     status_topic: String,
     status_type: String,
@@ -392,10 +397,20 @@ impl Client {
         let stem = validate(name, stem)?;
         let goals =
             service::Client::new(bus, &format!("{name}/goal"), &format!("{stem}Goal"), source)?;
-        Self::open(bus, name, &stem, source, goals)
+        Self::open(bus, name, &stem, source, goals, true)
     }
 
     pub fn new_private(bus: &Bus, name: &str, stem: &str, source: &str) -> io::Result<Self> {
+        Self::private(bus, name, stem, source, true)
+    }
+
+    /// [`Self::new_private`] for a caller that never reads how its goals go: it hears no feedback and
+    /// no result. Listening and not reading leaves both queues full, and every later one counted as lost.
+    pub fn asking_private(bus: &Bus, name: &str, stem: &str, source: &str) -> io::Result<Self> {
+        Self::private(bus, name, stem, source, false)
+    }
+
+    fn private(bus: &Bus, name: &str, stem: &str, source: &str, hears: bool) -> io::Result<Self> {
         let stem = validate(name, stem)?;
         let goals = service::Client::new_private(
             bus,
@@ -403,7 +418,7 @@ impl Client {
             &format!("{stem}Goal"),
             source,
         )?;
-        Self::open(bus, name, &stem, source, goals)
+        Self::open(bus, name, &stem, source, goals, hears)
     }
 
     fn open(
@@ -412,6 +427,7 @@ impl Client {
         stem: &str,
         source: &str,
         goals: service::Client,
+        hears: bool,
     ) -> io::Result<Self> {
         let cancels = service::Client::new(
             bus,
@@ -419,19 +435,26 @@ impl Client {
             &format!("{stem}Cancel"),
             source,
         )?;
+        let heard = if hears {
+            Some(Heard {
+                feedback: bus.subscribe_typed(
+                    &format!("{name}/feedback"),
+                    source,
+                    &format!("{stem}Feedback"),
+                )?,
+                result: bus.subscribe_typed(
+                    &format!("{name}/result"),
+                    source,
+                    &format!("{stem}Result"),
+                )?,
+            })
+        } else {
+            None
+        };
         Ok(Self {
             goals,
             cancels,
-            feedback: bus.subscribe_typed(
-                &format!("{name}/feedback"),
-                source,
-                &format!("{stem}Feedback"),
-            )?,
-            result: bus.subscribe_typed(
-                &format!("{name}/result"),
-                source,
-                &format!("{stem}Result"),
-            )?,
+            heard,
             bus: bus.clone(),
             status_topic: format!("{name}/status"),
             status_type: format!("{stem}Status"),
@@ -469,11 +492,17 @@ impl Client {
     }
 
     pub fn feedback(&mut self, timeout: Duration) -> io::Result<Option<Feedback>> {
-        receive(&mut self.feedback, timeout)
+        receive(&mut self.heard()?.feedback, timeout)
     }
 
     pub fn result(&mut self, timeout: Duration) -> io::Result<Option<Completion>> {
-        receive(&mut self.result, timeout)
+        receive(&mut self.heard()?.result, timeout)
+    }
+
+    fn heard(&mut self) -> io::Result<&mut Heard> {
+        self.heard
+            .as_mut()
+            .ok_or_else(|| io::ErrorKind::Unsupported.into())
     }
 
     /// Last known snapshot. An empty list before the first publication.
