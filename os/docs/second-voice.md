@@ -6884,7 +6884,7 @@ not "…": the voice does not start`.
 (`WordMark::voice`, `whispers`). It stands in square brackets before the phrase in what the speech service is asked
 for, and nowhere else: what was said, the lamp's own-echo check and the thread have the words alone
 (`second_provider/sounds.rs`). It ends with its sentence, as each is asked for by itself. In an exact line (`voice/say`)
-the marked sentence is asked for apart. Only ElevenLabs' `eleven_v…` models are given it (`net/tts.rs`, `told`); any
+the marked sentence is asked for apart, and the line begins as soon as its first part is made. Only ElevenLabs' `eleven_v…` models are given it (`net/tts.rs`, `told`); any
 other voice is asked for the words alone. A piece the voice could not start, said again with the next one, goes without it.
 
 **One voice per lamp** (the owner, 19 Oct: "some lamps ship with Gemini,

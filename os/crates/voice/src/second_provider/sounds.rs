@@ -4,6 +4,7 @@
 //! by itself, so a sound ends with its own; a voice that takes no such words leaves them out
 //! (`net::tts::told`).
 use super::agent_reply::Pieces;
+use crate::say::tts_cache::{as_written, pieces};
 use pai_msgs::WordMark;
 
 /// The sounds of one answer, whose pieces are cut one after another.
@@ -40,9 +41,17 @@ impl Sounds {
     }
 }
 
+/// A part of an exact line: the line's own words, and those the voice is asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Part {
+    pub words: String,
+    pub asked: String,
+}
+
 /// An exact line's `text` in the parts the voice is asked for, one after another: each sentence with a
-/// sound apart, what stands between them together. None when none of its `marks` has one.
-pub(crate) fn parts(text: &str, marks: &[WordMark]) -> Option<Vec<String>> {
+/// sound apart, what stands between them together, and either cut where a long line is. None when none
+/// of its `marks` has a sound.
+pub(crate) fn parts(text: &str, marks: &[WordMark]) -> Option<Vec<Part>> {
     let mut sounds = Sounds::default();
     marks.iter().for_each(|mark| sounds.mark(mark));
     if sounds.marks.is_empty() {
@@ -52,15 +61,22 @@ pub(crate) fn parts(text: &str, marks: &[WordMark]) -> Option<Vec<String>> {
     let cut = text.chars().map(Some).chain([None]);
     let mut parts: Vec<(bool, String)> = Vec::new();
     for sentence in cut.filter_map(|next| cutter.push(next).ok().flatten()) {
-        let asked = sounds.asked(&sentence);
-        let voiced = asked != sentence;
+        let voiced = sounds.asked(&sentence) != sentence;
         match parts.last_mut() {
-            Some((false, last)) if !voiced => last.push_str(&asked),
-            _ => parts.push((voiced, asked)),
+            Some((false, last)) if !voiced => last.push_str(&sentence),
+            _ => parts.push((voiced, sentence)),
         }
     }
-    let any = parts.iter().any(|(voiced, _)| *voiced);
-    any.then(|| parts.into_iter().map(|(_, part)| part).collect())
+    if !parts.iter().any(|(voiced, _)| *voiced) {
+        return None;
+    }
+    sounds.cut = 0;
+    let cut = (parts.iter()).flat_map(|(_, part)| as_written(part, &pieces(part)));
+    let told = cut.map(|words| Part {
+        asked: sounds.asked(&words),
+        words,
+    });
+    Some(told.collect())
 }
 
 #[cfg(test)]
@@ -97,7 +113,12 @@ mod tests {
     #[test]
     fn an_exact_lines_sentence_with_a_sound_is_asked_apart() {
         let text = "Hi! Come here. I have a secret. Your cat sleeps. All day.";
-        let parts = |marks: &[WordMark]| super::parts(text, marks);
+        let parts = |marks: &[WordMark]| {
+            let parts = super::parts(text, marks)?;
+            let words: String = parts.iter().map(|part| part.words.as_str()).collect();
+            assert_eq!(words, text);
+            Some(parts.into_iter().map(|part| part.asked).collect::<Vec<_>>())
+        };
         assert_eq!(parts(&[]), None);
         assert_eq!(parts(&[mark(0, None)]), None);
         assert_eq!(parts(&[mark(900, Some("whispers"))]), None);
