@@ -11958,6 +11958,41 @@ fn a_head_its_own_weight_holds_short_is_not_in_a_hand() {
     assert!(seen.iter().any(|g| g.hand && clock_of(g) >= ms(8_000)));
 }
 
+/// Its weight pulls one way: it can keep the head below its goal, never above it (Reviewer 5 on #12964).
+#[test]
+fn a_heads_weight_holds_it_below_its_goal_and_never_above() {
+    let limits = waking();
+    let below = (1_900, 1_935, 0);
+    assert!(held_by_weight(&limits, below, 0));
+    assert!(
+        !held_by_weight(&limits, (1_935, 1_900, 0), 0),
+        "on its way down"
+    );
+    assert!(
+        !held_by_weight(&limits, below, STALL_SLACK + 1),
+        "taken away"
+    );
+    assert!(
+        !held_by_weight(&limits, (1_900, 1_951, 0), 0),
+        "farther than it settles"
+    );
+    assert!(
+        !held_by_weight(&limits, (1_900, 1_935, 1), 0),
+        "over its load bound"
+    );
+}
+
+/// The same way in a step that came late is a slower turn, and a hand's turn costs the motor nothing.
+#[test]
+fn what_turning_costs_goes_by_the_real_time_and_toward_the_goal() {
+    let ms = Duration::from_millis;
+    let left =
+        |goal: u16, took: u64| left_over(300, goal, (ms(100 + took), 2_024), (ms(100), 2_000));
+    assert_eq!(left(2_200, 40), 150);
+    assert_eq!(left(2_200, 80), 225);
+    assert_eq!(left(1_900, 40), 300);
+}
+
 /// lamp-06c1's head on 2026-10-23: resting, nobody at the lamp, it pushed
 /// at its own rest for a moment (a load over its bound, without moving) and
 /// gave way; held where it gave, it went on reading its own weight (124 to

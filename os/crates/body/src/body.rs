@@ -822,15 +822,21 @@ fn note_turn(
 }
 
 /// What is left of the base's `load` once what turning costs it is taken off: something other than its own motion.
-/// `earlier` is where it stood two steps before. By how fast it really turned, not how fast it was asked to, so a hand that
+/// Read `now` and, two steps before, `then`. By how fast it really turned, not how fast it was asked to, so a hand that
 /// slows it leaves more over, not less; and only toward its `goal`: turned away from it, it is a hand that turns it.
-fn left_over(load: u16, goal: u16, position: u16, earlier: u16) -> u16 {
+fn left_over(
+    load: u16,
+    goal: u16,
+    (now, position): (Duration, u16),
+    (then, earlier): (Duration, u16),
+) -> u16 {
     let turned = if goal < position || (goal == position && position < earlier) {
         earlier.saturating_sub(position)
     } else {
         position.saturating_sub(earlier)
     };
-    let speed = f32::from(turned) / (2.0 * TICK.as_secs_f32());
+    // A step that came late turned it farther, not faster.
+    let speed = f32::from(turned) / now.saturating_sub(then).max(TICK).as_secs_f32();
     load.saturating_sub((speed * BASE_TURNING_COST) as u16)
 }
 
@@ -4791,6 +4797,14 @@ fn may_rest_short(limits: &Limits, goal: u16, position: u16, over: u8) -> bool {
     limits.wake && apart > limits.tracking && apart <= WAKE_SETTLE && over == 0
 }
 
+/// Whether the head's pitch is held short of its goal by the head's weight, and not by a hand. Its motor pushes only as far
+/// as it is behind, so it ends a move up some 32 counts below its goal, reading about 130, with nobody there: 14 of the 19
+/// hands lamp-dbda's pitch said in two hours alone (25 Dec, #12964) were that. More counts is down, so a head that stops
+/// above its goal, where its weight helps it on, has something under it; and one `taken` away from its goal is in a hand.
+fn held_by_weight(limits: &Limits, (goal, position, over): (u16, u16, u8), taken: u16) -> bool {
+    position > goal && taken <= STALL_SLACK && may_rest_short(limits, goal, position, over)
+}
+
 /// With `--wake on`, one step of a commanded joint that may be held short
 /// of its goal by its own weight: farther than `Limits::tracking` from
 /// `goal` but within [`WAKE_SETTLE`], under its load bound (`over` is the
@@ -8314,8 +8328,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut seen = [0usize; 3];
     // Each joint's steps off its track not following it (the tracking stop).
     let mut stuck = [0u8; 3];
-    // Where the base stood one and two steps ago ([`left_over`]).
-    let mut base_was: Option<[u16; 2]> = None;
+    // When and where the base was read one and two steps ago ([`left_over`]).
+    let mut base_was: Option<[(Duration, u16); 2]> = None;
 
     let mut held_from = [0u16; 3];
     let mut in_hand = [0u16; 3];
@@ -12595,6 +12609,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let bad_before = (bus.bad_reads, bus.bad_temperatures);
         // A read missed on purpose (`--miss-from`) fails here, as one with no
         // reply would, so that what follows is the wire's own miss path.
+        let read_at = bus.runtime.now();
         let read = if test_misses > 0 {
             test_misses -= 1;
             Err("a read missed on purpose (--miss-from, a test input)".to_string())
@@ -13367,9 +13382,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             report.peak_load[index] = report.peak_load[index].max(is.load);
             if *joint == Joint::BaseYaw {
                 // From here on a load is judged, and only what its own turning doesn't explain can be a hand.
-                let [one, two] = base_was.unwrap_or([is.position; 2]);
-                base_was = Some([is.position, one]);
-                is.load = left_over(is.load, written[index], is.position, two);
+                let read = (read_at, is.position);
+                let [one, two] = base_was.unwrap_or([read; 2]);
+                base_was = Some([read, one]);
+                is.load = left_over(is.load, written[index], read, two);
             }
             if !held[index] {
                 held_still[index] = (is.position, 0);
@@ -13615,12 +13631,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 near_goal_at[index].saturating_sub(is.position)
             };
-            // The head's pitch carries the head: its motor pushes only as far as it is behind, so it ends a move some 32
-            // counts short, reading about 130, with nobody there ([`rests_short`]). 14 of the 19 hands lamp-dbda's pitch
-            // said in two hours alone (25 Dec) were that. The base and the roll carry no weight.
+            // The base and the roll carry no weight.
             let by_weight = index == 0
-                && taken <= STALL_SLACK
-                && may_rest_short(&limits, written[index], is.position, over_load[index]);
+                && held_by_weight(
+                    &limits,
+                    (written[index], is.position, over_load[index]),
+                    taken,
+                );
             let pushed = in_a_hand
                 && off_track[index] >= limits.load_steps.max(1)
                 && is.load > stall_load

@@ -25,9 +25,9 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
 - **Tải do đế tự xoay.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà đế thật sự xoay về
   phía đích được trừ 0,25 trước khi xét tải (`left_over`, `BASE_TURNING_COST`). Tính theo tốc độ thật, không theo tốc độ
   được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
-- **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
-  còn thiếu không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)
-  và không bị coi là có tay. Tay chỉ chặn đầu tại chỗ, không làm nó dịch chuyển, được báo khi đầu thiếu hơn 50 hoặc tải vượt ngưỡng.
+- **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác **đi lên** khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
+  đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)
+  và không bị coi là có tay. Nếu bị dừng trên đường đi xuống, nơi trọng lượng giúp nó đi, thì đó là tay. Tay chỉ chặn đầu tại chỗ, không làm nó dịch chuyển, được báo khi đầu thiếu hơn 50 hoặc tải vượt ngưỡng.
 
 ## Tư thế đứng thấp (lamp body v2)
 
