@@ -2520,6 +2520,7 @@ fn owner<C: Clock>(
 ) -> io::Result<()> {
     let mut looks = Looks::new(session_lane);
     let mut work_said: Option<(TasksProgress, Instant)> = None;
+    let began_us = pai_bus::monotonic_us();
     // The work a person stopped, by number: over from the ask, whatever its
     // engine still makes of it.
     let mut stop_asked: BTreeSet<u64> = BTreeSet::new();
@@ -3609,7 +3610,8 @@ fn owner<C: Clock>(
         // Work is told before it is handed over, below: whoever takes its
         // acts knows it by then.
         if let Some(out) = work_out.as_mut() {
-            let now = engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
+            let mut now = engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
+            now.since_us = Some(began_us);
             // Said again as it stands: a reader that takes it from this part alone, and begins to listen
             // later, has it too.
             let said = work_said.as_ref();

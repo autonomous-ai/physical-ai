@@ -37,6 +37,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `robot/online` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `skills/changed` | kept | `pai-skills` |
+| `tasks/progress` | kept | `pai-tasks` |
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `world/events` | event | `pai-world` |
@@ -48,6 +49,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-voice` |
 | `mind/state` | kept | `pai-world` |
+| `tasks/request` | event | `pai-tasks` |
 | `thought/listening` | – | no program |
 | `thought/step` | event | `pai-mind` |
 
@@ -68,7 +70,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 - **On a lamp:** `os/deploy/product/pai-thought.service`
 - **Tests:** beside the code and in `os/crates/thought/tests/opening40.rs`, `os/crates/thought/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-thought`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-feeling`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-feeling-acts`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-feeling`, `idle-shift`, `living-heard`, `model-gone`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-skill-twice`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

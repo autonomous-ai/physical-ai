@@ -13,7 +13,7 @@
 //! - The voice's end of the mind's own words is kept too: a cut by the person is what the next
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
-use pai_msgs::{RobotOutcome, Went};
+use pai_msgs::{RobotOutcome, TasksProgress, Went};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::io;
@@ -34,37 +34,78 @@ const READ_EVERY: Duration = Duration::from_millis(500);
 /// The reader's name on the topic.
 const SUBSCRIBER: &str = "mind";
 
-/// The newest outcomes, by ask, and a wake for whoever waits on one.
+/// What the actors said.
+#[derive(Default)]
+struct Said {
+    /// The newest outcomes, by ask.
+    outcomes: VecDeque<RobotOutcome>,
+    /// The asks whose work began, as `tasks/progress` last had it.
+    begun: Vec<String>,
+}
+
+/// What each ask came to, and a wake for whoever waits on one.
 #[derive(Default)]
 pub struct Kept {
-    outcomes: Mutex<VecDeque<RobotOutcome>>,
+    said: Mutex<Said>,
     arrived: Condvar,
 }
 
 impl Kept {
     /// One outcome kept, the oldest let go past [`KEPT`]; anyone waiting is woken.
     pub fn keep(&self, outcome: RobotOutcome) {
-        if let Ok(mut outcomes) = self.outcomes.lock() {
-            outcomes.push_back(outcome);
-            while outcomes.len() > KEPT {
-                outcomes.pop_front();
+        if let Ok(mut said) = self.said.lock() {
+            said.outcomes.push_back(outcome);
+            while said.outcomes.len() > KEPT {
+                said.outcomes.pop_front();
             }
+        }
+        self.arrived.notify_all();
+    }
+
+    /// The work there is now, as `tasks/progress` says it.
+    pub fn works(&self, works: TasksProgress) {
+        if let Ok(mut said) = self.said.lock() {
+            said.begun = works
+                .tasks
+                .into_iter()
+                .filter_map(|work| work.ask)
+                .collect();
         }
         self.arrived.notify_all();
     }
 
     /// The outcome of `ask`, kept already or coming before `until`; none by then.
     pub fn wait(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
-        let mut outcomes = self.outcomes.lock().ok()?;
+        self.wait_for(until, |said| said.of(ask).cloned())
+    }
+
+    /// Whether the skill asked for as `ask` began, or why it didn't, once `pai-tasks` said so; none
+    /// when it hasn't by `until`.
+    pub fn began(&self, ask: &str, until: Instant) -> Option<Result<(), String>> {
+        self.wait_for(until, |said| {
+            if said.begun.iter().any(|begun| begun == ask) {
+                return Some(Ok(()));
+            }
+            // A work that began and ended has its outcome; it was no refusal.
+            let outcome = said.of(ask)?;
+            Some(match outcome.outcome {
+                Went::Did | Went::Cut => Ok(()),
+                _ => Err(outcome.why.clone().unwrap_or_else(|| "refused".to_owned())),
+            })
+        })
+    }
+
+    fn wait_for<T>(&self, until: Instant, found: impl Fn(&Said) -> Option<T>) -> Option<T> {
+        let mut said = self.said.lock().ok()?;
         loop {
-            if let Some(outcome) = outcomes.iter().rev().find(|outcome| outcome.ask == ask) {
-                return Some(outcome.clone());
+            if let Some(found) = found(&said) {
+                return Some(found);
             }
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return None;
             }
-            outcomes = self.arrived.wait_timeout(outcomes, left).ok()?.0;
+            said = self.arrived.wait_timeout(said, left).ok()?.0;
         }
     }
 
@@ -73,8 +114,8 @@ impl Kept {
     /// or a reply the voice said for it and stopped (pai-world's `reply`, which names no one).
     /// A cut by a higher claim or by the mind's own cancel is no person's.
     pub fn cut_of(&self, decisions: &[String]) -> Option<String> {
-        let outcomes = self.outcomes.lock().ok()?;
-        outcomes
+        let said = self.said.lock().ok()?;
+        said.outcomes
             .iter()
             .rev()
             .filter(|outcome| crate::repair::cut_by_the_person(outcome))
@@ -85,6 +126,13 @@ impl Kept {
                     .filter(|cause| decisions.contains(cause))
                     .cloned()
             })
+    }
+}
+
+impl Said {
+    fn of(&self, ask: &str) -> Option<&RobotOutcome> {
+        let mut newest = self.outcomes.iter().rev();
+        newest.find(|outcome| outcome.ask == ask)
     }
 }
 
@@ -109,6 +157,19 @@ const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-act.service", "pai"),
 ];
 
+/// `tasks/progress`' reader, by its one writer.
+#[cfg(target_os = "linux")]
+fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    let (topic, kind) = (TasksProgress::TOPIC, TasksProgress::TYPE);
+    bus.subscribe_from(topic, SUBSCRIBER, kind, TasksProgress::WRITERS)
+}
+
+/// Off Linux no sender is named, so a writer list would take nothing.
+#[cfg(not(target_os = "linux"))]
+fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(TasksProgress::TOPIC, SUBSCRIBER, TasksProgress::TYPE)
+}
+
 /// `robot/outcome`'s reader: on Linux it takes an outcome only from one of the actors.
 #[cfg(target_os = "linux")]
 fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
@@ -128,23 +189,42 @@ pub fn read(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
     keep_from(subscriber, kept)
 }
 
+/// As [`read`], the work there is (`tasks/progress`), from `pai-tasks` alone.
+pub fn read_works(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
+    let subscriber = subscribe_works(bus)?;
+    each(subscriber, "mind-works", move |works: TasksProgress| {
+        kept.works(works);
+    })
+}
+
 /// The reading thread, on a subscription already made (a test names its senders).
-pub fn keep_from(mut subscriber: pai_bus::Subscriber, kept: Arc<Kept>) -> io::Result<()> {
+pub fn keep_from(subscriber: pai_bus::Subscriber, kept: Arc<Kept>) -> io::Result<()> {
+    each(subscriber, "mind-outcomes", move |outcome: RobotOutcome| {
+        if outcome.check().is_ok() {
+            kept.keep(outcome);
+        }
+    })
+}
+
+/// Gives each message of `subscriber` to `take`, on a thread of that `name`.
+fn each<T: serde::de::DeserializeOwned>(
+    mut subscriber: pai_bus::Subscriber,
+    name: &str,
+    take: impl Fn(T) + Send + 'static,
+) -> io::Result<()> {
     std::thread::Builder::new()
-        .name("mind-outcomes".into())
+        .name(name.into())
         .spawn(move || {
             loop {
                 match subscriber.recv(READ_EVERY) {
                     Ok(Some(message)) => {
-                        if let Ok(outcome) = message.parse::<RobotOutcome>()
-                            && outcome.check().is_ok()
-                        {
-                            kept.keep(outcome);
+                        if let Ok(said) = message.parse() {
+                            take(said);
                         }
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        eprintln!("pai-mind: robot/outcome: {error}");
+                        eprintln!("pai-mind: {}: {error}", subscriber.topic());
                         std::thread::sleep(READ_EVERY);
                     }
                 }

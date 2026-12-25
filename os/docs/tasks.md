@@ -68,6 +68,16 @@ Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 `cause` the confirm's, when it carries one. `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
+
+A skill on the robot is asked for on the topic `tasks/request`, by pai-mind
+and pai-thought alone ([contract 0.217](contract/0.217.md)): `{id, at_us,
+from, skill, words, cause?, line_us?, person?}`. It starts at once. The
+thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
+or with no line, is the lamp's own, refused while `gate/hold` or the world
+holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
+where the work's `ask` is the ask's id; its one end, or why it didn't begin, is
+on `robot/outcome` as a goal's is.
+
 pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare`,
 `tasks/run`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`, `tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route; not `tasks/cancel`. pai-mind may read
 `tasks/targets` and nothing else, for its `status`. The voice

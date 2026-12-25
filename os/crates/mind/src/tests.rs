@@ -5825,7 +5825,7 @@ async fn work_is_offered_and_started_by_the_action_layer() {
         recalled: vec![],
         recall_wait: Duration::ZERO,
     };
-    let act = Arc::new(tasks::ActTasks::new(bus.clone()));
+    let act = Arc::new(tasks::ActTasks::new(bus.clone(), Arc::default()));
     let kept = Arc::new(Kept::default());
     let mind = Mind::with_tasks(model, Arc::new(senses), kept, Stage::none(), act);
 
@@ -5872,6 +5872,61 @@ async fn work_is_offered_and_started_by_the_action_layer() {
         4,
         "and the game's offer: the lapsed one is never asked"
     );
+}
+
+/// A skill is asked of `pai-tasks` with the line and when it ended, and its asker knows that it
+/// began by the work that names the ask, that it didn't by the ask's end, and at once when nobody
+/// is there.
+#[test]
+fn a_skill_is_asked_for_and_known_to_have_begun_or_not() {
+    use pai_msgs::{RobotOutcome, TasksProgress, TasksRequest};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let kept = Arc::new(crate::outcomes::Kept::default());
+    let act = tasks::ActTasks::new(bus.clone(), Arc::clone(&kept));
+    let ask = |id: &str| tasks::TaskAsk {
+        id: id.to_owned(),
+        cause: Some("l-1".to_owned()),
+        line_us: Some(7),
+        person: None,
+        on: None,
+        claim: pai_msgs::Claim {
+            source: "pai-mind".to_owned(),
+            priority: pai_msgs::Priority::Person,
+            clock_id: "boot".to_owned(),
+            until_us: 9,
+        },
+    };
+    let words = "Where are my keys?";
+    let skill = |id: &str| tasks::Tasks::skill(&act, &ask(id), "look-for-things", words);
+    assert_eq!(skill("d-0-a1"), Err("not_there".to_owned()));
+    let mut asks = bus
+        .subscribe_typed(TasksRequest::TOPIC, "tasks", TasksRequest::TYPE)
+        .unwrap();
+    let mut seen = || {
+        let ask = asks.recv(Duration::from_secs(3)).unwrap().unwrap();
+        ask.parse::<TasksRequest>().unwrap()
+    };
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| skill("d-1-a1"));
+        let asked = seen();
+        assert_eq!(
+            (asked.cause.as_deref(), asked.line_us, asked.words.as_str()),
+            (Some("l-1"), Some(7), words)
+        );
+        let works: TasksProgress = serde_json::from_value(json!({"store_id": "a".repeat(32),
+            "tasks": [{"id": 3, "status": "started", "line_us": 7, "ask": "d-1-a1"}]}))
+        .unwrap();
+        kept.works(works);
+        assert_eq!(first.join().unwrap(), Ok(()));
+        let next = scope.spawn(|| skill("d-2-a1"));
+        assert_eq!(seen().id, "d-2-a1");
+        let end: RobotOutcome = serde_json::from_value(json!({"ask": "d-2-a1", "who": "tasks",
+            "what": "run", "outcome": "dropped", "why": "skill_off", "at_us": 9, "took_ms": 1}))
+        .unwrap();
+        kept.keep(end);
+        assert_eq!(next.join().unwrap(), Err("skill_off".to_owned()));
+    });
 }
 
 /// A refusal's code reaches the decision and the model only as a short code: free text, or one

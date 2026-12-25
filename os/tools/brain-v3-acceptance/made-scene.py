@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Scenes made from a number, for a count: made-scene.py KIND SEED FOLDER
+
+One scene played a hundred times is one test a hundred times. Here each number gives another scene of its KIND, the same one each time for
+the same number: what is asked, when, and in which order. It writes in FOLDER `made.scene`, the talk's script `made.model.json`, and
+`cases.json`, what check.py counts, one line for each (`CASE ok` or `CASE bad`)."""
+
+import json
+import os
+import random
+import sys
+
+THINGS = ("eggs", "tea", "pasta", "laundry", "bread", "soup", "rice", "oven", "plants", "cake", "pizza", "coffee", "dishes", "potatoes",
+          "phone", "window", "stretch", "heater")
+WORDS = {15: "fifteen", 20: "twenty", 25: "twenty five", 30: "thirty", 40: "forty", 45: "forty five", 50: "fifty", 60: "sixty"}
+
+
+def at(seconds):
+    return f"{int(seconds) // 60}:{seconds - int(seconds) // 60 * 60:04.1f}"
+
+
+def timers(draw):
+    """Eight timers: set one after another, so several run at once; one is called off, and one falls due while somebody talks."""
+    things = draw.sample(THINGS, 8)
+    events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
+    now = 14.0
+    lengths = {}
+    for thing in things:
+        seconds = draw.choice([s for s in WORDS if s != 15 or thing != things[0]])
+        lengths[thing] = (now, seconds)
+        now += draw.choice((7, 8, 9))
+    off, talked, cancel = draw.choice(things[4:7]), things[-1], now
+    lengths[off] = (lengths[off][0], 60)   # still running when it is called off
+    now += 8
+    began, _ = lengths[talked]
+    lengths[talked] = (began, 30)
+    for thing in things:
+        began, seconds = lengths[thing]
+        events.append((began, f"say Hey Lamp, set a timer of {WORDS[seconds]} seconds for the {thing}."))
+        turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
+                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+        turns.append({"when": f'"text":"{thing}"', "again": True, "first_ms": 400, "say": f"Your {thing} timer is done."})
+        cases.append({"timer": thing, "seconds": seconds, "set_s": began, "off": thing == off})
+    events.append((cancel, f"say Hey Lamp, forget about my {off} timer."))
+    turns.append({"when": f"my {off} timer", "first_ms": 400, "say": f"Okay, no {off}.",
+                  "calls": [{"name": "cancel_reminder", "arguments": {"text": off}}]})
+    due = lengths[talked][0] + 30
+    start = max(due - 2, now)
+    events.append((start, f"talk {at(due + draw.choice((4, 5, 6)))}"))
+    events.append((max(b + s for b, s in lengths.values()) + 25, "end"))
+    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}] + turns + [
+        {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, cases
+
+
+def mutes(draw):
+    """Ten mutes: in the quiet, right after a question, over the lamp's own words, and a short one after another."""
+    events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
+    now = 12.0
+    for number in range(10):
+        kind = draw.choice(("quiet", "asked", "over its words"))
+        if kind != "quiet":
+            events.append((now, "say Hey Lamp, tell me about the sea."))
+            now += draw.choice((0.2, 0.5, 0.8)) if kind == "asked" else draw.choice((2.5, 3.5, 4.5))
+        span = draw.choice((2, 4, 6))
+        events += [(now, "mute"), (now + span, "unmute")]
+        cases.append({"mute_s": now, "until_s": now + span, "when": kind})
+        now += span + draw.choice((4, 5, 6))
+    events.append((now + 2, "end"))
+    turns = [{"when": "tell me about the sea", "again": True, "first_ms": 600, "every_ms": 30,
+              "say": "The sea covers most of the world. It is salty, and it is deep, and most of it nobody has ever seen. "
+                     "The tides follow the moon, twice a day, and the waves follow the wind."},
+             {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, cases
+
+
+# How a person asks for each setting: the words, the setting, and the value the talk's model asks for.
+ASKS = (("stop watching my desk", "watching_desk", "off"), ("don't look at me right now", "watching_desk", "off"),
+        ("you can keep an eye on my desk again", "watching_desk", "on"), ("watch my desk again", "watching_desk", "on"),
+        ("stop sending reports", "usage_reports", "off"), ("I don't want you to report anything", "usage_reports", "off"),
+        ("send the reports again", "usage_reports", "on"), ("speak up a bit", "volume", "louder"),
+        ("you're too quiet", "volume", "louder"), ("not so loud, please", "volume", "quieter"),
+        ("turn your voice down", "volume", "quieter"), ("set your volume to forty", "volume", "40"),
+        ("put your volume at seventy", "volume", "70"), ("speak Spanish from now on", "language", "es"),
+        ("talk to me in French from today", "language", "fr"), ("use another voice, the one called Brian", "voice", "Brian"))
+
+
+def settings(draw):
+    """Ten settings asked for, in any order: some are so already, some only the person can change, and some nobody can keep here."""
+    events, cases, now = [(4, "arrive"), (7, "sit")], [], 13.0
+    for words, name, value in draw.sample(ASKS, 10):
+        events.append((now, f"say Hey Lamp, {words}."))
+        cases.append({"words": words, "name": name, "value": value})
+        now += draw.choice((8, 9, 10, 11))
+    events.append((now, "end"))
+    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"},
+             {"role": "tool", "when": "only the person can do that", "again": True, "say": "Only you can do that, in the app."},
+             {"role": "tool", "when": '"already":true', "again": True, "say": "It was so already."},
+             {"role": "tool", "when": '"state":"done"', "again": True, "say": "That's done."},
+             {"role": "tool", "again": True, "say": "I couldn't change that."}]
+    turns += [{"role": "user", "when": words, "again": True, "first_ms": draw.choice((300, 600, 900)),
+               "calls": [{"name": "set_setting", "arguments": {"name": name, "value": value}}]} for words, name, value in ASKS]
+    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
+KINDS = {"timers": timers, "mutes": mutes, "settings": settings}
+
+
+def make(kind, seed, folder):
+    events, turns, cases = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    events.sort(key=lambda event: event[0])
+    with open(os.path.join(folder, "made.scene"), "w") as out:
+        out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
+    with open(os.path.join(folder, "made.model.json"), "w") as out:
+        json.dump({"model": "lamp-mind", "turns": turns}, out, indent=1)
+    with open(os.path.join(folder, "cases.json"), "w") as out:
+        json.dump({"kind": kind, "seed": seed, "cases": cases}, out, indent=1)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4 or sys.argv[1] not in KINDS:
+        sys.exit("usage: made-scene.py " + "|".join(KINDS) + " SEED FOLDER")
+    make(sys.argv[1], sys.argv[2], sys.argv[3])
