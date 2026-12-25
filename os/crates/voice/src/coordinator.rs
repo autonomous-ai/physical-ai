@@ -763,6 +763,15 @@ impl Reply {
             && self.notice.origin() == SpeechOrigin::Provider
     }
 
+    /// Whether this turn, as it ends, had all of its words said. A gap in its
+    /// sound is no cut: every word was played, only later. `voice/line` told as
+    /// cut says to the mind that the person may not have heard it all.
+    fn said_whole(&self) -> bool {
+        matches!(self.cloud.outcome, Some(RequestOutcome::Complete))
+            && self.had_audio
+            && !self.notice.origin().unshown()
+    }
+
     /// Whether this turn, as it ends, was the model's and heard whole:
     /// settled and complete, its audio played with no gap, nobody else
     /// owning the turn, and the mic allowed.
@@ -9934,7 +9943,11 @@ fn conversation_with_gate_inner(
                     )?;
                     let held_refused = refused_hold
                         && model_refusing.holds(monotonic_us())
-                        && !(limit_local && model_refusing.only_rate_limited());
+                        // At its model's usage limit the mind still takes
+                        // each line, and the route says so in the owner's
+                        // language (`agent_reply::say_the_limit`).
+                        && !((limit_local || agent_route(&rig.provider.role))
+                            && model_refusing.only_rate_limited());
                     let Some(provider_session) = cloud.ready_session().filter(|_| {
                         provider_control_empty && !submission_draining && !held_refused
                     }) else {
@@ -11101,12 +11114,9 @@ fn conversation_with_gate_inner(
                 "start_need_censored":!matches!(current.cloud.outcome,Some(RequestOutcome::Complete))}),
             )?;
             finish_duplex_yield(trace, monotonic_us(), "reply_completed", None, None)?;
-            let sound_finished = current.notice.origin().unshown();
-            let played_whole = matches!(current.cloud.outcome, Some(RequestOutcome::Complete))
-                && current.delivery_outcome() == "audio_written_unscored"
-                && !sound_finished;
+            let played_whole = current.said_whole() && current.playback_gaps == 0;
             if let Some(bus) = bus_out.as_mut() {
-                bus.reply_ended(turn, !played_whole, monotonic_us());
+                bus.reply_ended(turn, !current.said_whole(), monotonic_us());
                 // A reply cut short is taken away before it comes here
                 // ([`crate::phrases::Phrases::tick`]); a gap in its sound is
                 // no cut.

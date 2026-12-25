@@ -9,8 +9,8 @@ use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_call::{Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
     Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
-    HearingTurn, LampsPlan, Level, NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord,
-    ThoughtListening, TouchEvent, TouchGesture, TouchSource, VoiceState,
+    HearingTurn, LampsPlan, Level, LineSource, NameHeard, RobotOutcome, SaidLine, SkillEvent,
+    StopHeard, StopWord, ThoughtListening, TouchEvent, TouchGesture, TouchSource, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -213,6 +213,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
+    let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
     let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
     let mut body = of_the_body(&bus, BodyNow::TOPIC, BodyNow::TYPE)?;
     let mut lease = of_the_body(&bus, BodyLease::TOPIC, BodyLease::TYPE)?;
@@ -245,7 +246,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         let mut any = take(&mut voice, &mut counts, |message| {
             match message.parse::<VoiceState>() {
                 Ok(state) => {
-                    call.voice(state.state, clock_now());
+                    call.voice(state.state, message.header.at_us);
                     true
                 }
                 Err(_) => false,
@@ -408,13 +409,25 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 Err(_) => false,
             }
         });
+        // Which ask a line is said for, never its words. Read before the outcomes: it is told first.
+        any |= take(&mut said_lines, &mut counts, |message| {
+            match message.parse::<SaidLine>() {
+                Ok(line) => {
+                    if line.source != LineSource::Reply {
+                        call.unshown(line.ask.as_deref());
+                    }
+                    true
+                }
+                Err(_) => false,
+            }
+        });
         any |= take(&mut outcomes, &mut counts, |message| {
             match message.parse::<RobotOutcome>() {
                 Ok(outcome) => {
                     // The voice's acts are its words: answers, fixed lines
                     // and asked lines alike.
                     if outcome.who == Actor::Voice {
-                        call.said(outcome.outcome, outcome.at_us);
+                        call.said(&outcome.ask, outcome.outcome, outcome.at_us);
                     }
                     true
                 }

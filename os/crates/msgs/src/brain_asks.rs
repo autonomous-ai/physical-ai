@@ -160,7 +160,7 @@ impl EarlierLine {
 pub struct CutHeard {
     /// The line it answered.
     pub line: String,
-    /// The characters of it played to their end, spaces left out.
+    /// How many of its characters were played, to the last word before the cut, spaces left out.
     pub heard: u32,
     /// None of it was played at all, as the line came first (0.131). `heard` 0 without it is an
     /// answer cut in its first words.

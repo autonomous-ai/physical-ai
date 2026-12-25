@@ -95,9 +95,18 @@ LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
 THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
+MIND_ARRIVES_THOUGHT = os.path.join(SCENE_FILES, "mind-arrives.thought.json")
+MIND_BOTH = os.path.join(SCENE_FILES, "mind-both-know.model.json")
+MIND_BOTH_THOUGHT = os.path.join(SCENE_FILES, "mind-both-know.thought.json")
+MIND_BANG = os.path.join(SCENE_FILES, "mind-bang.model.json")
+MIND_BANG_THOUGHT = os.path.join(SCENE_FILES, "mind-bang.thought.json")
+MIND_QUIET_THOUGHT = os.path.join(SCENE_FILES, "mind-quiet-talk.thought.json")
 REPEAT_FOCUS = os.path.join(SCENE_FILES, "repeat-focus.thought.json")
 REPEAT_QUIET = os.path.join(SCENE_FILES, "repeat-quiet.thought.json")
 REPEAT_LONG = os.path.join(SCENE_FILES, "repeat-long.model.json")
+IDLE_FEELING_THOUGHT = os.path.join(SCENE_FILES, "idle-feeling.thought.json")
+IDLE_SHIFT_THOUGHT = os.path.join(SCENE_FILES, "idle-shift.thought.json")
 SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
 SEAM_STOP_THOUGHT = os.path.join(SCENE_FILES, "seam-asked-stop.thought.json")
@@ -167,6 +176,19 @@ SCENES = {
                         run=("--brain", "--thought-script", REPEAT_QUIET, "--mind-script", REPEAT_LONG)),
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "mind-arrives": dict(file="mind-arrives.scene", at="10:00", speed=1,
+                         run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_ARRIVES_THOUGHT)),
+    "mind-bang": dict(file="mind-bang.scene", at="10:00", speed=1,
+                      run=("--brain", "--mind-script", MIND_BANG, "--thought-script", MIND_BANG_THOUGHT)),
+    "mind-both-know": dict(file="mind-both-know.scene", at="10:00", speed=1,
+                           run=LOOP + ("--mind-script", MIND_BOTH, "--thought-script", MIND_BOTH_THOUGHT)),
+    "mind-quiet-talk": dict(file="mind-quiet-talk.scene", at="10:00", speed=1,
+                            run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_QUIET_THOUGHT)),
+    "idle-sitting": dict(file="idle-sitting.scene", at="10:00", speed=1,
+                         run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "idle-feeling": dict(file="idle-feeling.scene", at="10:00", speed=1,
+                         run=LOOP + ("--thought-script", IDLE_FEELING_THOUGHT)),
+    "idle-shift": dict(file="idle-shift.scene", at="10:00", speed=1, run=LOOP + ("--thought-script", IDLE_SHIFT_THOUGHT)),
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
     "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),
@@ -174,6 +196,8 @@ SCENES = {
                             run=("--brain", "--thought-script", SEAM_STOP_THOUGHT, "--mind-script", SEAM_STOP_MIND)),
     "seam-answer-waits": dict(file="seam-answer-waits.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
+    "seam-stop-waits": dict(file="seam-stop-waits.scene", at="10:00", speed=1,
+                            run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
     "seam-sight-age": dict(file="seam-sight-age.scene", at="10:00", speed=1,
                            run=("--brain", "--thought-script", SEAM_AGE_THOUGHT, "--mind-script", SEAM_AGE_MIND)),
     "seam-nobody-told": dict(file="seam-nobody-told.scene", at="10:00", speed=1,
@@ -257,7 +281,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-")))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-")))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).

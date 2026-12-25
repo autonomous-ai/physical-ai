@@ -304,6 +304,17 @@ pub const GUEST_SPEAKER: &str = "guest";
 /// never the line.
 pub const AGENT_TASK: &str = "agent_task";
 
+/// The folder of the memory's tiers, inside its store.
+pub const MEMORY_TIERS: &str = "memory-tiers.d";
+/// The folder of the memory's plain pages, inside its store.
+pub const MEMORY_PAGES: &str = "Pages";
+/// The folder of the day's record, inside the memory's store.
+pub const MEMORY_RECORD: &str = "Record";
+/// The folders in the memory's store that are the memory's own. Every other one there is a
+/// person's, by their id. The updater checks each person's memories by this when a lamp changes
+/// its programs' names, so a new folder of the memory's goes here.
+pub const MEMORY_FOLDERS: [&str; 3] = [MEMORY_TIERS, MEMORY_PAGES, MEMORY_RECORD];
+
 /// Whether `id` is one the eyes give: [`person_id`]'s shape, or it with a
 /// `-` and up to three digits, given when that id is already another's.
 pub fn is_person_id(id: &str) -> bool {
