@@ -45,7 +45,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-two-marks", "answer-noise", "act-added",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3556,6 +3556,30 @@ def scene_act_dance(messages, report, args, requests):
     report.check(end.payload.get("outcome") == "did" and set(hows) == {"did"}, "danced-whole", f"the act ended {end.payload.get('outcome')}, its {len(moves)} move(s) {', '.join(hows)}")
     lights = act_lights(messages, ident)
     report.check(len(lights) >= 2, "lit", f"{len(lights)} light(s) of the act's were shown")
+
+
+def scene_act_asks_doing(messages, report, args, requests):
+    """Asked in the middle of a dance what it does, the talk is told the act by its name; asked once it is over, it isn't told it as under way."""
+    act = act_run(messages, report, "dance_529")
+    if not act:
+        return
+    _, _, end, moves = act
+    began = moves[0].at_us - 1000 * (moves[0].payload.get("took_ms") or 0)
+    def told(words):
+        """When the talk was first asked on this line of his, and what it was told of its doing then."""
+        ask = next((r for r in requests or [] if any(words in t for t in texts(r, newest=True))), None)
+        doing = [line for t in texts(ask) for line in t.splitlines() if line.startswith("what you are doing now:")] if ask else []
+        return ask and ask["scene_us"], doing[-1] if doing else "nothing"
+    at, doing = told("what are you doing?")
+    if report.check(bool(at) and began < at < end.at_us, "case-dancing", "the talk was asked in the middle of the dance" if at and began < at < end.at_us
+                    else f"the talk was {'asked before the dance or after it' if at else 'never asked'}: the scene's case never came"):
+        report.check("dance_529" in doing, "told-the-act", f"it was told: {doing}")
+        report.check("drawn" not in doing, "no-piece-told", "no piece is told beside it" if "drawn" not in doing else "it was told of a piece by the name it is played under")
+        report.say("INFO", "told-who-asked", f"that a person asked for it {'is' if 'a person asked for it' in doing else 'is not'} told")
+    at, doing = told("what are you doing now")
+    if report.check(bool(at) and at > end.at_us, "case-over", "the talk was asked again once the dance was over" if at and at > end.at_us
+                    else "the talk wasn't asked again after the dance: the scene's case never came"):
+        report.check("dance_529" not in doing, "over-is-over", f"it was told: {doing}")
 
 
 def scene_act_added(messages, report, args, requests):

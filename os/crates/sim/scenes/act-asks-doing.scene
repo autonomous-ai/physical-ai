@@ -1,0 +1,9 @@
+# The lamp knows which act it is doing (contract 0.227): asked in the middle of the 529 dance what it does, the talk is told the act by its
+# name, not by the name its pieces are played under; asked again once the dance is over, it is no longer told it as under way. Run it
+# with `pai-sim run DIR --brain --mind-script act-asks-doing.model.json`.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, do the 529 dance.
+0:20 say What are you doing?
+0:38 say Hey Lamp, and what are you doing now?
+0:46 end

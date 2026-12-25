@@ -1,0 +1,27 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "529 dance",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "[dance_529] Here I go."
+    },
+    {
+      "when": "what are you doing?",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Dancing."
+    },
+    {
+      "when": "what are you doing now",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Resting."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}
