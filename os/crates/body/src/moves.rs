@@ -263,8 +263,10 @@ pub(crate) struct MoveTag {
     pub asked_at_us: Option<u64>,
     /// `body/move`'s own: the move it takes the place of.
     pub instead: Instead,
-    /// `body/move`'s own: whose program asked it, if one did.
-    pub program: Option<pai_msgs::MoveProgram>,
+    /// `body/move`'s own: who asked `pai-act` for it, as that says.
+    pub from: Option<pai_msgs::ActFrom>,
+    /// `body/move`'s own: nobody asked for it just now.
+    pub lively: bool,
 }
 
 /// What an ask on `body/move` says it takes the place of, which is all the body then checks: who goes

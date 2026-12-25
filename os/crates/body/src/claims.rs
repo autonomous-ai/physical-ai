@@ -38,9 +38,27 @@ fn tag(source: Option<Source>) -> Option<MoveTag> {
     source?.claim
 }
 
-/// Whose program asked an ask's move, if one did.
-pub fn program(source: Option<Source>) -> Option<pai_msgs::MoveProgram> {
-    tag(source)?.program
+/// What `pai-act` says of who asked a move (contract 0.194), as the mood socket and `body/request` tell
+/// it by who sends there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asker {
+    /// Nobody asked just now ([`crate::body::Asked::lively`]).
+    pub lively: bool,
+    /// A program's outside the lamp, or an agent's ([`crate::body::Asked::program`]).
+    pub program: bool,
+    /// The lamp's height waits for its end ([`crate::body::Asked::app`]): any computer's, as
+    /// `pai-act` tells a paired one's and a developer's program by one word.
+    pub app: bool,
+}
+
+/// Who asked the move of `source`.
+pub fn asker(source: Option<Source>) -> Asker {
+    use pai_msgs::ActFrom::{Agent, Computer};
+    tag(source).map_or_else(Asker::default, |tag| Asker {
+        lively: tag.lively,
+        program: matches!(tag.from, Some(Computer | Agent)),
+        app: tag.from == Some(Computer),
+    })
 }
 
 /// Whether an ask says what it takes the place of ([`Instead`]).
@@ -323,8 +341,8 @@ fn admitted(
         _ => false,
     };
     if !permitted
-        // Whose program it is comes from the one part that knows its caller by the kernel's word.
-        || (ask.program.is_some() && unit != Some("pai-act.service"))
+        // Who asked comes from the one part that knows its own caller by the kernel's word.
+        || ((ask.from.is_some() || ask.lively) && unit != Some("pai-act.service"))
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
         || !pai_bus::kernel_boot_id().is_some_and(|boot| c.holds_at(boot, now))
@@ -366,7 +384,8 @@ fn admitted(
         asked_at_us: ask.asked_at_us,
         // The door knows which asks are open, and says which one this names.
         instead: Instead::Unsaid,
-        program: ask.program,
+        from: ask.from,
+        lively: ask.lively,
     });
     Ok((clip, c.priority, source))
 }
@@ -1428,7 +1447,8 @@ mod person_tests {
             until_us: 1,
             asked_at_us: None,
             instead: crate::moves::Instead::Unsaid,
-            program: None,
+            from: None,
+            lively: false,
         });
         Some(source)
     }
@@ -1484,8 +1504,9 @@ mod person_tests {
             said_us: None,
             instead: None,
             twice: false,
-            program: None,
             level: None,
+            from: None,
+            lively: false,
         };
         let taken = |unit: &str, ask: &BodyMoveRequest| {
             let (moves, mut sent) = (Loaded::default(), Sent::default());

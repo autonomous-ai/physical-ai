@@ -292,14 +292,13 @@ fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
     );
 }
 
-/// Contract 0.195: whose program asked a move comes by `body/move` too, from `pai-act` alone, and a
-/// dance may be asked twice as one move.
+/// Contract 0.194: who asked a move comes by `body/move` too, from `pai-act` alone, and counts as it
+/// did from the sender itself. Contract 0.195: a dance may be asked twice, as one move.
 #[test]
-fn an_ask_says_whose_program_it_is_and_if_a_dance_is_danced_twice() {
-    use pai_msgs::MoveProgram::{Computer, Developer};
+fn an_ask_says_who_asked_it_and_if_a_dance_is_danced_twice() {
     let ask = |more: Value| {
         let mut ask = json!({"claim": {
-            "source": "control:c_1", "priority": Priority::Skill,
+            "source": "pai-act", "priority": Priority::Skill,
             "clock_id": pai_bus::kernel_boot_id().unwrap(),
             "until_us": pai_bus::monotonic_us() + 5_000_000}});
         for (key, value) in more.as_object().unwrap() {
@@ -308,19 +307,23 @@ fn an_ask_says_whose_program_it_is_and_if_a_dance_is_danced_twice() {
         ask
     };
     let mut act = Fixture::new("pai-act.service");
+    // Each as (lively, a program's, the height waits).
     for (id, more, told) in [
-        ("plain", json!({}), None),
-        ("computer", json!({"program": "computer"}), Some(Computer)),
+        ("plain", json!({}), (false, false, false)),
+        ("thought", json!({"from": "thought"}), (false, false, false)),
         (
-            "developer",
-            json!({"program": "developer"}),
-            Some(Developer),
+            "skill",
+            json!({"from": "skill", "lively": true}),
+            (true, false, false),
         ),
+        ("computer", json!({"from": "computer"}), (false, true, true)),
+        ("agent", json!({"from": "agent"}), (false, true, false)),
     ] {
         let reply = act.draw(id, "nod", &Value::Null, ask(more));
         assert!(reply.accepted, "{id}: {reply:?}");
         let (_, _, source) = act.door.borrow().take().unwrap();
-        assert_eq!(crate::claims::program(Some(source)), told, "{id}");
+        let asker = crate::claims::asker(Some(source));
+        assert_eq!((asker.lively, asker.program, asker.app), told, "{id}");
     }
     let long = ask(json!({"twice": true, "level": 2}));
     let reply = act.draw("long", "music_jazz", &Value::Null, long.clone());
@@ -330,8 +333,10 @@ fn an_ask_says_whose_program_it_is_and_if_a_dance_is_danced_twice() {
     assert!(std::ptr::eq(clip, both));
     assert!(!act.draw("no", "nod", &Value::Null, long).accepted);
     let mut skills = Fixture::new("pai-skills.service");
-    let named = ask(json!({"program": "computer"}));
-    assert!(!skills.draw("named", "nod", &Value::Null, named).accepted);
+    for more in [json!({"from": "computer"}), json!({"lively": true})] {
+        let named = ask(more);
+        assert!(!skills.draw("named", "nod", &Value::Null, named).accepted);
+    }
 }
 
 #[test]

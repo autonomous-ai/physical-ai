@@ -692,25 +692,18 @@ pub struct BodyMoveRequest {
     /// recorded moves (contract 0.65; absent, as recorded: 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
+    /// Who asks, as `pai-act` was asked by them (contract 0.194). It names the asker from the
+    /// caller the kernel names, so the body takes it from `pai-act` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<crate::ActFrom>,
+    /// A skill's move that nobody asked for just now: the body plays it only when the lamp has the
+    /// energy, as `body/request`'s `lively` says (contract 0.194).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lively: bool,
     /// A long dance (contract 0.195): it is danced twice, the second laid over the end of the
     /// first, as one move with one outcome. Of [`Self::TWICE`] alone. Left out when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub twice: bool,
-    /// Whose program drew or asked it, when one did (contract 0.195): said by `pai-act` alone, which
-    /// has it from the unit that asked, as the kernel names that. Absent, the lamp's own or a
-    /// person's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub program: Option<MoveProgram>,
-}
-
-/// A program outside the lamp that moves it ([`BodyMoveRequest::program`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MoveProgram {
-    /// A paired computer's, by `pai-control`: it plays on while the lamp only thinks it heard a stop.
-    Computer,
-    /// A developer's, by `pai-bridge`: the same, and a change of the lamp's height waits for its end.
-    Developer,
 }
 
 /// A field that is there, null or not: absent stays `None` by its `default`.

@@ -520,6 +520,58 @@ mod tests {
         })
     }
 
+    /// A dance asked twice (contract 0.195): the first fades out under the second for as long as
+    /// [`crate::blend::TWICE_FADE_MS`] says, the longest in fifths of a second that keeps every frame
+    /// inside the gesture's reach and V1's tip rule, as every built-in clip is held to it, and no
+    /// joint over a quarter quicker than in the dance itself. Prints each
+    /// (`cargo test -- --nocapture`).
+    #[test]
+    fn a_dance_asked_twice_fades_as_long_as_v1s_rule_allows() {
+        let quickest = |frames: &[[i16; 5]]| {
+            let mut most = [0u16; 5];
+            for two in frames.windows(2) {
+                for joint in 0..5 {
+                    most[joint] = most[joint].max(two[1][joint].abs_diff(two[0][joint]));
+                }
+            }
+            most
+        };
+        let mut found = Vec::new();
+        for (own, _) in crate::blend::TWICE_FADE_MS {
+            let clip = clips::named(own).unwrap();
+            let fades: [u16; 5] = std::array::from_fn(|at| {
+                let once = crate::energy::livelier(clip, at as u8 + 1);
+                let alone = quickest(once.frames);
+                let mut why = "";
+                let fade = (2..=12_u16).rev().map(|fifths| fifths * 200).find(|fade| {
+                    let both = crate::blend::laid_twice(once, own, *fade).unwrap();
+                    let reach = both.iter().all(|frame| {
+                        (0..5).all(|joint| {
+                            f32::from(frame[joint]).abs() <= crate::body::GESTURE_REACH[joint]
+                        })
+                    });
+                    let quick = quickest(&both);
+                    let crossed = crossed(&both);
+                    why = match crossed {
+                        _ if !reach => "the reach",
+                        Some((_, bound)) => bound,
+                        None if (0..5).any(|joint| quick[joint] > alone[joint] * 5 / 4 + 2) => {
+                            "too quick"
+                        }
+                        None => return true,
+                    };
+                    false
+                });
+                eprintln!("twice {own} {}: {fade:?} ms, longer: {why}", at + 1);
+                fade.unwrap_or(0)
+            });
+            let each = crate::blend::laid_twice(clip, own, 0).unwrap();
+            assert!(crossed(&each).is_none(), "{own}: one after the other");
+            found.push((own, fades));
+        }
+        assert_eq!(crate::blend::TWICE_FADE_MS.to_vec(), found);
+    }
+
     /// #8153: every built-in clip as each level plays it (`energy::livelier`:
     /// up to 1.6 times its size at level 5, `energy::CLIP_SIZE_CAP` where
     /// held, and at 5 all of its V1 recording,
@@ -566,21 +618,6 @@ mod tests {
                     failed.push(format!(
                         "{lamp} lean level {level} frame {frame}: {mm} back {back}"
                     ));
-                }
-            }
-        }
-        // A dance asked twice (contract 0.195), with its second laid over its first.
-        for (lamp, stand, _) in LAMPS {
-            for name in pai_msgs::BodyMoveRequest::TWICE {
-                for level in 1..=5 {
-                    let played = crate::v1_moves::twice(name, Some(level)).unwrap();
-                    let (frame, mm) = worst_frame(stand, played.frames);
-                    let (_, back) = back_frame(stand, played.frames);
-                    if mm > L5_MM || back > LOOK_MM {
-                        failed.push(format!(
-                            "{lamp} {name} twice level {level} frame {frame}: {mm} back {back}"
-                        ));
-                    }
                 }
             }
         }
