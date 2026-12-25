@@ -470,7 +470,7 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   taken, and may leave it at that (`[quiet]`). Words the voice then didn't say don't count.
 - **Its turn dropped, or nobody heard it:** asked for again. Begun and cut, or left unsaid: over.
 - **Worded once:** words that came after the turn's time, or that nobody heard, are said at the next turn as
-  they are. If the model fails, the lamp says `pai_msgs::TURN_LOST` in its owner's language, and that ends it.
+  they are, unless the lamp has said something else since they were written: then the model words it anew. If the model fails, the lamp says `pai_msgs::TURN_LOST` in its owner's language, and that ends it.
 - **While the voice's service is away** (`voice/link`) it waits.
 - **Nobody's words on an open topic:** the ask of a turn names neither the question nor the answer.
 
