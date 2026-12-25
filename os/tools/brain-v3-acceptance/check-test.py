@@ -2393,7 +2393,7 @@ def same_ask_test():
     def run(times=(10.0,), asks=5, after=told, between=None):
         r = Recording().world(4.0)
         for i in range(asks if between else 0):
-            r.outcome(9.8 + i, f"{i}-0", None, who="voice", what="talk", outcome="did", took_ms=700)
+            r.outcome(9.8 if i == 0 else 9.0 + i, f"{i}-0", None, who="voice", what="talk", outcome="did" if i == 0 else "dropped", took_ms=700 if i == 0 else 0)
         for i in range(asks):
             r.add(9.0 + i, "act/request", {"id": f"{i}-0", "from": "thought", "action": {"kind": "talk", "what": "ask him if he likes the tea"}},
                   source="thought")
