@@ -22,7 +22,6 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCENES = os.path.join(os.path.dirname(os.path.dirname(HERE)), "crates", "sim", "scenes")
-PICTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "sdk", "python", "tests", "jpeg", "camera-320x240-420.jpg")
 # No more than the count needs: each call asked about waits for `strace`, which is one process, and what that is late with, all are.
 CALLS = "trace=write,sendto,sendmsg,recvfrom,recvmsg,bind,unlinkat,execve,clone,clone3,fork,vfork"
 # The programs started anew, in turn: writers and readers of the page's rows. pai-control and pai-bridge are the kit's doors, whose end is
@@ -67,12 +66,15 @@ def situation(events, script, draw, words, begin, name):
     now = begin
     call = lambda what, answer="", calls=(): script.line(f"Hey Lamp, {what},", answer, calls)
     long = SEA * 2
+    # What a tool is asked for while it talks or dances: in one answer with the words or the dance, as the line that asks ends what goes on.
+    dance = "[dance_529] Here I go."
+    over = {"talk": SEA, "dance": dance}.get(name, "")
 
     def again(at):
         """The act that this situation is, asked for once more: what is asked after it ends it."""
         if name != "dance":
             return at
-        events.append((at, call("do the 529 dance", "[dance_529] Here I go.")))
+        events.append((at, call("do the 529 dance", dance)))
         return at + 4.5
 
     for turn in range(4):
@@ -84,16 +86,16 @@ def situation(events, script, draw, words, begin, name):
         events.append((now, script.line("I think it rains later,")))
         now += 3.0
         text = draw.choice(("eggs", "tea", "bread", "soup", "rice"))
-        events.append((now, call(f"a timer for the {text}", "Okay.", [{"name": "set_timer", "arguments": {"text": f"{text} {script.number}",
+        events.append((now, call(f"a timer for the {text}", over, [{"name": "set_timer", "arguments": {"text": f"{text} {script.number}",
                                                                                                               "seconds": 15}}])))
         now = again(now + 3.5)
-        events.append((now, call("look up the tide", "", [{"name": "web_search", "arguments": {"query": f"tide {script.number}"}}])))
+        events.append((now, call("look up the tide", over, [{"name": "web_search", "arguments": {"query": f"tide {script.number}"}}])))
         now = again(now + 3.5)
         gone = [words.pop() for _ in range(2)] if len(words) > 1 else []
         if gone:
-            events.append((now, call("forget these", "", [{"name": "forget", "arguments": {"words": [word]}} for word in gone])))
+            events.append((now, call("forget these", over, [{"name": "forget", "arguments": {"words": [word]}} for word in gone])))
             now = again(now + 3.5)
-        events.append((now, call("be a cat waking up", "", [{"name": "start_skill", "arguments": {"skill": "act-it-out", "task": "be a cat waking up"}}])))
+        events.append((now, call("be a cat waking up", over, [{"name": "start_skill", "arguments": {"skill": "act-it-out", "task": "be a cat waking up"}}])))
         now = again(now + 3.5)
         events.append((now, f"laugh {clock(now + 1.2)}"))
         now += 1.6
@@ -278,16 +280,12 @@ class Lamp:
                     out.write(f"{now:.3f}\tgone\t{item[0]}\t{item[1]}\n")
 
     def sight(self):
-        """The camera's picture, a new one ten times a second, where the simulator's own camera puts it: the stand-in eyes say each on
-        `camera/image` while the voice permits. (The kit's own `camera/jpeg` stays shut in a scene: the voice says on the scene's clock that the
-        slide is open, and the bridge tells its age by the machine's.)"""
-        with open(PICTURE, "rb") as file:
-            picture = file.read()
-        partial = os.path.join(self.folder, ".sight.new")
-        while not self.over.wait(0.1):
-            with open(partial, "wb") as out:
-                out.write(picture)
-            os.replace(partial, os.path.join(self.folder, "sight.jpg"))
+        """The camera asked for, as the kit's bridge asks for it: the stand-in eyes then say the kit's test card on `camera/image`. (The bridge
+        itself doesn't ask in a scene, nor do the eyes take the voice's word: it says on the scene's clock that the slide is open, and both tell
+        its age by the machine's.)"""
+        while not self.over.wait(0.2):
+            with open(os.path.join(self.folder, "camera.wanted"), "w"):
+                pass
 
     def hands(self):
         """What the scene has no word for: a tap on the head, and the air's reading, a new one each time."""
