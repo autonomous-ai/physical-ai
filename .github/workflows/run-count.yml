@@ -1,0 +1,77 @@
+name: pai-stop counted as a program
+# Only on this branch, which is run and never joined.
+on:
+  push:
+    branches: ['hearing-dec-22/run-count']
+permissions:
+  contents: read
+jobs:
+  count:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: system packages
+        run: |
+          # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
+          # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets three minutes.
+          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
+          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
+          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
+          for s in /etc/apt/sources.list.d/*; do
+            [ -f "$s" ] || continue
+            [ "${s##*/}" = ubuntu.sources ] && continue
+            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
+          done
+          if ! sudo timeout -k 10 180 apt-get --error-on=any update; then
+            # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
+            # take the first mirror outside that domain that serves this release.
+            if [ "$(dpkg --print-architecture)" = amd64 ]; then
+              ms="http://mirrors.edge.kernel.org/ubuntu http://mirrors.ocf.berkeley.edu/ubuntu"
+            else
+              ms="http://mirrors.ocf.berkeley.edu/ubuntu-ports http://ftp.tu-chemnitz.de/pub/linux/ubuntu-ports"
+            fi
+            c=$(. /etc/os-release; echo "$VERSION_CODENAME")
+            u=
+            for m in $ms; do
+              if curl -sfI -m 15 "$m/dists/$c/InRelease" >/dev/null; then u=$m; break; fi
+            done
+            [ -n "$u" ] || { echo "::error::no fallback mirror answers"; exit 1; }
+            echo "::warning::apt-get update failed; retrying with $u"
+            for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+              [ -f "$f" ] && sudo sed -i -E "s#mirror\+file:/etc/apt/apt-mirrors\.txt|https?://[a-z0-9.-]*(archive\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/?#$u#g" "$f"
+            done
+            sudo apt-get update
+          fi
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rust 1.96.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: restore the registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
+          restore-keys: lampos-sim-registry-
+      - name: the front-end models and the clips
+        run: |
+          mkdir -p "$RUNNER_TEMP/m"; cd "$RUNNER_TEMP/m"
+          for f in melspectrogram.onnx embedding_model.onnx; do
+            curl -sSfL --retry 3 -O "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/$f"
+          done
+          echo "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f  melspectrogram.onnx" | sha256sum -c
+          echo "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f  embedding_model.onnx" | sha256sum -c
+          cd "$GITHUB_WORKSPACE"; git fetch -q --depth 1 origin hearing-dec-22/stop-try
+          mkdir -p "$RUNNER_TEMP/c"; git archive FETCH_HEAD models/stop/try/play | tar -x -C "$RUNNER_TEMP/c"
+      - name: count
+        run: |
+          cd os; ulimit -n 65536
+          PAI_STOP_MODELS="$RUNNER_TEMP/m" PAI_STOP_CLIPS="$RUNNER_TEMP/c/models/stop/try/play" \
+            cargo test --locked --release -p pai-stop --test count -- --ignored --nocapture
