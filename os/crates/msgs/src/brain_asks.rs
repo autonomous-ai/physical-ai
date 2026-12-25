@@ -811,6 +811,10 @@ pub struct SkillListed {
     pub skill: String,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
+    /// It has a function of its own, so a person can ask for it: the skills the thinking is told of.
+    /// The others start by themselves. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asked: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed

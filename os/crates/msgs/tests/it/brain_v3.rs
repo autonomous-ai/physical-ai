@@ -2006,7 +2006,7 @@ fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
     let list: SkillsBriefReply = contract(
         json!({"brief": null, "skills": [
             {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
-            {"skill": "dance", "does": "Dances to the music."}
+            {"skill": "dance", "does": "Dances to the music.", "asked": true}
         ]}),
         &[],
     );
