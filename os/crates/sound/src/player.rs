@@ -18,6 +18,8 @@ struct Ask {
     next: u64,
     /// How many it has in all, once `last` said so.
     total: Option<u64>,
+    /// Whether a sample of it was lost.
+    gap: bool,
     /// In order, with the place of each block's first sample.
     blocks: VecDeque<(u64, Vec<i16>)>,
     in_hand: usize,
@@ -124,6 +126,7 @@ impl Player {
                     of: of.into(),
                     next: 0,
                     total: None,
+                    gap: false,
                     blocks: VecDeque::new(),
                     in_hand: 0,
                 });
@@ -169,7 +172,12 @@ impl Player {
             };
             if ask.blocks.is_empty() && next <= ask.next {
                 let ask = self.asks.pop_front().expect("the first ask");
-                self.ends(ask.of, PlayedEnd::Whole);
+                let how = if ask.gap {
+                    PlayedEnd::Failed
+                } else {
+                    PlayedEnd::Whole
+                };
+                self.ends(ask.of, how);
                 continue;
             }
             if room == 0 {
@@ -179,6 +187,7 @@ impl Player {
                 let gap = (next - ask.next).min(room as u64) as usize;
                 block[at..at + gap].fill(0);
                 ask.next += gap as u64;
+                ask.gap = true;
                 self.lost += gap as u64;
                 self.made.push_back(Part::Silence(gap));
                 at += gap;

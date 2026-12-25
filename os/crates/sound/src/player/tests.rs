@@ -137,7 +137,11 @@ fn a_lost_block_is_silence_of_its_length_and_was_not_heard() {
     assert!(card.out[480..960].iter().all(|&sample| sample == 0));
     assert_eq!(card.out[960..1_440], sound(960, 480));
     assert_eq!(card.heard("a"), [(0, 480), (960, 1_440)]);
-    assert_eq!(card.ends(), [(Some("a"), PlayedEnd::Whole)]);
+    assert_eq!(card.ends(), [(Some("a"), PlayedEnd::Failed)]);
+    // Who asks again how it ended is told the same.
+    card.player.take(last("a", 1_440), Vec::new());
+    card.play(4);
+    assert_eq!(card.ends(), [(Some("a"), PlayedEnd::Failed); 2]);
     assert_eq!(card.player.lost, 480);
 }
 
@@ -154,8 +158,8 @@ fn a_block_lost_at_the_end_is_silence_of_its_length_too() {
     assert!(card.out[480..960].iter().all(|&sample| sample == 0));
     assert_eq!(card.out[960..1_200], sound(0, 240));
     assert_eq!(card.heard("a"), [(0, 480)]);
-    let whole = PlayedEnd::Whole;
-    assert_eq!(card.ends(), [(Some("a"), whole), (Some("b"), whole)]);
+    let (gap, whole) = (PlayedEnd::Failed, PlayedEnd::Whole);
+    assert_eq!(card.ends(), [(Some("a"), gap), (Some("b"), whole)]);
     assert_eq!(card.player.lost, 480);
 
     let mut player = Player::default();
