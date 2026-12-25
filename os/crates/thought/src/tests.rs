@@ -5295,7 +5295,7 @@ async fn the_come_back_counts_requests() {
             };
             let system = crate::day::with_day(&opening, day.told().as_deref());
             for side in ["before", "told"] {
-                let model = Scripted::new(vec![Turn::says(&[QUIET]), Turn::says(&[QUIET])]);
+                let model = Scripted::new(vec![Turn::says(&[QUIET]); 6]);
                 let mut stream = Stream::new(model.clone(), system.clone());
                 let empty = View {
                     people: 0,
@@ -5306,7 +5306,6 @@ async fn the_come_back_counts_requests() {
                 };
                 stream.poll(1_000_000, &empty, Fresh::default());
                 assert!(!until_said(&mut stream, 2_000_000, &empty).await.is_empty());
-                let history = stream.history();
                 let mut view = View {
                     people: count as _,
                     picture: picture(&world),
@@ -5328,9 +5327,20 @@ async fn the_come_back_counts_requests() {
                     ..Fresh::default()
                 };
                 stream.poll(61_000_000, &view, fresh);
-                until_said(&mut stream, 62_000_000, &view).await;
-                let words = model.asked().last().unwrap().words.clone();
-                let ask = stream.conversation().ask(&history, &words);
+                // A step may be under way: the one that tells who came is the next.
+                let told = || model.asked().last().map(|ask| ask.words.clone());
+                let theirs = |words: &String| words.contains(&view.time);
+                for _ in 0..1_000 {
+                    if told().as_ref().is_some_and(theirs) {
+                        break;
+                    }
+                    stream.poll(62_000_000, &view, Fresh::default());
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                let words = told().filter(theirs).expect("the step that tells who came");
+                assert_eq!(words.contains("In view ("), side == "told", "{words}");
+                assert!(words.contains("arrived"), "{words}");
+                let ask = stream.conversation().ask(&stream.history(), &words);
                 cases.push(json!({"talk": n, "kind": kind, "side": side,
                     "messages": ask.messages}));
             }
