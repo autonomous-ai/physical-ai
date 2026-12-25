@@ -66,7 +66,7 @@ async fn what_was_learned_is_in_front_of_the_talker_at_every_line() {
     let asked = model.asked();
     assert_eq!(asked.len(), 2);
     for ask in asked {
-        let told = "is a guest:\n- The person is called Sam.\n- Has a sister called Ana.";
+        let told = "it is them who is speaking:\n- The person is called Sam.\n- Has a sister called Ana.";
         assert!(ask.system.contains(told), "{}", ask.system);
     }
     assert_eq!(learned_note(&[]), "");
