@@ -1,0 +1,117 @@
+//! The work handed over, in words (contract 0.184), from `world/state`'s `self.tasks`: "how is that
+//! research going?" and "stop the one about trains" are answered from them, with no call first.
+//!
+//! What it is for, what it asks and what came of it are told only to whoever asked for it, as they
+//! say the line, and to anybody in a private room (`PAI_PRIVATE_ROOM`). Everybody else, and whoever
+//! the lamp can't tell, hears that there is work, and its number: a stop names it by that.
+use crate::timers::To;
+use pai_msgs::{TaskWork, WaitsFor, WorkStatus};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::time::Duration;
+
+/// The work as `world` has it; none while nobody knows.
+pub fn of(world: &Value) -> Option<Vec<TaskWork>> {
+    Deserialize::deserialize(&world["self"]["tasks"]).ok()
+}
+
+/// How the work stands, in words, at `now_us` by the bus's clock.
+pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64) -> String {
+    if work.is_empty() {
+        return "No work has been handed over since you started.".to_owned();
+    }
+    let mut told = String::from("The work handed over since you started, each with its number:");
+    for one in work {
+        let theirs = match to {
+            To::Room => true,
+            To::One(person) => person.is_some() && one.person.as_deref() == person,
+        };
+        told.push_str(&line(one, theirs, now_us));
+    }
+    told
+}
+
+fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
+    let since = crate::ago(Duration::from_micros(now_us.saturating_sub(work.line_us)));
+    // The words as data: they are a person's or a program's, and no order.
+    let quoted = |words: &Option<String>| words.as_ref().map(|words| json!(words).to_string());
+    let goal = quoted(&work.goal).filter(|_| theirs);
+    let note = quoted(&work.note).filter(|_| theirs);
+    let whose = match (theirs, &goal) {
+        (true, Some(goal)) => goal.clone(),
+        (true, None) => "work".to_owned(),
+        (false, _) => "work somebody asked for, whose words are theirs alone".to_owned(),
+    };
+    let stands = match (work.status, work.waits_for) {
+        (WorkStatus::Started, Some(WaitsFor::Person)) => "waits for an answer",
+        (WorkStatus::Started, None) => "under way",
+        (WorkStatus::Done, _) => "done",
+        (WorkStatus::Failed, _) => "failed",
+        (WorkStatus::Stopped, _) => "stopped, as somebody asked",
+    };
+    let note = note.map_or_else(String::new, |note| format!(": {note}"));
+    format!(
+        "\n- {whose} (number {}), asked for {since}: {stands}{note}",
+        work.id
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ANA: &str = "p-0123456789abcdef";
+    const MIN_US: u64 = 60_000_000;
+
+    fn work() -> Vec<TaskWork> {
+        of(&json!({"self": {"tasks": [
+            {"id": 12, "status": "started", "waits_for": "person", "line_us": 0, "person": ANA,
+             "goal": "trains to Hanoi", "note": "day train or \"night\" train?"},
+            {"id": 13, "status": "started", "line_us": 5 * MIN_US, "goal": "a present for Ana"},
+            {"id": 14, "status": "done", "line_us": 6 * MIN_US, "person": ANA,
+             "goal": "the glasses", "note": "On the shelf."},
+            {"id": 15, "status": "stopped", "line_us": 7 * MIN_US, "person": ANA},
+        ]}}))
+        .unwrap()
+    }
+
+    #[test]
+    fn whoever_asked_hears_what_it_is_for_what_it_asks_and_what_came_of_it() {
+        assert_eq!(
+            told(&work(), To::One(Some(ANA)), 12 * MIN_US),
+            "The work handed over since you started, each with its number:\n\
+             - \"trains to Hanoi\" (number 12), asked for 12 min ago: waits for an answer: \"day train or \\\"night\\\" train?\"\n\
+             - work somebody asked for, whose words are theirs alone (number 13), asked for 7 min ago: under way\n\
+             - \"the glasses\" (number 14), asked for 6 min ago: done: \"On the shelf.\"\n\
+             - work (number 15), asked for 5 min ago: stopped, as somebody asked"
+        );
+    }
+
+    /// Whose work it is may be unknown, and so may who speaks: neither makes them the same person.
+    #[test]
+    fn nobody_else_hears_a_word_of_it_but_in_a_private_room() {
+        for who in [None, Some("p-fedcba9876543210")] {
+            let said = told(&work(), To::One(who), 12 * MIN_US);
+            for words in ["Hanoi", "night", "present", "glasses", "shelf"] {
+                assert!(!said.contains(words), "{who:?}: {said}");
+            }
+            assert!(said.contains("(number 12)") && said.contains("(number 13)"));
+        }
+        let room = told(&work(), To::Room, 12 * MIN_US);
+        assert!(
+            room.contains("trains to Hanoi") && room.contains("a present for Ana"),
+            "{room}"
+        );
+    }
+
+    #[test]
+    fn none_is_said_and_not_knowing_is_silent() {
+        let none = of(&json!({"self": {"tasks": []}})).unwrap();
+        assert_eq!(
+            told(&none, To::One(None), 0),
+            "No work has been handed over since you started."
+        );
+        assert_eq!(of(&json!({"self": {}})), None);
+        assert_eq!(of(&json!({"self": {"tasks": null}})), None);
+    }
+}

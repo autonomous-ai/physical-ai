@@ -40,6 +40,7 @@ pub mod status;
 pub mod tasks;
 pub mod time;
 pub mod timers;
+pub mod work;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
@@ -876,7 +877,7 @@ const NOT_TOLD: [&str; 15] = [
     "/focus/line",
     // Told in words ([`timers`]).
     "/self/timers",
-    // Not told until it is counted on the real model; `status` tells it when asked.
+    // Told in words, and what it is about to whoever asked for it alone ([`work`]).
     "/self/tasks",
     "/here/since_us",
     "/turn",

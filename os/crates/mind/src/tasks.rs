@@ -112,8 +112,8 @@ pub fn tools(waiting: bool) -> Vec<Value> {
              going: ask which one, and call this again with its number. Tell them \
              what it answered, no more.",
             json!({"type": "object", "properties": {"task": {"type": "integer",
-                "description": "The work's number, once this has given it and the person has said \
-                                which. Leave it out otherwise."}}}),
+                "description": "The work's number, once you know which they mean, from what you are \
+                                told of the work or from this. Leave it out otherwise."}}}),
         ),
     ];
     if waiting {
