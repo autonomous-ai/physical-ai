@@ -46,8 +46,8 @@ pub fn line_of(heard: HearingLine, verdict: &CallVerdict) -> Option<Line> {
     (line.worded() || why != Some(CalledWhy::ForMe)).then_some(line)
 }
 
-/// `heard`, whose words say a person might harm themselves: the voice has a turn open for it, as for
-/// a line it knows is the lamp's.
+/// `heard`, whose words say a person might harm themselves: they are told when it has no
+/// answer, as whoever calls the lamp is.
 fn line_of_harm(heard: HearingLine) -> Option<Line> {
     let why = heard.called.why.unwrap_or(CalledWhy::Window);
     Some(line_with(heard, Some(why), None)).filter(Line::worded)
