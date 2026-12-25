@@ -748,8 +748,6 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
         GATE
-    } else if service == SCHEDULE_CALL {
-        SCHEDULE
     } else {
         MEMORY
     }
