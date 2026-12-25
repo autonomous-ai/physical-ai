@@ -4669,9 +4669,10 @@ def scene_made_forgets(messages, report, args, requests):
                 wrong.append(f"the {name} wasn't asked after it: nothing shown")
             elif held:
                 wrong.append(f"{len(held)} of {len(later)} later ask(s) of the {name} have it")
-        rows = sum(thing in line for line in record)
+        rows = [line for line in record if thing in line]
         if rows:
-            wrong.append(f"{rows} row(s) of the day's record have it")
+            by = sorted({str(json.loads(row).get("by")) for row in rows if row.startswith("{") and row.rstrip().endswith("}")})
+            wrong.append(f"{len(rows)} row(s) of the day's record have it" + (f", by {' and '.join(by)}" if by else ""))
         one_case(report, thing, wrong, f"forgotten {(gone.at_us - line.at_us) / 1e6:.1f} s after the asking, everywhere")
 
 
