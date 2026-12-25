@@ -28,6 +28,7 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/lean2.py` | does it say "sit back" again, once it has said it? |
 | `stream/pick3.py` | hello and music, chosen by the mind itself |
 | `stream/night.py`, `night2.py` | does the night find a routine, and only where there is one? (the talker's route) |
+| `stream/searches.py` | does it look things up (0.180), how often, with whose words, and is what it says after one in the page that came back? `SCN`, `RUNS`, `PERSON`, `OUT`; `DRY=1` prints the moments. Its opening is `opening/search`, #12920's |
 | `talk/asked_test.py` | `from_now_on` and `not_any_more` |
 | `talk/calm.py` | does "You feel calm." change the answers? |
 
