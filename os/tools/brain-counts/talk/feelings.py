@@ -1,12 +1,12 @@
 """Compare 0.262 on the talk relay. All inputs are invented. No lamp data.
 
-python3 feelings.py > count.jsonl   # one request at a time, 60 in all, last nine alone with ROWS=thought
+python3 feelings.py > count.jsonl   # one request at a time, 60 in all, ROWS=new for just the 45 changed prompts
 FAKE=1 python3 feelings.py          # offline check of the experiment only
 
 feelings_request.json is the outbound request of pai-mind at efc5711ee with
-pai-world and the act library running on an isolated bus. The control takes
-out just the new paragraph and the held feeling, as on 9ae03697d5 with no
-thought step. Keep the time, room, tools and generation settings identical.
+pai-world and the act library running on an isolated bus. The control drops
+the new paragraph and the held feeling, as on 9ae03697d5 with no thought
+step. The new prompt uses the updated examples and held note in feelings_examples.json. Keep the time, room, tools and generation settings identical.
 Read the two answers side by side. A function call is recorded, never executed.
 The ask and lunch rows begin from a successful spoken mark. On the thought
 row the thinking named sad first and sends calm at 20 seconds. Neither can
@@ -25,6 +25,9 @@ START = SYSTEM.index("\n\nWhen your feeling changes,")
 END = SYSTEM.index("\n\nYour body and your light speak", START)
 OLD = (SYSTEM[:START] + SYSTEM[END:]).replace("\nYou feel calm.", "")
 NAMES = SYSTEM[START:END].split("The feeling names are ")[1].rstrip(".").split(", ")
+EXAMPLES = json.loads(Path(__file__).with_name("feelings_examples.json").read_text())
+SYSTEM = SYSTEM.replace(EXAMPLES["before"], EXAMPLES["after"])
+assert EXAMPLES["after"] in SYSTEM
 NEWS = {
     "sad": [
         "My dog died last night. I keep expecting to hear him in the hall.",
@@ -109,6 +112,8 @@ def run():
     for group, lines in ([] if extra else NEWS.items()):
         for n, user in enumerate(lines):
             for new in (n % 2 == 0, n % 2 != 0):
+                if not new and os.environ.get("ROWS") == "new":
+                    continue
                 line(f"{group}-{n}", "new" if new else "old", SYSTEM if new else OLD, [], user)
     for n, sad in enumerate(NEWS["sad"][:3]):
         rows = [] if extra else [("ask", ["How do you feel?"]), ("lunch", LUNCH)]
@@ -122,7 +127,7 @@ def run():
                     # An ordinary calm at 20 s still ends the original sadness
                     # even if the talk echoed it. A changed name belongs to talk.
                     held, since, thought = "calm", 20, False
-                fact = "You feel calm." if held == "calm" else f"You feel {held}, since {at - since} s ago."
+                fact = "You feel calm." if held == "calm" else EXAMPLES["held"].format(name=held, age=at - since)
                 system = SYSTEM.replace("You feel calm.", fact)
                 raw = line(f"{row}-{n}-{i}", held, system, history, user)
                 if words(raw):
