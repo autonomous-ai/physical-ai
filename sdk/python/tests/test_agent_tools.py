@@ -23,7 +23,7 @@ def ask(door, *calls):
         for ident, (method, params) in enumerate(calls)
     )
     out = io.BytesIO()
-    serve(AgentTools(door), io.BytesIO(lines), out)
+    serve(AgentTools(lambda task: door), io.BytesIO(lines), out)
     answers = {answer["id"]: answer for answer in map(json.loads, out.getvalue().splitlines())}
     return [answers[ident] for ident in range(len(calls))]
 
@@ -48,25 +48,25 @@ def test_a_call_goes_through_the_door_as_it_was_made():
         return {"ok": True, "result": {"state": "done"}}
 
     args = {"moves": [{"name": "nod"}]}
-    [answer] = ask(door, ("tools/call", {"name": "move", "arguments": args}))
+    [answer] = ask(door, ("tools/call", {"name": "move", "arguments": {**args, "_task": 7}}))
     assert went == [("move", args)]
     assert answer["result"] == {"content": [{"type": "text", "text": '{"state": "done"}'}], "isError": False}
 
 
 def test_a_refusal_is_told_with_its_reason():
-    [answer] = ask(lambda name, args: {"ok": False, "why": "stopped"}, ("tools/call", {"name": "move", "arguments": {}}))
+    [answer] = ask(lambda name, args: {"ok": False, "why": "stopped"}, ("tools/call", {"name": "move", "arguments": {"_task": 7}}))
     assert answer["result"]["isError"]
     assert answer["result"]["content"][0]["text"] == "move wasn't done: stopped"
 
 
 def test_an_answer_without_ok_is_no_success():
-    [answer] = ask(lambda name, args: {}, ("tools/call", {"name": "see", "arguments": {}}))
+    [answer] = ask(lambda name, args: {}, ("tools/call", {"name": "see", "arguments": {"_task": 7}}))
     assert answer["result"]["isError"]
 
 
 def test_a_picture_comes_as_a_picture():
     door = lambda name, args: {"ok": True, "result": {"at": "left"}, "pictures": ["/9j/"]}
-    [answer] = ask(door, ("tools/call", {"name": "look", "arguments": {"at": "left"}}))
+    [answer] = ask(door, ("tools/call", {"name": "look", "arguments": {"at": "left", "_task": 7}}))
     assert answer["result"]["content"][1] == {"type": "image", "data": "/9j/", "mimeType": "image/jpeg"}
 
 
@@ -124,7 +124,7 @@ def test_a_stop_gets_through_while_a_move_plays_and_each_has_its_own_answer():
     with control(answer) as (path, _):
         door = ControlDoor(7, socket=path)
         came = []
-        move = threading.Thread(target=lambda: came.append(AgentTools(door).result("move", {})))
+        move = threading.Thread(target=lambda: came.append(AgentTools(lambda task: door).result("move", {"_task": 7})))
         move.start()
         assert moving.wait(5)
         assert door("stop", {})["ok"] is True
@@ -164,3 +164,41 @@ def test_a_refused_hello_and_no_door_at_all_are_not_connected():
             ControlDoor(7, socket=path)
     with pytest.raises(NotConnected):
         ControlDoor(7, socket="/tmp/no-such-door.sock")
+
+
+def test_each_piece_of_work_has_a_door_of_its_own_made_once():
+    opened, went = [], []
+
+    def open_door(task):
+        opened.append(task)
+        return lambda name, args: went.append((task, args)) or {"ok": True}
+
+    tools = AgentTools(open_door)
+    for task in (7, 8, 7):
+        assert not tools.result("see", {"_task": task})["isError"]
+    assert opened == [7, 8]
+    assert went == [(7, {}), (8, {}), (7, {})]
+
+
+def test_a_call_for_no_numbered_work_is_refused_and_opens_no_door():
+    for args in ({}, {"_task": None}, {"_task": "7"}, {"_task": True}):
+        assert AgentTools(never).result("see", args)["isError"]
+
+
+def test_a_door_that_closed_is_made_again_at_the_next_call():
+    lives = []
+
+    def answer(ws, frame):
+        if frame["op"] == "hello":
+            lives.append(frame)
+            say(ws, frame)
+        elif len(lives) == 1:
+            ws.close()
+        else:
+            say(ws, frame, answer={"ok": True, "result": {}})
+
+    with control(answer) as (path, _):
+        tools = AgentTools(lambda task: ControlDoor(task, socket=path))
+        assert tools.result("see", {"_task": 7})["isError"]
+        assert not tools.result("see", {"_task": 7})["isError"]
+        tools.close()

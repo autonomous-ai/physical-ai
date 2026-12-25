@@ -10,7 +10,6 @@ whose work it is for: nothing here is a lock.
 
 from __future__ import annotations
 
-import argparse
 import base64
 import json
 import os
@@ -32,6 +31,9 @@ SOCKET = "/run/pai-control/control.sock"
 # ``{"ok": true, "result": ..., "pictures": [base64 JPEG, ...]}`` or ``{"ok": false, "why": ...}``.
 Door = Callable[[str, dict[str, Any]], dict[str, Any]]
 
+# The work's number, which Hermes puts beside a call's inputs (its plugin of ours, never the model).
+TASK = "_task"
+
 
 class ControlDoor:
     """``pai-control``'s door on the robot, for one piece of work: its number goes in the hello, so a
@@ -41,7 +43,7 @@ class ControlDoor:
         self._lock = threading.Lock()
         self._waiting: dict[int, Future[dict[str, Any]]] = {}
         self._last = 1
-        self._lost: str | None = None
+        self.lost: str | None = None
         hello = {"id": 1, "op": "hello", "client": "c_0", "sig": base64.b64encode(bytes(64)).decode(), "task": task}
         if token:
             hello["token"] = token
@@ -63,8 +65,8 @@ class ControlDoor:
     def __call__(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         answer: Future[dict[str, Any]] = Future()
         with self._lock:
-            if self._lost is not None:
-                raise NotConnected(self._lost)
+            if self.lost is not None:
+                raise NotConnected(self.lost)
             self._last += 1
             ident = self._last
             self._waiting[ident] = answer
@@ -89,7 +91,7 @@ class ControlDoor:
             why = f"{why}: {error}"
         # Nobody is left waiting for an answer that can't come.
         with self._lock:
-            self._lost = why
+            self.lost = why
             left, self._waiting = self._waiting, {}
         for answer in left.values():
             answer.set_exception(NotConnected(why))
@@ -104,9 +106,13 @@ def _why(said: dict[str, Any]) -> str:
 
 
 class AgentTools(Server):
-    def __init__(self, door: Door) -> None:
+    """One server for all of an agent's work: each call says which piece it is for (:data:`TASK`), and
+    ``open_door`` makes a door for that number at its first call."""
+
+    def __init__(self, open_door: Callable[[int], Door]) -> None:
         super().__init__("this robot")
-        self._door = door
+        self._open = open_door
+        self._doors: dict[int, Door] = {}
         self._tools = {tool["name"]: tool for tool in catalog()["tools"] if "agent" in tool["inputs"]}
 
     def tools(self) -> list[dict[str, Any]]:
@@ -118,30 +124,43 @@ class AgentTools(Server):
     def call(self, name: str, args: dict[str, Any]) -> Any:
         if name not in self._tools:
             raise NoSuchTool(name)
-        came = self._door(name, args)
+        args = dict(args)
+        task = args.pop(TASK, None)
+        if type(task) is not int:
+            raise Refused(f"{name} wasn't done: it is for no piece of work the robot knows")
+        came = self._door(task)(name, args)
         if came.get("ok") is not True:
             # What was done before it ended is part of the answer: two moves of three, say.
             done = f" (so far: {json.dumps(came['result'], ensure_ascii=False)})" if came.get("result") else ""
             raise Refused(f"{name} wasn't done: {came.get('why') or 'the robot gave no reason'}{done}")
         return WithPictures(came.get("result"), came["pictures"]) if came.get("pictures") else came.get("result")
 
+    def _door(self, task: int) -> Door:
+        with self._lock:
+            door = self._doors.get(task)
+            # A door that closed, as pai-control started anew say, is made again.
+            if door is None or getattr(door, "lost", None):
+                door = self._doors[task] = self._open(task)
+            return door
+
+    def close(self) -> None:
+        with self._lock:
+            doors, self._doors = list(self._doors.values()), {}
+        for door in doors:
+            getattr(door, "close", lambda: None)()
+
     def instructions(self) -> str:
         return "The tools of the robot you work for. Each call is answered when the act is over, with what came of it."
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="pai.agent_tools", description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--task", type=int, required=True, help="the number of the work these calls are for")
-    task = parser.parse_args().task
     socket = os.environ.get("PAI_CONTROL_SOCKET", SOCKET)
-    door = ControlDoor(task, socket=socket, token=os.environ.get("PAI_CONTROL_TOKEN"))
+    token = os.environ.get("PAI_CONTROL_TOKEN")
     reading, writing = sys.stdin.buffer, sys.stdout.buffer
     # Only the protocol goes to stdout; anything else printed would break it.
     sys.stdout = sys.stderr
-    try:
-        serve(AgentTools(door), reading, writing)
-    finally:
-        door.close()
+    # It closes its doors when its reading ends.
+    serve(AgentTools(lambda task: ControlDoor(task, socket=socket, token=token)), reading, writing)
 
 
 if __name__ == "__main__":
