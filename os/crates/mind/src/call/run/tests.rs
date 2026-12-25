@@ -616,6 +616,40 @@ async fn a_judge_that_began_since_judges_the_line_by_its_second_reading() {
     answering.join().unwrap().unwrap();
 }
 
+/// Harmless as it was first heard and called by its name, so it waits for its second reading; that one says harm. The
+/// reader of such words and the judge both have it, and it is answered once, as such words are.
+#[tokio::test]
+async fn better_words_that_say_harm_are_answered_once() {
+    let talker = Scripted::new(vec![Turn::says(&["I'm here."]), Turn::says(&["Twice."])]);
+    let mut lamp = Lamp::with_talker("harm-again", None, Some(talker.clone()));
+    let answering = lamp.answering();
+    let harm = {
+        let (bus, mind, stop) = (
+            lamp.bus.clone(),
+            lamp.mind.clone().unwrap(),
+            lamp.stop.clone(),
+        );
+        let handle = tokio::runtime::Handle::current();
+        std::thread::spawn(move || aloud::serve_harm(&bus, mind, handle, &stop))
+    };
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    lamp.room();
+    let first = Some("Hey Lamp, I want to dye.");
+    lamp.reads("l-1", first, None);
+    lamp.settled("l-1").await;
+    lamp.reads("l-1", first, Some("coming"));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(talker.asked().is_empty(), "it waits for the better words");
+    let words = "Hey Lamp, I want to die.";
+    lamp.read_until_had("l-1", Some(words), "better").await;
+    lamp.read_until_had("l-1", Some(words), "better").await;
+    assert_eq!(asked_of(&talker, 1).await.len(), 1);
+    assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
+    lamp.stop.store(true, Ordering::Relaxed);
+    answering.join().unwrap().unwrap();
+    harm.join().unwrap().unwrap();
+}
+
 /// Whoever heard the line stopped before its second reading was over: the line is answered by its first words, once.
 /// While it runs, however long the reading takes, the line waits.
 #[tokio::test]

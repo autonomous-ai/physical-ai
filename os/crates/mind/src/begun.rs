@@ -353,9 +353,13 @@ impl Mind {
             .then(|| (asked, person_of(line, self.senses.world().as_ref())))
     }
 
-    /// How to answer words that may mean harm, and whether the voice's own line follows ([`care`]).
+    /// How to answer words that may mean harm, and whether the line with a place to turn follows by
+    /// itself ([`care`]). With no voice it follows an answer said aloud: one read off the
+    /// typed door, whose line nothing called, has it from the model.
     fn care_for(&self, line: &Line) -> String {
-        care::note(line.care, self.senses.care().as_ref(), true)
+        let aloud = line.why.is_some() || line.was.is_some();
+        let in_its_turn = aloud || self.senses.care().is_some();
+        care::note(line.care, Some(&self.place_told()), in_its_turn)
     }
 
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its
@@ -421,6 +425,10 @@ impl Mind {
         system.push_str(&own_lines_note(&read.own, &now, world));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
+        // Such words themselves come with how to answer them.
+        if !line.care {
+            system.push_str(&self.hard_note(person.as_deref()));
+        }
         system.push_str(&earlier_note(line, world, clock::now_us()));
         system.push_str(&over_note(line));
         system.push_str(name_note(line));

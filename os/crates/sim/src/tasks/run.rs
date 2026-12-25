@@ -6,7 +6,7 @@
 //! A confirm the stand-in refuses is `dropped` with its code; a confirmed one
 //! is told as a task (`tasks/step`, `tasks/status`) and, once that has ended,
 //! finished `succeeded` and told `did`, or `cancelled` and `cut` when it was
-//! stopped. A skill is asked for on `tasks/request` (contract 0.217), weighed as
+//! stopped, or `failed` with `--tasks-fail`. A skill is asked for on `tasks/request` (contract 0.217), weighed as
 //! pai-tasks weighs it, and starts at once with its `words`, with nothing
 //! prepared before it. The mind never cancels a run (it is
 //! no caller of `tasks/cancel`), so a cancel is not served.
@@ -28,8 +28,8 @@ struct Ask {
     began_us: u64,
 }
 
-/// A goal whose task was told, and whether it did what it was asked.
-type Did = (String, bool);
+/// A goal whose task was told, and how it ended ([`super::Work`]'s `stands`).
+type Did = (String, u8);
 
 /// The goal server, the outcomes' publisher and the goals whose task is
 /// being told.
@@ -79,13 +79,15 @@ impl Door {
         status: &Arc<Mutex<Publisher>>,
     ) -> bool {
         let mut busy = false;
-        while let Ok((key, stopped)) = self.told.1.try_recv() {
+        while let Ok((key, how)) = self.told.1.try_recv() {
             busy = true;
-            let (outcome, state, went, why) = if stopped {
-                let why = "cancelled";
-                (Outcome::Cancelled, why, Went::Cut, Some(why))
-            } else {
-                (Outcome::Succeeded, "answered", Went::Did, None)
+            let (outcome, state, went, why) = match how {
+                super::STOPPED => {
+                    let why = "cancelled";
+                    (Outcome::Cancelled, why, Went::Cut, Some(why))
+                }
+                super::FAILED => (Outcome::Failed, "failed", Went::Failed, Some("failed")),
+                _ => (Outcome::Succeeded, "answered", Went::Did, None),
             };
             let _ = self.server.finish(&key, outcome, &json!({"state": state}));
             if let Some(at) = self.asks.iter().position(|(k, _)| *k == key) {
@@ -163,8 +165,8 @@ impl Door {
         let told = self.told.0.clone();
         let ended = key.clone();
         self.asks.push((key, ask));
-        tell(task, work, steps.clone(), status.clone(), move |stopped| {
-            let _ = told.send((ended, stopped));
+        tell(task, work, steps.clone(), status.clone(), move |how| {
+            let _ = told.send((ended, how));
         });
     }
 

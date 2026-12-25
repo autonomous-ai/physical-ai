@@ -37,6 +37,8 @@ pai-controls = { path = "../controls" }
 pai-schedule = { path = "../schedule" }
 # The lamp's own zone, as every other part reads it (#820).
 pai-local-time = { path = "../local-time" }
+# The check for words of self-harm, and the line with a place to turn: one for the voice and the mind.
+pai-care = { path = "../care" }
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 # The second voice route's clients: the same pins and TLS setup (ring,
 # webpki roots) as `pai-surround`, so no new package.
