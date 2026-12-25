@@ -3,7 +3,7 @@
 //! and `pai-act` asks each one's own program; both read it here, so neither keeps a list.
 use crate::Invalid;
 use crate::chosen_voice::ELEVENLABS_VOICES;
-use crate::computers::{OFFICE, OWN_TARGET, is_word};
+use crate::computers::{OFFICE, ROBOT, is_word};
 use pai_bus::{Declaration, Kind, Writer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -123,9 +123,9 @@ pub const SETTINGS: [Setting; 6] = [
     Setting {
         name: WORK_GOES_TO,
         owner: SettingOwner::Tasks,
-        words: &[OWN_TARGET],
+        words: &[ROBOT],
         level: false,
-        about: "who does the work they hand over from now on, when they name nobody: \"lamp\" for \
+        about: "who does the work they hand over from now on, when they name nobody: \"robot\" for \
                 yourself, or a computer of theirs. Read your status first for which there are",
     },
 ];
@@ -327,7 +327,7 @@ mod tests {
             ("language", json!("es"), SettingOwner::Voice, "es"),
             ("language", json!("Spanish"), SettingOwner::Voice, "es"),
             ("voice", json!("brian"), SettingOwner::Voice, "Brian"),
-            ("work_goes_to", json!("lamp"), SettingOwner::Tasks, "lamp"),
+            ("work_goes_to", json!("robot"), SettingOwner::Tasks, "robot"),
             (
                 "work_goes_to",
                 json!("office"),
@@ -356,7 +356,7 @@ mod tests {
             ("voice", json!("a woman's")),
             // A computer is never named by its own name, which status doesn't tell.
             ("work_goes_to", json!("Ana's Mac")),
-            ("work_goes_to", json!("claude on lamp")),
+            ("work_goes_to", json!("claude on robot")),
             ("work_goes_to", json!("computer ")),
             ("sleep", json!("on")),
         ] {

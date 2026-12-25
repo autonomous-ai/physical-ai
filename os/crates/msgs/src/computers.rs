@@ -5,6 +5,8 @@ use serde_json::Value;
 
 /// The robot's own target, which is no computer.
 pub const OWN_TARGET: &str = "lamp";
+/// The robot itself, as `work_goes_to` names it.
+pub const ROBOT: &str = "robot";
 /// The first computer's alias, the one made from no name.
 pub const OFFICE: &str = "office";
 
@@ -65,7 +67,7 @@ pub fn computers(answer: &Value) -> Vec<Computer<'_>> {
 pub fn work_goes_to(answer: &Value) -> Option<String> {
     let chosen = &answer["remote_default"];
     let Some(alias) = chosen["computer"].as_str() else {
-        return Some(OWN_TARGET.to_owned());
+        return Some(ROBOT.to_owned());
     };
     let computers = computers(answer);
     let computer = computers.iter().find(|computer| computer.alias == alias)?;
@@ -104,7 +106,7 @@ mod tests {
         assert_eq!(listed[0].name, OFFICE);
         assert_eq!(listed[1].name, "computer 2");
         assert_eq!(listed[1].alias, "ana-s-mac");
-        assert_eq!(work_goes_to(&answer).as_deref(), Some("lamp"));
+        assert_eq!(work_goes_to(&answer).as_deref(), Some(ROBOT));
         answer["remote_default"] = json!({"computer": "ana-s-mac", "agent": "claude"});
         assert_eq!(
             work_goes_to(&answer).as_deref(),

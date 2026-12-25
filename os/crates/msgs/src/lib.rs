@@ -292,7 +292,7 @@ mod consent_state;
 pub use consent_state::*;
 mod computers;
 mod setting;
-pub use computers::{Computer, OFFICE, OWN_TARGET, computers, work_goes_to};
+pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
 pub use setting::*;
 mod output_caps;
 pub use output_caps::*;

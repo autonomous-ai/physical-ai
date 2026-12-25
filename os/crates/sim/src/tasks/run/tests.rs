@@ -98,7 +98,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         assert_eq!(to["value"], "claude on office");
         let on = work.offer(&ask("d-1-a1", "l-1"), "tidy my notes")?;
         assert_eq!(on, "office");
-        assert_eq!(work.goes_to("d-0-a2", "lamp")?["value"], "lamp");
+        assert_eq!(work.goes_to("d-0-a2", "robot")?["value"], "robot");
         let nobody_known = TaskAsk {
             person: None,
             ..ask("d-1-a2", "l-1")

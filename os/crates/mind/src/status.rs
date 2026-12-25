@@ -249,7 +249,7 @@ mod tests {
                 {"computer": "computer 2", "agents": ["claude"], "online": false},
                 {"computer": "computer 3", "agents": ["claude", "opencode"], "online": true},
                 {"computer": "computer 4", "agents": ["claude"]},
-            ], "work_goes_to": "lamp"})
+            ], "work_goes_to": "robot"})
         );
         let told = told.to_string().to_lowercase();
         for name in ["sam", "macbook", "studio"] {
@@ -274,7 +274,7 @@ mod tests {
             computer(
                 &json!({"signed_in": "no", "targets": [{"alias": "lamp", "engine": "hermes"}]})
             ),
-            json!({"ok": true, "signed_in": "no", "computers": [], "work_goes_to": "lamp"})
+            json!({"ok": true, "signed_in": "no", "computers": [], "work_goes_to": "robot"})
         );
         assert_eq!(computer(&json!({}))["signed_in"], "not known yet");
     }

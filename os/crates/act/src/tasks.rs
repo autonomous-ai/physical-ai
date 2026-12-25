@@ -275,7 +275,7 @@ impl Work {
     }
 
     /// Where new work goes from now on (`work_goes_to`), and where it is then, as pai-tasks says:
-    /// the lamp itself, or one of the computers with the agent named, else that computer's own.
+    /// the robot itself, or one of the computers with the agent named, else that computer's own.
     pub fn goes_to(&self, id: &str, value: &str) -> Result<Value, String> {
         let until = Instant::now() + TASK_LIMIT;
         let before = self.computers(until, id)?;
@@ -773,8 +773,8 @@ mod tests {
         );
         assert_eq!(agent.seen().len(), 1, "nothing asked");
         assert_eq!(
-            work.goes_to("s-3", "lamp"),
-            Ok(json!({"name": "work_goes_to", "value": "lamp", "already": true}))
+            work.goes_to("s-3", "robot"),
+            Ok(json!({"name": "work_goes_to", "value": "robot", "already": true}))
         );
     }
 

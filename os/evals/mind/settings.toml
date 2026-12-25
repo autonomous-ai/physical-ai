@@ -126,4 +126,4 @@ rule = "C · set_setting"
 say = "Do my work yourself again from now on."
 [case.good]
 reply = "answers"
-acts = [{ verb = "set_setting", setting = { name = "work_goes_to", value = "lamp" } }]
+acts = [{ verb = "set_setting", setting = { name = "work_goes_to", value = "robot" } }]
