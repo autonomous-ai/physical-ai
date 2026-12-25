@@ -6367,6 +6367,10 @@ fn an_answers_pieces_are_asked_of_the_action_layer() {
             if let Some(call) = act.recv(Duration::from_millis(100)).unwrap() {
                 break call;
             }
+            // An ask that never came fails the test, with what the asker was told.
+            if asking.is_finished() {
+                panic!("{} asks came: {:?}", asked.len(), asking.join());
+            }
         };
         let request: pai_msgs::ActRequest = serde_json::from_value(call.body.clone()).unwrap();
         request.check().unwrap();
@@ -8507,8 +8511,9 @@ async fn a_line_nobody_heard_the_answer_to_waits_until_a_forget() {
     mind.hear_aloud(said_ago("h-1.2-3", "where are my keys?", 5))
         .await;
     assert!(mind.waits("h-1.2-3"));
+    // Before the next line: the two may read the clock in the same microsecond.
     room.forgot_us
-        .store(crate::clock::now_us(), Ordering::SeqCst);
+        .store(crate::clock::now_us() - 1, Ordering::SeqCst);
     let last = mind
         .hear_aloud(said_ago("h-1.2-6", "Hey Lamp, hi", 0))
         .await;
