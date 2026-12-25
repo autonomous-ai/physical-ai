@@ -102,6 +102,7 @@ struct FaceSeen {
 /// A face's passing id, as it is kept.
 #[derive(Clone, Debug)]
 struct FaceKept {
+    /// Empty once the eyes have started again: an id from before is nobody's.
     id: String,
     /// Whose face it is, as the eyes tell it: its own id, or the first one of those it follows.
     face: String,
@@ -436,7 +437,11 @@ impl Grown {
     pub(crate) fn eyes_boot(&mut self, boot: &str) {
         if self.eyes_boot != boot {
             self.eyes_boot = boot.into();
-            self.tracks.clear();
+            // Who sat there still does: only the ids are over.
+            for kept in &mut self.tracks {
+                kept.id.clear();
+                kept.face.clear();
+            }
         }
     }
 
@@ -513,6 +518,7 @@ impl Grown {
             self.face_at = Some((at_us, place));
         }
         self.faces = Some((at_us, seen));
+        self.two_are_two();
     }
 
     /// Whose stay the one new face in this look goes on with, and since when: theirs who was lost
@@ -559,10 +565,17 @@ impl Grown {
         });
         for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
             kept.person = Some(person.to_owned());
-            // The lost one's own ids keep the track.
-            if anothers && track != face {
-                (kept.track, kept.since) = (face.clone(), kept.came);
-            }
+        }
+        // The lost one's own ids keep the track.
+        if anothers && track != face {
+            self.as_itself(&face);
+        }
+    }
+
+    /// `face`, taken for a lost one, is told as itself from now on, since it came.
+    fn as_itself(&mut self, face: &str) {
+        for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
+            (kept.track, kept.since) = (face.to_owned(), kept.came);
         }
         if let Some((_, seen)) = &mut self.faces {
             for face in seen {
@@ -570,6 +583,32 @@ impl Grown {
                     face.track.clone_from(&kept.track);
                 }
             }
+        }
+    }
+
+    /// Two faces in one look are two people: when the lost one's own face is there again, the one
+    /// taken for it is told as itself.
+    fn two_are_two(&mut self) {
+        let in_look = |kept: &&FaceKept| {
+            let seen = self.faces.as_ref().map(|(_, seen)| seen);
+            seen.is_some_and(|seen| seen.iter().any(|face| face.id == kept.id))
+        };
+        let taken: Vec<String> = self
+            .tracks
+            .iter()
+            .filter(in_look)
+            .filter(|kept| kept.track != kept.face)
+            .filter(|kept| {
+                self.tracks.iter().filter(in_look).any(|other| {
+                    other.track == kept.track
+                        && other.face != kept.face
+                        && (other.track == other.face || other.came < kept.came)
+                })
+            })
+            .map(|kept| kept.face.clone())
+            .collect();
+        for face in taken {
+            self.as_itself(&face);
         }
     }
 
@@ -1306,7 +1345,7 @@ impl World {
                     .grown
                     .tracks
                     .iter()
-                    .filter(|kept| kept.track == face.track)
+                    .filter(|kept| kept.track == face.track && !kept.id.is_empty())
                     .map(|kept| kept.id.clone())
                     .collect();
                 WorldPerson {

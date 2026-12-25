@@ -1185,6 +1185,75 @@ fn one_of_two_lost_and_found_is_the_same_one() {
     assert_eq!(tracks, ["f21", "f22", "f2"]);
 }
 
+/// Ana looks away, Cara comes and is taken for her, then Ana looks up, under her old id or one that
+/// follows it: three people, none of them known, and no id in two entries.
+#[test]
+fn the_lost_one_back_beside_the_newcomer_makes_two() {
+    for (back, follows) in [("f1", None), ("f9", Some("f1"))] {
+        let mut run = Replay::new();
+        let ben = || face_json("f2", 0.2, true, None);
+        let cara = || face_json("f3", 0.25, true, None);
+        let mut ana = face_json(back, 0.3, true, None);
+        if let Some(was) = follows {
+            ana["follows"] = json!(was);
+        }
+        desk_second(&mut run, T0, 60, &[]);
+        desk_second(
+            &mut run,
+            T0 + S,
+            0,
+            &[face_json("f1", 0.3, true, None), ben()],
+        );
+        desk_second(&mut run, T0 + 2 * S, 0, &[ben()]);
+        desk_second(&mut run, T0 + 5 * S, 0, &[cara(), ben()]);
+        assert_eq!(run.world.view(T0 + 5 * S, false).people[0].track, "f1");
+        desk_second(&mut run, T0 + 9 * S, 0, &[ana, cara(), ben()]);
+        let people = run.world.view(T0 + 9 * S, false).people;
+        let told: Vec<_> = people
+            .iter()
+            .map(|p| (p.track.as_str(), p.here_s))
+            .collect();
+        assert_eq!(told, [("f1", 8), ("f3", 4), ("f2", 8)], "{back}");
+        let ids: Vec<_> = people.iter().flat_map(|p| p.ids.clone()).collect();
+        let once: std::collections::BTreeSet<_> = ids.iter().collect();
+        assert_eq!(once.len(), ids.len(), "{ids:?}");
+    }
+}
+
+/// The eyes start again while somebody sits there alone: the same stay, under the new id alone.
+/// Somebody else who then gets the old one's id is another person.
+#[test]
+fn the_eyes_beginning_again_is_no_new_person() {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    desk_second(&mut run, T0 + S, 0, &[face_json("f5", 0.3, true, None)]);
+    let look = |run: &mut Replay, at: u64, faces: Value| {
+        let mut again = message(Input::Faces, "eyes", at, json!({ "faces": faces }));
+        again.header.boot = "00000000000000ff".into();
+        let clock = Clock {
+            boot: None,
+            now_us: at,
+            now_unix_ms: 1_900_000_000_000,
+        };
+        feed(&mut run.world, Input::Faces, &again, clock, &mut run.counts);
+        run.world.view(at, false).people
+    };
+    let me = face_json("f1", 0.3, true, None);
+    let people = look(&mut run, T0 + 5 * S, json!([me.clone()]));
+    assert_eq!((people[0].track.as_str(), people[0].here_s), ("f5", 4));
+    assert_eq!(people[0].ids, ["f1"]);
+    let another = face_json("f5", 0.2, true, None);
+    let people = look(&mut run, T0 + 6 * S, json!([me, another]));
+    let told: Vec<_> = people
+        .iter()
+        .map(|p| (p.track.as_str(), p.ids.clone()))
+        .collect();
+    assert_eq!(
+        told,
+        [("f1", vec!["f1".to_owned()]), ("f5", vec!["f5".to_owned()])]
+    );
+}
+
 /// Taken for the one lost, until the eyes know that it is somebody else: then told as itself,
 /// since it came. Known as the same one, nothing changes.
 #[test]
