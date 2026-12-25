@@ -199,13 +199,13 @@ class Refused(unittest.TestCase):
 SYSTEMCTL = r"""#!/usr/bin/env python3
 import os, subprocess, sys
 lamp = os.environ["LAMP"]
-etc, run, up = (os.path.join(lamp, d) for d in ("etc", "run", "up"))
+etc, run, up, control = (os.path.join(lamp, d) for d in ("etc", "run", "up", "control"))
 bad = []  # the starts refused, as at the start limit
 args = [a for a in sys.argv[1:] if a != "--value"]
 verb, rest = args[0], args[1:]
 def text(name):
     unit = name if name.endswith(".socket") else name + ".service"
-    paths = [p for p in (os.path.join(d, unit) for d in (etc, run)) if os.path.isfile(p)]
+    paths = [p for p in (os.path.join(d, unit) for d in (control, etc, run)) if os.path.isfile(p)]
     if not paths:
         return None
     drops = {f: os.path.join(d, name + ".service.d", f) for d in (etc, run)
@@ -315,6 +315,9 @@ class OnTheLamp(unittest.TestCase):
         mute = " ".join(os.path.join(self.lamp, "mute", n) for n in ("voice.json", "gate.json"))
         for line, value in (("BIN=/opt/pai-brain-trial/bin", "BIN=" + os.path.join(self.lamp, "bin")),
                             ("U=/run/systemd/system", "U=" + os.path.join(self.lamp, "run")),
+                            ("E=/etc/systemd/system", "E=" + os.path.join(self.lamp, "etc")),
+                            ("C=/run/systemd/system.control   # read before E (systemd.unit(5)): B's unit for a "
+                             "name the lamp has its own of", "C=" + os.path.join(self.lamp, "control")),
                             ('MUTE="/var/lib/pai/voice/mute/record.json /var/lib/pai-gate/mute.json"',
                              'MUTE="%s"' % mute),
                             ("MARK=/run/pai-b-arm", "MARK=" + os.path.join(self.lamp, "mark")),
@@ -350,6 +353,26 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.running(), before)
         self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+
+    def test_a_lamps_own_program_by_an_added_ones_name_gives_way_and_comes_back(self):
+        """main has a pai-mood of its own, another program than B's (Reviewer 1 on #12831, 25 Dec 2026)."""
+        own = (UNIT % ("the lamp's own", "talk", "pai-talk")).replace("/opt/pai/", self.a_root() + "/")
+        with open(os.path.join(self.lamp, "etc", "pai-talk.service"), "w") as f:
+            f.write(own)
+        self.systemctl("start", "pai-talk")
+        before = self.running()
+        for _ in range(2):  # a second `on` too
+            done = self.run_script("on")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(self.running()["pai-talk"], os.path.join(self.lamp, "bin", "pai-talk"))
+        checked = self.run_script("check")
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertEqual(self.run_script("back").returncode, 0)
+        self.assertEqual(self.running(), before)
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+        self.assertFalse(os.path.exists(os.path.join(self.lamp, "control")))
+        with open(os.path.join(self.lamp, "etc", "pai-talk.service")) as f:
+            self.assertEqual(f.read(), own)
 
     def test_an_added_parts_socket_comes_and_goes_with_it(self):
         """pai-act starts each act by a socket of its own (contract 0.197): its two units go on with
@@ -671,6 +694,8 @@ class TheRepo(unittest.TestCase):
             self.assertRaises(arm.Refused, arm.unit_file, arm.ROOT, name)
         for name in arm.NEW:
             self.assertIn("ExecStart=%s/%s" % (arm.BIN, name), arm.unit_text(arm.ROOT, name))
+            # The old unit's file stays on the lamp in a trial, held down: B's doesn't stand back for it.
+            self.assertNotIn("=!/etc/systemd/system/", arm.unit_text(arm.ROOT, name))
             for socket in arm.SOCKETS.get(name, []):
                 (_, listens), (_, runs) = arm.socket_texts(arm.ROOT, socket, name)
                 self.assertIn("ListenStream=/run/%s/" % socket, listens)

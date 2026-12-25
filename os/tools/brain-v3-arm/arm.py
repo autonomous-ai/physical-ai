@@ -53,6 +53,7 @@ NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-talk", "pai-learn", "pai
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), the three by the
 # names they had before pai-talk, pai-think and pai-mood, so that no two of one kind run, and pai-call, the judge as a program of its own, which runs inside pai-talk (24 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
+# pai-mood is added, not swapped: main has another program of that name, whose unit starts it otherwise.
 STOP = ["pai-policy", "pai-mind", "pai-thought", "pai-expression", "pai-call"]  # three by an old name
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
@@ -125,11 +126,16 @@ def socket_texts(root, name, part):
     return [(name + ".socket", socket), (name + "@.service", unit_text(root, name + "@", part))]
 
 
+# A unit stands back while its program's old unit is on the lamp. In a trial the old one's file stays, and
+# STOP holds it down, so that condition would keep B's own from ever starting.
+BESIDE_OLD = "ConditionPathExists=!/etc/systemd/system/pai-"
+
+
 def unit_text(root, name, program=None):
     """The unit with its comments dropped and its start line pointed at the trial folder."""
     program = program or name
     with open(unit_file(root, name)) as f:
-        lines = [line.rstrip("\n") for line in f if not line.startswith("#")]
+        lines = [line.rstrip("\n") for line in f if not line.startswith("#") and not line.startswith(BESIDE_OLD)]
     start = re.compile(r"^ExecStart=/opt/pai/[a-z0-9-]+/current/%s( |$)" % re.escape(program))
     hits = [i for i, line in enumerate(lines) if start.match(line)]
     if len(hits) != 1:
