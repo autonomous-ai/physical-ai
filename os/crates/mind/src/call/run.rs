@@ -529,8 +529,7 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             let talk = (call.if_for_me(&line.line, now_us))
                 .filter(|_| pause.waited.is_empty())
                 .and_then(|yes| aloud::line_of(line.clone(), &yes));
-            if pause.to_whom
-                && !asks(&|asking| asking.ask(bus, line, now_us, &told, talk.clone()))
+            if pause.to_whom && !asks(&|asking| asking.ask(bus, line, now_us, &told, talk.clone()))
             {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
             } else if let Some((asking, talk)) = asking.zip(talk)
