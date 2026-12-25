@@ -53,6 +53,14 @@ giữ khớp tại chỗ vừa đọc khi nắm lại khớp, không phải chuy
 như trước. Không ghi giới hạn nào vào servo. Không có `--body v2` thì không có
 gì thay đổi.
 
+**Các servo của đầu có cùng một giới hạn, trên mọi đèn đã đọc dải của servo** (`own_ranges`): mục tiêu của đầu hay
+đế được giữ trong cửa sổ riêng của khớp ngay chỗ nó được tạo (`head_window`), vì mục tiêu vượt cửa sổ sẽ bị từ chối
+khi ghi, và việc đó kết thúc cả lần chạy, buông cánh tay ra. Chuyện này đã xảy ra với một đèn thật ngày 24 tháng 12:
+động tác đòi đầu nghiêng quá cửa sổ 4 đơn vị. Động tác được gửi tới có khung hình nào, tính từ chỗ đầu đang ở lúc
+bắt đầu, nghiêng đầu quá cửa sổ về một trong hai phía hoặc cúi quá cửa sổ thì bị bỏ cả động tác và được báo
+(`dropped: past this lamp's reach, its head servo's own window`; `reach` trên `robot/outcome`). Khớp được thấy nằm
+ngoài cửa sổ vẫn được quay về phía cửa sổ.
+
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
 ## Chuyển động trong Brain v3

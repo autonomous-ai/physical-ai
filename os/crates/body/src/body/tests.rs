@@ -31887,6 +31887,56 @@ fn a_move_that_rolls_as_far_as_brain_2_is_dropped_whole_on_read_ranges() {
     assert!(seen.iter().all(|step| step.2[1].abs_diff(HOME[1]) < 100));
 }
 
+/// A move somebody sent that would turn the head past its servo's window, to either side or down, is
+/// dropped whole as it begins, and the body goes on; one just inside is played.
+#[test]
+fn a_sent_move_past_the_heads_window_is_dropped_whole() {
+    let sent = |joint: usize, most: i16| -> &'static Clip {
+        let frames: Vec<[i16; 5]> = [0, 1, 2, 2, 1, 0]
+            .iter()
+            .map(|part| {
+                std::array::from_fn(|index| if index == joint { most * part / 2 } else { 0 })
+            })
+            .collect();
+        let clip = Box::leak(Box::new(Clip {
+            name: "sent",
+            step_ms: 500,
+            frames: Box::leak(frames.into_boxed_slice()),
+        }));
+        crate::moves::kept_for_test(clip);
+        clip
+    };
+    let (pitch, roll) = (Joint::WristPitch.index(), Joint::WristRoll.index());
+    for (joint, servo, range, most, dropped) in [
+        (1, roll, (897, HOME[1] + 150), 190, true),
+        (1, roll, (HOME[1] - 150, 3_153), -190, true),
+        (1, roll, (897, 3_153), 190, false),
+        (0, pitch, (1_457, 2_060), 190, true),
+        (0, pitch, (1_457, 3_029), 190, false),
+    ] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[servo] = range;
+        let (report, _, seen) = gesture_run_app(
+            sent(joint, most),
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let what = format!("joint {joint}, {most} in {range:?}: {report:?}");
+        assert_eq!(report.stop, Stop::Cancelled, "{what}");
+        assert_eq!(report.gestures_dropped, u32::from(dropped), "{what}");
+        let farthest = seen
+            .iter()
+            .filter(|step| step.0 > Duration::from_secs(9))
+            .map(|step| step.2[joint].abs_diff(HOME[joint]))
+            .max()
+            .unwrap_or(0);
+        assert_eq!(farthest >= 150, !dropped, "{farthest} counts, {what}");
+    }
+}
+
 /// The pitch is the same on its downward side: a move's pitch is laid over the pose and cut only from
 /// below (the floor), so past the window's upper edge it ends the body too.
 #[test]
