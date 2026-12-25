@@ -250,11 +250,8 @@ impl Player {
             start_us += us(taken);
         }
         // What ended with the last of them.
-        while let Some(over @ Part::Over(..)) = self
-            .made
-            .pop_front_if(|part| matches!(part, Part::Over(..)))
-        {
-            self.given.push_back(over);
+        while matches!(self.made.front(), Some(Part::Over(..))) {
+            self.given.extend(self.made.pop_front());
         }
     }
 

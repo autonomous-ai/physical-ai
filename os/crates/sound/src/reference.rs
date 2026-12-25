@@ -189,6 +189,9 @@ mod tests {
             told.push((heard, left, echo.evidence().as_ref().and_then(own)));
         }
         assert_eq!(reference.begun, 2);
+        // Never said to be somebody else's: not at the start either, nor while the room rings with what it played before
+        // the card stopped.
+        assert!(told.iter().all(|block| block.2 != Some(false)));
         for of in [&told[300..400], &told[700..800]] {
             let level = |samples: &mut dyn Iterator<Item = i16>| {
                 samples.map(|s| f64::from(s).powi(2)).sum::<f64>().sqrt()
@@ -201,7 +204,6 @@ mod tests {
             );
             let own = |is| of.iter().filter(|block| block.2 == is).count();
             assert!(own(Some(true)) > 80, "{} of 100", own(Some(true)));
-            assert_eq!(own(Some(false)), 0);
         }
     }
 
