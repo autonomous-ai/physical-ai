@@ -2516,6 +2516,41 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
     }
 }
 
+/// A line nobody called the lamp by is told as such, and only that one. The talk may leave it: a
+/// quiet it chose is its answer, so the thinking doesn't answer the line for it, and an empty one
+/// still is none.
+#[tokio::test]
+async fn a_line_only_judged_to_be_the_lamps_says_so_and_may_be_left() {
+    use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
+    for (why, told) in [
+        (Some(ForMe), true),
+        (Some(Name), false),
+        (Some(Touch), false),
+        (Some(Typed), false),
+        (None, false),
+    ] {
+        let (mind, model, _) = lamp(vec![Turn::says(&["[quiet]"]), Turn::says(&[""])]);
+        let heard = |id: &str| Line {
+            why,
+            ..line(id, "okay")
+        };
+        let (left, out) = hear(&mind, heard("l-1")).await;
+        assert!(out.is_empty(), "{out:?}");
+        assert_eq!(
+            (left.said, left.quiet.as_deref()),
+            (false, Some(moment::quiet::UNSAID))
+        );
+        let system = &model.asked()[0].system;
+        assert_eq!(system.contains("Nobody said your name"), told, "{why:?}");
+        let (empty, _) = hear(&mind, heard("l-2")).await;
+        assert_eq!(empty.quiet.as_deref(), Some(quiet::MODEL_EMPTY));
+        let ends = mind.line_ends.lock().unwrap();
+        let end = |id: &str| ends.iter().find(|(line, _)| line == id).unwrap().1;
+        assert_eq!(end("l-1"), moment::LineEnd::Answered);
+        assert_eq!(end("l-2"), moment::LineEnd::Silent);
+    }
+}
+
 /// The lamp's own last lines, each with how long ago, reach the talker (the product owner heard
 /// one question four times, 23 Dec), and a forget in memory lets them go.
 #[test]
@@ -3495,6 +3530,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         marked: 0,
+        unsaid: false,
         sent_chars: 0,
         marks_out: None,
         forgot: false,

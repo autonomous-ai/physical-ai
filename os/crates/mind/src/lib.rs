@@ -275,6 +275,19 @@ fn who_note(
     }
 }
 
+/// How a line came to be the lamp's, when nobody called it: [`for_me`] only judged so. Without it
+/// the opening's "what was just said to you" made an "okay" between two people a call, and the
+/// lamp said that it was here (the test lamp, 25 Dec 16:20 to 16:29). What it does with it is its
+/// own choice, and saying nothing is one.
+fn came_note(why: Option<pai_msgs::CalledWhy>) -> &'static str {
+    if why != Some(pai_msgs::CalledWhy::ForMe) {
+        return "";
+    }
+    "\n\nNobody said your name in this line or touched you. By its words, and what was said before \
+     it, it was taken as said to you, and that can be wrong. If you read it as said to somebody \
+     else, write only [quiet]."
+}
+
 /// Whether two faces' ids are one person's; none when nobody can tell. The eyes give a face they
 /// lost for a while a new id, so two ids are two people's only when the world has each under a
 /// person of its own, both in view (`people[].ids`, contract 0.139).
@@ -1369,6 +1382,7 @@ impl Mind {
             marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
             marked: 0,
+            unsaid: false,
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
@@ -1446,15 +1460,20 @@ impl Mind {
             answer.said = false;
             answer.text.clear();
         }
+        // Thought better of: that is its answer to the line.
+        let chose_quiet =
+            ended == ended::WHOLE && !unsaid && answer.unsaid && answer.acts.is_empty();
         let quiet = match ended {
             _ if answer.said => None,
             ended::WHOLE if unsaid => Some(moment::quiet::UNSAID),
+            ended::WHOLE if chose_quiet => Some(moment::quiet::UNSAID),
             ended::WHOLE if answer.acts.is_empty() => Some(quiet::MODEL_EMPTY),
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
         // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
         let silent = answer.acts.is_empty()
+            && !chose_quiet
             && !(wordless && line.cut.is_some())
             && matches!(
                 quiet,
@@ -1765,6 +1784,7 @@ impl Mind {
     /// answer, when it has words and its caller says when they begin; else at once.
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
         for mark in std::mem::take(&mut answer.waiting) {
+            answer.unsaid |= mark == marks::Marked::Quiet;
             let Some(act) = mark.act() else { continue };
             if answer.marked as usize == pai_msgs::WordMark::MOST {
                 break;
@@ -2724,6 +2744,8 @@ struct Answer {
     waiting: Vec<marks::Marked>,
     /// How many were asked.
     marked: u32,
+    /// It wrote that it says nothing ([`marks::QUIET`]).
+    unsaid: bool,
     /// How many characters went to the door.
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.

@@ -9,9 +9,9 @@ use crate::acts::{self, SkillFunction};
 use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
 use crate::{
-    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, over_note, own_lines_note, person_of, prompt, repair,
-    rules, search, status, tasks, timed, timers, who_note, work,
+    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, came_note,
+    care, clock, earlier_note, early_note, learned_note, over_note, own_lines_note, person_of,
+    prompt, repair, rules, search, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -375,6 +375,7 @@ impl Mind {
         system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
+        system.push_str(came_note(line.why));
         system.push_str(&earlier_note(line, world, clock::now_us()));
         system.push_str(&over_note(line));
         system.push_str(early_note(line));
