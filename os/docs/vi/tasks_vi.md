@@ -40,6 +40,17 @@ khoản của bên gọi. Nội dung JSON giống yêu cầu trên socket. Có t
    `tasks/cancel` rút đề xuất. `tasks/stop` cũng dùng được với việc bắt
    đầu qua socket.
 
+**Một kỹ năng trên robot chạy ngay** (hợp đồng 0.188): cùng yêu cầu đó với
+`{skill, words, cause?, claim?, line_us?, person?}`, không đề xuất và không
+`guard`, cho tác tử của chính đèn. `words` là điều người dùng nói và điều công
+việc cần biết. `call_id` là mã của yêu cầu, nên hỏi hai lần vẫn là một lượt
+chạy. Việc giữ tên kỹ năng và lời nói; khi lượt chạy bắt đầu, pai-tasks hỏi
+pai-skills về kỹ năng (`skills/open`, riêng tư, chỉ cho pai-tasks: `{skill}`
+trả `{page, folder}`) rồi đưa trang cho tác tử, lời nói đứng sau, nên tác tử
+không phải tự mở trang. Kỹ năng không được chạy thì kết thúc `failed`, không
+giao gì, lý do nằm trong `code` của việc (`skills_away` khi pai-skills không
+trả lời).
+
 Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Brain v3,
 #11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
 cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`

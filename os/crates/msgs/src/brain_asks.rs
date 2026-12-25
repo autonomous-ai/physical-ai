@@ -860,6 +860,58 @@ impl SkillsBriefReply {
     }
 }
 
+/// A skill opened as its run starts (`skills/open`, contract 0.188), asked by
+/// `pai-tasks` alone and served by `pai-skills`: private, since a skill made on
+/// the robot can hold what a person said.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsOpenRequest {
+    pub skill: String,
+}
+
+impl SkillsOpenRequest {
+    pub const TYPE: &str = "pai_msgs/SkillsOpenRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "skills/open";
+    pub const STEM: &str = "pai_msgs/SkillsOpen";
+    pub const TOPIC: &str = "skills/open/request";
+    pub const PRIVATE: bool = true;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_skill(&self.skill)
+    }
+}
+
+/// The skill as its run starts. One that isn't there, or is off, is an error
+/// with its code.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsOpenReply {
+    /// The whole of its `SKILL.md`.
+    pub page: String,
+    /// Where its script and its other files are, read only: an absolute path.
+    pub folder: String,
+}
+
+impl SkillsOpenReply {
+    pub const TYPE: &str = "pai_msgs/SkillsOpenReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/open/reply";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.page.trim().is_empty() || !self.folder.starts_with('/') {
+            return invalid("an opened skill has a page and its folder's whole path".into());
+        }
+        Ok(())
+    }
+}
+
 /// The asks' request and reply topics.
 pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
     vec![
@@ -873,5 +925,7 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
         (BodyMoveReply::TOPIC, BodyMoveReply::declaration()),
         (SkillsBriefRequest::TOPIC, SkillsBriefRequest::declaration()),
         (SkillsBriefReply::TOPIC, SkillsBriefReply::declaration()),
+        (SkillsOpenRequest::TOPIC, SkillsOpenRequest::declaration()),
+        (SkillsOpenReply::TOPIC, SkillsOpenReply::declaration()),
     ]
 }

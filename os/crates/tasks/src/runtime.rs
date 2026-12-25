@@ -1405,6 +1405,22 @@ impl SessionLane for NoSessions {
     }
 }
 
+/// A task handed over; a skill's with its page before the words, asked of
+/// `pai-skills` now, as its run starts ([`crate::skill_page`]).
+fn launch_skill(adapter: &impl Adapter, bus: &Bus, job: &LaunchJob) -> LaunchOutcome {
+    let Some(skill) = &job.skill else {
+        return adapter.launch_work(job.task_id, &job.launch);
+    };
+    match crate::skill_page::open(crate::skill_page::client(bus), job.task_id, skill) {
+        Ok(opened) => {
+            let mut launch = job.launch.clone();
+            launch.prompt = crate::skill_page::prompt(skill, &opened, &launch.prompt);
+            adapter.launch_work(job.task_id, &launch)
+        }
+        Err(code) => LaunchOutcome::NotSent { code },
+    }
+}
+
 pub trait Adapter: Send + 'static {
     fn launch(&self, launch: &Launch) -> LaunchOutcome;
     /// [`Self::launch`] of the store's task `work`.
@@ -6682,6 +6698,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
     let (jobs_tx, jobs_rx) = mpsc::sync_channel(1);
     let (outcomes_tx, outcomes_rx) = mpsc::sync_channel(1);
     let cli_stop = stop.clone();
+    let skills_bus = bus.clone();
     let cli = thread::Builder::new()
         .name("tasks-harness".into())
         .spawn(move || {
@@ -6727,7 +6744,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                         crate::gateway::launch_with(
                                             gateway.as_mut(),
                                             &job.launch,
-                                            || adapter.launch_work(job.task_id, &job.launch),
+                                            || launch_skill(&adapter, &skills_bus, &job),
                                         )
                                     }),
                             ),

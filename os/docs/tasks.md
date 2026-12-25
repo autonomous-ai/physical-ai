@@ -52,6 +52,17 @@ when the service path already names it.
    `tasks/cancel` withdraws a proposal and `tasks/stop` also works for a
    task begun through a socket.
 
+**A skill on the robot starts at once** (contract 0.188): the same goal with
+`{skill, words, cause?, claim?, line_us?, person?}`, no offer and no guard, for
+the lamp's own agent. `words` is what the person said and what the work needs to
+know. The goal's `call_id` is the request's id, so the same ask twice is one
+run. The task keeps the skill's name and the words; as the run starts pai-tasks
+asks pai-skills for the skill (`skills/open`, private, to pai-tasks alone:
+`{skill}` gives `{page, folder}`) and hands the agent the page with the words
+after it, so the agent need not open the page itself. A skill that may not run
+ends `failed` with nothing handed over, its reason in the task's `code`
+(`skills_away` when pai-skills doesn't answer).
+
 Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 #11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
 `cause` the confirm's, when it carries one. `prepare` and `confirm` take an

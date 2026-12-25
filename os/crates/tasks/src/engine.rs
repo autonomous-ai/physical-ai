@@ -470,9 +470,50 @@ struct Asked {
     person: Option<String>,
 }
 
+/// When the line that asked for work ended (now, when no line is named), and
+/// who said it.
+fn asked_by(
+    line_us: Option<u64>,
+    cause: &Option<String>,
+    person: &Option<String>,
+) -> Result<Asked, Error> {
+    let now_us = pai_bus::monotonic_us();
+    if line_us.is_some_and(|line| line > now_us)
+        || person
+            .as_deref()
+            .is_some_and(|id| !pai_msgs::known::is_person_id(id))
+    {
+        return Err(err(
+            "bad_request",
+            "The line's time or the person's id is not valid.",
+        ));
+    }
+    Ok(Asked {
+        line_us: line_us.unwrap_or(now_us),
+        cause: cause.clone(),
+        person: person.clone(),
+    })
+}
+
+/// A task to be kept ([`Engine::add`]).
+struct New<'a> {
+    request_id: &'a str,
+    text: &'a str,
+    target: &'a str,
+    session: Option<&'a str>,
+    /// The engine the person named.
+    engine: Option<&'a str>,
+    no_news: bool,
+    person: Option<&'a str>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Task {
     id: u64,
+    /// The skill it runs: `launch`'s prompt is then the person's words alone,
+    /// and the page joins them as the run starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    skill: Option<String>,
     target_alias: String,
     /// Immutable presentation choice from prepare; absent in legacy stores.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1454,6 +1495,8 @@ impl State {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LaunchJob {
     pub task_id: u64,
+    /// The skill it runs, whose page goes before the prompt.
+    pub skill: Option<String>,
     pub launch: Launch,
 }
 /// A start being checked (#8170, [`Engine::check_due`]): its launch, and
@@ -2463,7 +2506,10 @@ impl<P: Persistence> Engine<P> {
         // task's looks move the revision on every few seconds), and every
         // outcome is read from the task as it is now. Its request id and
         // receipt above still hold, so a retry is never a second change.
-        if guard.revision != self.revision() && !matches!(request, Request::Stop { .. }) {
+        // A skill begun by its name goes by nothing read before either.
+        if guard.revision != self.revision()
+            && !matches!(request, Request::Stop { .. } | Request::Skill { .. })
+        {
             return Err(err(
                 "conflict",
                 "Tasks changed; inspect current state without silently retrying a mutation.",
@@ -2484,154 +2530,48 @@ impl<P: Persistence> Engine<P> {
                 text,
                 target,
                 session,
-                engine: named,
+                engine,
                 no_news,
                 person,
                 ..
             } => {
-                // Targets written for a newer build: nothing is handed over
-                // until they match this one (#1505).
-                if self.targets_newer.is_some() {
-                    return Err(err(
-                        "targets_newer",
-                        "The task targets were written for a newer build; hand-overs are off until they match this build.",
-                    ));
-                }
-                if self.no_harness {
-                    return Err(err(
-                        "no_harness",
-                        "Harness is not installed on this lamp; hand-overs are off until it is.",
-                    ));
-                }
-                // Full: the oldest task that is over gives way. Only when
-                // every task kept is still going is a new one refused.
-                // Tasks this build can't read count too: they stay.
-                if next.tasks.len() + next.unread.len() >= MAX_TASKS {
-                    let oldest = next.tasks.iter().position(spent).ok_or_else(exhausted)?;
-                    next.tasks.remove(oldest);
-                }
-                if next
-                    .tasks
-                    .iter()
-                    .any(|t| t.prepare_request_id == guard.request_id)
-                {
-                    return Err(err(
-                        "request_conflict",
-                        "That preparation request ID was already used.",
-                    ));
-                }
-                let mut target_value = self
-                    .targets
-                    .get(target)
-                    .ok_or_else(|| err("target", "Choose a provisioned target alias."))?
-                    .clone();
-                // A start to this target that timed out is still being
-                // checked (#8170): a retry or the same ask again is held, so
-                // the work never runs twice; the person is told it is being
-                // checked.
-                if next
-                    .tasks
-                    .iter()
-                    .any(|task| checking(task) && task.target_alias == *target)
-                {
-                    return Err(err(
-                        START_CHECKING,
-                        "A start there is still being checked; nothing is sent again until it is settled.",
-                    ));
-                }
-                // One agent per lamp: the lamp's own target always runs on
-                // the lamp's default engine, whatever engine the person
-                // named; a name never moves the lamp's work to another
-                // engine, and is never refused. A computer runs the engine
-                // named only while it is known to have it there
-                // ([`Self::computer_agents`], the owner's 25 Nov rule 2a:
-                // the voice hands an agent the lamp doesn't run to a
-                // computer that has it); else, as before, its target's.
-                target_value.engine = self.lamp_engine(target, &target_value);
-                if let Some(engine) = named
-                    .as_deref()
-                    .and_then(crate::runtime::engine_named)
-                    .filter(|engine| self.computer_agents(target).contains(engine))
-                {
-                    target_value.engine = engine;
-                }
-                // Known to fail on that computer (#5199): refused now, with
-                // why, rather than after the person's yes. A session the
-                // person named is already running there (#5535): its
-                // engine's sign-in is not asked about. Nor is it for the
-                // lamp's own Codex or Claude Code on its direct session
-                // (#9646, #9647): installed by the app's tap, its login is
-                // kept only in its namespace, so Harness's look of the lamp
-                // says it signed out; the session's own fence gate decides
-                // where it runs, and a real logout is learned only at run time.
-                let direct_here = *target == crate::runtime::PAI_TARGET
-                    && matches!(target_value.engine, EngineKind::Codex | EngineKind::Claude)
-                    && crate::direct::takes_runs(target_value.engine, false);
-                if let Some((code, message)) = self
-                    .readiness
-                    .get(target)
-                    .filter(|_| session.is_none())
-                    .and_then(|known| known.refusal(target_value.engine))
-                    .filter(|(code, _)| {
-                        !(direct_here && *code == crate::readiness::ENGINE_NOT_SIGNED_IN)
-                    })
-                {
-                    return Err(err(code, message));
-                }
-                let id = take(&mut next.next_task_id)?;
-                let launch = Launch {
-                    name: task_label(&next.store_id, id),
-                    prompt: text.clone(),
-                    target: target_value,
-                    session: session.clone(),
-                };
-                if launch
-                    .validate()
-                    .is_err_and(|code| code == "invalid_session")
-                {
-                    return Err(err(
-                        "bad_session",
-                        "The session named is not valid: a name or a few words.",
-                    ));
-                }
-                if launch.validate().is_err() || !prompt_fits(text) {
-                    return Err(err(
-                        "bad_text",
-                        "Task text or provisioned target is not valid.",
-                    ));
-                }
-                if person
-                    .as_deref()
-                    .is_some_and(|id| !pai_msgs::known::is_person_id(id))
-                {
-                    return Err(err("bad_person", "The person named is no id of memory's."));
-                }
-                let prepared_digest = digest(&(&next.store_id, id, target, &launch));
-                let expires_monotonic_ms = now
-                    .monotonic_ms
-                    .checked_add(CONFIRM_MS)
-                    .ok_or_else(exhausted)?;
-                next.tasks.push(Task {
-                    id,
-                    target_alias: target.clone(),
+                let new = New {
+                    request_id: &guard.request_id,
+                    text,
+                    target,
+                    session: session.as_deref(),
+                    engine: engine.as_deref(),
                     no_news: *no_news,
-                    person: person.clone(),
-                    launch,
-                    prepared_digest,
-                    prepare_request_id: guard.request_id.clone(),
-                    created: at.clone(),
-                    updated: at.clone(),
-                    expires_monotonic_ms,
-                    asked: None,
-                    dispatch: Dispatch::prepared(),
-                    read: None,
-                    observations: Vec::new(),
-                    watch_idle: None,
-                    background_since: None,
-                    close: None,
-                    closable: self.close_told,
-                    gone: None,
-                });
+                    person: person.as_deref(),
+                };
+                self.add(&mut next, &new, now, &at)?;
+            }
+            Request::Skill {
+                skill,
+                words,
+                cause,
+                line_us,
+                person,
+                ..
+            } => {
+                let asked = asked_by(*line_us, cause, person)?;
+                if !pai_msgs::is_id(skill) {
+                    return Err(err("bad_skill", "A skill is named by its name."));
+                }
+                let new = New {
+                    request_id: &guard.request_id,
+                    text: words,
+                    target: crate::runtime::PAI_TARGET,
+                    session: None,
+                    engine: None,
+                    no_news: false,
+                    person: person.as_deref(),
+                };
+                let task = self.add(&mut next, &new, now, &at)?;
+                task.skill = Some(skill.clone());
+                task.dispatch.state = DispatchState::Queued;
+                task.dispatch.confirmed = Some(at.clone());
+                task.asked = Some(asked);
             }
             Request::Confirm {
                 id,
@@ -2641,17 +2581,7 @@ impl<P: Persistence> Engine<P> {
                 person,
                 ..
             } => {
-                let now_us = pai_bus::monotonic_us();
-                if line_us.is_some_and(|line| line > now_us)
-                    || person
-                        .as_deref()
-                        .is_some_and(|id| !pai_msgs::known::is_person_id(id))
-                {
-                    return Err(err(
-                        "bad_request",
-                        "The line's time or the person's id is not valid.",
-                    ));
-                }
+                let asked = asked_by(*line_us, cause, person)?;
                 let task = &mut next.tasks[find(&self.state, *id)?];
                 if task.dispatch.state != DispatchState::Prepared
                     || task.prepared_digest != *prepared_digest
@@ -2665,11 +2595,7 @@ impl<P: Persistence> Engine<P> {
                 }
                 task.dispatch.state = DispatchState::Queued;
                 task.dispatch.confirmed = Some(at.clone());
-                task.asked = Some(Asked {
-                    line_us: line_us.unwrap_or(now_us),
-                    cause: cause.clone(),
-                    person: person.clone(),
-                });
+                task.asked = Some(asked);
                 task.updated = at.clone();
             }
             Request::Cancel { id, .. } | Request::Stop { id, .. } => {
@@ -2814,6 +2740,160 @@ impl<P: Persistence> Engine<P> {
         });
         self.save(next)?;
         Ok(response)
+    }
+
+    /// A task put into `next`, offered and not begun, once nothing known says
+    /// that it can't run.
+    fn add<'a>(
+        &self,
+        next: &'a mut State,
+        new: &New,
+        now: &Clock,
+        at: &Audit,
+    ) -> Result<&'a mut Task, Error> {
+        // Targets written for a newer build: nothing is handed over
+        // until they match this one (#1505).
+        if self.targets_newer.is_some() {
+            return Err(err(
+                "targets_newer",
+                "The task targets were written for a newer build; hand-overs are off until they match this build.",
+            ));
+        }
+        if self.no_harness {
+            return Err(err(
+                "no_harness",
+                "Harness is not installed on this lamp; hand-overs are off until it is.",
+            ));
+        }
+        // Full: the oldest task that is over gives way. Only when
+        // every task kept is still going is a new one refused.
+        // Tasks this build can't read count too: they stay.
+        if next.tasks.len() + next.unread.len() >= MAX_TASKS {
+            let oldest = next.tasks.iter().position(spent).ok_or_else(exhausted)?;
+            next.tasks.remove(oldest);
+        }
+        if next
+            .tasks
+            .iter()
+            .any(|t| t.prepare_request_id == new.request_id)
+        {
+            return Err(err(
+                "request_conflict",
+                "That preparation request ID was already used.",
+            ));
+        }
+        let mut target_value = self
+            .targets
+            .get(new.target)
+            .ok_or_else(|| err("target", "Choose a provisioned target alias."))?
+            .clone();
+        // A start to this target that timed out is still being
+        // checked (#8170): a retry or the same ask again is held, so
+        // the work never runs twice; the person is told it is being
+        // checked.
+        if next
+            .tasks
+            .iter()
+            .any(|task| checking(task) && task.target_alias == *new.target)
+        {
+            return Err(err(
+                START_CHECKING,
+                "A start there is still being checked; nothing is sent again until it is settled.",
+            ));
+        }
+        // One agent per lamp: the lamp's own target always runs on
+        // the lamp's default engine, whatever engine the person
+        // named; a name never moves the lamp's work to another
+        // engine, and is never refused. A computer runs the engine
+        // named only while it is known to have it there
+        // ([`Self::computer_agents`], the owner's 25 Nov rule 2a:
+        // the voice hands an agent the lamp doesn't run to a
+        // computer that has it); else, as before, its target's.
+        target_value.engine = self.lamp_engine(new.target, &target_value);
+        if let Some(engine) = new
+            .engine
+            .and_then(crate::runtime::engine_named)
+            .filter(|engine| self.computer_agents(new.target).contains(engine))
+        {
+            target_value.engine = engine;
+        }
+        // Known to fail on that computer (#5199): refused now, with
+        // why, rather than after the person's yes. A session the
+        // person named is already running there (#5535): its
+        // engine's sign-in is not asked about. Nor is it for the
+        // lamp's own Codex or Claude Code on its direct session
+        // (#9646, #9647): installed by the app's tap, its login is
+        // kept only in its namespace, so Harness's look of the lamp
+        // says it signed out; the session's own fence gate decides
+        // where it runs, and a real logout is learned only at run time.
+        let direct_here = *new.target == *crate::runtime::PAI_TARGET
+            && matches!(target_value.engine, EngineKind::Codex | EngineKind::Claude)
+            && crate::direct::takes_runs(target_value.engine, false);
+        if let Some((code, message)) = self
+            .readiness
+            .get(new.target)
+            .filter(|_| new.session.is_none())
+            .and_then(|known| known.refusal(target_value.engine))
+            .filter(|(code, _)| !(direct_here && *code == crate::readiness::ENGINE_NOT_SIGNED_IN))
+        {
+            return Err(err(code, message));
+        }
+        let id = take(&mut next.next_task_id)?;
+        let launch = Launch {
+            name: task_label(&next.store_id, id),
+            prompt: new.text.to_owned(),
+            target: target_value,
+            session: new.session.map(str::to_owned),
+        };
+        if launch
+            .validate()
+            .is_err_and(|code| code == "invalid_session")
+        {
+            return Err(err(
+                "bad_session",
+                "The session named is not valid: a name or a few words.",
+            ));
+        }
+        if launch.validate().is_err() || !prompt_fits(new.text) {
+            return Err(err(
+                "bad_text",
+                "Task text or provisioned target is not valid.",
+            ));
+        }
+        if new
+            .person
+            .is_some_and(|id| !pai_msgs::known::is_person_id(id))
+        {
+            return Err(err("bad_person", "The person named is no id of memory's."));
+        }
+        let prepared_digest = digest(&(&next.store_id, id, new.target, &launch));
+        let expires_monotonic_ms = now
+            .monotonic_ms
+            .checked_add(CONFIRM_MS)
+            .ok_or_else(exhausted)?;
+        next.tasks.push(Task {
+            id,
+            skill: None,
+            target_alias: new.target.to_owned(),
+            no_news: new.no_news,
+            person: new.person.map(str::to_owned),
+            launch,
+            prepared_digest,
+            prepare_request_id: new.request_id.to_owned(),
+            created: at.clone(),
+            updated: at.clone(),
+            expires_monotonic_ms,
+            asked: None,
+            dispatch: Dispatch::prepared(),
+            read: None,
+            observations: Vec::new(),
+            watch_idle: None,
+            background_since: None,
+            close: None,
+            closable: self.close_told,
+            gone: None,
+        });
+        Ok(next.tasks.last_mut().expect("just put in"))
     }
 
     /// A read's reply with this store's identity, as every reply has it.
@@ -3149,6 +3229,7 @@ impl<P: Persistence> Engine<P> {
         task.updated = at;
         let job = LaunchJob {
             task_id: task.id,
+            skill: task.skill.clone(),
             launch: task.launch.clone(),
         };
         self.save(next)?;
@@ -4227,15 +4308,29 @@ fn as_kept(request: &Request, revision: u64) -> Request {
             },
             id: *id,
         },
+        Request::Skill { .. } => {
+            let mut kept = request.clone();
+            if let Request::Skill { guard, .. } = &mut kept {
+                guard.revision = revision;
+            }
+            kept
+        }
         request => request.clone(),
     }
 }
 /// Whether `request` is the exact request `kept` was the receipt of: a
-/// stop's whatever its guard's revision ([`as_kept`]).
+/// stop's or a skill's whatever its guard's revision ([`as_kept`]).
 fn same_request(kept: &Request, request: &Request) -> bool {
     match (kept, request) {
         (Request::Stop { guard: a, id: x }, Request::Stop { guard: b, id: y }) => {
             x == y && a.store_id == b.store_id && a.request_id == b.request_id
+        }
+        (Request::Skill { guard: a, .. }, Request::Skill { guard: b, .. }) => {
+            let mut now = request.clone();
+            if let Request::Skill { guard, .. } = &mut now {
+                guard.revision = a.revision;
+            }
+            a.store_id == b.store_id && *kept == now
         }
         _ => kept == request,
     }
@@ -4252,7 +4347,7 @@ fn stopped_by_person(value: &Observation) -> bool {
 }
 fn receipt_effect<'a>(state: &'a State, request: &Request) -> Result<&'a Audit, Error> {
     let task = match request {
-        Request::Prepare { guard, .. } => state
+        Request::Prepare { guard, .. } | Request::Skill { guard, .. } => state
             .tasks
             .iter()
             .find(|task| task.prepare_request_id == guard.request_id),
@@ -4267,7 +4362,7 @@ fn receipt_effect<'a>(state: &'a State, request: &Request) -> Result<&'a Audit, 
     }
     .ok_or_else(storage)?;
     match request {
-        Request::Prepare { .. } => Ok(&task.created),
+        Request::Prepare { .. } | Request::Skill { .. } => Ok(&task.created),
         Request::Confirm { .. } => task.dispatch.confirmed.as_ref().ok_or_else(storage),
         Request::Cancel { .. } | Request::Stop { .. } => {
             task.dispatch.finished.as_ref().ok_or_else(storage)
@@ -4316,6 +4411,22 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
             Ok(
                 json!({"id":task.id,"prepared_digest":task.prepared_digest,"label":task.launch.name,"expires_monotonic_ms":task.expires_monotonic_ms}),
             )
+        }
+        Request::Skill {
+            guard,
+            skill,
+            words,
+            ..
+        } => {
+            let task = state
+                .tasks
+                .iter()
+                .find(|t| t.prepare_request_id == guard.request_id)
+                .ok_or_else(storage)?;
+            if task.launch.prompt != *words || task.skill.as_ref() != Some(skill) {
+                return Err(storage());
+            }
+            Ok(json!({"id":task.id,"queued":true}))
         }
         Request::Confirm {
             id,
@@ -4586,6 +4697,45 @@ mod tests {
             monotonic_ms: 1,
         };
         assert!(engine.progress(&other, &none).tasks.is_empty());
+    }
+
+    /// A skill begins at once, whatever the store's revision was when it was
+    /// asked for, and the same ask again is the same run.
+    #[test]
+    fn a_skill_is_begun_once_with_no_offer() {
+        let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+        prepare(&mut engine, 1);
+        let mut ask = Request::Skill {
+            guard: Guard {
+                revision: 0,
+                ..guard(&engine, "ask-1")
+            },
+            skill: "look-for-things".into(),
+            words: "Where are my keys?".into(),
+            cause: Some("line-1".into()),
+            claim: None,
+            line_us: Some(7),
+            person: Some("p-0123456789abcdef".into()),
+        };
+        assert!(ask.trusted());
+        let untrusted = engine.handle(&ask, &clock(2), false).unwrap_err();
+        assert_eq!(untrusted.code, "untrusted");
+        let began = engine.handle(&ask, &clock(2), true).unwrap();
+        let id = began["id"].as_u64().unwrap();
+        let told = engine.progress(&clock(2), &BTreeSet::new());
+        assert_eq!((told.tasks[0].id, told.tasks[0].line_us), (id, 7));
+        if let Request::Skill { guard, .. } = &mut ask {
+            guard.revision = 99;
+        }
+        assert_eq!(engine.handle(&ask, &clock(3), true).unwrap(), began);
+        let job = engine.begin_launch(&clock(4)).unwrap().unwrap();
+        assert_eq!(
+            (job.task_id, job.skill.as_deref()),
+            (id, Some("look-for-things"))
+        );
+        assert_eq!(job.launch.prompt, "Where are my keys?");
+        assert!(engine.state.check().is_ok(), "a store with it opens again");
+        assert!(engine.begin_launch(&clock(5)).unwrap().is_none(), "one run");
     }
 
     /// With no line named, the start itself is when it was asked for.

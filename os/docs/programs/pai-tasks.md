@@ -58,6 +58,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | It asks | Answered by |
 |---|---|
 | `memory/routines` | `pai-memory` |
+| `skills/open` | – |
 
 ## Its code and tests
 

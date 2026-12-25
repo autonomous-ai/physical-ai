@@ -887,6 +887,8 @@ const BUS_TOPICS: &[&str] = &[
     "skills/folder",
     "skills/holds",
     "skills/impulses",
+    "skills/open/reply",
+    "skills/open/request",
     "skills/push_kept",
     "skills/run/reply",
     "skills/run/request",
