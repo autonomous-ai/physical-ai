@@ -250,6 +250,7 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
     # Made from a number (made-scene.py), for a count: `--seed` says which.
+    "made-visits": dict(made="visits", at="10:00", speed=1, run=LOOP),
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
     "made-settings": dict(made="settings", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
@@ -550,6 +551,50 @@ def seed_yesterday(folder):
     return page
 
 
+def seed_visits(folder, release_dir, environment):
+    """Give the virtual lamp two private histories. The speaker, date and facts must not come from the scripted model."""
+    with open(os.path.join(folder, "cases.json")) as file:
+        case, = json.load(file)["cases"]
+    home = os.path.join(folder, "memory")
+    os.mkdir(home, 0o700)
+    pages = os.path.join(home, "Pages")
+    os.mkdir(pages, 0o700)
+    people = os.path.join(pages, "people")
+    os.mkdir(people, 0o700)
+    address = os.path.join(folder, "seed.sock")
+    command = [os.path.join(release_dir, "pai-memory"), "--dir", home, "--socket", address, "--memory-days",
+               "--zone", "system", "--keep-days", "30"]
+    # The store timestamps each exchange itself from at_unix_ms. A profile
+    # note is dated earlier, so its date cannot pass for the last conversation.
+    with open(os.path.join(folder, "seed.log"), "w") as log:
+        memory = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=dict(environment, PAI_MEMORY_TIERS="shadow"))
+        try:
+            until = time.monotonic() + 20
+            while not os.path.exists(address) and memory.poll() is None and time.monotonic() < until:
+                time.sleep(0.05)
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(5)
+                sock.connect(address)
+                with sock.makefile("rb") as answers:
+                    for profile in case["profiles"]:
+                        last = datetime.datetime.fromisoformat(profile["last"])
+                        ask = dict(op="append", person=profile["person"], at_unix_ms=int(last.timestamp() * 1000),
+                                   heard=f"My {case['subject']} will be at the {profile['place']}.", said="Sounds good.")
+                        sock.sendall((json.dumps(ask) + "\n").encode())
+                        answer = json.loads(answers.readline())
+                        if not answer.get("ok"):
+                            raise Failed(f"the earlier conversation was refused: {answer}")
+        finally:
+            if memory.poll() is None:
+                memory.terminate()
+                memory.wait(timeout=10)
+    for profile in case["profiles"]:
+        day = datetime.datetime.fromisoformat(profile["last"]).date() - datetime.timedelta(days=10)
+        path = os.path.join(people, profile["person"] + ".md")
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as page:
+            page.write(f"# {profile['person']}\n\n- {day} {profile['name']} enjoys {profile['hobby']}.\n")
+
+
 def run(arguments):
     scene = arguments.scene
     spec = SCENES[scene]
@@ -581,6 +626,8 @@ def run(arguments):
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
     environment = child_environment(release_dir)
+    if spec.get("made") == "visits":
+        seed_visits(folder, release_dir, environment)
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
     loads = [os.getloadavg()[0]]

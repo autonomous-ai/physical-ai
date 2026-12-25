@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-visits", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4661,6 +4661,55 @@ def one_case(report, name, wrong, right):
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.
 TIMER_TOLD_WITHIN_US = 10_000_000
+
+
+def visit_result(case, ask, request):
+    """Inspect the prompt, not the scripted answer. The date belongs to the recalled line, not a nearby diary entry."""
+    text = "\n".join(texts(request)).replace("\\n", "\n")
+    who = ask["who"]
+    wrong = []
+    for index, profile in enumerate(case["profiles"]):
+        if who != index and any(profile[key].lower() in text for key in ("name", "hobby", "place", "person")):
+            wrong.append(f"another person's information ({index})")
+    if who is None:
+        if "who is with you now, from before" in text:
+            wrong.append("stranger given a profile")
+        return wrong
+    profile = case["profiles"][who]
+    if "who is with you now, from before" not in text or profile["name"].lower() not in text:
+        wrong.append("identity missing")
+    if profile["hobby"] not in text:
+        wrong.append("personal note missing")
+    if profile["place"] not in text:
+        wrong.append("conversation missing")
+        return wrong
+    last = datetime.datetime.fromisoformat(profile["last"])
+    day = last.strftime("%A %-d %B").lower()
+    # memory's 'day before' and 'day after' are context, not the date of the exchange.
+    headings = re.findall(r"\bon ([a-z]+ \d+ [a-z]+)\b", text.split(profile["place"])[0])
+    if not headings or headings[-1] != day:
+        wrong.append("conversation date missing or wrong")
+    elif profile["age"] == "hour" and not re.search(r"\b(an hour|one hour|1 hour|60 min) ago\b", text) and not re.search(
+            r"\b0?9:00\b", text):
+        wrong.append("date only for the one-hour return")
+    return wrong
+
+
+def scene_made_visits(messages, report, args, requests):
+    """One scene is one case. A switch must be right on both questions, including any repeated calls."""
+    case, = the_cases(report, args)
+    wrong = []
+    for number, ask in enumerate(case["asks"], 1):
+        question = ask["question"].lower()
+        heard = [line for line in heard_lines(messages) if question in line.payload["text"].lower()]
+        calls = [r for r in requests or [] if question in " ".join(texts(r, newest=True))]
+        if not heard:
+            wrong.append(f"turn {number} not heard")
+        if not calls:
+            wrong.append(f"turn {number} never reached the talk")
+        for call in calls:
+            wrong.extend(f"turn {number} {why}" for why in visit_result(case, ask, call))
+    one_case(report, case["kind"], list(dict.fromkeys(wrong)), "each question carried only its speaker's context")
 
 
 def scene_made_timers(messages, report, args, requests):

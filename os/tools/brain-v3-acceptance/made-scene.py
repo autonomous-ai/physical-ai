@@ -5,6 +5,8 @@ One scene played a hundred times is one test a hundred times. Here each number g
 the same number: what is asked, when, and in which order. It writes in FOLDER `made.scene`, the talk's script `made.model.json`, and
 `cases.json`, what check.py counts, one line for each (`CASE ok` or `CASE bad`)."""
 
+import datetime
+import hashlib
 import json
 import os
 import random
@@ -208,11 +210,67 @@ def stops(draw):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "stops": stops}
+VISITS = ("hour", "morning", "week", "two", "stranger")
+
+
+def visits(draw, seed, today):
+    """Two different people have spoken privately about the same subject. Each five seeds cover every kind."""
+    kind = VISITS[(int(seed) - 1) % len(VISITS)]
+    start = datetime.datetime.combine(today, datetime.time(10))
+    names = draw.sample(("Odette", "Fabian", "Ingrid", "Bruno", "Selma", "Yvette", "Wilbur", "Keiko"), 2)
+    interests = draw.sample(("pottery", "lacrosse", "calligraphy", "archery", "sculpture", "beekeeping", "crochet", "surfing"), 2)
+    places = draw.sample(("windmill", "aquarium", "conservatory", "gazebo", "lighthouse", "waterfall", "monastery", "observatory"), 2)
+    subject = draw.choice(("rehearsal", "picnic", "workshop", "wedding", "reunion", "exhibition", "festival", "audition"))
+    kinds = VISITS[:3]
+    age = kind if kind in kinds else draw.choice(kinds)
+    profiles = []
+    for name, hobby, place in zip(names, interests, places):
+        earlier = {"hour": datetime.timedelta(hours=1), "morning": datetime.timedelta(hours=draw.randint(12, 16)),
+                   "week": datetime.timedelta(days=7)}[age]
+        ident = "p-" + hashlib.sha256(name.lower().encode()).hexdigest()[:16]
+        profiles.append(dict(person=ident, name=name, hobby=hobby, place=place, age=age, last=(start-earlier).isoformat()))
+        age = draw.choice([other for other in kinds if other != age])
+    questions = [f"what did I tell you about my {subject}", f"where is my {subject} going to be"]
+    draw.shuffle(questions)
+    order = [0]
+    if kind == "two":
+        order.append(1)
+    if kind == "stranger":
+        order.append(None)
+    events, turns, asks = [], [], []
+    t = draw.randint(2, 5)
+    for index, who in enumerate(order):
+        if index:
+            events += [(t, "leave"), (t + 1, "known nobody"), (t + 3, "face new")]
+            t += draw.randint(5, 8)
+        ident = "nobody" if who is None else profiles[who]["person"]
+        events += [(t, f"known {ident}"), (t + 1, draw.choice(("arrive", "arrive left", "arrive right"))), (t + 4, "sit")]
+        if kind == "two" and int(seed) % 2 == 0:
+            events.append((t + 6, "another arrives"))
+        t += draw.randint(9, 13)
+        question = questions[index]
+        events.append((t, f"speak {at(t + 2)} Hey Lamp, {question}?"))
+        asks.append(dict(who=who, question=question))
+        # No personal information in either the new question or the scripted reply.
+        turns.append(dict(when=question, first_ms=400, say="Let me think."))
+        t += 11
+        if kind == "two" and int(seed) % 2 == 0:
+            events.append((t - 2, "another leaves"))
+    events.append((t + 1, "end"))
+    turns.append(dict(again=True, first_ms=300, say="Okay."))
+    return events, turns, [dict(kind=kind, subject=subject, profiles=profiles, asks=asks)]
+
+
+KINDS = {"visits": visits, "timers": timers, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "stops": stops}
 
 
 def make(kind, seed, folder):
-    events, turns, cases = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    draw = random.Random(f"{kind}-{seed}")
+    if kind == "visits":
+        today = datetime.datetime.now() - datetime.timedelta(hours=10)
+        events, turns, cases = visits(draw, seed, today.date())
+    else:
+        events, turns, cases = KINDS[kind](draw)
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
