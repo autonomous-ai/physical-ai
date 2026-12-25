@@ -220,55 +220,6 @@ fn a_note_is_told_to_its_own_scope_alone() {
     assert!(told_from(summaries, None, now, 64 * 1024).contains("room's"));
 }
 
-/// The worker's system message tells a turn its own scope's note, before
-/// the thread's lines, and no other scope's.
-#[test]
-fn the_system_message_tells_the_turns_own_note_only() {
-    let _one = crate::provider_worker::tests::one_thread();
-    *crate::thread::THREAD.lock().unwrap() = Thread::new();
-    let whose = "summary-test-person";
-    let fact = "I keep bees on the roof";
-    // A forget elsewhere in the test run may clear the global notes in
-    // between: kept again, a few times at most.
-    let mut told = String::new();
-    for _ in 0..5 {
-        summarize_now(
-            &SUMMARIES,
-            Some(whose.into()),
-            vec![(1, fact.into(), "Lovely.".into())],
-            &folding,
-            Instant::now(),
-        );
-        told = crate::second_provider::worker::steady_first_message_withheld(
-            String::new(),
-            "",
-            None,
-            Some(whose),
-            None,
-        )
-        .after
-        .unwrap_or_default();
-        if told.contains(fact) {
-            break;
-        }
-    }
-    assert!(told.contains("Earlier in this conversation"), "{told}");
-    assert!(told.contains(fact), "{told}");
-    for other in [None, Some("summary-test-other")] {
-        let told = crate::second_provider::worker::steady_first_message_withheld(
-            String::new(),
-            "",
-            None,
-            other,
-            None,
-        )
-        .after
-        .unwrap_or_default();
-        assert!(!told.contains(fact), "{other:?}: {told}");
-    }
-    forget_all();
-}
-
 /// Any forget drops every note, and a note being made when it came is
 /// never kept; the thread's own forget does too.
 #[test]

@@ -336,11 +336,9 @@ not yet shown on a lamp.
 People standing at lamp-4ace on 2026-10-13 asked it "What you see in front of
 you?" within their first minutes, and it answered that it could not see.
 
-The model sees a picture only when the lamp takes a look. Take a look's
-picture is a `camera/image` frame that the voice takes itself, 1280 by 960
-on the product ("A full look" and "The voice's look from `camera/image`",
-below; [second-voice.md](second-voice.md), "A look's picture from
-`camera/image`"). The eyes keep no frame of their own for it, nor for any
+Since 24 Dec 2026 the voice takes no look itself: its look went with its own
+chat, and `pai-mind` asks these eyes ([mind.md](mind.md)). What this page tells
+of "the voice's look" is how it was. The eyes keep no frame of their own for it, nor for any
 other program: by the topic rule (#10152) every reader takes its picture
 from `camera/image` ("The camera stream", below). The camera's frames are
 complete JPEGs: checked on lamp-4ace at 320 by 240, 12 to 17 KiB, each
@@ -560,11 +558,10 @@ as pending while the voice listens on `camera/image` by its look's name
 look waits (`full_look::look_listens`, read only when a try at the full
 size is due): a stream fallen back to 320 by 240 is not closed to try the
 full size (`full_look::Upgrade`) in the middle of a look. The voice's side,
-its checks on each frame and its timing are in
-[second-voice.md](second-voice.md) ("A look's picture from
-`camera/image`"). The virtual lamp's stand-in eyes say `camera/image`
-frames for its voice's looks as the eyes do
-([simulator-lamp.md](simulator-lamp.md), "Take a look"). The sight file
+its checks on each frame and its timing are
+no longer in the code. The virtual lamp's stand-in eyes say `camera/image`
+frames as the eyes do
+([simulator-lamp.md](simulator-lamp.md), "The camera"). The sight file
 is out too, since its last readers moved (#10152; "What the model sees",
 above).
 

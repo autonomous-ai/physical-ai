@@ -2,8 +2,7 @@
 //! progress and its end scripted by the test. Each scenario runs once per
 //! engine (`<scenario>::openclaw`, `<scenario>::hermes`, [`both_engines`]):
 //! the path is the same for both, only the fake's engine and its
-//! engine's own answers (Hermes: no allow-list, its own turn and token
-//! counts) differ.
+//! engine's own answers (Hermes: no allow-list) differ.
 use super::*;
 use crate::harness::Target;
 use pai_agent_gateway::{Engine, PlanItem, ToolStep};
@@ -52,8 +51,6 @@ pub(crate) struct FakeState {
     gateway_size: Option<(u64, u64)>,
     /// Size reads asked of the gateway.
     size_reads: u32,
-    /// Hermes's own count of its kept session: turns, tokens.
-    counts: (u64, u64),
     /// Reconnect back-offs forgotten ([`AgentSession::reset_backoff`]).
     backoff_resets: u32,
     /// The longest back-off last told ([`AgentSession::set_backoff_most`]).
@@ -340,10 +337,6 @@ impl DirectSession for Fake {
                 bytes: tokens * 4,
             })
     }
-    fn rotation_counts(&self) -> Option<(u64, u64)> {
-        // Hermes counts its kept session's turns and tokens itself.
-        self.hermes().then(|| self.state().counts)
-    }
 }
 
 /// Each scenario `fn name(engine: Engine)` run as two tests,
@@ -379,8 +372,6 @@ both_engines!(
     lost_then_the_next_task_after_reconnect,
     lost_then_resynced_run_is_still_answered,
     a_cancelled_run_is_aborted,
-    near_the_context_limit_the_session_is_reset,
-    the_gateways_own_size_near_the_context_limit_resets_the_session,
     a_drop_fails_the_run_and_the_queued_turns_with_the_try_again_words,
     other_engines_keep_the_harness_path,
     a_stuck_run_is_ended_and_the_next_turn_goes_on,
@@ -391,18 +382,8 @@ both_engines!(
     a_handed_over_run_reads_working_before_its_first_event,
     a_make_with_no_run_id_still_has_a_task_id,
     the_bus_status_follows_a_direct_run_without_ps,
-    a_failed_rotation_reset_sends_nothing_until_a_reset_answers,
     a_busy_send_is_retried_not_reset_as_broken,
-    a_rotation_failing_every_time_ends_the_turn_after_its_tries,
     a_broken_sessions_failed_reset_costs_the_turn_no_try,
-    a_full_session_is_rotated_while_idle_and_the_next_task_goes_at_once,
-    a_session_not_full_is_never_rotated_while_idle,
-    a_full_session_is_never_rotated_under_a_run_in_flight,
-    a_failed_idle_rotation_is_tried_again_at_a_later_idle_look,
-    a_refused_rotation_reset_sends_the_turn_as_before,
-    a_refused_idle_rotation_is_not_tried_again,
-    an_idle_rotation_is_once_until_a_turn_is_sent,
-    a_turn_is_rotated_once_though_the_size_still_reads_full,
     a_person_stops_a_running_turn_and_the_kept_session_stays,
     a_stop_the_engine_never_confirms_is_unconfirmed_after_the_bound,
     a_stop_racing_the_runs_own_end_leaves_one_end,
@@ -414,14 +395,43 @@ both_engines!(
     a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
     a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
     a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
-    a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once,
     a_stop_during_the_last_busy_send_is_the_persons,
     a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved,
-    a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session,
     a_stopped_turn_whose_run_already_ended_keeps_that_end,
     a_stop_whose_abort_reply_is_lost_stays_the_persons,
     a_stalled_bus_never_holds_a_turn,
     a_stop_is_said_on_brain_cut,
+);
+
+/// Scenarios of the one conversation OpenClaw keeps ([`keeps_one`]).
+macro_rules! of_the_one_conversation {
+    ($($name:ident),* $(,)?) => {
+        $(
+            mod $name {
+                #[test]
+                fn openclaw() {
+                    super::$name(pai_agent_gateway::Engine::Openclaw);
+                }
+            }
+        )*
+    };
+}
+
+of_the_one_conversation!(
+    near_the_context_limit_the_session_is_reset,
+    the_gateways_own_size_near_the_context_limit_resets_the_session,
+    a_failed_rotation_reset_sends_nothing_until_a_reset_answers,
+    a_rotation_failing_every_time_ends_the_turn_after_its_tries,
+    a_full_session_is_rotated_while_idle_and_the_next_task_goes_at_once,
+    a_session_not_full_is_never_rotated_while_idle,
+    a_full_session_is_never_rotated_under_a_run_in_flight,
+    a_failed_idle_rotation_is_tried_again_at_a_later_idle_look,
+    a_refused_rotation_reset_sends_the_turn_as_before,
+    a_refused_idle_rotation_is_not_tried_again,
+    an_idle_rotation_is_once_until_a_turn_is_sent,
+    a_turn_is_rotated_once_though_the_size_still_reads_full,
+    a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once,
+    a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session,
 );
 
 pub(crate) struct Started {
@@ -1333,34 +1343,52 @@ fn near_the_context_limit_the_session_is_reset(engine: Engine) {
 /// with no turn under way, and after a running one, before the next.
 #[test]
 fn a_forget_ends_the_kept_conversation_before_the_next_turn() {
-    for engine in [Engine::Openclaw, Engine::Hermes] {
-        let lamp = started(Fake::of(engine));
-        until("ready", || lamp.direct.is_ready());
-        lamp.direct.forget();
-        until("forgotten while idle", || lamp.fake.resets() == 1);
+    let lamp = started(Fake::of(Engine::Openclaw));
+    until("ready", || lamp.direct.is_ready());
+    lamp.direct.forget();
+    until("forgotten while idle", || lamp.fake.resets() == 1);
 
-        joined(lamp.direct.spoken_launch(&launch(kind(engine), "One")));
-        until("sent", || lamp.fake.state().sent.len() == 1);
-        lamp.direct.forget();
-        joined(lamp.direct.spoken_launch(&launch(kind(engine), "Two")));
-        std::thread::sleep(Duration::from_millis(100));
-        assert_eq!(lamp.fake.resets(), 1, "the running turn is left alone");
-        lamp.fake.answer(&lamp.fake.run_of(1), "ok");
-        until("second sent", || lamp.fake.state().sent.len() == 2);
-        assert_eq!(lamp.fake.resets(), 2);
-        let log = lamp.fake.state().log.clone();
-        assert_eq!(log[log.len() - 2..], ["reset", "send"], "{log:?}");
-        lamp.fake.answer(&lamp.fake.run_of(2), "ok");
-        std::thread::sleep(Duration::from_millis(100));
-        assert_eq!(lamp.fake.resets(), 2, "forgotten once");
-    }
+    joined(
+        lamp.direct
+            .spoken_launch(&launch(EngineKind::Openclaw, "One")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    lamp.direct.forget();
+    joined(
+        lamp.direct
+            .spoken_launch(&launch(EngineKind::Openclaw, "Two")),
+    );
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(lamp.fake.resets(), 1, "the running turn is left alone");
+    lamp.fake.answer(&lamp.fake.run_of(1), "ok");
+    until("second sent", || lamp.fake.state().sent.len() == 2);
+    assert_eq!(lamp.fake.resets(), 2);
+    let log = lamp.fake.state().log.clone();
+    assert_eq!(log[log.len() - 2..], ["reset", "send"], "{log:?}");
+    lamp.fake.answer(&lamp.fake.run_of(2), "ok");
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(lamp.fake.resets(), 2, "forgotten once");
+}
+
+/// On Hermes no conversation is kept: a forget during a run deletes what
+/// was left behind at once, and the run goes on to its answer.
+#[test]
+fn a_forget_on_hermes_waits_for_no_run() {
+    let lamp = started(Fake::of(Engine::Hermes));
+    let agent = running_turn(&lamp, Engine::Hermes, "One");
+    lamp.direct.forget();
+    until("forgotten", || lamp.fake.resets() == 1);
+    lamp.fake.answer(&lamp.fake.run_of(1), "ok");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().state == "idle"
+    });
 }
 
 /// A gateway that refuses the reset: the next task still goes, and the
 /// forget is tried again after it.
 #[test]
 fn a_refused_forget_is_tried_again_and_holds_no_task() {
-    let fake = Fake::of(Engine::Hermes);
+    let fake = Fake::of(Engine::Openclaw);
     fake.state().fail_resets = vec![Error::Refused("no".into())];
     let lamp = started(fake);
     until("ready", || lamp.direct.is_ready());
@@ -1368,7 +1396,7 @@ fn a_refused_forget_is_tried_again_and_holds_no_task() {
     until("refused", || lamp.fake.state().fail_resets.is_empty());
     joined(
         lamp.direct
-            .spoken_launch(&launch(EngineKind::Hermes, "One")),
+            .spoken_launch(&launch(EngineKind::Openclaw, "One")),
     );
     until("sent", || lamp.fake.state().sent.len() == 1);
     assert_eq!(lamp.fake.resets(), 0);
@@ -2638,51 +2666,98 @@ fn the_bus_status_follows_a_direct_run_without_ps(engine: Engine) {
     assert!(tracker.take("store").is_none());
 }
 
-/// Per engine: OpenClaw's bounds are exactly the one session's (128k, no
-/// count of turns); Hermes's are its own context's, plus V1's backstop of
-/// 40 turns, since Hermes compacts on its own and its gateway's size is
-/// after that. A turn's tokens are no bound: one web search turn counts
-/// every model call's prompt (past 250k alone on ee17, 24 Nov).
+/// OpenClaw's bounds are exactly the one session's; an engine that keeps no
+/// conversation from one turn to the next has none.
 #[test]
-fn each_engine_has_its_own_context_limits() {
+fn only_a_kept_conversation_has_limits() {
     use crate::harness::SessionSize;
-    use crate::one_session::{ROTATE_TOKENS, ROTATE_TURNS, TASK_FRESH_TOKENS};
-    let (openclaw, hermes) = (EngineKind::Openclaw, EngineKind::Hermes);
-    assert_eq!(context_tokens(openclaw), crate::one_session::CONTEXT_TOKENS);
-    assert_eq!(context_tokens(hermes), HERMES_CONTEXT_TOKENS);
-    let small = Some(SessionSize {
-        messages: 10,
-        bytes: 4_000,
-    });
-    let big = Some(SessionSize {
-        messages: 10,
-        bytes: 110_000 * 4,
-    });
+    use crate::one_session::TASK_FRESH_TOKENS;
+    let sized = |bytes| {
+        Some(SessionSize {
+            messages: 10,
+            bytes,
+        })
+    };
     for (size, tokens, make) in [
         (None, 0, false),
         (None, TASK_FRESH_TOKENS, false),
-        (small, 0, true),
-        (big, 0, false),
-        (small, ROTATE_TOKENS, false),
+        (sized(4_000), 0, true),
+        (sized(110_000 * 4), 0, false),
     ] {
-        let counts = (ROTATE_TURNS, ROTATE_TOKENS);
         assert_eq!(
-            near_limit(openclaw, size, tokens, counts, make),
+            near_limit(EngineKind::Openclaw, size, tokens, make),
             crate::one_session::near_context_limit(size, tokens, make),
             "{size:?} {tokens} {make}"
         );
+        for engine in [EngineKind::Hermes, EngineKind::Codex, EngineKind::Claude] {
+            assert!(!near_limit(engine, size, tokens, make));
+        }
     }
-    assert!(near_limit(hermes, big, 0, (1, 0), false));
-    assert!(near_limit(hermes, None, TASK_FRESH_TOKENS, (1, 0), false));
-    assert!(!near_limit(
-        hermes,
-        small,
-        0,
-        (ROTATE_TURNS - 1, ROTATE_TOKENS - 1),
-        false
-    ));
-    assert!(near_limit(hermes, small, 0, (ROTATE_TURNS, 0), false));
-    assert!(!near_limit(hermes, small, 0, (1, ROTATE_TOKENS * 2), false));
+}
+
+/// A task goes to its engine with the store's number; what has none goes
+/// without.
+#[test]
+fn a_task_is_handed_over_with_its_number() {
+    let lamp = started(Fake::of(Engine::Hermes));
+    until("ready", || lamp.direct.is_ready());
+    let launch = launch(EngineKind::Hermes, "Dance");
+    joined(lamp.direct.launch_work(Some(12), &launch));
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(lamp.fake.state().sent[0].work, Some(12));
+}
+
+/// Two tasks on Hermes at once: the second is handed over while the first
+/// works, and answered first; stopping it leaves the first alone.
+#[test]
+fn hermes_tasks_go_side_by_side() {
+    let lamp = started(Fake::of(Engine::Hermes));
+    until("ready", || lamp.direct.is_ready());
+    let task = |name: &str, words: &str| {
+        let mut launch = launch(EngineKind::Hermes, words);
+        launch.name = name.into();
+        joined(lamp.direct.spoken_launch(&launch))
+    };
+    let state = |agent: &str| lamp.direct.observe(agent).unwrap().state;
+    let one = task("lamp-1", "Plan my trip");
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    let two = task("lamp-2", "Look for my keys");
+    until("both sent", || lamp.fake.state().sent.len() == 2);
+    lamp.fake.answer(&lamp.fake.run_of(2), "On the desk.");
+    until("the second answered", || state(&two) == "idle");
+    assert_eq!(state(&one), "working");
+    let three = task("lamp-3", "Dance");
+    until("the third sent", || lamp.fake.state().sent.len() == 3);
+    assert_eq!(
+        lamp.direct.stop(&three, Duration::from_secs(5)),
+        Stop::Stopped
+    );
+    assert_eq!(lamp.fake.state().aborted, vec![lamp.fake.run_of(3)]);
+    assert_eq!(state(&one), "working");
+    lamp.fake.answer(&lamp.fake.run_of(1), "Two days in Hue.");
+    until("the first answered", || state(&one) == "idle");
+}
+
+/// What a person adds to a task waits for that task's own turn, and for no
+/// other's.
+#[test]
+fn one_tasks_turns_go_in_order() {
+    let lamp = started(Fake::of(Engine::Hermes));
+    until("ready", || lamp.direct.is_ready());
+    for words in ["Plan my trip", "Make it shorter"] {
+        joined(
+            lamp.direct
+                .spoken_launch(&launch(EngineKind::Hermes, words)),
+        );
+    }
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    let mut other = launch(EngineKind::Hermes, "Look for my keys");
+    other.name = "lamp-2".into();
+    joined(lamp.direct.spoken_launch(&other));
+    until("the other task sent", || lamp.fake.state().sent.len() == 2);
+    assert!(lamp.fake.state().sent[1].message.contains("my keys"));
+    lamp.fake.answer(&lamp.fake.run_of(1), "Two days in Hue.");
+    until("the second turn sent", || lamp.fake.state().sent.len() == 3);
 }
 
 /// Hermes is told to run the launcher by its full path (never a bare
@@ -2710,27 +2785,6 @@ fn hermes_is_told_to_run_the_skill_start_launcher_in_the_foreground() {
     assert!(words.contains("`timeout` 120,"), "{words}");
     let long = skill_words(EngineKind::Hermes, &prompt, Duration::from_secs(3_600));
     assert!(long.contains("`timeout` 600,"), "{long}");
-}
-
-/// V1's backstop on Hermes: a kept session its own count says is at 40
-/// turns (kept across restarts by the session) is rotated before the next
-/// turn; one turn short, it is not. OpenClaw, counting none, never is.
-#[test]
-fn hermes_kept_session_is_rotated_at_forty_turns() {
-    use crate::one_session::ROTATE_TURNS;
-    for (engine, turns, resets) in [
-        (Engine::Hermes, ROTATE_TURNS, 1),
-        (Engine::Hermes, ROTATE_TURNS - 1, 0),
-        (Engine::Openclaw, ROTATE_TURNS, 0),
-    ] {
-        let fake = Fake::of(engine);
-        fake.state().counts = (turns, 1_000);
-        let lamp = started(fake);
-        until("ready", || lamp.direct.is_ready());
-        joined(lamp.direct.spoken_launch(&launch(kind(engine), "Next")));
-        until("sent", || lamp.fake.state().sent.len() == 1);
-        assert_eq!(lamp.fake.state().resets, resets, "{engine:?} {turns}");
-    }
 }
 
 /// A direct Hermes task waits on its own session's readiness before it is

@@ -9,7 +9,7 @@
 use super::*;
 pub(super) use crate::second_provider::worker::RouteFlags;
 #[cfg(test)]
-use crate::second_provider::worker::{ChatRoute, SearchRoute, SpeechRoute};
+use crate::second_provider::worker::SpeechRoute;
 use std::ffi::OsString;
 
 pub(super) fn request_of(command: &ProviderInput) -> u64 {
@@ -27,8 +27,6 @@ pub(super) fn request_of(command: &ProviderInput) -> u64 {
         | ProviderInput::Onboarding { request, .. }
         | ProviderInput::LampSaid { request, .. }
         | ProviderInput::TurnOpened { request, .. }
-        | ProviderInput::LookHeld { request, .. }
-        | ProviderInput::LookLetGo { request, .. }
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::Written { request, .. }
@@ -122,10 +120,10 @@ pub(super) fn route_from_environment(continuous: bool) -> io::Result<PathBuf> {
     .map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))
 }
 
-/// The second route's own switches (`PAI_SECOND_*`), from this process's
-/// environment; a wrong value refused.
-pub(super) fn route_flags_from_environment() -> io::Result<RouteFlags> {
-    RouteFlags::from_values(var_os).map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))
+/// Refused with no mind configured in this process's environment
+/// ([`crate::second_config::mind_configured`]).
+pub(super) fn mind_from_environment() -> io::Result<()> {
+    crate::second_config::mind_configured(var_os(crate::second_config::AGENT_URL_ENV).as_deref())
 }
 
 #[cfg(test)]
@@ -192,25 +190,17 @@ mod tests {
             ]
         );
         let all = RouteFlags {
-            wait_cue: true,
-            down_line: true,
             only_voice: true,
-            chat: Some(ChatRoute::DeepSeek),
             speech: Some(SpeechRoute::Gemini),
-            search: Some(SearchRoute::DeepSeek),
         };
         let given = arguments(&provider, second, &all).unwrap();
         assert_eq!(
-            given[..9],
+            given[..5],
             [
                 "/etc/provider.json",
                 "/etc/second.json",
-                "--wait-cue",
-                "--down-line",
                 "--only-voice",
-                "--deepseek-chat",
                 "--gemini-speech",
-                "--deepseek-search",
                 "--thread-file"
             ]
         );
@@ -218,18 +208,6 @@ mod tests {
         let (taken, rest) = RouteFlags::take(&given[2..]);
         assert_eq!(taken, all);
         assert_eq!(rest, ["--thread-file", "/t", "--tools"]);
-        // Every chat and search choice goes and comes back as itself.
-        for chat in [ChatRoute::DeepSeek, ChatRoute::Agent] {
-            for search in [None, Some(SearchRoute::DeepSeek), Some(SearchRoute::Exa)] {
-                let route = RouteFlags {
-                    chat: Some(chat),
-                    search,
-                    ..RouteFlags::default()
-                };
-                let given = arguments(&provider, second, &route).unwrap();
-                assert_eq!(RouteFlags::take(&given[2..]).0, route);
-            }
-        }
         assert!(configured(None).is_none());
         assert!(configured(Some(OsString::new())).is_none());
         assert_eq!(
@@ -317,7 +295,6 @@ mod tests {
             &provider,
             Path::new("/etc/second.json"),
             RouteFlags {
-                wait_cue: true,
                 speech: Some(SpeechRoute::Gemini),
                 ..RouteFlags::default()
             },
@@ -329,64 +306,10 @@ mod tests {
             [
                 "/etc/provider.json",
                 "/etc/second.json",
-                "--wait-cue",
                 "--only-voice",
                 "--gemini-speech",
                 "--tools"
             ]
         );
-    }
-
-    /// The switches are read by their words and off unset or empty;
-    /// anything else is refused at start, the removed `gemini` and
-    /// `openrouter` among them. The wait's sound and the down line are
-    /// always on.
-    #[test]
-    fn the_second_routes_switches_are_read_and_a_wrong_one_refused() {
-        let flags = |pairs: &'static [(&'static str, &'static str)]| {
-            RouteFlags::from_values(|name| {
-                pairs
-                    .iter()
-                    .find(|(key, _)| *key == name)
-                    .map(|(_, value)| OsString::from(*value))
-            })
-        };
-        let always = RouteFlags {
-            wait_cue: true,
-            down_line: true,
-            ..RouteFlags::default()
-        };
-        assert_eq!(flags(&[]), Ok(always));
-        assert_eq!(
-            flags(&[
-                ("PAI_SECOND_CHAT", "deepseek"),
-                ("PAI_SECOND_SEARCH", "deepseek"),
-            ]),
-            Ok(RouteFlags {
-                chat: Some(ChatRoute::DeepSeek),
-                search: Some(SearchRoute::DeepSeek),
-                ..always
-            })
-        );
-        assert_eq!(
-            flags(&[("PAI_SECOND_SEARCH", "exa")]).map(|f| f.search),
-            Ok(Some(SearchRoute::Exa))
-        );
-        for (name, value, words) in [
-            ("PAI_SECOND_CHAT", "on", "deepseek, agent"),
-            ("PAI_SECOND_CHAT", "gemini", "deepseek, agent"),
-            ("PAI_SECOND_CHAT", "openrouter", "deepseek, agent"),
-            ("PAI_SECOND_CHAT", "DeepSeek", "deepseek, agent"),
-            ("PAI_SECOND_SEARCH", "google", "deepseek, exa"),
-            ("PAI_SECOND_SEARCH", "openrouter", "deepseek, exa"),
-        ] {
-            let why =
-                RouteFlags::from_values(|asked| (asked == name).then(|| OsString::from(value)))
-                    .unwrap_err();
-            assert_eq!(
-                why,
-                format!("{name} is {words} or nothing, not {value:?}: the voice does not start")
-            );
-        }
     }
 }

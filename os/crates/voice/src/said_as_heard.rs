@@ -7,7 +7,7 @@
 //! in the thread as the lamp's as they are sent. So a line said over the
 //! lamp 5 s into a 15 s story was asked with the whole story as the lamp's
 //! words: "go on" skipped what was never heard, and the cut-in note's "you
-//! stopped there" (`crate::cut_in_told::NOTE`) meant the story's end.
+//! stopped there" (gone since) meant the story's end.
 //!
 //! The coordinator tells the line that cut a reply, or the
 //! first line after a Stop that cut one, how much of it was played: a
