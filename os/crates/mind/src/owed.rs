@@ -585,8 +585,6 @@ mod tests {
         said: Mutex<Vec<String>>,
         /// How the newest ask ended.
         end: Mutex<Option<(Went, Option<&'static str>)>>,
-        /// How the words of an answer ended.
-        words_end: Mutex<Option<(Went, Option<&'static str>)>>,
         /// How much of its words the voice says were heard.
         heard: Mutex<Option<u32>>,
         no_schedule: AtomicBool,
@@ -647,13 +645,10 @@ mod tests {
             self.0.asked.lock().unwrap().push(request.clone());
         }
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
-            // The end is the ask's own. Words have an id of their own (`say_id`), and the mind looks
-            // for their end meanwhile: that look must not take this one.
-            let (went, why) = if ask.contains("-s") {
-                (*self.0.words_end.lock().unwrap())?
-            } else {
-                self.0.end.lock().unwrap().take()?
-            };
+            // The end is the ask's own. Its words have an id of their own (`say_id`), and the mind
+            // looks for their end meanwhile: that look must not take this one.
+            let words = ask.contains("-s");
+            let (went, why) = self.0.end.lock().unwrap().take_if(|_| !words)?;
             Some(
                 serde_json::from_value(json!({"ask": ask, "who": "voice", "what": "talk",
                     "outcome": went, "why": why, "at_us": 1, "took_ms": 1,
@@ -945,7 +940,7 @@ mod tests {
                     mind.owed_waits(&[owed_id(&mind)]),
                     "its answer is being said"
                 );
-                *room.words_end.lock().unwrap() = Some((Went::Did, None));
+                *room.end.lock().unwrap() = Some((Went::Did, None));
             });
             assert_eq!(asked(), 1);
             let ask = room.asked.lock().unwrap()[0].clone();
