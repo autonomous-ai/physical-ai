@@ -158,14 +158,14 @@ jobs:
     # No build, no scenes: a table of blanks would read as a pass.
     if: needs.build.outputs.built == 'yes'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 80
     # Not blocking, as the build job above.
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        # About 51 minutes each, by the steps' own times on 253dac3ed7: at a limit of 45 two parts were cut there, with 17
-        # scenes unplayed. A new scene goes to the shortest part.
+        # 58 to 60 minutes each (run 51764403087, 25 Dec): part 2 reached the limit of 60 it had, and a part that is cut leaves scenes
+        # unplayed (17 of them once, at a limit of 45). A new scene goes to the shortest part.
         part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
@@ -364,15 +364,15 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-start-stop --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "short noises right after a question: the answer comes whole and at once, with its nod"
-        if: matrix.part == 2 && (success() || failure())
+        if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py answer-noise --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "two marks close together in one answer: the second act takes the place of the first"
-        if: matrix.part == 2 && (success() || failure())
+        if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-two-marks --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a nod asked for in a call, while the lamp still turns to who called: it waits the turn out and is made"
-        if: matrix.part == 2 && (success() || failure())
+        if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-nod-called --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a skill looks for a thing: down at the desk, to the left and to the right, each look made"

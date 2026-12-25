@@ -25,8 +25,9 @@
 //!   keeps it. From the first reading it is that reading's time, as nothing
 //!   earlier is known.
 //! - **asked** is the stand a person asked (`body/stand_asked`, kept by the
-//!   bus), which `pai-body` holds in place of its own `--stand-share`: its
-//!   share and when it was said. A lamp standing at 30% says why.
+//!   bus), in place of the body's own `--stand-share`: its share and when it
+//!   was said. A lamp standing at 30% says why. The lamp's own lower `stand`
+//!   is no person's, and leaves it (contract 0.222).
 //! - **by_hand** is whether a hand left it where it is: the last time a
 //!   joint turned, the body said a hand pushed it (`body/hand`, heard within
 //!   [`HAND_FRESH_US`]). The body moving by itself after makes it false. An
@@ -442,10 +443,16 @@ impl Posture {
     /// with the next posture.
     pub fn asked(&mut self, asked: Option<(StandAsked, u64)>) {
         let asked = asked
-            .filter(|(asked, _)| asked.check().is_ok() && asked.share < StandAsked::MOST)
+            .filter(|(asked, _)| asked.check().is_ok() && asked.persons() < StandAsked::MOST)
             .map(|(asked, at_unix_ms)| AskedStand {
-                share: asked.share,
+                share: asked.persons(),
                 at_unix_ms,
+            })
+            // Still that height, from when it was asked: a `stand` of the lamp's own is kept too.
+            .map(|asked| {
+                self.asked
+                    .filter(|was| was.share == asked.share)
+                    .unwrap_or(asked)
             });
         if asked != self.asked {
             self.asked = asked;

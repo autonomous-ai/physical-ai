@@ -58,7 +58,7 @@ pub struct Posture {
     /// From folded (0) to standing (100), in percent; a stand from [`FULL_SHARE`] up is 100.
     pub share: u64,
     pub since_us: Option<u64>,
-    /// The share a person asked the body to hold in place of its own.
+    /// The share a person asked for, in place of the lamp's own.
     pub asked: Option<u64>,
     /// Who had it stand or fold so ([`Now::chosen`]); none when that isn't known.
     pub chosen: Option<Chosen>,
@@ -199,7 +199,7 @@ impl Now {
                 text.push_str(&format!(", for {}", long(since)));
             }
             if let Some(asked) = posture.asked {
-                text.push_str(&format!(" (holding the {asked}% a person asked for)"));
+                text.push_str(&format!(" (a person asked you to stand at {asked}%)"));
             }
             text.push_str(match posture.chosen {
                 _ if posture.by_hand => ", because a hand left you there",

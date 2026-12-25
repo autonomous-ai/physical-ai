@@ -248,7 +248,7 @@ fn the_posture_says_the_stand_a_person_asked_and_when() {
     let mut posture = Posture::new();
     posture.limits(&limits(true));
     let asked_at = 1_797_763_919_208;
-    posture.asked(Some((StandAsked { share: 30 }, asked_at)));
+    posture.asked(Some((StandAsked::theirs(30), asked_at)));
     hold(&mut posture, 0.3, 1_000_000, 2_000_000);
     let said = posture.take(2_000_000).unwrap();
     assert_eq!(
@@ -263,18 +263,32 @@ fn the_posture_says_the_stand_a_person_asked_and_when() {
         )
     );
     // A new ask is said within the least gap, not a second later.
-    posture.asked(Some((StandAsked { share: 60 }, asked_at + 60_000)));
+    posture.asked(Some((StandAsked::theirs(60), asked_at + 60_000)));
     posture.joints(&joints(0.3, 0.0, 0.0), 2_040_000);
     assert_eq!(posture.take(2_040_000), None);
     let again = posture.take(2_000_000 + LEAST_GAP_US).unwrap();
     assert_eq!(again.asked.map(|asked| asked.share), Some(60));
+    // An agent has it lower still: the person's is as it was, and so is its time. A lower stand
+    // nobody asked for is no person's.
+    let own = |share, person| StandAsked {
+        share,
+        person: Some(person),
+    };
+    posture.asked(Some((own(20, 60), asked_at + 90_000)));
+    let theirs = AskedStand {
+        share: 60,
+        at_unix_ms: asked_at + 60_000,
+    };
+    assert_eq!(posture.asked, Some(theirs));
+    posture.asked(Some((own(20, 100), asked_at + 95_000)));
+    assert_eq!(posture.asked, None);
     // None kept, one the body would not take, or the stand as made: no ask.
     let mut at = 3_000_000;
     for kept in [
         None,
-        Some((StandAsked { share: 0 }, asked_at)),
-        Some((StandAsked { share: 101 }, asked_at)),
-        Some((StandAsked { share: 100 }, asked_at)),
+        Some((StandAsked::theirs(0), asked_at)),
+        Some((StandAsked::theirs(101), asked_at)),
+        Some((StandAsked::theirs(100), asked_at)),
     ] {
         posture.asked(kept);
         posture.joints(&joints(0.3, 0.0, 0.0), at);
