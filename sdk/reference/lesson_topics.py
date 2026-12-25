@@ -26,7 +26,7 @@ TOPICS = (
     "voice/state", "voice/heard", "voice/said", "name/heard",
     "controls/touch", "controls/pet", "ears/level", "ears/sudden",
     "air/state", "eyes/light", "camera/jpeg",
-    "body/joint_states", "body/gesture", "light/state", "mood/state", "think/slow/events",
+    "body/joint_states", "body/gesture", "light/state", "world/state", "think/slow/events",
 )
 
 ROW = re.compile(r"^\| \[`(?P<topic>[^`]+)`\]\(#(?P<anchor>[^)]+)\) \| `[^`]*` \| (?P<kind>\w+) \|.*\| (?P<what>[^|]+) \|$")

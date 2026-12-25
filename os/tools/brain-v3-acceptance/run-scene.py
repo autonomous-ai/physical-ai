@@ -506,9 +506,6 @@ def run(arguments):
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
     environment = child_environment(release_dir)
-    if spec.get("beside"):
-        # The virtual lamp's container's own marker: `pai-act` then takes an ask from this user's programs, never on a lamp.
-        environment["LAMPOS_CONTAINER"] = "1"
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
     loads = [os.getloadavg()[0]]
@@ -543,6 +540,11 @@ def run(arguments):
             beside = start(pids, "beside", [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), script), folder,
                                             os.path.join(release_dir, "pai-bus"), *its], "beside.log", environment, folder)
             wait_alive(beside, arguments.recorder_wait, f"the script beside the scene ({script})", folder, "beside.log")
+            # An agent's asks reach `pai-act` from its door, so the virtual lamp's table of parts names the script as that.
+            listed = subprocess.run([sim, "units", "started", os.path.join(folder, "bus"), str(beside.pid), "pai-control"],
+                                    env=environment, capture_output=True, text=True)
+            if listed.returncode != 0:
+                raise Failed("the script beside the scene is not on the table of parts: " + listed.stderr.strip())
         with open(os.path.join(folder, "scene.log"), "w") as scene_log:
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)

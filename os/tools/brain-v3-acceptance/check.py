@@ -480,7 +480,8 @@ ASK_ENDS_US = 5_000_000
 
 def asks_ended(messages, speed=1.0):
     """Each ask on `act/request`, the first message of each id, with its `robot/outcome`s and its last turn on `act/turns`;
-    those of the recording's last moments left out, and a feeling's light, whose end is told to nobody (`docs/act.md`)."""
+    those of the recording's last moments left out, a feeling (contract 0.175), which plays nothing and has no end, and a
+    feeling's light, whose end is told to nobody (`docs/act.md`)."""
     ends, turns, asks = {}, {}, {}
     for m in on(messages, "robot/outcome"):
         ends.setdefault(m.payload.get("ask"), []).append(m)
@@ -488,7 +489,8 @@ def asks_ended(messages, speed=1.0):
         turns[m.payload.get("id")] = m
     last = messages[-1].at_us if messages else 0
     for m in on(messages, "act/request"):
-        if m.at_us <= last - ASK_ENDS_US * speed and not (act_kind(m) == "light" and m.payload.get("cause") == "feeling"):
+        feels = act_kind(m) == "feel" or act_kind(m) == "light" and m.payload.get("cause") == "feeling"
+        if m.at_us <= last - ASK_ENDS_US * speed and not feels:
             asks.setdefault(m.payload.get("id"), m)
     return [(m, ends.get(i, []), turns.get(i)) for i, m in asks.items()]
 
@@ -2800,7 +2802,7 @@ def scene_first_pause(messages, report, args, requests):
                  else "not speaking within 3 s of the go on")
 
 
-CALM_WAITS_US = 20_000_000   # a feeling shows this long before `calm` ends it (`rest.rs`'s `CALM_WAITS_US`)
+CALM_WAITS_US = 20_000_000   # a feeling shows this long before `calm` ends it (`held.rs`'s `CALM_WAITS_US`)
 # The names a step may answer, but `calm` (`pai_msgs::FeltKind::NAMED`).
 FEELINGS = ("curious", "excited", "happy", "amused", "playful", "surprised", "scared", "shy", "sad", "sleepy", "confused")
 FELT_SLACK_US = 5_000_000   # a tick of the rule and a step's length
@@ -2818,18 +2820,20 @@ class Felt:
 
 
 def felt_changes(messages):
-    """The feeling's changes, from `thought/mood` (#12537, said on change) or, once #12577 folds it in, from `mood/state`'s
-    `felt` (`{kind, until_us}`, said with every state): each state that names another feeling than the last is a change."""
-    said = on(messages, "thought/mood")
-    if said:
-        return said
+    """The feeling's changes, from `expression/state`'s `mood.felt` (contract 0.175), said with every state: each state
+    that names another feeling than the last is a change."""
     out, last = [], "unset"
-    for m in on(messages, "mood/state"):
-        felt = (m.payload.get("felt") or {}).get("kind") if isinstance(m.payload.get("felt"), dict) else None
+    for m in on(messages, "expression/state"):
+        felt = held_feeling(m)
         if felt != last:
             out.append(Felt(m.at_us, felt, m.n, m.recv_us))
             last = felt
     return out
+
+
+def held_feeling(m):
+    """The feeling an `expression/state` says is held, by name, or None."""
+    return ((m.payload.get("mood") or {}).get("felt") or {}).get("kind")
 
 
 def feeling_of(step):
@@ -2838,18 +2842,18 @@ def feeling_of(step):
 
 
 def scene_thought_mood(messages, report, args, requests):
-    """The feeling held (#12537, #12770): a step naming `happy` puts it on `mood/state` within 1 s, and the steps that say
-    `calm` after it end it once it has shown for 20 s, not sooner. `mood/state` says it each second."""
+    """The feeling held (#12537, #12770, contract 0.175): a step naming `happy` puts it on `expression/state` within 1 s,
+    and the steps that say `calm` after it end it once it has shown for 20 s, not sooner."""
     named = [m for m in steps(messages) if feeling_of(m) in FEELINGS]
     if not need(report, named, "named", "a step whose `mood` answer names a feeling"):
         return
-    held = lambda m: (m.payload.get("felt") or {}).get("kind")
-    moods = on(messages, "mood/state")
+    held = held_feeling
+    moods = on(messages, "expression/state")
     first = named[0]
     felt = next((m for m in moods if m.at_us >= first.at_us - ROUNDING_US and held(m) == feeling_of(first)), None)
     report.check(felt is not None and felt.at_us - first.at_us <= 1_000_000 * args.speed, "felt-within-1s",
-                 f"`mood/state` {held(felt)} {(felt.at_us - first.at_us) / 1000:.0f} ms after the step" if felt
-                 else f"no `mood/state` {feeling_of(first)} after the step at n={first.n}")
+                 f"`expression/state` {held(felt)} {(felt.at_us - first.at_us) / 1000:.0f} ms after the step" if felt
+                 else f"no `expression/state` {feeling_of(first)} after the step at n={first.n}")
     if felt is None:
         return
     last = max(m.at_us for m in named if feeling_of(m) == feeling_of(first))

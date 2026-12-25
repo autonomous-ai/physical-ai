@@ -173,7 +173,11 @@ pub struct Part {
     pub name: &'static str,
     pub program: PathBuf,
     pub args: Vec<String>,
+    pub env: &'static [(&'static str, &'static str)],
 }
+
+/// `pai-mind`'s switches, as its product unit has them.
+pub const MIND_ENVIRONMENT: &[(&str, &str)] = &[("PAI_PRIVATE_ROOM", "on")];
 
 /// `pai-mind` on the lamp's bus, listening on `mind`, its model from `second_config` (the second route's settings file), as
 /// its product unit starts it, with the tools of the lamp in `dir`, when its binary is in `bin`; else nothing and the line that says so.
@@ -213,6 +217,7 @@ pub fn parts(
             name: MIND_PROGRAM,
             program,
             args,
+            env: MIND_ENVIRONMENT,
         }],
         Vec::new(),
     )
@@ -474,6 +479,7 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
             "--models",
             &models.display().to_string(),
         ]),
+        env: &[],
     })
 }
 

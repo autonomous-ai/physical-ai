@@ -638,7 +638,6 @@ impl Asker {
             },
             offsets,
             hold: false,
-            gaze: None,
         };
         request.check().map_err(|why| format!("{why:?}"))?;
         self.out

@@ -1180,7 +1180,43 @@ pub fn begun(request: u64) {
     take_early(request);
     take_care(request);
     take_cut_answer(request);
+    OPENED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .retain(|(of, _)| *of != request);
     TOLD.begun(request);
+}
+
+/// The line each request's sound is said as from its first `hearing/turn`,
+/// newest last. Memory only.
+static OPENED: std::sync::Mutex<VecDeque<(u64, String)>> = std::sync::Mutex::new(VecDeque::new());
+
+/// `request` is being said as `line`.
+pub(crate) fn opened_as(request: u64, line: &str) {
+    let mut kept = OPENED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if kept
+        .back()
+        .is_some_and(|(of, as_)| *of == request && as_ == line)
+    {
+        return;
+    }
+    kept.retain(|(of, _)| *of != request);
+    kept.push_back((request, line.to_owned()));
+    while kept.len() > FINALS_MOST {
+        kept.pop_front();
+    }
+}
+
+/// The line `request` is being said as, or was: known from its start, where
+/// [`line_of`] waits for its words.
+pub fn opened_line(request: u64) -> Option<String> {
+    let kept = OPENED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let said = kept.iter().find(|(of, _)| *of == request);
+    said.map(|(_, line)| line.clone())
 }
 
 /// Which line each request's final one is, or that it has none, newest last.
@@ -1565,6 +1601,10 @@ pub fn run(
         }
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
+            // Kept before it is said: its verdict may be back at once.
+            if let Some(request) = turn.request {
+                opened_as(request, &turn.line);
+            }
             let _ = turns.publish_json(now, &turn);
         }
         for (at_us, said) in stt_uses.take() {

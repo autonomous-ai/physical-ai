@@ -9,10 +9,7 @@
 //!   the slide is closed, and shut while it can't be read: a slide that can't
 //!   be read may be closed. Today's voice stays muted the same way while its
 //!   slide is unknown (`voice/src/physical_privacy.rs`).
-//! - `gate/hold`: what every actor and the choice must hold. While the lamp
-//!   is asleep (`mood/state`), its own acts (`own`): the idle life and the
-//!   moments it would start itself. Never a person's ask or something owed,
-//!   so an alarm still rings and a person who speaks is still answered.
+//! - `gate/hold`: what every actor and the choice must hold.
 //!
 //! - `act/request`: a person's stop, asked once for each (contract 0.57): a
 //!   line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`), or a
@@ -39,7 +36,7 @@
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
     CallKind, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateAskStopRequest, GateHold,
-    GateScope, GateSenses, GateStop, MoodState, StopBy, TouchEvent,
+    GateScope, GateSenses, GateStop, StopBy, TouchEvent,
 };
 
 pub mod mute;
@@ -48,11 +45,6 @@ pub use mute::Mute;
 /// `controls/state` comes ten times a second. Silent this long after a slide
 /// was seen, it is gone, and the slide with it.
 pub const CONTROLS_GONE_US: u64 = 1_000_000;
-/// `mood/state` comes each second. Silent this long, the lamp is not taken
-/// to be asleep.
-pub const REST_GONE_US: u64 = 3_000_000;
-/// The scope held while the lamp is asleep: what it would start itself.
-pub const OWN: &str = "own";
 
 /// What the controls last said of the privacy slide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,7 +82,6 @@ pub struct Gate {
     /// A level was read from the slide since the gate started: from then on,
     /// a slide that can't be read shuts the senses.
     slide_seen: bool,
-    asleep: Option<(bool, u64)>,
     /// A person's mute, as read at start and as asked since.
     mute: Option<Mute>,
     /// The newest stop said, kept for the hold after it.
@@ -146,11 +137,8 @@ impl Gate {
             .map(|press| (press.session_id.clone(), press.stamp.sequence));
         let first = self.touch_seen.is_none();
         let seen = self.touch_seen.replace(press.clone()).flatten();
-        // A press on a lamp asleep or muted wakes it (the voice's): no stop.
-        let resting = self.mute != Some(Mute::Open)
-            || self.asleep.is_some_and(|(asleep, at_us)| {
-                asleep && now_us.saturating_sub(at_us) < REST_GONE_US
-            });
+        // A press on a lamp muted or put to sleep wakes it (the voice's): no stop.
+        let resting = self.mute != Some(Mute::Open);
         if first || press.is_none() || press == seen || resting {
             return None;
         }
@@ -306,11 +294,6 @@ impl Gate {
         self.mute = Some(mute);
     }
 
-    /// A `mood/state` read at `now_us`: the one sleep rule.
-    pub fn rest(&mut self, state: &MoodState, now_us: u64) {
-        self.asleep = Some((state.asleep, now_us));
-    }
-
     /// `gate/senses` at `now_us`: the slide's reading first, then a
     /// person's mute, which shuts whatever the slide says.
     pub fn senses(&self, now_us: u64) -> GateSenses {
@@ -359,8 +342,8 @@ impl Gate {
     }
 
     /// `gate/hold` at `now_us`: `all` after a stop, until the lamp is spoken
-    /// to or touched and for [`GateStop::HOLDS`] at least, `move` while
-    /// a hearing may be one, and `own` while the lamp is asleep.
+    /// to or touched and for [`GateStop::HOLDS`] at least, and `move` while
+    /// a hearing may be one.
     pub fn hold(&self, now_us: u64) -> GateHold {
         if let Some(stop) = &self.stop
             && (!self.called_since
@@ -372,12 +355,6 @@ impl Gate {
             };
         }
         let (mut scopes, mut why) = (Vec::new(), None);
-        if let Some((true, at_us)) = self.asleep
-            && now_us.saturating_sub(at_us) < REST_GONE_US
-        {
-            scopes.push(OWN.to_owned());
-            why = Some("asleep".to_owned());
-        }
         if self.maybe.as_ref().is_some_and(|maybe| {
             now_us.saturating_sub(maybe.at_us) < GateStop::HOLDS.as_micros() as u64
         }) {

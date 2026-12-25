@@ -1,5 +1,5 @@
-# lampOS gate: the hard stops. From the privacy slide on controls/state and the lamp's sleep on
-# mood/state, it says gate/senses (whether the senses may take anything in) and gate/hold (what every
+# lampOS gate: the hard stops. From the privacy slide on controls/state
+# it says gate/senses (whether the senses may take anything in) and gate/hold (what every
 # actor and the choice must hold), kept and said each second (docs/brain-v3.md,
 # docs/brain-v3-contract.md). It only closes: it reads two topics and publishes two, with no servo,
 # camera, microphone or speaker of its own.

@@ -110,7 +110,83 @@ impl ScheduleDue {
     }
 }
 
+/// What a kept item is: a time from now, or a time of day.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScheduledKind {
+    Timer,
+    Reminder,
+}
+
+/// A timer or reminder still to come (contract 0.189).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduledItem {
+    /// The number a change or a cancel names it by.
+    pub id: u64,
+    pub kind: ScheduledKind,
+    /// The person's own words for it.
+    pub text: String,
+    /// Memory's id of who set it ([`crate::known::is_person_id`]). Absent when nobody could tell:
+    /// it is everyone's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    pub set_unix_ms: i64,
+    /// When it comes next, a snooze counted.
+    pub due_unix_ms: i64,
+    /// The same on the lamp's own wall clock and calendar: `2026-12-25T15:00`.
+    pub due_local: String,
+    /// It comes again after that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
+}
+
+/// The timers and reminders still to come, the soonest first. One that is due is
+/// [`ScheduleDue`]'s. It holds people's words, so it stays on the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it. An empty list says that none is set.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleNext {
+    pub items: Vec<ScheduledItem>,
+    /// How many more there are, later than these.
+    pub more: u32,
+}
+
+impl ScheduleNext {
+    pub const TYPE: &str = "pai_msgs/ScheduleNext";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "schedule/next";
+    /// As many as any list of the view holds.
+    pub const MOST: usize = crate::WorldSelf::LIST_MOST;
+    /// How often it is said, and how long each is good for, as [`ScheduleDue`]'s.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    pub const LASTS: Duration = Duration::from_secs(3);
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.items.len() > Self::MOST {
+            return crate::invalid(format!("schedule/next: at most {} items", Self::MOST));
+        }
+        for item in &self.items {
+            let person = item.person.as_deref();
+            if item.id == 0
+                || !(0..=SCHEDULE_MAX_UNIX_MS).contains(&item.due_unix_ms)
+                || !person.is_none_or(crate::known::is_person_id)
+            {
+                return crate::invalid("schedule/next: an item's id, time or person".into());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Optional Schedule topics, separate from the original seventeen topics.
 pub fn schedule_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(ScheduleDue::TOPIC, ScheduleDue::declaration())]
+    vec![
+        (ScheduleDue::TOPIC, ScheduleDue::declaration()),
+        (ScheduleNext::TOPIC, ScheduleNext::declaration()),
+    ]
 }

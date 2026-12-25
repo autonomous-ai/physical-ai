@@ -199,7 +199,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
 /// `voice/care` is the twenty-eighth (contract 0.186), for the mind alone.
-pub const NEVER_READ: [&str; 28] = [
+pub const NEVER_READ: [&str; 29] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -228,6 +228,7 @@ pub const NEVER_READ: [&str; 28] = [
     pai_msgs::MemoryToday::TOPIC,
     pai_msgs::MemoryWeek::TOPIC,
     pai_msgs::VoiceCare::TOPIC,
+    pai_msgs::ScheduleNext::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
@@ -3493,8 +3494,8 @@ pub struct Rise {
 
 /// Whether reading `paths` of `topic` reads what stays on the lamp (#1671): a
 /// topic `pai_msgs::stays_on_the_lamp` knows, or a field of
-/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`mood/state`'s
-/// `felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
+/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`expression/state`'s
+/// `mood.felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
 /// Reviewer 4's P3 on #11811).
 fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -> bool {
     if pai_msgs::stays_on_the_lamp(topic) {
@@ -3513,7 +3514,7 @@ fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -
 
 impl Trigger {
     /// Whether it reads what stays on the lamp (#1671), as the feelings
-    /// skill's `glad`, `lively` and `low` read `mood/state`'s `felt`: in its
+    /// skill's `glad`, `lively` and `low` read `self.mood.felt`: in its
     /// own test, `rise`, `each` or `changes`, or in a `sooner` on another
     /// topic. Its `rearm` line tests its own field, so it is the test's.
     pub fn reads_what_stays_on_the_lamp(&self) -> bool {
@@ -10424,7 +10425,7 @@ impl Engine {
                 Value::Object(_) => "an object".into(),
             }
         }
-        // `(held by mood/state felt.kind was low)` would say what the lamp
+        // `(held by world/state self.mood.felt.kind was low)` would say what the lamp
         // felt to a `skills/events` client (#1671).
         if skill.reads_what_stays_on_the_lamp() {
             return "a condition".into();
@@ -13799,7 +13800,7 @@ mod tests {
 
     /// A path that holds a field that stays reads it too (Reviewer 4's P3
     /// on #11811): `self.mood` or `self` on `world/state` reads
-    /// `self.mood.felt`, as `felt.kind` inside `mood/state`'s `felt` does.
+    /// `self.mood.felt`, as `mood.felt.kind` inside `expression/state`'s does.
     /// A field beside it, or a name that only starts the same, does not.
     #[test]
     fn a_path_that_holds_what_stays_reads_it() {
@@ -13817,8 +13818,8 @@ mod tests {
         ] {
             assert!(reads("world/state", path), "{path}");
         }
-        for path in ["felt", "felt.kind"] {
-            assert!(reads("mood/state", path), "{path}");
+        for path in ["mood", "mood.felt", "mood.felt.kind"] {
+            assert!(reads("expression/state", path), "{path}");
         }
         for path in [
             "self.mood.energy",
@@ -13829,7 +13830,7 @@ mod tests {
         ] {
             assert!(!reads("world/state", path), "{path}");
         }
-        assert!(!reads("mood/state", "energy"));
+        assert!(!reads("expression/state", "mood.energy"));
         assert!(!reads("voice/state", "self.mood"));
     }
 
