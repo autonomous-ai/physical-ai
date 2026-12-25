@@ -822,7 +822,7 @@ pub struct SkillListed {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asked: bool,
     /// An agent does it by its page (contract 0.200): it is started as work
-    /// (`tasks/run {skill}`), never on `skills/run`. Absent is no.
+    /// (`tasks/request {skill}`), never on `skills/run`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
     /// It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is

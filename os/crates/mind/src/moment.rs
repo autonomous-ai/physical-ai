@@ -1119,8 +1119,9 @@ impl Mind {
         match &taken {
             Ok(_) => {
                 if let Ok(mut last) = self.last_say.lock() {
-                    *last = Some(said);
+                    *last = Some(said.clone());
                 }
+                self.until_said(said);
             }
             Err(why) => eprintln!("pai-mind: {}: the voice didn't take it: {why}", said.ask),
         }

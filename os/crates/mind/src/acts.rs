@@ -122,6 +122,11 @@ pub fn goes_on(name: &str) -> bool {
     matches!(name, ACT | LOOK | "run_skill" | SET_POSE)
 }
 
+/// Whether a call turns the head to stay where it goes, so that a picture asked after it is of there.
+pub fn turns_the_head(name: &str) -> bool {
+    matches!(name, LOOK | SET_POSE)
+}
+
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is a motion under way ([`goes_on`]). A second call could
 /// only say the same move again ("Like this!", then "I'm wiggling!"). Never when the actor gave
@@ -327,7 +332,10 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
             let covered = COVERED_SKILLS.contains(&skill)
                 || matches!(
                     name,
-                    crate::search::NAME | crate::status::NAME | crate::time::THERE
+                    crate::search::NAME
+                        | crate::see::NAME
+                        | crate::status::NAME
+                        | crate::time::THERE
                 )
                 || matches!(
                     name,
@@ -432,13 +440,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
     if acts.acts.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != ACT);
     }
-    let places =
-        pai_msgs::RobotTool::named(LOOK).and_then(|look| look.inputs(pai_msgs::ToolCaller::Talk));
-    if let Some(places) = places {
-        let told = "Turn your head to one of these places, when someone asks you to look there. \
-                    \"Look at me\" is person. It only turns your head.";
-        tools.push(function(LOOK, told, places));
-    }
+    let look = pai_msgs::RobotTool::named(LOOK);
+    tools.extend(look.and_then(|look| look.declared(pai_msgs::ToolCaller::Talk)));
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
         tools.extend(skills.iter().map(|skill| skill.declared.clone()));
@@ -481,10 +484,10 @@ fn fixed(name: &str) -> bool {
     )
 }
 
-/// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height
-/// or a stop.
+/// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
+/// a stop or a look at what is there.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(name, ACT | LOOK | SET_POSE | STOP)
+    matches!(name, ACT | LOOK | SET_POSE | STOP | crate::see::NAME)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.

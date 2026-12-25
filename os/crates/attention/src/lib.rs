@@ -246,6 +246,10 @@ pub struct Thing {
     pub age_ms: u32,
     /// Which look it is: the same number is the same look said again.
     pub look: u32,
+    /// How long ago the stream turned to it, in milliseconds, however often it was named since.
+    /// Absent when not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named_ms: Option<u32>,
 }
 
 impl Gaze {
@@ -392,6 +396,8 @@ struct Attends {
     step: String,
     /// When the newest step that chose it began: who came after is news to it.
     chosen_us: u64,
+    /// When the step that named it first began, where that is known.
+    named_us: Option<u64>,
     /// When it was last read.
     last_us: u64,
     /// Where the thing is, when the picture that shows it was taken, and which
@@ -626,7 +632,7 @@ impl Attention {
     /// again each second, it is the same turn of its attention for as long as
     /// the step that named it is the same.
     pub fn attends(&mut self, said: &ThoughtAttends, now_us: u64) {
-        self.attends_aged(said, None, None, now_us);
+        self.attends_aged(said, None, None, None, now_us);
     }
 
     /// As [`Self::attends`], with how old its picture was as it was said: a
@@ -635,11 +641,13 @@ impl Attention {
     /// picture.
     /// `chosen_age_us` is how long ago the newest step that said it began: that
     /// step knew who was there by then, and nobody who came later.
+    /// `named_age_us` is how long ago the first one did.
     pub fn attends_aged(
         &mut self,
         said: &ThoughtAttends,
         age_us: Option<u64>,
         chosen_age_us: Option<u64>,
+        named_age_us: Option<u64>,
         now_us: u64,
     ) {
         let was = self
@@ -654,6 +662,7 @@ impl Attention {
                 (None, Some(was)) => was.chosen_us,
                 (None, None) => now_us,
             },
+            named_us: named_age_us.map(|age| now_us.saturating_sub(age)),
             last_us: now_us,
             at: match said.at.zip(age_us) {
                 Some((at, age)) => was
@@ -677,12 +686,15 @@ impl Attention {
     /// The thing the head is to look at, while the stream attends to it and
     /// nothing calls the head back ([`Self::elsewhere`]).
     fn thing(&self, now_us: u64) -> Option<Thing> {
-        let (at, taken_us, look) = self.attends.as_ref()?.at?;
+        let attends = self.attends.as_ref()?;
+        let (at, taken_us, look) = attends.at?;
+        let ms_ago = |at: u64| u32::try_from(now_us.saturating_sub(at) / 1_000).unwrap_or(u32::MAX);
         self.elsewhere(now_us).then(|| Thing {
             x: at.x * 2.0 - 1.0,
             y: at.y * 2.0 - 1.0,
-            age_ms: u32::try_from(now_us.saturating_sub(taken_us) / 1_000).unwrap_or(u32::MAX),
+            age_ms: ms_ago(taken_us),
             look,
+            named_ms: attends.named_us.map(ms_ago),
         })
     }
 

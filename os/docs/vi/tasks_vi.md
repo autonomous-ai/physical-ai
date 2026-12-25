@@ -55,7 +55,18 @@ Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Br
 #11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
 cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`
 nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
-không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
+không đổi việc; một `claim` sai dạng bị từ chối `bad_request`.
+
+Kỹ năng trên robot được yêu cầu qua topic `tasks/request`, chỉ từ pai-mind và
+pai-thought ([hợp đồng 0.217](../contract/0.217.md)): `{id, at_us, from, skill,
+words, cause?, line_us?, person?}`. Nó bắt đầu ngay. Yêu cầu của luồng suy nghĩ
+chờ `call/verdict` về câu nói của nó; câu không nói với đèn, hoặc không có câu
+nào, thì đó là việc của chính đèn, và bị từ chối khi `gate/hold` hoặc world
+đang giữ chuyển động (`held`, `world_holds`). Việc đã bắt đầu có trên
+`tasks/progress`, với `ask` là id của yêu cầu; kết thúc duy nhất của nó, hoặc
+lý do nó không bắt đầu, có trên `robot/outcome` như của một yêu cầu `tasks/run`.
+
+pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
 pai-mind chỉ được đọc `tasks/targets`, không gì khác, cho `status` của nó.
 Voice tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều
@@ -6758,6 +6769,15 @@ ghi thì không được mở lại (giữ 32 id như vậy gần nhất). Khoá
 chỉ được giữ để đọc hoặc đổi chúng, không bao giờ qua một lần gọi Harness
 hay một file.
 
+**Lần quên do memory báo** (`memory/forgot`, `memory/forgot_one`, hợp đồng
+0.242; `forgets.rs`, chỉ nhận từ `pai-memory`). Dù được yêu cầu bằng giọng nói
+hay trong app, công việc cũng bỏ lời của nó, trong các bản ghi và trên
+`tasks/progress`. Quên mọi người: bỏ tất cả. Quên một người: bỏ mọi việc người
+đó đã nhờ. Quên một điều thì memory không bao giờ nói là điều gì: mọi việc đã
+xong mất lời, còn việc đang làm giữ lời đến khi kết quả của nó được báo
+(`under_way` trong dấu nói dưới đây). Cuộc trò chuyện riêng của các agent chỉ
+mất khi có lệnh "quên hết" bằng giọng nói.
+
 **Quên hết.** Lệnh "quên hết" của owner (`forget_sessions`, #6274, trên
 route của giọng nói) cũng xoá mọi bản ghi (`works::forget_all`), cùng lời
 của người dùng và câu trả lời của agent trong đó. Lệnh này phủ mọi tác vụ
@@ -7065,7 +7085,7 @@ person` khi nó đang hỏi điều gì), `line_us`, `cause`, `person`, `goal` v
   kết quả khi đã xong hoặc hỏng. Việc bị người dừng thì không có. Mỗi cái dài
   nhất 300 ký tự, bị cắt thì kết thúc bằng `…`; câu trả lời đầy đủ ở
   `tasks/read`.
-- **Lệnh quên** (`forget_sessions`) xoá `person`, `goal` và `note` của các
+- **Lệnh quên** (`forget_sessions`, hoặc lời của chính memory, hợp đồng 0.242) xoá `person`, `goal` và `note` của các
   việc nó giữ. Việc đang ra sao vẫn được báo, vì các hành động của nó cần.
 - **Trước khi giao.** Việc được báo ngay trong lượt bắt đầu nó, trước khi
   lệnh giao rời luồng của store, nên bên nhận một hành động của nó đã biết

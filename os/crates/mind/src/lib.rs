@@ -37,6 +37,7 @@ pub mod repair;
 pub mod route;
 pub mod rules;
 pub mod search;
+pub mod see;
 pub mod status;
 pub mod tasks;
 pub mod time;
@@ -615,6 +616,11 @@ pub trait Senses: Send + Sync + 'static {
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
         Err(search::why::UNAVAILABLE)
     }
+    /// The camera's newest picture ([`see`]), taken at `since_us` or later on the host's monotonic
+    /// clock (0: whenever), or why there is none: none by default. Blocking.
+    fn see(&self, _since_us: u64) -> Result<see::Seen, &'static str> {
+        Err(see::why::AWAY)
+    }
     /// What is set up of one of [`status::OF`], as the model is told it ([`status`]): away by
     /// default.
     fn status(&self, _of: &str) -> Value {
@@ -803,8 +809,9 @@ pub struct Mind {
     readings: std::sync::Mutex<aloud::Readings>,
     /// How many lines are being answered, whoever says the words.
     answering: AtomicU64,
-    /// The words the mind's own asks last gave the voice.
-    last_say: std::sync::Mutex<Option<aloud::Asked>>,
+    /// The words the mind's own asks last gave the voice, until their end is told
+    /// ([`Mind::until_said`]): none while nothing of its own is being said.
+    last_say: Arc<std::sync::Mutex<Option<aloud::Asked>>>,
     /// The answer said last, if the person cut it or heard none of it.
     last_cut: std::sync::Mutex<Option<CutHeard>>,
     /// A newer line came: what the older one's answer waits for ends.
@@ -1185,7 +1192,7 @@ impl Mind {
             begun: std::sync::Mutex::default(),
             readings: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
-            last_say: std::sync::Mutex::default(),
+            last_say: Arc::default(),
             last_cut: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
@@ -1412,6 +1419,7 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            pictures: Default::default(),
             telling: self.telling(
                 &id,
                 serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
@@ -1623,9 +1631,14 @@ impl Mind {
                     "function": {"name": call.name, "arguments": call.args.to_string()},
                 })).collect::<Vec<_>>(),
             }));
+            let mut pictures = std::mem::take(&mut answer.pictures);
             for (call, result) in calls.iter().zip(results) {
+                let content = match pictures.remove(&call.id) {
+                    Some(jpeg) => see::content(&result, &jpeg),
+                    None => result.to_string().into(),
+                };
                 ask.messages.push(serde_json::json!({
-                    "role": "tool", "tool_call_id": call.id, "content": result.to_string(),
+                    "role": "tool", "tool_call_id": call.id, "content": content,
                 }));
             }
             ask.tools.clear();
@@ -2040,6 +2053,27 @@ impl Mind {
                 results.push(stopped.clone());
                 continue;
             }
+            // "What's on your left?" asks a turn and a picture at once: the picture is of where the
+            // head went, so the turn's end comes first. An answer let go meanwhile waits for nothing.
+            let mut there = None;
+            if call.name == see::NAME && answer.stopped.is_none() {
+                let (mut turns, rest): (Vec<_>, _) = std::mem::take(&mut awaited)
+                    .into_iter()
+                    .partition(|turn: &(usize, String, Duration)| {
+                        acts::turns_the_head(&calls[turn.0].name)
+                    });
+                awaited = rest;
+                if !turns.is_empty() {
+                    turns.iter_mut().for_each(|turn| turn.2 = see::ARRIVED);
+                    let asked: Vec<usize> = turns.iter().map(|turn| turn.0).collect();
+                    tokio::select! {
+                        () = self.came_to(turns, &mut results) => {}
+                        () = answer.out.closed() => {}
+                    }
+                    let ended = |at: &usize| results[*at]["state"] != "started";
+                    there = Some((asked.iter().all(ended), pai_bus::monotonic_us()));
+                }
+            }
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
             // line took them back.
             let promised = answer.stopped.is_some()
@@ -2065,6 +2099,10 @@ impl Mind {
                 .acted(cause, &call.id, format!("{} {}", call.name, call.args));
             if call.name == search::NAME {
                 results.push(self.web_search(line, call).await);
+                continue;
+            }
+            if call.name == see::NAME {
+                results.push(self.see(line, call, there, answer).await);
                 continue;
             }
             if call.name == time::THERE {
@@ -2138,6 +2176,21 @@ impl Mind {
         if answer.stopped.is_some() {
             return results;
         }
+        self.came_to(awaited, &mut results).await;
+        self.not_done(cause, calls, &results);
+        for (call, result) in calls.iter().zip(&results) {
+            if call.name == acts::ACT && result["ok"] == true {
+                answer
+                    .begun
+                    .extend(call.args["name"].as_str().map(str::to_owned));
+            }
+        }
+        results
+    }
+
+    /// What each act of `awaited` came to, told in its place of `results`: where that is, its ask's
+    /// id, and the most it is waited for, all from now.
+    async fn came_to(&self, awaited: Vec<(usize, String, Duration)>, results: &mut [Value]) {
         let asked = std::time::Instant::now();
         for (at, ask, most) in awaited {
             let actors = self.actors.clone();
@@ -2148,15 +2201,6 @@ impl Mind {
                 .flatten();
             results[at] = outcomes::told(results[at].take(), outcome.as_ref());
         }
-        self.not_done(cause, calls, &results);
-        for (call, result) in calls.iter().zip(&results) {
-            if call.name == acts::ACT && result["ok"] == true {
-                answer
-                    .begun
-                    .extend(call.args["name"].as_str().map(str::to_owned));
-            }
-        }
-        results
     }
 
     /// Which of `calls`, asked for `line`, were not done, for the line after one whose answer
@@ -2272,6 +2316,7 @@ impl Mind {
         let ask = TaskAsk {
             id: format!("{id}-a1"),
             cause: Some(cause.to_owned()),
+            line_us: None,
             // The lamp's own idea: nobody asked for it.
             person: None,
             on: None,
@@ -2328,6 +2373,7 @@ impl Mind {
         let mut ask = TaskAsk {
             id,
             cause: Some(line.line.clone()),
+            line_us: line.was.as_ref().and_then(|was| was.ended_us),
             person: person.clone(),
             on: None,
             claim: pai_msgs::Claim {
@@ -2717,6 +2763,39 @@ impl Mind {
         told
     }
 
+    /// A `see` the model called: what it is told beside the picture, or why there is none. A read, as
+    /// a search is. The picture is kept in `answer` for the model's next message alone, so no record
+    /// of the results has it. `there`: whether the turn asked before it has ended, and since when.
+    async fn see(
+        &self,
+        line: &Line,
+        call: &Call,
+        there: Option<(bool, u64)>,
+        answer: &mut Answer,
+    ) -> Value {
+        let senses = self.senses.clone();
+        let since_us = there.map_or(0, |(_, since_us)| since_us);
+        let seen = tokio::task::spawn_blocking(move || senses.see(since_us)).await;
+        let (told, bytes) = match seen {
+            Ok(Ok(seen)) => {
+                let world = self.world().await;
+                let there = there.map(|(there, _)| there);
+                let told = see::told(&seen.glimpse, line.said_us(), there, world.as_ref());
+                let bytes = seen.jpeg.len();
+                answer.pictures.insert(call.id.clone(), seen.jpeg);
+                (told, bytes)
+            }
+            Ok(Err(why)) => (serde_json::json!({"ok": false, "why": why}), 0),
+            Err(_) => (serde_json::json!({"ok": false, "why": see::why::AWAY}), 0),
+        };
+        eprintln!(
+            "pai-mind: line {}: see: {} ({bytes} bytes)",
+            line.line,
+            told["why"].as_str().unwrap_or("a picture")
+        );
+        told
+    }
+
     /// A `status` the model called: what is set up, as the program that holds it says. A read, as a
     /// search is.
     async fn status(&self, line: &Line, call: &Call) -> Value {
@@ -2805,6 +2884,8 @@ struct Answer {
     waiting: Vec<marks::Marked>,
     /// How many were asked.
     marked: u32,
+    /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.
+    pictures: std::collections::HashMap<String, Vec<u8>>,
     /// The acts it called, begun or waiting their turn, that no mark has named yet: the first mark
     /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
     /// has just called.

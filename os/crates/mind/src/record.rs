@@ -100,6 +100,7 @@ impl Telling {
             .skip(self.messages)
             .map(|message| {
                 let mut message = message.clone();
+                crate::see::unpictured(&mut message);
                 // Who the lamp is, the same in each: once.
                 if let Some(rest) = message["content"]
                     .as_str()

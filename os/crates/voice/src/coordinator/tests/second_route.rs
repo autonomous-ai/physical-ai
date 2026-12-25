@@ -1773,6 +1773,15 @@ fn a_word_that_stops_a_kept_answer_is_a_line_of_its_own() {
                 if *request != begun[0] && samples.contains(&2_000))
         });
         assert_eq!(word, lines == 2, "{line:?}\n{summary}");
+        // It was said over the lamp's voice, which the pause has silenced by
+        // the time the line begins: without words in it, the answer goes on.
+        let over = run.seen.second.iter().any(|input| {
+            matches!(input, ProviderInput::Start {
+                request, over_the_lamps_voice: true, heard_of_cut: Some(_), ..
+            }
+                if *request != begun[0])
+        });
+        assert_eq!(over, lines == 2, "{line:?}\n{summary}");
     }
 }
 

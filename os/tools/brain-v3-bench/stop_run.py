@@ -114,7 +114,7 @@ def read_journal(rows):
 
 
 LAMP = re.compile(r"^pai-stop: (heard a stop word|a stop word with no speech): .* lamp=(\w+)$")
-OWN_WAS = re.compile(r"^pai-stop: its own word: .* heard_s=([0-9.]+) due_s=([0-9.]+) pace_learnt=(true|false)$")
+OWN_WAS = re.compile(r"^pai-stop: its own word: .* heard_s=([0-9.]+) due_s=([0-9.]+) pace_learnt=(true|false)(?: placed=(?:true|false))?$")
 
 
 def by_lamp(rows):
