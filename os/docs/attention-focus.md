@@ -64,8 +64,10 @@ reason than the focused face has now, or when the focused face has been out
 of view for 1 s. Some face in view is always the newest, so the focused face
 either has a reason now or gives the focus up: `why` is always the reason it
 has now, never one that has lapsed (a call 15 s old with no conversation is
-said as what the face is now). A face that follows an earlier track (`follows`, the
-eyes' refound face) keeps that track's focus and call.
+said as what the face is now). Each face is known by whose it is: the `track` of the one
+of `people` whose `ids` have it, and since when they have been here. Where the world
+lists none, a face that follows an earlier one (`follows`, the eyes' refound face) keeps
+that one's focus and call.
 
 **While the lamp speaks, only a call moves the focus from a face still in
 view.** The lamp makes no move of its own over its own words (#11876, finding
@@ -86,7 +88,7 @@ once a second.
 
 | Field | What it is |
 |---|---|
-| `track` | The eyes' passing face id, or `null` when nobody is the focus. Never a name |
+| `track` | Whose face it is, as `people[].track` in `world/state` has it (the eyes' passing id where the world lists none), or `null` when nobody is the focus. Never a name |
 | `why` | `called`, `heard`, `speaking`, `facing` or `arrived`; `null` with no face |
 | `line` | The line that face says now, as `signals.turn` names it, whatever the `why`: one who called is still heard at each line of the talk. Absent when they say none |
 | `since_us` | Since when this face is the focus, or nobody is |
@@ -205,7 +207,10 @@ newest waits: `pai-act` lets go an older turn to someone that has not begun
   known is no coming.
 - **Not for a face that is back** while `here` has someone all along: a person
   at the desk who reads, whose face the camera loses for more than a second,
-  is not met again each time they look up.
+  is not met again each time they look up. The same beside somebody else: the
+  world keeps their `track` when the eyes find the face under another id.
+- **Someone new beside those who are here, once** (`why: "arrived"`): a track
+  not in view since somebody came, as another face is in view.
 - **Never for `facing` alone:** someone simply sitting there is no turn, so a
   nod while they talk still plays.
 - **Not again** while the same person is held for the same reason. Someone who

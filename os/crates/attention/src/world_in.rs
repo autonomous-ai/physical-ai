@@ -50,6 +50,7 @@ impl WorldIn {
         };
         let looked = match &signals.faces {
             Some(look) if another(&mut self.look_at, look.at_us) => {
+                attention.people(&view.people, now_us);
                 attention.faces_aged(&look.it, now_us);
                 true
             }
@@ -367,5 +368,74 @@ mod tests {
         assert!(!asks(Some(true), true, T0 + 13 * S));
         assert!(!asks(Some(false), false, T0 + 80 * S));
         assert!(asks(Some(true), true, T0 + 81 * S));
+    }
+
+    /// Two people at the desk, neither looking at the lamp. One reads, their
+    /// face is lost, and the eyes find it under another id: the world says it is
+    /// the same person's, so nobody has come and the head isn't turned. Somebody
+    /// it says is new, beside them, has (Reviewer 5 on #12831).
+    #[test]
+    fn one_of_two_who_looks_up_again_has_not_come_and_a_third_person_has() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        // Each face in view: the eyes' id for it, whose it is, where, and since when.
+        let mut asks = |someone: bool, faces: &[(&str, &[&str], f64, u64)], now_us: u64| {
+            let seen: Vec<_> = faces
+                .iter()
+                .map(|(id, _, x, _)| {
+                    json!({ "id": id, "xmin": x - 0.1, "ymin": 0.3, "xmax": x + 0.1,
+                            "ymax": 0.5, "confidence": 0.9 })
+                })
+                .collect();
+            let mut view = picture(json!({ "faces": { "at_us": now_us, "faces": seen } }));
+            view.here = Some(pai_msgs::WorldHere {
+                someone,
+                since_us: 1,
+            });
+            view.people = serde_json::from_value(
+                faces
+                    .iter()
+                    .map(|(_, ids, _, since_us)| {
+                        json!({ "track": ids[0], "ids": ids, "known": false, "near": true,
+                                "facing": false, "speaking": false,
+                                "here_s": (now_us - since_us) / S })
+                    })
+                    .collect(),
+            )
+            .unwrap();
+            world.feed(&mut attention, &view, now_us);
+            let asked = attention.ask(now_us, "boot").is_some();
+            (asked, attention.focus(now_us).track)
+        };
+        let reads = ("f1", &["f1"][..], 0.3, T0 + S);
+        let stays = ("f2", &["f2"][..], 0.7, T0 + S);
+        assert!(!asks(false, &[], T0).0);
+        assert!(asks(true, &[reads, stays], T0 + S).0, "they came");
+        // One face is lost for 3 s, then for 20 s, each time back with a new id.
+        let mut at = T0 + S;
+        for (gone_s, back) in [
+            (3, ("f3", &["f1", "f3"][..], 0.3, T0 + S)),
+            (20, ("f4", &["f1", "f3", "f4"][..], 0.3, T0 + S)),
+        ] {
+            for _ in 0..gone_s {
+                at += S;
+                assert!(!asks(true, &[stays], at).0, "{gone_s}");
+            }
+            for _ in 0..4 {
+                at += S / 4;
+                let (asked, _) = asks(true, &[back, stays], at);
+                assert!(!asked, "{gone_s}: back, not come");
+            }
+        }
+        let third = ("f5", &["f5"][..], 0.5, at + S);
+        let (asked, track) = asks(true, &[stays, third], at + S);
+        assert!(asked, "somebody new");
+        assert_eq!(track.as_deref(), Some("f5"));
+        // The focus names them as the world does, whatever the eyes call the face now.
+        let (asked, track) = asks(
+            true,
+            &[stays, ("f6", &["f5", "f6"][..], 0.5, at + S)],
+            at + 2 * S,
+        );
+        assert_eq!((asked, track.as_deref()), (false, Some("f5")));
     }
 }

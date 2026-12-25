@@ -58,10 +58,10 @@
 use pai_bus::{Declaration, Kind};
 use pai_msgs::{
     ActFrom, ActRequest, ActionKind, AttendsTo, Body, Face, Faces, FacesAged, Place, SpeakingState,
-    StepAction, ThoughtAttends,
+    StepAction, ThoughtAttends, WorldPerson,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 mod world_in;
@@ -353,9 +353,15 @@ pub struct Attention {
     here: Option<bool>,
     /// Someone came to an empty desk, and no turn has been asked since.
     came: bool,
-    /// The first face in view of somebody who was here already: no turn is
-    /// asked for them only being there ([`Self::ask`]).
-    met: Option<String>,
+    /// Who has been in view since somebody came, by their track: one of them
+    /// back in view hasn't come again ([`Self::ask`]).
+    stay: HashSet<String>,
+    /// Those of them who came with somebody else in view, and have not been
+    /// turned to for it.
+    arrivals: HashSet<String>,
+    /// Whose each face in the newest look is, by the eyes' id for it: their
+    /// track in `world/state`'s `people`, and since when they have been here.
+    whose: HashMap<String, (String, u64)>,
     /// How many turns have been asked since it started, for each ask's id.
     asks: u64,
     /// Where the newest person's head must be ([`head_of`]), and when it
@@ -397,40 +403,78 @@ impl Attention {
         self.looked_age_ms = look.age_ms;
     }
 
-    /// A look of the eyes at `at_us`: every face in it is seen now. A face
-    /// that follows an earlier track (`follows`) keeps that track's first
-    /// sight, and the focus and the caller move to it.
+    /// Whose the faces of the next look are (`world/state`'s `people`), read at
+    /// `now_us`. The world keeps one track for somebody whose face the eyes lose
+    /// and find under another id, also beside somebody else.
+    pub fn people(&mut self, people: &[WorldPerson], now_us: u64) {
+        self.whose = people
+            .iter()
+            .flat_map(|person| {
+                let since_us = now_us.saturating_sub(u64::from(person.here_s) * 1_000_000);
+                let whose = (person.track.clone(), since_us);
+                person.ids.iter().map(move |id| (id.clone(), whose.clone()))
+            })
+            .collect();
+    }
+
+    /// The track `id` is known by: the world's, or the id where it says none.
+    fn track_of(&self, id: &str) -> String {
+        self.whose
+            .get(id)
+            .map_or_else(|| id.to_owned(), |(track, _)| track.clone())
+    }
+
+    /// A look of the eyes at `at_us`: every face in it is seen now, and kept by
+    /// its track ([`Self::people`]). Where the world says none, a face that
+    /// follows an earlier one (`follows`) keeps that one's first sight, and the
+    /// focus and the caller move to it.
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
         self.looked_us = Some(at_us);
         self.looked_age_ms = None;
+        let others = self.in_view(at_us).next().is_some();
         for face in &faces.faces {
             if face.id.is_empty() {
                 continue;
             }
-            let mut first = self.seen.get(&face.id).map(|seen| seen.first_us);
-            if let Some(old) = face.follows.as_deref().filter(|old| *old != face.id) {
+            let track = self.track_of(&face.id);
+            let mut first = self
+                .seen
+                .get(&track)
+                .map(|seen| seen.first_us)
+                .or_else(|| self.whose.get(&face.id).map(|(_, since_us)| *since_us));
+            let was = face.follows.as_deref().map(|old| self.track_of(old));
+            if let Some(old) = was.as_ref().filter(|old| **old != track) {
                 if let Some(was) = self.seen.remove(old) {
                     first = Some(first.map_or(was.first_us, |f| f.min(was.first_us)));
                 }
                 if let Some(held) = self.held.as_mut()
-                    && held.track == old
+                    && held.track == *old
                 {
-                    held.track = face.id.clone();
+                    held.track.clone_from(&track);
                 }
-                if let Some(met) = self.met.as_mut().filter(|met| *met == old) {
-                    met.clone_from(&face.id);
+                if self.stay.remove(old) {
+                    self.stay.insert(track.clone());
+                }
+                if self.arrivals.remove(old) {
+                    self.arrivals.insert(track.clone());
+                }
+                if let Some((asked, _)) = self.asked.as_mut().filter(|(asked, _)| asked == old) {
+                    asked.clone_from(&track);
                 }
                 for (caller, _) in self.called.iter_mut().chain(self.rising.iter_mut()) {
                     if caller == old {
-                        *caller = face.id.clone();
+                        caller.clone_from(&track);
                     }
                 }
-                if let Some(speaker) = self.speaker.as_mut().filter(|who| who.track == old) {
-                    speaker.track = face.id.clone();
+                if let Some(speaker) = self.speaker.as_mut().filter(|who| who.track == *old) {
+                    speaker.track.clone_from(&track);
                 }
             }
+            if self.stay.insert(track.clone()) && others {
+                self.arrivals.insert(track.clone());
+            }
             let seen = Seen::of(face, first.unwrap_or(at_us), at_us);
-            self.seen.insert(face.id.clone(), seen);
+            self.seen.insert(track, seen);
         }
     }
 
@@ -526,12 +570,21 @@ impl Attention {
     /// a minute past the last sight or sound of them). From nobody to someone,
     /// they have come; what is not known is no coming.
     pub fn here(&mut self, someone: Option<bool>) {
+        if someone == Some(false) {
+            self.nobody_here();
+        }
         if someone != Some(true) {
             self.came = false;
         } else if self.here == Some(false) {
             self.came = true;
         }
         self.here = someone;
+    }
+
+    /// Nobody is here any more: whoever comes next has come.
+    fn nobody_here(&mut self) {
+        self.stay.clear();
+        self.arrivals.clear();
     }
 
     /// What the stream attends to (its word in `world/state`), read at `now_us`. Said
@@ -891,26 +944,28 @@ impl Attention {
         stopped
     }
 
-    /// Turning to someone, if it is to be asked at `now_us` (`act/request`):
-    /// when the focus moves to another person who called, came or speaks, or
-    /// the person it holds calls the lamp, also when their last call is over
-    /// (past [`CALLED_US`], no conversation open), and once for each line they
-    /// are heard to begin: that is how the lamp shows it heard them, before it
-    /// knows a word. Someone who has come to an empty desk ([`Self::here`]) is
-    /// turned to once, also when they look at the lamp as they do. Somebody who
-    /// was here already is not, when their face comes back after they read or
-    /// looked away, nor is one who only faces the lamp (sitting there is no
-    /// turn). And once: the same person kept for the same reason asks nothing
-    /// more, so a nod while they talk still plays. Nobody in view forgets the
-    /// last ask. The id is never made twice: `boot` (the kernel's boot id, or the
-    /// scene's) tells one boot from another, and `now_us` one start of this
-    /// program from the next, whose count begins again. `pai-act` passes over
-    /// an id it has seen.
+    /// Turning to someone, if it is to be asked at `now_us` (`act/request`): when
+    /// the focus moves to another person who called, came or speaks, or the
+    /// person it holds calls the lamp, also when their last call is over (past
+    /// [`CALLED_US`], no conversation open), and once for each line they are
+    /// heard to begin: that is how the lamp shows it heard them, before it knows
+    /// a word. Someone who has come to an empty desk ([`Self::here`]) is turned
+    /// to once, also when they look at the lamp as they do. Somebody who was here
+    /// already is not, when their face comes back after they read or looked away,
+    /// alone or beside somebody else, nor is one who only faces the lamp (sitting
+    /// there is no turn). And once: the same person kept for the same reason asks
+    /// nothing more, so a nod while they talk still plays. Nobody in view forgets
+    /// the last ask. The id is never made twice: `boot` (the kernel's boot id, or
+    /// the scene's) tells one boot from another, and `now_us` one start of this
+    /// program from the next, whose count begins again. `pai-act` passes over an
+    /// id it has seen.
     pub fn ask(&mut self, now_us: u64, boot: &str) -> Option<ActRequest> {
         self.settle(now_us);
         let Some(held) = &self.held else {
             self.asked = None;
-            self.met = None;
+            if self.here != Some(true) {
+                self.nobody_here();
+            }
             return None;
         };
         // Turned to already: their coming asks no turn of its own.
@@ -925,12 +980,13 @@ impl Attention {
         {
             *why = held.why;
         }
-        if !self.came && matches!(held.why, Why::Facing | Why::Arrived) {
-            let back = self.asked.is_none()
-                && *self.met.get_or_insert_with(|| held.track.clone()) == held.track;
-            if back || held.why == Why::Facing {
-                return None;
-            }
+        let nothing_new = match held.why {
+            Why::Facing => true,
+            Why::Arrived => !self.arrivals.contains(&held.track),
+            _ => false,
+        };
+        if nothing_new && !self.came {
+            return None;
         }
         let new_person = self
             .asked
@@ -960,6 +1016,7 @@ impl Attention {
             Why::Heard
         };
         self.asked = Some((held.track.clone(), held.why));
+        self.arrivals.remove(&held.track);
         self.came = false;
         self.asks += 1;
         let boot: String = boot
