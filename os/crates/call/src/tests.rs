@@ -418,7 +418,7 @@ fn a_stop_keeps_the_window_from_where_it_cut_and_ends_the_calls_carry() {
 fn a_line_after_words_the_voices_state_never_showed_goes_on_with_them() {
     for went in [Went::Did, Went::Cut] {
         let mut call = Call::new();
-        call.unshown(Some("hello"));
+        call.unshown(Some("hello"), 95 * S);
         call.said("hello", went, 100 * S);
         begun(&mut call, "quite-well", 100 * S + WINDOW_US);
         assert_eq!(why(&mut call, 100 * S + WINDOW_US), Some(CalledWhy::Window));
@@ -435,13 +435,13 @@ fn a_line_after_words_the_voices_state_never_showed_goes_on_with_them() {
 #[test]
 fn an_answers_late_outcome_moves_no_end() {
     let mut call = Call::new();
-    call.unshown(Some("hello"));
+    call.unshown(Some("hello"), 88 * S);
     call.said("hello", Went::Did, 90 * S);
     spoke_until(&mut call, 100 * S);
     call.said("answer", Went::Cut, 104 * S);
     assert_eq!(call.words_ended_us, Some(100 * S));
     // The remark that waited for the answer ends later, by its own outcome.
-    call.unshown(Some("remark"));
+    call.unshown(Some("remark"), 101 * S);
     call.said("answer", Went::Did, 105 * S);
     assert_eq!(call.words_ended_us, Some(100 * S));
     call.said("remark", Went::Did, 108 * S);
@@ -1564,4 +1564,73 @@ fn a_settled_verdict_says_what_the_line_was_over() {
             );
         }
     }
+}
+
+/// The lamp says a hello for the ask `hello` from 90 s: never "speaking" on `voice/state`.
+fn over_its_hello() -> Call {
+    let mut call = Call::new();
+    call.voice(Voice::Listening, 89 * S);
+    call.unshown(Some("hello"), 90 * S);
+    call.voice(Voice::Listening, 91 * S);
+    call
+}
+
+/// "Hey Lamp, stop." over a remark of its own did nothing, and the remark went on for 6.8 s
+/// (`seam-stop-waits` on the virtual lamp, 25 Dec): by the model's hearing and by the words.
+#[test]
+fn a_stop_over_a_hello_or_a_remark_stops_it() {
+    let mut call = over_its_hello();
+    begun(&mut call, "l-1", 100 * S);
+    assert!(call.stop_heard(Some(CallKind::Stop), 100 * S + 400 * MS));
+    let stop = vec![("l-1".to_owned(), false, Some(CallKind::Stop))];
+    assert_eq!(said(&mut call, 100 * S + 400 * MS), stop);
+
+    let mut call = over_its_hello();
+    begun(&mut call, "l-1", 100 * S);
+    words(&mut call, "l-1", "Hey Lamp, stop.", 101 * S);
+    let told = settled_of(&mut call, 101 * S);
+    assert_eq!(told.kind, Some(CallKind::Stop));
+    assert_eq!(told.over, [OverWhat::Words]);
+}
+
+/// Once the hello is over, however that is told, a stop has nothing to stop.
+#[test]
+fn a_hello_is_over_by_its_outcome_the_next_line_or_a_new_voice() {
+    let ends: [fn(&mut Call); 4] = [
+        |call| call.said("hello", Went::Cut, 95 * S),
+        |call| call.unshown(None, 95 * S),
+        |call| call.new_voice(95 * S),
+        |call| {
+            call.voice(Voice::Speaking, 94 * S);
+            call.voice(Voice::Listening, 95 * S);
+        },
+    ];
+    for (n, end) in ends.iter().enumerate() {
+        let mut call = over_its_hello();
+        call.said("another", Went::Cut, 92 * S);
+        assert!(call.speaks(), "{n}");
+        end(&mut call);
+        assert!(!call.speaks(), "{n}");
+        assert_eq!(call.words_ended_us, Some(95 * S), "{n}");
+        assert!(call.spoke_at(94 * S) && !call.spoke_at(95 * S), "{n}");
+        begun(&mut call, "l-1", 100 * S);
+        assert!(!call.stop_heard(Some(CallKind::Stop), 100 * S + 400 * MS));
+    }
+}
+
+/// A tap over a hello stops it, as over an answer, and asks nothing else.
+#[test]
+fn a_tap_over_a_hello_is_no_call() {
+    let mut call = over_its_hello();
+    assert!(!call.tapped(99 * S, 99 * S + 100 * MS, 99 * S + 110 * MS));
+    call.said("hello", Went::Did, 100 * S);
+    assert!(call.tapped(102 * S, 102 * S + 100 * MS, 102 * S + 110 * MS));
+}
+
+/// An answer said over a hello or a remark goes on with it, as over an answer: no name is needed.
+#[test]
+fn an_answer_over_a_hello_goes_on_with_it() {
+    let mut call = over_its_hello();
+    begun(&mut call, "quite-well", 100 * S);
+    assert_eq!(why(&mut call, 100 * S), Some(CalledWhy::Window));
 }

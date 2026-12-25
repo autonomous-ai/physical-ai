@@ -300,7 +300,7 @@ impl Call {
         let unsure = word.is_none();
         let kind = word.unwrap_or(CallKind::Pause);
         let open = self.lines.iter().rposition(|line| line.ended_us.is_none());
-        let over = self.speaking || open.is_some_and(|index| self.lines[index].over_words);
+        let over = self.speaks() || open.is_some_and(|index| self.lines[index].over_words);
         let acts = self.acts(now_us) || open.is_some_and(|index| self.lines[index].over_a_move);
         let wanted = match kind {
             CallKind::Stop => over || acts || self.paused_us.is_some(),
@@ -358,6 +358,7 @@ impl Call {
         let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
             return;
         };
+        let speaks = self.speaks();
         let line = &mut self.lines[index];
         if line.settled {
             return;
@@ -435,7 +436,7 @@ impl Call {
                 }
                 // Words come after the line's end. If the lamp has begun to
                 // say something else since, the stop was not for that.
-                let new_speech = self.speaking
+                let new_speech = speaks
                     && self
                         .speech_began_us
                         .is_some_and(|began_us| began_us > line.start_us);
@@ -564,7 +565,7 @@ impl Call {
         if now_us.saturating_sub(released_us) >= TAP_FRESH_US {
             return false;
         }
-        let stopped_speech = self.speaking
+        let stopped_speech = self.speaks()
             || self
                 .speaking_seen_us
                 .is_some_and(|seen| seen.saturating_add(STOPPED_SPEECH_US) >= began_us);
@@ -585,6 +586,8 @@ impl Call {
         let spoke = self.speaking;
         self.speaking = state == Voice::Speaking;
         if self.speaking && !spoke {
+            // It says one thing at a time: a line it said before this is over.
+            self.unshown = None;
             self.speech_began_us = Some(at_us);
             self.paused_us = None;
         }
@@ -595,9 +598,14 @@ impl Call {
         }
     }
 
+    /// Whether the lamp speaks now, by `voice/state` or a line that isn't shown there.
+    fn speaks(&self) -> bool {
+        self.speaking || self.unshown.is_some()
+    }
+
     /// Whether the lamp was speaking at `at_us`: now, or in its last words.
     fn spoke_at(&self, at_us: u64) -> bool {
-        self.speaking
+        self.speaks()
             || (self.speech_began_us.is_some_and(|began| began <= at_us)
                 && self.words_ended_us.is_some_and(|ended| at_us < ended))
     }
@@ -618,11 +626,17 @@ impl Call {
             .is_some_and(|acted_us| at_us <= acted_us.saturating_add(ACTED_US))
     }
 
-    /// A line that is no reply begins (`voice/line`), said for `ask`: a hello, a remark, a skill's
-    /// words. `voice/state` never shows it as speech, so that a computer's hold on the body outlives
-    /// its own say; only its outcome tells where it ended ([`Self::said`]).
-    pub fn unshown(&mut self, ask: Option<&str>) {
-        self.unshown = ask.map(str::to_owned);
+    /// A line that is no reply begins at `at_us` (`voice/line`), said for `ask`: a hello, a remark, a
+    /// skill's words. `voice/state` never shows it as speech, so that a computer's hold on the body
+    /// outlives its own say; its outcome tells where it ended ([`Self::said`]). A line with no ask has
+    /// no end told, so nothing is kept of it but that the one before is over.
+    pub fn unshown(&mut self, ask: Option<&str>, at_us: u64) {
+        self.unshown_ended(at_us);
+        if let Some(ask) = ask {
+            self.unshown = Some(ask.to_owned());
+            self.speech_began_us = Some(at_us);
+            self.paused_us = None;
+        }
     }
 
     /// How the voice's act for `ask` went (`robot/outcome`), at `at_us`. Each of the lamp's lines has
@@ -630,15 +644,22 @@ impl Call {
     /// seconds after a cut, doesn't move it; of any other, it is this. A stop ends the call's carry.
     pub fn said(&mut self, ask: &str, went: Went, at_us: u64) {
         if self.unshown.as_deref() == Some(ask) {
-            self.unshown = None;
-            if matches!(went, Went::Did | Went::Cut) {
-                self.words_ended_us = Some(at_us);
-                // `spoke_at` is of the speech `voice/state` showed.
-                self.speech_began_us = None;
-            }
+            self.unshown_ended(at_us);
         }
         if went == Went::Cut {
             self.called_us = None;
+        }
+    }
+
+    /// The voice began anew at `at_us`: what it was saying is over, and no outcome will tell.
+    pub fn new_voice(&mut self, at_us: u64) {
+        self.unshown_ended(at_us);
+    }
+
+    fn unshown_ended(&mut self, at_us: u64) {
+        if self.unshown.take().is_some() {
+            self.words_ended_us = Some(at_us);
+            self.speaking_seen_us = Some(at_us);
         }
     }
 

@@ -216,6 +216,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut call = Call::new();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
+    let mut voice_seq = 0;
     let mut trouble_said = 0;
     eprintln!("pai-call: started, call/verdict said once for each line");
     while !stop.load(Ordering::Relaxed) {
@@ -227,7 +228,25 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         let mut any = take(&mut voice, &mut counts, |message| {
             match message.parse::<VoiceState>() {
                 Ok(state) => {
+                    // Its count begins again with the program.
+                    if message.header.seq < voice_seq {
+                        call.new_voice(message.header.at_us);
+                    }
+                    voice_seq = message.header.seq;
                     call.voice(state.state, message.header.at_us);
+                    true
+                }
+                Err(_) => false,
+            }
+        });
+        // Which ask a line is said for, never its words. Read before a line
+        // that may begin over it, and before the outcomes: it is told first.
+        any |= take(&mut said_lines, &mut counts, |message| {
+            match message.parse::<SaidLine>() {
+                Ok(line) => {
+                    if line.source != LineSource::Reply {
+                        call.unshown(line.ask.as_deref(), message.header.at_us);
+                    }
                     true
                 }
                 Err(_) => false,
@@ -375,18 +394,6 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                                 "pai-call: a tap that stopped the lamp's speech, or read too late, is no call"
                             );
                         }
-                    }
-                    true
-                }
-                Err(_) => false,
-            }
-        });
-        // Which ask a line is said for, never its words. Read before the outcomes: it is told first.
-        any |= take(&mut said_lines, &mut counts, |message| {
-            match message.parse::<SaidLine>() {
-                Ok(line) => {
-                    if line.source != LineSource::Reply {
-                        call.unshown(line.ask.as_deref());
                     }
                     true
                 }
