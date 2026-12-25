@@ -4999,7 +4999,8 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
             assert!(
                 messages.iter().any(|one| one["content"]
                     .as_str()
-                    .is_some_and(|told| told.contains(crate::tasks::SKILL_BEGUN))),
+                    .is_some_and(|told| told.contains(crate::tasks::SKILL_BEGUN)
+                        && told.contains(crate::tasks::SKILL_HAS))),
                 "{messages:?}"
             );
             // The bus takes the decision: one with a verb the contract hasn't is lost whole.

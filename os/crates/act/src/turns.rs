@@ -5044,6 +5044,46 @@ mod tests {
         );
     }
 
+    /// What the talk is told of a skill its agent does (`pai-mind`'s `SKILL_HAS`): beside it a mark of
+    /// the lamp's words is lost, dropped while a move of the skill plays and cut by its next one in
+    /// a gap, and a light of theirs has the higher claim.
+    #[test]
+    fn a_mark_beside_a_skill_somebody_asked_for_is_lost_and_its_light_hides_the_skills() {
+        let mut turns = Turns::new();
+        turns.works_are(works(
+            'a',
+            json!([{"id": 7, "status": "started", "line_us": 0, "cause": "line-7"}]),
+        ));
+        let step = |id: &str, kind: &str, what: &str| {
+            let mut act = req(id, id, "agent", kind, what);
+            act.task = Some(7);
+            act
+        };
+        let marked = |id: &str, kind: &str, what: &str| {
+            let mut act = req(id, "line-7", "talk", kind, what);
+            act.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
+                of: "line-7".into(),
+                mark: id.into(),
+            }));
+            act
+        };
+        let mut ask = |turns: &mut Turns, act: &ActRequest, now_us: u64| {
+            turns.request(act, &open(), &judged, now_us)
+        };
+        let first = ask(&mut turns, &step("s1", "body", "nod"), 10);
+        assert!(matches!(first, Taken::Given(Ask::Move { .. })), "{first:?}");
+        let beside = ask(&mut turns, &marked("m1", "body", "nod"), 20);
+        assert_eq!(beside, Taken::Passed("busy"));
+        turns.outcome("s1", &Went::Did, &open(), 30);
+        let gap = ask(&mut turns, &marked("m2", "body", "nod"), 40);
+        assert!(matches!(gap, Taken::Given(Ask::Move { .. })), "{gap:?}");
+        let next = ask(&mut turns, &step("s2", "body", "nod"), 50);
+        assert!(matches!(next, Taken::Given(Ask::Move { .. })), "{next:?}");
+        assert!(turns.has_head("s2"));
+        let its = claim_of(&step("s3", "light", "warm"));
+        assert!(claim_of(&marked("m3", "light", "warm")) > its);
+    }
+
     /// A light marked in the lamp's words is still there when they end: the speaking face covers it until then.
     #[test]
     fn a_light_marked_in_the_words_outlasts_them() {
