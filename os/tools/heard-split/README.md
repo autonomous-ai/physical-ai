@@ -1,0 +1,16 @@
+# heard-split
+
+What each speech-to-text model hears of a lamp's day under the speech split
+([second-voice.md](../../docs/second-voice.md), "The speech split"), from the lamp's own recording
+(`pai-bus record-all`). It prints numbers only, never a word that was said.
+
+    python3 -I os/tools/heard-split/count.py RECORDING...
+
+1. **Sound by model** (`voice/stt`): lines and minutes each was open for, and the second readings, with their wait. A
+   line Nova took over counts for both; the sound it was given from before that isn't in its minutes.
+2. **Lines by what called them** (`hearing/line`, `call/verdict`): the name, a touch, or the stream's own "for me", which
+   is a line said to the lamp without its name. The rest is the room.
+3. **Lines in the world view** (`world/state`'s `happened`): of the lines with words, how many got there.
+
+With the split off, `voice/stt` says nothing and Nova heard every line: part 1 is empty then.
+`count-test.py` checks it.
