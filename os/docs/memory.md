@@ -464,8 +464,9 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
 - **What it says:** the person's id only (`p-…`, `r-…` for their rules,
   `everyone` for the room's), or no person for a forget of every person.
   Never a name or anything kept: a forget of any other id memory takes (a
-  slug a caller chose, such as a name) is done but never told
-  (`MemoryForgot::check`, the reviewer's P3 1 on #2488).
+  slug a caller chose, such as a name) is told on `memory/forgot_one`: that
+  something was forgotten, never whose (`MemoryForgot::check`, the
+  reviewer's P3 1 on #2488).
 - **When:** after the asker has its answer, and after what is told of the
   days and the people is without it, so a forget never waits for the
   bus, and whether or not the asker took the answer, since the forget was
