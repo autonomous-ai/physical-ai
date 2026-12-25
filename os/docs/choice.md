@@ -19,7 +19,7 @@ longer starts it.
 |---|---|
 | A step's acts, carried out: the body's words, the light's words, a skill, a talk, a step's moves in order | `pai-act`, from `act/request` ([act.md](act.md)) |
 | Holding the lamp's own acts on the gate, `gate/hold` and the world's holds | `pai-act`: safety and privacy only |
-| A talk answering a line only on `pai-call`'s verdict | `pai-act`, which waits for the verdict |
+| A talk answering a line only on `pai-mind`'s verdict | `pai-act`, which waits for the verdict |
 | The kept rules about speaking first, the head's rest, the light's rest | gone: the brain decides (the product owner, 23 Dec 2026) |
 | The impulses' firing (`skills/impulses`, `mood/impulses`) and `policy/decisions` | gone: the stream decides when |
 | A step's `note` | `pai-memory`, which reads the step's notes itself |

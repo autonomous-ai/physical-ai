@@ -713,7 +713,7 @@ stop model; the offline replay example below still does.
   rose in the quiet keeps the bar of 0.9 until it falls, so talk that ends as
   the lamp begins to answer is no stop.
   `word` is left out, since the model gives one score for all three.
-  `pai-call` decides what a hearing means ([call.md](call.md)).
+  `pai-mind` decides what a hearing means ([call.md](call.md)).
 - **The lamp's own "wait" is not said.** The voice writes the lamp's words
   before they sound (`voice/said`, `voice/line`) and says when each piece
   of its sound plays (`voice/playout`). `pai-stop` places each stop word in
@@ -806,7 +806,7 @@ stop model; the offline replay example below still does.
   holds it still until the words lift it.
 - **Not yet trusted.** It has not run on a lamp. First come 500 played
   lines, the lamp saying both words itself among them, and an hour in the
-  office. Without it `pai-call` takes a stop from the line's words.
+  office. Without it `pai-mind` takes a stop from the line's words.
 ## Scoring played stops on each canceller stage: `stop_words_replay`
 
 Which stage of the echo canceller lets "Stop." through to `stop.onnx`

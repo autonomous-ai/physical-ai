@@ -38,7 +38,6 @@ giữa các lần hỏi. Lệnh dừng được ưu tiên.
 
 Mỗi lượt được nhận là lời nói khi mất mạng đều có thông báo tại đèn,
 kể cả khi người nói hỏi lại ngay hoặc đèn không nghe thấy tên mình.
-`PAI_OFFLINE_RINGS` chỉ điều khiển hẹn giờ và nhắc việc khi mất mạng.
 `PAI_SIMPLE_CALL` vẫn điều khiển hiển thị trạng thái nghe, với khoảng
 20 giây sau khi đèn phát lời nói, kể cả thông báo tại đèn. Nếu nhận
 dạng giọng nói hoặc kết nối thất bại trước khi xác định lời gọi, đèn
@@ -79,10 +78,8 @@ Khi tắt chế độ giữ, đèn bỏ nhận diện ngay nếu không đọc �
 ## Trợ lý cục bộ (#10529)
 
 Chọn `PAI_SECOND_CHAT=agent` và đặt `PAI_SECOND_AGENT_URL` thành
-`bus:mind/hear` hoặc `bus:voice/say`, so đúng từng chữ. Với `bus:mind/hear`,
-giọng nói hỏi `pai-mind` trên bus của đèn qua lời hỏi riêng `mind/hear`. Với
-`bus:voice/say`, mind tự nghe câu nói trên bus và trả lời từng đoạn qua
-`voice/say` (contract 0.153); giọng nói không hỏi gì. Dạng cũ
+`bus:voice/say`, so đúng từng chữ: mind tự nghe câu nói trên bus
+(`hearing/line`) và trả lời từng đoạn qua `voice/say` (contract 0.153). Dạng cũ `bus:mind/hear`,
 `http://127.0.0.1:<cổng>/v1` hay `http://[::1]:<cổng>/v1` bị từ chối như mọi
 giá trị khác. Unit sản phẩm đặt sẵn hai dòng này từ quy định 1 ngày 23/12/2026:
 mind trả lời mọi câu. Tuyến này không dùng khóa mô hình cá nhân: nếu người dùng

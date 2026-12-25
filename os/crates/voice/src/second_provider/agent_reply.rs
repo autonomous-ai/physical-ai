@@ -155,15 +155,10 @@ async fn answer_with(
 /// may say in its place has words enough to begin; never, if there is none.
 /// A care turn's lines wait for `request`'s end, whose turn they mark.
 ///
-/// An answer `request` itself cut in its middle is gone on with the same way,
-/// once speech to text has listened to `request` and found no word
-/// (`wordless`): the agent is asked what is said now under the line that answer
-/// is for, as `request` is no line yet. A stop, heard first, lets it all go.
-pub(super) async fn asked_ahead(
-    shared: &Shared,
-    request: u64,
-    mut wordless: tokio::sync::watch::Receiver<bool>,
-) {
+/// An answer `request` itself cut in its middle is done with at once: the mind
+/// says what comes now once that sound is settled as one with no words, so a
+/// noise that goes on is ended as soon as no word is found in it.
+pub(super) async fn asked_ahead(shared: &Shared, request: u64) {
     let mut older = shared.overtaken.take(request).await;
     let care = older.iter().any(|line| line.harm)
         || shared
@@ -191,33 +186,10 @@ pub(super) async fn asked_ahead(
             unheard,
             earlier: older,
             care: false,
-            was: was_of(shared, line.request),
         });
-        kept_round::ask_ahead(shared, (line.request, request), false, chat);
-    } else if let Some(of) = kept_round::cut_in_part(shared, request) {
-        let listened = wordless.wait_for(|wordless| *wordless).await.is_ok();
-        let cut = shared
-            .cut_heard
-            .lock()
-            .ok()
-            .and_then(|cut| *cut)
-            .filter(|(cut, _)| *cut == of);
-        if listened && cut.is_some() && kept_round::cut_in_part(shared, request) == Some(of) {
-            eprintln!(
-                "pai-voice second: request {request}: a sound with no words so far cut request {of}'s answer from the agent: the agent is asked now what is said next"
-            );
-            let chat = shared.services.agent_chat(AgentLine {
-                request: of,
-                words: String::new(),
-                why: pai_msgs::CalledWhy::Window,
-                cut,
-                unheard: false,
-                earlier: Vec::new(),
-                care: false,
-                was: was_of(shared, of),
-            });
-            kept_round::ask_ahead(shared, (of, request), true, chat);
-        }
+        kept_round::ask_ahead(shared, (line.request, request), chat);
+    } else if kept_round::cut_in_part(shared, request).is_some() {
+        return;
     }
     if let Some(mut answer) = kept_round::coming_answer(shared, request) {
         let mut pieces = Pieces {
@@ -309,6 +281,19 @@ async fn say_kept_pieces(
                 continue;
             }
             Some(Ok(ChatEvent::Done)) | None => None,
+            // The room's sound cut its line before the usage limit was told.
+            Some(Err(net::Error::UsageLimit(reset))) => {
+                let told = said == 0
+                    && say_the_limit(shared, (request, true), reset)
+                        .await
+                        .unwrap_or(false);
+                if told {
+                    // The lamp's own words: they end no refusal.
+                    shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
+                    complete_fixed(shared, request).await;
+                }
+                return told || said > 0;
+            }
             // Failed, or a tool event: nothing more of it is said.
             Some(_) => break,
         };
@@ -375,11 +360,24 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
     }
 }
 
-/// What `request`'s line was said over and when it ended, as `pai-call` settled it (contract
-/// 0.122).
-fn was_of(shared: &Shared, request: u64) -> Option<pai_msgs::LineWas> {
-    let settled = shared.settled.as_ref()?.now(request)?;
-    Some(pai_msgs::LineWas::from(&settled))
+/// The mind's model is at its usage limit, and nothing of this line was
+/// answered: a person who spoke (`heard`) hears so, and when it comes back
+/// ([`say_limit`]), not that their line was lost. Every line let in hears it.
+/// Nothing is done here without the mind: it may have acted before its model
+/// was refused. True when the line was said.
+async fn say_the_limit(
+    shared: &Shared,
+    (request, heard): (u64, bool),
+    reset: Option<i64>,
+) -> Result<bool, Stop> {
+    let Some(lasted) = shared
+        .down
+        .as_ref()
+        .and_then(|down| down.refused(429, true))
+    else {
+        return Ok(false);
+    };
+    say_limit(shared, (request, heard, true), true, lasted, reset).await
 }
 
 /// The answer cut before what is asked now, in `request`'s turn, and how much
@@ -389,9 +387,8 @@ fn cut_before(shared: &Shared, request: u64) -> (Option<(u64, u32)>, bool) {
     match kept_round::unheard_ahead(shared, request) {
         Some(of) => (Some((of, 0)), true),
         None => {
-            let rest = kept_round::rest_unheard(shared, request).map(|of| (of, 0));
-            let cut = || shared.cut_heard.lock().ok().and_then(|cut| *cut);
-            (rest.or_else(cut), false)
+            let cut = shared.cut_heard.lock().ok().and_then(|cut| *cut);
+            (cut, false)
         }
     }
 }
@@ -433,7 +430,6 @@ async fn stream_reply(
                     .care
                     .as_ref()
                     .is_some_and(|care| care.is_turn(request)),
-                was: was_of(shared, request),
             };
             (shared.services.agent_chat(line), unheard)
         }
@@ -456,6 +452,10 @@ async fn stream_reply(
         let text = match event {
             Some(Ok(ChatEvent::Text(text))) => {
                 reached(times, |t| &mut t.chat);
+                // Its model answers: the usage limit, if any, has passed.
+                if let Some(down) = &shared.down {
+                    down.answered();
+                }
                 Some(text)
             }
             Some(Ok(ChatEvent::Done)) => None,
@@ -477,7 +477,13 @@ async fn stream_reply(
                 }
                 continue;
             }
-            Some(Err(e)) => return Err(Stop::Failed(fault(&e))),
+            Some(Err(e)) => {
+                if let net::Error::UsageLimit(reset) = e {
+                    let heard = playback.asked == Asker::Spoken;
+                    say_the_limit(shared, (request, heard), reset).await?;
+                }
+                return Err(Stop::Failed(fault(&e)));
+            }
             // A tool event or a truncated stream must never trigger local work.
             _ => return Err(Stop::Failed(Fault::Protocol)),
         };
@@ -680,15 +686,6 @@ mod tests {
                 typed: false,
             }
         ));
-        for timer in [false, true] {
-            assert!(!handles(
-                services,
-                Asker::Reminder {
-                    timer,
-                    moment: !timer
-                }
-            ));
-        }
     }
 
     #[test]

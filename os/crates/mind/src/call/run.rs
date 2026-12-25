@@ -1,0 +1,496 @@
+//! The judge as `pai-mind` runs it, on a thread of its own: reads the lines a person begins
+//! (`hearing/turn`), the lamp's name heard (`name/heard`), taps of its head and presses of its main
+//! button (`controls/touch`), whether it speaks (`voice/state`; a line that never shows there begins
+//! on `voice/line` and ends on `robot/outcome`), and says once for each line, on `call/verdict`,
+//! whether it was called and why (`docs/call.md`). A line no name and no hand called it asks a model
+//! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
+//! those, and still hears a stop.
+use super::{Answer, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
+use crate::clock::now_us as clock_now;
+use crate::for_me::{self, Heard};
+use crate::model::Model;
+use crate::{Line, Mind, aloud};
+use pai_bus::{Bus, Message, Subscriber};
+use pai_msgs::{
+    Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
+    HearingTurn, Level, LineSource, NameHeard, RobotOutcome, SaidLine, SkillEvent, StopHeard,
+    StopWord, TouchEvent, TouchGesture, TouchSource, VoiceState, WorldState, WorldView,
+};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// The part's name in its `diagnostics` reports.
+const HEALTH_NAME: &str = "call";
+/// Nothing waiting on any topic: rest this long before looking again. A
+/// verdict is due at most this late after what decides it is read.
+const REST: Duration = Duration::from_millis(10);
+/// The most messages taken from one topic before looking at the others.
+const MOST_AT_ONCE: usize = 64;
+/// How often the judge says how it is on `diagnostics`.
+const DIAGNOSTIC_US: u64 = 1_000_000;
+
+/// What was read and said since it started.
+#[derive(Debug, Default)]
+struct Counts {
+    received: u64,
+    unreadable: u64,
+    failing: u64,
+    called: u64,
+    not_called: u64,
+}
+
+/// Takes what is waiting on `subscriber`, without waiting, and gives each
+/// message to `feed`. True if anything was read.
+fn take(
+    subscriber: &mut Subscriber,
+    counts: &mut Counts,
+    mut feed: impl FnMut(&Message) -> bool,
+) -> bool {
+    let mut any = false;
+    for _ in 0..MOST_AT_ONCE {
+        match subscriber.recv(Duration::ZERO) {
+            Ok(Some(message)) => {
+                any = true;
+                if feed(&message) {
+                    counts.received += 1;
+                } else {
+                    counts.unreadable += 1;
+                }
+            }
+            Ok(None) => break,
+            Err(_) => {
+                counts.failing += 1;
+                break;
+            }
+        }
+    }
+    any
+}
+
+/// A tap: of the head, or a press of the main button let go under its
+/// hold, as the voice takes one. A hold is never a call.
+fn a_tap(touch: &TouchEvent) -> bool {
+    touch.gesture == TouchGesture::Tap
+        && matches!(touch.source, TouchSource::Head | TouchSource::Primary)
+}
+
+/// The stop words heard in the sound, taken from `pai-stop` alone, as the kernel names it (Linux,
+/// every lamp): one makes the lamp go still at once.
+#[cfg(target_os = "linux")]
+fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(
+        StopHeard::TOPIC,
+        SUBSCRIBER,
+        StopHeard::TYPE,
+        StopHeard::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a sender: read by its type alone.
+#[cfg(not(target_os = "linux"))]
+fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
+}
+
+/// What the body says of itself, taken from `pai-body` alone, as the kernel names it (Linux, every
+/// lamp): it decides whether a stop has something to stop.
+#[cfg(target_os = "linux")]
+fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(topic, SUBSCRIBER, type_name, BodyNow::WRITERS)
+}
+
+/// Off Linux no kernel names a sender: read by its type alone.
+#[cfg(not(target_os = "linux"))]
+fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(topic, SUBSCRIBER, type_name)
+}
+
+/// How a line nothing called is asked about: the model, and the runtime its answers come on.
+pub struct Asking {
+    pub model: Arc<dyn Model>,
+    pub runtime: tokio::runtime::Handle,
+    /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
+    pub talk: Option<Arc<Mind>>,
+}
+
+impl Asking {
+    /// Asks whom `line`, over by `now_us`, was said to; the answer goes to `told`. False when there
+    /// is nothing to ask with: no words, or no world view. The journal has the answer's code, never
+    /// a word of the line. `talk`: the line as it is answered, whose stop or mute ends the question
+    /// and the talk begun beside it.
+    fn ask(
+        &self,
+        bus: &Bus,
+        line: &HearingLine,
+        now_us: u64,
+        told: &mpsc::Sender<(String, Answer)>,
+        talk: Option<Line>,
+    ) -> bool {
+        let world = bus
+            .latest(WorldState::TOPIC)
+            .ok()
+            .flatten()
+            .filter(|message| !message.expired)
+            .and_then(|message| message.parse::<WorldView>().ok());
+        let Some(heard) = world.and_then(|world| Heard::of(line, now_us, &world)) else {
+            return false;
+        };
+        let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
+        let talk = self.talk.clone().zip(talk);
+        self.runtime.spawn(async move {
+            let began = Instant::now();
+            let over = async {
+                match &talk {
+                    Some((mind, talk)) => {
+                        mind.until_ended(talk).await;
+                        mind.drop_begun(&talk.line, "ended");
+                    }
+                    None => std::future::pending().await,
+                }
+            };
+            let answer = tokio::select! {
+                answer = for_me::ask(&*model, &heard) => answer,
+                () = over => {
+                    eprintln!("pai-call: line {line}: a stop or a mute ended the question");
+                    let _ = told.send((line, Answer::NobodyKnows));
+                    return;
+                }
+            };
+            let after = began.elapsed().as_millis();
+            let answer = match answer {
+                Ok(to) => {
+                    eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
+                    if to.for_lamp() {
+                        Answer::ForTheLamp
+                    } else {
+                        Answer::NotForIt
+                    }
+                }
+                Err(why) => {
+                    eprintln!(
+                        "pai-call: line {line}: no answer ({}) after {after} ms",
+                        why.0
+                    );
+                    Answer::NobodyKnows
+                }
+            };
+            // Nobody listens only once the judge has stopped.
+            let _ = told.send((line, answer));
+        });
+        true
+    }
+}
+
+/// Judges every line until `stop`, and then says that it stops on purpose. `bus` is the program's,
+/// on the scene's clock when it runs on one.
+pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::Result<()> {
+    let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
+    let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    let mut nears = bus.subscribe_typed(NameHeard::NEAR_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
+    let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
+    let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
+    let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
+    let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
+    let mut body = of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?;
+    let mut lease = of_the_body(bus, BodyLease::TOPIC, BodyLease::TYPE)?;
+    let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
+    let mut acting = Acting::new();
+    let mut stops = stop_words(bus)?;
+    let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
+    // The lines just over, until the look they came in has asked about them.
+    let mut over: Vec<HearingLine> = Vec::new();
+    let (told, answers) = mpsc::channel::<(String, Answer)>();
+    let mut out =
+        bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
+    let mut diagnostics =
+        bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
+    if crate::clock::other() {
+        // The header says whose time it is, so the scene's checks see one clock.
+        out.stamp_monotonic_clock();
+        diagnostics.stamp_monotonic_clock();
+    }
+    let mut call = Call::new();
+    let mut counts = Counts::default();
+    let mut said_at: Option<u64> = None;
+    let mut voice_seq = 0;
+    let mut trouble_said = 0;
+    eprintln!("pai-call: started, call/verdict said once for each line");
+    while !stop.load(Ordering::Relaxed) {
+        // A line's start, a tap's times and the words' end are the
+        // publishers' own, on the host's monotonic clock as the contract has
+        // them. A hearing is timed by when it is read, less how long before
+        // the name began. Whether the lamp speaks or acts is read first, so a
+        // line or a tap read with it is judged by it.
+        let mut any = take(&mut voice, &mut counts, |message| {
+            match message.parse::<VoiceState>() {
+                Ok(state) => {
+                    // Its count begins again with the program.
+                    if message.header.seq < voice_seq {
+                        call.new_voice(message.header.at_us);
+                    }
+                    voice_seq = message.header.seq;
+                    call.voice(state.state, message.header.at_us);
+                    true
+                }
+                Err(_) => false,
+            }
+        });
+        // Which ask a line is said for, never its words. Read before the outcomes: it is told first.
+        any |= take(&mut said_lines, &mut counts, |message| {
+            match message.parse::<SaidLine>() {
+                Ok(line) => {
+                    if line.source != LineSource::Reply {
+                        call.unshown(line.ask.as_deref(), message.header.at_us);
+                    }
+                    true
+                }
+                Err(_) => false,
+            }
+        });
+        any |= take(&mut outcomes, &mut counts, |message| {
+            match message.parse::<RobotOutcome>() {
+                Ok(outcome) => {
+                    if outcome.who == Actor::Voice {
+                        call.said(&outcome.ask, outcome.at_us);
+                    }
+                    true
+                }
+                Err(_) => false,
+            }
+        });
+        any |= take(&mut posture, &mut counts, |message| {
+            match message.parse::<BodyPosture>() {
+                Ok(body) if body.check().is_ok() => {
+                    acting.posture(&body, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut body, &mut counts, |message| {
+            match message.parse::<BodyNow>() {
+                Ok(now) if now.check().is_ok() => {
+                    acting.body(&now, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut lease, &mut counts, |message| {
+            match message.parse::<BodyLease>() {
+                Ok(held) if held.check().is_ok() => {
+                    acting.lease(&held, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut skills, &mut counts, |message| {
+            match message.parse::<SkillEvent>() {
+                Ok(event) if event.check().is_ok() => {
+                    acting.skill(&event, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        let now_us = clock_now();
+        if acting.set_going(now_us) {
+            call.acting(now_us);
+        }
+        any |= take(&mut turns, &mut counts, |message| {
+            match message.parse::<HearingTurn>() {
+                Ok(turn) if turn.check().is_ok() => {
+                    call.turn(&turn.line, turn.state, turn.since_us);
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut names, &mut counts, |message| {
+            match message.parse::<NameHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    let ago_us = u64::from(heard.ago_ms) * 1_000;
+                    call.heard(heard.score, clock_now().saturating_sub(ago_us));
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut nears, &mut counts, |message| {
+            match message.parse::<NameHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    // One at the bar is on `name/heard` too, with its own start.
+                    if heard.score < LEAST_SCORE {
+                        let ago_us = u64::from(heard.ago_ms) * 1_000;
+                        call.heard(heard.score, clock_now().saturating_sub(ago_us));
+                    }
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut stops, &mut counts, |message| {
+            match message.parse::<StopHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    // With no word it is a pause, unsure until the line's words tell.
+                    let word = heard.word.map(|word| match word {
+                        StopWord::Stop => CallKind::Stop,
+                        StopWord::Pause => CallKind::Pause,
+                    });
+                    // Said, or a stop word that led to nothing can't be told from one
+                    // never read (3 of 18 on a lamp, hear-m2, #12464, 24 Dec).
+                    if !call.stop_heard(word, clock_now()) {
+                        eprintln!(
+                            "pai-call: a stop word heard ({:.3}) asks nothing: the lamp neither speaks, moves nor runs a skill, or is paused already",
+                            heard.score
+                        );
+                    }
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut lines, &mut counts, |message| {
+            match message.parse::<HearingLine>() {
+                Ok(line) if line.check().is_ok() => {
+                    let before = call.stop_stands(&line.line).filter(|_| line.r#final);
+                    call.words(&line, clock_now());
+                    // Why a near hearing called or didn't: how its words open, by
+                    // kind, never which words (hear-m2, #12464, 24 Dec: 0.899 and
+                    // 0.843 didn't, and nothing told why).
+                    if line.r#final
+                        && let Some(score) = call.nearly_named(&line.line)
+                    {
+                        eprintln!(
+                            "pai-call: line {} nearly had its name ({score:.3}), and opens with {}",
+                            line.line,
+                            opens_with(line.words.as_deref().unwrap_or_default())
+                        );
+                    }
+                    // Whether the words came, and lifted the pause: on the test lamp
+                    // they didn't in 7 of 7 lines with the name (hear-m2, #12464,
+                    // 24 Dec). How many words, never which.
+                    if let Some(stood) = before {
+                        let stands = call.stop_stands(&line.line) == Some(true);
+                        let words = line.words.as_deref().unwrap_or_default();
+                        eprintln!(
+                            "pai-call: line {} is over with {} words, a stop heard in it: {}",
+                            line.line,
+                            words.split_whitespace().count(),
+                            match (stood, stands) {
+                                (_, true) => "it stands",
+                                (true, false) => "the words took it back",
+                                (false, false) => "taken back before them",
+                            }
+                        );
+                    }
+                    over.push(line);
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut touches, &mut counts, |message| {
+            match message.parse::<TouchEvent>() {
+                Ok(touch) => {
+                    if a_tap(&touch) {
+                        let released_us = touch.released_us.unwrap_or(touch.observed_us);
+                        if !call.tapped(touch.began_us, released_us, clock_now()) {
+                            eprintln!(
+                                "pai-call: a tap that stopped the lamp's speech, or read too late, is no call"
+                            );
+                        }
+                    }
+                    true
+                }
+                Err(_) => false,
+            }
+        });
+        for (line, answer) in answers.try_iter() {
+            any = true;
+            call.answered(&line, answer);
+        }
+        let now_us = clock_now();
+        let verdicts = call.take(now_us);
+        for id in call.to_ask() {
+            let line = over.iter().find(|line| line.r#final && line.line == id);
+            let talk = line
+                .zip(call.if_for_me(&id, now_us))
+                .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
+            let asked = asking
+                .zip(line)
+                .filter(|(asking, line)| asking.ask(bus, line, now_us, &told, talk.clone()));
+            if let Some((asking, _)) = asked {
+                if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {
+                    mind.begin(talk, &asking.runtime);
+                }
+            } else {
+                eprintln!("pai-call: line {id}: nobody could be asked whom it was said to");
+                call.answered(&id, Answer::NobodyKnows);
+            }
+        }
+        over.clear();
+        for verdict in verdicts {
+            if verdict.check().is_err() {
+                continue;
+            }
+            // Each line once, by its settled verdict.
+            if verdict.settled && verdict.called.open {
+                counts.called += 1;
+            } else if verdict.settled {
+                counts.not_called += 1;
+            }
+            let judged = match (verdict.kind, verdict.called.why) {
+                (Some(kind @ (CallKind::Stop | CallKind::Pause)), _) => format!("asked: {kind:?}"),
+                (_, Some(why)) => format!("called by {why:?}"),
+                (_, None) => "not called".to_owned(),
+            };
+            let best = verdict
+                .score
+                .map_or_else(|| "none".to_owned(), |score| format!("{score:.3}"));
+            eprintln!(
+                "pai-call: line {} {}{judged} after {} ms (best hearing {best})",
+                if verdict.line.is_empty() {
+                    "not begun yet:"
+                } else {
+                    &verdict.line
+                },
+                if verdict.settled { "settled: " } else { "" },
+                verdict.waited_ms
+            );
+            let _ = out.publish_json(now_us, &verdict);
+        }
+        if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {
+            let trouble = counts.unreadable + counts.failing;
+            let diagnostic = if trouble > trouble_said {
+                Diagnostic::new(Level::Warn, HEALTH_NAME, "a message could not be read")
+            } else {
+                Diagnostic::ok(HEALTH_NAME)
+            }
+            .with("received", counts.received)
+            .with("unreadable", counts.unreadable)
+            .with("failing", counts.failing)
+            .with("called", counts.called)
+            .with("not_called", counts.not_called)
+            .with("waiting", call.waiting() as u64);
+            trouble_said = trouble;
+            let _ = diagnostics.publish_json(now_us, &diagnostic);
+            said_at = Some(now_us);
+        }
+        if !any {
+            thread::sleep(REST);
+        }
+    }
+    // Stopped on purpose: pai-health forgets the part rather than count its
+    // silence as a part that stopped working.
+    let _ = diagnostics.publish_json(clock_now(), &Diagnostic::stopping(HEALTH_NAME));
+    eprintln!("pai-call: stopped on purpose");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

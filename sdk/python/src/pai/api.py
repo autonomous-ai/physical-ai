@@ -17,7 +17,7 @@ class topics:
     act_ask_reply = Topic("act/ask/reply")
     """`turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came."""
     act_ask_request = Topic("act/ask/request")
-    """The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind` to `pai-act`: an `ActRequest` as on `act/request`, for an ask that answers a person."""
+    """The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,…"""
     act_now = Topic("act/now")
     """What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next…"""
     act_turns = Topic("act/turns")
@@ -190,8 +190,6 @@ class topics:
     """Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends."""
     humans_posture = Topic("humans/posture")
     """How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s…"""
-    learn_notes = Topic("learn/notes")
-    """What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms`"""
     light_command = Topic("light/command")
     """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`)."""
     light_drawn = Topic("light/drawn")
@@ -243,7 +241,7 @@ class topics:
     mind_state = Topic("mind/state")
     """What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``…"""
     mood_state = Topic("mood/state")
-    """The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named."""
+    """The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`…"""
     name_heard = Topic("name/heard")
     """The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began."""
     name_near = Topic("name/near")
@@ -305,6 +303,8 @@ class topics:
     """pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md)"""
     setup_language = Topic("setup/language")
     """The owner's language as setup keeps it (`{language: 'en' | 'vi' | 'ja' | 'zh' | 'ko' | 'fr' | 'da' | 'es' | null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`…"""
+    setup_zone = Topic("setup/zone")
+    """The time zone a person gave the lamp (`{zone: 'Asia/Ho_Chi_Minh' | null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f…"""
     skills_ask = Topic("skills/ask")
     """A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`…"""
     skills_changed = Topic("skills/changed")
@@ -370,11 +370,11 @@ class topics:
     voice_mute = Topic("voice/mute")
     """Whether the voice's software mute is on (`muted`), and why: `reason: 'sleep'` when a hold (the head's, the button's or the base's, #9036) or a spoken 'go to sleep' put the lamp to sleep, absent for…"""
     voice_now = Topic("voice/now")
-    """Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so."""
+    """Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so."""
     voice_permission = Topic("voice/permission")
     """voice/permission"""
     voice_phrase = Topic("voice/phrase")
-    """When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),…"""
+    """When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),…"""
     voice_playout = Topic("voice/playout")
     """Committed speaker interval and its level, with cancellation identity"""
     voice_privacy = Topic("voice/privacy")

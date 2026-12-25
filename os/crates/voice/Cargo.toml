@@ -112,7 +112,7 @@ pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # Exercise the actual app erase writer in setup privacy regressions.
 pai-eyes = { path = "../eyes" }
 pai-ears = { path = "../ears" }
-# The mind a line is handed to on the bus (`second_provider::mind_ask`):
+# The mind the lamp's own notes go to on the bus (`second_provider::agent_line`):
 # tested against, never linked.
 pai-mind = { path = "../mind" }
 # The reader of what `expression_out` says: tested against, never linked.

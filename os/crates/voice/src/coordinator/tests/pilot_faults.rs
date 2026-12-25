@@ -1287,9 +1287,6 @@ impl Peers {
                     | ProviderInput::LookHeld { .. }
                     | ProviderInput::LookLetGo { .. },
                 )) => {}
-                Ok(Some(ProviderInput::Reminder { .. })) => {
-                    panic!("reminders are disabled in this fixture")
-                }
                 Ok(None) | Err(_) => break,
             }
         }

@@ -42,7 +42,7 @@ Nothing is built to a shape that isn't written down.
   - **The server lists its callers,** each a unit and its user (`Writer::new("pai-mind.service", "pai")`). An actor knows its sender by its unit, never by what a message says about itself.
   - **Every actor takes `pai-mind.service` as a caller,** beside its own callers.
 - **A service is private** (`Server::bind_private`, `Client::new_private_from`) when either side carries a person's words, who they are, or what the lamp remembers. A private caller also names the server it takes answers from. Requests and answers then go only between the two; observers see a receipt with no content. See [bus.md](bus.md), "Private calls".
-- **No words on a topic.** Topics carry codes, counts and states. A person's words travel only by private calls: `mind/hear`, `voice/say`, `memory/recall`.
+- **No words on a topic.** Topics carry codes, counts and states. A person's words travel only by `hearing/line`, which stays on the lamp, and by private calls: `mind/hear`, `voice/say`, `memory/recall`.
 - **`Writer::same_user()` is for a developer's stand-in only.** It is compiled off Linux, and no product service lists it.
 
 ## 3. No orphans, and the lanes

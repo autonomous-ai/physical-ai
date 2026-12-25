@@ -114,10 +114,10 @@ Environment=PAI_FIRST_OUTPUT=/var/lib/pai/voice/first-output
 # The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (PAI_OWN_KEYS above); needs second.json and the relay key.
 Environment=PAI_VOICE_ROUTE=second
 Environment=PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json
-# Every line is answered by the mind (ruling 1 of 23 Dec 2026, docs/mind.md): the voice hands it
-# over the bus's private ask `mind/hear` and speaks the mind's words. It has no answer of its own.
+# Every line is answered by the mind (ruling 1 of 23 Dec 2026, docs/mind.md), which hears it on
+# the bus: the voice speaks the mind's words as they come on `voice/say`. It has no answer of its own.
 Environment=PAI_SECOND_CHAT=agent
-Environment=PAI_SECOND_AGENT_URL=bus:mind/hear
+Environment=PAI_SECOND_AGENT_URL=bus:voice/say
 Environment=PAI_SECOND_SEARCH=deepseek
 Environment=PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo
 # DeepSeek via the relay address from second.json unless the person's own DeepSeek key (PAI_OWN_KEYS) (#2978, #1934); no PAI_SECOND_DEEPSEEK_BASE_URL here (#2882).
@@ -207,9 +207,6 @@ Environment=PAI_MIXER_CONTROL=Speaker
 # to 06:00; all night under the caps on lamp-06c1 through restarts and silence (#2804, 22-23 Oct).
 Environment=PAI_OUTPUT_CAPS=on
 Environment=PAI_START_OFFLINE=on
-# PAI_OFFLINE_RINGS: with no link, a due timer or reminder rings on time from its clip; read by the voice and
-# its Schedule consumer, a child with this unit's environment. Its why and rules are its row in docs/switches.md (#8632, #8708).
-Environment=PAI_OFFLINE_RINGS=on
 Environment=PAI_RING_ASLEEP=on
 # PAI_LIGHT_KEEP: the person's light kept in /var/lib/pai/light across a restart, so sleep keeps following the
 # app's "Keep a light on while resting" switch after one (#8634, #1464); its row in docs/switches.md.
@@ -359,11 +356,7 @@ Environment=PAI_SKILL_RECURRING_TOLD=on
 Environment=PAI_MAKE_STANDING_TOLD=on
 # #10266: a one-sentence standing ask ("when I say urgent, read urgent emails") forces make_skill; second worker only (docs/switches.md).
 Environment=PAI_STANDING_MAKE_ASKED=on
-# A due reminder is timed by the Reminders skill (lampOS/skills/reminders): the voice keeps its words and
-# its acknowledgement, and says it itself when no ask has come within 10 s, so none is lost (#939).
-Environment=PAI_SCHEDULE_SPEAK=skill
 Environment=PAI_SCHEDULE_SOCKET=/run/pai-schedule/call.sock
-Environment=PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/schedule-delivery
 Environment=PAI_MEMORY_SOCKET=/run/pai-memory/memory.sock
 Environment=PAI_MEMORY_DAYS=on
 # PAI_MEMORY_PERSONAL_NEEDS_FACE: its why and rules are its row in docs/switches.md.

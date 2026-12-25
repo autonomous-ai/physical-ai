@@ -406,6 +406,8 @@ impl Actor {
     pub fn of_call(name: &str) -> Self {
         if Self::VOLUME_CALLS.contains(&name) {
             Self::Voice
+        } else if crate::ActionServer::of_setting(name) == Some(crate::ActionServer::Light) {
+            Self::Light
         } else {
             Self::Actions
         }
@@ -475,6 +477,24 @@ pub struct RobotOutcome {
     /// their end, spaces left out. Absent for everything else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<u32>,
+}
+
+impl RobotOutcome {
+    /// The voice's `why` of words cut by the button's stop.
+    pub const HAND_STOP: &str = "hand_stop";
+    /// By a touch on the head.
+    pub const HEAD_STOP: &str = "head_stop";
+    /// By "stop", said over them.
+    pub const SPOKEN_STOP: &str = "spoken_stop";
+
+    /// Whether a person stopped it, told so by the voice.
+    pub fn stopped_by_a_person(&self) -> bool {
+        let why = self.why.as_deref();
+        self.outcome == Went::Cut
+            && [Self::HAND_STOP, Self::HEAD_STOP, Self::SPOKEN_STOP]
+                .into_iter()
+                .any(|stop| why == Some(stop))
+    }
 }
 
 /// A step of a run that wasn't done, or not to its end ([`RobotOutcome::undone`]).
@@ -611,7 +631,7 @@ pub enum TurnState {
 /// `pai-expression` and `pai-world`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingTurn {
-    /// The line's id, as `hearing/line` and `mind/hear` carry it.
+    /// The line's id, as `hearing/line` carries it.
     pub line: String,
     pub state: TurnState,
     /// When this state began.
@@ -665,8 +685,8 @@ pub enum CalledWhy {
     Touch,
     /// A paired computer opened it.
     Computer,
-    /// With none of the others: the brain took it as said to the lamp, its
-    /// step's `listening` answer (`call/verdict` only).
+    /// With none of the others: the model took it as said to the lamp, asked
+    /// by `pai-mind` once its words were in (`call/verdict` only).
     ForMe,
     /// A person typed it on the lamp itself (Inside the lamp): it skips the name and the
     /// words' hearing, and is called at once.
@@ -782,7 +802,7 @@ impl SttUse {
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
-/// said to it or not. Written by `pai-voice`; read by `pai-thought` and `pai-call` (its
+/// said to it or not. Written by `pai-voice`; read by `pai-thought` and `pai-mind` (its
 /// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
 /// (for `world/state`'s `happened` alone), `pai-attention` and `pai-memory` (never them). `who` is null unless the eyes saw that person saying the line:
 /// never just the one face in view. It never leaves the lamp
@@ -821,10 +841,19 @@ pub struct HearingLine {
     /// from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened: Option<OpenedBy>,
-    /// Its words say a person might harm themselves (contract 0.121): no
-    /// reader keeps them, or a note of them, past the moment.
+    /// It belongs to a care turn (contract 0.121): its words say a person might harm themselves, or
+    /// ask who they can call soon after such words. No reader keeps them, or a note of them, past
+    /// the moment.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// Its own words say a person might harm themselves (contract 0.153): it is answered at once,
+    /// whoever it was said to, so no reader waits for `call/verdict`. Then `care` is true too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harm: bool,
+    /// Of a sound with no words (contract 0.153): it ended the mind's answer part way, and the voice
+    /// holds a turn open for what the mind says now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut_answer: bool,
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
@@ -842,8 +871,8 @@ pub enum OpenedBy {
 }
 
 impl HearingLine {
-    /// The most bytes of words, as `mind/hear` takes them.
-    pub const WORDS_MOST: usize = crate::MindHearRequest::WORDS_MOST;
+    /// The most bytes of words.
+    pub const WORDS_MOST: usize = 4_000;
     pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";
@@ -858,6 +887,12 @@ impl HearingLine {
         check_face(self.face.as_deref(), self.who)?;
         if !self.r#final && (self.words.is_some() || self.sound.is_some() || self.faced) {
             return invalid("a line has its words, sound and faced only once it is final".into());
+        }
+        if self.harm && !self.care {
+            return invalid("words of harm belong to a care turn".into());
+        }
+        if self.cut_answer && (!self.r#final || self.words.is_some()) {
+            return invalid("cut_answer is of a sound that is over and had no words".into());
         }
         if let Some(words) = &self.words
             && (words.trim().is_empty() || words.len() > Self::WORDS_MOST)
@@ -884,7 +919,7 @@ impl HearingLine {
     }
 }
 
-/// What a line asked of the lamp, as `pai-call` judged it (`call/verdict`'s
+/// What a line asked of the lamp, as `pai-mind` judged it (`call/verdict`'s
 /// `kind`, contract 0.56); absent, a call as before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -910,7 +945,7 @@ pub enum OverWhat {
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
 /// its words are known: by the lamp's name heard in its sound, a tap on the
 /// head, or the conversation's window; or, with none of these, by the
-/// stream, which has read the words: that waits for its step. Written by `pai-call`, once for each
+/// stream, which has read the words: that waits for its step. Written by `pai-mind`, once for each
 /// line; read by `pai-voice`, which sends a line to be transcribed only
 /// once it is called, and by `pai-attention`. A paired computer's turn has
 /// its settled verdict alone (contract 0.114).
@@ -942,7 +977,7 @@ pub struct CallVerdict {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsure: bool,
     /// What the line was, for good (contract 0.114): said once for every
-    /// line, after `pai-call` has read its words. One without it is an early
+    /// line, after `pai-mind` has read its words. One without it is an early
     /// sign from the sound.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settled: bool,
@@ -968,8 +1003,8 @@ impl CallVerdict {
     pub const TOPIC: &str = "call/verdict";
     /// Its one writer, as the kernel names it: a reader that acts on a
     /// verdict (`pai-choice`, a step's talk that answers a line) takes it
-    /// from `pai-call` alone, as the lamp's user `pai`.
-    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-call.service", "pai")];
+    /// from `pai-mind` alone, which judges it, as the lamp's user `pai`.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
 
     /// Kept: the newest verdict stays, so a reader that is busy or starts
     /// late still finds the line's. One for each line, and none between.
@@ -1406,7 +1441,7 @@ impl ImpulseDecision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MindCause {
-    /// A person's line, by `mind/hear`.
+    /// A person's line, settled as said to the lamp.
     Line,
     /// An opening with impulses, by `mind/moment`.
     Moment,
@@ -1416,7 +1451,7 @@ pub enum MindCause {
 
 /// One act the mind asked for: the actor, the verb, and a closed setting:
 /// one short code, as every act's is. A tasks act (`prepare`, `run`,
-/// `cancel`) says `accepted` or its refusal's code, and never its target
+/// `stop`, `cancel`) says `accepted` or its refusal's code, and never its target
 /// (contract 0.6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindAct {
@@ -1428,7 +1463,7 @@ pub struct MindAct {
 
 impl MindAct {
     /// The verbs of a tasks act: a `cancel` is a plain no to an offer.
-    pub const TASK_VERBS: [&str; 3] = ["prepare", "run", "cancel"];
+    pub const TASK_VERBS: [&str; 4] = ["prepare", "run", "stop", "cancel"];
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_name("verb", &self.verb)?;
@@ -1454,7 +1489,7 @@ pub struct MindDecision {
     pub cause: MindCause,
     /// The line's, the moment's or the outcome's id.
     pub cause_id: String,
-    /// The earlier lines it answers too ([`crate::MindHearRequest::earlier`], contract 0.117).
+    /// The earlier lines it answers too (contract 0.117).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also: Vec<String>,
     #[serde(default)]
@@ -1566,6 +1601,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
         (crate::VoiceNow::TOPIC, crate::VoiceNow::declaration()),
+        (crate::VoiceCare::TOPIC, crate::VoiceCare::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
         (crate::MindTurn::TOPIC, crate::MindTurn::declaration()),
@@ -1575,7 +1611,9 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     topics.extend(crate::brain_vision_topics());
     topics.extend(crate::brain_thought_topics());
     topics.extend(crate::brain_act_topics());
+    topics.extend(crate::memory_told_topics());
     // A private channel moved onto the bus (#10709's A41).
     topics.extend(crate::setup_language_topics());
+    topics.extend(crate::setup_zone_topics());
     topics
 }

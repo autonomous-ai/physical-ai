@@ -55,7 +55,7 @@ pub const SCHEDULE: [&str; 6] = [
 /// light, and its timers and reminders.
 pub fn lamps_own(name: &str) -> bool {
     name.starts_with("volume_")
-        || name.starts_with("light_")
+        || name == pai_light::jobs::LIGHT
         || SCHEDULE.contains(&name)
         // Moving one of the lamp's own reminders to another time: pai-actions' seventh schedule
         // function (`schedule::MOVE`), as Schedule keeps the night's limits for it too.
@@ -75,7 +75,7 @@ pub fn settings(offered: &[Value]) -> Vec<Value> {
 pub fn output(function: &str) -> Option<Output> {
     match function {
         "move" | crate::acts::SET_POSE => Some(Output::Move),
-        name if name.starts_with("light_") => Some(Output::Light),
+        pai_light::jobs::LIGHT => Some(Output::Light),
         _ => None,
     }
 }

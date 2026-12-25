@@ -33,8 +33,6 @@ enum Input {
     Spoken,
     /// An add-on's quoted line (`say::quoted_turn`, `quoted: true`).
     Quoted,
-    /// A due reminder, said by the lamp (`saying_reminders`).
-    Reminder,
     /// The lamp's look turn, its picture with it (`look: true`).
     Look,
 }
@@ -123,7 +121,6 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
     )
     .announcing(false)
     .checking_action_claims(setup.claims)
-    .saying_reminders(setup.input == Input::Reminder)
     .checking_live_facts(setup.on)
     .asking_figures_off_the_picture(setup.seen);
     if setup.input == Input::Look {
@@ -171,9 +168,8 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     quoted: true,
                     news: false,
                     look_of: None,
-                    typed: false,
+                    typed: None,
                 }),
-                Input::Reminder => engine.submit(reminder(request, line)),
                 Input::Look => engine.submit(ProviderInput::Written {
                     moment: false,
                     search: false,
@@ -185,7 +181,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     quoted: false,
                     news: false,
                     look_of: None,
-                    typed: false,
+                    typed: None,
                 }),
             }
             turn_within(&mut engine, Duration::from_secs(10)).await
@@ -397,31 +393,25 @@ fn with_the_action_claims_a_price_with_no_claim_is_held_the_same() {
     );
 }
 
-/// A quoted line (an add-on's, asked with no functions) and a due
-/// reminder's ring are not judged: a figure in them is said as with the
-/// switch off, and nothing is asked again.
+/// A quoted line (an add-on's, asked with no functions) is not judged: a
+/// figure in it is said as with the switch off, and nothing is asked again.
 #[test]
-fn a_quoted_line_and_a_reminder_are_not_judged() {
-    for (input, line) in [
-        (Input::Quoted, "Say the gold price."),
-        (Input::Reminder, "check the gold price"),
-    ] {
-        let run = |on| {
-            turns(
-                Setup {
-                    on,
-                    input,
-                    ..Setup::default()
-                },
-                vec![(line, vec![saying(GOLD_MADE_UP)])],
-            )
-        };
-        let on = run(true);
-        assert_eq!(on, run(false), "{line}");
-        assert_eq!(on.said, said(&[GOLD_MADE_UP]), "{line}: {on:?}");
-        assert_eq!(on.asked, 1, "{line}");
-        assert!(on.notes.is_empty(), "{line}");
-    }
+fn a_quoted_line_is_not_judged() {
+    let run = |on| {
+        turns(
+            Setup {
+                on,
+                input: Input::Quoted,
+                ..Setup::default()
+            },
+            vec![("Say the gold price.", vec![saying(GOLD_MADE_UP)])],
+        )
+    };
+    let on = run(true);
+    assert_eq!(on, run(false));
+    assert_eq!(on.said, said(&[GOLD_MADE_UP]), "{on:?}");
+    assert_eq!(on.asked, 1);
+    assert!(on.notes.is_empty());
 }
 
 /// The reviewer-lead's HOLD on #7719: the person's words are never read.

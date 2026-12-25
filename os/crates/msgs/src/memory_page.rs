@@ -7,7 +7,7 @@
 //! alone, as `memory/person`'s does.
 //!
 //! The ask is `{"page": "yesterday" | "today" | "place" | "self" | "learned" | "moments"}`, or
-//! `{"page": "person", "who": SLOT}`. The answer is `{"page", "day", "text"}`:
+//! `{"page": "person" | "learned", "who": SLOT}`. The answer is `{"page", "day", "text"}`:
 //! `day` is the page's local day (`YYYY-MM-DD`) for a day's page, else null,
 //! and `text` is the page as written, its newest lines when it is longer than
 //! [`MOST_BYTES`]. An empty `text` means there is no such page yet; it is not
@@ -17,7 +17,8 @@
 //! `- YYYY-MM-DD HH:MM what happened (felt happy)` a line, never a picture.
 //!
 //! `learned` is `pai-learn`'s list of what it has learned about the people
-//! the lamp talks with (contract 0.100), one `- sentence` a line, written by
+//! the lamp talks with (contract 0.100), one `- sentence` a line: with `who`, one person's, and
+//! without, the room's, from what was said by nobody known. Written by
 //! `memory/remember`'s `learned` op from `pai-learn.service` alone. Besides
 //! the stream, `pai-mind.service` and `pai-learn.service` may ask for it.
 use serde::{Deserialize, Serialize};
@@ -42,8 +43,10 @@ pub enum Page {
     Place,
     /// The lamp's own page.
     Myself,
-    /// What `pai-learn` has learned about the people (contract 0.100).
+    /// What `pai-learn` has learned from the room's talk (contract 0.100).
     Learned,
+    /// What it has learned about one person, by memory's id for them.
+    LearnedOf(String),
     /// The moments kept for good, a line each (contract 0.103).
     Moments,
     /// One person's page, by memory's id for them (`owner` for the owner).
@@ -62,9 +65,14 @@ impl Page {
             ("self", 1) => Some(Self::Myself),
             ("learned", 1) => Some(Self::Learned),
             ("moments", 1) => Some(Self::Moments),
-            ("person", 2) => {
+            ("person" | "learned", 2) => {
                 let who = ask.get("who")?.as_str()?;
-                person_id(who).then(|| Self::Person(who.to_owned()))
+                let of = if page == "person" {
+                    Self::Person
+                } else {
+                    Self::LearnedOf
+                };
+                person_id(who).then(|| of(who.to_owned()))
             }
             _ => None,
         }
@@ -77,7 +85,7 @@ impl Page {
             Self::Today => "today",
             Self::Place => "place",
             Self::Myself => "self",
-            Self::Learned => "learned",
+            Self::Learned | Self::LearnedOf(_) => "learned",
             Self::Moments => "moments",
             Self::Person(_) => "person",
         }
@@ -86,7 +94,9 @@ impl Page {
     /// The ask for this page.
     pub fn ask(&self) -> serde_json::Value {
         match self {
-            Self::Person(who) => serde_json::json!({ "page": "person", "who": who }),
+            Self::Person(who) | Self::LearnedOf(who) => {
+                serde_json::json!({ "page": self.name(), "who": who })
+            }
             page => serde_json::json!({ "page": page.name() }),
         }
     }
@@ -162,6 +172,13 @@ mod tests {
         assert_eq!(
             Page::asked(&json!({"page": "learned"})),
             Some(Page::Learned)
+        );
+        let theirs = json!({"page": "learned", "who": "p-0123456789abcdef"});
+        let page = Page::LearnedOf("p-0123456789abcdef".into());
+        assert_eq!((page.ask(), Page::asked(&theirs)), (theirs, Some(page)));
+        assert_eq!(
+            Page::asked(&json!({"page": "learned", "who": "../a"})),
+            None
         );
         assert_eq!(Page::asked(&json!({"page": "self"})), Some(Page::Myself));
         assert_eq!(

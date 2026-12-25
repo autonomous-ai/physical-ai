@@ -60,7 +60,6 @@ impl Reply {
                 "the turn's speech is not the provider's",
             ),
             (self.local_only.is_some(), "a local-only turn"),
-            (self.reminder.is_some(), "a reminder turn"),
             (self.say.is_some(), "a Say cue holds the speaker"),
             (
                 snapshot.owner() != Some(self.owner),

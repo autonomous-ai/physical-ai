@@ -43,7 +43,7 @@
 //! `NotDelivered` is never used: `Started` always comes first. `Interrupted`
 //! and `Ended` are never sent.
 use crate::provider_flow::PACKET_SAMPLES;
-use crate::provider_worker::{FailedStage, Fault, ProviderInput, ProviderOutput, ReminderDeferral};
+use crate::provider_worker::{FailedStage, Fault, ProviderInput, ProviderOutput};
 use futures_util::{StreamExt, future::BoxFuture};
 use net::{ChatEvent, Message, Sentences};
 use pai_ipc::monotonic_us;
@@ -62,6 +62,7 @@ use tokio::{
 };
 
 mod after_forget;
+mod agent_line;
 mod agent_reply;
 mod ahead;
 
@@ -79,7 +80,6 @@ mod held_rename;
 mod kept_round;
 pub mod limit_local;
 pub mod link;
-mod mind_ask;
 pub mod name_rule;
 pub mod name_ruler;
 pub mod name_words;
@@ -103,7 +103,7 @@ pub enum ChatTold {
     Only(&'static [&'static str]),
     Without(&'static [&'static str]),
 }
-pub use mind_ask::AgentLine;
+pub use agent_line::AgentLine;
 #[cfg(test)]
 pub(crate) use net::{ChatEvent as TalkEvent, Error as TalkError};
 pub use services::{Listener, Net, Routable, Services};
@@ -452,11 +452,6 @@ pub const LIMIT_AGAIN_NAMED: Duration = Duration::from_secs(300);
 /// it, one line asks the chat again to find whether the limit has passed,
 /// as a held refusal tries once a minute (#4265; Heron on #7612).
 pub const LIMIT_TRY_AGAIN: Duration = Duration::from_secs(60);
-/// A due timer's line at the usage limit, in
-/// place of the chat turn the limit refuses (#7642, V2's ruling A).
-pub const LIMIT_TIMER_DONE: &str = "Your timer is done.";
-/// [`LIMIT_TIMER_DONE`] for a reminder, its words being the chat's to say.
-pub const LIMIT_REMINDER_DUE: &str = "You have a reminder.";
 
 /// The down lines, in the order [`DownLine`] renders them at the start.
 pub(crate) const DOWN_LINES: [&str; 4] = [
@@ -1752,11 +1747,8 @@ async fn ask_mind(
     if let Some(care) = &shared.care {
         let now = Instant::now();
         let beside = shared.overtaken.beside(request);
-        let asks = care.holds(now)
-            && (crate::care_line::asks_who_to_call(&words)
-                || beside
-                    .iter()
-                    .any(|line| crate::care_line::asks_who_to_call(&line.words)));
+        let asks = care.asked_again(&words, now)
+            || beside.iter().any(|line| care.asked_again(&line.words, now));
         if harm || asks || beside.iter().any(|line| line.harm) {
             care.mark(now, asks);
             care.turn(request);
@@ -1801,9 +1793,8 @@ async fn asked_in_its_place(shared: &Shared, request: u64) -> Option<overtaken::
 /// Whether `words` say a person might harm themselves, and aren't the lamp's
 /// own care line heard back (`PAI_CARE_LINE`, #7689).
 fn harm_said(shared: &Shared, words: &str) -> bool {
-    shared.care.as_ref().is_some_and(|care| {
-        crate::care_line::said_harm(words) && !care.own_line_heard(words, Instant::now())
-    })
+    let care = shared.care.as_ref();
+    care.is_some_and(|care| care.of_words(words, Instant::now()).harm)
 }
 
 /// The overtaken line `request` to ask, once settled, if its verdict is one
@@ -1856,6 +1847,49 @@ struct WordsOwed {
     every: Owed,
     /// Told as the turn is over, however it ends.
     overtaken: Arc<overtaken::Overtaken>,
+}
+
+impl Shared {
+    /// [`Self::every_line`], which says first what the words are to the
+    /// lamp's care, as this voice itself takes them.
+    fn telling_words(&self) -> Option<EveryLine> {
+        let (every, care) = (self.every_line.clone()?, self.care.clone());
+        Some(Arc::new(move |request, words| {
+            if let Some(care) = &care {
+                crate::hearing::care(request, care.take(words, Instant::now()));
+            }
+            every(request, words);
+        }))
+    }
+}
+
+/// The second reading of a line Parakeet heard, owed to the mind, which
+/// answers the line once it is over: told once, and told as none when the turn
+/// ends any other way, so the mind waits for no reading that will not come.
+struct ReadingOwed {
+    shared: Arc<Shared>,
+    request: u64,
+    told: bool,
+}
+
+impl ReadingOwed {
+    fn tell(&mut self, words: Option<&str>) {
+        if std::mem::replace(&mut self.told, true) {
+            return;
+        }
+        let words = words.unwrap_or_default();
+        let care = self.shared.care.as_ref();
+        let care = care.is_some_and(|care| care.take(words, Instant::now()).turn);
+        self.shared
+            .services
+            .read_again(self.request, words.to_owned(), care);
+    }
+}
+
+impl Drop for ReadingOwed {
+    fn drop(&mut self) {
+        self.tell(None);
+    }
 }
 
 impl WordsOwed {
@@ -2239,9 +2273,8 @@ struct Shared {
     /// with [`crate::spoken_stop::LINE`], not asked of the model
     /// (`PAI_SPOKEN_STOP_ENDS`, #3985).
     spoken_stop_ends: bool,
-    /// The model is offered `stop_agent_task` (`PAI_TASKS_STOP` or
-    /// `PAI_TASKS_NOW`, the tasks part's `place.stops()`,
-    /// [`Engine::offering_task_stops`]): only then may
+    /// The talk may stop the agent's work: there is a tasks part
+    /// ([`Engine::offering_task_stops`]). Only then may
     /// a stop that names the agent's work skip [`Self::spoken_stop_ends`]'s
     /// line, and only while work handed over may be going.
     task_stops: bool,
@@ -4385,39 +4418,6 @@ async fn say_fixed(
     }
 }
 
-/// `fixed reminder wording` (#9784): a due reminder or timer on time,
-/// alone and not again, said as the lamp's own line, the offline ring's
-/// words ([`crate::language::ring_words`]: "You have a reminder." or, for a
-/// timer, "Your timer is done." in the owner's language, and its text),
-/// streamed from the voice with no chat asked.
-/// Phrased by a chat, it came too late for a gap in room talk (gaps p50
-/// 4.1 s, n=3888): the next person's line began 0.0-1.3 s after its audio
-/// began (n=22), and it was 22 of the 23 unasked lines over a person in
-/// 20.53 scene-hours on one lamp, 8-9 Dec (#9784,
-/// ~/lamp-rows/seventh-goal2/REMINDER-FIGURES-1209.md). Kept in the thread as the lamp's words, as any fixed line, so a
-/// question about what it just said is answered from them.
-async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
-    eprintln!(
-        "pai-voice second: request {request}: a due reminder is said as the lamp's own line, no chat asked (fixed reminder wording)"
-    );
-    let most = crate::say::tts_cache::MOST_FRAMES as usize;
-    let why = "fixed reminder wording";
-    let own = pai_msgs::OwnLine::Reminder;
-    shared.emit(ProviderOutput::OwnLine { request, own }).await;
-    if play_words(
-        shared,
-        (request, Instant::now()),
-        (&line, None, most),
-        why,
-        true,
-    )
-    .await
-    .is_some()
-    {
-        complete_fixed(shared, request).await;
-    }
-}
-
 /// `request`, a line with no words that cut request `cut`'s answer mid-play,
 /// says the rest of it in its place (#11514), told in the journal, and
 /// marked so a line with no words that cuts the rest leaves it cut.
@@ -5428,10 +5428,6 @@ pub struct Engine {
     /// The last spoken line's sound, for a line that goes on from it
     /// ([`KeptSound`], #1712).
     kept: Option<KeptSound>,
-    /// A due reminder is said, not deferred ([`Engine::saying_reminders`]).
-    reminders: bool,
-    /// A plain one as a fixed line ([`Engine::saying_reminders_fixed`]).
-    reminders_fixed: bool,
     /// The room kept on this route when it is the lamp's only voice
     /// ([`Engine::keeping_room`]): told on the bus and kept in its file.
     room_tick: Option<Box<dyn FnMut(u64) + Send>>,
@@ -5742,8 +5738,6 @@ impl Engine {
             look_again: None,
             look_read: None,
             kept: None,
-            reminders: false,
-            reminders_fixed: false,
             room_tick: None,
             memory: None,
             memory_camera_allowed: false,
@@ -7866,8 +7860,7 @@ impl Engine {
         self
     }
 
-    /// The model is offered `stop_agent_task` (`PAI_TASKS_STOP` or
-    /// `PAI_TASKS_NOW`): a stop that names the agent's work ([`crate::spoken_stop::names_agent_work`])
+    /// The talk may stop the agent's work (`stop_agent_task`, `pai-mind`): a stop that names the agent's work ([`crate::spoken_stop::names_agent_work`])
     /// said while work handed over may be going is asked of the model, not
     /// answered with [`crate::spoken_stop::LINE`]. Before any turn only.
     pub fn offering_task_stops(mut self, on: bool) -> Self {
@@ -8823,7 +8816,6 @@ impl Engine {
         .chain(
             crate::action_claim::SAID_LINES
                 .into_iter()
-                .chain([LIMIT_TIMER_DONE, LIMIT_REMINDER_DUE])
                 .filter(|_| shared.limit_local),
         )
         // And the pieces the time is said from there (#7642), last.
@@ -8863,8 +8855,7 @@ impl Engine {
         // apart; `None` for every other input.
         let lamp_line = self.lamp_line_owner(&input);
         if lamp_line.is_some()
-            && let ProviderInput::Written { request, .. } | ProviderInput::Reminder { request, .. } =
-                &input
+            && let ProviderInput::Written { request, .. } = &input
         {
             self.lamp_line = Some(*request);
         }
@@ -9243,7 +9234,7 @@ impl Engine {
                 if let Some(cut) = heard_of_cut.filter(|cut| cut.samples > 0)
                     && let Some(heard) = self.shared.said.lock().ok().and_then(|said| {
                         (said.0 == cut.request)
-                            .then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
+                            .then(|| crate::said_as_heard::heard_to_the_cut(&said.1, cut.samples))
                     })
                     && let Ok(mut told) = self.shared.cut_heard.lock()
                 {
@@ -9404,7 +9395,7 @@ impl Engine {
                         marks.clone(),
                         WordsOwed {
                             request,
-                            every: Arc::new(Mutex::new(self.shared.every_line.clone())),
+                            every: Arc::new(Mutex::new(self.shared.telling_words())),
                             overtaken: self.shared.overtaken.clone(),
                         },
                     ),
@@ -9979,7 +9970,11 @@ impl Engine {
                     // A line typed on the lamp itself (`crate::typed_line`): its words are what
                     // the person said, whole, so they go on `voice/heard` with this request, as
                     // a spoken line's final words do.
-                    if typed
+                    let typed = typed.map(|line| {
+                        // The mind answers it by its line's id, and this turn waits for that.
+                        crate::hearing::line_is(request, Some(&line));
+                    });
+                    if typed.is_some()
                         && !shared
                             .emit(ProviderOutput::Transcript {
                                 request: None,
@@ -10006,7 +10001,7 @@ impl Engine {
                             quoted,
                             news,
                             moment,
-                            typed,
+                            typed: typed.is_some(),
                         },
                         None,
                         picture,
@@ -10061,150 +10056,7 @@ impl Engine {
                     name_rule: self.shared.name_rule.clone(),
                 });
             }
-            ProviderInput::Reminder {
-                request,
-                session,
-                text,
-                late,
-                late_by_ms,
-                also,
-                again,
-                ids,
-                timer,
-                ..
-            } => {
-                // A timer is said when due, never a moment the model may
-                // leave for later (#10683): it means nothing late.
-                let moment = !timer;
-                // A timer alone is rung at the usage limit with its own
-                // line; one said with others, as a reminder (#7642).
-                let timer = timer && also.is_empty();
-                // `fixed reminder wording` (#9784): a reminder or a timer
-                // on time, alone and not again, said as the lamp's own line,
-                // a timer with the ring's timer words (the room-talk scene's
-                // water item is a timer, so it never hit the reminder-only
-                // line: reminder_fixed 0 in the 2 of 2 blocks with the switch
-                // on, Nova 10 Dec).
-                let fixed = (self.reminders_fixed
-                    && crate::provider_worker::reminder_plain(&also, late, late_by_ms, again))
-                .then(|| {
-                    let ring = crate::language::ring_words(self.shared.language, timer);
-                    format!("{ring} {}", text.trim()).trim_end().to_owned()
-                });
-                // Deferred unless this route is the lamp's only voice and the
-                // lamp says its reminders: standing by, Gemini says them once
-                // it is back.
-                let note = if self.reminders {
-                    crate::provider_worker::reminder_note(&text, &also, late, late_by_ms, again)
-                } else {
-                    Err(ReminderDeferral::Disabled)
-                };
-                let note = match note {
-                    Ok(note) => note,
-                    Err(reason) => {
-                        self.urgent.push_back(ProviderOutput::ReminderDeferred {
-                            request,
-                            session,
-                            reason,
-                        });
-                        return;
-                    }
-                };
-                if !self.begin(request, session) {
-                    return;
-                }
-                // Each one its known creator set rang: their linked record
-                // (`PAI_SERVICE_RECORDS_REMINDERS`).
-                crate::service_records::reminder_rows::said(
-                    &ids,
-                    crate::service_records::unix_ms(),
-                );
-                // Reminder data is not something to remember because it
-                // was said (as on the Live route).
-                crate::remember::keep_out(request);
-                // The room's memory, as for any turn the lamp writes (#1794),
-                // or with `PAI_LAMP_LINES_OWNER` the owner's (#9373).
-                let memory_scope = self.memory_scope(request, session, false, lamp_line.as_deref());
-                let lease = memory_scope.as_ref().map(|scope| scope.lease());
-                let shared = self.shared.clone();
-                let task = tokio::spawn(async move {
-                    // Untrusted reminder data must never be a prompt for a
-                    // tool-capable agent. The agent route has no legacy chat.
-                    if shared.services.agent_route() {
-                        let earlier =
-                            !crate::provider_worker::reminder_plain(&also, late, late_by_ms, false);
-                        let mut prefix = String::new();
-                        if again {
-                            prefix.push_str(crate::language::reminder_cue(shared.language, true));
-                            prefix.push(' ');
-                        }
-                        prefix.push_str(if earlier {
-                            crate::language::reminder_cue(shared.language, false)
-                        } else {
-                            crate::language::ring_words(shared.language, timer)
-                        });
-                        let own = pai_msgs::OwnLine::Reminder;
-                        shared.emit(ProviderOutput::OwnLine { request, own }).await;
-                        // Each validated item has its own bounded render.
-                        // A long first item cannot consume the next item's budget.
-                        for (index, item) in std::iter::once(&text).chain(&also).enumerate() {
-                            let line = if index == 0 {
-                                format!("{prefix} {}", item.trim())
-                            } else {
-                                format!(" {}", item.trim())
-                            };
-                            if !agent_reply::deliver(&shared, request, &line, Some(index)).await {
-                                return;
-                            }
-                        }
-                        return complete_fixed(&shared, request).await;
-                    }
-                    if let Some(line) = fixed {
-                        return say_reminder_fixed(&shared, request, line).await;
-                    }
-                    answer(
-                        &shared,
-                        (request, lease),
-                        note,
-                        Asker::Reminder { timer, moment },
-                        None,
-                        None,
-                        Vec::new(),
-                        Times::new(Instant::now(), shared.measure_stages),
-                        None,
-                        None,
-                    )
-                    .await
-                });
-                self.turn = Some(Turn {
-                    request,
-                    audio: None,
-                    sound: Arc::default(),
-                    said: Arc::default(),
-                    marks: Arc::default(),
-                    task,
-                    memory_scope,
-                    name_rule: self.shared.name_rule.clone(),
-                });
-            }
         }
-    }
-
-    /// A due reminder is said, as the Live route says it, rather than
-    /// deferred: when this route is the lamp's only voice
-    /// (`PAI_VOICE_ROUTE=second`) and the lamp says its reminders
-    /// (`PAI_SCHEDULE_SPEAK`). Before any turn only.
-    pub fn saying_reminders(mut self, on: bool) -> Self {
-        self.reminders = on;
-        self
-    }
-
-    /// Fixed reminder wording (#9784): a due reminder said on time, alone and not again
-    /// (`provider_worker::reminder_plain`) is said as the lamp's own line,
-    /// with no chat asked ([`say_reminder_fixed`]). Before any turn only.
-    pub fn saying_reminders_fixed(mut self, on: bool) -> Self {
-        self.reminders_fixed = on;
-        self
     }
 
     /// A new turn replaces any older one. False for a retired request.
@@ -10964,7 +10816,6 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         ProviderOutput::Ready { .. }
         | ProviderOutput::TurnFailed { .. }
         | ProviderOutput::Stages { .. }
-        | ProviderOutput::ReminderDeferred { .. }
         | ProviderOutput::InputDiscarded { .. }
         | ProviderOutput::OwnershipAssumed { .. }
         | ProviderOutput::MadeRunNow { .. }
@@ -11232,37 +11083,6 @@ async fn limit_local_ask(
         began.elapsed().as_millis()
     );
     if !shared.emit(ProviderOutput::DownLineSaid { request }).await {
-        return Err(Stop::Gone);
-    }
-    Ok(true)
-}
-
-/// (#7642, V2's ruling A): at the usage limit a due
-/// timer is rung with [`LIMIT_TIMER_DONE`] and a reminder with
-/// [`LIMIT_REMINDER_DUE`], from its clip rendered ahead, in place of the
-/// chat turn the limit refuses. The turn then ends answered, so the
-/// coordinator completes the item with that audio, as said: no ring again,
-/// and no attempt lost to the no-audio retries. Told as the lamp's own
-/// words ([`ProviderOutput::OwnWordsSaid`]), so it ends no refusal. False,
-/// with nothing said, when the clip isn't kept: the limit's way then.
-async fn limit_ring(shared: &Shared, request: u64, timer: bool) -> Result<bool, Stop> {
-    let line = if timer {
-        LIMIT_TIMER_DONE
-    } else {
-        LIMIT_REMINDER_DUE
-    };
-    let Some(clip) = shared.fixed_clips.kept(line) else {
-        eprintln!(
-            "pai-voice second: request {request}: at the usage limit \"{line}\" isn't rendered yet: the reminder's chat is asked"
-        );
-        return Ok(false);
-    };
-    cue(shared, request, clip).await?;
-    eprintln!(
-        "pai-voice second: request {request}: at the usage limit the due {} was rung with \"{line}\", no chat asked",
-        if timer { "timer" } else { "reminder" }
-    );
-    if !shared.emit(ProviderOutput::OwnWordsSaid { request }).await {
         return Err(Stop::Gone);
     }
     Ok(true)
@@ -11783,6 +11603,11 @@ async fn spoken(
     // When it began, on the microphone's clock.
     let mut kept_from_us: Option<u64> = None;
     let keep_sound = heard_by == Some(crate::second_config::SttModel::Parakeet);
+    let mut reading = (keep_sound && shared.services.agent_route()).then(|| ReadingOwed {
+        shared: shared.clone(),
+        request,
+        told: false,
+    });
     let mut listener = match connected {
         Ok(listener) => listener,
         Err(error) => {
@@ -11871,10 +11696,9 @@ async fn spoken(
     // An answer older than this line, asked while it is open.
     let mut answer_waits = false;
     let mut told_ready = None;
-    let (tell_wordless, wordless) = tokio::sync::watch::channel(false);
     let ahead = async {
         if settles_here {
-            agent_reply::asked_ahead(&shared, request, wordless).await;
+            agent_reply::asked_ahead(&shared, request).await;
         } else {
             std::future::pending::<()>().await;
         }
@@ -11898,7 +11722,7 @@ async fn spoken(
             if told_ready.is_none() {
                 kept_round::answer_ready(&shared, request);
                 eprintln!(
-                    "pai-voice second: request {request}: a sound with no words so far, and an older line's answer is ready: it is said once all its speech is listened to"
+                    "pai-voice second: request {request}: a sound with no words so far, and an older line's answer is ready or goes on: the sound ends once all its speech is listened to"
                 );
             }
             told_ready = Some(listened_us);
@@ -11914,7 +11738,6 @@ async fn spoken(
             () = &mut ahead, if !answer_waits => answer_waits = true,
             Some(result) = next_listened(&mut listened) => {
                 words_heard.listened(result);
-                tell_wordless.send_replace(words_heard.none_so_far());
             }
             Some(words) = next_said(&mut words_said) => {
                 if !words.trim().is_empty() {
@@ -13151,7 +12974,17 @@ async fn spoken(
         .as_deref()
         .filter(|_| text.trim().is_empty())
         .unwrap_or(&text);
-    owed.tell(&persons_words(&shared, request, words, &said, &marks));
+    let told = persons_words(&shared, request, words, &said, &marks);
+    // Known before it is told, so that the mind says what comes now for the
+    // sound this turn waits on, and for no other.
+    if agent
+        && told.trim().is_empty()
+        && line_words.is_none()
+        && kept_round::cut_in_part(&shared, request).is_some()
+    {
+        crate::hearing::cut_answer(request);
+    }
+    owed.tell(&told);
     if !shared
         .emit(ProviderOutput::Transcript {
             request: None,
@@ -13928,8 +13761,7 @@ async fn spoken(
     // Or just after the answer ended (Sixth's item 6 on #4710): a stop
     // always gets the same short line.
     // Never a stop that names the agent's work ("Stop that task.") while
-    // the model can stop it: with `stop_agent_task` offered
-    // (`PAI_TASKS_STOP` or `PAI_TASKS_NOW`) and work handed over that may be going
+    // the talk can stop it: with a tasks part and work handed over that may be going
     // (`agent_tasks::work_handed`, memory only, no I/O), the model hears it
     // and stops it (`spoken_stop::names_agent_work`). Otherwise it is a
     // stop as any (the Reviewer-lead's P2 on #8996): the line, the close,
@@ -14283,13 +14115,12 @@ async fn spoken(
         let says_kept = if empty {
             heeded.is_none() && on_the_way.is_none() && !asked_quiet("")
         } else {
-            // Its words end an answer it cut in its middle.
-            !asked_quiet(&text) && !kept_round::is_the_rest(&shared, request)
+            !asked_quiet(&text)
         };
         if says_kept {
             // A sound with no words that cut the agent's answer in its middle
             // is the agent's to answer: it is told how much was heard, and
-            // goes on, asks, or stays quiet (`mind/hear`, contract 0.110).
+            // goes on, asks, or stays quiet (contract 0.110).
             if empty
                 && line_words.is_none()
                 && let Some(of) = kept_round::cut_in_part(&shared, request)
@@ -14695,8 +14526,8 @@ async fn spoken(
             true => reread(&shared, request, &kept_sound, kept_from_us).await,
             false => None,
         };
-        if again.is_some() {
-            crate::hearing::read_whole(request);
+        if let Some(reading) = &mut reading {
+            reading.tell(again.as_deref());
         }
         let words = again.unwrap_or(words);
         // Words of self-harm in either reading.
@@ -15295,7 +15126,7 @@ async fn spoken(
     // note (the safety read's P1 on #7752).
     if let Some(care) = &shared.care {
         let now = Instant::now();
-        let asks = care.holds(now) && crate::care_line::asks_who_to_call(&text);
+        let asks = care.asked_again(&text, now);
         if care_caught || asks {
             care.mark(now, asks);
             care.turn(request);
@@ -17716,12 +17547,6 @@ enum Asker {
         /// told to the mind as called for `typed`, and never one of the walk's fixed lines.
         typed: bool,
     },
-    /// A due reminder, said as the Live route says it: a note to say it, and
-    /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
-    /// alone, rung at the usage limit with its own line ([`limit_ring`]);
-    /// `moment` for one the model picks the moment of (#10683): never a
-    /// line a timer leads.
-    Reminder { timer: bool, moment: bool },
 }
 
 /// A request's times for [`ProviderOutput::Stages`], from `from` (a spoken
@@ -19487,6 +19312,10 @@ impl Services for LettingGo {
         name: &str,
     ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
         self.0.agent_talk(name)
+    }
+
+    fn read_again(&self, request: u64, words: String, care: bool) {
+        self.0.read_again(request, words, care);
     }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.0.listen()
@@ -21816,13 +21645,8 @@ async fn answer(
     // A skill's own note marked `moment` (#10683), by the mark alone:
     // framed as a moment here, where `stay_quiet` is offered, and nowhere
     // else ([`crate::say::moment_turn`]).
-    // A due reminder is a moment too: the model picks when to say it, or
-    // leaves it for a later one ([`crate::say::reminder_moment_turn`]).
-    let reminder_moment = matches!(asked, Asker::Reminder { moment: true, .. });
-    let moment = moment::of_asker(asked) || reminder_moment;
-    let said = if reminder_moment {
-        crate::say::reminder_moment_turn(&said)
-    } else if moment {
+    let moment = moment::of_asker(asked);
+    let said = if moment {
         crate::say::moment_turn(&said)
     } else {
         said
@@ -21838,7 +21662,6 @@ async fn answer(
     if let Some(spoken) = &shared.look_spoken {
         spoken.store(heard, Ordering::SeqCst);
     }
-    let reminder = matches!(asked, Asker::Reminder { .. });
     // A photo the owner sent from the app (`PAI_ATTACHMENTS`, #7659): a
     // spoken line with no look's picture carries it once, as a look's
     // picture goes, when it is theirs ([`crate::attachments::carried`]).
@@ -22220,7 +22043,7 @@ async fn answer(
     // `calls=none`). A line asked as a question has only its removed forms
     // judged: "Planet fact is on." may answer "is planet fact on?".
     let made_names: Vec<crate::action_claim::MadeSkill> = match &shared.made_names {
-        Some(read) if shared.action_claims && !quoted && !reminder => read(),
+        Some(read) if shared.action_claims && !quoted => read(),
         _ => Vec::new(),
     };
     let made_asked = crate::action_claim::asked_as_a_question(&said);
@@ -23053,13 +22876,9 @@ async fn answer(
         // on #7719); a lookup carried from a cut answer's finished rounds is
         // the turn's own when it found something. Never a quoted line or a
         // reminder's ring.
-        let mut live = crate::live_fact::Hold::new(
-            shared.live_facts && !quoted && !matches!(asked, Asker::Reminder { .. }),
-            request,
-            &rounds,
-        )
-        .asking_live(asks_live, asks_live_fact)
-        .seeing(figures_seen(shared.look_figures_seen, seeing, attached));
+        let mut live = crate::live_fact::Hold::new(shared.live_facts && !quoted, request, &rounds)
+            .asking_live(asks_live, asks_live_fact)
+            .seeing(figures_seen(shared.look_figures_seen, seeing, attached));
         let mut live_note: Option<String> = None;
         // Whether a claim with no call (or a step word alone, with the
         // switch) was asked again once already, and whether the next round
@@ -23211,11 +23030,6 @@ async fn answer(
         // (#7346): a spoken line is tried as an ask
         // with no model at the usage limit, at round 1 only.
         let limit_local = shared.limit_local && heard && !quoted;
-        // And a due timer or reminder is rung with its own line (#7642).
-        let limit_ring_timer = match asked {
-            Asker::Reminder { timer, .. } if shared.limit_local => Some(timer),
-            _ => None,
-        };
         // `PAI_LOOK_BEFORE_WORDS` ([`crate::look_first`]): in a spoken turn
         // offered the look, once the answer opens with the lamp's words for
         // a look, nothing more the model writes in that round is said or
@@ -23368,15 +23182,6 @@ async fn answer(
                     .await?;
                 }
                 return Err(Stop::Failed(Fault::RateLimited));
-            }
-            // Already at the usage limit: a due timer or reminder is rung
-            // with its own line, with no chat asked (#7642).
-            if round == 1
-                && let Some(timer) = limit_ring_timer
-                && shared.down.as_ref().is_some_and(|down| down.limited())
-                && limit_ring(shared, request, timer).await?
-            {
-                return Ok(());
             }
             // What round 1 was offered and forced, on the messages it is
             // asked as round 1's prompt log reads them, and whether the
@@ -23572,7 +23377,7 @@ async fn answer(
             // when its calls say whether it was. Not while something of
             // this request was kept already, nor on a turn offered no
             // function (a quoted add-on's or a reminder's).
-            let mut claim_held = (!kept_now && !quoted && !reminder).then(String::new);
+            let mut claim_held = (!kept_now && !quoted).then(String::new);
             // Whether a sentence of this round's reply claiming a keep or
             // replace was held (`PAI_KEEP_CLAIM_WHOLE`, #7878), said in the
             // journal.
@@ -23598,7 +23403,6 @@ async fn answer(
             // turn whose messages carry one already (the model copies it
             // from there), so no other turn waits ([`begun_lines`]).
             let begun_gate = !quoted
-                && !reminder
                 && !turn_called
                     .iter()
                     .any(|(name, _)| name == crate::made_skill::MAKE)
@@ -23620,7 +23424,6 @@ async fn answer(
             // now.", #7554's ROW at 2e864a0, request 94:
             // [`crate::make_skill_agent::opens_with_make_line`]).
             let opening_gate = !quoted
-                && !reminder
                 && !turn_called
                     .iter()
                     .any(|(name, _)| name == crate::made_skill::MAKE);
@@ -23636,9 +23439,7 @@ async fn answer(
             // Whether a clash waits, read again as a held reply is judged.
             let clash_waits = || crate::made_clash::waits(Instant::now());
             let mut action_held =
-                ((shared.action_claims || begun_gate || opening_gate || clash_gate)
-                    && !quoted
-                    && !reminder)
+                ((shared.action_claims || begun_gate || opening_gate || clash_gate) && !quoted)
                     .then(String::new);
             // The round named a make_skill call as it streamed (the reader
             // El's HOLD on #7554: on lamp-9adf a make asked right after
@@ -24111,16 +23912,6 @@ async fn answer(
                                     .await?
                                 {
                                     return Err(Stop::Failed(fault(&error)));
-                                }
-                                // And a due timer or reminder is rung, on the
-                                // same usage-limit word only: plain 429s that
-                                // last fail the turn as before, for the item
-                                // to be offered again (#7642).
-                                if let Some(timer) = limit_ring_timer
-                                    && word.is_some()
-                                    && limit_ring(shared, request, timer).await?
-                                {
-                                    return Ok(());
                                 }
                                 refusal_said = say_limit(
                                     shared,
@@ -25813,7 +25604,6 @@ async fn answer(
             // its entries were taken out since: a call's own entry is found
             // by its place, never by its name (#5326).
             let batch_start = turn_called.len();
-            let mut batch_dropped = 0;
             turn_called.extend(
                 calls
                     .iter()
@@ -26112,22 +25902,6 @@ async fn answer(
                 eprintln!(
                     "pai-voice second: request {request} is an add-on's quoted line: its {} call(s) are refused, a quoted add-on turn calls nothing",
                     calls.len()
-                );
-                return Ok(());
-            }
-            // A reminder is only said: its words are data, never an ask
-            // (as the Live route's tool gate holds it).
-            // Its one call is the model's own `stay_quiet` (#10683): the
-            // reminder is left for a later moment, nothing else runs.
-            if reminder {
-                if calls
-                    .iter()
-                    .any(|call| moment::quiet_call(moment, &call.name))
-                {
-                    return moment::stayed_quiet(shared, request, round, queue.started).await;
-                }
-                eprintln!(
-                    "pai-voice second: request {request} is a reminder: its calls are not run"
                 );
                 return Ok(());
             }
@@ -27122,7 +26896,7 @@ async fn answer(
                     // Nor do they count as done: a dropped `set_timer` never
                     // backs a "Timer set." in the clean round, and their
                     // arguments are not kept (reviewer-three on #5326).
-                    turn_called.truncate(batch_start + call_index + 1 - batch_dropped);
+                    turn_called.truncate(batch_start + call_index + 1);
                     // Later calls were planned from the context just discarded.
                     // Ask again from the person's words, never run those arguments.
                     break;
@@ -27194,13 +26968,6 @@ async fn answer(
                 // keep (reviewer-three and the reviewer-lead on #3628). A
                 // recall reads, and keeps nothing.
                 let did = answer.told["remembered"] != false && answer.told.get("error").is_none();
-                // A ring refused because the ledger can't ring it (#5560) was
-                // never set: not a call of its kind, so the claim check holds
-                // a "Timer set." after it (`PAI_ACTION_CLAIM_CHECKED`).
-                if crate::reminders::is_cannot_ring(&answer.told) {
-                    turn_called.remove(batch_start + call_index - batch_dropped);
-                    batch_dropped += 1;
-                }
                 // A carried line's keep held for their yes (#4508): its ask
                 // is the code's own, and is said (`PAI_KEEP_QUIETLY`).
                 if call.name == crate::remember::REMEMBER && answer.told.get("held").is_some() {
@@ -28645,7 +28412,7 @@ mod requested_audio_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
-                    typed: false,
+                    typed: None,
                 });
             } else {
                 engine.submit(ProviderInput::Start {
@@ -28850,7 +28617,7 @@ mod requested_audio_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
-                    typed: false,
+                    typed: None,
                 });
             } else {
                 engine.submit(ProviderInput::Start {

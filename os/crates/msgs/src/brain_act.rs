@@ -21,8 +21,8 @@ pub fn rank(from: ActFrom) -> u8 {
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
-        // A skill's step, as the brain's own acts and the run itself.
-        ActFrom::Thought | ActFrom::Skill => 5,
+        // A skill's step or an agent's, as the brain's own acts and the run itself.
+        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent => 5,
         ActFrom::Expression => 6,
     }
 }
@@ -261,16 +261,42 @@ impl ActAskReply {
     pub const TOPIC: &str = "act/ask/reply";
     /// What became of the ask.
     pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
-    /// Its askers, as the kernel names them: the talker, and for what a person asks another way the
-    /// voice's own tools, their app and their paired computer.
+    /// Its askers, as the kernel names them: the talker; a skill's run, whose step may be part of
+    /// what a person asked for and has to know how it went; for an agent's work its door and
+    /// `pai-tasks`; and for what a person asks another way the voice's own tools, their app, their
+    /// paired computer and a developer's program. Each for itself alone ([`Self::may_ask`]).
     pub const CALLERS: &[pai_bus::Writer] = &[
-        pai_bus::Writer::new("pai-mind.service", "pai"),
-        pai_bus::Writer::new("pai-voice.service", "root"),
-        pai_bus::Writer::new("pai-cloud.service", "pai"),
-        pai_bus::Writer::new("pai-control.service", "pai"),
-        // A developer's program's, which is a person's own app.
-        pai_bus::Writer::new("pai-bridge.service", "pai"),
+        pai_bus::Writer::new(Self::TALKER, "pai"),
+        pai_bus::Writer::new(Self::SKILLS, "pai"),
+        pai_bus::Writer::new(Self::VOICE, "root"),
+        pai_bus::Writer::new(Self::CLOUD, "pai"),
+        pai_bus::Writer::new(Self::CONTROL, "pai"),
+        pai_bus::Writer::new(Self::TASKS, "pai"),
+        pai_bus::Writer::new(Self::BRIDGE, "pai"),
     ];
+    const TALKER: &str = "pai-mind.service";
+    const SKILLS: &str = "pai-skills.service";
+    const VOICE: &str = "pai-voice.service";
+    const CLOUD: &str = "pai-cloud.service";
+    const CONTROL: &str = "pai-control.service";
+    const TASKS: &str = "pai-tasks.service";
+    const BRIDGE: &str = "pai-bridge.service";
+
+    /// Whether `unit` may ask as `from`: the talker for itself, `pai-skills` for a step of a run,
+    /// the voice for what a person said, an app and a computer for the person at them, and an
+    /// agent's door and `pai-tasks` for an agent. No unit is named off a lamp, where one user runs
+    /// them all.
+    pub fn may_ask(unit: Option<&str>, from: ActFrom) -> bool {
+        match unit {
+            None => true,
+            Some(Self::TALKER) => !matches!(from, ActFrom::Agent | ActFrom::Skill),
+            Some(Self::SKILLS) => from == ActFrom::Skill,
+            Some(Self::VOICE) => from == ActFrom::Talk,
+            Some(Self::CLOUD | Self::BRIDGE) => from == ActFrom::App,
+            Some(Self::CONTROL) => matches!(from, ActFrom::App | ActFrom::Agent),
+            Some(_) => from == ActFrom::Agent,
+        }
+    }
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

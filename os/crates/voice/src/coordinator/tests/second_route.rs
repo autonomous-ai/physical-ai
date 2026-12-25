@@ -553,8 +553,7 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::Written { request, .. }
-        | ProviderInput::Talk { request, .. }
-        | ProviderInput::Reminder { request, .. } => *request,
+        | ProviderInput::Talk { request, .. } => *request,
     }
 }
 
@@ -2149,7 +2148,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         &Termination::inactive(),
         &notices,
         &mut controls,
-        &mut None,
     );
     let result = finish_active_run(
         &mut rig, &mut owner, &mut reply, &mut trace, &mut None, result,
@@ -4935,7 +4933,7 @@ fn only_the_lamps_own_words_queued_count_as_it_speaking() {
         quoted: false,
         news: false,
         look_of: None,
-        typed: false,
+        typed: None,
     };
     let persons_end = ProviderInput::End {
         request: 2,

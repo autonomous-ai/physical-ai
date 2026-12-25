@@ -4,8 +4,8 @@ use crate::stream::{
     Cause, Conversation, Entry, FRAME_MOST_BYTES, Frame, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out,
     Stream, View, awake as awake_for, base64, picture, time_told,
 };
-use crate::{door, route};
 use pai_mind::model::{End, Model, Piece, Scripted, Settings, Turn};
+use pai_mind::{door, route};
 use pai_msgs::memory_record::Withheld;
 use serde_json::json;
 use std::collections::VecDeque;
@@ -121,7 +121,8 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let examples = openings_examples();
     assert_eq!(examples.len(), 3, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
-    assert_eq!(example.answers.mood, "excited");
+    assert_eq!(example.answers.mood, "excited, medium");
+    assert!(crate::rest::named(&example.answers.mood).is_some());
     assert_eq!(
         example.answers.notes,
         "(what is new here, what you still want to know, how he seems)"
@@ -148,7 +149,8 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // Bad news is met by coming close and a dimmer light (the PM's 03:16, 24 Dec); the word is the
     // talker's.
     let sad = record::parse(examples[1]).unwrap();
-    assert_eq!(sad.answers.mood, "sad");
+    assert_eq!(sad.answers.mood, "sad, medium");
+    assert!(crate::rest::named(&sad.answers.mood).is_some());
     let acts: Vec<(Kind, &str)> = sad
         .actions
         .iter()
@@ -807,7 +809,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
 /// skill had it say.
 #[tokio::test]
 async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
-    use crate::stream::{Did, Learned, Said};
+    use crate::stream::{Did, Said};
     let asks = "seeing: a desk\nthought: the recipe\nactions:\n- talk: ask about the recipe\n";
     let model = Scripted::new((0..12).map(|_| Turn::says(&[asks])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
@@ -824,13 +826,6 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
         };
         Fresh {
             said: vec![Said::told(&serde_json::from_value(line).unwrap(), at_us)],
-            // Ten seconds after it, nobody had done anything about it.
-            learned: vec![Learned {
-                at_us: at_us + 2,
-                after: "d-9-s1".into(),
-                what: "went_on".into(),
-                within_ms: 10_000,
-            }],
             did: vec![Did {
                 at_us: at_us + 1,
                 ask: format!("{step}-0"),
@@ -855,8 +850,7 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
     };
     let first = "At 09:32 on Tuesday, 6 moments alike:\n  - they said: \"I need to focus\"\n  \
         - you said: \"What was that recipe?\" (4 times in a row)\n  - your act: talk ask about the \
-        recipe (did, your ask, 2 times in a row; dropped, busy, your ask, 2 times in a row)\n  \
-        - they: went on, 10.0 s after one of your acts (4 times in a row)";
+        recipe (did, your ask, 2 times in a row; dropped, busy, your ask, 2 times in a row)";
     assert_eq!(words(&stream), [first]);
     // Somebody's word is news, and what a skill had it say too: each is an entry of its own.
     stream.poll(7_500_000, &awake(), worded(7_500_000, "not now"));
@@ -2677,11 +2671,12 @@ async fn what_the_world_said_stays_told_after_its_step() {
     );
 }
 
-/// What a person did just after one of the lamp's acts is told with the act it followed, so the brain learns from being cut in on or thanked (the PM's 13:35 on #12464).
-/// It's information only: nothing is held, and it starts no step.
+/// What people do after one of the lamp's acts is told after it, in order and in their own words, with
+/// how the act ended: a line that cuts one, a thanks over its last words and a leaving. Nothing in
+/// code says what it means (the PM's 22:14 on #12831).
 #[tokio::test]
-async fn what_people_did_after_its_acts_is_told_by_the_act() {
-    use crate::stream::{Did, Learned};
+async fn what_people_did_after_its_acts_follows_them_in_order() {
+    use crate::stream::{Did, Said};
     let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let first = Fresh {
@@ -2689,59 +2684,29 @@ async fn what_people_did_after_its_acts_is_told_by_the_act() {
             at_us: 10_000_000,
             ask: "s1-0".into(),
             what: "move.lean".into(),
-            went: "did".into(),
+            went: "cut".into(),
         }],
-        learned: vec![
-            Learned {
-                at_us: 12_000_000,
-                after: "s1-0".into(),
-                what: "cut_in".into(),
-                within_ms: 1_400,
-            },
-            Learned {
-                at_us: 13_000_000,
-                after: "elsewhere-3".into(),
-                what: "thanked".into(),
-                within_ms: 900,
-            },
-        ],
-        ..Fresh::default()
-    };
-    stream.poll(130_000_000, &awake(), first);
-    let out = until_said(&mut stream, 640_000_000, &awake()).await;
-    let [Out::Step(step, _)] = out.as_slice() else {
-        panic!("{out:?}");
-    };
-    assert_eq!(step.cause, Cause::Clock);
-    let words = model.asked()[0].words.clone();
-    assert!(
-        words.contains(
-            "  - 2 min ago, your act: move.lean (did); they: cut in, 1.4 s after\n  \
-             - 1 min ago, they: thanked, 0.9 s after one of your acts\n"
-        ),
-        "{words}"
-    );
-    // One that comes once its act is in the history is new to the next step, by the act's name.
-    let late = Fresh {
-        learned: vec![Learned {
-            at_us: 641_000_000,
-            after: "s1-0".into(),
-            what: "thanked".into(),
-            within_ms: 2_000,
+        said: vec![Said {
+            at_us: 13_000_000,
+            text: "Rain all day, and wind in the evening".into(),
+            cut: true,
+            own: true,
         }],
-        ..Fresh::default()
+        ..worded(14_000_000, "Stop, I know.")
     };
-    stream.poll(641_000_000, &awake(), late);
-    until_said(&mut stream, 642_000_000, &awake()).await;
-    until_said(&mut stream, 643_000_000, &awake()).await;
+    stream.poll(14_000_000, &awake(), first);
+    until_said(&mut stream, 15_000_000, &awake()).await;
+    until_said(&mut stream, 16_000_000, &awake()).await;
     let words = all_told(&stream, &model);
-    assert_eq!(
-        words
-            .matches("- they: thanked, 2.0 s after your act: move.lean (did)")
-            .count(),
-        1,
-        "{words}"
+    let at = |what: &str| {
+        let at = words.find(what);
+        at.unwrap_or_else(|| panic!("{what}: {words}"))
+    };
+    let (act, said) = (
+        at("your act: move.lean (cut)"),
+        at("you said: \"Rain all day, and wind in the evening\" (cut short)"),
     );
+    assert!(act < said && said < at("Stop, I know."), "{words}");
 }
 
 /// A moment with nothing new says so plainly, and each moment carries the notes the stream wrote
@@ -4504,4 +4469,95 @@ async fn what_came_late_is_new_to_the_step_after_with_its_own_time() {
         history[0].0.ends_with("nothing new.") && history[1].0.contains("move.nod"),
         "{history:?}"
     );
+}
+
+/// What a step asks to know goes to no part, and each ask keeps its place in the
+/// record. One a person asked for is the talker's, as every act they ask for is.
+#[test]
+fn what_a_step_asks_to_know_is_no_act() {
+    use crate::lookup::asked;
+    use crate::stream::act_requests;
+    use pai_msgs::{ActionKind, ThoughtStep};
+    let record = record::parse(
+        "thought: what bird was that\nactions:\n- body: nod\n- search: small blue bird by rivers\n\
+         - search: what a comet is made of\n",
+    )
+    .unwrap();
+    let step = |withheld| ThoughtStep {
+        id: "r1-7".into(),
+        at_us: 5,
+        seen_at_us: None,
+        last_saw: None,
+        felt: None,
+        attends: None,
+        withheld,
+        cause: Cause::Clock,
+        cause_id: None,
+        answers: record.answers.clone(),
+        actions: record.actions.clone(),
+    };
+    let free = step(None);
+    free.check().unwrap();
+    let acts = act_requests(&free, 9);
+    assert_eq!(acts.len(), 1);
+    let mut act = acts[0].clone();
+    act.action.kind = ActionKind::Search;
+    assert!(act.check().is_err());
+    let asks = asked(&free);
+    let told: Vec<_> = (asks.iter())
+        .map(|ask| (ask.id.as_str(), ask.words.as_str(), ask.withheld))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("r1-7-1", "small blue bird by rivers", false),
+            ("r1-7-2", "what a comet is made of", false),
+        ]
+    );
+    for why in [Withheld::Care, Withheld::Forgot] {
+        assert!(asked(&step(Some(why))).iter().all(|ask| ask.withheld));
+    }
+}
+
+/// What came of a look-up is told in the next step, whole, and stands in the history after it. It
+/// starts no step. A fresh conversation, whose steps never asked, isn't told it.
+#[tokio::test]
+async fn what_was_looked_up_is_told_in_the_next_step_and_stays() {
+    use crate::lookup::{Ask, Found};
+    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let page = format!(
+        "A web page (birds.example) says: \"Kingfisher: {}\"",
+        "x".repeat(500)
+    );
+    let found = |at_us| Fresh {
+        found: vec![Found {
+            at_us,
+            ask: Ask {
+                id: "1-0".into(),
+                words: "small blue bird".into(),
+                withheld: false,
+            },
+            came: Ok(vec![page.clone()]),
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), found(1_000_000));
+    let out = until_said(&mut stream, 2_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Clock);
+    until_said(&mut stream, 3_000_000, &awake()).await;
+    let told = format!("you looked up \"small blue bird\" on the web. {page}");
+    let asked = model.asked();
+    assert!(asked[0].words.contains(&told), "{}", asked[0].words);
+    assert!(!asked[1].words.contains(&told), "{}", asked[1].words);
+    assert!(stream.history()[0].0.contains(&told));
+    stream.poll(4_000_000, &awake(), found(4_000_000));
+    stream.afresh("opening".into());
+    until_said(&mut stream, 5_000_000, &awake()).await;
+    until_said(&mut stream, 6_000_000, &awake()).await;
+    let newest = model.asked().last().unwrap().words.clone();
+    assert!(!newest.contains("looked up"), "{newest}");
 }

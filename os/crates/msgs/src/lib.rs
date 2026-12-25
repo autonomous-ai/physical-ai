@@ -109,10 +109,17 @@ mod brain_turn;
 pub use brain_turn::*;
 mod brain_act;
 pub use brain_act::*;
+mod robot_tools;
+pub use robot_tools::*;
 mod changed;
 pub use changed::*;
 mod people_topics;
 pub use people_topics::*;
+/// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
+pub mod memory_told;
+pub use memory_told::{
+    Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay, memory_told_topics,
+};
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -127,7 +134,9 @@ pub use people_topics::*;
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
+/// remembers of the days (`memory/today`, `memory/week`), and the voice's care line (`voice/care`,
+/// contract 0.186).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
@@ -148,6 +157,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     MindTurn::TOPIC,
+    MemoryToday::TOPIC,
+    MemoryWeek::TOPIC,
+    VoiceCare::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -164,6 +176,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
+    (WorldView::TOPIC, WorldView::FOCUS_LINE),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -289,6 +302,8 @@ mod account;
 pub use account::*;
 mod setup_language;
 pub use setup_language::*;
+mod setup_zone;
+pub use setup_zone::*;
 mod peek_monitor;
 pub use peek_monitor::*;
 mod eyes_near;
@@ -332,6 +347,8 @@ pub use world::*;
 pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// What a person asked of the lamp from then on: its list, and the asks that change it.
+pub mod memory_asked;
 /// A moment kept for good with its picture: the stream's `memory/remember` ask.
 pub mod memory_moment;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
@@ -430,6 +447,13 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// played from the voice's speech cache (rendered at start). The cache is
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
+
+/// What `pai-mind` asks the voice to say for a timer that is due, before the timer's own text, when
+/// no model words it (contract 0.177). The voice says it in the owner's language
+/// (`pai_voice::language::ring_said`) and keeps the whole line rendered (`pai_voice::ring_clips`).
+pub const RING_TIMER_DONE: &str = "Your timer is done.";
+/// [`RING_TIMER_DONE`] for a reminder.
+pub const RING_REMINDER_DUE: &str = "You have a reminder.";
 
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3648,6 +3672,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(world_topics())
         .chain(brain_v3_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
+        .or_else(|| person_of_topic(topic).map(|_| MemoryOfPerson::declaration()))
 }
 
 /// Optional operational logs; the original first-topic inventory stays intact.
@@ -3714,6 +3739,9 @@ mod tests {
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::MindTurn::TOPIC,
+                super::MemoryToday::TOPIC,
+                super::MemoryWeek::TOPIC,
+                super::VoiceCare::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3726,6 +3754,7 @@ mod tests {
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
+        assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state
@@ -3743,6 +3772,7 @@ mod tests {
                 ("world/state", "memory"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
+                ("world/state", "focus.line"),
             ]
         );
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;

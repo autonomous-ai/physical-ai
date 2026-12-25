@@ -180,7 +180,6 @@ pub mod head_cue;
 pub mod name_bright;
 pub mod name_or_follow_up;
 pub mod not_speech;
-pub mod offline_rings;
 pub mod onboarding;
 pub mod ring_clips;
 // Used by the Linux audio workers, and by tests anywhere.
@@ -263,8 +262,8 @@ pub mod staff_note;
 pub mod stage_cost;
 pub mod stop_scope;
 pub mod stop_words;
+pub mod task_asked;
 pub mod task_news;
-pub mod task_stop;
 mod termination;
 #[cfg(test)]
 mod test_words;

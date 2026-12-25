@@ -262,7 +262,7 @@ muted keep their own faces.
 **The feeling colours its words** (the PM's 23:49 on #12464, 23 Dec: joy
 couldn't be seen while it answered). The speaking face takes the colour of
 `mood/state`'s `felt` (`ring_face::speaking`), eased in over about a second even in the middle
-of an answer: gold when happy, yellow when excited, blue when sad. It follows
+of an answer: from a cool white to an amber with the feeling's warmth. It follows
 the voice as before. Joy keeps more light between the words, sorrow less, and
 the loudest word reaches the colour's full glow with any feeling.
 
@@ -273,7 +273,7 @@ feeling's, and a brighter light or a skill's changes nothing (`RingLight::dims_w
 
 **How deep it goes is the feeling's too** (the PM's 13:35 on #12464: excited
 looked as calm does). The ring reads `mood/state`'s `felt` (`Face::feels`):
-at rest an excited or playful light breathes 1.6 times as deep and a sad, sleepy, scared, shy or surprised one 0.4 times,
+at rest it breathes from 0.4 times as deep, with no energy, to 1.6 times with all of it,
 eased in as the head comes into the feeling. A deep breath goes further down
 and a small one less far up, so neither is brighter than the person's light.
 At level 1 there is no room under it: there excited shows in the ring by its

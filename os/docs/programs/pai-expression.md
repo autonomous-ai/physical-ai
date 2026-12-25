@@ -2,7 +2,7 @@
 
 ## What it owns
 
-It plans the lamp's small body language, every 20 ms. It asks for head offsets on `expression/body` and for light on `light/request`; both run out by themselves if it stops.
+It plans the lamp's small body language, every 20 ms. It asks for head offsets on `expression/body` and for light, and a strong feeling's move, on `act/request`; all run out by themselves if it stops.
 
 - **The turn's signs:** the listening, thinking and speaking postures, and the nods while it speaks. The sizes are in `os/deploy/product/settings/expression.json`.
 - **Idle life in the head:** the breath, a slow drift, the sleep posture and waking.
@@ -54,6 +54,12 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 - **Run them,** from `os/`: `cargo test --locked -p pai-expression`
 - **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-feelings`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-welcome`
 
+## Judgments in the register
+
+| Rule | Why it is one |
+|---|---|
+| `expression/glow.rs LOW` | #12872's section 7 lets a feeling breathe in a light that is low and never in a work light; 1 and 2 of 5 are low, for a person who set 3 or more is using the light: ruled c8031042512 |
+
 <!-- /facts -->
 
 ## Rules to go
@@ -79,7 +85,7 @@ It builds the program and runs it beside `pai-sim`, the virtual lamp, until Ctrl
 
     ~/.lampsim/expression/alone/pai-bus --root ~/.lampsim/expression/bus tap expression/body --count 3
 
-For the light's first answer, tap `light/request`. In a third terminal empty the room, wait about 30 s, and let someone come:
+For the light's first answer, tap `act/request`. In a third terminal empty the room, wait about 30 s, and let someone come:
 
     ~/.lampsim/expression/alone/pai-sim people 0 ~/.lampsim/expression
     ~/.lampsim/expression/alone/pai-sim people 1 ~/.lampsim/expression

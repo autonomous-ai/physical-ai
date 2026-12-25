@@ -1975,11 +1975,6 @@ fn worker_command(
             role,
             var(pai_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
         ))
-        .envs(ledger_refence_worker_environment(
-            role,
-            var(crate::reminders::REFENCE_VARIABLE).as_deref(),
-            var(crate::reminders::LEDGER_VARIABLE).as_deref(),
-        ))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit());
@@ -2496,32 +2491,6 @@ fn private_room_worker_environment(
         .then_some((crate::person::PRIVATE_ROOM_ENVIRONMENT, "on"))
 }
 
-// The setup walk's file (`PAI_ONBOARDING`, `PAI_ONBOARDING_FILE`), to the
-// second route alone: a held setup face save it drops or takes posts the
-// walk's let-go there (`second_provider::let_the_walk_go`). Cleared like
-// every other switch, it never reached the worker, so on lamp-52e6 the step
-// waited out the whole hold after a drop (Fifth's row 6 on 10441, #5139).
-// Only as the walk itself reads it: the exact `on` and an absolute path.
-// The ledger's re-fence (#5560): both routes run `set_timer`, which is not set
-// while the consumer keeps its cannot-ring file (`reminders::cannot_ring`).
-// The exact `on`, and the delivery directory, each as given; the worker
-// refuses a set only with both.
-fn ledger_refence_worker_environment(
-    role: &str,
-    switch: Option<&std::ffi::OsStr>,
-    directory: Option<&std::ffi::OsStr>,
-) -> Vec<(&'static str, std::ffi::OsString)> {
-    if !matches!(role, "provider" | "second") {
-        return Vec::new();
-    }
-    let switch = switch
-        .filter(|switch| *switch == "on")
-        .map(|_| (crate::reminders::REFENCE_VARIABLE, "on".into()));
-    let directory =
-        directory.map(|directory| (crate::reminders::LEDGER_VARIABLE, directory.to_owned()));
-    switch.into_iter().chain(directory).collect()
-}
-
 fn onboarding_worker_environment(
     role: &str,
     switch: Option<&std::ffi::OsStr>,
@@ -3020,7 +2989,6 @@ fn second_route_worker_environment(
         crate::live_fact::ENVIRONMENT,
         crate::live_fact::SEEN_ENVIRONMENT,
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
-        // A plain due reminder said as a fixed line (#9784).
         // An empty answer to a line said by name asked again (#3704).
         // A wordless cut-in that ended the answer asks a short question.
         crate::cut_in_wordless::ENVIRONMENT,
@@ -3286,34 +3254,6 @@ mod tests {
                 "{role}"
             );
         }
-    }
-
-    /// The ledger's re-fence (#5560) reaches both routes, the switch only as
-    /// the exact `on`, with the delivery directory; no other worker gets
-    /// either.
-    #[test]
-    fn the_ledger_refence_reaches_both_routes_with_its_directory_only_when_on() {
-        use std::ffi::OsStr;
-        let dir = Some(OsStr::new("/var/lib/pai-voice/delivery"));
-        let given = (
-            "PAI_SCHEDULE_DELIVERY_DIR",
-            "/var/lib/pai-voice/delivery".into(),
-        );
-        for role in ["provider", "second"] {
-            assert_eq!(
-                ledger_refence_worker_environment(role, Some(OsStr::new("on")), dir),
-                vec![("PAI_LEDGER_REFENCE", "on".into()), given.clone()]
-            );
-            for off in [None, Some("ON"), Some("1"), Some("")] {
-                assert_eq!(
-                    ledger_refence_worker_environment(role, off.map(OsStr::new), dir),
-                    vec![given.clone()]
-                );
-            }
-        }
-        assert!(
-            ledger_refence_worker_environment("capture", Some(OsStr::new("on")), dir).is_empty()
-        );
     }
 
     /// lamp-52e6, 27 Oct 17:16:43 (#3697): Controls stopped under a running
@@ -4340,7 +4280,6 @@ mod tests {
                     crate::remember::dates::NEXT_WEEK_ENVIRONMENT,
                     pai_msgs::known::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
-                    crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
                     crate::light_told::ENVIRONMENT,
                     crate::services_told::ENVIRONMENT,
@@ -4360,8 +4299,6 @@ mod tests {
                 .contains(&name)
                 {
                     "on"
-                } else if name == crate::reminders::LEDGER_VARIABLE {
-                    "/var/lib/pai/voice/delivery"
                 } else if name == crate::capture_cores::ENVIRONMENT {
                     "6-7"
                 } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
@@ -4379,7 +4316,7 @@ mod tests {
                 } else if name == crate::second_config::CREDENTIALS_ENV {
                     "/run/credentials/pai-voice.service"
                 } else if name == crate::second_config::AGENT_URL_ENV {
-                    "bus:mind/hear"
+                    "bus:voice/say"
                 } else if name == crate::second_config::SPEECH_BASE_URL_ENV
                     || name == crate::second_config::LISTENING_BASE_URL_ENV
                 {
@@ -4528,7 +4465,6 @@ mod tests {
                     "PAI_FACES_AT_DESK_ONLY=on",
                     "PAI_FACE_STICKY=on",
                     "PAI_KERNEL_CLOCK=on",
-                    "PAI_LEDGER_REFENCE=on",
                     "PAI_MEMORY_DAYS=on",
                     "PAI_MEMORY_EVENTS=on",
                     "PAI_MEMORY_JOURNAL_RESUMES=on",
@@ -4549,7 +4485,6 @@ mod tests {
                     "PAI_MEMORY_WEEKLY_CHAPTERS=on",
                     "PAI_PERSON_NAME=/etc/pai/person/name",
                     "PAI_PERSON_NAME_OWNER_ONLY=on",
-                    "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
                     "PAI_SERVICES_TOLD=on",
                     "PAI_TASKS_TOLD=/var/lib/pai/voice/tasks-told",
                     "PAI_TOLD_DATES=on",
@@ -4591,7 +4526,6 @@ mod tests {
                     "PAI_KERNEL_CLOCK=on",
                     "PAI_LAMP_LINES_OWNER=on",
                     "PAI_LANGUAGE_FILE=/etc/pai/setup/language",
-                    "PAI_LEDGER_REFENCE=on",
                     "PAI_LIGHT_TOLD=on",
                     "PAI_LIVE_FACT_CHECKED=on",
                     "PAI_LOOK_ANSWER_OUTLASTS=on",
@@ -4677,8 +4611,7 @@ mod tests {
                     "PAI_SAID_TO_ME=on",
                     "PAI_SAID_TO_ME_NAME_IN_LINE=on",
                     "PAI_SCHEDULE_ASKED=on",
-                    "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
-                    "PAI_SECOND_AGENT_URL=bus:mind/hear",
+                    "PAI_SECOND_AGENT_URL=bus:voice/say",
                     "PAI_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "PAI_SECOND_MEMORY_HITS=on",
                     "PAI_SECOND_NAME_CARRIES=on",

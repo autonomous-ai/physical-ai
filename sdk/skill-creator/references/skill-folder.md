@@ -79,7 +79,7 @@ sees the list (`pai-skills list`), and so will the Store.
 
 | Key | Gives |
 |---|---|
-| `topics` | The topics it reads: each one a trigger or a `[[while]]` names, `humans/faces/tracked` for `body = { look_at = "face" }`, `voice/heard` for a tool's `[again]`, `schedule/due` for `say = { from = "schedule" }` and `tasks/status` for `say = { from = "tasks" }` |
+| `topics` | The topics it reads: each one a trigger or a `[[while]]` names, `humans/faces/tracked` for `body = { look_at = "face" }`, `voice/heard` for a tool's `[again]`, `tasks/status` for `say = { from = "tasks" }` |
 | `speak` | `say` (a note or `{ from = ... }`), `sound`, and the fixed `cue = "hum"` |
 | `light` | `light` steps |
 | `body` | `look_at`, `gesture`, `move`, `mood`, and leased `rest`/`wake`/`cancel` intents |

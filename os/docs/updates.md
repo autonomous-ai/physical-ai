@@ -2748,13 +2748,12 @@ cold boot, lost kernel caches or flash durability. A named case only counts
 as passed when its explicit run and cleanup succeed; the ordinary CI skip is
 not release-pair qualification.
 
-**Published reminder and task readers** (#2809). Schedule, Tasks and Voice
+**Published reminder and task readers** (#2809). Schedule and Tasks
 have separate ignored `release_pair` targets using the published 6408 and
 6498 executables. A dedicated ARM64 PR job runs those explicit cases and
 retains their exits, protocol exchanges and stopped-state snapshots. Schedule's
-payload is byte-identical in the pair; Tasks and Voice have distinct hashes.
-The fixtures distinguish reminder continuity, task restart fencing and delivery
-ledger recovery from real speech, external task completion and physical reboot
+payload is byte-identical in the pair; Tasks have distinct hashes.
+The fixtures distinguish reminder continuity and task restart fencing from real speech, external task completion and physical reboot
 acceptance. See the [pair's artifacts, scope and commands](verification/reminder-task-release-pair-20261024/README.md).
 
 **Published Actions output-cap state** (#2809). The separate Actions
@@ -4409,7 +4408,6 @@ the file is never read back.
 | Part | Store, path | Format | Version | Field | Variant | At start, on a record it can't read |
 |---|---|---|---|---|---|---|
 | tasks, schedule | the newer build's optional fields | JSON | — | read and dropped | — | tasks rewrites its state as it opens, so they go at once; schedule at its next save (`schedule/src/engine.rs:409`). As designed in #1505, but the data is lost on a roll forward |
-| schedule (run by the voice) | reminder delivery ledger, `/var/lib/pai/voice/schedule-delivery/schedule.sqlite3` | SQLite + JSON | `user_version` 1; `schema` 1, higher **set aside** (`schedule/src/delivery.rs:562-605`) | top level read (`delivery.rs:397`); nested types refused (`delivery.rs:45-185`) | refused (`delivery.rs:128,164`) | a nested field or a new value without a bump, or a higher `user_version`: the reminder child exits, the voice logs "Schedule consumer failed" and runs on (`voice/src/reminders.rs:319-326`). Reminders stay unsaid on every restart; the data is kept |
 | memory | old journal and kept files, imported once, `/var/lib/pai-memory/<person>/journal-*.jsonl`, `kept.jsonl` | JSONL | none | read, dropped (`Exchange`, `Kept` take no `deny_unknown_fields`) | — | a line that doesn't read is only counted, then the file is deleted (`days.rs:228-295`, `308-324`): **dropped**. Not changed by #1680: an older build's files, not a newer one's, and a line that doesn't read is a cut or broken one; keeping it would keep a journal past `keep_days` and past a forget |
 | memory | a tidy job's input and result (`jobs` table) | JSON in TEXT | none | refused (`tidy.rs:52-93`; `#[should_panic]` test `tidy.rs:395`) | refused (`Category`, `tidy.rs:44`) | not at start: that tidy fails "stored tidy input is invalid" (`days.rs:976`, `1127`, `1147`). The job clears a day after it was prepared, as every job does: `maintain` runs at start and before every request (`days.rs:344-347`, `days_protocol.rs:245`); until then it counts toward the 8 pending (`MAX_PENDING`) |
 | eyes | forgets waiting, `/var/lib/pai-eyes/set-aside/forgets-pending` | JSON | none | read | n/a | set aside as `forgets-pending.unreadable-<unix s>` with a line, never counted as records, and forgetting goes on; merged back at a start once it can be read (`who.rs` `pending`, #1680) |
