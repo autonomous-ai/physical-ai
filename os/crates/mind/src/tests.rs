@@ -5785,7 +5785,8 @@ fn every_setting_fits_an_act() {
         let all = if name == acts::REMEMBER_FACE {
             vec![
                 json!({"name": "Anna Lee"}),
-                json!({"name": "Anna", "sure": true}),
+                json!({"name": "Anna", "spelled": true}),
+                json!({"name": "Anna", "new_name": true, "spelled": true}),
             ]
         } else if name == pai_msgs::SET_SETTING {
             (pai_msgs::SETTINGS.iter())

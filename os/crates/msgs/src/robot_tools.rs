@@ -167,8 +167,10 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
             object(
                 json!({
                     "name": {"type": "string", "description": "Their own name, as they said it."},
-                    "sure": {"type": "boolean", "description": "Only after you were told to ask them about the name, \
-                             and they said this one is right."},
+                    "spelled": {"type": "boolean", "description": "Only after you were told to ask them to spell it, \
+                                and they did."},
+                    "new_name": {"type": "boolean", "description": "Only after you were told to ask whether they want \
+                                 to be called by the new name, and they said yes."},
                 }),
                 &["name"],
             )

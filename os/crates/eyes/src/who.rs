@@ -769,6 +769,17 @@ impl People {
         })
     }
 
+    /// The answer to `{"list":true}`: the names, and for the voice (`in_full`) beside each its memory id
+    /// ([`Self::id_of`]), which a new name keeps, so it knows its owner by another one.
+    pub fn listed(&self, in_full: bool) -> serde_json::Value {
+        let names = self.names();
+        if !in_full {
+            return serde_json::json!({"people": names});
+        }
+        let ids: Vec<_> = names.iter().map(|name| self.id_of(name)).collect();
+        serde_json::json!({"people": names, "ids": ids})
+    }
+
     pub fn names(&self) -> Vec<String> {
         self.people
             .iter()
@@ -5623,6 +5634,29 @@ mod tests {
             );
             assert_eq!(Ask::List.of_theirs(&people), Ok(Ask::List));
         }
+    }
+
+    /// Somebody given a new name keeps their memory id under it, and the list says so to the voice alone.
+    #[test]
+    fn a_new_name_keeps_the_id_the_voice_is_told() {
+        let mut people = People::open(file("listed-ids"))
+            .unwrap()
+            .with_stable_ids(true);
+        people
+            .remember("Alpha", vec![print(0.1), print(0.1)], 1)
+            .unwrap();
+        let id = people.listed(true)["ids"][0].clone();
+        assert!(id.is_string());
+        let renamed = people.remember_one("Gamma", vec![print(0.1), print(0.1)], 2, true, false);
+        assert_eq!(renamed.unwrap(), "Gamma");
+        assert_eq!(
+            people.listed(true),
+            serde_json::json!({"people": ["Gamma"], "ids": [id]})
+        );
+        assert_eq!(
+            people.listed(false),
+            serde_json::json!({"people": ["Gamma"]})
+        );
     }
 
     /// #1997, the lead's yes: a remembered person's yes to being named to

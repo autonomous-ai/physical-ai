@@ -2390,7 +2390,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Some(Ask::KnownSubscribe) => serde_json::json!({"error": "not_understood"}),
                     // The waits are `eyes/known`'s alone (#10152).
                     Some(Ask::KnownWait(_)) => serde_json::json!({"error": "not_understood"}),
-                    Some(Ask::List) => serde_json::json!({"people": who.people.names()}),
+                    Some(Ask::List) => who
+                        .people
+                        .listed(pai_eyes::who_callers::known_in_full(asker)),
                     // The one known at the lamp (#10152): the voice's in
                     // full, the skills' the name and its id alone.
                     Some(Ask::Known) => {

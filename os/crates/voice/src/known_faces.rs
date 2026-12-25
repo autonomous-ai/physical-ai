@@ -4289,15 +4289,49 @@ pub fn names_reached(socket: &Path) -> Option<Option<Vec<String>>> {
     if crate::onboarding::walk_v2::on() {
         return owner_presence::names(socket).map(Some);
     }
+    let listed = people_reached(socket)?;
+    Some(listed.map(|people| people.into_iter().map(|(name, _)| name).collect()))
+}
+
+/// [`names_reached`], each name with the memory id the eyes keep it under, where they say one.
+fn people_reached(socket: &Path) -> Option<Option<Vec<(String, Option<String>)>>> {
     let answer = crate::eyes_bus::reached(socket, &serde_json::json!({"list": true}), LIST_WITHIN)?;
     Some(answer.and_then(|answer| {
         answer["people"].as_array().map(|people| {
-            people
-                .iter()
-                .filter_map(|name| name.as_str().map(str::to_owned))
+            (people.iter().enumerate())
+                .filter_map(|(place, name)| {
+                    let id = answer["ids"][place].as_str().map(str::to_owned);
+                    Some((name.as_str()?.to_owned(), id))
+                })
                 .collect()
         })
     }))
+}
+
+/// The memory id the eyes last gave with the owner's name, by onboarding file, with that name. A new name keeps the id,
+/// so the owner is known by the next one. Learned only while the eyes still have the name: an id is never worked out
+/// from it, since somebody renamed from that name may hold that one.
+static OWNER_IDS: std::sync::Mutex<std::collections::BTreeMap<PathBuf, (String, String)>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// The new name of `owner`, kept in the onboarding file `file`, when the eyes' `people` no longer have it but keep
+/// their id under another; `None` when they do have it, or nobody has the id.
+fn renamed_owner(file: &Path, owner: &str, people: &[(String, Option<String>)]) -> Option<String> {
+    let mut ids = OWNER_IDS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let same = |name: &str| name.to_lowercase() == owner.to_lowercase();
+    if let Some((_, id)) = people.iter().find(|(name, _)| same(name)) {
+        match id {
+            Some(id) => ids.insert(file.to_owned(), (owner.to_owned(), id.clone())),
+            None => ids.remove(file),
+        };
+        return None;
+    }
+    let (_, id) = ids.get(file).filter(|(name, _)| same(name))?;
+    (people.iter())
+        .find(|(_, theirs)| theirs.as_ref() == Some(id))
+        .map(|(name, _)| name.clone())
 }
 
 /// How long [`names_known`] waits for the eyes: only [`keep_owner_fresh`]
@@ -4771,7 +4805,24 @@ fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
         .revision;
     let renames = file.map(renames_of);
     let owner = file.and_then(crate::onboarding::owner_of);
-    let names = owner.as_ref().and(socket).and_then(names_reached);
+    let people = owner.as_ref().and(socket).and_then(people_reached);
+    // The same person under a new name, however they were given it: the mark goes with them.
+    if let (Some(file), Some(owner), Some(Some(people))) = (file, &owner, &people)
+        && let Some(to) = renamed_owner(file, owner, people)
+    {
+        crate::onboarding::owner_renamed(file, owner, &to);
+        renamed_in(
+            &mut OWNER_NOW
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .name,
+            owner,
+            &to,
+        );
+        return;
+    }
+    let names: Option<Option<Vec<String>>> = people
+        .map(|people| people.map(|people| people.into_iter().map(|(name, _)| name).collect()));
     let found = match (owner, names) {
         (Some(owner), Some(Some(names))) if among(&names, &owner) => Some(owner),
         (Some(owner), Some(Some(_))) => {
@@ -6666,6 +6717,39 @@ mod tests {
         failed.answered(&serde_json::json!({"error": "busy"}), None);
         assert_eq!(renames_of(&file).0, 0);
         assert_eq!(told(), "");
+    }
+
+    /// The owner given a new name through `pai-act`, which tells the voice nothing: the eyes keep their id under it, so
+    /// the mark goes with them. Once nobody has that id they are forgotten, and somebody else's name, or an id never
+    /// seen with the owner's own, moves nothing.
+    #[test]
+    fn the_owner_is_known_under_a_new_name_by_the_id_it_keeps() {
+        let people = |list: &[(&str, &str)]| -> Value {
+            let (names, ids): (Vec<_>, Vec<_>) = list.iter().copied().unzip();
+            serde_json::json!({"people": names, "ids": ids})
+        };
+        let after = |answers: Vec<Value>| {
+            let looks = answers.len();
+            let (socket, asked) = eyes(answers);
+            let file = socket.join("progress.json");
+            std::fs::write(&file, r#"{"steps":{},"owner":"Name A"}"#).unwrap();
+            for _ in 0..looks {
+                refresh_owner(Some(&file), Some(&socket));
+            }
+            asked.join().unwrap();
+            std::fs::read_to_string(crate::onboarding::mailbox_of(&file)).unwrap_or_default()
+        };
+        let known = people(&[("Name A", "id-1"), ("Visitor", "id-2")]);
+        assert_eq!(
+            after(vec![
+                known.clone(),
+                people(&[("Name B", "id-1"), ("Visitor", "id-2")])
+            ]),
+            "{\"owner_renamed\":{\"from\":\"Name A\",\"to\":\"Name B\"}}\n"
+        );
+        let gone = "{\"face_forgotten\":true,\"owner\":\"Name A\"}\n";
+        assert_eq!(after(vec![known, people(&[("Rosa", "id-2")])]), gone);
+        assert_eq!(after(vec![people(&[("Name B", "id-1")])]), gone);
     }
 
     /// The owner the voice names follows the owner's own rename at once,
