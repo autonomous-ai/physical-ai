@@ -2,9 +2,17 @@
 
 import io
 import json
+import tempfile
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+from websockets.sync.server import unix_serve
 
 from pai._catalog import catalog
-from pai.agent_tools import AgentTools
+from pai.agent_tools import AgentTools, ControlDoor
+from pai.errors import NotConnected
 from pai.mcp_server import serve
 
 
@@ -65,3 +73,94 @@ def test_a_picture_comes_as_a_picture():
 def test_a_tool_that_is_not_an_agents_never_reaches_the_door():
     [answer] = ask(never, ("tools/call", {"name": "forget", "arguments": {"words": ["party"]}}))
     assert answer["error"]["message"] == "no tool forget"
+
+
+@contextmanager
+def control(answer):
+    """A stand-in for pai-control's door: it welcomes, takes the hello, and `answer`s each frame."""
+    heard = []
+
+    def talk(ws):
+        ws.send(json.dumps({"welcome": True}))
+        for line in ws:
+            heard.append(json.loads(line))
+            answer(ws, heard[-1])
+
+    # A short folder: a unix socket's path may be about 100 bytes.
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+        path = str(Path(folder) / "c.sock")
+        with unix_serve(talk, path) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            yield path, heard
+            server.shutdown()
+
+
+def say(ws, frame, **said):
+    ws.send(json.dumps({"re": frame["id"], "ok": True, **said}))
+
+
+def test_the_door_is_told_the_work_once_and_each_call_by_name():
+    with control(lambda ws, frame: say(ws, frame, answer={"ok": True, "result": {"done": ["nod"]}})) as (path, heard):
+        door = ControlDoor(7, socket=path, token="t")
+        assert door("move", {"moves": [{"name": "nod"}]}) == {"ok": True, "result": {"done": ["nod"]}}
+        door.close()
+    assert (heard[0]["op"], heard[0]["task"], heard[0]["token"]) == ("hello", 7, "t")
+    assert heard[1] == {"id": 2, "op": "tool.call", "name": "move", "args": {"moves": [{"name": "nod"}]}}
+
+
+def test_a_stop_gets_through_while_a_move_plays_and_each_has_its_own_answer():
+    moves, moving = [], threading.Event()
+
+    def answer(ws, frame):
+        if frame.get("name") == "move":
+            moves.append(frame)
+            moving.set()
+        elif frame.get("name") == "stop":
+            say(ws, frame, answer={"ok": True, "result": {}})
+            say(ws, moves[0], answer={"ok": False, "why": "stopped", "result": {"done": ["nod"]}})
+        else:
+            say(ws, frame)
+
+    with control(answer) as (path, _):
+        door = ControlDoor(7, socket=path)
+        came = []
+        move = threading.Thread(target=lambda: came.append(AgentTools(door).result("move", {})))
+        move.start()
+        assert moving.wait(5)
+        assert door("stop", {})["ok"] is True
+        move.join(5)
+        door.close()
+    assert came[0]["isError"]
+    assert came[0]["content"][0]["text"] == 'move wasn\'t done: stopped (so far: {"done": ["nod"]})'
+
+
+def test_a_call_the_door_does_not_take_says_why():
+    def answer(ws, frame):
+        if frame["op"] == "hello":
+            say(ws, frame)
+        else:
+            ws.send(json.dumps({"re": frame["id"], "ok": False, "error": {"code": "bad_request", "why": "no way"}}))
+
+    with control(answer) as (path, _):
+        door = ControlDoor(7, socket=path)
+        assert door("move", {}) == {"ok": False, "why": "no way"}
+        door.close()
+
+
+def test_a_door_that_closes_leaves_no_call_waiting():
+    def answer(ws, frame):
+        say(ws, frame) if frame["op"] == "hello" else ws.close()
+
+    with control(answer) as (path, _):
+        door = ControlDoor(7, socket=path)
+        for _ in range(2):  # the one under way, and the next
+            with pytest.raises(NotConnected):
+                door("move", {})
+
+
+def test_a_refused_hello_and_no_door_at_all_are_not_connected():
+    with control(lambda ws, frame: ws.send(json.dumps({"re": 1, "ok": False, "error": {"code": "auth"}}))) as (path, _):
+        with pytest.raises(NotConnected, match="auth"):
+            ControlDoor(7, socket=path)
+    with pytest.raises(NotConnected):
+        ControlDoor(7, socket="/tmp/no-such-door.sock")
