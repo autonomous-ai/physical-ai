@@ -329,7 +329,56 @@ KINDS = {"timers": timers, "reminders": reminders, "mutes": mutes, "settings": s
          "forgets-more": forgets_more, "stops": stops}
 
 
+# Real-time inputs for the product's --touch-from and --privacy-from readers.
+# Each block of ten has the same mix. The paths and durations vary by seed.
+HANDS = ("tap", "pat", "stroke", "rest", "both", "hold", "button", "button-hold", "slide", "quiet")
+
+
+def controls(seed, folder):
+    draw = random.Random(f"controls-{seed}")
+    kind = HANDS[(int(seed) - 1) % len(HANDS)]
+    pads = [f"head-{n}" for n in range(1, 5)]
+    if draw.choice((True, False)):
+        pads.reverse()
+    first = draw.randrange(3)
+    near = " ".join(pads[first:first + 2])
+    if kind == "tap":
+        steps = [(0, draw.choice(pads)), (draw.uniform(.18, .55), "none")]
+    elif kind == "pat":
+        steps, when = [], 0
+        for _ in range(3):
+            steps.append((when, near))
+            when += draw.uniform(.17, .24)
+            steps.append((when, "none"))
+            when += draw.uniform(.24, .35)
+    elif kind == "stroke":
+        path = (pads + pads[2:0:-1]) * 4
+        start = draw.randrange(6)
+        pace = draw.uniform(.18, .27)
+        count = round(3 / pace)
+        steps = [(n * pace, path[start + n]) for n in range(count)] + [(count * pace, "none")]
+    elif kind == "both":
+        steps = [(0, " ".join(pads[:2])), (draw.uniform(.12, .4), " ".join(pads)),
+                 (draw.uniform(1.65, 1.9), " ".join(pads[2:])), (draw.uniform(2, 2.3), "none")]
+    elif kind in ("rest", "hold"):
+        steps = [(0, near), (draw.uniform(1.8, 2.2) if kind == "rest" else draw.uniform(3.7, 4.3), "none")]
+    elif kind.startswith("button"):
+        steps = [(0, "primary"), (draw.uniform(.2, .6) if kind == "button" else draw.uniform(2.3, 3), "none")]
+    elif kind == "slide":
+        steps = [(0, "closed"), (draw.uniform(1.5, 2.4), "open")]
+    else:
+        steps = [(0, "none"), (draw.uniform(3, 5), "none")]
+    case = {"kind": kind, "steps": [[round(t * 1000), value] for t, value in steps]}
+    with open(os.path.join(folder, "made.scene"), "w") as out:
+        for ms, value in case["steps"]:
+            print(ms, "slide" if kind == "slide" else "pads", value, file=out)
+    with open(os.path.join(folder, "cases.json"), "w") as out:
+        json.dump({"kind": "controls", "seed": int(seed), "cases": [case]}, out)
+
+
 def make(kind, seed, folder):
+    if kind == "controls":
+        return controls(seed, folder)
     events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
@@ -344,6 +393,6 @@ def make(kind, seed, folder):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] not in KINDS:
+    if len(sys.argv) != 4 or sys.argv[1] not in (*KINDS, "controls"):
         sys.exit("usage: made-scene.py " + "|".join(KINDS) + " SEED FOLDER")
     make(sys.argv[1], sys.argv[2], sys.argv[3])

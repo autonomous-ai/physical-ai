@@ -1,1 +1,9 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{
+  "build_run": 51824253926,
+  "build": "9ae03697d5b579cfa253c3e16a971c87c2af6790",
+  "row": "You touch it, and it reacts",
+  "scene": "made-controls",
+  "machines": 4,
+  "plays_each": 30,
+  "first_seed": 1
+}
