@@ -7,6 +7,9 @@ Each line is searched by its words (`english`: stems, small words dropped) and b
 each; the two orders are joined by reciprocal rank with the usual 60, and the best 20 lines are told oldest first.
 SEARCH_TOLD=N tells N lines, to give the answer model as much to read as a product does: more text or better memory?
 
+SEARCH_ASKER=1 searches for the question with the asker's name before it, as the lines have theirs: "mine" doesn't say whose.
+SEARCH_ONCE=1 tells lines of the same speaker and the same words once, as the newest, with how often and since when.
+
 EMBED_URL and EMBED_MODEL, an embedding server on this machine, add a third order by the same rule: by meaning. Each line is
 one vector, compared with the question's one by one (the order pgvector gives without an index; the vectors are kept in
 memory here, so a forget drops them). It needs numpy, and no model that writes."""
@@ -16,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 TOLD, RANK_JOIN = int(os.environ.get("SEARCH_TOLD", "20")), 60
 EACH = 2 * TOLD
+ASKER, ONCE = os.environ.get("SEARCH_ASKER") == "1", os.environ.get("SEARCH_ONCE") == "1"
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 END = "~~end~~"
 EMBED = os.environ.get("EMBED_URL", "")
@@ -58,7 +62,11 @@ class Meaning:
         if self.table is None:
             place = {said: at for at, said in enumerate(self.known)}
             self.table = self.np.stack(list(self.known.values())), [place[self.lines[name]] for name in ids]
-        near = (self.table[0] @ asked)[self.table[1]]
+        near = self.table[0] @ asked
+        if ONCE:
+            newest = {at: name for name, at in zip(ids, self.table[1])}
+            return [newest[at] for at in sorted(newest, key=lambda at: (-near[at], -at))[:most]]
+        near = near[self.table[1]]
         return [ids[at] for at in sorted(range(len(ids)), key=lambda at: (-near[at], -at))[:most]]
 
 
@@ -108,18 +116,23 @@ def text(value):
 
 def told(row):
     said = datetime.fromtimestamp(row["at_ms"] / 1000, ZONE)
-    return f"[{said:%Y-%m-%d %H:%M}] {row['who']}: {row['text']}"
+    often = f" (said {row['times']} times since {datetime.fromtimestamp(row['since'] / 1000, ZONE):%Y-%m-%d})" if row.get("times", 1) > 1 else ""
+    return f"[{said:%Y-%m-%d %H:%M}] {row['who']}: {row['text']}{often}"
 
 
 SEARCH = """
 WITH asked AS (SELECT {q} AS words, replace(plainto_tsquery('english', {q})::text, '&', '|')::tsquery AS query),
 word AS (SELECT n, row_number() OVER (ORDER BY ts_rank_cd(line.words, query) DESC, n DESC) AS place
-         FROM line, asked WHERE line.words @@ query ORDER BY place LIMIT {each}),
+         FROM {lines} line, asked WHERE line.words @@ query ORDER BY place LIMIT {each}),
 piece AS (SELECT n, row_number() OVER (ORDER BY word_similarity(asked.words, line.text) DESC, n DESC) AS place
-          FROM line, asked WHERE asked.words <% line.text ORDER BY place LIMIT {each}),
+          FROM {lines} line, asked WHERE asked.words <% line.text ORDER BY place LIMIT {each}),
 best AS (SELECT n, sum(1.0 / ({join} + place)) AS score FROM (SELECT * FROM word UNION ALL SELECT * FROM piece UNION ALL {meaning}) all_of GROUP BY n
          ORDER BY score DESC, n DESC LIMIT {told})
-SELECT json_build_object('id', id, 'at_ms', at_ms, 'who', who, 'text', text) FROM line JOIN best USING (n) ORDER BY n"""
+SELECT json_build_object('id', id, 'at_ms', at_ms, 'who', who, 'text', text, 'times', times, 'since', since) FROM {lines} line JOIN best USING (n) ORDER BY n"""
+
+EVERY = "(SELECT *, 1 AS times, at_ms AS since FROM line)"
+EACH_ONCE = """(SELECT * FROM (SELECT *, count(*) OVER same AS times, min(at_ms) OVER same AS since, max(n) OVER same AS newest FROM line
+               WINDOW same AS (PARTITION BY who, text)) every WHERE n = newest)"""
 
 
 def main(folder):
@@ -140,10 +153,11 @@ def main(folder):
                 if meaning:
                     meaning.load(asked["lines"])
             elif op == "ask":
-                near = meaning.nearest(asked["text"], EACH) if meaning else []
+                words = f"{asked['who']}: {asked['text']}" if ASKER else asked["text"]
+                near = meaning.nearest(words, EACH) if meaning else []
                 third = (f"SELECT line.n, near.place FROM unnest(ARRAY[{', '.join(map(text, near))}]::text[]) WITH ORDINALITY near(id, place) "
                          "JOIN line ON line.id = near.id")
-                rows = [json.loads(row) for row in db.ask(SEARCH.format(q=text(asked["text"]), each=EACH, told=TOLD, join=RANK_JOIN, meaning=third))]
+                rows = [json.loads(row) for row in db.ask(SEARCH.format(q=text(words), lines=EACH_ONCE if ONCE else EVERY, each=EACH, told=TOLD, join=RANK_JOIN, meaning=third))]
                 answer = {"found": "\n".join(map(told, rows)), "ids": [row["id"] for row in rows]}
             elif op == "forget":
                 db.ask(f"DELETE FROM line WHERE id IN ({', '.join(map(text, asked['ids'])) or 'NULL'})")
@@ -155,7 +169,7 @@ def main(folder):
                 answer = {"places": int(places), "files": db.files(asked["words"]), "talks": int(talks), "empty": 0}
             elif op == "about":
                 answer = {"name": "search", "version": db.ask("SHOW server_version")[0],
-                          "settings": {"each": EACH, "told": TOLD, "rank_join": RANK_JOIN, "words": "english", "pieces": 0.3,
+                          "settings": {"each": EACH, "told": TOLD, "rank_join": RANK_JOIN, "words": "english", "pieces": 0.3, "asker": ASKER, "once": ONCE,
                                        "meaning": os.environ["EMBED_MODEL"] if meaning else None}}
             elif op != "settle":
                 answer = {"cannot": f"no op {op}"}

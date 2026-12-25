@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """A harder made-up month, for `bench.py OUT`: one owner, two colleagues, a lamp; nobody in it is real.
 
-    harder.py OUT [LINES [BEFORE]]     writes OUT/lines.jsonl and OUT/questions.jsonl (8,000 lines if no number is given), the
+    harder.py OUT [LINES [BEFORE | all-different]]     writes OUT/lines.jsonl and OUT/questions.jsonl (8,000 lines if no number is given), the
                                        same each time; BEFORE: so many lines more, in the eleven months before the month
 
 Each fact is said once, in passing, among small talk that uses the questions' own words for other things. A question asks in
-other words than were said, needs two talks together, follows a change nobody announced, or asks whose a thing is. With
-BEFORE the month, its questions and its keys stay as they are, line for line; what comes before is talk about other people and
+other words than were said, needs two talks together, follows a change nobody announced, or asks whose a thing is. The
+month's small talk repeats itself (646 different texts in 8,008 lines), which decides how much N lines told are worth. With
+`all-different` in BEFORE's place the facts, the questions and the keys stay, and the small talk is other people's doings,
+hardly a sentence twice. With BEFORE the month, its questions and its keys stay as they are, line for line; what comes before is talk about other people and
 their things, hardly a sentence twice, so only the size of the record changes. The keys were written with the facts, before any arm or
 model saw them. It asks nothing about forgetting: the first month does."""
 import json, os, random, sys
@@ -188,6 +190,14 @@ def main():
     taken = {(day, minute // 15 + late) for day, minute, _ in SAID for late in (0, 1)}
     free = [(day, slot) for day in range(1, 31) for slot in range(528 // 15, 1200 // 15) if (day, slot) not in taken]
     dice.shuffle(free)
+    if "all-different" in sys.argv:
+        others = iter(before(88_000, first, random.Random(SEED + 1)))  # the year's own first weeks, in their order
+        while count < most:
+            day, slot = free.pop()
+            pairs = [(next(others), next(others)) for _ in range(dice.randint(2, 6))]
+            who = pairs[0][0]["who"]
+            talks.append((first + ((day - 1) * 1440 + slot * 15) * 60_000, [(by, words) for one, two in pairs for by, words in ((who, one["text"]), ("lamp", two["text"]))], False))
+            count += 2 * len(pairs)
     while count < most:
         day, slot = free.pop()
         at, said = first + ((day - 1) * 1440 + slot * 15) * 60_000, []
@@ -208,7 +218,7 @@ def main():
     ask_at = first + (30 * 1440 + 540) * 60_000
     questions = [{"id": f"q{n:03}", "category": kind, "after": lines[-1]["id"], "text": words, "at_ms": ask_at + n * 60_000, "who": who,
                   "rule": {"key": key, "old": old}, "evidence": []} for n, (kind, who, words, key, old) in enumerate(ASKED, 1)]
-    if len(sys.argv) > 3:
+    if len(sys.argv) > 3 and sys.argv[3].isdigit():
         lines = before(int(sys.argv[3]), first, random.Random(SEED + 1)) + lines
     os.makedirs(out, mode=0o700, exist_ok=True)
     for name, rows in (("lines.jsonl", lines), ("questions.jsonl", questions)):
