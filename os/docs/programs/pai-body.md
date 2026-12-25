@@ -53,6 +53,7 @@ From the hardware: the servos' own readings.
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `act/progress` | event | by the design, not seen in the code: `pai-world` |
 | `body/gesture` | – | `pai-world` |
 | `body/hand` | – | `pai-control`, `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-peek`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-voice` |
