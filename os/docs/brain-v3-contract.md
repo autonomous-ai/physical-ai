@@ -98,6 +98,36 @@ Every ask to an actor carries `{id, cause: id | null, claim}`. An actor that tak
 - **Who may say `person`.** Only the parts that speak for a person: `pai-mind`, `pai-act` (for an ask with `asked_by` or a talk with `answers`; never for a light), `pai-controls` and the app's bridge. An actor knows its sender by its unit, as the kernel names it; any other sender that claims `person` is refused.
 - A higher claim takes the actor, and the act it ends reports `cut`, with `by` the new claim's source. An ask that cannot be taken reports `dropped`, with `by` the holder. Only the asker cancels its own ask; a person's stop and a higher claim are settled inside the actor.
 
+## Everything through `pai-act` (0.194), and the library of acts (0.197)
+
+Agreed on 25 December 2026 (#12831: 8054228155 and 8054759799 for 0.194, 8054949167 for the acts). Not built yet: each paragraph comes true with the pull request that deletes the old way, and the tables above change with it.
+
+**Who asks a part.** Only `pai-act` asks `pai-body` and `pai-light` for an act; only `pai-gate` stops one. Every other program asks `pai-act`, on `act/ask` or `act/request`. The facts keep their own topics, and so do `body/gaze_command` (attention, and a computer's stream of aims), the offsets and `hold` of `expression/body`, the lease and the hand, the ring's faces in a talk, and the self-test.
+
+**What an ask may carry**, beside what `act/request` has today:
+
+- `drawn`, from a skill or a computer; for a light `args.level`, `pixels`, `pattern`, `fade_ms`, `lasts_ms`, and `frames` with `step_ms`, a light over time.
+- The same id again renews the ask, and `withdraw` takes it back. Each asking has a call id of its own, since a repeated call id is answered from memory.
+- `args.source`: `skill:NAME`, `control:CLIENT` or `cloud`. `pai-act` checks it against the caller the kernel names, for once `pai-act` is the sender no part can.
+- `args.priority`, from `computer` alone, never above what the bridge may claim today.
+- `stand`, with `args.share`: up or down to a height, with an end. `pai-act` is the one writer of `body/stand_asked`.
+- `pose`, with `name`, `toward`, `lasts_ms`, and `level` (0 to 255) from `computer`: held, renewed by the same id, ended by `withdraw`. It takes no turn.
+
+**Who ranks where.** `app` is a person's tap, from `pai-cloud` alone. `computer` is a program on a computer, from `pai-control` and `pai-bridge`, below a conversation.
+
+**An act is one Python file,** `acts/NAME.py`: a function of the same name, whose docstring's first line says what the act shows. `poses/`, `rhythms/` and `recordings/` lie beside it. The build's are in `/opt/pai/acts/current/`, those added on the lamp in `/var/lib/pai-acts/`; an added one counts before the build's of the same name.
+
+| Channel | Writer | Reader | What it says |
+|---|---|---|---|
+| `act/library` (kept) | `pai-act` | `pai-mind`, `pai-thought` | `{acts: [{name, line}]}`: read from the files, never by running one, and told again when a folder changes |
+| `act/request`, `act/ask` | as today | `pai-act` | `action: {kind: "act", what: NAME, args}`. A name the library lacks is refused, `unknown_act` |
+
+- **The script talks to `pai-act` alone,** a JSON line each way over its own input and output: an `action` with an `id` out, `{id, turn}` and `{id, end, why}` back. It can't reach the bus: the bus knows a program by its service, so there it would count as `pai-act`. Without a fence, only files that came with the build or that root put there run.
+- **The act has one turn,** from its start to its end, at its asker's rank, and its own asks go inside it. With `when`, the script starts at once and its first ask waits for the phrase.
+- **`with`,** the id of another ask of the same act, begins the two together.
+- **It has one end** on `robot/outcome`, under the act's id: done, cut or failed. A stop ends the script and takes back what it asked for.
+- **`pai-body` takes no new form:** a pose with a rhythm is drawn by the SDK into `drawn`.
+
 ## What changed, and how it went (0.115, built: #12828, #12830)
 
 Stage 1, seam 3 of the product owner's order of 24 December 2026 (#12464), without the light and `pai-world`'s own events, which are World's half. Where nothing tells a program that something changed, it asks again on a clock. Where nothing tells it how an ask went, it guesses by a time. Both are rules that stand in for a missing message.
