@@ -42,6 +42,7 @@ impl Told {
             faced: false,
             start_us: self.start_us,
             words: self.words.clone(),
+            until_us: None,
             sound: None,
             opened: Some(OpenedBy::Person),
             care: false,
