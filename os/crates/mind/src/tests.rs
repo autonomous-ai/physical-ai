@@ -963,6 +963,7 @@ pub(crate) fn line(id: &str, words: &str) -> Line {
         care: false,
         was: None,
         early: false,
+        none_heard: false,
     }
 }
 
@@ -9263,9 +9264,15 @@ impl OnABus {
 
     /// The end of `id`'s second reading, as the voice tells it.
     async fn read_again(&self, id: &str, words: &str, care: bool) {
+        self.read_over(id, json!({"words": words, "care": care}))
+            .await;
+    }
+
+    async fn read_over(&self, id: &str, mut read: Value) {
         use pai_msgs::MindHearRequest;
         let (bus, id) = (self.bus.clone(), id.to_owned());
-        let read = json!({"line": id, "words": words, "care": care, "again": true});
+        read["line"] = json!(id);
+        read["again"] = json!(true);
         tokio::task::spawn_blocking(move || {
             let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
             let mut asks =
@@ -9359,6 +9366,7 @@ fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
         },
         start_us: 1,
         early: false,
+        none_heard: false,
         face: None,
     }];
     let told = earlier_note(&newer, None, 3_000_001);
@@ -9454,6 +9462,44 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     assert_eq!(lamp.asks_after_a_while().await, 4);
     lamp.read_again("h-1.2-8", "Set a timer.", false).await;
     assert!(lamp.asked(5).await.contains("Set a timer."));
+}
+
+/// A line whose second reading found no words in its sound is answered by its first words, and the
+/// model is told so, also beside a newer line; of one that wasn't read again nothing is said.
+#[tokio::test]
+async fn a_line_with_no_words_when_read_again_is_told_as_one() {
+    const NONE: &str = "Listening to its sound again, you heard no words in it.";
+    let turns = (0..2).map(|_| Turn::says(&["Yes."])).collect();
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    let first = json!({"words": "Yeah.", "sound": {"for_ms": 380, "heard_by": "parakeet"}});
+    for (n, read, told) in [
+        (1, json!({"words": "", "none_heard": true}), true),
+        (2, json!({"words": ""}), false),
+    ] {
+        let id = format!("h-1.2-{n}");
+        lamp.heard(&id, first.clone());
+        lamp.settled(&id, Some("for_me"));
+        lamp.read_over(&id, read).await;
+        assert!(lamp.asked(n).await.contains("Yeah."));
+        let system = lamp.model.asked()[n - 1].system.clone();
+        assert_eq!(system.contains(NONE), told, "{system}");
+    }
+    let mut newer = line("l-2", "what time is it?");
+    newer.earlier = vec![EarlierLine {
+        line: "l-1".into(),
+        words: "Yeah.".into(),
+        who: None,
+        called: pai_msgs::Called {
+            open: true,
+            why: Some(pai_msgs::CalledWhy::ForMe),
+        },
+        start_us: 1,
+        early: false,
+        none_heard: true,
+        face: None,
+    }];
+    let told = earlier_note(&newer, None, 3_000_001);
+    assert!(told.contains("you heard no words in it)"), "{told}");
 }
 
 /// A line settled as said to the lamp whose words the mind hasn't, as after a restart: the turn the
@@ -10158,6 +10204,7 @@ async fn a_line_with_an_earlier_one_answers_both() {
             },
             start_us: clock::now_us(),
             early: true,
+            none_heard: false,
         }],
         ..said_by("l-2", "when does Lan come?", Some(1))
     };
@@ -10215,6 +10262,7 @@ async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
                 },
                 start_us: clock::now_us(),
                 early: false,
+                none_heard: false,
             }],
             ..line("l-2", "and tomorrow?")
         };

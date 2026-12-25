@@ -103,7 +103,8 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 - **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Một ghi chú
   không ai nói: được trả lời ngay, và được diễn đạt như một câu, bằng một lời nói mang id của ghi chú. Với
   `again` thì đó là lúc lần đọc thứ hai của một câu đã nghe kết thúc (khi tách hai mô hình nghe), và câu ấy được trả lời ngay lúc đó, theo
-  lời đúng hơn. Lời nói về tự hại (`harm` của `hearing/line`) được trả lời ngay, không đợi phán quyết; một ghi chú
+  lời đúng hơn. Có thêm `none_heard` thì lần đọc ấy đã đọc hết và không thấy lời nào trong tiếng: câu được trả
+  lời theo lời đọc lần đầu, và mô hình được cho biết điều đó (hợp đồng 0.222). Lời nói về tự hại (`harm` của `hearing/line`) được trả lời ngay, không đợi phán quyết; một ghi chú
   và một câu của người không bao giờ được trả lời chung.
 - **`mind/moment`** (riêng tư, `pai-act.service` với user `pai`; ngoài Linux và trong container của đèn ảo thì nhận cả user của chính bộ óc): `{impulses, opening,
   deadline_ms, talk}` trả về `{taken, said}`. Xem "Khoảnh khắc" và "Lời của dòng suy nghĩ".
