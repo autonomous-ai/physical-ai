@@ -3519,6 +3519,39 @@ fn a_talk_is_told_once_in_order_with_its_words() {
     assert_eq!(listed(&mut run)[..3], talk);
 }
 
+/// An answer whose words no record may have says so in the list, whichever is read first, and the
+/// next answer doesn't (contract 0.235).
+#[test]
+fn a_withheld_answer_is_marked_where_it_stands() {
+    let decided = |line: &str, withheld: Option<&str>| {
+        json!({"id": format!("d-{line}"), "cause": "line", "cause_id": line, "acts": [],
+            "said": true, "quiet": null, "withheld": withheld})
+    };
+    let said = |line: &str| json!({"text": "Type 1 2 3 4", "by": "lamp", "source": "reply", "answers": line});
+    let mut run = Replay::new();
+    for (at, line, withheld, first) in [
+        (0, "l-1", Some("sign_in"), true),
+        (1, "l-2", Some("sign_in"), false),
+        (2, "l-3", None, true),
+    ] {
+        let at = T0 + at * S;
+        if first {
+            run.feed(Input::Decision, "mind", at, decided(line, withheld));
+        }
+        run.feed(Input::Line, "voice", at, said(line));
+        if !first {
+            run.world.happened();
+            run.feed(Input::Decision, "mind", at, decided(line, withheld));
+        }
+    }
+    assert_eq!(run.counts.unreadable, 0);
+    let marked: Vec<_> = (run.world.happened().entries.iter())
+        .filter_map(|entry| entry.said.as_ref())
+        .map(|said| said.withheld.is_some())
+        .collect();
+    assert_eq!(marked, [true, true, false]);
+}
+
 /// A line speech to text failed on is not one with no word in it (contract 0.165).
 #[test]
 fn a_line_whose_words_are_not_known_says_so() {
@@ -4473,6 +4506,39 @@ fn a_reply_and_a_fixed_line_are_told_once() {
     run.world.voice_gone(T0 + 11 * S);
     let after = kinds(&mut run, T0 + 11 * S);
     assert_eq!(after[5..], [Outcome]);
+}
+
+/// `self.sign_in` (contract 0.235): how far a sign-in is as `pai-tasks` said it last, gone when there is
+/// none, and none of it for a skill.
+#[test]
+fn how_far_a_sign_in_is_stands_in_the_view_and_no_skill_is_given_it() {
+    let mut run = Replay::new();
+    let held = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().sign_in;
+    let asking = json!({"stands": "asking", "id": 7, "since_us": T0});
+    run.feed(Input::SignIn, "tasks", T0, json!({"stands": "none"}));
+    assert_eq!(held(&mut run, T0), None);
+    run.feed(Input::SignIn, "tasks", T0 + S, asking.clone());
+    // One with no number, or no time, is not taken.
+    for part in [json!({"since_us": T0}), json!({"id": 7})] {
+        let mut wrong = part;
+        wrong["stands"] = json!("code");
+        run.feed(Input::SignIn, "tasks", T0 + S, wrong);
+    }
+    let view = run.world.view(T0 + 60 * S, false);
+    view.check().unwrap();
+    let whole = serde_json::to_value(&view).unwrap();
+    assert_eq!(whole["self"]["sign_in"], asking);
+    let bytes = serde_json::to_vec(&view).unwrap();
+    let left = pai_msgs::WorldView::for_skills("world/state", &bytes);
+    let left: serde_json::Value = serde_json::from_slice(&left).unwrap();
+    assert_eq!(left["self"].get("sign_in"), None);
+    run.feed(
+        Input::SignIn,
+        "tasks",
+        T0 + 61 * S,
+        json!({"stands": "none"}),
+    );
+    assert_eq!(held(&mut run, T0 + 61 * S), None);
 }
 
 /// `self.tasks` (contract 0.184): each piece of work with how it stands and who asked, as `pai-tasks`

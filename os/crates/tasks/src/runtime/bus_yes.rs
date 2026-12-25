@@ -40,6 +40,8 @@ pub(super) struct Yeses {
     verdicts: Option<Subscriber>,
     called: VecDeque<(String, Instant)>,
     offers: BTreeMap<u64, Offer>,
+    /// The sign-in whose question the action layer was given, and when.
+    sign_in: Option<(u64, Offer)>,
 }
 
 #[cfg(all(target_os = "linux", not(test)))]
@@ -117,6 +119,7 @@ impl Yeses {
             .ok(),
             called: VecDeque::new(),
             offers: BTreeMap::new(),
+            sign_in: None,
         }
     }
 
@@ -126,6 +129,7 @@ impl Yeses {
             verdicts: None,
             called: VecDeque::new(),
             offers: BTreeMap::new(),
+            sign_in: None,
         }
     }
 
@@ -189,6 +193,28 @@ impl Yeses {
         refusal(self.offers.get(&id), cause, &self.called, now).map_or(Ok(()), Err)
     }
 
+    /// The action layer was given sign-in `id`'s question ("Sign in as …?"). Read again while an answer
+    /// to it still counts, it is the same question.
+    pub(super) fn asking(&mut self, id: u64, at: Instant) {
+        let stands = self.sign_in.as_ref().is_some_and(|(asked, offer)| {
+            *asked == id && at.saturating_duration_since(offer.at) <= OFFER_FOR
+        });
+        if !stands {
+            self.sign_in = Some((id, Offer { cause: None, at }));
+        }
+    }
+
+    /// The answer in line `cause` to sign-in `id`'s question: checked as the yes to an offer is.
+    pub(super) fn sign_in(
+        &self,
+        id: u64,
+        cause: Option<&str>,
+        now: Instant,
+    ) -> Result<(), &'static str> {
+        let asked = self.sign_in.as_ref().filter(|(asked, _)| *asked == id);
+        refusal(asked.map(|(_, offer)| offer), cause, &self.called, now).map_or(Ok(()), Err)
+    }
+
     /// The owner took the confirm of `id`, or may have: no later yes starts it again.
     pub(super) fn spent(&mut self, id: u64) {
         self.offers.remove(&id);
@@ -234,6 +260,45 @@ mod tests {
         assert_eq!(yeses.confirm(4, Some("line-9"), t1), Ok(()));
         yeses.spent(4);
         assert_eq!(yeses.confirm(4, Some("line-9"), t1), Err("not_offered"));
+    }
+
+    /// "Sign in as …?" is answered by a line called for the lamp that began after the question was given.
+    #[test]
+    fn a_sign_ins_answer_is_a_line_begun_after_its_question() {
+        let t0 = Instant::now();
+        let after = |s| t0 + Duration::from_secs(s);
+        let mut yeses = Yeses::none();
+        yeses.called("line-1".into(), true, t0);
+        assert_eq!(yeses.sign_in(7, Some("line-1"), t0), Err("not_offered"));
+        yeses.asking(7, after(1));
+        assert_eq!(yeses.sign_in(7, None, after(2)), Err("no_yes"));
+        // Said before the question; not said to the lamp.
+        assert_eq!(
+            yeses.sign_in(7, Some("line-1"), after(2)),
+            Err("not_called")
+        );
+        assert_eq!(
+            yeses.sign_in(7, Some("line-2"), after(2)),
+            Err("not_called")
+        );
+        yeses.called("line-3".into(), true, after(3));
+        // Another sign-in's question isn't this one's, and work offered is none.
+        assert_eq!(
+            yeses.sign_in(8, Some("line-3"), after(4)),
+            Err("not_offered")
+        );
+        assert_eq!(
+            yeses.confirm(7, Some("line-3"), after(4)),
+            Err("not_offered")
+        );
+        // Read again meanwhile: the yes said since the first time still counts.
+        yeses.asking(7, after(4));
+        assert_eq!(yeses.sign_in(7, Some("line-3"), after(5)), Ok(()));
+        // Nobody answered in time: the question asked again takes a new line.
+        let late = t0 + OFFER_FOR + Duration::from_secs(10);
+        assert_eq!(yeses.sign_in(7, Some("line-3"), late), Err("lapsed"));
+        yeses.asking(7, late);
+        assert_eq!(yeses.sign_in(7, Some("line-3"), late), Err("not_called"));
     }
 }
 

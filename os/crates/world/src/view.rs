@@ -153,6 +153,8 @@ pub(crate) struct Grown {
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
     /// The work `pai-tasks` last said it has.
     work: Option<Vec<pai_msgs::TaskWork>>,
+    /// The newest sign-in of a person's computer, as `pai-tasks` last said it.
+    sign_in: Option<pai_msgs::TaskSignIn>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -943,6 +945,11 @@ impl World {
         self.grown.work = Some(said.tasks);
     }
 
+    /// `tasks/sign_in`, from `pai-tasks`: kept, and said again when anything in it changes.
+    pub fn sign_in(&mut self, said: pai_msgs::TaskSignIn) {
+        self.grown.sign_in = Some(said).filter(|said| said.id.is_some());
+    }
+
     /// `schedule/next`, from `pai-schedule`: every second.
     pub fn next(&mut self, said: pai_msgs::ScheduleNext, at_us: u64) {
         self.grown.timers = Some((at_us, said));
@@ -1206,6 +1213,7 @@ impl World {
     /// `mind/decision`: the cause of the reply to the line it answers.
     pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
         self.grown.outcomes.decision(decision);
+        self.grown.happened.decision(decision);
     }
 
     /// What an act came to, or a skill's run, work or an app's tool, which `robot/outcome` tells.
@@ -1419,6 +1427,7 @@ impl World {
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
                 meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
+                sign_in: grown.sign_in.clone(),
             }),
             touch,
             air,

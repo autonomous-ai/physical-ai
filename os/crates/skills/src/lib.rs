@@ -202,14 +202,16 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
 /// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
-/// `tasks/progress` (contract 0.184) says who asked for each piece of work.
+/// `tasks/progress` (contract 0.184) says who asked for each piece of work, and `tasks/sign_in`
+/// (contract 0.235) how far a person is with signing their computer in.
 /// `voice/care` (contract 0.186) is for the mind alone.
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
-pub const NEVER_READ: [&str; 33] = [
+pub const NEVER_READ: [&str; 34] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
+    pai_msgs::TaskSignIn::TOPIC,
     "voice/decision",
     "robot/did",
     "voice/exchange",

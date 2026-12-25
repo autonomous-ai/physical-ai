@@ -38,6 +38,7 @@ pub mod route;
 pub mod rules;
 pub mod search;
 pub mod see;
+pub mod sign_in;
 pub mod status;
 pub mod tasks;
 pub mod time;
@@ -381,6 +382,9 @@ pub struct Decision {
     /// Why it said nothing: one of [`quiet`]'s codes, never with `said` (the contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
+    /// Its words may be in no record, and why (contract 0.235).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<Withheld>,
 }
 
 /// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
@@ -842,6 +846,8 @@ pub struct Mind {
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
+    /// What it was given to say and no record may have ([`sign_in::Secret`]).
+    secrets: std::sync::Mutex<Vec<sign_in::Secret>>,
     /// The work going, for the next line, once somebody was asked which to stop
     /// ([`tasks::which_note`]).
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
@@ -935,7 +941,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 16] = [
+const NOT_TOLD: [&str; 17] = [
     "/signals",
     "/happened",
     "/memory",
@@ -949,6 +955,7 @@ const NOT_TOLD: [&str; 16] = [
     "/self/tasks",
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",
+    "/self/sign_in",
     "/here/since_us",
     "/turn",
     "/self/doing",
@@ -1201,6 +1208,7 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
+            secrets: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
@@ -1250,6 +1258,23 @@ impl Mind {
         if let Ok(mut told) = self.withheld_us.lock() {
             *told = Some((clock::now_us(), why));
         }
+    }
+
+    /// The talk was given `secret` to say.
+    fn given(&self, secret: sign_in::Secret) {
+        if let Ok(mut secrets) = self.secrets.lock() {
+            // Of each kind the newest: there is one sign-in at a time.
+            let kind = std::mem::discriminant(&secret);
+            secrets.retain(|had| std::mem::discriminant(had) != kind);
+            secrets.push(secret);
+        }
+        self.withhold(Withheld::SignIn);
+    }
+
+    /// Whether `text` says one.
+    fn says_a_secret(&self, text: &str) -> bool {
+        let secrets = self.secrets.lock();
+        secrets.is_ok_and(|secrets| secrets.iter().any(|secret| secret.is_in(text)))
     }
 
     /// Whether an answer now is told of words the record may not have, a care turn's: the talker is
@@ -1408,6 +1433,7 @@ impl Mind {
             marks_out: marks,
             forgot: false,
             pictures: Default::default(),
+            secret: None,
             telling: self.telling(
                 &id,
                 serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
@@ -1511,12 +1537,23 @@ impl Mind {
                 },
             );
         }
+        // It may have said them from the lamp's own last lines, with nothing asked for.
+        let told_secret = answer.secret;
+        if answer.said && self.says_a_secret(&answer.text) {
+            answer.secret = Some(Withheld::SignIn);
+            answer.telling.withhold(Withheld::SignIn);
+        }
         // The line that had something forgotten names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
         } else if !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line))) {
             // One still to be answered is kept with that answer.
-            self.journal(&line, &answer.text);
+            let said = if answer.secret.is_some() {
+                ""
+            } else {
+                &answer.text
+            };
+            self.journal(&line, said);
         }
         if let Ok(mut saying) = self.saying.lock() {
             let text = answer.text.trim();
@@ -1533,10 +1570,14 @@ impl Mind {
             said: answer.said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
+            withheld: answer.secret,
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Said once its first words went: again, whole, only if it acted after them.
-        if answer.told_acts != Some(decision.acts.len()) || unsaid {
+        if answer.told_acts != Some(decision.acts.len())
+            || told_secret != decision.withheld
+            || unsaid
+        {
             self.publish(decision.clone()).await;
         } else {
             // Said only at its first words: gone out before the line is done.
@@ -1893,16 +1934,7 @@ impl Mind {
             }
             answer.told_acts = Some(answer.acts.len());
             // Handed to the decisions' thread, never waited for here: the first words go now.
-            self.publish_soon(Decision {
-                id: answer.id.clone(),
-                cause: "line".to_owned(),
-                cause_id: answer.cause_id.clone(),
-                also: answer.also.clone(),
-                acts: answer.acts.clone(),
-                said: true,
-                says: Vec::new(),
-                quiet: None,
-            });
+            self.publish_soon(answer.begun());
         }
         if answer.first.is_none() && visible {
             answer.first = Some(answer.asked_at());
@@ -1925,7 +1957,7 @@ impl Mind {
     /// 21:18 item 3 on #12464: the talk has no other writer in Brain v3). A line with no words
     /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
     /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
-    /// nothing but the journal's line.
+    /// nothing but the journal's line. Of an answer whose words no record may have, `said` is empty.
     fn journal(&self, line: &Line, said: &str) {
         let heard = line.all_words();
         let heard = heard.trim();
@@ -2114,7 +2146,11 @@ impl Mind {
             if let Some(tasks) = &self.tasks
                 && matches!(
                     call.name.as_str(),
-                    tasks::START_TASK | tasks::START_SKILL | tasks::CONFIRM_TASK | tasks::STOP_TASK
+                    tasks::START_TASK
+                        | tasks::START_SKILL
+                        | tasks::CONFIRM_TASK
+                        | tasks::STOP_TASK
+                        | sign_in::SIGN_IN
                 )
             {
                 let ask = format!("{id}-a{}", at + 1);
@@ -2273,6 +2309,55 @@ impl Mind {
         }
     }
 
+    /// The account a computer's sign-in waits for a yes to, for the lamp's own question: its act for
+    /// the decision, and the account. None when nothing waits, or it isn't known by `until`.
+    async fn account_of(
+        &self,
+        id: &str,
+        cause: &str,
+        until: Option<std::time::Instant>,
+    ) -> (Act, Option<String>) {
+        let act = |why: &str| Act::new("tasks", "sign_in", Some(why.to_owned()));
+        let Some(tasks) = self.tasks.clone() else {
+            return (act("unavailable"), None);
+        };
+        let ask = self.own_ask(id, cause);
+        let left = until.map_or(Duration::ZERO, |until| {
+            until.saturating_duration_since(std::time::Instant::now())
+        });
+        let state = blocking(move || tasks.sign_in(&ask, Value::from("state")));
+        match tokio::time::timeout(left, state).await {
+            Ok(Ok(said)) if said["sign_in"] == "asking" => {
+                let account = said["email"].as_str().map(str::to_owned);
+                if let Some(secret) = sign_in::secret(&Ok(said)) {
+                    self.given(secret);
+                }
+                (act("accepted"), account)
+            }
+            Ok(Ok(_)) => (act("not_asking"), None),
+            Ok(Err(code)) => (act(&tasks::short_code(&code)), None),
+            Err(_) => (act("late"), None),
+        }
+    }
+
+    /// An ask to `pai-tasks` for the lamp's own idea: nobody asked for it.
+    fn own_ask(&self, id: &str, cause: &str) -> TaskAsk {
+        let (now, clock_id) = self.actors.clock();
+        TaskAsk {
+            id: format!("{id}-a1"),
+            cause: Some(cause.to_owned()),
+            line_us: None,
+            person: None,
+            on: None,
+            claim: pai_msgs::Claim {
+                source: "pai-mind".to_owned(),
+                priority: pai_msgs::Priority::Conversation,
+                clock_id,
+                until_us: now.saturating_add(acts::CLAIM_US),
+            },
+        }
+    }
+
     /// The work a `talk` of the stream's offers (contract 0.109), prepared by pai-tasks under the
     /// lamp's own claim: its act for the decision, and the offer to keep once it is asked whole.
     /// None without work. Not prepared while other work waits for its yes: what a person asked
@@ -2299,21 +2384,7 @@ impl Mind {
             return Some((act("offer_waits"), None));
         }
         let generation = self.revoked.load(Ordering::SeqCst);
-        let (now, clock_id) = self.actors.clock();
-        let ask = TaskAsk {
-            id: format!("{id}-a1"),
-            cause: Some(cause.to_owned()),
-            line_us: None,
-            // The lamp's own idea: nobody asked for it.
-            person: None,
-            on: None,
-            claim: pai_msgs::Claim {
-                source: "pai-mind".to_owned(),
-                priority: pai_msgs::Priority::Conversation,
-                clock_id,
-                until_us: now.saturating_add(acts::CLAIM_US),
-            },
-        };
+        let ask = self.own_ask(id, cause);
         let left = until.map_or(Duration::ZERO, |until| {
             until.saturating_duration_since(std::time::Instant::now())
         });
@@ -2371,6 +2442,36 @@ impl Mind {
             },
         };
         let tasks = tasks.clone();
+        if call.name == sign_in::SIGN_IN {
+            let open = self.senses.world().as_ref().and_then(sign_in::of);
+            let asked = open.filter(|open| open.stands == pai_msgs::SignInStands::Asking);
+            let what = match (call.args["answer"].as_str(), asked.and_then(|open| open.id)) {
+                (Some(said), id) => serde_json::json!({"id": id, "answer": said}),
+                // They approved it: which account it is, and no new one, should it end meanwhile.
+                (None, Some(_)) => "state".into(),
+                (None, None) => "start".into(),
+            };
+            let said = match what["id"].is_null() && what.is_object() {
+                true => Err("not_asking".to_owned()),
+                false => blocking(move || tasks.sign_in(&ask, what)).await,
+            };
+            if let Some(secret) = sign_in::secret(&said) {
+                self.given(secret);
+                answer.secret = Some(Withheld::SignIn);
+                answer.telling.withhold(Withheld::SignIn);
+                // Told already, by words before the call ("One moment."): told again with the mark
+                // before the secret's own words go.
+                if answer.told_acts.is_some() {
+                    self.publish_soon(answer.begun());
+                }
+            }
+            let setting = match &said {
+                Ok(_) => "accepted".to_owned(),
+                Err(code) => tasks::short_code(code),
+            };
+            let told = sign_in::answered(&said);
+            return (Some(Act::new("tasks", "sign_in", Some(setting))), told);
+        }
         if call.name == tasks::STOP_TASK {
             // A number that is none is never taken as "the only one going".
             let task = match &call.args["task"] {
@@ -2883,6 +2984,8 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// It was itself given words no record may have ([`sign_in::Secret`]), and which.
+    secret: Option<Withheld>,
     /// Its rows of the day's record.
     telling: record::Telling,
 }
@@ -3004,6 +3107,21 @@ fn told_rounds(rounds: &[Round]) -> String {
 }
 
 impl Answer {
+    /// Its decision as its first words go: what it has done so far.
+    fn begun(&self) -> Decision {
+        Decision {
+            id: self.id.clone(),
+            cause: "line".to_owned(),
+            cause_id: self.cause_id.clone(),
+            also: self.also.clone(),
+            acts: self.acts.clone(),
+            said: true,
+            says: Vec::new(),
+            quiet: None,
+            withheld: self.secret,
+        }
+    }
+
     fn asked_at(&self) -> std::time::Duration {
         self.started.elapsed()
     }

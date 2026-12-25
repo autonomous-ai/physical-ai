@@ -4945,6 +4945,15 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
     stream.forget_said();
     let (rows, said) = step(&mut stream, &kept, 30_000_000).await;
     assert!(rows.iter().any(|row| !row.words.is_empty()) && said.is_none());
+    // The same when the lamp says a sign-in's code.
+    let secret = Fresh {
+        secret: true,
+        ..Fresh::default()
+    };
+    stream.poll(39_000_000, &View::default(), secret);
+    let (rows, said) = step(&mut stream, &kept, 40_000_000).await;
+    assert!(rows.len() > 1 && rows.iter().all(|row| row.words.is_empty()));
+    assert_eq!(said, Some(Withheld::SignIn));
 }
 
 /// What came of an act can come after a step began that the act had ended before. No step was told

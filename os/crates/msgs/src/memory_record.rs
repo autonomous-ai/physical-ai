@@ -50,6 +50,8 @@ pub enum Withheld {
     Care,
     /// Words said before something was forgotten: they may name it.
     Forgot,
+    /// An answer's that was given a sign-in's code or account to say (contract 0.235).
+    SignIn,
 }
 
 /// A long text that seldom changes, kept once where rows name it: a row has `{"part": is}` in its
