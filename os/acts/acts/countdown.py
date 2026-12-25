@@ -1,23 +1,55 @@
-import math
 import random
+
+from pai_act.flow import Flow, burst, fill, glow, over
+
+
+def arcs(left, colour):
+    def paint(beat, pixel):
+        return colour if pixel // 11 < left and pixel % 11 < 8 else (0, 0, 0)
+
+    return paint
 
 
 async def countdown(robot, size=1.0, speed=1.0):
     """Nods away three arcs of light, one by one, then springs up on green."""
-    depth = size * random.uniform(0.9, 1.05)
-    # The body rounds each half-beat up to the next tenth of a second.
-    half_beat = math.ceil(6 / speed)
-    poses = []
-    lights = []
-    for left, colour in ((3, (240, 44, 0)), (2, (250, 104, 0)), (1, (255, 175, 0))):
-        poses.extend([
-            {"nod": -9 * depth, "elbow": -5 * depth, "seconds": 0.6},
-            {"nod": 2 * depth, "elbow": 2 * depth, "seconds": 0.6},
-        ])
-        # A dark gap separates the three arcs so each beat visibly takes one away.
-        dial = [colour if i // 11 < left and i % 11 < 8 else (0, 0, 0) for i in range(32)]
-        lights.extend([dial] * 6)
-    poses.append({"nod": 8 * depth, "elbow": 19 * depth, "shoulder": 9 * depth, "hold": 0.75})
-    go = robot.move(*poses, hold=0, pace=speed)
-    robot.light("green", frames=lights + [[(0, 220, 44)]], step_ms=round(100 * half_beat / 3), beside=go)
-    await go
+    side = random.choice((-1, 1))
+    ready = {"turn": 0, "tilt": 0, "shoulder": -11, "elbow": -17, "nod": -14}
+    count = Flow(
+        body=[
+            (1, {"turn": 8 * side, "tilt": -12 * side, "shoulder": -5, "elbow": -7, "nod": -12}),
+            (2, {"turn": 4 * side, "tilt": -4 * side, "shoulder": 4, "elbow": 6, "nod": 7}),
+            (3, {"turn": -8 * side, "tilt": 11 * side, "shoulder": -7, "elbow": -10, "nod": -13}),
+            (4, {"turn": -4 * side, "tilt": 5 * side, "shoulder": 5, "elbow": 7, "nod": 8}),
+            (5, ready),
+            (5.8, ready),
+            (7.8, {"shoulder": 16, "elbow": 28, "nod": 12}),
+            (8.5, {"shoulder": 14, "elbow": 25, "nod": 10}),
+            (10.5, {}),
+        ],
+        light=[
+            (0, glow("warm", 0.4)),
+            (0.1, arcs(3, (1, 0.05, 0)), 0.4),
+            (2.1, arcs(2, (1, 0.32, 0)), 0.3),
+            (4.1, arcs(1, (1, 0.73, 0)), 0.3),
+            (5.5, glow("off"), 0.3),
+            (6, over(burst("green", 3, start=16), fill("green", 1.4)), 0.15),
+            (8.6, glow("warm", 0.4), 2),
+        ],
+        beat=random.uniform(0.58, 0.62) / speed,
+        size=size * random.uniform(0.95, 1.03),
+    )
+    going = count.play(robot, "green")
+    if hasattr(robot, "say"):
+        for beat in (0.3, 2.3):
+            await count.at(beat)
+            if going.done():
+                return
+            robot.say("[short, crisp] Bip!")
+        await count.at(4.3)
+        if going.done():
+            return
+        if side == 1:
+            robot.say("[high, bright] Beeeep!")
+        else:
+            robot.say("[rising pitch] Biiiip!")
+    await going
