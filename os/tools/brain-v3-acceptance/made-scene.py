@@ -583,13 +583,74 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
+DUE_KINDS = ("a timer in a story", "a reminder in a story", "a reminder in a dance", "a job's result in a story")
+DUE_ABOUT = ("the moon", "honey bees", "old lighthouses", "the deep sea", "the first trains")
+DUE_STORY = ("{0} has a longer story than most people think.", "At first nobody wrote down a word of it, so a lot is guessed.",
+             "Then a few patient people looked closer, one night after another.", "They argued about it for years, and some of them were even right.",
+             "After that it all went quickly, and each step looked small.", "And today hardly anybody wonders about it, though they could.")
+DUE_CHORES = ("call the bank", "water the plants", "take the pill", "feed the cat", "open the window")
+DUE_WAKES = ("get up", "leave for the bus", "wake Tom", "start the oven", "go to the meeting")
+DUE_JOBS = ("tidy my notes", "sort my photos", "find a train", "check the weather in Oslo", "book a table")
+
+
+def due(draw, seed):
+    """Five times on one lamp, something the person asked for is due in the middle of what the lamp is doing: the number says which of
+    DUE_KINDS. A story is one answer of about half a minute, the most the stand-in voice says in one go; an alarm is a reminder, as the lamp has
+    nothing else that is one."""
+    kind = DUE_KINDS[(int(seed) - 1) % 4]
+    events, turns, cases, tells, now = [(4, "arrive"), (7, "sit")], [], [], [], 14.0
+    what = {"a timer in a story": draw.sample(THINGS, 5), "a reminder in a story": draw.sample(DUE_CHORES, 5),
+            "a reminder in a dance": draw.sample(DUE_WAKES, 5), "a job's result in a story": draw.sample(DUE_JOBS, 5)}[kind]
+    for thing, about in zip(what, draw.sample(DUE_ABOUT, 5)):
+        story = " ".join(DUE_STORY).format(about[0].upper() + about[1:])
+        case = {"kind": kind, "text": thing, "from_s": now}
+        asked = now + 8
+        if kind == "a timer in a story":
+            seconds = draw.choice((15, 20, 25))
+            events.append((now, f"say Hey Lamp, set a timer of {WORDS[seconds]} seconds for the {thing}."))
+            turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
+                          "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+            told = f"Your {thing} timer is done."
+        elif kind == "a job's result in a story":
+            # The stand-in's work lasts 20 s (run-scene.py), and it ends with no words of its own.
+            asked = now + draw.choice((6, 8, 10, 12))
+            events.append((now, f"say Hey Lamp, ask the agent to {thing}."))
+            turns.append({"when": f"ask the agent to {thing}", "first_ms": 400, "say": "My agent is on it.",
+                          "calls": [{"name": "start_agent_task", "arguments": {"task": thing}}]})
+            told = "Your agent is done with it."
+        else:
+            # The dance is over about 15 s after it is asked for.
+            wait = min(draw.choice((7, 9, 11, 13, 15, 17)), 13 if kind == "a reminder in a dance" else 17)
+            events.append((now, f"remind {at(asked + wait)} {thing}"))
+            told = f"It's time to {thing}."
+        tells.append({"when": f'"text":"{thing}"', "say": told})
+        if kind == "a reminder in a dance":
+            events.append((asked, "say Hey Lamp, do the 529 dance."))
+            case["dance"] = "dance_529"
+        else:
+            events.append((asked, f"say Hey Lamp, tell me about {about}."))
+            turns.append({"when": f"tell me about {about}", "first_ms": 400, "every_ms": 10, "say": story})
+            case["story"] = [part + "." for part in story.rstrip(".").split(". ")]
+        now += 62
+        cases.append({**case, "told": told, "to_s": now})
+    events.append((now + 4, "end"))
+    had = [{"when": "Heard of the lamp's words", "holds": ["What is due", case["text"], case["told"].rstrip(".")], "again": True, "first_ms": 200,
+            "say": "yes"} for case in cases]
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": tells},
+        {"when": "has a word for them", "again": True, "first_ms": 400, "say": "Your agent is done with it."},
+        {"when": "529 dance", "again": True, "first_ms": 400, "say": "[dance_529] Here I go."},
+        {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, cases
+
+
 KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "stops": stops, "returns": returns}
+         "forgets-more": forgets_more, "stops": stops, "returns": returns, "due": due}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}"), *([seed] if kind == "due" else [])), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
