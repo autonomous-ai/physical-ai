@@ -367,8 +367,12 @@ impl Mind {
 
     /// Whether `one` is not to be told now: whoever asked is out of view, an answer goes first, its
     /// words are still being written, or the voice's service is away, without which nobody hears them.
+    /// Or the voice still has other words of the lamp's: whether they were the answer, and were heard,
+    /// is known at their end.
     fn found_waits_for(&self, one: &mut Looked, world: &Value) -> bool {
+        let saying = || self.last_say.lock().is_ok_and(|say| say.is_some());
         one.next == Next::Writing
+            || saying()
             || self.senses.voice_away()
             || self.out_of_view(one, world)
             || self.answer_first(one.told_in.as_ref(), &mut one.waits_since)
@@ -512,7 +516,8 @@ fn since_note(since: &[&crate::Own]) -> String {
         .iter()
         .map(|line| {
             let words: String = line.text.chars().take(crate::OWN_CHARS).collect();
-            format!("\n- {}: {}", crate::ago(line.ago), json!(words))
+            let cut = if line.cut { " (cut short)" } else { "" };
+            format!("\n- {}: {}{cut}", crate::ago(line.ago), json!(words))
         })
         .collect();
     format!(
@@ -624,7 +629,14 @@ mod tests {
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
             // As on the bus, it stays that ask's own, whoever reads it: a said line's own follow-up
             // reads it too.
-            let end = self.0.end.lock().unwrap().clone()?;
+            let mut end = self.0.end.lock().unwrap().clone()?;
+            // The voice ends a turn's words as it ends the turn: each has its outcome.
+            let turn = end["ask"]
+                .as_str()
+                .is_some_and(|of| of.starts_with("found-"));
+            if turn && ask.ends_with("-s1") {
+                end["ask"] = json!(ask);
+            }
             (end["ask"] == ask).then(|| serde_json::from_value(end).unwrap())
         }
         fn say(
@@ -698,6 +710,20 @@ mod tests {
         (said.start_us, said.was) = (1_000, None);
         let (decision, out) = hear(mind, said).await;
         (decision, out.concat())
+    }
+
+    /// A line of the lamp's own, a moment ago.
+    fn own(text: &str, of: &str, cut: bool) -> crate::Own {
+        crate::Own {
+            ago: Duration::from_millis(1),
+            theirs: false,
+            by: crate::Sayer::default(),
+            text: text.into(),
+            cut,
+            as_is: false,
+            of: vec![of.into()],
+            misnamed: false,
+        }
     }
 
     /// Waits for the ask number `n` of a turn to tell it.
@@ -783,6 +809,7 @@ mod tests {
             ends(&room, end, decision.quiet.as_deref(), None);
             mind.tell_found();
             assert_eq!(mind.looked.lock().unwrap().len(), 1, "the first is over");
+            voice_is_free(&mind).await;
             web.send(Ok(search::told(&json!({"results": [
                 {"title": "Hue", "url": "https://w.invalid/2", "content": "Dry by nine."}]}))))
                 .unwrap();
@@ -842,17 +869,7 @@ mod tests {
     /// answer to the line itself, that it looks, is no such thing.
     #[tokio::test]
     async fn what_it_said_by_itself_meanwhile_is_not_said_again() {
-        let own = |text: &str, of: &str| crate::Own {
-            ago: Duration::from_secs(2),
-            theirs: false,
-            by: crate::Sayer::default(),
-            text: text.into(),
-            cut: false,
-            as_is: false,
-            of: vec![of.into()],
-            misnamed: false,
-        };
-        let looking = own("Let me look.", "l-1");
+        let looking = own("Let me look.", "l-1", false);
         for (by_itself, words) in [(false, "It rains until six."), (true, "[quiet]")] {
             let (room, web, mind, model) = lamp(vec![
                 looks(),
@@ -862,7 +879,7 @@ mod tests {
             asked(&mind).await;
             room.own.lock().unwrap().push(looking.clone());
             if by_itself {
-                (room.own.lock().unwrap()).push(own(REMARK, "d-9-s1"));
+                (room.own.lock().unwrap()).push(own(REMARK, "d-9-s1", false));
             }
             web.send(Ok(rain())).unwrap();
             let ask = turn_asked(&room, 1).await;
@@ -878,15 +895,16 @@ mod tests {
         }
     }
 
-    /// The same while the voice has only just taken that remark, and nobody has told its line yet;
-    /// told once when its line is there. One the voice then didn't say is no answer they have.
+    /// While the voice still has the remark, nobody knows yet whether they heard it: the find waits,
+    /// also when its turn was asked for already. Then it is told what was heard, and nothing of words
+    /// that never sounded.
     #[tokio::test]
-    async fn a_remark_the_voice_has_just_taken_is_known_too() {
-        for (line_told, dropped) in [(false, false), (true, false), (false, true)] {
-            let last = if dropped {
-                "It rains until six."
-            } else {
+    async fn it_waits_until_the_voice_has_said_a_remark_or_let_go_of_it() {
+        for (heard, turn_first) in [(true, false), (false, false), (true, true), (false, true)] {
+            let last = if heard {
                 "[quiet]"
+            } else {
+                "It rains until six."
             };
             let (room, web, mind, model) = lamp(vec![
                 looks(),
@@ -895,40 +913,59 @@ mod tests {
                 Turn::says(&[last]),
             ]);
             asked(&mind).await;
+            let first = if turn_first {
+                web.send(Ok(rain())).unwrap();
+                Some(turn_asked(&room, 1).await)
+            } else {
+                None
+            };
             let remark: pai_msgs::MindTalk =
                 serde_json::from_value(json!({"id": "step-1-0", "what": "it rains until six"}))
                     .unwrap();
             let by = Instant::now() + Duration::from_secs(3);
             let said = mind.talk_by(mind.talk_of(&remark), by, |_| {}).await;
             let say = said.says[0].clone();
-            if line_told {
-                room.own.lock().unwrap().push(crate::Own {
-                    // Begun before the mind had the voice's answer.
-                    ago: Duration::from_secs(1),
-                    theirs: false,
-                    by: crate::Sayer::default(),
-                    text: REMARK.into(),
-                    cut: false,
-                    as_is: false,
-                    of: vec![say.clone()],
-                    misnamed: false,
-                });
+            // What any other answer is told of it meanwhile: nothing was heard yet.
+            assert!(
+                mind.last_lines(&[])
+                    .await
+                    .iter()
+                    .all(|line| line.text != REMARK)
+            );
+            if let Some(first) = &first {
+                let why = worded(&mind, first).await.quiet;
+                assert_eq!(why.as_deref(), Some(quiet::SUPERSEDED));
+                ends(&room, "dropped", why.as_deref(), None);
+                mind.tell_found();
+            } else {
+                web.send(Ok(rain())).unwrap();
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                mind.tell_found();
             }
-            if dropped {
-                *room.end.lock().unwrap() = Some(json!({"ask": say, "who": "voice", "what": "say",
-                    "at_us": 1, "took_ms": 1, "outcome": "dropped", "why": "expired"}));
+            let asks = room.asked.lock().unwrap().len();
+            assert_eq!(asks, usize::from(turn_first), "it waits");
+            assert_eq!(model.asked().len(), 3);
+            if heard {
+                room.own.lock().unwrap().push(own(REMARK, &say, false));
             }
-            web.send(Ok(rain())).unwrap();
-            let ask = turn_asked(&room, 1).await;
-            assert_eq!(worded(&mind, &ask).await.said, dropped);
+            *room.end.lock().unwrap() = Some(json!({"ask": say, "who": "voice", "what": "say",
+                "at_us": 1, "took_ms": 1, "outcome": if heard { "did" } else { "dropped" },
+                "why": (!heard).then_some("expired")}));
+            voice_is_free(&mind).await;
+            mind.tell_found();
+            let ask = turn_asked(&room, asks + 1).await;
+            assert_eq!(worded(&mind, &ask).await.said, !heard);
             let told = model.asked()[3].messages.last().unwrap().to_string();
-            let times = told.matches(REMARK).count();
-            assert_eq!(times, usize::from(!dropped), "{told}");
-            // Forgotten, it is told to no turn.
-            room.own.lock().unwrap().clear();
-            room.forgot_us.store(u64::MAX, Ordering::SeqCst);
-            assert!(mind.last_lines(&[]).await.is_empty());
+            assert_eq!(told.contains(REMARK), heard, "{told}");
         }
+    }
+
+    /// One that was talked over is told as such: "I think a grown-up has" is no answer.
+    #[test]
+    fn a_line_cut_short_is_told_as_cut() {
+        let line = own("I think it rains", "d-9-s1", true);
+        assert!(since_note(&[&line]).contains("\"I think it rains\" (cut short)\n"));
+        assert_eq!(since_note(&[]), "");
     }
 
     /// It said that it looks as it called: the model isn't asked to say it again.
@@ -1077,6 +1114,13 @@ mod tests {
         }
     }
 
+    /// The end of the last words the voice took is known.
+    async fn voice_is_free(mind: &Mind) {
+        while mind.last_say.lock().unwrap().is_some() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
     /// Asked for once more, as the lamp's own loop does it.
     async fn asked_again(room: &Room, mind: &Mind) -> ActRequest {
         for _ in 0..900 {
@@ -1131,16 +1175,7 @@ mod tests {
         web.send(Ok(rain())).unwrap();
         assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
         ends(&room, "dropped", Some(quiet::VOICE), None);
-        room.own.lock().unwrap().push(crate::Own {
-            ago: Duration::ZERO,
-            theirs: false,
-            by: crate::Sayer::default(),
-            text: REMARK.into(),
-            cut: false,
-            as_is: false,
-            of: vec!["d-9-s1".into()],
-            misnamed: false,
-        });
+        room.own.lock().unwrap().push(own(REMARK, "d-9-s1", false));
         let second = asked_again(&room, &mind).await;
         assert_eq!(
             worded(&mind, &second).await.quiet.as_deref(),
