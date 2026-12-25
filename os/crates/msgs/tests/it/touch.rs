@@ -120,7 +120,12 @@ fn touch_topics_are_explicit_and_leave_v1_inventory_unchanged() {
             .iter()
             .map(|(topic, _)| *topic)
             .collect::<Vec<_>>(),
-        ["controls/touch", "controls/touch_state", "controls/pet"]
+        [
+            "controls/touch",
+            "controls/touch_state",
+            "controls/pet",
+            "touch"
+        ]
     );
     for (topic, declaration) in touch_topics() {
         assert_eq!(declaration_of(topic), Some(declaration));
@@ -775,4 +780,46 @@ fn a_shutdown_request_is_accepted_only_from_its_sources_publisher_fresh() {
         unknown["source"] = source.into();
         assert!(serde_json::from_value::<ShutdownRequest>(unknown.clone()).is_err());
     }
+}
+
+/// The raw side: what the pads' lines read, with no judgment in it.
+#[test]
+fn the_pads_lines_write_and_read_back_and_a_pad_named_twice_is_refused() {
+    let pad = |name: &str, line, high| PadLine {
+        name: name.into(),
+        line,
+        high,
+        touched: high,
+    };
+    let pads = HeadPads {
+        stamp: ClockStamp {
+            clock_id: "boot".into(),
+            at_us: 5_000,
+            sequence: 1,
+        },
+        reader_session_id: "reader".into(),
+        pads: vec![pad("head-1", 37, true), pad("head-2", 96, false)],
+    };
+    pads.check().unwrap();
+    let text = serde_json::to_string(&pads).unwrap();
+    assert_eq!(serde_json::from_str::<HeadPads>(&text).unwrap(), pads);
+    let declared = HeadPads::declaration();
+    assert_eq!(declared.kind, Kind::Latest);
+    assert_eq!(
+        (declared.period_ms, declared.lifespan_ms),
+        (Some(100), Some(300))
+    );
+    let twice = HeadPads {
+        pads: vec![pad("head-1", 37, true), pad("head-1", 96, false)],
+        ..pads.clone()
+    };
+    assert!(twice.check().is_err());
+    assert!(
+        HeadPads {
+            pads: vec![],
+            ..pads
+        }
+        .check()
+        .is_err()
+    );
 }

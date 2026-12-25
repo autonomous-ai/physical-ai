@@ -12,8 +12,8 @@ use crate::{
 };
 use pai_bus::{Bus, Message, Published, Publisher};
 use pai_msgs::{
-    ControlFault, ControlGesture, ControlsState, Diagnostic, Hand, HeadPet, Level, TouchEvent,
-    TouchState,
+    ControlFault, ControlGesture, ControlsState, Diagnostic, Hand, HeadPads, HeadPet, Level,
+    PadLine, TouchEvent, TouchState,
 };
 use std::{fs::File, io, path::Path};
 
@@ -36,6 +36,56 @@ pub const MOVING_EVERY_US: u64 = 20_000;
 /// How often the body's `body/hand` is looked at. The body says it with
 /// every step it passes on, every 80 ms.
 pub const HAND_EVERY_US: u64 = 20_000;
+
+/// The pads' lines are said at each change, and this often (`touch`).
+pub const PADS_EVERY_US: u64 = 100_000;
+
+/// `touch`: the head pads' lines as each acquisition read them, before the
+/// engine judges them. Every change is kept until the step has said what it
+/// means, so the raw topic never holds up a Stop.
+struct PadsOut {
+    publisher: Publisher,
+    waiting: Vec<HeadPads>,
+    last: Option<(Vec<PadLine>, u64)>,
+}
+
+impl PadsOut {
+    fn take(&mut self, wiring: &TouchPinsConfig, sample: &Observation) {
+        let pads: Vec<PadLine> = wiring
+            .head_pads
+            .iter()
+            .filter_map(|pin| {
+                let level = sample.head_pads.iter().find(|pad| pad.name == pin.name)?;
+                Some(PadLine {
+                    name: pin.name.clone(),
+                    line: pin.line,
+                    high: level.active != pin.active_low,
+                    touched: level.active,
+                })
+            })
+            .collect();
+        let at_us = sample.stamp.at_us;
+        if self
+            .last
+            .as_ref()
+            .is_some_and(|(said, at)| *said == pads && at_us.saturating_sub(*at) < PADS_EVERY_US)
+        {
+            return;
+        }
+        self.last = Some((pads.clone(), at_us));
+        self.waiting.push(HeadPads {
+            stamp: sample.stamp.clone(),
+            reader_session_id: sample.session_id.clone(),
+            pads,
+        });
+    }
+
+    fn say(&mut self, counts: &mut Counts) {
+        for pads in self.waiting.drain(..) {
+            account(counts, self.publisher.publish_json(pads.stamp.at_us, &pads));
+        }
+    }
+}
 
 /// Whether the body feels the head pushed by hand now (#711): a fresh
 /// `body/hand` from the body that says so. Missing, expired or from anyone
@@ -70,6 +120,8 @@ pub struct Service<G: PinReader, S: StripReader> {
     primary: Option<Primary>,
     state: Publisher,
     events: Publisher,
+    /// `touch`, with head pads to read.
+    pads: Option<PadsOut>,
     /// `controls/pet`, declared only with head pads
     /// ([`Self::head_pet`]).
     pets: Option<Publisher>,
@@ -332,6 +384,14 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         } else {
             None
         };
+        let pads = (!wiring.head_pads.is_empty())
+            .then(|| bus.publisher_declared(HeadPads::TOPIC, &HeadPads::declaration(), "controls"))
+            .transpose()?
+            .map(|publisher| PadsOut {
+                publisher,
+                waiting: Vec::new(),
+                last: None,
+            });
         Ok(Self {
             gpio,
             strip,
@@ -344,6 +404,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 &TouchEvent::declaration(),
                 "controls",
             )?,
+            pads,
             pets: None,
             shutdown_requests: shutdown
                 .then(|| {
@@ -539,6 +600,9 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
             }
             return Err(error);
         }
+        if let Some(pads) = &mut self.pads {
+            pads.take(&self.wiring, &sample);
+        }
         // A privacy-only legacy engine has no button and no head to read.
         if let Some(primary) = &mut self.primary
             && (primary.name.is_some() || primary.head)
@@ -685,6 +749,9 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 }
                 account(&mut self.counts, pets.publish_json(at_us, pet));
             }
+        }
+        if let Some(pads) = &mut self.pads {
+            pads.say(&mut self.counts);
         }
         let privacy_route = self.privacy_route();
         if let Some(primary) = &mut self.primary {

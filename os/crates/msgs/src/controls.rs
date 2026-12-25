@@ -918,11 +918,68 @@ impl HeadPet {
     }
 }
 
+/// The head's touch pads as their lines read, before anyone judges what a hand
+/// did (`touch`, Brain v3): the raw side of `controls/touch`. A pad's chip senses
+/// by itself and gives one line, high or low, and that line is all it says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeadPads {
+    /// Clock ID, time of this reading of the lines, and its number in the reader's
+    /// session.
+    pub stamp: ClockStamp,
+    /// ID of the hardware reader session that read the lines.
+    pub reader_session_id: String,
+    /// Every pad of this robot, in the order of its pins file.
+    pub pads: Vec<PadLine>,
+}
+
+/// One pad's line in [`HeadPads`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PadLine {
+    pub name: String,
+    /// The line's number on the pads' chip.
+    pub line: u32,
+    /// The line's electrical level: true is high.
+    pub high: bool,
+    /// Whether that level is this pad's touched one, by the pins file.
+    pub touched: bool,
+}
+
+impl HeadPads {
+    pub const TYPE: &str = "pai_msgs/HeadPads";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "touch";
+    /// Said at each change, and every 100 ms.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Duration::from_millis(100))
+            .lasting(Duration::from_micros(TOUCH_STATE_TTL_US))
+    }
+    pub fn check(&self) -> Result<(), Invalid> {
+        self.stamp.check()?;
+        control_name(&self.reader_session_id)?;
+        if self.pads.is_empty() || self.pads.len() > CONTROL_MAX_HEAD_PADS {
+            return Err(Invalid(format!(
+                "{} head pads: 1 to {CONTROL_MAX_HEAD_PADS}",
+                self.pads.len()
+            )));
+        }
+        let mut names = std::collections::BTreeSet::new();
+        for pad in &self.pads {
+            control_name(&pad.name)?;
+            if !names.insert(&pad.name) {
+                return Err(Invalid(format!("head pad {} is there twice", pad.name)));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Explicit opt-in inventory; the shipped v1 controls topic list is unchanged.
 pub fn touch_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (TouchEvent::TOPIC, TouchEvent::declaration()),
         (TouchState::TOPIC, TouchState::declaration()),
         (HeadPet::TOPIC, HeadPet::declaration()),
+        (HeadPads::TOPIC, HeadPads::declaration()),
     ]
 }

@@ -1215,6 +1215,7 @@ all actuator contracts are unchanged.
 | `controls/state`, `ControlsState` v1 | Latest, declared 100 ms heartbeat, 300 ms lifespan | Input health, observed button/base hold feedback, head activity, independent retained Stop and mute records; optional independent physical privacy evidence |
 | `diagnostics`, `Diagnostic` | Event, once a second | Reader faults, counts, drops, publication/recording errors and explicit lack of physical confirmation |
 | `controls/pet`, `HeadPet` v1 | Event, 500 ms lifespan | A pet on the head, its intensity, and its end ("A pet", above) |
+| `touch`, `HeadPads` v1 | Latest, declared 100 ms, 300 ms lifespan | The raw side: every head pad's line, high or low, and whether that is its touched level by the pins file. Said at each change, also one too short to be a touch, and every 100 ms. It is published after the step's touch events, so it never holds up a Stop. A recording of it shows what the pads did, not only what was made of it |
 
 State is also published on feedback transitions and gestures. Its session is
 published before that step's event; consumers still handle loss and order.
