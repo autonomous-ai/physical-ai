@@ -67,6 +67,10 @@ impl Scene {
                 .chunks(700)
                 .for_each(|some| self.talk.sound(nth, some));
             self.talk.sounded(nth);
+            // What it may ask now that this one is made.
+            if self.asked.is_empty() {
+                self.ask();
+            }
         }
     }
 
@@ -116,7 +120,7 @@ impl Scene {
     }
 }
 
-/// The parts are asked at once, answered in any order, and heard in theirs, each word once.
+/// The parts are asked two at a time, answered in any order, and heard in theirs, each word once.
 #[test]
 fn a_talk_is_heard_in_order_whatever_the_service_answers_first() {
     let mut scene = Scene::new();
@@ -285,4 +289,21 @@ fn a_marked_phrase_is_told_as_it_sounds() {
         scene.talk.left(),
         (vec!["after".to_owned()], PhrasesEnd::Done)
     );
+}
+
+/// A service counts what it is asked at once: the part whose sound comes, and the next.
+#[test]
+fn a_long_story_is_asked_for_as_its_sound_comes() {
+    let mut talk = Talk::new("a");
+    let text = "One is here now. Two is here now. Three is here now. Four is here now.";
+    let piece = serde_json::json!({"talk": "t", "n": 1, "text": text, "ended": "whole"});
+    talk.take(serde_json::from_value(piece).unwrap()).unwrap();
+    let asked = |talk: &mut Talk| std::iter::from_fn(|| talk.to_ask()).count();
+    assert_eq!(asked(&mut talk), 2);
+    assert_eq!(asked(&mut talk), 0);
+    // The next one's is all there before the first's: still two that aren't done with.
+    talk.sounded(1);
+    assert_eq!(asked(&mut talk), 0);
+    talk.sounded(0);
+    assert_eq!(asked(&mut talk), 2);
 }

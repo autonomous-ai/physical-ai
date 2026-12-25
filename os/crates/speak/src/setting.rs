@@ -95,3 +95,64 @@ impl Files {
         Ok(setting)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the files say, each as (voice, model).
+    fn of(language: &str, chosen: &str, config: &str) -> io::Result<Setting> {
+        let dir = tempfile::tempdir()?;
+        let file = |name: &str, text: &str| {
+            let path = dir.path().join(name);
+            fs::write(&path, text).map(|()| path)
+        };
+        let key = file("key", "k-1\n")?;
+        let config = format!(
+            r#"{{"llm_base_url":"https://a.example","llm_credential_file":{key:?},"llm_model":"m",{config}}}"#
+        );
+        let files = Files {
+            config: file("second.json", &config)?,
+            language: file("language", language)?,
+            voice: file("voice", chosen)?,
+            model: Some("eleven_v4_turbo".to_owned()),
+            speed: 1.0,
+        };
+        files.read()
+    }
+
+    #[test]
+    fn the_language_and_the_chosen_voice_set_who_speaks() {
+        const CONFIG: &str =
+            r#""tts_provider":"elevenlabs","tts_base_url":"https://b.example","tts_voice":"Piper""#;
+        let voice = |language, chosen| {
+            let setting = of(language, chosen, CONFIG).unwrap();
+            assert_eq!(setting.base_url, "https://b.example");
+            assert_eq!(setting.key, "k-1");
+            (setting.voice, setting.model)
+        };
+        let is = |voice: &str, model: &str| (voice.to_owned(), model.to_owned());
+        assert_eq!(voice("en\n", ""), is("Piper", "eleven_v4_turbo"));
+        assert_eq!(voice("", ""), is("Piper", "eleven_v4_turbo"));
+        assert_eq!(voice("xx", ""), is("Piper", "eleven_v4_turbo"));
+        assert_eq!(voice("vi\n", ""), is(of_language("vi"), LANGUAGES_MODEL));
+        for code in ["ja", "zh", "fr", "da", "es"] {
+            assert_eq!(voice(code, ""), is(of_language(code), LANGUAGES_MODEL));
+        }
+        assert_eq!(voice("ko", ""), is(of_language("ko"), "eleven_v4_turbo"));
+        let (chosen, _) = ELEVENLABS_VOICES[2];
+        assert_eq!(voice("en", chosen), is(chosen, "eleven_v4_turbo"));
+        assert_eq!(voice("vi", chosen), is(chosen, LANGUAGES_MODEL));
+        // One this build doesn't have is left out.
+        assert_eq!(voice("en", "Nobody"), is("Piper", "eleven_v4_turbo"));
+    }
+
+    #[test]
+    fn a_configuration_without_a_service_is_openais_and_an_unknown_one_is_refused() {
+        let setting = of("vi", "", r#""tts_provider":"""#).unwrap();
+        assert!(setting.provider == Provider::OpenAi);
+        assert_eq!(setting.base_url, "https://a.example");
+        assert_eq!(setting.voice, "nova");
+        assert!(of("en", "", r#""tts_provider":"other""#).is_err());
+    }
+}

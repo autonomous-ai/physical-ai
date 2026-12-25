@@ -140,10 +140,11 @@ impl Talk {
     /// The next part to be asked of the service: its number, and its words with how they are to be
     /// said, in brackets.
     pub fn to_ask(&mut self) -> Option<(usize, String)> {
-        if self.stopped {
+        let nth = self.asked;
+        // The part whose sound comes and the one after it: a service counts what it is asked at once.
+        if self.stopped || nth > self.sounds + 1 {
             return None;
         }
-        let nth = self.asked;
         let part = self.parts.get(nth)?;
         let before: usize = self.parts[..nth]
             .iter()
