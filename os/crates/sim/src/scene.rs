@@ -57,6 +57,8 @@
 //!   second while it holds), and its newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the
 //!   eyes' own code. Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a
 //!   permission's life is the host's.
+//! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
+//!   they arrive; whoever arrives is at the desk.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
 //!   (`Face::facing` and its `yaw`, as the eyes say it). A face looks at the
 //!   lamp until it is told to look away.
@@ -112,6 +114,8 @@ const CLOCK_STEP: Duration = Duration::from_millis(20);
 /// The face's height as a share of the picture's, at the desk (`people.rs`'s
 /// fixed face).
 const FACE_SIZE: f32 = 0.6;
+/// The same for somebody across the room (`far`).
+const FAR_SIZE: f32 = 0.1;
 /// How far to the side a face comes in (`arrive left`, `arrive right`), as a share of the picture's width: wholly in it.
 const SIDE: f32 = 0.25;
 /// How far to the side one with a place in the room comes in (`arrive left there`): about 137 counts of the base, 12 degrees,
@@ -332,6 +336,8 @@ pub enum Act {
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
     LookAway(bool),
+    /// They stand across the room (true), or at the desk.
+    Far(bool),
     /// The same face under a new id, as the eyes give one they lost and found again.
     NewFace,
     /// The lamp's body: standing (true) or folded.
@@ -447,6 +453,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                     }
                 }
             }
+            ("far", "") => Act::Far(true),
+            ("near", "") => Act::Far(false),
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
             ("face", "new") => Act::NewFace,
@@ -516,6 +524,8 @@ struct Person {
     laughing_until_us: Option<u64>,
     /// Turned away from the lamp (`look away`), until `look back`.
     looking_away: bool,
+    /// Across the room (`far`), until `near` or until they arrive anew.
+    far: bool,
     /// When they were seen turned to the lamp, for a line's `faced`.
     faced: pai_msgs::FacedLooks,
     /// Where the base pointed as they came in, for one with a place in the room.
@@ -1044,6 +1054,7 @@ pub fn play_with(
                 Act::Arrive(side) => {
                     person.came_in_at = *side;
                     person.yaw_at_arrival = None;
+                    person.far = false;
                     person.in_view = true;
                     person.arrived_us = Some(now_us);
                 }
@@ -1173,6 +1184,7 @@ pub fn play_with(
                     played.reminders += 1;
                 }
                 Act::LookAway(away) => person.looking_away = *away,
+                Act::Far(far) => person.far = *far,
                 Act::NewFace => person.face += 1,
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Mute(on) => {
@@ -1212,10 +1224,10 @@ pub fn play_with(
             real.pass_on(now_us, body)?;
         }
         // The look: the face while in view, an empty list while not.
+        let tall = if person.far { FAR_SIZE } else { FACE_SIZE };
         if person.in_view {
             person.last_us = Some(now_us);
-            out.near
-                .publish_json(now_us, &EyesNear { size: FACE_SIZE })?;
+            out.near.publish_json(now_us, &EyesNear { size: tall })?;
         }
         let side = person
             .arrived_us
@@ -1235,16 +1247,16 @@ pub fn play_with(
         // As wide as a real face so tall, and cut where the picture ends, as the eyes' box is. They
         // hardly find one more than half outside.
         let middle = 0.5 + side;
-        let half = 0.6 * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
+        let half = tall * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
         let mut faces = if person.in_view && (0.0..=1.0).contains(&middle) {
             vec![Face {
                 pitch: None,
                 looking: None,
                 id: format!("scene{}", person.face),
                 xmin: (middle - half).max(0.0),
-                ymin: 0.2,
+                ymin: 0.5 - tall / 2.0,
                 xmax: (middle + half).min(1.0),
-                ymax: 0.8,
+                ymax: 0.5 + tall / 2.0,
                 confidence: 0.99,
                 // Turned away: about 45 degrees, past what the eyes call facing.
                 yaw: Some(if person.looking_away { 0.8 } else { 0.0 }),
@@ -1892,6 +1904,33 @@ mod tests {
             let gone = (clock.read().unwrap().monotonic_us - 1_000_000) / 1_000;
             assert!((least..=most).contains(&gone), "{speed}: {gone} ms");
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Across the room their face is small, in the same place, until they are near again or come in anew.
+    #[test]
+    fn somebody_across_the_room_has_a_small_face() {
+        assert!(parse("0:05 far left").is_err());
+        let events =
+            parse("0 arrive\n0:02 far\n0:04 near\n0:06 far\n0:08 arrive\n0:10 end\n").unwrap();
+        let dir = folder("far");
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if at.as_secs() % 2 == 1 && at.subsec_millis() == 0 {
+                let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let face = &faces.parse::<Faces>().unwrap().faces[0];
+                let hundredths = |share: f32| (share * 100.0).round() as i32;
+                seen.push((
+                    hundredths(face.ymax - face.ymin),
+                    hundredths((face.xmin + face.xmax) / 2.0),
+                ));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(seen, [(60, 50), (10, 50), (60, 50), (10, 50), (60, 50)]);
         let _ = fs::remove_dir_all(&dir);
     }
 
