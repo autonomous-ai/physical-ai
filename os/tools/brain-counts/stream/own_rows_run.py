@@ -15,6 +15,7 @@ FACES=0       leaves out who faces the lamp and who is near, which pai-thought t
 PASSER=picss/passer.jpg   the picture while nobody in view is near or faces the lamp; PERSON's when it isn't given
 FACES=words   tells it in a sentence as well, beside how long somebody has been there: not in the product
 BEFORE=1      also tells for how long nobody was there before somebody came (core-loop-m2, 26 Dec): not in the product yet
+LOOKED=1      own_comes.py: also says in a sentence that its head went to them, and whether they turned to it: not in the product
 FAKE=nothing | hello | dance | fits   a stand-in that always does that, without a key: what the judge says of each (`fits`: the
     first thing of the row's own `must`, once, when it happens)
 JUDGE=own-6.json               judges a saved run again, asking nothing"""
@@ -107,6 +108,22 @@ def faces(row, n):
             for track, one in seen.items()]
 
 
+def focus(people):
+    """`focus` of the picture (`attention/focus`): somebody far off takes none by being new."""
+    for why, some in (("facing", [x for x in people if x["facing"]]), ("arrived", [x for x in people if x["near"]])):
+        if some:
+            return {"track": min(some, key=lambda x: x["here_s"])["track"], "why": why}
+    return None
+
+
+def looked(picture):
+    """LOOKED=1: what the focus means, in a sentence. Not in the product."""
+    on = picture["focus"]
+    if not on:
+        return ""
+    return "You are looking at each other.\n" if on["why"] == "facing" else "You have looked up at them. They haven't turned to you yet.\n"
+
+
 def moment(row, n, seeing, own, body, spoke):
     """The words of step `n`. `own`: what its last step's acts and words came to. `spoke`: when each side last spoke, by step seconds."""
     events, lines, reflex = parted(row["then"].get(n, []))
@@ -118,6 +135,10 @@ def moment(row, n, seeing, own, body, spoke):
     if os.environ.get("FACES") != "0":
         people = faces(row, n)
         picture.update(facing_lamp=sum(one["facing"] for one in people), known_in_view=0, people=people, people_in_view=len(people))
+    if row.get("who"):  # own_comes.py: who has the lamp's focus, as `pai-attention` picks them: turned to it first, then the newest near
+        picture["focus"] = focus(picture["people"])
+        for one in picture["people"]:
+            one["known"] = "somebody;" not in row["who"]
     if news:
         newest = {x: ago for ago, x in sorted(news, reverse=True)}  # each kind once, its newest, oldest first
         picture["news"] = ", ".join(f"{x} {ago} s ago" for x, ago in sorted(newest.items(), key=lambda told: -told[1]))
@@ -135,6 +156,11 @@ def moment(row, n, seeing, own, body, spoke):
         text += f"You see no face now. The last one you saw was {long(since(row, n))} ago."
         text += (f" Someone last spoke here {long(now - spoke['them'])} ago." if spoke["them"] is not None else "") + "\n"
     text += f"Your body: {body[0]}, for {long(max(1, now - body[1]))}{body[2]}.\nYou have sat the same way for {long(max(1, now - body[3]))}.\n"
+    if row.get("who"):
+        for one in picture["people"]:
+            text += f"In view ({one['track']}): {row['who']}, for {long(one['here_s'])}." + (f" Before that you had not seen them for {row['away']}." if row["away"] else "") + "\n"
+        if os.environ.get("LOOKED"):
+            text += looked(picture)
     text += "Events since the last moment:\n" + "".join(f"  - 1 s ago: {x}\n" for x in events) if events else ""
     text += "Heard since the last moment:\n" + "".join(f'  - 1 s ago: {{"called":{{"open":false}},"line":"l-{30 + n}","words":{x}}}\n' for x in lines) if lines else ""
     text += f"Your camera's newest picture is attached (0 s ago).\nWhat you saw before, 3 s ago: \"{seeing}\"\n"
@@ -202,6 +228,8 @@ def run(job):
             seen = faces(row, n)
             passes = os.environ.get("PASSER") and seen and not any(one["near"] or one["facing"] for one in seen)
             raw = call(bench.messages("built", history, now, pictures["passes" if passes else there(row, n)]))
+            if os.environ.get("FAKE") == "fits" and row.get("who") and n == row["turns"]:
+                raw = raw.replace("actions: none", "actions:\n- act: greeting")
             if os.environ.get("FAKE") == "fits" and row["must"] and n == happens(row):
                 raw = raw.replace("actions: none", "actions:\n- " + ("look: left" if row["must"][0] == "look" else f"act: {row['must'][0]}"))
         except Exception as error:
