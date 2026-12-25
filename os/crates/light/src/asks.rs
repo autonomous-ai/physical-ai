@@ -36,8 +36,7 @@ pub struct Counts {
     pub unreadable: u64,
     /// A message that could not be sent.
     pub unsaid: u64,
-    /// A request that named a paired computer from another of the lamp's
-    /// services than pai-control's or pai-act's ([`sent_by_its_own`]), refused.
+    /// A request from a service of the lamp's that asks `pai-act` ([`sent_by_its_own`]), refused.
     pub not_theirs: u64,
 }
 
@@ -92,8 +91,7 @@ impl Asks {
 
     fn with(bus: &Bus, clock_id: &str, outcomes: Outcomes, stops: Subscriber) -> io::Result<Self> {
         let commands = bus.subscribe_typed(Light::TOPICS[0], SOURCE, Light::TYPE)?;
-        // With each sender as the kernel names it, for the one source only
-        // pai-control may name (`requests::SDK`).
+        // With each sender as the kernel names it (`requests::sent_by_its_own`).
         let asked =
             bus.subscribe_typed_passing_callers(LightRequest::TOPIC, SOURCE, LightRequest::TYPE)?;
         let reached = bus.subscribe_typed(LightReached::TOPIC, SOURCE, LightReached::TYPE)?;
@@ -795,7 +793,7 @@ mod tests {
     /// service and pai-act's, as the kernel names them: another part's is refused and told
     /// so, and leaves the computer's own light shown.
     #[test]
-    fn a_light_naming_a_paired_computer_is_not_taken_from_another_part() {
+    fn a_light_is_not_taken_from_a_part_that_asks_pai_act() {
         let root = std::path::PathBuf::from(format!("/tmp/pl-sender-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -830,17 +828,14 @@ mod tests {
             cause: None,
         };
         for (request, unit) in [
-            (
-                asked("control:c_1", "c-1", "blue"),
-                Some("pai-control.service"),
-            ),
+            (asked("control:c_1", "c-1", "blue"), Some("pai-act.service")),
             (
                 asked("control:c_9", "s-1", "red"),
                 Some("pai-skills.service"),
             ),
             (
                 asked("control:c_1", "s-2", "red"),
-                Some("pai-cloud.service"),
+                Some("pai-control.service"),
             ),
             (asked("control:c_2", "h-1", "green"), None),
         ] {
