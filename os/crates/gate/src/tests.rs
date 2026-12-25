@@ -427,8 +427,8 @@ fn the_gate_follows_only_the_voices_kept_mute() {
 }
 
 use pai_msgs::{
-    CallKind, CallVerdict, Called, CalledWhy, ControlGesture, ControlIntent, ControlSource,
-    GateStop, Gesture, StopBy,
+    CallKind, CallVerdict, Called, ControlGesture, ControlIntent, ControlSource, GateStop, Gesture,
+    StopBy,
 };
 
 /// `pai-call`'s verdict on `line` (empty: none), of `kind`, said at `at_us`.
