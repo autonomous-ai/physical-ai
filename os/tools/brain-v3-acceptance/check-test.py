@@ -1586,6 +1586,21 @@ def living_heard_test():
     expect("living-heard: two looks for one line fail", run(times=2), 1, "FAIL looks-once: 2 looks")
 
 
+def act_nod_called_test():
+    def run(outcome="did", look_s=33.0, ended=True):
+        r = Recording().world(4.0).add(32.0, "voice/heard", {"text": "Hey Lamp, nod for me.", "finished": True})
+        r.add(32.2, "act/request", {"id": "d-1-m1", "cause": "l1", "from": "talk", "action": {"kind": "act", "what": "nod"}, "when": {"of": "l1", "mark": "m1"}})
+        r.add(32.3, "act/turns", {"id": "d-1-m1", "from": "talk", "kind": "act", "turn": "given" if outcome == "did" else "passed", "why": None if outcome == "did" else "busy"})
+        if ended:
+            r.outcome(34.0 if outcome == "did" else 32.3, "d-1-m1", "l1", who="body", what="act.nod", outcome=outcome)
+        r.outcome(look_s, "attention-2", "attention", who="body", what="move.look_at_face")
+        return r.run("act-nod-called")
+    expect("act-nod-called: made once the turn to him is over, passes", run(), 0, "PASS nod-made: the nod ended did")
+    expect("act-nod-called: passed as busy fails", run("dropped"), 1, "FAIL nod-made: the nod ended dropped; its turn: passed (busy)")
+    expect("act-nod-called: never ended fails", run(ended=False), 1, "FAIL nod-ended")
+    expect("act-nod-called: the turn over before the nod is asked is no case", run(look_s=32.1), 1, "FAIL case-in-the-turn")
+
+
 def cut_by_sound_test():
     first, rest = "Once there was a small lamp. ", "It lived on the desk of an old clockmaker who mended every watch."
     def run(heard=first + "It lived on the desk of", lasted="what sounded like speech in it lasted 0.8 s; somebody was turned to you as it came. ",
@@ -2727,16 +2742,17 @@ def nobody_test():
     expect("seam-nobody-told: the talker never asked fails", run(nobody_scene(asked=False)), 1, "FAIL talker-asked")
 
 
-def stand_scene(asked="because a person asked you to", own="because you chose to", raised=False, sinks=False, cause="unanswered",
+def stand_scene(asked="folded, 0%", low=0, whose=", because a person asked you to", own="because you chose to", raised=False, sinks=False, cause="unanswered",
                 twice=False, last="did", early=False):
     """Asked down at 21 s, a knock at 55 s has it stand, he is gone at 157 s, and with no model it is asked down at 160 s."""
     r = Recording().world(4.0)
     r.add(20.0, "voice/heard", {"text": "Hey Lamp, please sit down"})
-    pose = lambda at, stand: r.add(at, "body/posture", {"stand": stand, "share": 0 if stand == "folded" else 100})
+    pose = lambda at, stand, share=None: r.add(at, "body/posture", {"stand": stand, "share": (0 if stand == "folded" else 100) if share is None else share})
+    pose(19.0, "standing", 66)
     end = lambda at, ask, what, how, why: r.add(at, "robot/outcome", {"ask": ask, "cause": why, "who": "body", "what": what, "outcome": how, "at_us": int(at * S)})
     end(27.0, "d-1-a1", "move.fold", "did", "d-1")
     for at in (28.0, 40.0, 54.0):
-        pose(at, "rising" if raised and at == 40.0 else "folded")
+        pose(at, "rising" if raised and at == 40.0 else "standing" if low else "folded", 70 if raised and at == 40.0 else low)
         r.add(at, "world/state", {"people_in_view": 1})
     r.add(55.0, "world/events", {"kind": "sudden_sound", "at_us": 55 * S})
     end(62.0, "s3-0", "move.stand", "did", "s3")
@@ -2749,7 +2765,7 @@ def stand_scene(asked="because a person asked you to", own="because you chose to
     if twice:
         end(180.0, "act-fold-2", "move.fold", "did", "nobody-can-choose-" + cause)
     r.world(200.0, stand="folded")
-    r.files = {"thought.jsonl": stream_asked([ask(35, "Your body: folded, 0% up, for 8 s, " + asked + "."), ask(90, "Your body: standing, 100% up, for 28 s, " + own + ".")])}
+    r.files = {"thought.jsonl": stream_asked([ask(35, "Your body: " + asked + " up, for 8 s" + whose + "."), ask(90, "Your body: standing, 100% up, for 28 s, " + own + ".")])}
     return r
 
 
@@ -2758,7 +2774,11 @@ def stand_test():
     expect("seam-stand-fold: passes", run(stand_scene()), 0, "PASS ends-down")
     expect("seam-stand-fold: a face raises it fails", run(stand_scene(raised=True)), 1, "FAIL stays-down")
     expect("seam-stand-fold: the clocks fold it fails", run(stand_scene(sinks=True)), 1, "FAIL stays-up")
-    expect("seam-stand-fold: not told he asked fails", run(stand_scene(asked="low")), 1, "FAIL told-he-asked")
+    expect("seam-stand-fold: not told that he asked fails", run(stand_scene(whose="")), 1, "FAIL told-he-asked")
+    expect("seam-stand-fold: a height he asked for, passes", run(stand_scene(asked="standing, 22%", low=22, whose=" (holding the 30% a person asked for)")), 0, "PASS told-he-asked")
+    expect("seam-stand-fold: sitting is a height, passes", run(stand_scene(asked="standing, 22%", low=22)), 0, "PASS asked-down: from 66% to 22%")
+    expect("seam-stand-fold: it stays as tall fails", run(stand_scene(asked="standing, 60%", low=60)), 1, "FAIL asked-down")
+    expect("seam-stand-fold: told it is tall while it sits fails", run(stand_scene(asked="standing, 66%")), 1, "FAIL told-low")
     expect("seam-stand-fold: not told it chose fails", run(stand_scene(own="high")), 1, "FAIL told-its-own")
     expect("seam-stand-fold: another reason fails", run(stand_scene(cause="gone")), 1, "FAIL says-why")
     expect("seam-stand-fold: asked down twice fails", run(stand_scene(twice=True)), 1, "FAIL asked-once")
@@ -2766,14 +2786,14 @@ def stand_test():
     expect("seam-stand-fold: asked down before he left fails", run(stand_scene(early=True)), 1, "FAIL not-before-he-left")
 
 
-def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False):
+def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False, kind="act"):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
     r.add(22.0, "voice/heard", {"text": "Why don't scientists trust atoms? They make up everything.", "finished": True})
     r.add(23.0, "voice/said", {"text": said, "finished": True, "request": 2})
     for at, mark, what in ((23.0, "m1", "laugh"), (30.0, "m2", "nod")):
         ident = f"d2-{mark}"
-        request = {"id": ident, "cause": "l-2", "from": "talk", "action": {"kind": "body", "what": what}}
+        request = {"id": ident, "cause": "l-2", "from": "talk", "action": {"kind": kind, "what": what}}
         r.add(22.9, "act/request", request if at_once else dict(request, when={"of": "l-2", "mark": mark}))
         if told and not at_once:
             r.add(at, "voice/phrase", {"of": "l-2", "mark": mark, "at_us": int(at * S)})
@@ -2787,6 +2807,7 @@ def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.
 def first_joke_test():
     run = lambda r: r.run("first-joke")
     expect("first-joke: passes", run(first_joke_scene()), 0, "PASS laugh-played")
+    expect("first-joke: asked as moves of the body, as before 0.197, passes", run(first_joke_scene(kind="body")), 0, "PASS laugh-played")
     expect("first-joke: the laugh passed busy fails and says why", run(first_joke_scene(turn="passed", why="busy")), 1,
            "FAIL laugh-given: the laugh's turn: passed (busy)")
     expect("first-joke: a phrase never told fails", run(first_joke_scene(told=False)), 1, "FAIL laugh-phrase")
@@ -2851,6 +2872,7 @@ def main():
     cut_then_go_on_test()
     skill_dance_test()
     skill_start_test()
+    act_nod_called_test()
     skill_look_test()
     act_dance_test()
     exact_lines_test()
