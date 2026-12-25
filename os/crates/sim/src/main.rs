@@ -719,6 +719,8 @@ fn without_sim_paths(args: &[String], real_voice: bool, built_with: bool) -> Opt
     )
 }
 
+mod paired;
+
 fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     private_dir(dir)?;
     if let Some(log) = option(args, "--log") {
@@ -849,6 +851,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let region = pai_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The mind, which answers every line the real voice hears, as on a lamp: a real voice that will run always has it, and one is
     // refused without its program. `--brain` starts it with the stand-in voice too, and the stream and the rest beside it (brain.rs).
+    let split_pairs = args.iter().any(|a| a == "--split-pairs");
     let brain = pai_sim::brain::wanted(args);
     if voice_ready {
         pai_sim::brain::mind_for_real_voice(&bin).map_err(std::io::Error::other)?;
@@ -1049,6 +1052,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // as the speaker, this computer's plays what it puts on `speaker1/play`.
     if kit_port.is_some()
         && real_voice.is_none()
+        && !split_pairs
         && pai_sim::phonon_run::start(&bin, dir, page_audio)?
         && !page_audio
     {
@@ -1074,7 +1078,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             None => bus.clone(),
         };
         threads.extend(stand_in_voice(
-            real_voice.is_some(),
+            real_voice.is_some() || split_pairs,
             own_expression,
             &say,
             &voice_bus,
@@ -1347,6 +1351,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         threads.push(spawn_named("page", move || serving.serve(&socket)));
     }
+    let split_feed = mic_feed.clone();
     if let (true, Some(feed)) = (host_microphone, mic_feed) {
         threads.push(spawn_named("microphone", move || {
             if let Err(error) = mic::run(&feed) {
@@ -1731,6 +1736,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         let child = watched_group(part.program).args(args).spawn_part()?;
         extras.push((part.name, child));
     }
+    if split_pairs {
+        extras.extend(paired::start(&bin, dir, &bus_root, split_feed.expect("kit"))?);
+    }
     // pai-mind beside the world view, listening for the voice's hand-over (brain.rs).
     // Its model: the real voice's own settings, else the scripted model, kept running for the lamp's life (`_mind_model`).
     let mut _mind_model = None;
@@ -1796,7 +1804,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("pai-sim: {line}");
         }
         // With no real voice the stand-in says each heard line, in a process the readers of a person's words take as pai-voice.
-        if real_voice.is_none() {
+        if real_voice.is_none() && !split_pairs {
             let mut hearing = watched_group(std::env::current_exe()?);
             hearing
                 .arg(pai_sim::brain::HEAR_LINES)
