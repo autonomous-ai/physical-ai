@@ -46,6 +46,7 @@ cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` v�
 nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
 không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
+pai-mind chỉ được đọc `tasks/targets`, không gì khác, cho `status` của nó.
 Voice tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều
 luồng suy nghĩ muốn làm, mà luồng bước theo mọi thứ nó nghe và thấy), pai-tasks
 tự kiểm: confirm của nó bị từ chối, `dropped` kèm mã, trừ khi task do pai-act

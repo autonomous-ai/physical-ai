@@ -103,6 +103,10 @@ pub struct BusSenses {
     page: Mutex<Option<Client>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
+    /// `tasks/targets`' client, made at the first question about the computer.
+    computers: Mutex<Option<Client>>,
+    /// What people let it look at (`consent/state`).
+    consents: Arc<Consents>,
     calls: AtomicU64,
     /// `skills/brief`'s client, and each skill's brief as it answered, kept until
     /// `skills/changed` says another count.
@@ -255,25 +259,54 @@ fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
+/// The person's yeses as `pai-voice` last said them, and when that came.
+type Consents = Mutex<Option<(Instant, pai_msgs::ConsentState)>>;
+
+/// `consent/state`, from its one writer (`pai-voice.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ConsentState;
+    let (topic, kind) = (ConsentState::TOPIC, ConsentState::TYPE);
+    bus.subscribe_from(topic, "mind", kind, ConsentState::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ConsentState;
+    bus.subscribe_typed(ConsentState::TOPIC, "mind", ConsentState::TYPE)
+}
+
+/// Reads `said` into `consents`, as [`keep_calls`].
+fn keep_consents(said: pai_bus::Subscriber, consents: Arc<Consents>) {
+    keep(said, "mind-consents", consents, |consents, message| {
+        if let Ok(now) = message.parse::<pai_msgs::ConsentState>()
+            && let Ok(mut consents) = consents.lock()
+        {
+            *consents = Some((Instant::now(), now));
+        }
+    });
+}
+
 /// Hands `take` each message of `topic` as it comes, on a thread of its own, for as long as anyone
-/// holds `calls`.
-fn keep(
+/// holds `held`.
+fn keep<T: Send + Sync + 'static>(
     mut topic: pai_bus::Subscriber,
     name: &str,
-    calls: Arc<crate::held::Calls>,
-    take: fn(&crate::held::Calls, &pai_bus::Message),
+    held: Arc<T>,
+    take: fn(&T, &pai_bus::Message),
 ) {
     const READ_EVERY: Duration = Duration::from_millis(500);
-    let calls = Arc::downgrade(&calls);
+    let held = Arc::downgrade(&held);
     let named = topic.topic().to_owned();
     let reading = std::thread::Builder::new()
         .name(name.into())
         .spawn(move || {
-            while calls.strong_count() > 0 {
+            while held.strong_count() > 0 {
                 match topic.recv(READ_EVERY) {
                     Ok(Some(message)) => {
-                        if let Some(calls) = calls.upgrade() {
-                            take(&calls, &message);
+                        if let Some(held) = held.upgrade() {
+                            take(&held, &message);
                         }
                     }
                     Ok(None) => {}
@@ -625,6 +658,11 @@ impl BusSenses {
             Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
         }
+        let consents = Arc::default();
+        match subscribe_consents(&bus) {
+            Ok(said) => keep_consents(said, Arc::clone(&consents)),
+            Err(error) => eprintln!("pai-mind: whether it may look is not known: {error}"),
+        }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_said(&said);
         let told = subscribe_care(&bus);
@@ -639,6 +677,8 @@ impl BusSenses {
             recall: Mutex::new(None),
             page: Mutex::new(None),
             search: Mutex::new(None),
+            computers: Mutex::new(None),
+            consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
             skills_mark: keep_skills_mark(&asks),
@@ -679,6 +719,33 @@ impl BusSenses {
             Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
         };
         client
+    }
+
+    /// [`crate::status::COMPUTERS`]' client: replies taken only from `pai-tasks`' unit.
+    fn computers_client(&self) -> io::Result<Client> {
+        use crate::status::{COMPUTERS, COMPUTERS_TYPE, TASKS};
+        #[cfg(target_os = "linux")]
+        let client =
+            Client::new_private_from(&self.asks, COMPUTERS, COMPUTERS_TYPE, SOURCE, &[TASKS]);
+        // Off Linux no reply's sender is named, and a named server's reply is never taken.
+        #[cfg(not(target_os = "linux"))]
+        let client = {
+            let _ = TASKS;
+            Client::new_private(&self.asks, COMPUTERS, COMPUTERS_TYPE, SOURCE)
+        };
+        client
+    }
+
+    /// The value `topic` keeps, while it is in date.
+    fn kept<T: serde::de::DeserializeOwned>(&self, topic: &str) -> Option<T> {
+        let message = self.bus.latest(topic).ok()??;
+        (!message.expired).then(|| message.parse().ok())?
+    }
+
+    fn consents(&self) -> Option<pai_msgs::ConsentState> {
+        let held = self.consents.lock().ok()?;
+        let (at, said) = held.as_ref()?;
+        (at.elapsed() < pai_msgs::ConsentState::LASTS).then(|| said.clone())
     }
 
     fn client(&self) -> io::Result<Client> {
@@ -1044,6 +1111,40 @@ impl Senses for BusSenses {
         )
         .unwrap_or(Err(search::why::UNAVAILABLE))
     }
+
+    fn status(&self, of: &str) -> Value {
+        use crate::status::{self, why};
+        match of {
+            status::REPORTS => {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+                status::reports(
+                    self.kept(pai_msgs::ReportsState::TOPIC).as_ref(),
+                    now.map_or(0, |since| since.as_secs()),
+                )
+            }
+            status::SETTINGS => status::settings(
+                self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
+                self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
+                self.open(),
+                self.consents().as_ref(),
+            ),
+            status::COMPUTER => lent(
+                &self.computers,
+                || self.computers_client(),
+                |client| match client.call(&crate::new_id("status"), &json!({}), status::WITHIN) {
+                    Ok(answer) => status::computer(&answer),
+                    Err(error) => status::none(match error.kind() {
+                        io::ErrorKind::NotConnected => why::AWAY,
+                        io::ErrorKind::TimedOut => why::LATE,
+                        _ => why::FAILED,
+                    }),
+                },
+            )
+            .unwrap_or_else(|| status::none(why::AWAY)),
+            _ => status::none(why::UNKNOWN),
+        }
+    }
+
     fn brief(&self, skill: &str) -> Option<String> {
         let Ok(mut held) = self.briefs.lock() else {
             return None;

@@ -58,7 +58,8 @@ Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
 pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare`,
-`tasks/run`, `tasks/tasks_now`, `tasks/get_task` and `tasks/stop` beside Voice, on Voice's route; not `tasks/cancel`. The voice
+`tasks/run`, `tasks/tasks_now`, `tasks/get_task` and `tasks/stop` beside Voice, on Voice's route; not `tasks/cancel`. pai-mind may read
+`tasks/targets` and nothing else, for its `status`. The voice
 holds the yes before a confirm. For pai-act, which carries what
 the stream asks too, and the stream steps on everything it hears and sees,
 pai-tasks checks it itself: its confirm is refused, `dropped` with the code,
