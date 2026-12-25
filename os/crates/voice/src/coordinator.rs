@@ -8186,7 +8186,7 @@ fn conversation_with_gate_inner(
                     // What is heard from here on is told as this turn's
                     // (#800).
                     if let Some(bus) = bus_out.as_mut() {
-                        bus.input_started(request);
+                        bus.input_started(request, monotonic_us());
                     }
                     record(
                         trace,
