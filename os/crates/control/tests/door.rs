@@ -3055,7 +3055,7 @@ async fn a_token_with_light_sets_the_light_and_is_refused_the_camera() {
     // Nor are the robot's tools, which ask no grant: they are its agent's.
     socket
         .send(Message::text(
-            json!({"id": 4, "op": "tool.call", "name": "move",
+            json!({"id": 4, "op": "tool.call", "name": "move", "task": 7,
                 "args": {"moves": [{"name": "nod"}]}})
             .to_string(),
         ))

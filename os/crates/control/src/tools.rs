@@ -62,8 +62,8 @@ const STATUS_WAIT: Duration = Duration::from_millis(1_500);
 /// What a tool call is told on a door given no bus.
 pub const OFF: &str = "this robot's tools are not here";
 
-/// What a tool call is told in a session whose `hello` named no work.
-pub const NO_TASK: &str = "hello names no task: say which work this session is for";
+/// What a tool call that names no work is told.
+pub const NO_TASK: &str = "the call names no task: say which work it is for";
 
 /// The robot's tools on the bus.
 #[derive(Clone)]
