@@ -240,7 +240,7 @@ fn stamp(sequence: u64, at_us: u64) -> ClockStamp {
 }
 
 /// A quick tap on the head, just let go, with what the real controls ask for one.
-fn tap(contact: u64, now_us: u64) -> TouchEvent {
+pub(crate) fn tap(contact: u64, now_us: u64) -> TouchEvent {
     TouchEvent {
         stamp: stamp(contact, now_us),
         session_id: CONTROLS.to_owned(),

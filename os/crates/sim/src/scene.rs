@@ -55,6 +55,7 @@
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
 //!   for a laugh in the room (`world/events` `laughed`, `world/state`
 //!   `heard`; the Dec 22 build, piece 16).
+//! - `head down`, `head up`: a single touch on the front pad and its release, on the scene clock.
 //! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
 //!   dropped.
 //! - `camera open`, `camera shut`: the camera's permission, as the voice gives it (`voice/camera_permit`, said twice a
@@ -107,7 +108,7 @@ use pai_msgs::{
     Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, JointLimits, JointState,
     MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
     SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
-    SuddenSound, VoiceMute,
+    SuddenSound, TouchEvent, TouchGesture, TouchIntent, VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -415,6 +416,7 @@ pub enum Act {
     Mute(bool),
     /// The base's button pressed for a moment, which is a stop.
     Press,
+    Head(bool),
     /// One of the lamp's programs killed and started again, as after a fault of its own.
     Restart(String),
     /// A reminder due at that scene time, of that text.
@@ -554,6 +556,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("mute", "") => Act::Mute(true),
             ("unmute", "") => Act::Mute(false),
             ("press", "") => Act::Press,
+            ("head", "down") => Act::Head(true),
+            ("head", "up") => Act::Head(false),
             ("restart", program) => match a_program(program) {
                 true => Act::Restart(program.to_owned()),
                 false => return Err(bad("restart takes one of the lamp's programs, as pai-mind")),
@@ -565,7 +569,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, head down, head up, restart PROGRAM, remind AT TEXT and end",
                 ));
             }
         };
@@ -1188,6 +1192,15 @@ pub fn play_with(
             "stop",
         ))?);
     }
+    let mut head = None;
+    let mut contact = 0;
+    if events.iter().any(|event| matches!(event.act, Act::Head(_))) {
+        head = Some(stamped(bus.publisher_declared(
+            TouchEvent::TOPIC,
+            &TouchEvent::declaration(),
+            "controls",
+        ))?);
+    }
     if events.iter().any(|event| event.act == Act::Knock) {
         out.sudden = Some(stamped(bus.publisher_declared(
             SuddenSound::TOPIC,
@@ -1399,6 +1412,29 @@ pub fn play_with(
                 Act::Pass(until) => passes_until = Some(*until),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
+                Act::Head(down) => {
+                    if let Some(pads) = &mut head {
+                        if *down {
+                            // The first stable contact follows 20 ms on the pad.
+                            contact = now_us.saturating_sub(20_000);
+                        }
+                        let mut edge = crate::stimuli::tap(contact, now_us);
+                        edge.stamp.clock_id = BOOT_ID.to_owned();
+                        edge.stamp.sequence = next as u64;
+                        edge.began_us = contact;
+                        if *down {
+                            edge.gesture = TouchGesture::Touch;
+                            edge.when_speaking = TouchIntent::Stop;
+                            edge.when_quiet = TouchIntent::Notice;
+                            edge.when_asleep = None;
+                            edge.released_us = None;
+                            edge.active_mask = 1;
+                            edge.active_names = vec!["front".to_owned()];
+                        }
+                        edge.check().map_err(|e| io::Error::other(e.to_string()))?;
+                        pads.publish_json(now_us, &edge)?;
+                    }
+                }
                 Act::Restart(program) => {
                     fs::write(
                         again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
