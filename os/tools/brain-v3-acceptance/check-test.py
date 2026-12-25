@@ -142,6 +142,32 @@ def aimed_scene(aim_at="f1", every=True, far=False, eyes_too=False, count=8, ste
     return r
 
 
+def stood_still_test():
+    """A look with no aim in time, where the body's own clock says that the whole machine stood still, isn't judged; the body going on, it is."""
+    def held(still_us, aims=None, count=8):
+        """`aims` first aims come and no more, or all but look 3's."""
+        r = aimed_scene(every=aims is not None, count=count)
+        for row in [row for row in r.rows if row.get("header", {}).get("topic") == "body/gaze_command"][aims:] if aims is not None else []:
+            r.rows.remove(row)
+        for row in r.rows[1:]:
+            row["n"] *= 10
+        # The body says its joints between any two of the rows, every 80 ms of the computer's clock, and once after `still_us`: just behind look 3.
+        missed = [row["n"] for row in r.rows[1:] if row["header"]["topic"] == "humans/faces/tracked"][3]
+        joints, at = [], 5 * S
+        for row in list(r.rows[1:]):
+            joints.append({"n": row["n"] + 5, "recv_us": row["recv_us"], "header": {"topic": "body/joint_states", "at_us": at, "source": "body", "boot": "b1"},
+                           "payload_b64": base64.b64encode(b"{}").decode()})
+            at += still_us if row["n"] == missed else 80_000
+        r.rows[1:] = sorted(r.rows[1:] + joints, key=lambda row: row["n"])
+        return r.run("line")
+    expect("stood still: 1.6 s of the machine's isn't pai-attention's", held(1_600_000), 0, "WARN aim-each-look: 1 looks with no aim within 200 ms, where the machine stood still for up to 1600 ms")
+    expect("stood still: that look isn't counted as right either", held(1_600_000), 0, "PASS aim-each-look: each of 7 looks")
+    expect("stood still: the body going on, the look fails", held(80_000), 1, "FAIL aim-each-look: 1 of 8")
+    # Reviewer 6, 26 Dec: one short stop excused every look before it.
+    expect("stood still: aims that have stopped for good aren't excused by it", held(250_000, aims=2, count=12), 1, "FAIL aim-each-look: 10 of 12")
+    expect("stood still: nor aims that never came", held(250_000, aims=0, count=12), 1, "FAIL aim-each-look: 12 of 12")
+
+
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
                   opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
                   said_times=1, moments=1, pieces=1):
@@ -2658,11 +2684,11 @@ def restarts_test():
     expect("made-timers-restarted: no restart shows nothing", timer(boots=(1, 1)), 1, "started again 0 time(s), not 1: nothing shown")
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
-    def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None):
+    def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None, talks="speaking"):
         r = Recording().world(4.0).add(10.0, "voice/mute", {"muted": False})
         for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "voice/mute", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
                                      (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "voice/mute", {"muted": False}, 0),
-                                     (26.4, "gate/senses", {"open": True}, boots[1]), (34.0, "voice/state", {"state": "speaking"}, 0),
+                                     (26.4, "gate/senses", {"open": True}, boots[1]), (34.0, "voice/state", {"state": talks}, 0),
                                      (40.0, "controls/state", {"latest_stop": {"stamp": {"at_us": 40 * S}}}, 0)):
             r.add(at, name, said)
             if boot:
@@ -2676,6 +2702,8 @@ def restarts_test():
         return r.world(60.0).run("made-gate", "--cases", "{dir}/cases.json")
     expect("made-gate: shut through the restart passes", gate(), 0, "CASE ok mute-1: the gate starts again in it, 6.0 s")
     expect("made-gate: quiet after the button passes", gate(), 0, "CASE ok button-1: 6 s after the ask: quiet after 0.4 s")
+    expect("made-gate: quiet in the press's own step of the clock passes", gate(quiet=40.0), 0, "CASE ok button-1: 6 s after the ask: quiet after 0.0 s")
+    expect("made-gate: a lamp at rest shows nothing", gate(talks="resting"), 1, "CASE bad button-1: the lamp wasn't speaking")
     expect("made-gate: no restart shows nothing", gate(boots=(1, 1)), 1, "CASE bad mute-1: the gate never started again")
     expect("made-gate: open after its restart is bad", gate(slip=True), 1, "CASE bad mute-1: open again while muted")
     expect("made-gate: a press nobody made a stop of is bad", gate(asked=0), 1, "CASE bad button-1: 0 stops asked")
@@ -3799,6 +3827,7 @@ def main():
     speed_test()
     step_test()
     unrecorded_test()
+    stood_still_test()
     expect("line: passes", line_scene().run("line"), 0)
     expect("line: words nobody saw begin are no answer", line_scene().without("voice/state").run("line"), 1, "FAIL spoken")
     r = line_scene().without("robot/outcome").without("voice/state")
