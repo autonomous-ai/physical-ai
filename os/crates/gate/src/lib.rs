@@ -363,9 +363,8 @@ impl Gate {
         if self.maybe.as_ref().is_some_and(|maybe| {
             now_us.saturating_sub(maybe.at_us) < GateStop::HOLDS.as_micros() as u64
         }) {
-            scopes.extend(
-                [GateScope::Move, GateScope::Speak].map(|scope| scope.as_str().to_owned()),
-            );
+            scopes
+                .extend([GateScope::Move, GateScope::Speak].map(|scope| scope.as_str().to_owned()));
             why = Some(GateHold::MAYBE_STOP.to_owned());
         }
         GateHold { scopes, why }

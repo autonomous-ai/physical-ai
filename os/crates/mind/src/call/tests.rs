@@ -1003,7 +1003,10 @@ fn a_stop_written_as_another_word_is_what_the_model_says_it_was() {
             assert_eq!(first, at_once, "{lamp}, {said_of_it:?}");
             assert!(last.settled && last.stop_sound, "{last:?}");
             assert_eq!((last.kind, last.called.open), settled, "{said_of_it:?}");
-            assert!(call.take(104 * S).is_empty(), "{lamp}, {said_of_it:?}: once");
+            assert!(
+                call.take(104 * S).is_empty(),
+                "{lamp}, {said_of_it:?}: once"
+            );
         }
     }
 }
@@ -1030,7 +1033,10 @@ fn an_answer_from_before_the_stop_was_heard_is_not_taken() {
 #[test]
 fn a_stop_heard_before_a_remark_began_ends_it_when_the_words_tell() {
     let stop = Some(CallKind::Stop);
-    for (heard, then) in [(true, vec![("l-1".into(), false, stop)]), (false, waits("l-1"))] {
+    for (heard, then) in [
+        (true, vec![("l-1".into(), false, stop)]),
+        (false, waits("l-1")),
+    ] {
         let mut call = Call::new();
         spoke_until(&mut call, 100 * S);
         // Its move goes on past its words.

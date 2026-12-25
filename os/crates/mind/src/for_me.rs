@@ -670,7 +670,12 @@ mod tests {
         let (without, with) = (told(&line(false)), told(&line(true)));
         assert_eq!(without, told(&logo()));
         let added = with.lines().find(|line| !without.contains(line)).unwrap();
-        for part in ["sound", "\"stop\" or \"wait\"", "answer stop", "answer wait"] {
+        for part in [
+            "sound",
+            "\"stop\" or \"wait\"",
+            "answer stop",
+            "answer wait",
+        ] {
             assert!(added.contains(part), "{part}: {added}");
         }
         assert_eq!(with.replace(&format!("{added}\n"), ""), without);
