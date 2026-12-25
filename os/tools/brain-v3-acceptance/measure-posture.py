@@ -55,7 +55,7 @@ def values(p, limits):
     )
 
 
-def measure(folder):
+def measure(folder, *, respect_publication=True):
     case = json.loads((folder / "cases.json").read_text())
     kind = case["kind"]
     trigger = case["ask_us"]
@@ -86,10 +86,16 @@ def measure(folder):
     def rel(t):
         return round((t - trigger) / 1e6, 4)
 
-    def at(t):
-        # The wall timestamps have millisecond resolution. The body sends
-        # every 80 ms. Allow the current sample to fall in the same millisecond.
-        return next(x for x in reversed(obs) if x[0] <= t + 1000)
+    published = {h["seq"]: h["at_unix_ms"] for h, p, r in joints}
+
+    def at(t, wall_ms=None):
+        # Allow for 1 ms rounding when aligning the two clocks. A sample
+        # published after the report cannot have informed that report.
+        return next(
+            x
+            for x in reversed(obs)
+            if x[0] <= t + 1000 and (wall_ms is None or published[x[1]] <= wall_ms)
+        )
 
     if kind == "push":
         lo, hi = trigger, trigger + 8_000_000
@@ -115,7 +121,9 @@ def measure(folder):
         t = p["at_us"]
         if not lo <= t <= hi:
             continue
-        sample, seq, yaw, pitch, share, speed = at(t)
+        # The evidence script also reproduces the original CI pairing.
+        wall_ms = h["at_unix_ms"] if respect_publication else None
+        sample, seq, yaw, pitch, share, speed = at(t, wall_ms)
         age = t - sample
         dyaw = abs(yaw - p["aim"]["yaw_rad"])
         dpitch = abs(pitch - p["aim"]["pitch_rad"])
