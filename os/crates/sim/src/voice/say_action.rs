@@ -295,11 +295,14 @@ const ANSWER_PAUSE: Duration = Duration::from_millis(300);
 
 /// Whether the eyes' newest look has a face that speaks.
 fn a_face_speaks(bus: &Bus) -> bool {
-    (bus.latest("humans/faces/tracked").ok().flatten())
+    let speaks = |face: &pai_msgs::Face| {
+        face.speaking
+            .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
+    };
+    (bus.latest(pai_msgs::Faces::TOPIC).ok().flatten())
         .filter(|look| !look.expired)
-        .and_then(|look| look.parse::<Value>().ok())
-        .and_then(|look| look["faces"].as_array().cloned())
-        .is_some_and(|faces| faces.iter().any(|face| face["speaking"] == true))
+        .and_then(|look| look.parse::<pai_msgs::Faces>().ok())
+        .is_some_and(|look| look.faces.iter().any(speaks))
 }
 
 /// Whether someone is talking, as `world/state` says now; no fresh view is nobody.
