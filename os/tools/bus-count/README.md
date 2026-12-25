@@ -1,0 +1,22 @@
+# Bus count
+
+Whether every message on the bus reached every reader, in order and on time, and whether every question to a service got its answer: the 24
+topics and services of the page's drawing, in the situations a lamp is in. The programs are the lamp's own and are not changed: the kernel is
+asked what each of them sent and took (`strace`, so Linux alone).
+
+| File | What it does |
+| --- | --- |
+| `play.py BIN FOLDER` | Starts the virtual lamp and plays a quiet lamp, one that talks, one that dances, and then ends each of 16 programs and starts it again |
+| `count.py FOLDER` | Follows each message to each reader and prints a `ROW` line for each topic. It reads the workflow's `plays.tgz` too, without unpacking it |
+| `test_count.py` | The counter on a record of its own: one taken, one never taken, one with no room, one late, one out of order, one unanswered |
+| `plan.json` | Which build, how many machines and plays, for the workflow |
+
+In CI: push a branch named `bus/count-WHAT` with `plan.json` filled in (`.github/workflows/lampos-bus-count.yml`).
+
+**Right** is: every reader that listened as the message was sent took it whole, once, in order, within 200 ms (the bus page asks a reader to
+look at least that often) or the message's own lifespan when that is shorter; for a service, the asker took its answer inside the limit it gave.
+Said apart, and no loss of the bus's: what a program had not taken yet as it was ended.
+
+**What it can't tell.** The virtual lamp has stand-ins for the eyes, the ears, the voice, the name, the stop and the air, so what those programs
+lose shows on a lamp alone: `pai-bus drops` there reads each publisher's losses for each reader since it started. `strace` slows each send and
+each receive a little, so an age here is never better than a lamp's own on the same machine.
