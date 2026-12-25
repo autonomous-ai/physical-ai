@@ -1404,7 +1404,8 @@ impl Stream {
     /// acts, and what the world said. What this moment tells as new, with all its fields, isn't told
     /// twice. An act of its own, or words of its own, again with nothing else between is told once, with
     /// all it came to.
-    /// `voice` is what the voice does with a line that was left to it: it `answers` it, or `answered`.
+    /// `voice` is what the voice does with a line left to it: in the newest step it is answering them
+    /// now, in the history it answered them (0 of 30 wished again so; "answered" in both, 3).
     fn happened(&self, after_us: Option<u64>, by_us: u64, voice: &str) -> Vec<(u64, String)> {
         let within = |past: &&Happening| {
             past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
@@ -1435,7 +1436,7 @@ impl Stream {
                 }
                 What::Act(act) => act.line(past.at_us),
                 What::Left(what) => Line {
-                    came_to: vec![(format!("not said, your voice {voice} them"), 1)],
+                    came_to: vec![(format!("not said, your voice {voice}"), 1)],
                     ..line(format!("your talk: {}", quoted(what)))
                 },
             };
@@ -1482,7 +1483,7 @@ impl Stream {
         let mut told = Vec::new();
         for entry in &self.conversation.history {
             let mut text = entry.words();
-            let happened = self.happened(after_us, entry.until_us, "answered");
+            let happened = self.happened(after_us, entry.until_us, "answered them");
             if happened.is_empty() {
                 text.push_str(" nothing new.");
             }
@@ -1625,7 +1626,7 @@ impl Stream {
             }
         }
         let since = self.conversation.until_us();
-        let mut happened = self.happened(since, now_us, "answers");
+        let mut happened = self.happened(since, now_us, "is answering them now");
         happened.extend(self.not_said_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {

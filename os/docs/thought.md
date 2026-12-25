@@ -388,7 +388,7 @@ talker`). The stream's history keeps
 the step without them (`record::without`), as the model writes again what it sees it wrote: with the
 old answers still there it repeated them as remarks of its own in 6 of 9 runs, though none was sent
 (core-loop-m2, 24 Dec). The next step is told of a talk left out so, and why: `0 s ago, your talk: tell him the
-time (not said, your voice answers them)`, and the history has it from then on, `(not said, your voice answered them)`. With
+time (not said, your voice is answering them now)`, and the history has it from then on, `(not said, your voice answered them)`. With
 nothing said of it, it wished it again in 27 of 30 steps; told so, in none, nor a step later (told once and not kept, 7 of
 30; core-loop-m2, 25 Dec, on #12964). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
 idea, and answer nobody.
