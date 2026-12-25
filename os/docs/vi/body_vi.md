@@ -20,6 +20,15 @@ sau 3 phút, rồi cứ 5 phút một lần, bộ điều khiển thử gập l�
 Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ trước đó sau
 2 giây và tiếp tục nhường nếu còn lực cản. Tư thế đã lưu không thay đổi.
 
+Hai loại tải là của chính thân đèn, không bao giờ là tay người:
+
+- **Tải do đế tự xoay.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà đế thật sự xoay về
+  phía đích được trừ 0,25 trước khi xét tải (`left_over`, `BASE_TURNING_COST`). Tính theo tốc độ thật, không theo tốc độ
+  được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
+- **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
+  còn thiếu không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)
+  và không bị coi là có tay. Tay chỉ chặn đầu tại chỗ, không làm nó dịch chuyển, được báo khi đầu thiếu hơn 50 hoặc tải vượt ngưỡng.
+
 ## Tư thế đứng thấp (lamp body v2)
 
 Một đèn có cánh tay v2 (giới hạn lưu trong servo pitch đầu chứa được tư thế đứng thấp) nhưng để ở tư thế đứng v1 nhận tư thế đứng
