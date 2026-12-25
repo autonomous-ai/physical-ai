@@ -3388,6 +3388,9 @@ impl VoiceMute {
     /// whether or not the slide shuts the senses too. What every reader but the
     /// gate goes by: `voice/mute` ends with the old voice.
     pub const GATE_TOPIC: &str = "gate/muted";
+    /// The one unit that may say [`Self::GATE_TOPIC`], where a mute shuts a
+    /// computer's camera, microphone and speaker: the gate's, as for its senses.
+    pub const GATE_WRITERS: &[pai_bus::Writer] = crate::GateSenses::WRITERS;
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
