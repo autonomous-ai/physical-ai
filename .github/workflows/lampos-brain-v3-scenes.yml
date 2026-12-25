@@ -479,6 +479,14 @@ jobs:
               echo "- $(basename "$(dirname "$f")"): $(grep -c '^PASS' "$f") pass, $(grep -c '^FAIL' "$f") fail ${last:+— $last}"
             done
           } >> "$GITHUB_STEP_SUMMARY"
+          # The job stays green (not blocking, above), so what failed, and what was never played, is said on the check itself.
+          part=${{ matrix.part }}
+          for name in $(grep -A1 "if: matrix.part == $part " .github/workflows/lampos-brain-v3-scenes.yml | sed -nE 's/.*run-scene\.py ([a-z0-9-]+) .*/\1/p'); do
+            if grep -qxs "FAIL $name" "$HOME"/.lampsim/rs-*/check.log; then failed="$failed $name"
+            elif ! grep -qxs "PASS $name" "$HOME"/.lampsim/rs-*/check.log; then unplayed="$unplayed $name"; fi
+          done
+          [ -z "$failed" ] || echo "::warning title=Scenes that fail (part $part)::$failed"
+          [ -z "$unplayed" ] || echo "::warning title=Scenes with no result (part $part)::$unplayed"
       - name: keep the check logs and the lamp's log
         if: always()
         uses: actions/upload-artifact@v4
