@@ -3,9 +3,6 @@
 
 use serde_json::Value;
 
-/// The acts under way that a moment names, at most.
-const MOST_ACTS: usize = 12;
-
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
 /// someone is here (`here`, held 20 s so a turn away is no leaving) and since when, the person's
 /// line (`turn`) and since when, and what the lamp is doing (`self.doing`) and since when. Each
@@ -95,7 +92,6 @@ impl Now {
                             since(act)?,
                         ))
                     })
-                    .take(MOST_ACTS)
                     .collect()
             })
             .unwrap_or_default();
