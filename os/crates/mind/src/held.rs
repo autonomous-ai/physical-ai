@@ -306,19 +306,24 @@ this one answer.)",
 
     /// What the next line is told of the last answer, when it was cut: after a pause, that they
     /// asked for it; else what was heard of it and what was not, once the voice has told how much.
-    /// None after a stop: they wanted no more of it. The last answer is let go here, cut or not:
+    /// None after a stop, said or by a press (`stopped_us`, the last one's time): they wanted no
+    /// more of it. The last answer is let go here, cut or not:
     /// any line that is no pause ends it.
-    pub fn for_the_next(&self, last: Option<&Judged>) -> Option<Cut> {
+    pub fn for_the_next(&self, last: Option<&Judged>, stopped_us: u64) -> Option<Cut> {
         let told = self.telling.lock().ok()?.take()?;
         let paused = last.is_some_and(|last| {
             last.kind == CallKind::Pause && last.at >= told.began && last.at.elapsed() <= KEPT_FOR
         });
-        let stopped = last.is_some_and(|last| last.kind == CallKind::Stop && last.at >= told.began);
-        if !told.cut || stopped {
+        if !told.cut {
             return None;
         }
         if paused {
             return Some(Cut::Paused(note(&told.words, told.heard)));
+        }
+        let stop_said =
+            last.is_some_and(|last| last.kind == CallKind::Stop && last.at >= told.began);
+        if stop_said || stopped_us >= told.began_us {
+            return None;
         }
         let heard = told.heard?;
         Some(Cut::Off(cut_off(&told.words, heard, told.began.elapsed())))
@@ -610,32 +615,44 @@ moving too, which makes a sound of its own. "
         let held = told();
         let pause = || judged(CallKind::Pause);
         held.cut(None, Some(&cut));
-        let Some(Cut::Paused(note)) = held.for_the_next(Some(&pause())) else {
+        let Some(Cut::Paused(note)) = held.for_the_next(Some(&pause()), 0) else {
             panic!("held");
         };
         assert!(note.contains("They heard: \"One two.\""), "{note}");
         assert!(note.contains("not yet hear: \"Three four.\""), "{note}");
-        assert!(held.for_the_next(Some(&pause())).is_none(), "once");
+        assert!(held.for_the_next(Some(&pause()), 0).is_none(), "once");
         // Cut by the voice's outcome, with no word of how much was heard.
         let held = told();
         held.cut(Some("d-1"), None);
-        assert!(held.for_the_next(Some(&pause())).is_some());
+        assert!(held.for_the_next(Some(&pause()), 0).is_some());
         // Cut by other words: no verdict, or a pause from before it began.
         for last in [None, Some(before)] {
             let held = told();
             held.cut(None, Some(&cut));
-            let Some(Cut::Off(note)) = held.for_the_next(last.as_ref()) else {
+            let Some(Cut::Off(note)) = held.for_the_next(last.as_ref(), 0) else {
                 panic!("{last:?}");
             };
             assert!(note.contains("not yet hear: \"Three four.\""), "{note}");
             assert!(!note.contains("asked you to wait"), "{note}");
         }
         // Said whole; a stop; another answer's cut.
-        assert!(told().for_the_next(Some(&pause())).is_none());
+        assert!(told().for_the_next(Some(&pause()), 0).is_none());
         let held = told();
         held.cut(None, Some(&cut));
         let stop = judged(CallKind::Stop);
-        assert!(held.for_the_next(Some(&stop)).is_none());
+        assert!(held.for_the_next(Some(&stop), 0).is_none());
+        // A press names no line: it is known by its time alone. One from before the answer began isn't
+        // about it, and a "wait" still holds it.
+        for (last, pressed_us, told_of) in [
+            (None, u64::MAX, false),
+            (None, 0, true),
+            (Some(pause()), u64::MAX, true),
+        ] {
+            let held = told();
+            held.cut(None, Some(&cut));
+            let next = held.for_the_next(last.as_ref(), pressed_us);
+            assert_eq!(next.is_some(), told_of, "{last:?} {pressed_us}");
+        }
         let held = told();
         held.cut(
             Some("d-0"),
@@ -645,6 +662,6 @@ moving too, which makes a sound of its own. "
                 unheard: false,
             }),
         );
-        assert!(held.for_the_next(Some(&pause())).is_none());
+        assert!(held.for_the_next(Some(&pause()), 0).is_none());
     }
 }

@@ -1352,7 +1352,10 @@ impl Mind {
             .cut
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
-        let (paused, over) = match self.held.for_the_next(judged.as_ref()) {
+        let (paused, over) = match self
+            .held
+            .for_the_next(judged.as_ref(), self.senses.stopped_us())
+        {
             Some(held::Cut::Paused(note)) => (Some(note), None),
             Some(held::Cut::Off(note)) => (None, Some(note)),
             None => (None, None),
