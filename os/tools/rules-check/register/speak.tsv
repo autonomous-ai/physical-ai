@@ -1,3 +1,6 @@
+speak/cut.rs FIRST_WORDS	plumbing	The old voice's own first piece (CONFIGURED_FIRST_WORDS), kept so that it sounds and begins as it does now; the words are the same however they are cut
+speak/service.rs CONNECT	plumbing	To open a connection to the voice's service, as the old voice's client
+speak/service.rs STALL	plumbing	For the voice's service to send anything more, as the old voice's client
 speak/way.rs AHEAD	plumbing	How much sound pai-sound holds in advance, so that a busy moment makes no gap in a word; a stop drops it
 speak/way.rs A_MS	plumbing	Samples in a millisecond: a unit
 speak/way.rs BLOCK	plumbing	The length of one message of sound, 20 ms, as the microphones' are
