@@ -189,7 +189,7 @@ fn say(
         return Ok(());
     }
     *said = *met;
-    out.publish_json(pai_ipc::monotonic_us(), met)
+    out.publish_json(pai_ipc::monotonic_us(), met).map(drop)
 }
 
 #[cfg(test)]
