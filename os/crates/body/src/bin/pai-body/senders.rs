@@ -6,7 +6,8 @@
 //!
 //! - A sender the body cannot name is dropped and counted, never let through.
 //! - What a sender may ask depends on its unit: a mood or a named gesture
-//!   from the voice, control, skills, the PhysicalAI SDK's bridge or root;
+//!   from the voice, control, skills, the action layer, the PhysicalAI SDK's
+//!   bridge or root;
 //!   a whole move from skills, control and the bridge only.
 //! - How much a request may claim (its priority, `replace`) is the unit's
 //!   ceiling, not what the payload says; a claim above it is clamped.
@@ -24,6 +25,9 @@ pub(super) enum Unit {
     /// The PhysicalAI SDK's bridge (`body/mood` for an app): the PhysicalAI SDK is fully
     /// open in developer mode, so a whole move and a stamped request pass.
     Bridge,
+    /// The action layer (contract 0.194): a pose held for whoever asked it there, said as a mood.
+    /// Its moves go to `body/move`, never here.
+    Act,
 }
 
 impl Unit {
@@ -33,6 +37,7 @@ impl Unit {
             "pai-control.service" => Some(Self::Control),
             "pai-skills.service" => Some(Self::Skills),
             "pai-bridge.service" => Some(Self::Bridge),
+            "pai-act.service" => Some(Self::Act),
             _ => None,
         }
     }
@@ -73,7 +78,7 @@ impl Kind {
 pub(super) enum Refusal {
     /// No sender came with it (no credentials, or a kept value).
     Unnamed,
-    /// The sender's unit could not be read, or is none of the five.
+    /// The sender's unit could not be read, or is none of the six.
     NoUnit,
     /// A user the body does not serve.
     User,
@@ -150,7 +155,7 @@ impl Judge {
     /// whom. A refusal is counted here.
     pub fn allow(&mut self, caller: Option<&Caller>, kind: Kind) -> Result<Who, Refusal> {
         let verdict = self.who(caller).and_then(|who| match (who, kind) {
-            (Who::Root | Who::Part(Unit::Voice), Kind::Move) => Err(Refusal::Kind),
+            (Who::Root | Who::Part(Unit::Voice | Unit::Act), Kind::Move) => Err(Refusal::Kind),
             _ => Ok(who),
         });
         if let Err(refusal) = verdict {
@@ -181,7 +186,7 @@ impl Judge {
         }
         // The bus read the unit from the sender's cgroup when it received
         // the datagram; none (the process gone, or in no system service) or
-        // another service is not one of the four. The same holds for a lamp's
+        // another service is not one of them. The same holds for a lamp's
         // parts that run as the body's own user.
         caller
             .unit
@@ -201,7 +206,7 @@ impl Judge {
                 priority: Priority::Conversation,
                 replace: true,
             },
-            Who::Part(Unit::Voice) | Who::Root => Ceiling {
+            Who::Part(Unit::Voice | Unit::Act) | Who::Root => Ceiling {
                 priority: Priority::Conversation,
                 replace: false,
             },

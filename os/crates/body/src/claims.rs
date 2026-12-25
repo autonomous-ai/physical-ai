@@ -38,6 +38,26 @@ fn tag(source: Option<Source>) -> Option<MoveTag> {
     source?.claim
 }
 
+/// What `pai-act` says of who asked a move (contract 0.194), as the mood socket and `body/request` tell
+/// it by who sends there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asker {
+    /// A program's outside the lamp, or an agent's ([`crate::body::Asked::program`]).
+    pub program: bool,
+    /// The lamp's height waits for its end ([`crate::body::Asked::app`]): any computer's, as
+    /// `pai-act` tells a paired one's and a developer's program by one word.
+    pub app: bool,
+}
+
+/// Who asked the move of `source`.
+pub fn asker(source: Option<Source>) -> Asker {
+    use pai_msgs::ActFrom::{Agent, Computer};
+    tag(source).map_or_else(Asker::default, |tag| Asker {
+        program: matches!(tag.from, Some(Computer | Agent)),
+        app: tag.from == Some(Computer),
+    })
+}
+
 /// Whether an ask says what it takes the place of ([`Instead`]).
 pub(crate) fn in_turn(source: Option<Source>) -> bool {
     tag(source).is_some_and(|tag| tag.instead != Instead::Unsaid)
@@ -318,6 +338,8 @@ fn admitted(
         _ => false,
     };
     if !permitted
+        // Who asked comes from the one part that knows its own caller by the kernel's word.
+        || (ask.from.is_some() && unit != Some("pai-act.service"))
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
         || !pai_bus::kernel_boot_id().is_some_and(|boot| c.holds_at(boot, now))
@@ -327,6 +349,10 @@ fn admitted(
     }
     let mut source = Source::new(&c.source).ok_or(REFUSED)?;
     let clip = match &ask.drawn {
+        // Of the body's own dances alone: a drawn move is sent as long as it is.
+        drawn if ask.twice => crate::v1_moves::twice(&ask.r#move, ask.level)
+            .filter(|_| drawn.is_none())
+            .ok_or(REFUSED)?,
         // A skill's own move, from the skill or passed on by `pai-act`.
         Some(drawn) => played(&ask.r#move, drawn, sent).map_err(|why| {
             eprintln!("pai-body: {}: {why}", moves::REFUSED);
@@ -355,17 +381,18 @@ fn admitted(
         asked_at_us: ask.asked_at_us,
         // The door knows which asks are open, and says which one this names.
         instead: Instead::Unsaid,
+        from: ask.from,
     });
     Ok((clip, c.priority, source))
 }
 
-/// The clip of a move sent whole, held to what the mood socket holds one to
-/// ([`Sent`]), and never under a name `body/move` already plays.
+/// The clip of positions sent whole, held to what the body holds its own to
+/// ([`moves::check_positions`]), whoever sent them, and never under a name `body/move` already plays.
 fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Clip, String> {
     if BodyMoveRequest::NAMED.contains(&name) {
         return Err(format!("{name:?} is one of the body's own moves"));
     }
-    sent.keep(moves::Move {
+    sent.keep_positions(moves::Move {
         name: name.to_owned(),
         step_ms: drawn.step_ms,
         frames: drawn.frames.clone(),
@@ -884,6 +911,7 @@ impl Door {
         )
     }
 
+    /// With the product's reach of the base (`--reach 150,15,1,250`).
     #[cfg(test)]
     pub(crate) fn start(
         bus: &Bus,
@@ -891,7 +919,7 @@ impl Door {
         moves: Loaded,
         simulated: bool,
     ) -> io::Result<Self> {
-        let sent = Sent::besides(&moves);
+        let sent = Sent::within_besides(250, &moves);
         Self::start_with(server, moves, sent, simulated, Outcomes::on(bus)?)
     }
 
@@ -1416,6 +1444,7 @@ mod person_tests {
             until_us: 1,
             asked_at_us: None,
             instead: crate::moves::Instead::Unsaid,
+            from: None,
         });
         Some(source)
     }
@@ -1470,6 +1499,7 @@ mod person_tests {
             asked_at_us: None,
             said_us: None,
             instead: None,
+            twice: false,
             level: None,
             from: None,
         };

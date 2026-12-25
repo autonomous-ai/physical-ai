@@ -23,10 +23,13 @@
 //! A person's own paths (the app's light, a paired computer's moves) keep
 //! their own ways to the parts, above the rank.
 
-pub mod fold;
+pub mod acts;
+pub mod carried;
+mod fold;
 pub mod opening;
 pub mod phrases;
 mod pieces;
+mod playing;
 mod record;
 mod talks;
 pub mod tasks;
@@ -192,6 +195,7 @@ impl Ended {
                 let word = turns::body_word(what);
                 (Actor::Body, named(RobotOutcome::MOVE, word.as_deref()))
             }
+            ActionKind::Act => (Actor::Body, named("act", Some(what.trim()))),
             ActionKind::Light => (Actor::Light, "light".to_owned()),
             ActionKind::Talk => (Actor::Voice, "talk".to_owned()),
             ActionKind::Skill => (Actor::Skills, named("run", Some(what))),
@@ -334,6 +338,12 @@ pub struct Act {
     record: record::Record,
     lines_said: Subscriber,
     light_shown: Subscriber,
+    /// The acts there are, when they were last looked at, and why they can't be.
+    library: acts::Library,
+    looked_us: Option<u64>,
+    no_library: Option<String>,
+    acts_told: pai_bus::Publisher,
+    playing: Option<playing::Playing>,
 }
 
 impl Act {
@@ -496,6 +506,15 @@ impl Act {
                 pai_msgs::LightShow::TYPE,
                 record::LIGHT_SHOW_WRITERS,
             )?,
+            library: acts::Library::default(),
+            looked_us: None,
+            no_library: None,
+            acts_told: bus.publisher_declared(
+                pai_msgs::ActLibrary::TOPIC,
+                &pai_msgs::ActLibrary::declaration(),
+                BUS_NAME,
+            )?,
+            playing: None,
         })
     }
 
@@ -514,7 +533,8 @@ impl Act {
         let now = self.now.stamp_monotonic_clock();
         let ended = self.ended.stamp_monotonic_clock();
         let decisions = self.decisions.stamp_monotonic_clock();
-        told && now && ended && decisions
+        let acts = self.acts_told.stamp_monotonic_clock();
+        told && now && ended && decisions && acts
     }
 
     /// Between two turns of the loop: at most `at_most`, and no longer than until the talker asks
@@ -540,7 +560,9 @@ impl Act {
     /// next move when its turn comes.
     pub fn poll(&mut self, now_us: u64) {
         self.read(now_us);
+        self.look_at_library(now_us);
         let gate = self.gate(now_us);
+        self.play(&gate, now_us);
         while let Ok(Some(message)) = self.requests.recv(Duration::ZERO) {
             let request = match message.parse::<ActRequest>() {
                 // A talk's words come on `act/ask`, which is private, never on this topic.
@@ -776,9 +798,8 @@ impl Act {
         }
         let taken = self.weigh(&request, gate, now_us);
         // The part's own answer is the asker's, but the light has none: the
-        // ring is told on a topic.
-        let by_its_part =
-            matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. }));
+        // ring is told on a topic. An act is played here.
+        let by_its_part = matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. } | turns::Ask::Act(_)));
         let reply = match &taken {
             turns::Taken::Given(_) | turns::Taken::Renewed(_) => given(),
             turns::Taken::Follows | turns::Taken::Waits => ActAskReply {
@@ -869,6 +890,14 @@ impl Act {
         id: &str,
         now_us: u64,
     ) -> Result<bool, &'static str> {
+        let plays = |playing: &playing::Playing| {
+            let whose = (playing.request.from, playing.request.source());
+            playing.request.id == id && whose == (request.from, request.source())
+        };
+        if let Some(playing) = self.playing.take_if(|playing| plays(playing)) {
+            self.act_over(playing, Went::Cut, "withdrawn", now_us);
+            return Ok(false);
+        }
         let its = |kept: &Lit| {
             let whose = (kept.from, kept.source.as_deref());
             kept.ask == id && whose == (request.from, request.source())
@@ -1008,9 +1037,14 @@ impl Act {
                     self.end(ended, Went::Failed, "not_sent", now_us);
                 }
             }
-            ask => {
+            turns::Ask::Act(request) => self.begin(*request, now_us),
+            mut ask => {
                 if matches!(ask, turns::Ask::Talk { .. }) {
                     self.talks.asked();
+                }
+                if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask {
+                    let line = by.line.as_deref();
+                    by.person = line.and_then(|line| said_by(line, self.world_seen.as_ref()?));
                 }
                 self.parts.send(ask);
             }
@@ -1225,6 +1259,7 @@ impl Act {
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
                 );
                 self.record.did(&outcome, now_us);
+                self.step_over(&outcome.ask, &outcome.outcome, outcome.why.as_deref());
                 self.pieces.over(&outcome.ask);
                 self.talks.ended(&outcome);
             }
@@ -1256,6 +1291,7 @@ impl Act {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
+                self.step_over(&id, &Went::Dropped, Some(&replied.why));
             }
             if let Some(task) = replied.task {
                 self.turns.work_started(&id, task);
@@ -1319,6 +1355,13 @@ impl Act {
         // a stop leaves them (Peter-actor's 18:56 on #12464).
         let over = still_lit(&mut self.lit, stop.said(), pai_ipc::monotonic_us());
         self.give_back(&stop.id, over);
+        if let Some(playing) = self.playing.take() {
+            if self.turns.has_head(&playing.request.id) {
+                self.playing = Some(playing);
+            } else {
+                self.act_over(playing, Went::Cut, "stopped", now_us);
+            }
+        }
     }
 
     /// `lights` are given back for the ask `id`, each at its claim.
@@ -1670,9 +1713,11 @@ impl Parts {
             turns::Ask::Say { .. } | turns::Ask::More { .. } | turns::Ask::Hush { .. } => {
                 &self.voice
             }
-            turns::Ask::Move { .. } | turns::Ask::End { .. } | turns::Ask::Light { .. } => {
-                &self.body
-            }
+            // An act is played here and never comes this way ([`Act::send`]).
+            turns::Ask::Move { .. }
+            | turns::Ask::End { .. }
+            | turns::Ask::Light { .. }
+            | turns::Ask::Act(_) => &self.body,
         };
         let _ = part.send(ask);
     }
@@ -1906,9 +1951,11 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             cause,
             label,
             seconds,
+            by,
             priority,
         } => {
-            let asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
+            let mut asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
+            asked["caller"] = caller(&by, private_room());
             let reply = held(clients.actions, || actions_client(bus))
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));
             taken(reply, clients.actions)
@@ -1919,17 +1966,22 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             cause,
             name,
             args,
+            by,
             priority,
+            said_us,
         } => {
             let mut claim = claim(priority);
             if let Some(source) = source {
                 claim.source = source;
             }
-            let asked = json!({"op": "call", "name": name, "args": args, "id": id,
+            let mut asked = json!({"op": "call", "name": name, "args": args, "id": id,
                 "cause": cause, "claim": claim});
             let (client, make): (_, fn(&Bus) -> io::Result<Client>) = if of_the_light(&name) {
+                asked["said_us"] = json!(said_us);
                 (clients.light, light_client)
             } else {
+                // `pai-actions` reads it with a reminder call alone, and passes over it with any other.
+                asked["caller"] = caller(&by, private_room());
                 (clients.actions, actions_client)
             };
             let reply =
@@ -1989,8 +2041,8 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 },
             }
         }
-        // The light is sent at once.
-        Ask::Light { .. } => Replied::refused("not_here"),
+        // The light is sent at once, and an act is played here.
+        Ask::Light { .. } | Ask::Act(_) => Replied::refused("not_here"),
     }
 }
 
@@ -2114,6 +2166,31 @@ fn timer_call(
 ) -> Value {
     json!({"op": "call", "name": "set_timer", "args": {"text": label, "seconds": seconds},
         "id": id, "cause": cause, "claim": claim(priority)})
+}
+
+/// Who said `line`, by memory's id, as `world/state`'s `happened` has it (contract 0.159). None
+/// when nobody can tell: never a guess from who is in view.
+fn said_by(line: &str, world: &Value) -> Option<String> {
+    let entries = world["happened"]["entries"].as_array()?;
+    let heard =
+        (entries.iter().rev()).find(|entry| entry["ref"] == line && entry["heard"].is_object())?;
+    let person = heard["heard"]["person"].as_str()?;
+    pai_msgs::known::is_person_id(person).then(|| person.to_owned())
+}
+
+/// The switch the voice and `pai-skills` read too (`docs/switches.md`).
+const PRIVATE_ROOM: &str = "PAI_PRIVATE_ROOM";
+
+/// Whether the lamp is a private room, where each line hears and changes every reminder.
+fn private_room() -> bool {
+    pai_env::var(PRIVATE_ROOM).as_deref() == Ok("on")
+}
+
+/// Who a reminder call is for, as `pai-actions` takes it (its `schedule::Caller`): a reminder is
+/// kept as the one's who asked for it, and in a private room every line still sees it.
+fn caller(by: &turns::AskedBy, private_room: bool) -> Value {
+    json!({"asker": {"person": by.person, "owner": false}, "setter": by.person,
+        "everyone": private_room})
 }
 
 /// Whether the stream's timer is the talker's to set: every line said to the lamp goes to the talker,
@@ -2760,6 +2837,36 @@ mod tests {
         );
     }
 
+    /// A reminder call says who asked for it: the known person whose line it came from, as the world
+    /// told it, and nobody when the line is nobody's known, isn't there, or was never said.
+    #[test]
+    fn a_reminder_call_says_who_said_its_line() {
+        let ana = "p-0123456789abcdef";
+        let world = json!({"people": [{"track": "f1", "person": "p-00000000000000aa"}],
+            "happened": {"n": 4, "entries": [
+                {"n": 1, "kind": "heard", "ref": "l1", "heard": {"words": "one", "person": ana}},
+                {"n": 2, "kind": "judged", "ref": "l1", "judged": "yes"},
+                {"n": 3, "kind": "heard", "ref": "l2", "heard": {"words": "two"}},
+                {"n": 4, "kind": "heard", "ref": "l3", "heard": {"person": "Ana"}}]}});
+        assert_eq!(said_by("l1", &world).as_deref(), Some(ana));
+        for line in ["l2", "l3", "l4"] {
+            assert_eq!(said_by(line, &world), None, "{line}");
+        }
+        assert_eq!(said_by("l1", &json!({})), None);
+        let by = turns::AskedBy {
+            line: Some("l1".into()),
+            person: Some(ana.into()),
+        };
+        assert_eq!(
+            caller(&by, true),
+            json!({"asker": {"person": ana, "owner": false}, "setter": ana, "everyone": true})
+        );
+        assert_eq!(
+            caller(&turns::AskedBy::default(), false),
+            json!({"asker": {"person": null, "owner": false}, "setter": null, "everyone": false})
+        );
+    }
+
     /// A talk is not lost to a pause that turns out to be the lamp's name
     /// (24 Dec, three calls on the test lamp).
     #[test]
@@ -3098,6 +3205,7 @@ mod tests {
             "action": {"kind": "call", "what": "light", "args": {"to": "blue"}}
         }))
         .unwrap();
+        act.turns.line_ended("l-1", 4);
         // An unheard gate holds everything, a person's too: here it is heard, and open.
         let gate = turns::Gate {
             senses_open: Some(true),
@@ -3127,6 +3235,8 @@ mod tests {
                 &json!("l-1")
             )
         );
+        // When they asked, for a stop to end only what was asked before it.
+        assert_eq!(call.body["said_us"], 4);
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
         assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&root);

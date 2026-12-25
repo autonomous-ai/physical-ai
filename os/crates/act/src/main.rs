@@ -10,6 +10,7 @@
 //! and the layer hears nothing. Every claim it asks of the body and the
 //! light stays on the host's clock, as on a scene every claim does.
 use pai_act::Act;
+use pai_act::acts::{Library, Runner};
 use pai_bus::Bus;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -19,9 +20,15 @@ use std::thread;
 use std::time::Duration;
 
 const USAGE: &str = "usage: pai-act [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+  \x20             [--acts-in DIR [--acts DIR]... [--acts-socket SOCKET]]\n\
+  \x20      pai-act --play-act LIBRARY [DIR]...\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --clock-file  with --boot-id: run on the virtual lamp's scene clock, whose topics it then\n\
-                reads and says; every claim on the body and the light stays on the host's";
+                reads and says; every claim on the body and the light stays on the host's\n\
+  --acts-in     play the acts of the build's library, laid out in this folder\n\
+  --acts        acts added on the lamp; one of the same name counts before the build's\n\
+  --acts-socket each act is started by a connection here; without it, by pai-act itself\n\
+  --play-act    become the program that plays one act, asked for on its standard input";
 /// One turn of the loop at most this long.
 const TICK: Duration = Duration::from_millis(10);
 /// After a loop that failed to start, the wait before the next.
@@ -33,10 +40,15 @@ struct Args {
     root: Option<PathBuf>,
     /// The scene's clock file and its boot id, given together.
     clock: Option<(PathBuf, String)>,
+    /// Where the build's library is laid out, the folders of acts added, and the socket that starts one.
+    acts_in: Option<PathBuf>,
+    acts: Vec<PathBuf>,
+    acts_socket: Option<PathBuf>,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let (mut root, mut file, mut boot) = (None, None, None);
+    let (mut acts_in, mut acts, mut acts_socket) = (None, Vec::new(), None);
     while let Some(flag) = args.next() {
         let value = args.next();
         let value = || value.clone().ok_or(format!("{flag} needs a value"));
@@ -60,6 +72,9 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
                     return Err("--boot-id is given twice".into());
                 }
             }
+            "--acts-in" => acts_in = Some(PathBuf::from(value()?)),
+            "--acts" => acts.push(PathBuf::from(value()?)),
+            "--acts-socket" => acts_socket = Some(PathBuf::from(value()?)),
             other => return Err(format!("unknown argument: {other}")),
         }
     }
@@ -68,7 +83,34 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
         (Some(file), Some(boot)) => Some((file, boot)),
         _ => return Err("--clock-file and --boot-id go together".into()),
     };
-    Ok(Args { root, clock })
+    if acts_in.is_none() && (!acts.is_empty() || acts_socket.is_some()) {
+        return Err("--acts and --acts-socket go with --acts-in".into());
+    }
+    Ok(Args {
+        root,
+        clock,
+        acts_in,
+        acts,
+        acts_socket,
+    })
+}
+
+/// The library `args` name, laid out; none without `--acts-in`.
+fn library(args: &Args) -> Option<Library> {
+    let folder = args.acts_in.as_ref()?;
+    let own = match pai_act::carried::lay_out(folder) {
+        Ok(own) => own,
+        Err(error) => {
+            eprintln!("pai-act: the acts aren't laid out: {error}");
+            return None;
+        }
+    };
+    let runner = match &args.acts_socket {
+        Some(socket) => Runner::Socket(socket.clone()),
+        None => Runner::Command(pai_act::carried::command(folder)),
+    };
+    let folders = std::iter::once(own).chain(args.acts.clone());
+    Some(Library::new(runner, folders.collect()))
 }
 
 /// `(monotonic_us, wall_ms)` from a scene's clock file: two numbers.
@@ -141,7 +183,13 @@ fn recording(mut act: Act, asks: &Bus) -> Act {
 }
 
 fn main() -> ExitCode {
-    let args = match parse(std::env::args().skip(1)) {
+    let mut said = std::env::args().skip(1).peekable();
+    if said.next_if(|flag| flag == "--play-act").is_some() {
+        let error = pai_act::carried::play(&said.collect::<Vec<_>>());
+        eprintln!("pai-act: the act isn't played: {error}");
+        return ExitCode::FAILURE;
+    }
+    let args = match parse(said) {
         Ok(args) => args,
         Err(why) => {
             eprintln!("pai-act: {why}\n{USAGE}");
@@ -165,6 +213,9 @@ fn main() -> ExitCode {
             Ok((mut act, now)) => {
                 if args.clock.is_some() {
                     act.stamp_on_scene_clock();
+                }
+                if let Some(library) = library(&args) {
+                    act.library(library);
                 }
                 (act, now)
             }
@@ -199,6 +250,10 @@ mod tests {
         assert!(args(&["--bus-root", "/a", "--bus-root", "/b"]).is_err());
         assert!(args(&["--bus-root"]).is_err());
         assert!(args(&["--other"]).is_err());
+        let acts = args(&["--acts-in", "/r", "--acts", "/a", "--acts-socket", "/s"]).unwrap();
+        assert_eq!(acts.acts, [PathBuf::from("/a")]);
+        assert_eq!(acts.acts_socket, Some(PathBuf::from("/s")));
+        assert!(args(&["--acts", "/a"]).is_err());
         assert_eq!(
             args(&["--clock-file", "/s/clock", "--boot-id", "pai-sim-scene"])
                 .map(|args| args.clock),

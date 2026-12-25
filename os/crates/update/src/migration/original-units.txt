@@ -60,6 +60,8 @@ lamp-gate.service pai-gate.service
 lamp-attention.service pai-attention.service
 lamp-learn.service pai-learn.service
 lamp-act.service pai-act.service
+lamp-act-run.socket pai-act-run.socket
+lamp-act-run@.service pai-act-run@.service
 lamp-light.service pai-light.service
 lamp-mind.service pai-mind.service
 lamp-thought.service pai-thought.service

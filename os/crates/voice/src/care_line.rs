@@ -150,19 +150,6 @@ pub fn instruction(line: &str) -> String {
     )
 }
 
-/// [`NOTE`] when the lamp said its line in the last five minutes and won't
-/// again now ([`AGAIN_AFTER`]).
-pub const NOTE_SAID: &str = "These words may mean the person might harm themselves or not want to live. Answer with care, as your instructions say. The lamp gave them its line with a place to turn a moment ago: don't repeat it or any number unless they ask.";
-
-/// Beside any other line while the lamp's line is owed (a care turn cut
-/// before it): the lamp says it after this answer, so the model doesn't
-/// too (the safety read's P2 on #7752).
-pub const OWED_NOTE: &str = "The lamp says its line with a place to turn itself, right after your answer: don't say it or any number.";
-
-/// The note beside a line [`said_harm`] caught, for the model, when the
-/// lamp's line follows its answer.
-pub const NOTE: &str = "These words may mean the person might harm themselves or not want to live. Answer with care, as your instructions say. The lamp says the line with a place to turn itself, right after your answer: don't say it or any number.";
-
 /// The coordinator's written turn after a care turn was cut or stopped and
 /// nothing followed, on the second route: the lamp's line follows it.
 pub const STILL_HERE: &str = "(The person said something a moment ago that may mean they might harm themselves, and your answer was cut off. In one or two gentle sentences, say you're still here with them. The lamp says the line with a place to turn itself, right after: don't say it or any number.)";

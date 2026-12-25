@@ -41,10 +41,9 @@ async fn heard_near_the_lamp(
         chats: Mutex::new([vec![text("Yes?"), Ok(ChatEvent::Done)]].into()),
         ..Script::default()
     });
-    let (engine, _, _) = scripted(script.clone());
+    let (engine, _) = scripted(script.clone());
     let ruled = Arc::new(AtomicUsize::new(0));
     let mut engine = engine
-        .announcing(false)
         .checking_sounds(true)
         .heeding(the_short_line_rule(ruled.clone()))
         .knowing_the_name_in_a_line(Arc::new(move |_: (u64, u64)| best));

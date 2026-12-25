@@ -53,6 +53,14 @@ giữ khớp tại chỗ vừa đọc khi nắm lại khớp, không phải chuy
 như trước. Không ghi giới hạn nào vào servo. Không có `--body v2` thì không có
 gì thay đổi.
 
+**Các servo của đầu có cùng một giới hạn, trên mọi đèn đã đọc dải của servo** (`own_ranges`): mục tiêu của đầu hay
+đế được giữ trong cửa sổ riêng của khớp ngay chỗ nó được tạo (`head_window`), vì mục tiêu vượt cửa sổ sẽ bị từ chối
+khi ghi, và việc đó kết thúc cả lần chạy, buông cánh tay ra. Chuyện này đã xảy ra với một đèn thật ngày 24 tháng 12:
+động tác đòi đầu nghiêng quá cửa sổ 4 đơn vị. Động tác được gửi tới có khung hình nào, tính từ chỗ đầu đang ở lúc
+bắt đầu, nghiêng đầu quá cửa sổ về một trong hai phía hoặc cúi quá cửa sổ thì bị bỏ cả động tác và được báo
+(`dropped: past this lamp's reach, its head servo's own window`; `reach` trên `robot/outcome`). Khớp được thấy nằm
+ngoài cửa sổ vẫn được quay về phía cửa sổ.
+
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
 ## Chuyển động trong Brain v3
@@ -140,15 +148,21 @@ Chúng chỉ có một cỡ và không nhận `level`. Các bài kiểm thử gi
 
 Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
 (`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
-`pai-skills` được gửi loại này, hoặc `pai-act` khi chuyển nguyên vẹn động tác của skill. Body kiểm tra nó như khi nhận qua socket: tầm với
-của chính đèn này, giới hạn tốc độ của các động tác có sẵn, dài từ 1,5 đến 10
-giây, bắt đầu và kết thúc ở độ lệch bằng 0. Body từ chối tên trùng với động tác
+`pai-skills` được gửi loại này, hoặc `pai-act` khi chuyển nguyên vẹn động tác của skill. Dù ai gửi, Body
+kiểm tra nó như kiểm tra chính các động tác có sẵn của mình (`moves::check_positions`): tầm với của đèn này
+(220 count cho đầu, 360 cho cánh tay, còn đế theo tầm riêng của đèn), riêng độ nghiêng của đầu được đi xa tới khi
+cộng với góc xoay của đế trong cùng khung hình là 470 (`roll_over_base`: 220 trên đế 250, hoặc 303 trên 159), quy tắc chống đổ khi bắt đầu, dài từ
+1,5 đến 20 giây tính theo lúc chơi thật, mỗi bước từ 20 ms trở lên, bắt đầu và kết thúc ở độ lệch bằng 0.
+Động tác nhanh hơn servo thì được chơi chậm lại chứ không bị từ chối. Nhờ vậy mọi bản ghi của chính đèn đều
+gửi lại được cho nó (`acts/recordings`). Socket vẫn giữ kiểm tra chặt hơn (`moves::check`) cho những gì còn
+đi đường đó. Body từ chối tên trùng với động tác
 của chính nó, kể cả mười hai tên theo hợp đồng. Động tác Body không chơi được thì trả lời
 `unplayable` và ghi lý do vào nhật ký. Mọi trường hợp từ chối khác trả lời
 `refused`. Khi gia hạn phải gửi lại đúng các khung cũ. Yêu cầu bị từ chối vì đã
 đủ tám yêu cầu hoặc vì gia hạn sai thì Body không lưu động tác. `body/move` lưu
-các động tác nhận được riêng với socket, mỗi bên có giới hạn riêng (`MOST_MOVES`
-tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
+các động tác nhận được riêng với socket, không giới hạn số tên;
+mỗi bên giữ tối đa 32 MB động tác khác nhau giữa hai lần khởi động (`MOST_SENT_BYTES`), gửi lại y nguyên thì chỉ tính một lần.
+Từ khi đầy một nửa, nhật ký báo mức đầy ở mỗi phần tám.
 
 **Hướng nhìn bằng cả cánh tay, khi chạy** (hợp đồng 0.71, piece Q; `aim` của Builder 4, phần của vòng chạy ở `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` và `aim_right` hướng camera như các tư thế ngắm của v1.
 - **Cách tạo:** cửa nhận một dấu đứng yên cho mỗi hướng, và vòng motor đổi nó, như với `look_at_face`, thành động tác mà `aim::frames` tạo từ tư thế hiện tại của đèn. Tầm với được giữ trong:
@@ -377,6 +391,7 @@ toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lầ
   kết thúc việc chờ. Nếu lúc này đèn không đứng được thì `failed`, lý do `not_standing`.
 - **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối (`at_us` của lệnh dừng) bị bỏ, lý do `stop`. Yêu cầu cho biết lúc một người đòi nó (`said_us`) thì theo thời điểm ấy, so với `said_us` của lệnh dừng.
 - **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
+- **Những điều một yêu cầu trên `body/move` có thể nói thêm:** `from` (contract 0.194), chỉ nhận từ `pai-act`, có tác dụng như trên mood socket và `body/request`: động tác của một máy tính hay một agent vẫn chạy tiếp khi đèn mới chỉ ngờ là nghe thấy lệnh dừng, và chiều cao đợi động tác của máy tính kết thúc. `twice` (0.194): một trong năm điệu nhảy được nhảy hai lần liền, lần sau nối lên phần cuối của lần đầu, như một động tác với một kết quả (`v1_moves::twice`, `blend::TWICE_FADE_MS`).
 - **`stand` và `fold`** (contract 0.119) đi qua `body/move` như mọi động tác và xong khi đèn đã tới nơi. Sau đó đèn
   giữ nguyên như vậy, bất kể đồng hồ riêng của thân đèn hay một khuôn mặt trước đèn, cho đến khi có `stand` hoặc
   `fold` khác, một động tác, có người gọi tên hoặc nói với đèn, hoặc an toàn của chính thân đèn. Khi thân đèn phải nằm

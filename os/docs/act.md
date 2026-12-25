@@ -14,6 +14,25 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 
 ## On the lamp
 
+- **The library of acts** (contract 0.197). An act is one Python file, `acts/NAME.py`: an async function of the
+  same name whose docstring's first line says what it shows. `kind: act` with that name plays it; a name no file
+  has is refused, `unknown_act`. `act/library` says every name with its line, read from the files and told again
+  when one changes.
+  - **Where:** the build's (`os/acts`) are carried in `pai-act`, which lays them out in `/run/pai-acts` as it
+    starts. An act added on the lamp goes in `/var/lib/pai-acts/acts`: no build, no restart. One of the same name
+    there counts before the build's.
+  - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
+    `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
+    `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
+    starts the same command (no `--acts-socket`).
+  - **What they say,** a line of JSON each way. In: `{act, args}` or `{list: true}`, then `{id, went, why?}` for
+    each ask's end. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why}`.
+    An ask is a move, a light or a call. `with` names another ask: it goes as the body says that one plays.
+  - **One turn, one end.** The act has the head from its start to its end, at its asker's rank, and its asks go
+    inside that turn, so nothing of a lower rank comes in between two moves. A newer move of its own takes the
+    place of the one before. Its light, asked again under one id, holds until the act ends and is then given
+    back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script`, `not_begun`), or
+    `cut` (`stopped`, `outranked`, `instead`, `withdrawn`). An act that only lights has the head too.
 - **Its unit, `pai-act.service`:** `pai-act --bus-root /run/pai-bus`, as the
   lamp's user `pai`, on the bus alone (`deploy/product/pai-act.service`, a
   product unit in `pai-choice`'s place). The parts take its asks from this
@@ -109,7 +128,8 @@ come here as each caller moves (contract 0.194), and nothing refuses them there
 before that.
 
 - **An act goes under its asker's own name** (`args.source`: `skill:<name>` or
-  `control:<client>`; the app's is `cloud`), said by the program and checked
+  `control:<client>`, and a program on the developer's bridge any name that isn't the lamp's own; the app's is
+  `cloud`), said by the program and checked
   against who calls, never by a model. The ring keeps one light for each name, so
   a skill's light and the lamp's own don't end each other. A light may carry its
   32 `pixels`, and a skill's or a computer's move may be `drawn`.
@@ -423,7 +443,7 @@ never one for a heard line.
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
 `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
-`too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`). A step's later move that waited is told too when
+`too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`, `not_theirs`, `unknown_act`). A step's later move that waited is told too when
 it goes no further: `before_ended` when the move before it ended `cut`,
 `dropped` or `failed`, `busy` when a higher rank took the head, or the hold's
 own code. Ids and codes only, never words, so it may leave the lamp. A

@@ -3,8 +3,9 @@
 //! [`crate::ActRequest`] (the design page's row 19, the Curious Lamp,
 //! 23 Dec 2026). `act/request` itself is beside the stream's step, in
 //! `brain_thought.rs`.
+use crate::brain_thought::check_text;
 use crate::brain_v3::{check_code, check_id};
-use crate::{ActFrom, ActionKind, BodyMoveRequest, Invalid, invalid};
+use crate::{ActFrom, ActionKind, BodyMoveRequest, Invalid, RobotOutcome, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -59,7 +60,7 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 21] = [
+    pub const WHYS: [&str; 23] = [
         // A move marked in the lamp's words: its speech ended before its
         // phrase, its phrase had passed, its speech never came, or too many
         // waited.
@@ -88,6 +89,10 @@ impl ActTurn {
         // doesn't know, so that nobody can tell.
         "stopped",
         "unknown_work",
+        // A light that stays, which only a person asks for.
+        "not_theirs",
+        // An act the library has no file for.
+        "unknown_act",
         // Its asker took it back; and one taken back that neither waits nor
         // is under way.
         "withdrawn",
@@ -210,6 +215,50 @@ impl ActNow {
             {
                 return invalid("posture is a stand or a fold".into());
             }
+        }
+        Ok(())
+    }
+}
+
+/// One act the lamp can do: its file's name, and what it shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamedAct {
+    pub name: String,
+    /// The first line of what its file says of it: what a mind chooses it by.
+    pub line: String,
+}
+
+/// Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say. Told each
+/// second, so that a mind that begins to listen has it too, and at once when a file changes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActLibrary {
+    pub acts: Vec<NamedAct>,
+}
+
+impl ActLibrary {
+    pub const TYPE: &str = "pai_msgs/ActLibrary";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "act/library";
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = ActTurn::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(ActNow::EVERY)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        for act in &self.acts {
+            if RobotOutcome::act("act", Some(&act.name)).is_none() {
+                return invalid(format!("{:?} is no act's name", act.name));
+            }
+            check_text(
+                "an act's line",
+                &act.line,
+                crate::ThoughtStep::TEXT_MOST,
+                false,
+            )?;
         }
         Ok(())
     }
@@ -345,6 +394,7 @@ pub fn brain_act_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (ActTurn::TOPIC, ActTurn::declaration()),
         (ActNow::TOPIC, ActNow::declaration()),
+        (ActLibrary::TOPIC, ActLibrary::declaration()),
         (
             ActAskReply::REQUEST_TOPIC,
             ActAskReply::request_declaration(),

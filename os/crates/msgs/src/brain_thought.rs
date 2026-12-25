@@ -118,6 +118,10 @@ pub enum ActionKind {
     /// Something to look up on the web (0.180): `search/ask`. `what` is the words to look it up by.
     /// A read: the stream asks for it itself, no part does, and is told what came of it later.
     Search,
+    /// An act of the library's (0.197, [`crate::ActLibrary`]): `what` is its name, `args` what its file takes.
+    /// `pai-act` plays it itself: the file asks for the moves, the light and the settings inside the
+    /// act's one turn, and it has one end.
+    Act,
 }
 
 /// One action of a step.
@@ -559,7 +563,12 @@ impl MindState {
 
 /// Short text: at most `most` bytes, empty only where `may_be_empty`, and
 /// no control characters (one line, as the model's record gives it).
-fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result<(), Invalid> {
+pub(crate) fn check_text(
+    what: &str,
+    text: &str,
+    most: usize,
+    may_be_empty: bool,
+) -> Result<(), Invalid> {
     if text.is_empty() && !may_be_empty {
         return invalid(format!("{what} is empty"));
     }
@@ -667,9 +676,9 @@ impl ActRequest {
     /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
-    /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>` or
-    /// `control:<client>` ([`Self::source`]). Its program says it, never a model. A program on the
-    /// developer's bridge names itself as a skill does.
+    /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>`,
+    /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
+    /// ([`Self::source`]). Its program says it, never a model.
     pub const SOURCE: &str = "source";
     /// A computer's arg: the priority its program names for the act ([`Self::priority`]).
     pub const PRIORITY: &str = "priority";
@@ -707,6 +716,17 @@ impl ActRequest {
         }
     }
 
+    /// Whether `source` is a name the lamp itself shows light under: the app's, its programs', a
+    /// feeling's or its agent's. A program on a computer has any other.
+    fn the_lamps(source: &str) -> bool {
+        source == Self::APP
+            || source == "pai-act"
+            || source == "pai-light"
+            || source.starts_with("agent:")
+            || source == "expression"
+            || source.starts_with("expression-")
+    }
+
     /// The priority a computer's program names for its act, if it names one.
     pub fn priority(&self) -> Option<crate::Priority> {
         let named = self.action.args.get(Self::PRIORITY);
@@ -716,16 +736,15 @@ impl ActRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
-        let own: &[&str] = match self.from {
-            ActFrom::Skill => &["skill:"],
-            ActFrom::Computer => &["control:", "skill:"],
-            _ => &[],
-        };
-        let said = !own.is_empty() && self.action.args.contains_key(Self::SOURCE);
+        let said = self.from == ActFrom::Skill && self.action.args.contains_key(Self::SOURCE);
         if said || self.from == ActFrom::Computer {
             let named = |source: &str| {
-                let rest = own.iter().find_map(|own| source.strip_prefix(own));
-                rest.is_some_and(|rest| !rest.is_empty())
+                let own = match self.from {
+                    ActFrom::Skill => source.starts_with("skill:"),
+                    _ => !Self::the_lamps(source),
+                };
+                own && !source.is_empty()
+                    && !source.ends_with(':')
                     && source.len() <= crate::Claim::SOURCE_MOST
                     && !source.chars().any(char::is_control)
             };
@@ -758,7 +777,12 @@ impl ActRequest {
             if self.asked_by.is_some() || self.action.answers.is_some() || self.when.is_some() {
                 return invalid("an agent says nothing of who asked".into());
             }
-            let kinds = [ActionKind::Body, ActionKind::Light, ActionKind::Withdraw];
+            let kinds = [
+                ActionKind::Act,
+                ActionKind::Body,
+                ActionKind::Light,
+                ActionKind::Withdraw,
+            ];
             if !kinds.contains(&self.action.kind) {
                 return invalid("an agent moves, lights, and takes its own acts back".into());
             }
@@ -772,8 +796,9 @@ impl ActRequest {
         if let Some(when) = &self.when {
             check_id("when.of", &when.of)?;
             check_id("when.mark", &when.mark)?;
-            if !matches!(self.action.kind, ActionKind::Body | ActionKind::Light) {
-                return invalid("only a move or a light goes with a phrase".into());
+            let kinds = [ActionKind::Act, ActionKind::Body, ActionKind::Light];
+            if !kinds.contains(&self.action.kind) {
+                return invalid("only an act, a move or a light goes with a phrase".into());
             }
         }
         if let Some(drawn) = &self.drawn {

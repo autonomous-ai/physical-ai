@@ -15,6 +15,9 @@
 //! began ([`ScopeLease::face_at_end_seen`]): the known answer also changes
 //! when a known person walks in. Without it, only a line begun cold keeps,
 //! and only for a face first named within [`REFRESH_EVERY`] of its start.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use crate::known_faces::{FaceObservation, KnownMark};
 use pai_turn_owner::BootId;
 use std::{
