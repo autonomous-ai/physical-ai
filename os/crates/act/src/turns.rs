@@ -211,6 +211,8 @@ pub enum Ask {
         name: String,
         args: Map<String, Value>,
         priority: Priority,
+        /// As a skill's: a stop asked no later leaves a light that ends by itself.
+        said_us: Option<u64>,
     },
     /// Ends the move `of`, which its asker took back.
     End { id: String, of: String },
@@ -1416,6 +1418,7 @@ impl Turns {
                 name: what.to_owned(),
                 args: action.args.clone().into_iter().collect(),
                 priority,
+                said_us: line_us,
             }),
             ActionKind::Talk
             | ActionKind::Skill
@@ -1693,6 +1696,15 @@ fn own_remark(request: &ActRequest) -> bool {
 pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if request.from == ActFrom::App {
         return None;
+    }
+    // The light that stays is the person's own: the thinking may light it for a while (contract 0.188).
+    if request.from == ActFrom::Thought
+        && !by_a_person(request)
+        && request.action.kind == ActionKind::Call
+        && crate::of_the_light(&request.action.what)
+        && !request.action.args.contains_key("seconds")
+    {
+        return Some("not_theirs");
     }
     // What a person asked for is never held (contract 0.9). A talk answering
     // a line goes only on the line's own verdict: the line that ends the
@@ -2859,6 +2871,10 @@ mod tests {
     fn a_light_by_name_is_held_as_a_light() {
         let mut blue = req("c1", "l1", "thought", "call", "light");
         blue.action.args.insert("to".into(), json!("blue"));
+        // One that stays is the person's: the thinking says for how long.
+        assert_eq!(held(&blue, &open()), Some("not_theirs"));
+        blue.action.args.insert("seconds".into(), json!(20));
+        assert_eq!(held(&blue, &open()), None);
         let holding = |scope: &str| Gate {
             hold: Some(GateHold {
                 scopes: vec![scope.into()],
@@ -2869,6 +2885,8 @@ mod tests {
         assert_eq!(held(&blue, &holding("light")), Some("held"));
         assert_eq!(held(&blue, &holding("move")), None);
         blue.asked_by = Some("l1".into());
+        assert_eq!(held(&blue, &holding("light")), None);
+        blue.action.args.remove("seconds");
         assert_eq!(held(&blue, &holding("light")), None);
     }
 
