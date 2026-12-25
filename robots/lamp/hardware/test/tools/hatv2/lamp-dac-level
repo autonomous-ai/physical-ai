@@ -1,0 +1,8 @@
+#!/bin/bash
+# lamp-dac-level CARD CONTROL LEVEL: udev runs this each time the HAT v2's USB DAC appears as a sound card (dac.sh writes the rule and
+# says why). A card just renamed can be out of reach for a moment: 5 s at most.
+for _ in $(seq 20); do
+  timeout 2 amixer -q -c "$1" sset "$2" "$3" 2>/dev/null && { logger -t lamp-dac-level "$1: $2 at $3"; exit 0; }
+  sleep 0.25
+done
+logger -t lamp-dac-level "$1: $2 NOT set to $3"; exit 1

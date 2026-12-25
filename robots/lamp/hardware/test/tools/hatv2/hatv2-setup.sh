@@ -163,7 +163,17 @@ if [ $VARIANT = basic ]; then   # the DAC's own level (dac.sh's pick, the AB17X'
       [ $((tries += 1)) -lt 20 ] || fail "the DAC's $DAC_CTL cannot be set to $DAC_LEVEL"
       sleep 0.5
     done
-    dac_level="$DAC_CTL $(amixer -c lamp_dac sget "$DAC_CTL" | grep -o '\[[0-9]*%\]' | head -1)"
+    dac_now() { amixer -c lamp_dac sget "$DAC_CTL" 2>/dev/null | grep Playback | grep -o '\[[0-9]*%\]' | head -1; }   # it can have a microphone's level too
+    dac_level="$DAC_CTL $(dac_now)"
+    # After a power-on this DAC comes back as a new card, at 100 %: its rule has to set the level again (dac.sh). Asked of the rule
+    # here, from a quieter level, so that each lamp shows it. Not a FAIL yet: it was first tried on a lamp after 25 Dec.
+    dac_rule="$DAC_LEVEL again each time the card appears, by its rule (tried)"
+    amixer -q -c lamp_dac sset "$DAC_CTL" 50%; udevadm trigger --action=change --subsystem-match=sound; udevadm settle -t 10
+    for tries in $(seq 21); do [ "$(dac_now)" != "[$DAC_LEVEL]" ] || break; sleep 0.5; done
+    if [ "$(dac_now)" != "[$DAC_LEVEL]" ]; then
+      dac_rule="NOT set again by its rule: after a power-on it plays at its own level, 100 %"; amixer -q -c lamp_dac sset "$DAC_CTL" "$DAC_LEVEL"
+    fi
+    echo "RECORD HATV2_DAC_LEVEL=$dac_rule"
   else
     dac_level="no level of its own"
   fi

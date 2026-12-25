@@ -299,6 +299,7 @@ look_at() {
     case $i in SPEAKER*) [[ -z $room ]] || continue ;; MIC_VOICE*) [[ -z $voice ]] || continue ;; esac
     [[ $r != "$dead"* || $o == *"${r#"$dead"}"* ]] || o="${o:+$o; }${r#"$dead"}"
   done
+  r=$(val HATV2_DAC_LEVEL); [[ $r != NOT* ]] || o="${o:+$o; }the sound board's level is $r"
   echo "$o"
 }
 
@@ -936,7 +937,7 @@ EOF
         sleep 0.5
       done
       (( tries == 0 )) || rec "DAC_DROPPED=yes: card lamp_dac gone as its level was set, back after $tries tries (0.5 s apart)"
-      lvl="$(amixer -c lamp_dac sget "$DAC_CTL" | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]') (asked $DAC_LEVEL; HAT v2 basic: the DAC's $DAC_CTL)"
+      lvl="$(amixer -c lamp_dac sget "$DAC_CTL" | grep Playback | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]') (asked $DAC_LEVEL; HAT v2 basic: the DAC's $DAC_CTL)"
     else
       lvl="none (HAT v2 basic: the DAC has no level of its own)"
     fi
