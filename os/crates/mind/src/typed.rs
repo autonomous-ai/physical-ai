@@ -284,7 +284,8 @@ mod tests {
             let path = dir.path().join(name);
             let (at, bus, senses) = (path.clone(), bus.clone(), Arc::clone(&senses));
             std::thread::spawn(move || serve_at(&at, from, &bus, &senses));
-            while !path.exists() {
+            // Its file is there a moment before anybody listens on it.
+            while UnixStream::connect(&path).is_err() {
                 std::thread::sleep(Duration::from_millis(2));
             }
             path
