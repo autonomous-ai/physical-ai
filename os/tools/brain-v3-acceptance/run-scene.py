@@ -152,6 +152,7 @@ SEAM_SAME_THOUGHT = os.path.join(SCENE_FILES, "seam-same-ask.thought.json")
 SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
 SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
 MEMORY_RIGHT_MIND = os.path.join(SCENE_FILES, "memory-put-right.model.json")
+ASKED_MIND = os.path.join(SCENE_FILES, "asked-from-then-on.model.json")
 SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
 SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
 SEAM_OFFER_THOUGHT = os.path.join(SCENE_FILES, "seam-offer-yes.thought.json")
@@ -273,6 +274,9 @@ SCENES = {
     # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
     "memory-put-right": dict(file="memory-put-right.scene", at="10:00", speed=1, record=True,
                              run=LOOP + ("--mind-script", MEMORY_RIGHT_MIND, "--thought-script", THOUGHT_NOTE)),
+    # What he asks of the lamp from now on is kept, told to the talk and the stream, and taken back (contract 0.263).
+    "asked-from-then-on": dict(file="asked-from-then-on.scene", at="10:00", speed=1, record=True,
+                               run=LOOP + ("--mind-script", ASKED_MIND, "--thought-script", THOUGHT_NOTE)),
     "seam-record": dict(file="seam-record.scene", at="10:00", speed=1, record=True,
                         run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Work the lamp offers by itself waits for his yes, and starts on it (contract 0.109).

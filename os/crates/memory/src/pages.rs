@@ -183,6 +183,11 @@ impl Pages {
         self.counted.notify_all();
     }
 
+    /// What was asked of the lamp from then on is another list now.
+    pub fn asked_changed(&self) {
+        self.changed(|n| n.asked += 1);
+    }
+
     /// The counts once they are no longer `told`, or as they are when `most` has passed.
     fn counts_after(&self, told: &PageCounts, most: Duration) -> PageCounts {
         let counts = self
@@ -207,6 +212,7 @@ impl Pages {
                 &mut n.myself,
                 &mut n.learned,
                 &mut n.moments,
+                &mut n.asked,
             ] {
                 *page += 1;
             }
@@ -470,6 +476,10 @@ impl Pages {
                 }
                 None => (None, None),
             },
+            // The store's own ([`crate::asked::page`]).
+            Page::Asked => {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"));
+            }
             Page::Place => (None, Some(self.root.join("place.md"))),
             Page::Myself => (None, Some(self.root.join("self.md"))),
             Page::Learned => (None, Some(self.learned_file(None)?)),

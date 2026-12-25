@@ -2036,6 +2036,8 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "set_pose",
             "stop",
             "remember",
+            "from_now_on",
+            "no_longer",
             "correct",
             "forget",
             "look",
@@ -3255,6 +3257,8 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "set_pose",
             "stop",
             "remember",
+            "from_now_on",
+            "no_longer",
             "correct",
             "forget",
             "look"
@@ -3273,6 +3277,8 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "set_pose",
             "stop",
             "remember",
+            "from_now_on",
+            "no_longer",
             "correct",
             "forget",
             "look",
@@ -3563,6 +3569,8 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "set_pose",
             "stop",
             "remember",
+            "from_now_on",
+            "no_longer",
             "correct",
             "forget",
             "look",
@@ -3736,6 +3744,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         sent_chars: 0,
         marks_out: None,
         forgot: false,
+        heeded: false,
+        wishes: Vec::new(),
         telling: crate::record::Telling::default(),
         pictures: Default::default(),
     };
@@ -11569,14 +11579,23 @@ impl Senses for Remembers {
         }
     }
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+        // Memory counts each one's from 1, so both have the same number.
+        let asked = |text: &str| {
+            vec![pai_msgs::memory_asked::Asked {
+                id: 1,
+                text: text.into(),
+            }]
+        };
         self.of.lock().unwrap().push(person.map(str::to_owned));
         crate::remembered::Remembered {
             person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {
                 name: Some("Ana".into()),
+                asked: asked("Speak only when asked."),
                 ..Default::default()
             }),
             today: Some(pai_msgs::memory_told::MemoryToday {
                 text: "- 08:00 good morning".into(),
+                asked: asked("Hum."),
                 ..Default::default()
             }),
             ..Default::default()
@@ -11762,7 +11781,85 @@ async fn a_correction_takes_the_old_ones_place() {
     }
 }
 
-/// A program's note is no person's word: nothing is corrected by it.
+/// "Don't talk to me unless I ask you" (the lamp of 25 Dec, 23:24): kept as theirs, for from then
+/// on. The line then has its answer, also when the lamp says nothing: no other talk answers it.
+#[tokio::test]
+async fn what_they_ask_from_now_on_is_kept_as_theirs() {
+    let args =
+        json!({"text": "Speak to them only when\nthey ask.", "speaker": "p-fedcba9876543210"});
+    for (words, says) in [("Okay, only when you ask.", true), ("[quiet]", false)] {
+        let stage =
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9})));
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args.clone()),
+                Turn::says(&[words]),
+            ],
+            stage,
+        );
+        let (decision, _) = hear(&mind, from("7", "don't talk to me unless I ask you")).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        let keep: pai_msgs::memory_asked::Keep =
+            serde_json::from_value(asked[0].2.clone()).unwrap();
+        assert_eq!(keep.check(), Ok(()));
+        assert_eq!(keep.text, "Speak to them only when they ask.");
+        assert_eq!(keep.person.as_deref(), Some(ANA));
+        assert_eq!(decision.said, says);
+        assert_eq!(decision.quiet.as_deref(), (!says).then_some(quiet::ACTED));
+    }
+}
+
+/// Memory didn't keep it: the line isn't answered by saying nothing.
+#[tokio::test]
+async fn a_wish_that_was_not_kept_is_no_answer() {
+    let (mind, model, _, _) = remembering(
+        vec![
+            Turn::says(&[]).calling(acts::FROM_NOW_ON, json!({"text": "Speak only when asked."})),
+            Turn::says(&["[quiet]"]),
+        ],
+        Stage::default().answering(acts::MEMORY_REMEMBER, Err("no_answer".into())),
+    );
+    let (decision, _) = hear(&mind, from("7", "don't talk to me unless I ask you")).await;
+    assert_eq!(decision.quiet.as_deref(), Some(quiet::MODEL_EMPTY));
+    let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+    assert!(told.as_str().unwrap().contains(r#""ok":false"#), "{told}");
+}
+
+/// "You can talk to me again": the one they mean, theirs or the room's, though memory has both under
+/// the same number. Whose it is comes from what was told, never from the model; one that isn't on
+/// the list is asked of nobody.
+#[tokio::test]
+async fn what_they_asked_is_taken_back_as_whose_it_is() {
+    use pai_msgs::memory_asked::TakeBack;
+    for (wish, back) in [
+        (json!(1), Some(TakeBack::of(Some(ANA), 1))),
+        (json!(2), Some(TakeBack::of(None, 1))),
+        (json!(0), None),
+        (json!(3), None),
+        (json!(TakeBack::of(Some("p-fedcba9876543210"), 1)), None),
+    ] {
+        let reply = Ok(json!({"ok": true, "removed": 1}));
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::NO_LONGER, json!({"wish": wish})),
+                Turn::says(&["Gladly!"]),
+            ],
+            Stage::default().answering(acts::MEMORY_FORGET, reply),
+        );
+        hear(&mind, from("7", "you can talk to me again")).await;
+        let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(
+            asked,
+            back.iter().map(|back| json!(back)).collect::<Vec<_>>()
+        );
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let named = !told.as_str().unwrap().contains("nothing_named");
+        assert_eq!(named, back.is_some(), "{told}");
+    }
+}
+
+/// A program's note is no person's word: nothing is corrected by it, and nothing asked.
 #[tokio::test]
 async fn a_note_corrects_nothing() {
     let call = json!({"text": "The meeting is at five.", "number": 4});
@@ -11775,7 +11872,9 @@ async fn a_note_corrects_nothing() {
     );
     hear(&mind, note("n-1", "The meeting moved to five.")).await;
     assert!(stage.asked().is_empty());
-    assert!(!model.asked()[0].tools.iter().any(|name| name == "correct"));
+    let theirs = ["correct", acts::FROM_NOW_ON, acts::NO_LONGER];
+    let tools = &model.asked()[0].tools;
+    assert!(!tools.iter().any(|name| theirs.contains(&name.as_str())));
 }
 
 /// Over the real bus: what it remembers is memory's own answer, asked once, of a person by their

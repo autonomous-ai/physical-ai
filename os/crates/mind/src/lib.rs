@@ -1492,6 +1492,7 @@ impl Mind {
             which: None,
             person: None,
             kept: Vec::new(),
+            wishes: Vec::new(),
             heard: false,
             stopped: None,
             text: String::new(),
@@ -1503,6 +1504,7 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            heeded: false,
             pictures: Default::default(),
             telling: self.telling(
                 &id,
@@ -1582,12 +1584,13 @@ impl Mind {
         let quiet = match ended {
             _ if answer.said => None,
             ended::WHOLE if unsaid => Some(moment::quiet::UNSAID),
-            ended::WHOLE if answer.acts.is_empty() => Some(quiet::MODEL_EMPTY),
+            ended::WHOLE if answer.acts.is_empty() && !answer.heeded => Some(quiet::MODEL_EMPTY),
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
         // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
         let silent = answer.acts.is_empty()
+            && !answer.heeded
             && !(wordless && line.cut.is_some())
             && matches!(
                 quiet,
@@ -1663,6 +1666,7 @@ impl Mind {
         let (settings, skills, apps) = (first.settings, first.skills, first.apps);
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.kept = first.kept;
+        answer.wishes = first.wishes;
         let mut ask = first.ask;
         // The first round may ask acts; the second only words what they came to, and is not called
         // when the first's words already said it ([`acts::said_already`]).
@@ -2263,6 +2267,7 @@ impl Mind {
                         awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
                     answer.forgot |= calls[at].name == acts::FORGET && result["ok"] == true;
+                    answer.heeded |= acts::is_a_wish(&calls[at].name) && result["ok"] == true;
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -2309,6 +2314,11 @@ impl Mind {
         if acts::keeps(&call.name) && call.args.is_object() {
             call.args[acts::SPEAKER] = serde_json::json!(self.who_said(line, answer).await);
             call.args[acts::SHOWN] = serde_json::json!(answer.kept);
+            let wish = call.args[acts::WISH]
+                .as_u64()
+                .and_then(|wish| wish.checked_sub(1));
+            let wish = wish.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
+            call.args[acts::WISH] = serde_json::json!(wish);
         }
         call
     }
@@ -2989,6 +2999,8 @@ struct Answer {
     person: Option<(String, u64)>,
     /// Memory's numbers of the kept things it was told ([`remembered::CORRECT`]).
     kept: Vec<u64>,
+    /// What takes back each wish it was told ([`acts::NO_LONGER`]).
+    wishes: Vec<pai_msgs::memory_asked::TakeBack>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
@@ -3017,6 +3029,9 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// What the person asks from then on was kept, or taken back, at this line's ask
+    /// ([`acts::is_a_wish`]): the line has its answer, words or none.
+    heeded: bool,
     /// Its rows of the day's record.
     telling: record::Telling,
 }

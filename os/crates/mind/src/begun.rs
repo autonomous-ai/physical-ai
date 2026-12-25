@@ -53,6 +53,8 @@ pub(crate) struct First {
     pub forgot_us: u64,
     /// Memory's numbers of the kept things it tells.
     pub kept: Vec<u64>,
+    /// What takes back each wish it tells.
+    pub wishes: Vec<pai_msgs::memory_asked::TakeBack>,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -497,6 +499,7 @@ impl Mind {
             apps,
             missing,
             world: read.world,
+            wishes: read.remembered.wishes(person.as_deref()),
             person,
             forgot_us: read.forgot_us,
             kept: read.recalled.kept,

@@ -449,12 +449,19 @@ impl Server {
                 pai_msgs::memory_page::Page::asked(&request.body),
                 self.pages.as_ref(),
             ) {
-                (true, Some(page), Some(pages)) => pages
-                    .answer(&page, crate::pages::now_unix_ms())
-                    .map_err(|_| "failed".to_owned())
-                    .and_then(|answer| {
-                        serde_json::to_value(answer).map_err(|_| "failed".to_owned())
-                    }),
+                (true, Some(page), Some(pages)) => match page {
+                    pai_msgs::memory_page::Page::Asked => {
+                        let owner = pages
+                            .owner_name()
+                            .map(|name| pai_msgs::known::person_id(&name));
+                        crate::asked::page(store, owner.as_deref(), clock())
+                            .ok_or_else(|| "failed".to_owned())
+                    }
+                    page => pages
+                        .answer(&page, crate::pages::now_unix_ms())
+                        .map_err(|_| "failed".to_owned()),
+                }
+                .and_then(|answer| serde_json::to_value(answer).map_err(|_| "failed".to_owned())),
                 (true, Some(_), None) => Err("none".to_owned()),
                 _ => Err("not allowed".to_owned()),
             };

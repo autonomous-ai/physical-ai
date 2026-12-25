@@ -12,6 +12,7 @@
 //! known. A forget is gone from the very next line: nothing held from before it is told again. An
 //! answer under way is let go by the forget itself.
 use crate::{Line, Mind};
+use pai_msgs::memory_asked::TakeBack;
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryWeek};
 use serde_json::{Value, json};
 
@@ -55,14 +56,19 @@ impl Remembered {
                 let (from, to) = (&week.from, &week.to);
                 text.push_str(&format!("\nTheir week from {from} to {to}: {}", week.text));
             }
-            text.push_str(&asked("They asked of you, from then on", &person.asked));
+            text.push_str(&asked("They asked of you, from then on", &person.asked, 0));
         }
         if let Some(today) = &self.today {
             if !today.text.trim().is_empty() {
                 text.push_str("\n\nToday so far, as you wrote it down:\n");
                 text.push_str(today.text.trim());
             }
-            let asked = asked("Somebody here asked of you, from then on", &today.asked);
+            let before = self.person.as_ref().map_or(0, |person| person.asked.len());
+            let asked = asked(
+                "Somebody here asked of you, from then on",
+                &today.asked,
+                before,
+            );
             if !asked.is_empty() {
                 text.push('\n');
                 text.push_str(&asked);
@@ -70,15 +76,29 @@ impl Remembered {
         }
         text
     }
+
+    /// What takes back each wish [`Self::told`] tells, in its order. Memory counts each person's own
+    /// from 1, so its numbers alone don't say which is meant. `person` is whom this was read for.
+    pub fn wishes(&self, person: Option<&str>) -> Vec<TakeBack> {
+        let theirs = self.person.iter().flat_map(|one| &one.asked);
+        let theirs = theirs.map(|one| TakeBack::of(person, one.id));
+        let rooms = self.today.iter().flat_map(|today| &today.asked);
+        theirs
+            .chain(rooms.map(|one| TakeBack::of(None, one.id)))
+            .collect()
+    }
 }
 
-fn asked(whose: &str, asked: &[pai_msgs::memory_asked::Asked]) -> String {
+/// Each with its place among all that was asked, `before` ones being told already:
+/// [`crate::acts::NO_LONGER`] takes it back by that ([`Remembered::wishes`]).
+fn asked(whose: &str, asked: &[pai_msgs::memory_asked::Asked], before: usize) -> String {
     if asked.is_empty() {
         return String::new();
     }
     let each: String = asked
         .iter()
-        .map(|one| format!("\n- {}", one.text))
+        .zip(before + 1..)
+        .map(|(one, wish)| format!("\n- (wish {wish}) {}", one.text))
         .collect();
     format!("\n{whose}:{each}")
 }
@@ -256,9 +276,17 @@ mod tests {
             all.told(),
             "\n\nThe last days, as you wrote them down:\n2026-12-23:\n- 09:00 rain\n2026-12-24:\n\
              - 10:00 a cake\n\nWho is with you now, from before: Ana.\n- likes tea\nTheir week from \
-             2026-12-14 to 2026-12-20: She painted.\nThey asked of you, from then on:\n- never tell \
+             2026-12-14 to 2026-12-20: She painted.\nThey asked of you, from then on:\n- (wish 1) never tell \
              me the weather\n\nToday so far, as you wrote it down:\n- 08:00 good morning\n\n\
-             Somebody here asked of you, from then on:\n- speak softly"
+             Somebody here asked of you, from then on:\n- (wish 2) speak softly"
+        );
+        // Both are memory's number 7: each is taken back as whose it is.
+        assert_eq!(
+            all.wishes(Some("p-0123456789abcdef")),
+            [
+                TakeBack::of(Some("p-0123456789abcdef"), 7),
+                TakeBack::of(None, 7)
+            ]
         );
     }
 

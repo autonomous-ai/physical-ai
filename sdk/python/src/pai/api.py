@@ -221,7 +221,7 @@ class topics:
     memory_forgot_one = Topic("memory/forgot_one")
     """Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about."""
     memory_pages = Topic("memory/pages")
-    """How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`: whole numbers), `forgot`,…"""
+    """How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske…"""
     memory_rules = Topic("memory/rules")
     """What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n…"""
     messages_out = Topic("messages/out")

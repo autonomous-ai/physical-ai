@@ -183,7 +183,8 @@ They start with `--bus-root`.
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service`
   and `pai-learn.service` (contract 0.100) as root, and by `pai-mind.service` as `pai`:
   `yesterday` (the newest day before today with a page), `today`, `place`,
-  `self`, `learned` (the room's, or one person's with their id as `who`), `moments`, or
+  `self`, `learned` (the room's, or one person's with their id as `who`), `moments`, `asked`
+  (contract 0.263: what the owner and the room asked of the lamp from then on, from the store), or
   `person` with memory's id for them. The answer is the page as
   written, or its newest whole lines within 8 KiB. No page is an empty text.
 - **Forgotten with the store.** A forget of everything removes every page.

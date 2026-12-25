@@ -56,20 +56,22 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step
 
-**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for two pages
+**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for three pages
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
-"owner"}`) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+"owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
+to me unless I ask you", each line with whose it is) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. They go into the opening just before the record's first line, as
-"What you know of the person you live with:" and "Your page for yesterday, DAY:". No memory, no
+"What you know of the person you live with:", "What was asked of you from then on, and still
+holds:" and "Your page for yesterday, DAY:". No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
 it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
-person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`). So an
+person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked. So an
 opening made before memory was up gets its pages, a changed page reaches it within about a second,
-and the new yesterday comes with the day's turn. An ask that failed is made again at the next
+and the new yesterday comes with the day's turn. An ask that failed, for any of the three, is made again at the next
 second's word. When the pages differ from the opening's, they take the opening's place, and the
 conversation, its history and the day so far stay (`Stream::set_opening`). No answer changes
 nothing, so a memory down for a moment never takes the pages out (`day::Told`).

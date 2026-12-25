@@ -4,6 +4,7 @@
 use crate::Person;
 use crate::server::Memory;
 use pai_msgs::memory_asked::{Asked, Keep, TakeBack};
+use pai_msgs::memory_page::{Answer, Page, newest};
 use serde_json::{Value, json};
 
 /// The scope `person`'s list is in; the room's when nobody is named.
@@ -46,4 +47,30 @@ pub fn list(
         .iter()
         .map(|one| Some(Asked::of_kept(one["id"].as_u64()?, one["text"].as_str()?)))
         .collect()
+}
+
+/// The page of it for the stream's opening (contract 0.263): what the lamp's `owner` asked, by
+/// memory's id for them, and what the room did, each line with whose it is. None when the store
+/// couldn't read one of them: without it, somebody's wish would seem taken back.
+pub fn page(
+    store: &mut (impl Memory + ?Sized),
+    owner: Option<&str>,
+    now_unix_ms: u64,
+) -> Option<Answer> {
+    let theirs = match owner {
+        Some(owner) => list(store, Some(owner), now_unix_ms)?,
+        None => Vec::new(),
+    };
+    let rooms = list(store, None, now_unix_ms)?;
+    let line = |by: &str, one: Asked| format!("- {by}: {}\n", one.text);
+    let theirs = theirs
+        .into_iter()
+        .map(|one| line("the person you live with", one));
+    let rooms = rooms.into_iter().map(|one| line("somebody here", one));
+    let text: String = theirs.chain(rooms).collect();
+    Some(Answer {
+        page: Page::Asked.name().to_owned(),
+        day: None,
+        text: newest(&text),
+    })
 }

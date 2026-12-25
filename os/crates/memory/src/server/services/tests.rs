@@ -352,6 +352,17 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         ["Never tell them the weather.", "Be a pirate."]
     );
     assert_eq!(told(&mut store, None), ["Keep answers short."]);
+    // The stream's page of it says whose each is; with no owner known, the room's alone.
+    let page = |store: &mut Days, owner| crate::asked::page(store, owner, NOW).unwrap().text;
+    assert_eq!(
+        page(&mut store, Some(PERSON)),
+        "- the person you live with: Never tell them the weather.\n\
+         - the person you live with: Be a pirate.\n- somebody here: Keep answers short.\n"
+    );
+    assert_eq!(
+        page(&mut store, None),
+        "- somebody here: Keep answers short.\n"
+    );
     let pirate = crate::asked::list(&mut store, Some(PERSON), NOW).unwrap()[1].id;
     let gone = ask(&mut store, Operation::Forget, back(None, pirate));
     assert_eq!(gone["removed"], 0, "the room asked nothing under that id");

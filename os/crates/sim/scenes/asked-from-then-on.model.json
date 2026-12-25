@@ -1,0 +1,12 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "unless i ask you", "first_ms": 400, "calls": [{"name": "from_now_on", "arguments": {"text": "Speak to them only when they ask you something."}}]},
+    {"role": "tool", "first_ms": 300, "say": "Okay, only when you ask."},
+    {"when": "what time is it", "first_ms": 400, "say": "Just past ten."},
+    {"when": "talk to me again", "first_ms": 400, "calls": [{"name": "no_longer", "arguments": {"wish": 1}}]},
+    {"role": "tool", "first_ms": 300, "say": "Gladly."},
+    {"when": "something nice", "first_ms": 400, "say": "I like it when you hum."},
+    {"again": true, "first_ms": 300, "say": "Yes."}
+  ]
+}

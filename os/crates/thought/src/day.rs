@@ -67,9 +67,12 @@ pub fn record_starts() -> &'static str {
 pub struct Day {
     /// The person's page, empty for none.
     pub person: String,
+    /// What was asked of the lamp from then on, a line each with whose it is; empty for nothing.
+    pub asked: String,
     /// Yesterday's page, with its day, empty for none.
     pub yesterday: Option<(String, String)>,
-    /// Whether memory answered at all: an empty page from memory is an answer, no reply is not.
+    /// Whether memory answered for all of it: an empty page from memory is an answer, no reply is
+    /// not. A part that didn't come would seem to be gone.
     pub answered: bool,
 }
 
@@ -81,6 +84,12 @@ impl Day {
         if !person.is_empty() {
             parts.push(format!(
                 "What you know of the person you live with:\n{person}"
+            ));
+        }
+        let asked = self.asked.trim();
+        if !asked.is_empty() {
+            parts.push(format!(
+                "What was asked of you from then on, and still holds:\n{asked}"
             ));
         }
         if let Some((day, page)) = &self.yesterday
@@ -157,11 +166,10 @@ pub fn ask(bus: &Bus, source: &str, log: &mut dyn FnMut(&str)) -> Day {
 
 /// [`ask`] on a client already open: a test names its server.
 pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
-    let mut answered = false;
+    let mut answered = true;
     let mut one = |page: Page, id: &str| -> Option<Answer> {
         match client.call(id, &page.ask(), WAIT) {
             Ok(answer) => {
-                answered = true;
                 let got = page_of(&page, &answer);
                 if got.is_none() {
                     log(&format!("memory/page gave no {} page", page.name()));
@@ -169,6 +177,7 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
                 got
             }
             Err(_) => {
+                answered = false;
                 log(&format!(
                     "memory/page didn't answer for the {} page",
                     page.name()
@@ -185,10 +194,14 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     )
     .map(|answer| answer.text)
     .unwrap_or_default();
+    let asked = one(Page::Asked, &format!("opening-asked-{stamp}"))
+        .map(|answer| answer.text)
+        .unwrap_or_default();
     let yesterday = one(Page::Yesterday, &format!("opening-yesterday-{stamp}"))
         .and_then(|answer| answer.day.map(|day| (day, answer.text)));
     Day {
         person,
+        asked,
         yesterday,
         answered,
     }
@@ -224,11 +237,12 @@ impl<M: PartialEq> Default for Follow<M> {
     }
 }
 
-/// `memory/pages`' count of the opening's two pages, with memory's run.
-pub type PagesMark = (String, u64, u64);
+/// `memory/pages`' counts of the opening's three pages, with memory's run.
+pub type PagesMark = (String, u64, u64, u64);
 
 pub fn pages_mark(said: &MemoryPages) -> PagesMark {
-    (said.run.clone(), said.pages.person, said.pages.yesterday)
+    let pages = &said.pages;
+    (said.run.clone(), pages.person, pages.yesterday, pages.asked)
 }
 
 /// What the opening holds of the day, and whether memory has answered since the start.
@@ -310,6 +324,7 @@ mod tests {
         let opening = format!("character\nmanners\n{}\nseeing: ...", record_starts());
         let day = Day {
             person: "Mai. Tea, not coffee.\n".into(),
+            asked: "- the person you live with: Speak only when asked.\n".into(),
             yesterday: Some((
                 "2026-12-21".into(),
                 "# 2026-12-21\n\n- 09:05 a note\n".into(),
@@ -320,6 +335,8 @@ mod tests {
         assert_eq!(
             told,
             "What you know of the person you live with:\nMai. Tea, not coffee.\n\n\
+             What was asked of you from then on, and still holds:\n\
+             - the person you live with: Speak only when asked.\n\n\
              Your page for yesterday, 2026-12-21:\n# 2026-12-21\n\n- 09:05 a note"
         );
         let with = with_day(&opening, Some(&told));
@@ -333,6 +350,7 @@ mod tests {
         assert_eq!(Day::default().told(), None);
         let empty = Day {
             person: " \n".into(),
+            asked: "\n".into(),
             yesterday: Some(("2026-12-21".into(), String::new())),
             answered: true,
         };
@@ -374,15 +392,18 @@ mod tests {
         .unwrap();
         let memory = std::thread::spawn(move || {
             let mut asked = Vec::new();
-            while asked.len() < 4 {
+            while asked.len() < 6 {
                 let Ok(Some(request)) = server.recv(Duration::from_secs(5)) else {
                     break;
                 };
                 let answer = match request.body["page"].as_str() {
-                    Some("person") if asked.len() < 2 => {
+                    Some("person") if asked.len() < 3 => {
                         json!({"page": "person", "day": null, "text": "Mai.\n"})
                     }
                     Some("person") => json!({"page": "person", "day": null, "text": "Lan.\n"}),
+                    Some("asked") => {
+                        json!({"page": "asked", "day": null, "text": "- somebody here: Hum.\n"})
+                    }
                     _ => {
                         json!({"page": "yesterday", "day": "2026-12-21", "text": "- 09:05 a note\n"})
                     }
@@ -419,8 +440,10 @@ mod tests {
             asked,
             [
                 Page::Person("owner".into()).ask(),
+                Page::Asked.ask(),
                 Page::Yesterday.ask(),
                 Page::Person("owner".into()).ask(),
+                Page::Asked.ask(),
                 Page::Yesterday.ask()
             ]
         );
@@ -429,6 +452,7 @@ mod tests {
             day,
             Day {
                 person: "Mai.\n".into(),
+                asked: "- somebody here: Hum.\n".into(),
                 yesterday: Some(("2026-12-21".into(), "- 09:05 a note\n".into())),
                 answered: true,
             }
@@ -464,6 +488,9 @@ mod tests {
             "not a page it holds"
         );
         assert!(had.moved(&pages_mark(&said("a", 1, 7))));
+        let mut asked = said("a", 0, 7);
+        asked.pages.asked = 1;
+        assert!(had.moved(&pages_mark(&asked)), "somebody asked something");
         assert!(
             had.moved(&pages_mark(&said("b", 0, 0))),
             "memory started again"
@@ -480,6 +507,7 @@ mod tests {
         assert!(!told.answered());
         let pages = Day {
             person: "Tea, not coffee.".into(),
+            asked: String::new(),
             yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
             answered: true,
         };
