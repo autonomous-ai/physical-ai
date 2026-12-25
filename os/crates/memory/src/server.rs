@@ -949,7 +949,7 @@ mod tests {
     /// the mark by which the others forget stay; a forget of a kept thing takes both.
     #[test]
     fn taking_back_what_was_asked_leaves_what_the_lamp_learned() {
-        let root = PathBuf::from(format!("/tmp/lmt{}", std::process::id()));
+        let root = PathBuf::from(format!("/tmp/lmtb{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir(&root).unwrap();
         let mut server = Server::bind(&root.join("m")).unwrap();
