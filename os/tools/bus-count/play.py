@@ -81,7 +81,8 @@ def situation(events, script, draw, words, begin, name, taken):
 
     for turn in range(4):
         if name in ("talk", "dance") and words:
-            taken.append((now + (3.0 if name == "talk" else 2.0), words.pop()))
+            # In the middle of its answer, or of the dance. Whether it was, the count sees by the voice's own word and by `act/progress`.
+            taken.append((now + (10.2 if name == "talk" else 5.0), words.pop()))
         if name == "talk":
             events.append((now, call("tell me about the sea", long)))
             now += 3.0
@@ -296,9 +297,9 @@ class Lamp:
                 pass
 
     def forget(self, word):
-        """One thing forgotten at the wish of the lamp's own app, with no line said to the lamp: asked of memory as pai-control may."""
-        self.start([self.program("pai-bus"), "--root", self.bus, "--clock-file", os.path.join(self.folder, "scene-clock"), "--boot-id", "pai-sim-scene",
-                    "call", "--private", "on", "memory/forget", "pai_msgs/Forget", json.dumps({"op": "forget_about", "about": [[word]]})],
+        """One thing forgotten at the wish of the lamp's own app, with no line said to the lamp: asked of memory as pai-control may, on the
+        machine's clock, as memory's services are."""
+        self.start([self.program("pai-bus"), "--root", self.bus, "call", "--private", "on", "memory/forget", "pai_msgs/Forget", json.dumps({"op": "forget_about", "about": [[word]]})],
                    "forget.log", "pai-control")
         self.mark(forget=word)
 
