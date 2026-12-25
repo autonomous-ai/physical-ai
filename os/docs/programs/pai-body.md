@@ -61,7 +61,7 @@ From the hardware: the servos' own readings.
 | `body/motors` | – | `pai-world` |
 | `body/now` | – | `pai-act`, `pai-mind`, `pai-world` |
 | `body/unplug_state` | – | `pai-expression`, `pai-skills`, `pai-voice` |
-| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
 To the hardware: the servos.
 

@@ -45,7 +45,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/now` | – | `pai-body`, `pai-thought` |
+| `act/now` | – | `pai-body`, `pai-control`, `pai-thought` |
 | `act/turns` | event | no program |
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | no program |
@@ -56,7 +56,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | It answers | Asked by |
 |---|---|
-| `act/ask` | `pai-mind`, `pai-skills` |
+| `act/ask` | `pai-control`, `pai-mind`, `pai-skills` |
 
 | It asks | Answered by |
 |---|---|

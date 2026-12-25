@@ -3,7 +3,8 @@
 //! has no `websockets`; Hermes's venv has both), so `from lampos import Lamp` must not depend on it.
 //!
 //! - **The files are this build's own**, embedded in lamp-update when it is built ([`FILES`]:
-//!   `crates/tasks/script-helper/src/lampos` and `crates/tasks/script-helper/runtime/websockets`, a list a test holds to the two folders), so
+//!   `crates/tasks/script-helper/src/lampos`, `sdk/python/src/pai` (the robot's tools for the agent among it)
+//!   and `crates/tasks/script-helper/runtime/websockets`, a list a test holds to the two folders), so
 //!   the SDK on a lamp is the one of the build that updated it, with no fetch at run time and nothing from an
 //!   index.
 //! - **Where:** [`DIR`], `/usr/local/lib/lampos/sdk-python`, root's, folders 0755 and files 0644. The Hermes
@@ -221,6 +222,7 @@ mod tests {
         let mut listed = BTreeSet::new();
         for (prefix, folder) in [
             ("lampos", "../tasks/script-helper/src/lampos"),
+            ("pai", "../../../sdk/python/src/pai"),
             ("websockets", "../tasks/script-helper/runtime/websockets"),
         ] {
             let all = found(&here.join(folder), None).unwrap();
@@ -240,6 +242,8 @@ mod tests {
         for name in [
             "lampos/__init__.py",
             "lampos/client.py",
+            "pai/agent_tools.py",
+            "pai/catalog.json",
             "websockets/asyncio/client.py",
         ] {
             assert!(embedded.contains(name), "{name}");

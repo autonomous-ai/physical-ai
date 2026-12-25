@@ -2611,13 +2611,15 @@ fn developer_kit_change_holds_lock_through_all_parts_and_never_reports_partial_s
     .0;
     assert!(reply.get("done").is_some(), "{reply}");
     assert!(units.calls.iter().all(|(_, locked)| *locked));
+    let calls: Vec<_> = units.calls.iter().map(|(call, _)| call.as_str()).collect();
     assert_eq!(
-        units
-            .calls
-            .iter()
-            .filter(|(c, _)| c == "restart pai-tasks.service")
-            .count(),
-        1
+        calls,
+        [
+            "stop pai-bridge.service",
+            "daemon-reload",
+            "reload pai-control.service",
+            "restart pai-bridge.service"
+        ]
     );
     units.stop_fails = true;
     let reply = change::close_before_answer(
@@ -2658,7 +2660,7 @@ fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organise
                 ["restart", unit] => {
                     self.states.insert((*unit).into(), true);
                 }
-                ["try-restart", _] | ["daemon-reload"] => {}
+                ["reload", "pai-control.service"] | ["daemon-reload"] => {}
                 _ => panic!("unexpected {args:?}"),
             }
             Ok(())
@@ -2714,8 +2716,7 @@ fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organise
         }
         assert_eq!(units.states[pai_update::developer::BRIDGE], on);
         assert_eq!(units.calls.first().unwrap(), "stop pai-bridge.service");
-        assert!(units.calls.contains(&"restart pai-tasks.service".into()));
-        assert!(units.calls.contains(&"restart pai-control.service".into()));
+        assert!(units.calls.contains(&"reload pai-control.service".into()));
         if on {
             assert_eq!(units.calls.last().unwrap(), "restart pai-bridge.service");
             assert_eq!(
@@ -2822,7 +2823,7 @@ fn connect_sdk_rechecks_installation_after_waiting_for_both_on_and_off() {
             units
                 .calls
                 .iter()
-                .any(|(call, _)| call == "restart pai-tasks.service")
+                .any(|(call, _)| call == "reload pai-control.service")
         );
         assert_eq!(
             units

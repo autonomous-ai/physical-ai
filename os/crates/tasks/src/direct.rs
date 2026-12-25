@@ -268,13 +268,22 @@ pub const DESK_GATEWAY_URL: &str = "PAI_TASKS_DESK_GATEWAY_URL";
 /// A virtual lamp's gateway token file, in place of `/var/lib/pai-openclaw/gateway-token`.
 pub const DESK_GATEWAY_TOKEN: &str = "PAI_TASKS_DESK_GATEWAY_TOKEN";
 
+/// A virtual lamp's Hermes: `http://127.0.0.1:PORT` only, never another host.
+pub const DESK_HERMES_URL: &str = "PAI_TASKS_DESK_HERMES_URL";
+/// Its API key's file, in place of [`HERMES_KEY_PATH`].
+pub const DESK_HERMES_KEY: &str = "PAI_TASKS_DESK_HERMES_KEY";
+
 /// [`DESK_GATEWAY_URL`]'s value when it names a loopback gateway: `ws://127.0.0.1:` and a port.
 pub fn desk_gateway(value: Option<&str>) -> Option<String> {
-    let port = value?.strip_prefix("ws://127.0.0.1:")?;
+    desk_url(value, "ws://127.0.0.1:")
+}
+
+fn desk_url(value: Option<&str>, loopback: &str) -> Option<String> {
+    let port = value?.strip_prefix(loopback)?;
     port.parse::<u16>()
         .ok()
         .filter(|port| *port > 0)
-        .map(|port| format!("ws://127.0.0.1:{port}"))
+        .map(|port| format!("{loopback}{port}"))
 }
 
 /// The lamp's real session for `engine`:
@@ -326,11 +335,20 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             ))
         }
         EngineKind::Hermes => {
-            let cfg = pai_agent_gateway::hermes::Config {
+            let mut cfg = pai_agent_gateway::hermes::Config {
                 fence: crate::skill_start::LAUNCHER.into(),
                 key_path: HERMES_KEY_PATH.into(),
                 ..pai_agent_gateway::hermes::Config::default()
             };
+            // A virtual lamp's own, as for OpenClaw above; its sessions are kept in memory only.
+            let url = pai_env::var(DESK_HERMES_URL).ok();
+            if let Some(url) = desk_url(url.as_deref(), "http://127.0.0.1:") {
+                cfg.url = url;
+                cfg.state_path = None;
+            }
+            if let Ok(path) = pai_env::var(DESK_HERMES_KEY) {
+                cfg.key_path = path.into();
+            }
             let policy = crate::brain_bus::said_policy(
                 engine,
                 pai_agent_gateway::hermes::fence_policy(cfg.fence.clone()),

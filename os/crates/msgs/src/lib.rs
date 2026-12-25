@@ -161,9 +161,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
+    TasksProgress::TOPIC,
     VoiceCare::TOPIC,
     ScheduleNext::TOPIC,
-    TasksProgress::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -3753,9 +3753,9 @@ mod tests {
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
+                super::TasksProgress::TOPIC,
                 super::VoiceCare::TOPIC,
                 super::ScheduleNext::TOPIC,
-                super::TasksProgress::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
