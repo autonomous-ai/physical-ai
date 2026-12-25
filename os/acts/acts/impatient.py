@@ -1,42 +1,43 @@
 import random
 
-from pai_act.flow import Flow, burst, fill, glow, over, run
+from pai_act.flow import COIL, TALL, Flow, burst, glow, run
 
 
 async def impatient(robot, size=1.0, speed=1.0):
-    """Checks the time, taps faster and faster, then leans right in with an impatient huff."""
+    """Three impatient taps grow sharper, then a big red huff lifts the whole body and lets it crumple."""
     side = random.choice((-1, 1))
-    watch = {"turn": 17 * side, "tilt": -16 * side, "nod": -12, "shoulder": 7, "elbow": -6}
-    lift = {"turn": 14 * side, "tilt": -10 * side, "nod": -5, "shoulder": 3, "elbow": 3}
-    stare = {"turn": 0, "tilt": 7 * side, "nod": 12, "shoulder": 8, "elbow": 4}
-    # The ticking hand winds up over amber, then the last tap lights the whole ring.
+    watch = {"turn": 15 * side, "tilt": -10 * side, "shoulder": 4, "elbow": 5, "nod": 5}
+    taps = (2.7, 4.7, 6.7)
+    tick = run("yellow", 2, width=6)
     waiting = Flow(
         body=[
-            (1.8, watch), (2.6, watch),
-            (3.6, lift), (4.4, watch), (5.2, lift), (5.9, watch), (6.5, lift), (7.1, watch),
-            (8.9, stare), (9.6, stare),
-            (11, {"turn": -7 * side, "tilt": 15 * side, "nod": 11, "shoulder": 14, "elbow": 6}),
-            (12.9, {"turn": -11 * side, "tilt": 4 * side, "nod": -10, "shoulder": -2, "elbow": -15}),
-            (15, {}),
+            (1.4, watch),
+            (2.45, {"nod": -6, "elbow": -3, "tilt": -4 * side}), (3.45, watch),
+            (4.45, {"nod": -10, "elbow": -7, "tilt": 3 * side}), (5.45, watch),
+            (6.45, {"nod": -15, "elbow": -10, "tilt": 10 * side}),
+            (7.5, {"turn": 0, "tilt": 0, "nod": 4, "shoulder": -5, "elbow": -5}),
+            (8.3, {"nod": 4}),
+            (10.2, TALL | {"nod": 8}), (10.8, {"nod": 8}),
+            (14, COIL | {"nod": -13, "turn": -8 * side, "tilt": 12 * side}),
+            (16.4, {}),
         ],
         light=[
-            (0, glow("warm", 0.4)), (0.3, over(fill("orange", 7), run("yellow", 2, width=5)), 1.4),
-            (5.1, over(fill("red", 2), run("yellow", 1, width=4)), 1.1),
-            (7.3, glow("red", 0.35), 1.5),
-            (9.8, burst("orange", 2.3, start=16), 0.4),
-            (11.5, fill("orange", 1.8, down=True), 0.8), (13.3, glow("warm", 0.4), 1.7),
+            (0, tick),
+            *[(at - 0.3, burst("orange", 1.6, start=16), 0.2) for at in taps],
+            (7.3, glow("orange", 0.2), 0.7),
+            (8.6, glow("red"), 1.6), (10.9, glow("warm", 0.1), 3.2),
+            (14.3, glow("warm", 0.38), 2),
         ],
-        beat=random.uniform(0.45, 0.48) / speed, size=size * random.uniform(0.93, 1),
+        beat=random.uniform(0.44, 0.465) / speed, size=size * random.uniform(0.93, 1),
     )
     going = waiting.play(robot, "orange")
-    await waiting.at(3.3)
+    await waiting.at(taps[0])
+    robot.say("[impatient, clipped] Tch. Tch.")
+    await waiting.at(taps[2])
+    robot.say("[impatient, sharper] Tch!")
+    await waiting.at(10.8)
     if side > 0:
-        robot.say("[impatient] Tsk, tsk.")
+        robot.say("[long exasperated sigh] Haaaah.")
     else:
-        robot.say("[under breath] Tch, tch.")
-    await waiting.at(9.9)
-    if side > 0:
-        robot.say("[exasperated] Hmph!")
-    else:
-        robot.say("[frustrated sigh] Haaah.")
+        robot.say("[frustrated, long sigh] Huuufff.")
     await going
