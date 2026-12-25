@@ -345,7 +345,11 @@ impl Mind {
         if let Some((ahead, now_ms)) = &timers {
             system.push_str("\n\n");
             let person = person_of(line, world);
-            system.push_str(&timers::told(ahead, person.as_deref(), *now_ms));
+            let to = match self.senses.private_room() {
+                true => timers::To::Room,
+                false => timers::To::One(person.as_deref()),
+            };
+            system.push_str(&timers::told(ahead, to, *now_ms));
         }
         system.push_str(&learned_note(&read.learned));
         system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));

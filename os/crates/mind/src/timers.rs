@@ -1,8 +1,9 @@
 //! The timers and reminders still to come, in words (contract 0.189), from `world/state`'s
 //! `self.timers`: "how long is left on my tea?" is answered from them, with no call first.
 //! - How long is left is worked out as the model is asked.
-//! - The words of one are told to whoever set it, and of one nobody knows the setter of to all. Of
-//!   somebody else's only that there is one.
+//! - In a private room every line is told the words of each, as it hears and changes each
+//!   (`PAI_PRIVATE_ROOM`). Else the words of one are told to whoever set it, and of one nobody knows
+//!   the setter of to all; of somebody else's only that there is one.
 use pai_msgs::{ScheduleNext, ScheduledItem, ScheduledKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,18 +13,23 @@ pub fn of(world: &Value) -> Option<ScheduleNext> {
     ScheduleNext::deserialize(&world["self"]["timers"]).ok()
 }
 
-/// What is still to come, in words, for `person` (memory's id, when it is known who asks) at
-/// `now_ms` by the wall clock.
-pub fn told(ahead: &ScheduleNext, person: Option<&str>, now_ms: u64) -> String {
+/// Whom they are told to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum To<'a> {
+    /// Anybody in a private room.
+    Room,
+    /// One person, by memory's id; none when nobody knows who asks.
+    One(Option<&'a str>),
+}
+
+/// What is still to come, in words, at `now_ms` by the wall clock.
+pub fn told(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
     if ahead.items.is_empty() && ahead.more == 0 {
         return "No timer and no reminder is still to come.".to_owned();
     }
-    let theirs = |item: &&ScheduledItem| {
-        item.person.is_none()
-            || item
-                .person
-                .as_deref()
-                .is_some_and(|set| person == Some(set))
+    let theirs = |item: &&ScheduledItem| match to {
+        To::Room => true,
+        To::One(person) => item.person.is_none() || item.person.as_deref() == person,
     };
     let mut told = String::from("The timers and reminders still to come, the soonest first:");
     for item in ahead.items.iter().filter(theirs) {
@@ -90,23 +96,27 @@ mod tests {
     fn whoever_set_one_hears_its_words_and_how_long_is_left() {
         let ahead = of(&world()).unwrap();
         assert_eq!(
-            told(&ahead, Some(ANA), 900),
+            told(&ahead, To::One(Some(ANA)), 900),
             "The timers and reminders still to come, the soonest first:\n\
              - \"tea\": a timer, 4 min 10 s left, at 10:04 on 2026-12-25 (id 12)\n\
              - \"say \\\"done\\\"\": a reminder, 4 h 59 min left, at 15:00 on 2026-12-25, and it comes again (id 13)"
         );
         // One that came a moment ago and isn't told as due yet has nothing left.
-        assert!(told(&ahead, Some(ANA), 251_000).contains("tea\": a timer, 0 s left"));
+        assert!(told(&ahead, To::One(Some(ANA)), 251_000).contains("tea\": a timer, 0 s left"));
     }
 
     #[test]
-    fn of_somebody_elses_only_that_there_is_one() {
+    fn of_somebody_elses_only_that_there_is_one_but_in_a_private_room() {
         let ahead = ScheduleNext {
             more: 3,
             ..of(&world()).unwrap()
         };
+        // Ana asks from the kitchen, and nobody knows it is her: in a private room she is told.
+        let room = told(&ahead, To::Room, 900);
+        assert!(room.contains("\"tea\": a timer, 4 min 10 s left"), "{room}");
+        assert!(!room.contains("somebody else"), "{room}");
         for who in [None, Some("p-fedcba9876543210")] {
-            let said = told(&ahead, who, 900);
+            let said = told(&ahead, To::One(who), 900);
             assert!(!said.contains("tea") && said.contains("15:00"), "{said}");
             assert!(said.contains("- 1 that somebody else set"), "{said}");
             assert!(said.ends_with("- 3 more, later than these"), "{said}");
@@ -117,7 +127,7 @@ mod tests {
     fn none_is_said_and_not_knowing_is_silent() {
         let none = of(&json!({"self": {"timers": {"items": [], "more": 0}}})).unwrap();
         assert_eq!(
-            told(&none, None, 0),
+            told(&none, To::One(None), 0),
             "No timer and no reminder is still to come."
         );
         assert_eq!(of(&json!({"self": {}})), None);

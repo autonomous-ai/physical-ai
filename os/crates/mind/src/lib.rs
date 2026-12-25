@@ -519,6 +519,11 @@ pub trait Senses: Send + Sync + 'static {
     fn open(&self) -> bool {
         true
     }
+    /// Whether the lamp is a private room, where each line hears and changes every reminder
+    /// (`PAI_PRIVATE_ROOM`): no by default.
+    fn private_room(&self) -> bool {
+        false
+    }
     /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()

@@ -679,8 +679,11 @@ impl Senses for Timed {
 /// counted; whose they are and their raw list are never told.
 #[tokio::test]
 async fn the_timers_still_to_come_are_told_in_the_lines_own_call() {
-    struct Desk(Option<String>);
+    struct Desk(Option<String>, bool);
     impl Senses for Desk {
+        fn private_room(&self) -> bool {
+            self.1
+        }
         fn world(&self) -> Option<Value> {
             let mut world = standing();
             let due = crate::clock::wall_ms().unwrap() + 250_000;
@@ -701,10 +704,11 @@ async fn the_timers_still_to_come_are_told_in_the_lines_own_call() {
     }
     let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
     let set = crate::time::told(&zone, 1_797_769_920_000);
-    for (time, counted) in [
-        (Some(set), true),
-        (Some(crate::time::TOLD_UNSET.to_owned()), false),
-        (None, false),
+    for (time, counted, private) in [
+        (Some(set.clone()), true, true),
+        (Some(set), true, false),
+        (Some(crate::time::TOLD_UNSET.to_owned()), false, true),
+        (None, false, true),
     ] {
         let model = Scripted::new(vec![Turn::says(&["Four minutes."])]);
         let stage = Stage {
@@ -713,16 +717,20 @@ async fn the_timers_still_to_come_are_told_in_the_lines_own_call() {
         };
         let mind = Mind::new(
             model.clone(),
-            Arc::new(Desk(time)),
+            Arc::new(Desk(time, private)),
             Arc::new(Kept::default()),
             Arc::new(stage),
         );
         hear(&mind, line("l-t", "How long is left on my tea?")).await;
         let told = model.asked()[0].system.clone();
         assert_eq!(told.contains("\"tea\": a timer, 4 min "), counted, "{told}");
-        assert_eq!(told.contains("- 1 that somebody else set"), counted);
+        assert_eq!(
+            told.contains("- 1 that somebody else set"),
+            counted && !private
+        );
+        assert_eq!(told.contains("a surprise"), counted && private, "{told}");
         assert!(!told.contains(crate::time::REMINDERS_FIRST));
-        for never in ["surprise", "p-0123456789abcdef", "due_unix_ms"] {
+        for never in ["p-0123456789abcdef", "due_unix_ms"] {
             assert!(!told.contains(never), "{never}: {told}");
         }
     }

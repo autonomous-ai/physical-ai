@@ -233,7 +233,7 @@ pub fn judge(bin: &Path, bus_root: &Path, listen: SocketAddr) -> Result<Part, St
             "--listen",
             &listen.to_string(),
         ]),
-        env: &[],
+        env: crate::brain::MIND_ENVIRONMENT,
     })
 }
 
@@ -655,6 +655,12 @@ mod tests {
         assert_eq!(
             part.args,
             ["--bus-root", bus.as_str(), "--listen", "127.0.0.1:18455"]
+        );
+        let unit = include_str!("../../../deploy/product/pai-mind.service");
+        assert_eq!(
+            switches(unit),
+            part.env,
+            "pai-mind's unit has another switch now: give it to the part"
         );
         let source = include_str!("../../mind/src/main.rs");
         assert!(source.contains("\"--listen\""));
