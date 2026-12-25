@@ -29,6 +29,53 @@ pub fn call(
     (name, args): (&str, &Value),
     within: Duration,
 ) -> Result<Value, NotDone> {
+    let reply = asked(root, source, from, asked_by, (name, args), within)?;
+    let result = reply.result.unwrap_or_else(|| json!({}));
+    match (reply.turn.as_str(), reply.why) {
+        ("given", _) => Ok(result),
+        ("refused", why) => Err(match (result["error"].as_str(), why) {
+            (Some(said), _) => NotDone::Said(said.to_owned()),
+            (None, why) => no_result(why),
+        }),
+        _ => Err(NotDone::Unknown),
+    }
+}
+
+/// A line of `schedule/call` that isn't a read, asked as an app's act
+/// ([`pai_msgs::Actor::SCHEDULE_CHANGE`]): the schedule's own reply, whole, its refusals too.
+pub fn schedule_change(
+    root: &Path,
+    source: &'static str,
+    line: &Value,
+    within: Duration,
+) -> Result<Value, NotDone> {
+    let name = pai_msgs::Actor::SCHEDULE_CHANGE;
+    let reply = asked(root, source, ActFrom::App, None, (name, line), within)?;
+    match reply.result {
+        // Without its `ok` it is no reply of the schedule's.
+        Some(said) if said["ok"].is_boolean() => Ok(said),
+        _ if reply.turn == "refused" => Err(no_result(reply.why)),
+        _ => Err(NotDone::Unknown),
+    }
+}
+
+/// What a refusal without the part's own words means.
+fn no_result(why: Option<String>) -> NotDone {
+    match why {
+        // The part was asked, and no answer that says anything came.
+        Some(why) if !["no_answer", "refused"].contains(&why.as_str()) => NotDone::NotAsked(why),
+        _ => NotDone::Unknown,
+    }
+}
+
+fn asked(
+    root: &Path,
+    source: &'static str,
+    from: ActFrom,
+    asked_by: Option<&str>,
+    (name, args): (&str, &Value),
+    within: Duration,
+) -> Result<ActAskReply, NotDone> {
     let id = crate::actions_call::call_id(source);
     let own = (from == ActFrom::App).then(|| id.clone());
     let request = ActRequest {
@@ -74,21 +121,7 @@ pub fn call(
         }
         _ => NotDone::Unknown,
     })?;
-    let reply: ActAskReply = serde_json::from_value(reply).map_err(|_| NotDone::Unknown)?;
-    let result = reply.result.unwrap_or_else(|| json!({}));
-    match (reply.turn.as_str(), reply.why) {
-        ("given", _) => Ok(result),
-        ("refused", why) => Err(match (result["error"].as_str(), why) {
-            (Some(said), _) => NotDone::Said(said.to_owned()),
-            // The part was asked, and no answer that says anything came.
-            (None, Some(why)) if ["no_answer", "refused"].contains(&why.as_str()) => {
-                NotDone::Unknown
-            }
-            (None, Some(why)) => NotDone::NotAsked(why),
-            (None, None) => NotDone::Unknown,
-        }),
-        _ => Err(NotDone::Unknown),
-    }
+    serde_json::from_value(reply).map_err(|_| NotDone::Unknown)
 }
 
 #[cfg(test)]
@@ -135,6 +168,43 @@ mod tests {
         assert_eq!(request.from, ActFrom::App);
         assert_eq!(request.asked_by.as_ref(), Some(&request.id));
         assert_eq!(json!(request.action.args), args);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_line_for_the_schedule_comes_back_as_the_schedule_said_it() {
+        let root = crate::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
+        let done = json!({"ok": true, "id": 3, "revision": 4});
+        let no = json!({"ok": false, "error": "conflict", "message": "Read status."});
+        let mut answers = [
+            json!({"turn": "given", "result": done}),
+            json!({"turn": "refused", "why": "conflict", "result": no}),
+            json!({"turn": "refused", "why": "no_answer"}),
+            json!({"turn": "refused", "why": "not_allowed"}),
+            json!({"turn": "given"}),
+        ]
+        .into_iter();
+        let line = json!({"op": "cancel", "id": 3});
+        let sent = line.clone();
+        let serving = crate::private_call::fake_server(
+            &root,
+            (ActAskReply::SERVICE, ActAskReply::STEM),
+            "pai-act.service",
+            5,
+            move |_| answers.next(),
+        );
+        let ask = || schedule_change(&root, "test", &line, Duration::from_secs(5));
+        assert_eq!(ask(), Ok(done));
+        assert_eq!(ask(), Ok(no));
+        assert_eq!(ask(), Err(NotDone::Unknown));
+        assert_eq!(ask(), Err(NotDone::NotAsked("not_allowed".into())));
+        assert_eq!(ask(), Err(NotDone::Unknown));
+        let asked = serving.join().unwrap();
+        let request: ActRequest = serde_json::from_value(asked[0].clone()).unwrap();
+        assert_eq!(request.check(), Ok(()));
+        assert_eq!(json!(request.action.args), sent);
         std::fs::remove_dir_all(root).unwrap();
     }
 }
