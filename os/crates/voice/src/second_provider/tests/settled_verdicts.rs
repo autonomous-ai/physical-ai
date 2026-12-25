@@ -804,11 +804,12 @@ async fn under_the_split_the_lamps_own_words_over_a_call_are_no_words_of_the_cal
             "{events:?}"
         );
         let read = script.read_again.lock().unwrap().clone();
-        assert_eq!(
-            read.last(),
-            Some(&(2, ReadAgain::default(), false)),
-            "{stream:?}"
-        );
+        // Read again, the first has no words at all in it, the second the lamp's own.
+        let none = ReadAgain {
+            words: String::new(),
+            none_heard: reread.is_none(),
+        };
+        assert_eq!(read.last(), Some(&(2, none, false)), "{stream:?}");
         assert_eq!(waited(&script), [2], "{stream:?}");
     }
 }

@@ -2704,6 +2704,8 @@ async fn the_minds_usage_limit_is_said_with_its_time_to_every_line() {
     });
     let (engine, _) = scripted(script.clone());
     let mut engine = engine.saying_the_limit();
+    // As the worker does at its start: the line with no time is kept ready.
+    engine.render_lines();
     let mut heard = Vec::new();
     for request in 1..=turns.len() as u64 {
         // A clip goes out in several packets: one of each is kept.

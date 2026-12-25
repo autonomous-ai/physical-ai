@@ -315,6 +315,11 @@ fn a_talk_another_turn_says_lets_its_own_turn_go() {
     assert!(lamp.says.talk_next());
     let mut coming = talks.answer(LINE);
     assert_eq!(words(&mut coming).as_deref(), Some("Oh, hello."));
+    lamp.phrases.observe(&ProviderOutput::Answering {
+        request: TURN,
+        of: LINE.into(),
+    });
+    lamp.phrases.answering(Some(TURN));
     let by = Instant::now() + WAIT;
     while lamp.says.talk_next() {
         assert!(Instant::now() < by, "it still waits for a turn");
