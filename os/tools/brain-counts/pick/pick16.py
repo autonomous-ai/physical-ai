@@ -99,7 +99,7 @@ THINK["kinds"] = ST["character"] + ST["steps"] + "\n" + ST["manners"] + "\n" + S
 assert THINK["kinds"].count('tea {"seconds": 600}') == 1; THINK["bread"] = THINK["kinds"].replace('tea {"seconds": 600}', 'bread {"seconds": 600}')  # does the example set a tea timer nobody asked for?
 # `acts`: `kinds` with one `act` kind for everything it does by name (contract 0.197), each act with its line; dance and light show are acts and no skills. LIBRARY: an os/acts/recordings folder, for the recordings' own lines.
 import acts_lines as L
-ACTS = L.LINES | (L.library(os.environ["LIBRARY"]) if os.environ.get("LIBRARY") else {}); LOOKS_BY = ("look_left", "look_right", "aim_left", "aim_right", "aim_desk", "aim_user", "aim_wall", "look_at_face", "idle", "kf_07")
+ACTS = L.LINES | ((L.library if "recordings" in os.environ["LIBRARY"] else L.files)(os.environ["LIBRARY"]) if os.environ.get("LIBRARY") else {}); LOOKS_BY = ("look_left", "look_right", "aim_left", "aim_right", "aim_desk", "aim_user", "aim_wall", "look_at_face", "idle", "kf_07")
 def acts_record(lined=lambda n: True):
     r = THINK["kinds"]; l = next(x for x in r.split("\n") if x.startswith("- move: one move by its name")); cut = " Small ones: nod, headshake"; assert l.count(cut) == 1
     new = l[:l.index(cut)].replace("- move: one move by its name", "- act: one act by its name").replace("with no move;", "with no act;") + " Your acts, and what each shows: " + "; ".join(f"{n.replace('_', ' ')}" + (f" ({t})" if lined(n) else "") for n, t in ACTS.items() if n not in LOOKS_BY) + "."
