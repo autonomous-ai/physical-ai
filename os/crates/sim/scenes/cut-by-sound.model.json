@@ -1,0 +1,21 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "tell me a story",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Once there was a small lamp. It lived on the desk of an old clockmaker who mended every watch in the town by its light and who told it, each night before he went up to bed, which of them had been the hardest to mend and why. One night he did not come."
+    },
+    {
+      "when": "No words could be made out in it",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "[quiet]"
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}
