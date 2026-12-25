@@ -672,7 +672,7 @@ mod tests {
         assert_eq!(part.program, dir.join("pai-act"));
         let bus = dir.join("bus").display().to_string();
         assert_eq!(part.args, ["--bus-root", bus.as_str()]);
-        assert!(part.env.is_empty());
+        assert_eq!(part.env, [("PAI_PRIVATE_ROOM", "on")]);
         let unit = include_str!("../../../deploy/product/pai-act.service");
         let start = unit
             .lines()
@@ -682,9 +682,10 @@ mod tests {
             start.ends_with("pai-act --bus-root /run/pai-bus"),
             "the unit starts pai-act otherwise now: {start}"
         );
-        assert!(
-            switches(unit).is_empty(),
-            "pai-act's unit has a switch now: give it to the part"
+        assert_eq!(
+            switches(unit),
+            part.env,
+            "pai-act's unit has another switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
