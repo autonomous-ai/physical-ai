@@ -251,10 +251,20 @@ pub fn act(bin: &Path, bus_root: &Path) -> Result<Part, String> {
             "no {ACT_PROGRAM} beside pai-sim: the stream's acts reach no part"
         ));
     }
+    // The library beside the bus; a file put in the second folder's `acts` is an act of this lamp's at once. No
+    // systemd starts an act here, so pai-act does.
+    let beside = |name: &str| bus_root.with_file_name(name).display().to_string();
     Ok(Part {
         name: ACT_PROGRAM,
         program,
-        args: words(&["--bus-root", &bus_root.display().to_string()]),
+        args: words(&[
+            "--bus-root",
+            &bus_root.display().to_string(),
+            "--acts-in",
+            &beside("pai-acts"),
+            "--acts",
+            &beside("pai-acts-added"),
+        ]),
         env: &[("PAI_PRIVATE_ROOM", "on")],
     })
 }
@@ -677,7 +687,9 @@ mod tests {
         let part = act(&dir, &dir.join("bus")).unwrap();
         assert_eq!(part.program, dir.join("pai-act"));
         let bus = dir.join("bus").display().to_string();
-        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        assert_eq!(part.args[..2], ["--bus-root", bus.as_str()]);
+        let more: Vec<_> = part.args[2..].iter().step_by(2).collect();
+        assert_eq!(more, ["--acts-in", "--acts"]);
         assert_eq!(part.env, [("PAI_PRIVATE_ROOM", "on")]);
         let unit = include_str!("../../../deploy/product/pai-act.service");
         let start = unit
@@ -685,7 +697,9 @@ mod tests {
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
         assert!(
-            start.ends_with("pai-act --bus-root /run/pai-bus"),
+            start.ends_with(
+                "pai-act --bus-root /run/pai-bus --acts-in /run/pai-acts --acts /var/lib/pai-acts --acts-socket /run/pai-act-run/run.sock"
+            ),
             "the unit starts pai-act otherwise now: {start}"
         );
         assert_eq!(

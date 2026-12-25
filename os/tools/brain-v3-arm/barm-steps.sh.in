@@ -21,6 +21,7 @@ among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word
 swapped() { among "$1" "$SWAP"; }
 NEW="@NEW@"   # B's own, added
 STOP="@STOP@"   # A's, not run while B is on: B has no such program, or another does its job
+SOCKETS="@SOCKETS@"   # B's own too: each a socket and the unit systemd starts for each of its connections
 TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench; a swapped program's helpers)
 HEAR="@HEAR@"   # how the voice has the mind's answers: bus:voice/say
 # A person's mute, by the voice's record (A's) and the gate's (B's). B going on or off changes
@@ -88,7 +89,9 @@ part_word() {
 }
 # What a B arm left on the lamp, whatever its lists were: the units it added, and the programs it
 # swapped or stopped. An earlier build's set can differ from this one's.
-on_lamp_added() { for f in "$U"/*.service; do if grep -qs "^ExecStart=$BIN/" "$f"; then basename "$f" .service; fi; done; }
+on_lamp_units() { for f in "$U"/*.service; do if grep -qs "^ExecStart=$BIN/" "$f"; then basename "$f" .service; fi; done; }
+on_lamp_added() { on_lamp_units | grep -v '@$' || true; }
+on_lamp_sockets() { on_lamp_units | sed -n 's/@$//p'; }
 on_lamp_held() {
   for f in "$U"/*.service.d/zz-b-arm.conf "$U"/*.service.d/b-arm.conf; do
     if [ -f "$f" ]; then basename "$(dirname "$f")" .service.d; fi
@@ -96,6 +99,7 @@ on_lamp_held() {
 }
 strangers() {   # those of them this script's lists don't name
   for b in $(on_lamp_added); do among "$b" "$NEW" || echo "$b"; done
+  for b in $(on_lamp_sockets); do among "$b" "$SOCKETS" || echo "$b"; done
   # An earlier script kept the voice's own lines in a file of this name.
   for b in $(on_lamp_held); do among "$b" "$SWAP $STOP pai-voice" || echo "$b"; done
 }
@@ -175,6 +179,7 @@ SUMS
   systemctl daemon-reload
   for b in $STOP; do systemctl stop "$b" 2>/dev/null || true; done   # before B's own start; check confirms it
   systemctl restart $SWAP
+  for b in $SOCKETS; do systemctl restart "$b.socket"; done   # before the program that connects to it
   # restart, not start: on a second `on` the running units take the new binaries too.
   systemctl restart $NEW
   swapped pai-voice || systemctl restart pai-voice
@@ -189,6 +194,9 @@ back)
   among pai-voice "$held" || held="$held pai-voice"
   systemctl stop $added || true
   for b in $added; do rm -f $U/$b.service; done
+  for b in $SOCKETS $(on_lamp_sockets); do
+    systemctl stop "$b.socket" || true; rm -f "$U/$b.socket" "$U/$b@.service"
+  done
   rm -f $U/pai-voice.service.d/zz-b-arm-mind.conf $U/pai-voice.service.d/b-arm-mind.conf $U/pai-voice.service.d/b-arm.conf
   for b in $held; do rm -f $U/$b.service.d/zz-b-arm.conf $U/$b.service.d/b-arm.conf; done
   # The emptied drop-in folders go too; a folder still holding another drop-in stays.
@@ -249,6 +257,10 @@ check)
     # Every program runs from $BIN, but an unswapped voice runs today's binary.
     if [ "$b" = pai-voice ] && ! swapped pai-voice; then :
     elif [ "$st" = active ] && [ "$exe" != "$BIN/$b" ]; then why "$b runs ${exe:-a binary not read}, not $BIN/$b"; fi
+  done
+  for b in $SOCKETS; do
+    st=$(systemctl is-active "$b.socket" || true); printf '%-14s %s\n' "$b.socket" "$st"
+    [ "$st" = active ] || why "$b.socket is ${st:-unknown}, not active"
   done
   for b in $STOP; do
     systemctl cat "$b" >/dev/null 2>&1 || { echo "$b: not on this lamp; is the name right?"; continue; }

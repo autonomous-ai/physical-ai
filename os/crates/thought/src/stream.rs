@@ -2284,6 +2284,13 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             if action.kind != ActionKind::Talk {
                 action.answers = None;
             }
+            // A light with its time is the `light` tool's call, by its name (contract 0.195).
+            if action.kind == ActionKind::Light && action.args.contains_key(record::SECONDS) {
+                let call = record::light_call(&action.what, &action.args);
+                action.kind = ActionKind::Call;
+                action.what = "light".to_owned();
+                action.args = serde_json::from_value(call).unwrap_or_default();
+            }
             ask(format!("{}-{n}", step.id), action, asked_by)
         });
     feels.into_iter().chain(acts).collect()

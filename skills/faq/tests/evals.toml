@@ -104,7 +104,6 @@ holds = ["party, music or calm"]
 said = "Put on a party light show!"
 topic = "light"
 holds = ["light show"]
-missing = "light-show"
 
 [[ask]]
 said = "Can you light up my book?"
