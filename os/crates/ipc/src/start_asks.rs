@@ -105,8 +105,7 @@ type Read<T> = Option<(u64, T)>;
 
 /// The starts asked, each weighed once.
 pub struct Starts {
-    /// One for each clock an asker's messages are on: on a lamp there is one.
-    asks: Vec<Subscriber>,
+    asks: Subscriber,
     verdicts: Subscriber,
     senses: Subscriber,
     hold: Subscriber,
@@ -119,25 +118,28 @@ pub struct Starts {
 }
 
 impl Starts {
-    pub fn open(asks: &[&Bus], said: &Bus, subscribe: Subscribe) -> io::Result<Self> {
-        let (topic, kind) = (TasksRequest::TOPIC, TasksRequest::TYPE);
-        let asked = |bus: &&Bus| subscribe(bus, topic, kind, TasksRequest::WRITERS);
+    pub fn open(bus: &Bus, subscribe: Subscribe) -> io::Result<Self> {
         Ok(Self {
-            asks: asks.iter().map(asked).collect::<io::Result<_>>()?,
+            asks: subscribe(
+                bus,
+                TasksRequest::TOPIC,
+                TasksRequest::TYPE,
+                TasksRequest::WRITERS,
+            )?,
             verdicts: subscribe(
-                said,
+                bus,
                 CallVerdict::TOPIC,
                 CallVerdict::TYPE,
                 CallVerdict::WRITERS,
             )?,
             senses: subscribe(
-                said,
+                bus,
                 GateSenses::TOPIC,
                 GateSenses::TYPE,
                 GateSenses::WRITERS,
             )?,
-            hold: subscribe(said, GateHold::TOPIC, GateHold::TYPE, GateSenses::WRITERS)?,
-            world: said.subscribe(pai_msgs::WorldView::TOPIC, "tasks_starts")?,
+            hold: subscribe(bus, GateHold::TOPIC, GateHold::TYPE, GateSenses::WRITERS)?,
+            world: bus.subscribe(pai_msgs::WorldView::TOPIC, "tasks_starts")?,
             lines: Verdicts::default(),
             open: None,
             scopes: None,
@@ -148,13 +150,11 @@ impl Starts {
 
     /// Everything that came since the last look: the asks that can be told whose they are.
     pub fn look(&mut self, now_us: u64) -> Vec<Weighed> {
-        for asks in &mut self.asks {
-            while let Ok(Some(message)) = asks.recv(Duration::ZERO) {
-                if let Ok(ask) = message.parse::<TasksRequest>()
-                    && ask.check().is_ok()
-                {
-                    self.waiting.push((ask, now_us));
-                }
+        while let Ok(Some(message)) = self.asks.recv(Duration::ZERO) {
+            if let Ok(ask) = message.parse::<TasksRequest>()
+                && ask.check().is_ok()
+            {
+                self.waiting.push((ask, now_us));
             }
         }
         // After the asks: what is said here is at least as new as they are.

@@ -1,4 +1,4 @@
-# A skill the lamp starts by itself (contract 0.201): nobody speaks; a knock, and the thinking starts "Act it out" with its own words.
+# A skill the lamp starts by itself (contract 0.217): nobody speaks; a knock, and the thinking starts "Act it out" with its own words.
 # Its opening names the skills that take a while, so a model can choose one. The stand-in for the agent plays four moves of its work, one
 # at a time, through `pai-act`. Run it with `pai-sim run DIR --kit --brain --tasks --tasks-for 60 --thought-script
 # thought-skill.thought.json`, and skill-moves.py beside it.

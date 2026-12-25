@@ -3363,19 +3363,28 @@ def scene_skill_dance_stop(messages, report, args, requests, word="dance"):
     report.check(not after, "no-other", "the script got no other move" if not after else f"after his stop: {', '.join(after)}")
 
 
+def begun_once(messages, report):
+    """Each skill asked for on `tasks/request` began one work, by the `ask` that `tasks/progress` tells."""
+    works = {(w.get("ask"), w.get("id")) for m in on(messages, "tasks/progress") for w in m.payload.get("tasks") or []}
+    began = {m.payload.get("id"): sum(ask == m.payload.get("id") for ask, _ in works) for m in on(messages, "tasks/request")}
+    once = bool(began) and all(count == 1 for count in began.values())
+    report.check(once, "begun-once", "one work for each ask" if once else f"works begun by each ask: {sorted(began.values()) or 'no ask'}")
+
+
 def skill_started(messages, report, requests):
     """He asked for what a skill does: the talk was offered `start_skill` with that skill, and it began with no other line of his."""
     offered = [f["function"] for r in requests for f in (r.get("body") or {}).get("tools") or [] if (f.get("function") or {}).get("name") == "start_skill"]
     names = sorted({n for f in offered for n in f["parameters"]["properties"]["skill"].get("enum") or []})
     report.check(STARTED_SKILL in names, "skill-offered", f"the talk was offered `start_skill` with {', '.join(names)}" if STARTED_SKILL in names
                  else f"`start_skill` was offered with {', '.join(names)}, not {STARTED_SKILL}" if names else "the talk was never offered `start_skill`")
+    begun_once(messages, report)
     given = [m for m in on(messages, "act/turns") if str(m.payload.get("id")).startswith("skill-moves-") and m.payload.get("turn") == "given"]
     before = [m for m in heard_lines(messages) if given and m.at_us < given[0].at_us]
     report.check(len(before) == 1, "on-the-asking", "it began on his asking alone" if len(before) == 1 else f"{len(before)} line(s) of his were heard before its first move")
 
 
 def scene_skill_start(messages, report, args, requests):
-    """A skill of the agent's starts on the asking alone (contract 0.201), and its four moves are made, one at a time."""
+    """A skill of the agent's starts on the asking alone (contract 0.217), and its four moves are made, one at a time."""
     skill_started(messages, report, requests)
     scene_skill_dance(messages, report, args, requests, "cat")
 
@@ -3393,20 +3402,21 @@ def scene_skill_start_stop(messages, report, args, requests):
 
 
 def own_skill(messages, report, args):
-    """The thinking started a skill with nobody asking (contract 0.201): its opening names it, its ask names no line, and `pai-tasks` tells
+    """The thinking started a skill with nobody asking (contract 0.217): its opening names it, its ask names no line, and `pai-tasks` tells
     the work with no line for its cause, so its moves are the lamp's own. Each move as `skill_moves` gives it."""
     told = [r for r in args.thought_requests or [] if any(STARTED_SKILL in str(m.get("content")) for m in (r.get("body") or {}).get("messages") or [])]
     report.check(bool(told), "skill-told", f"the thinking was told of {STARTED_SKILL}" if told else f"the thinking was never told of {STARTED_SKILL}")
-    asks = [m for m in on(messages, "act/request") if act_kind(m) == "task" and ((m.payload.get("action") or {}).get("args") or {}).get("skill") == STARTED_SKILL]
-    if not need(report, asks, "skill-asked", f"an `act/request` that starts {STARTED_SKILL}"):
+    asks = [m for m in on(messages, "tasks/request") if m.payload.get("skill") == STARTED_SKILL]
+    if not need(report, asks, "skill-asked", f"a `tasks/request` for {STARTED_SKILL}"):
         return []
-    whose = [(m.payload.get("from"), m.payload.get("asked_by")) for m in asks]
+    whose = [(m.payload.get("from"), m.payload.get("cause")) for m in asks]
     report.check(whose == [("thought", None)], "its-own-idea", "asked once, by the thinking, for nobody" if whose == [("thought", None)] else f"asked by {whose}")
     works = [m for m in on(messages, "tasks/progress") if any(w.get("skill") == STARTED_SKILL for w in m.payload.get("tasks") or [])]
     if not need(report, works, "work-told", "that work on `tasks/progress`"):
         return []
     causes = {w.get("cause") for m in works for w in m.payload["tasks"] if w.get("skill") == STARTED_SKILL}
     report.check(causes == {None}, "nobody-asked", "the work is told with no line for its cause" if causes == {None} else f"the work is told as asked for in {sorted(map(str, causes))}")
+    begun_once(messages, report)
     ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("ask")).startswith("skill-moves-")]
     given = {m.payload.get("id"): m.at_us for m in on(messages, "act/turns") if m.payload.get("turn") == "given"}
     if not need(report, ends, "moves-asked", "a move of the script's that ended"):

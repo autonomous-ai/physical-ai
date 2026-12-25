@@ -312,7 +312,7 @@ fn guard_now(current: &Mutex<Report>, request_id: String) -> io::Result<Guard> {
 
 /// `tasks/request` and what a start is weighed by, each from its own writers.
 fn starts(bus: &Bus) -> Option<Starts> {
-    Starts::open(&[bus], bus, |bus, topic, kind, writers| {
+    Starts::open(bus, |bus, topic, kind, writers| {
         yes::subscribe(bus, topic, "tasks_starts", kind, writers)
     })
     .inspect_err(|error| eprintln!("pai-tasks: {}: {error}", TasksRequest::TOPIC))

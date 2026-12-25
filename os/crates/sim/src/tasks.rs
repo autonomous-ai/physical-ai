@@ -208,7 +208,6 @@ pub fn serve(
     };
     let (public, app) = (listen("request.sock")?, listen("app.sock")?);
     let mut doors = Doors::bind(
-        bus,
         outcomes,
         |name, type_name, callers| {
             pai_bus::service::Server::bind_private(bus, name, type_name, "tasks", callers)
@@ -285,7 +284,6 @@ impl Doors {
     /// which only the prepare, the stop and a change of the last are on a trusted
     /// route; and its `tasks/run`. A door that can't be bound is said and left out.
     fn bind(
-        asks: &Bus,
         outcomes: &Bus,
         service: impl Fn(&str, &str, &[pai_bus::Writer]) -> io::Result<pai_bus::service::Server>,
         action: impl FnOnce(&[pai_bus::Writer]) -> io::Result<pai_bus::action::Server>,
@@ -313,7 +311,7 @@ impl Doors {
                 }
             }
         }
-        let runs = match action(&[ACT]).and_then(|server| run::Door::new(server, asks, outcomes)) {
+        let runs = match action(&[ACT]).and_then(|server| run::Door::new(server, outcomes)) {
             Ok(door) => Some(door),
             Err(error) => {
                 eprintln!("pai-sim: --tasks: {RUN} is not served on the bus: {error}");

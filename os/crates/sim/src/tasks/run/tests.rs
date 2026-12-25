@@ -58,7 +58,6 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         .unwrap();
     let mut doors = Doors::bind(
         &bus,
-        &bus,
         |name, type_name, callers| {
             service::Server::bind_private_for_test(
                 &bus,
@@ -229,7 +228,6 @@ fn a_goal_that_is_no_confirm_is_dropped_naming_no_cause_as_pai_tasks_drops_it() 
         .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
         .unwrap();
     let mut doors = Doors::bind(
-        &bus,
         &bus,
         |name, type_name, callers| {
             service::Server::bind_private_for_test(

@@ -45,9 +45,8 @@ pub(super) struct Door {
 impl Door {
     /// The goals of `server` (`tasks/run`, as pai-tasks binds it), and
     /// `robot/outcome` on `outcomes`, stamped with its clock when that is the
-    /// scene's. A skill is asked for on either: the talk's asks are on the
-    /// host's clock, `asks`, and the thinking's on the scene's.
-    pub(super) fn new(server: Server, asks: &Bus, outcomes: &Bus) -> io::Result<Self> {
+    /// scene's.
+    pub(super) fn new(server: Server, outcomes: &Bus) -> io::Result<Self> {
         let mut publisher = outcomes.publisher_declared(
             RobotOutcome::TOPIC,
             &RobotOutcome::declaration(),
@@ -56,13 +55,9 @@ impl Door {
         if outcomes.this_boot() == Some(crate::scene::BOOT_ID) {
             publisher.stamp_monotonic_clock();
         }
-        let both = [asks, outcomes];
-        let one = asks.this_boot() == outcomes.this_boot();
-        let starts = Starts::open(
-            &both[usize::from(one)..],
-            outcomes,
-            |bus, topic, kind, _| bus.subscribe_typed(topic, "tasks_starts", kind),
-        )?;
+        let starts = Starts::open(outcomes, |bus, topic, kind, _| {
+            bus.subscribe_typed(topic, "tasks_starts", kind)
+        })?;
         Ok(Self {
             starts,
             server,

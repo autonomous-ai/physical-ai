@@ -1587,11 +1587,11 @@ def living_heard_test():
 
 
 def thought_skill_test():
-    def run(asked=False, told=True, by="thought", whose=None, cause=None, ends=("did",) * 4, over=((27, 28), (28.1, 30), (30.1, 41), (41.1, 42)), nod="did", work="cut", work_s=45.3):
+    def run(asked=False, told=True, works=1, by="thought", whose=None, cause=None, ends=("did",) * 4, over=((27, 28), (28.1, 30), (30.1, 41), (41.1, 42)), nod="did", work="cut", work_s=45.3):
         r = Recording().world(4.0)
-        action = {"kind": "task", "what": "be a cat waking up", "args": {"skill": "act-it-out"}}
-        r.add(26.0, "act/request", {"id": "s-1", "cause": "t-1", "from": by, **({"asked_by": whose} if whose else {}), "action": action})
-        r.add(26.1, "tasks/progress", {"store_id": "5" * 32, "tasks": [{"id": 1, "status": "started", "line_us": 26 * S, "skill": "act-it-out", **({"cause": cause} if cause else {})}]})
+        r.add(26.0, "tasks/request", {"id": "s-1", "from": by, "skill": "act-it-out", "words": "be a cat waking up", **({"cause": whose} if whose else {})})
+        r.add(26.1, "tasks/progress", {"store_id": "5" * 32, "tasks": [{"id": n, "status": "started", "ask": "s-1", "line_us": 26 * S, "skill": "act-it-out", **({"cause": cause} if cause else {})}
+                                                                                for n in range(1, works + 1)]})
         for n, (name, how, (start, end)) in enumerate(zip(check.SKILL_MOVES, ends, over)):
             r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": "agent", "kind": "body", "turn": "given", "why": None, "at_us": int(start * S)})
             r.outcome(end, f"skill-moves-{n}", "s-1", took_ms=int((end - start) * 1000), who="body", what=f"move.{name}", outcome=how)
@@ -1607,6 +1607,7 @@ def thought_skill_test():
     his = dict(asked=True, ends=("did", "did", "cut"), over=((27, 28), (28.1, 30), (30.1, 34.9)))
     expect("thought-skill: its own idea, four moves, passes", run(), 0, "PASS its-own-idea")
     expect("thought-skill: never told of the skill fails", run(told=False), 1, "FAIL skill-told")
+    expect("thought-skill: begun twice by one ask fails", run(works=2), 1, "FAIL begun-once")
     expect("thought-skill: started by the talk fails", run(by="talk"), 1, "FAIL its-own-idea")
     expect("thought-skill: asked for by a line fails", run(whose="l1"), 1, "FAIL its-own-idea")
     expect("thought-skill: its step told as who asked fails", run(cause="t-1"), 1, "FAIL nobody-asked")
@@ -1676,8 +1677,11 @@ def skill_dance_test():
 
 
 def skill_start_test():
-    def run(stop=False, ends=("did",) * 4, over=((14, 15), (15.1, 17), (17.1, 25), (25.1, 26)), skills=("act-it-out",), yes=False, work="cut", work_s=20.6):
+    def run(stop=False, ends=("did",) * 4, over=((14, 15), (15.1, 17), (17.1, 25), (25.1, 26)), skills=("act-it-out",), yes=False, works=1, work="cut", work_s=20.6):
         r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, be a cat waking up.", "finished": True})
+        r.add(13.5, "tasks/request", {"id": "d-1-a1", "from": "talk", "skill": "act-it-out", "words": "be a cat waking up", "cause": "l1"})
+        r.add(13.6, "tasks/progress", {"store_id": "5" * 32, "tasks": [{"id": n, "status": "started", "ask": "d-1-a1", "skill": "act-it-out"}
+                                                                      for n in range(1, works + 1)]})
         if yes:
             r.add(13.0, "voice/heard", {"text": "Yes, go ahead.", "finished": True})
         if stop:
@@ -1691,6 +1695,7 @@ def skill_start_test():
         return r.world(45.0).run("skill-start-stop" if stop else "skill-start", "--asked", "{dir}/asked.jsonl")
     cut = dict(stop=True, ends=("did", "did", "cut"), over=((14, 15), (15.1, 17), (17.1, 20.4)))
     expect("skill-start: offered, begun on the asking, four moves, passes", run(), 0, "PASS on-the-asking")
+    expect("skill-start: begun twice by one ask fails", run(works=2), 1, "FAIL begun-once: works begun by each ask: [2]")
     expect("skill-start: never offered fails", run(skills=()), 1, "FAIL skill-offered: the talk was never offered")
     expect("skill-start: offered without this skill fails", run(skills=("desk-tutor",)), 1, "FAIL skill-offered")
     expect("skill-start: begun only on a yes fails", run(yes=True), 1, "FAIL on-the-asking")
