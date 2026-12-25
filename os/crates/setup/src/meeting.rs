@@ -6,7 +6,7 @@
 //! `pai-setup meeting` waits on the bus while there is something left to come true, keeps each in the
 //! file as it does, and ends itself after the last.
 use pai_bus::{Bus, Publisher};
-use pai_msgs::{FirstUpdate, SetupMeeting, WorldEvent, WorldEventKind, WorldView};
+use pai_msgs::{FirstUpdate, SetupMeeting, WorldEvent, WorldEventKind, WorldState, WorldView};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, io};
@@ -156,7 +156,7 @@ pub fn run(bus: &Bus, marker: &Path, until: Option<Instant>) -> io::Result<Ended
         if until.is_some_and(|until| Instant::now() >= until) {
             return Ok(Ended::Stopped);
         }
-        pai_bus::wait([&events, &world], Duration::from_secs(1))?;
+        pai_bus::wait([&events, &world], WorldState::EVERY)?;
         while let Some(message) = events.recv(Duration::ZERO)? {
             if let Ok(event) = message.parse::<WorldEvent>() {
                 meeting.event(&event, now_ms());
@@ -195,7 +195,6 @@ fn say(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::WorldState;
     use serde_json::{Value, json};
 
     /// `world/state` with nobody there, and `more`.
