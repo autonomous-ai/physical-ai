@@ -8,7 +8,7 @@ use pai_audio::{
     soft_pcm::{SoftFaults, SoftPcm},
     testing::{CaptureControl, ScriptedCapture},
 };
-use pai_msgs::{PlayEnd, split_sound};
+use pai_msgs::PlayedEnd;
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -35,7 +35,6 @@ struct Lamp {
     sound: Subscriber,
     over_voice: Subscriber,
     health: Subscriber,
-    sequence: u64,
 }
 
 impl Lamp {
@@ -64,7 +63,6 @@ impl Lamp {
             there: Arc::new(AtomicBool::new(true)),
             stop: Arc::default(),
             program: None,
-            sequence: 0,
         }
     }
 
@@ -105,20 +103,13 @@ impl Lamp {
 
     fn play(&mut self, of: Option<&str>, from: u64, samples: &[i16], last: bool, drop: bool) {
         let header = SpeakerPlay {
-            audio: Audio {
-                sample_rate: 24_000,
-                channels: 1,
-                sample_format: Audio::S16LE.into(),
-                sequence: self.sequence,
-            },
             of: of.map(str::to_owned),
             from,
             last,
             drop,
         };
-        self.sequence += 1;
         let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
-        let payload = sound_block(&header, &bytes).unwrap();
+        let payload = header.block(&bytes).unwrap();
         self.plays
             .publish_bytes(monotonic_us(), Audio::ENCODING, &payload)
             .unwrap();
@@ -231,7 +222,7 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
             fed += 1;
         }
         while let Some(message) = lamp.sound.recv(Duration::ZERO).unwrap() {
-            let (header, bytes): (MicrophoneSound, _) = split_sound(&message.payload).unwrap();
+            let (header, bytes) = MicrophoneSound::split(&message.payload).unwrap();
             assert_eq!(bytes.len(), 640);
             assert_eq!(header.audio.sequence, blocks, "none is lost");
             blocks += 1;
@@ -256,7 +247,7 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
         words.len() as u64,
         "all of it was heard, each sample once"
     );
-    assert_eq!(told.last().unwrap().ended, Some(PlayEnd::Whole));
+    assert_eq!(told.last().unwrap().ended, Some(PlayedEnd::Whole));
     let took = told.last().unwrap().end_us - told[0].start_us;
     assert!(took > 3_960_000, "{took} us for four seconds");
     assert!(blocks > 100 && kept >= blocks - 1, "{blocks} and {kept}");
@@ -293,7 +284,7 @@ fn with_the_gate_shut_the_microphone_is_closed_and_the_speaker_plays() {
     lamp.microphone.push(&[100; CAPTURE_SAMPLES * 4]);
     lamp.play(Some("a"), 0, &talk(480), true, false);
     let told = lamp.ended("a");
-    assert_eq!(told.last().unwrap().ended, Some(PlayEnd::Whole));
+    assert_eq!(told.last().unwrap().ended, Some(PlayedEnd::Whole));
     assert!(
         lamp.sound
             .recv(Duration::from_millis(50))
@@ -352,7 +343,7 @@ fn a_drop_ends_it_and_what_was_heard_is_told() {
     lamp.play(Some("a"), 0, &[], false, true);
     told.extend(lamp.ended("a"));
     let end = told.last().unwrap();
-    assert_eq!(end.ended, Some(PlayEnd::Dropped));
+    assert_eq!(end.ended, Some(PlayedEnd::Dropped));
     let heard = told.iter().map(|told| told.to).max().unwrap() as usize;
     assert!(
         heard < words.len(),
@@ -388,21 +379,27 @@ fn a_speaker_that_goes_is_told_and_comes_back() {
     lamp.there.store(false, Ordering::Relaxed);
     let faults = lamp.faults.lock().unwrap().clone();
     faults.fail_next("snd_pcm_avail_delay", errno::NODEV);
-    assert_eq!(lamp.ended("a").last().unwrap().ended, Some(PlayEnd::Failed));
+    assert_eq!(
+        lamp.ended("a").last().unwrap().ended,
+        Some(PlayedEnd::Failed)
+    );
     lamp.play(Some("b"), 0, &words[..480], true, false);
-    assert_eq!(lamp.ended("b").last().unwrap().ended, Some(PlayEnd::Failed));
+    assert_eq!(
+        lamp.ended("b").last().unwrap().ended,
+        Some(PlayedEnd::Failed)
+    );
     lamp.there.store(true, Ordering::Relaxed);
     let mut ended = None;
     for ask in 0..50 {
         let of = format!("c{ask}");
         lamp.play(Some(&of), 0, &words[..480], true, false);
         ended = lamp.ended(&of).last().unwrap().ended;
-        if ended == Some(PlayEnd::Whole) {
+        if ended == Some(PlayedEnd::Whole) {
             break;
         }
         thread::sleep(Duration::from_millis(50));
     }
-    assert_eq!(ended, Some(PlayEnd::Whole));
+    assert_eq!(ended, Some(PlayedEnd::Whole));
 }
 
 /// The card ran dry in the middle of an ask, as when the lamp is held up: a pause, and not a sample is lost.
@@ -425,7 +422,7 @@ fn a_card_that_ran_dry_goes_on_where_it_was() {
     let faults = lamp.faults.lock().unwrap().clone();
     faults.fail_next("snd_pcm_avail_delay", errno::PIPE);
     let told = lamp.ended("a");
-    assert_eq!(told.last().unwrap().ended, Some(PlayEnd::Whole));
+    assert_eq!(told.last().unwrap().ended, Some(PlayedEnd::Whole));
     let played: Vec<i16> = lamp
         .out
         .lock()

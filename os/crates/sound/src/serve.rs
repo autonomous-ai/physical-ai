@@ -6,9 +6,7 @@ use crate::{
 };
 use pai_audio::{BLOCK_MS, CAPTURE_RATE, device::CaptureDevice};
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
-use pai_msgs::{
-    Audio, Diagnostic, GateSenses, Level, MicrophoneSound, SpeakerPlay, SpeakerPlayed, sound_block,
-};
+use pai_msgs::{Audio, Diagnostic, GateSenses, Level, MicrophoneSound, SpeakerPlay, SpeakerPlayed};
 use std::{
     io,
     sync::{
@@ -83,7 +81,7 @@ impl Microphone {
                 .flat_map(|sample| sample.to_le_bytes())
                 .collect()
         };
-        let sound = sound_block(&header, &bytes(&first.sound, &block.sound))?;
+        let sound = header.block(&bytes(&first.sound, &block.sound))?;
         self.sound
             .publish_bytes(block.at_us, Audio::ENCODING, &sound)?;
         let kept = header
@@ -137,9 +135,11 @@ pub fn serve<D: CaptureDevice>(
                 let Some(message) = asks.recv(LOOK)? else {
                     continue;
                 };
-                match SpeakerPlay::read(&message.payload) {
-                    Ok(play) => {
-                        let _ = plays.send(play);
+                match SpeakerPlay::split(&message.payload) {
+                    Ok((play, sound)) => {
+                        let sound = sound.chunks_exact(2);
+                        let samples = sound.map(|s| i16::from_le_bytes([s[0], s[1]]));
+                        let _ = plays.send((play, samples.collect()));
                     }
                     Err(why) => {
                         if refused.fetch_add(1, Ordering::Relaxed) == 0 {

@@ -124,7 +124,8 @@ told whether the person is known, nor who.
 
 **Never on the allowlist:** `voice/heard`, `voice/said`, `chat/in`,
 `chat/out`, `humans/*`, `camera/*`, `mic1/audio`, `mic2/audio`, `mic2/over_voice`,
-`speaker/play`, `speaker/played`, `memory/rules`, `schedule/due`, `tasks/status`, `messages/out`, and the
+`speaker/play`, `speaker/played`,
+`memory/rules`, `schedule/due`, `tasks/status`, `messages/out`, and the
 lamp's memory. An add-on that wants more asks the person, like any
 permission, through a later change to this list, not through its own
 manifest.

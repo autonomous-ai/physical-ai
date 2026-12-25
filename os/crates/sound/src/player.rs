@@ -1,6 +1,6 @@
 //! Which sound is next, which has sounded, and how each ask ended. No device and no clock in here.
 use pai_audio::RENDER_RATE;
-use pai_msgs::{PlayEnd, SpeakerPlay, SpeakerPlayed};
+use pai_msgs::{PlayedEnd, SpeakerPlay, SpeakerPlayed};
 use std::{collections::VecDeque, sync::Arc};
 
 /// How many asks that are over it remembers, to answer a `last` or `drop` told again and to know their late blocks.
@@ -34,7 +34,7 @@ enum Part {
         samples: Vec<i16>,
     },
     /// The ask's last sample is before this; none for every ask's.
-    Over(Option<Arc<str>>, PlayEnd),
+    Over(Option<Arc<str>>, PlayedEnd),
 }
 
 /// Sound that has been heard and not been told yet.
@@ -70,7 +70,7 @@ impl Stretch {
 #[derive(Default)]
 pub struct Player {
     asks: VecDeque<Ask>,
-    over: VecDeque<(Arc<str>, PlayEnd)>,
+    over: VecDeque<(Arc<str>, PlayedEnd)>,
     /// Made and not yet given to the card.
     made: VecDeque<Part>,
     /// Given to the card and not yet heard.
@@ -81,7 +81,7 @@ pub struct Player {
 }
 
 impl Player {
-    fn ends(&mut self, of: Arc<str>, how: PlayEnd) {
+    fn ends(&mut self, of: Arc<str>, how: PlayedEnd) {
         self.made.push_back(Part::Over(Some(Arc::clone(&of)), how));
         if self.over.len() == REMEMBERED {
             self.over.pop_front();
@@ -93,9 +93,9 @@ impl Player {
     pub fn take(&mut self, play: SpeakerPlay, samples: Vec<i16>) {
         let Some(of) = play.of else {
             for ask in std::mem::take(&mut self.asks) {
-                self.ends(ask.of, PlayEnd::Dropped);
+                self.ends(ask.of, PlayedEnd::Dropped);
             }
-            self.made.push_back(Part::Over(None, PlayEnd::Dropped));
+            self.made.push_back(Part::Over(None, PlayedEnd::Dropped));
             return;
         };
         if let Some((of, how)) = self.over.iter().find(|(over, _)| **over == *of) {
@@ -108,9 +108,9 @@ impl Player {
         let known = self.asks.iter().position(|ask| *ask.of == *of);
         if play.drop {
             let how = if known.is_some() {
-                PlayEnd::Dropped
+                PlayedEnd::Dropped
             } else {
-                PlayEnd::Failed
+                PlayedEnd::Failed
             };
             if let Some(ask) = known {
                 self.asks.remove(ask);
@@ -130,7 +130,7 @@ impl Player {
                 self.asks.len() - 1
             }
             // Its beginning never came here.
-            None => return self.ends(of.into(), PlayEnd::Failed),
+            None => return self.ends(of.into(), PlayedEnd::Failed),
         };
         let ask = &mut self.asks[at];
         if play.last {
@@ -164,7 +164,7 @@ impl Player {
             let Some((from, samples)) = ask.blocks.front_mut() else {
                 if ask.total.is_some() {
                     let ask = self.asks.pop_front().expect("the first ask");
-                    self.ends(ask.of, PlayEnd::Whole);
+                    self.ends(ask.of, PlayedEnd::Whole);
                     continue;
                 }
                 // Its sound comes too slowly: a pause.
@@ -306,7 +306,7 @@ impl Player {
     fn tell_over(
         &mut self,
         of: Option<Arc<str>>,
-        how: PlayEnd,
+        how: PlayedEnd,
         now_us: u64,
         told: &mut Vec<SpeakerPlayed>,
     ) {
@@ -340,8 +340,8 @@ impl Player {
                 Part::Over(of, how) => {
                     let missed = of
                         .as_ref()
-                        .is_some_and(|of| cut.contains(of) && how == PlayEnd::Whole);
-                    let how = if missed { PlayEnd::Failed } else { how };
+                        .is_some_and(|of| cut.contains(of) && how == PlayedEnd::Whole);
+                    let how = if missed { PlayedEnd::Failed } else { how };
                     for (over, ended) in &mut self.over {
                         if missed && of.as_ref() == Some(over) {
                             *ended = how;
@@ -361,7 +361,7 @@ impl Player {
             }
         }
         for ask in std::mem::take(&mut self.asks) {
-            self.ends(ask.of, PlayEnd::Failed);
+            self.ends(ask.of, PlayedEnd::Failed);
         }
         while let Some(Part::Over(of, how)) = self.made.pop_front() {
             self.tell_over(of, how, now_us, &mut told);

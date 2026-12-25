@@ -2463,8 +2463,8 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`selftest/speaker`](#topic-selftest-speaker) | `pai_msgs/SpeakerCheck` | latest | as it happens | none in 4 s | The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) |
 | [`selftest/speaker/request`](#topic-selftest-speaker-request) | `pai_msgs/SpeakerCheckRequest` | event | each good for 10 s | none in 4 s | pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) |
 | [`speaker/audio`](#topic-speaker-audio) | `pai_msgs/Audio` | event | at least every 100 ms | none in 4 s | A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. |
-| [`speaker/play`](#topic-speaker-play) | `pai_msgs/SpeakerPlay` | event | as it happens | not seen on the lamp read | Sound for the lamp's own speaker, and whose it is: the `Audio` header with `of` (the ask), `from` (the place of its first sample in that ask, from 0), `last` (the ask ends with this block) and `dro`… |
-| [`speaker/played`](#topic-speaker-played) | `pai_msgs/SpeakerPlayed` | event | as it happens | not seen on the lamp read | What has really sounded, about every 20 ms: `of`, the samples `from` to `to` (the first not played), `start_us` and `end_us` on the host's clock, how loud (`level`, 0 to 1, the ring's scale); and w… |
+| [`speaker/play`](#topic-speaker-play) | `pai_msgs/SpeakerPlay` | event | at least every 100 ms | not seen on the lamp read | The lamp's own sound on its way to the speaker (contract 0.252): a header `{of, from, last, drop}`, a line end, then 24 kHz mono S16LE, at most 100 ms, as `json+pcm`. |
+| [`speaker/played`](#topic-speaker-played) | `pai_msgs/SpeakerPlayed` | event | at least every 20 ms; each good for 200 ms | not seen on the lamp read | What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or… |
 | [`speaker/state`](#topic-speaker-state) | `pai_msgs/SpeakerState` | latest | at least every 1 s; each good for 3 s | 1.2 a second | The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran… |
 | [`speaker/volume`](#topic-speaker-volume) | `pai_msgs/SpeakerVolume` | latest | as it happens | 1 in 4 s | The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. |
 | [`speaker1/play`](#topic-speaker1-play) | `pai_msgs/Audio` | event | at least every 100 ms | not seen on the lamp read | — |
@@ -2596,31 +2596,26 @@ Example values (made up from the type, not from a lamp):
 
 ### `speaker/play`
 
-**Type** `pai_msgs/SpeakerPlay` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+**Type** `pai_msgs/SpeakerPlay` v1 · **Kind** event · **Rate** at least every 100 ms · **Seen** not seen on the lamp read
 
-Sound for the lamp's own speaker, and whose it is: the `Audio` header with `of` (the ask), `from` (the place of its first sample in that ask, from 0), `last` (the ask ends with this block) and `drop` (no more of it; without `of`, of anything). 24 kHz mono S16LE, at most 100 ms a block, or none with `last` or `drop`. `last` and `drop` are said again until `speaker/played` answers. Only `pai-speak.service` may write it, checked for each message. (hear-and-speak.md)
+The lamp's own sound on its way to the speaker (contract 0.252): a header `{of, from, last, drop}`, a line end, then 24 kHz mono S16LE, at most 100 ms, as `json+pcm`. `of` is the ask, `from` how many of its samples came before. `drop` comes with no sound: what is in hand of `of` isn't played, without an `of` nothing is. Only `pai-speak` writes it, only `pai-sound` reads it (hear-and-speak.md). Not built yet
 
-- **Published by:** `pai-speak` alone, checked for each message. Not on a lamp yet
+- **Published by:** `pai-speak`, not built yet
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `SpeakerPlay` (`crates/msgs/src/speaker_play.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `(the fields of Audio)` | object, see [`Audio`](#type-audio) | — | — |
 | `of` | string (may be absent) | — | The ask whose sound it is. |
-| `from` | integer | — | How many of the ask's samples came before this block. |
-| `last` | boolean (may be absent) | — | Nothing of the ask comes after this block, which may be empty. |
-| `drop` | boolean (may be absent) | — | What is in hand of the ask isn't played, nor what still comes of it. |
+| `from` | integer | — | How many samples of that ask came before this block. |
+| `last` | boolean (may be absent) | — | Nothing more comes of it: with `from` and this block's samples, its whole length is known. |
+| `drop` | boolean (may be absent) | — | What is still in hand of it is not played, nor any block of it that arrives later. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "sample_rate": 1,
-  "channels": 1,
-  "sample_format": "example",
-  "sequence": 1,
   "of": "example",
   "from": 1,
   "last": true,
@@ -2632,11 +2627,11 @@ Example values (made up from the type, not from a lamp):
 
 ### `speaker/played`
 
-**Type** `pai_msgs/SpeakerPlayed` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+**Type** `pai_msgs/SpeakerPlayed` v1 · **Kind** event · **Rate** at least every 20 ms; each good for 200 ms · **Seen** not seen on the lamp read
 
-What has really sounded, about every 20 ms: `of`, the samples `from` to `to` (the first not played), `start_us` and `end_us` on the host's clock, how loud (`level`, 0 to 1, the ring's scale); and with an ask's end, `ended`: `whole`, `dropped` or `failed`. Never what is said, only which ask. By `pai-sound`
+What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or `failed`. Only `pai-sound` writes it. Not built yet
 
-- **Published by:** `pai-sound`. Not on a lamp yet
+- **Published by:** `pai-sound`, not built yet
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `SpeakerPlayed` (`crates/msgs/src/speaker_play.rs`):
@@ -2644,12 +2639,12 @@ Fields of `SpeakerPlayed` (`crates/msgs/src/speaker_play.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `of` | string (may be absent) | — | The ask. |
-| `from` | integer | — | The first of its samples in this stretch, and the one after the last. |
+| `from` | integer | — | Which of its samples these were: from `from`, up to and without `to`. |
 | `to` | integer | — | — |
-| `start_us` | integer | µs | When they sounded, on the host's monotonic clock, by how much the card still had to play. |
+| `start_us` | integer | µs | When they sounded, on the lamp's clock, by how much the card still had to play. |
 | `end_us` | integer | µs | — |
-| `level` | number | 0 to 1 | How loud, 0 to 1, on the scale of the ring's face. |
-| `ended` | one of `whole`, `dropped`, `failed` (may be absent) | — | The ask is over, and how. |
+| `level` | number | 0 to 1 | How loud, 0 to 1, for the ring and the body. |
+| `ended` | one of `whole`, `dropped`, `failed` (may be absent) | — | Once the ask is over. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -8383,19 +8378,6 @@ The stand a person asked of the body (`body/stand_asked`, kept by the bus) as `b
 |---|---|---|---|
 | `share` | integer | — | — |
 | `at_unix_ms` | integer | ms since 1970 | — |
-
-<a id="type-audio"></a>
-
-### `Audio`
-
-One block of sound from a microphone (`mic1/audio`, `mic2/audio`).
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `sample_rate` | integer | Hz | Samples a second for each channel, in hertz. |
-| `channels` | integer | — | How many channels are interleaved in the block. |
-| `sample_format` | string | — | How one sample is written: `Audio::S16LE` is signed 16 bits, low byte first. |
-| `sequence` | integer | — | The block's count since the microphone's owner started, from 0. |
 
 <a id="type-body"></a>
 

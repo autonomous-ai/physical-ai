@@ -115,16 +115,17 @@ something may be said.
 
 Today the sound goes from one process of `pai-voice` to another, and no other program can see it. Both topics are
 private: the sound is the lamp's words. And each has one writer, which its readers check (`WRITERS`): `pai-speak.service`
-for the first, or any program could speak as the lamp, and `pai-sound.service` for the second.
+for the first, or any program could speak as the lamp, and `pai-sound.service` for the second. The messages are
+`pai_msgs::SpeakerPlay` and `pai_msgs::SpeakerPlayed` ([contract 0.252](contract/0.252.md)).
 
-**`speaker/play`**: event; `pai-speak` writes, `pai-sound` reads. Sound as the microphones' is sent (`pai_msgs::Audio`,
-24 kHz, 20 ms a block), with a header that says:
+**`speaker/play`**: event; `pai-speak` writes, `pai-sound` reads. Sound as the microphones' is sent (a header, a
+line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The header says:
 
 | Field | |
 |---|---|
 | `of` | The ask whose sound it is |
 | `from` | How many samples of that ask came before this block. For a block lost on the way silence of its length is played, so that all after it sounds at its time |
-| `last` | Nothing more comes of it |
+| `last` | Nothing more comes of it. With `from` it says how long the ask was, so a lost end is known too |
 | `drop` | No sound with it: what is still in hand of `of` is not played, nor any block of it that arrives later. Without an `of`: everything |
 
 **`speaker/played`**: event, about every 20 ms while it sounds; `pai-sound` writes, `pai-speak`, `pai-hear`, `pai-stop`,
@@ -132,7 +133,7 @@ for the first, or any program could speak as the lamp, and `pai-sound.service` f
 
 | Field | |
 |---|---|
-| `of` | The ask |
+| `of` | The ask. Without one only as the answer to a drop of everything |
 | `from`, `to` | Which of its samples these were |
 | `start_us`, `end_us` | When they sounded, on the lamp's clock, from how much the card still had to play. When the sound leaves the loudspeaker has never been measured |
 | `level` | How loud, 0 to 1, for the ring and the body |

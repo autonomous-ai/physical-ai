@@ -274,13 +274,14 @@ mod tests {
                     let at = (look as usize - 500) / 10 * 480;
                     for from in [at, at + 480, at + 960] {
                         if from < words.len() {
-                            let play = serde_json::json!({
-                                "sample_rate": 24_000, "channels": 1, "sample_format": "S16LE",
-                                "sequence": 0, "of": "a", "from": from,
-                                "last": from + 480 == words.len(),
-                            });
+                            let play = SpeakerPlay {
+                                of: Some("a".into()),
+                                from: from as u64,
+                                last: from + 480 == words.len(),
+                                drop: false,
+                            };
                             let samples = words[from..from + 480].to_vec();
-                            player.take(serde_json::from_value(play).unwrap(), samples);
+                            player.take(play, samples);
                         }
                     }
                 }
@@ -301,7 +302,10 @@ mod tests {
                     .iter()
                     .all(|&sample| sample == 0)
             );
-            assert_eq!(played.last().unwrap().ended, Some(pai_msgs::PlayEnd::Whole));
+            assert_eq!(
+                played.last().unwrap().ended,
+                Some(pai_msgs::PlayedEnd::Whole)
+            );
             assert_eq!(played.last().unwrap().to, words.len() as u64);
             let mut heard = Vec::new();
             for said in told.try_iter() {

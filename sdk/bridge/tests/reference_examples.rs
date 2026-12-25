@@ -69,6 +69,8 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SpeakerCheck>(&mut failed, "topics.md selftest/speaker", r#"{"id": "example", "verdict": "example", "reason": "example", "rise_db": 0.5, "delay_ms": 1, "cancelled_db": 0.5, "cancelled_median_db": 0.5, "cancelled_lower_bound": true, "turn_age_s": 1}"#);
     check::<pai_msgs::SpeakerCheckRequest>(&mut failed, "topics.md selftest/speaker/request", r#"{"id": "example", "occasion": "example"}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md speaker/audio", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
+    check::<pai_msgs::SpeakerPlay>(&mut failed, "topics.md speaker/play", r#"{"of": "example", "from": 1, "last": true, "drop": true}"#);
+    check::<pai_msgs::SpeakerPlayed>(&mut failed, "topics.md speaker/played", r#"{"of": "example", "from": 1, "to": 1, "start_us": 1, "end_us": 1, "level": 0.5, "ended": "whole"}"#);
     check::<pai_msgs::SpeakerState>(&mut failed, "topics.md speaker/state", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "mute_generation": 1, "volume_raw": 1, "muted": true}"#);
     check::<pai_msgs::SpeakerVolume>(&mut failed, "topics.md speaker/volume", r#"{"volume": 1, "muted": true}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md speaker1/play", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
