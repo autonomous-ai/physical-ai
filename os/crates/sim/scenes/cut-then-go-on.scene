@@ -1,5 +1,5 @@
 # "Go on" that cuts into a long story (line-10 on the test lamp, 25 Dec 07:19, #12831 c8050790069). The lamp has told its story
-# for half a minute: the call by name is long over, and so is the window of any words before. He begins to speak without its name, and the
+# for 26 s (the stand-in voice says 30 s of one at most): the call by name is long over, and so is the window of any words before. He begins to speak without its name, and the
 # voice goes quiet a moment before his line begins, so the lamp no longer speaks as the line is first read, and the end of
 # its words is told only once his are in. He was in the middle of a talk with it: the line is to be called at once by the
 # window, told as said over the lamp's words, and answered. He looks away, so nothing rests on his face. Run it with
@@ -8,5 +8,5 @@
 0:08 sit
 0:15 say Hey Lamp, tell me a long story.
 0:20 look away
-0:52 speak 0:53 go on
-1:12 end
+0:44 speak 0:45 go on
+1:04 end
