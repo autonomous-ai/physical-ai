@@ -215,14 +215,12 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   the moment it stops. While the kit watches, the card is the simulated lamp's camera picture for
   every reader: pai-control's snapshot and stream and the voice's look get it as the kit does. The
   host's camera is not opened for it, and `DIR/sight.jpg` stays unwritten.
-- Real faces (`--faces[=mouth,seems,who]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
+- Real faces (`--faces[=mouth,who]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
   face (people.rs) stays the default. With the flag, the lamp's own picture (`sight.jpg`, the host's webcam)
   is read about five times a second by the eyes' own code, as a lamp's eyes read their camera: YuNet finds the
   faces (CPU, pure Rust ONNX, on x86 and aarch64), and `humans/faces/tracked`, `room/presence` and
   `eyes/near` say what was found, with passing ids, yaw and `facing` from the five marks. `mouth` (the
-  default with the flag) runs Face Mesh V2 on the largest face so each face's `speaking` is judged from its lips;
-  `seems` adds Blendshape V2 on the near face, said on `humans/seems` at most every 2 s (it reads a person's
-  expression, which a lamp reads only on its owner's yes: here the flag is the developer's own yes). The weights
+  default with the flag) runs Face Mesh V2 on the largest face so each face's `speaking` is judged from its lips. The weights
   are not in the image or the repository: they are fetched once, on first use, into the lamp's folder
   (`models/`, or `--faces-models DIR`), from the same release URLs, sizes and SHA-256 the product pins in
   `deploy/product/models.json`, and kept only when those match (curl does the transfer). Without `who`, no

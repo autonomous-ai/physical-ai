@@ -837,7 +837,34 @@ impl ActRequest {
     /// Whose light an agent's is at `light/call`: its work's, so that it never takes the place of
     /// one a person asked for, and goes as the work does.
     pub fn agents(task: u64) -> String {
-        format!("agent:{task}")
+        format!("{}{task}", Self::AGENTS)
+    }
+
+    /// How [`Self::agents`] begins: an act's claim that has it is some work's own.
+    pub const AGENTS: &str = "agent:";
+
+    /// The end of the work `task`, as its own door asks it: all it has under way goes back.
+    pub fn work_over(task: u64, at_us: u64) -> Self {
+        Self {
+            id: format!("work-over-{task}"),
+            at_us,
+            cause: None,
+            asked_by: None,
+            work: None,
+            piece: None,
+            from: ActFrom::Agent,
+            task: Some(task),
+            action: StepAction {
+                kind: ActionKind::Withdraw,
+                what: task.to_string(),
+                answers: None,
+                args: BTreeMap::new(),
+            },
+            drawn: None,
+            when: None,
+            said_us: None,
+            caller: None,
+        }
     }
 
     /// The priority a computer's program names for its act, if it names one.
@@ -905,13 +932,21 @@ impl ActRequest {
                 ActionKind::Withdraw,
             ];
             // The `light` tool is a call, as the talk's is, with its end: without `seconds` it
-            // would be the person's own light. No other call is an agent's.
+            // would be the person's own light.
             let light = self.action.kind == ActionKind::Call
                 && crate::ActionServer::of_setting(&self.action.what)
                     == Some(crate::ActionServer::Light)
                 && self.action.args.contains_key("seconds");
-            if !light && !kinds.contains(&self.action.kind) {
-                return invalid("an agent moves, lights, and takes its own acts back".into());
+            // The `timer` tool, whose door says who asked for the work: what it sets is that person's.
+            let timer = self.action.kind == ActionKind::Call
+                && crate::Actor::SCHEDULE_CALLS.contains(&self.action.what.as_str())
+                && (self.caller.as_ref()).is_some_and(|caller| !caller.everyone);
+            if !light && !timer && !kinds.contains(&self.action.kind) {
+                return invalid(
+                    "an agent moves, lights, sets timers for whoever asked for its work, and takes \
+                     its own acts back"
+                        .into(),
+                );
             }
         }
         if let Some(cause) = &self.cause {
@@ -952,6 +987,15 @@ impl ActRequest {
             let args = serde_json::json!(self.action.args);
             if crate::Setting::asked(&args).is_none() {
                 return invalid("no such setting, or not a value it takes".into());
+            }
+        }
+        if self.action.kind == ActionKind::Call && crate::is_their_face(&self.action.what) {
+            if self.from != ActFrom::Talk || self.asked_by.is_none() {
+                return invalid("a face is learned or forgotten for a person's line alone".into());
+            }
+            let args = serde_json::json!(self.action.args);
+            if !crate::asks_their_face(&self.action.what, &args) {
+                return invalid("not what is asked of a face".into());
             }
         }
         if self.action.kind == ActionKind::Task {

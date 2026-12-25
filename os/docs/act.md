@@ -21,6 +21,9 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - **Where:** the build's (`os/acts`) are carried in `pai-act`, which lays them out in `/run/pai-acts` as it
     starts. An act added on the lamp goes in `/var/lib/pai-acts/acts`: no build, no restart. One of the same name
     there counts before the build's.
+  - **The dances** are the acts whose names begin with `dance_` or `music_`: the app's Try page is done by one played to
+    its end ([cloud.md](cloud.md)). Each lights the lamp warm and low while it plays. `dance_long` is three in a row, for
+    when a person asks for a long one.
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
@@ -33,7 +36,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     let go as any turn is, and the act goes on; another act of a lower rank is still `busy`. A newer move of its own takes the
     place of the one before. Its light, asked again under one id, holds until the act ends and is then given
     back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script`, `not_begun`), or
-    `cut` (`stopped`, `outranked`, `instead`, `withdrawn`). An act that only lights has the head too.
+    `cut` (`stopped`, `outranked`, `instead`, `withdrawn`). `by` says who cut it: `person` for a stop, else the asker whose
+    ask took its place, with that ask in `by_ask`. An act that only lights has the head too.
     One that lit the ring and asked for no move is told as the light's (`who: light`), any other as the body's.
     `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done.
   - **At a moment,** `when: {at_us}` on the lamp's own clock: the script starts at once and its first ask waits, so
@@ -108,8 +112,10 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   and any skill on the robot (`args.skill`), also between two moves, before its first, or before it has
   a number. `pai-act` asks `tasks/stop` for each, by its number, and its end is told as any stop's is.
   Other work, with nothing on the robot just then, goes on.
-- An act for work that `pai-act` didn't start, or no longer knows after a restart, is refused as
-  `unknown_work`: nobody could tell whether a stop has ended it.
+- **Which work there is** `pai-act` reads on `tasks/progress`, whoever started it: the talk, a computer or
+  an agent's own tab. Work that is no longer under way there has its acts ended here, and what waits leaves
+  its queue. An act of work that `pai-tasks` doesn't say is refused as `unknown_work`: nobody could tell
+  whether a stop has ended it.
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
   way and its light end, what waits leaves its queue, and nothing asked for it later gets a turn. Any
   other `what` is an act of the same work.
@@ -212,10 +218,15 @@ before that.
   ends it.
 - **Each move says which one it takes the place of** (`body/move`'s `instead`):
   the last one sent whose end isn't told yet, else the one `body/now` says
-  plays, else null for none. The body checks that against what really plays and
-  weighs no rank. Attention's turn to a caller says nothing of it and cuts by
-  its claim. Nor does a move asked while one plays that a sender asked of the
-  body itself, as the skills still do: their claims rank the two.
+  plays, else null for none. When the body refuses the last one sent for another
+  ask's move, that move, its outcome's `by_ask`, still has the head: a look may
+  wait there for the lamp to stand up, which `body/now` doesn't say. The body
+  checks that against what really plays and weighs no rank. Attention's turn to a
+  caller says it too: by its claim alone the body kept a program's gesture asked
+  at a talk's level, or a person's dance, and dropped the look (the laptop team
+  on #12831, 8061082778). An app's own move says nothing of it, nor does a move
+  asked while one plays that a sender asked of the body itself, as the skills
+  still do, a call included (`body/now`'s `other`): their claims rank the two.
 - **A person's newer move takes the older one's place at once** (0.161), as
   people change their minds: it cuts the move that plays, and what still waited
   of the older line is told `withdrawn`. Newer is the line that ended later
@@ -361,10 +372,12 @@ before that.
   that is still running, or waits for its line's verdict, is passed over as
   `already_set`.
 - **A `call`** is a setting by its name, and goes to the part that serves it
-  (`pai_msgs::ActionServer::of_setting`): a light to `pai-light` on
-  `light/call`, the volume to `pai-voice` on `volume/call`, a timer or reminder to `pai-schedule` on
-  `schedule/call`. A name nobody has is refused here as `unknown_function`, with `error` in words. `set_setting {name, value}` goes to the program
-  that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice`, the
+  (`pai_msgs::Actor::of_ask`): a light to `pai-light` on `light/call`, a
+  timer or a reminder to `pai-schedule` on `schedule/call`, the volume to `pai-voice` on `volume/call`.
+  A name nobody has is refused here as `unknown_function`, with `error` in words.
+  `remember_face` and `forget_face` go to `pai-eyes` on
+  `eyes/who`, the forget by memory's id of who said the line (contract 0.202). `set_setting {name, value}` goes to the program
+  that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice` on `volume/call`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
   `tasks/remote_default`. It

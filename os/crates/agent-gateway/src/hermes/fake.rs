@@ -157,6 +157,11 @@ impl Fake {
         self.dir.path().join("hermes-direct.json")
     }
 
+    /// Hermes' own folder.
+    pub fn home(&self) -> std::path::PathBuf {
+        self.dir.path().join(".hermes")
+    }
+
     pub fn knobs(&self, f: impl FnOnce(&mut Knobs)) {
         f(&mut self.inner.lock().knobs);
     }

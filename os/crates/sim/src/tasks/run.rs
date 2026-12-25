@@ -6,7 +6,9 @@
 //! A confirm the stand-in refuses is `dropped` with its code; a confirmed one
 //! is told as a task (`tasks/step`, `tasks/status`) and, once that has ended,
 //! finished `succeeded` and told `did`, or `cancelled` and `cut` when it was
-//! stopped. The mind never cancels a run (it is
+//! stopped. A goal that names a `skill` (contract 0.201) starts at once with its
+//! `words`, with nothing prepared before it, and its number is the first word on
+//! how it goes. The mind never cancels a run (it is
 //! no caller of `tasks/cancel`), so a cancel is not served.
 use super::{RUN, Store, reply, tell};
 use pai_bus::action::{Goal, Outcome, Server};
@@ -116,6 +118,16 @@ impl Door {
             .as_str()
             .filter(|cause| pai_msgs::is_id(cause))
             .map(str::to_owned);
+        // A skill is asked for by name: no offer before it, so its words are the work.
+        if confirm.get("skill").is_some() {
+            let mut offered = json!({"op": "prepare", "text": confirm["words"]});
+            if confirm["person"].is_string() {
+                offered["person"] = confirm["person"].clone();
+            }
+            let offered = reply(&offered, true, store, |_, _| {});
+            confirm["id"] = offered["id"].clone();
+            confirm["prepared_digest"] = offered["prepared_digest"].clone();
+        }
         let mut started = None;
         let answer = reply(&confirm, true, store, |task, work| {
             started = Some((task, work));
@@ -128,6 +140,7 @@ impl Door {
         match self.server.accept(goal) {
             Ok(key) => {
                 eprintln!("pai-sim: --tasks: {RUN} answered: a run begins");
+                let _ = self.server.feedback(&key, &json!({"id": task}));
                 let told = self.told.0.clone();
                 let ended = key.clone();
                 self.asks.push((key, ask));

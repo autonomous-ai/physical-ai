@@ -28,7 +28,7 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `robot/outcome` | event | `pai-act`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-voice`, `pai-world` |
 | `schedule/next` | – | `pai-world` |
 
@@ -36,7 +36,7 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 
 | It answers | Asked by |
 |---|---|
-| `schedule/call` | `pai-act`, `pai-cloud`, `pai-mind`, `pai-skills`, `pai-voice` |
+| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-voice` |
 
 | It asks | Answered by |
 |---|---|
@@ -48,7 +48,7 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 - **On a lamp:** `os/deploy/product/pai-schedule.service`
 - **Tests:** beside the code and in `os/crates/schedule/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-schedule`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `skill-look`, `task`, `task-stop`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

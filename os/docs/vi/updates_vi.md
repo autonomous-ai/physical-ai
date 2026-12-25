@@ -135,6 +135,15 @@ tăng gấp đôi thời gian chờ đến tối đa 30 phút; mắt hỏi lại
 trong lúc đó không đọc hoạt động. Khi quay về 21233, đèn khôi phục hai tệp
 của bản đó, không có `,activity`.
 
+Ngày 24/12/2026, hai tệp này bỏ `,expression` cùng chú thích của nó, và dòng
+lệnh của pai-eyes bỏ mô hình `--seems-blendshapes`, mà `install` không còn cài
+(eyes.md, "How the person at the lamp seems: taken out"). Phép thử chỉ áp dụng
+đúng những thay đổi này (`EDITED`). pai-eyes vẫn nhận tùy chọn và
+`,expression` của dòng cũ một lần rồi bỏ qua; pai-npu không còn phục vụ mô
+hình `expression` và cũng bỏ qua `,expression` của mình. Tệp mô hình đã có
+trên đèn vẫn nằm nguyên đó. Khi quay về 21233, đèn khôi phục hai tệp của bản đó, và mắt của
+bản đó lại đọc nét mặt gần.
+
 Tệp unit của pai-npu không còn `--socket`, và chú thích của pai-control
 nêu `npu/app` của bus thay cho `npu.sock` (#10152: `npu.sock` chuyển sang
 bus). Tệp unit của pai-npu cũng không còn `--faces-socket`, và chú thích

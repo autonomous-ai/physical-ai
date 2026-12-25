@@ -30,8 +30,12 @@ Until 25 December 2026 `pai-actions` did.
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
 
 - **On `schedule/call`** a tool is `{"op":"call","name","args"}`, with `caller`, `id` and `cause` beside
-  it if known. Its callers are `pai-act`, `pai-mind`, `pai-cloud` and `pai-skills` (as `pai`) and
-  `pai-voice` (root).
+  it if known. Its callers are `pai-act`, `pai-mind`, `pai-cloud`, `pai-skills` and
+  `pai-control` (as `pai`) and `pai-voice` (root).
+- **An agent's work** (contract 0.207) asks through its door, `pai-control`: a change by `act/ask`, the list here. Its
+  claim names it (`claim.source`, `agent:7`). What it sets keeps that in the id of its ask (`agent:7.` and the rest),
+  which the store already keeps with each item, so an older build reads the same store. It changes only those: any other
+  is `not_yours`, also one the person it works for set. In the list its own have `yours: true`.
 - **The voice, the app and a skill's step** ask through `pai_schedule::door`, which picks the way. It
   asks once: when no answer comes, the change may have been made, and it says so.
 - **`schedule_change`** is for such programs alone: `pai-act` takes it from `pai-bridge` and nobody else, it is
@@ -1630,8 +1634,11 @@ and the person's text), from a clip the voice rendered while its speech
 service answered ([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
 The mind sends `ack` once it was heard to its end, or the person stopped it.
-Cut or never begun, it is still due and is asked again; begun and cut, the
-model is told so, and its quiet then means that they have had it. While the lamp is
+Cut or never begun, it is still due and is asked again. Begun and cut, the
+model is told so with the very words that were heard, and its quiet then means that they
+have had it. Words nobody heard any of are said at the next ask as they were written. A newer
+line doesn't drop it: the voice says it in its first pause
+([0.209](contract/0.209.md)). While the lamp is
 muted or its slide is shut it isn't asked, and stays due. The contract:
 [0.177](contract/0.177.md). Tests:
 `cargo test -p pai-mind --lib owed`.

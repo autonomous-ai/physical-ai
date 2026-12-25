@@ -215,8 +215,8 @@ fn the_kit_asks_only_while_the_kit_is_on_and_only_its_own() {
     }
     // The bridge asks for nothing else, the kit on or not.
     for asked in [
-        r#"{"off": "dance"}"#,
-        r#"{"remove": "dance"}"#,
+        r#"{"off": "curtsy"}"#,
+        r#"{"remove": "curtsy"}"#,
         r#"{"list_pushed_by": "c_1"}"#,
     ] {
         assert_eq!(
@@ -385,17 +385,17 @@ fn a_kit_push_never_takes_a_lamp_skills_or_a_computers_name_and_replaces_its_own
     let lamp = lamp();
     skill(
         &lamp.skills,
-        "dance",
-        "kind = \"core\"\ntool = \"dance\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Dance.\"\n",
+        "curtsy",
+        "kind = \"core\"\ntool = \"curtsy\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Dance.\"\n",
     );
-    let sha = staged(&lamp, "dance", &TEXTS.replace("desk_texts", "my_dance"));
+    let sha = staged(&lamp, "curtsy", &TEXTS.replace("desk_texts", "my_dance"));
     let refused = install(&lamp, &sha);
     assert_eq!(
         refused["refused"],
-        "not installed: dance is a core skill, which comes with the lamp: a pushed skill never takes its place, so give yours another name"
+        "not installed: curtsy is a core skill, which comes with the lamp: a pushed skill never takes its place, so give yours another name"
     );
     // A tool a lamp skill has is refused as a load refuses it.
-    let sha = staged(&lamp, "other-dance", &TEXTS.replace("desk_texts", "dance"));
+    let sha = staged(&lamp, "other-dance", &TEXTS.replace("desk_texts", "curtsy"));
     assert!(install(&lamp, &sha)["refused"].is_string());
     // A computer's push of the name stays.
     let computer = skill(
@@ -673,12 +673,12 @@ fn check_holds_every_rule_of_a_kit_push_but_the_grant_limit() {
     assert!(typo.contains("tol"), "{typo}");
     skill(
         &lamp.skills,
-        "dance",
-        "kind = \"core\"\ntool = \"dance\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Dance.\"\n",
+        "curtsy",
+        "kind = \"core\"\ntool = \"curtsy\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Dance.\"\n",
     );
     let taken = kit_check(
         &lamp.skills,
-        &made("dance", &format!("version = \"1.0.0\"\n{TEXTS}")),
+        &made("curtsy", &format!("version = \"1.0.0\"\n{TEXTS}")),
     )
     .unwrap_err();
     assert!(taken.contains("never takes its place"), "{taken}");

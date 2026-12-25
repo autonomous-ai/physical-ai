@@ -6179,7 +6179,9 @@ của builder đầu tiên trên #8240):
   đi cùng chính `new` (`--task`) thì được kiểm. Phiên được gọi tên, agent
   cloud, Devin (lời gõ sau) và OpenClaw (lời đầu được chứng minh riêng) giữ
   như trước. Dispatch ở `uncertain` với mã `start_checking`. Nó không quay
-  về `prepared` hay `queued`, và không bao giờ tự gửi lại.
+  về `prepared` hay `queued`, và không bao giờ tự gửi lại. Trong lúc đó
+  `tasks/progress` báo nó là `started`: việc có thể đang chạy ở đó, nên đèn
+  không nói là nó đã hỏng.
 - **Tìm trong 15 phút.** Ở vòng kế tiếp, rồi mỗi 30 giây
   (`START_LOOK_EVERY_MS`), worker Harness chạy một `harness ps --machine
   <id> --json` (`Cli::started`, `read_timeout`), không bao giờ trên đường
@@ -6772,11 +6774,12 @@ dấu không ghi được thì trả lời `forget_failed`. Cuộc trò
 chuyện được giữ của mỗi agent trực tiếp được kết thúc và xóa
 (`Direct::forget`): ngay lập tức khi không có lượt nào đang chạy, nếu không
 thì sau lượt đó và trước lượt kế tiếp; trên Hermes phiên riêng của mỗi tác vụ
-mất đi khi nó kết thúc. Lần nào gateway từ chối thì được thử
+mất đi khi nó kết thúc, cùng các bức ảnh mà công cụ đưa cho nó. Lần nào gateway từ chối thì được thử
 lại và không giữ tác vụ nào; pai-tasks khởi động lại trước khi xong thì mất
 lần đó của OpenClaw. Những gì Hermes đã giữ về người dùng trước khi việc này bị tắt,
-`memories/` của chính nó và lời trong log, cũng bị xóa
-(`hermes_config::forget`); không xóa được thì câu trả lời là
+`memories/` của chính nó và lời trong log, cũng bị xóa, cùng các bức ảnh mà
+công cụ đưa cho nó, kể cả ảnh từ camera của robot, được nó giữ thành tệp trong
+`image_cache/` một ngày (`hermes_config::forget`); không xóa được thì câu trả lời là
 `forget_failed`. Một tác vụ giao sau đó có
 bản ghi của nó. Giọng nói cũng buông việc nó giao gần nhất (`HANDED`), dù
 tasks part trả lời thế nào, nên không có ghi chú việc-còn-mở nào và không có "mất sau khi

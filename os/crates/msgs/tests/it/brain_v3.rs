@@ -519,7 +519,7 @@ fn a_models_use_says_when_it_opened_and_how_a_reread_ended() {
 }
 
 #[test]
-fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
+fn a_line_has_its_words_and_says_why_exactly_when_called() {
     let read: HearingLine = contract(
         json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
                "who": 1, "start_us": 2, "words": "good morning",
@@ -534,6 +534,11 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check(), Ok(()));
     }
+    // Its words so far, while it is still being said (contract 0.158).
+    let so_far: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+        "called": {"open": false}, "start_us": 1, "words": "good"}))
+    .unwrap();
+    assert_eq!(so_far.check(), Ok(()));
     for (opened, read_as) in [
         ("person", OpenedBy::Person),
         ("touch", OpenedBy::Touch),
@@ -615,6 +620,18 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         },
         HearingLine {
             words: Some(" ".into()),
+            ..read.clone()
+        },
+        // Words not known are none, and known to be so once it is over.
+        HearingLine {
+            words_unknown: true,
+            ..read.clone()
+        },
+        HearingLine {
+            r#final: false,
+            words: None,
+            sound: None,
+            words_unknown: true,
             ..read.clone()
         },
         HearingLine {
@@ -2151,7 +2168,7 @@ fn the_decoded_look_is_announced_and_its_pixels_stay_in_the_ring() {
 fn the_ring_is_handed_by_a_private_call_to_the_vision_programs_alone() {
     const { assert!(CameraRingRequest::PRIVATE) };
     assert_eq!(CameraRingRequest::SERVICE, "camera/ring");
-    assert_eq!(CameraRingRequest::CALLERS.len(), 8);
+    assert_eq!(CameraRingRequest::CALLERS.len(), 7);
     let asked: CameraRingRequest = contract(json!({}), &[]);
     assert_eq!(asked, CameraRingRequest::default());
     // The design's ring as the bench lays it out: a page for the ring's own
@@ -2888,6 +2905,22 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         serde_json::json!({"text": "tea", "seconds": 5}),
         "set_timer"
     ));
+    // A timer says whose it is, one person's or the room's, and is one of the schedule's own functions.
+    let timer = |what: &str, caller: serde_json::Value| {
+        let request: ActRequest =
+            serde_json::from_value(serde_json::json!({"id": "t1", "at_us": 1,
+            "from": "agent", "task": 7, "caller": caller,
+            "action": {"kind": "call", "what": what, "args": {"text": "tea", "seconds": 5}}}))
+            .unwrap();
+        request.check().is_ok()
+    };
+    let person = "p-0123456789abcdef";
+    let theirs = serde_json::json!({"asker": {"person": person}, "setter": person});
+    assert!(timer("set_timer", theirs.clone()));
+    assert!(timer("cancel_reminder", serde_json::json!({})));
+    assert!(!timer("set_timer", serde_json::json!({"everyone": true})));
+    assert!(!timer("schedule_change", theirs.clone()));
+    assert!(!timer("volume_up", theirs));
     assert!(!ask("talk", 7.into(), "body", None));
     assert!(ask("talk", ().into(), "body", None));
     let may = pai_msgs::ActAskReply::may_ask;

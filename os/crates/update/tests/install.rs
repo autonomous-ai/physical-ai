@@ -4936,7 +4936,7 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
     let skills = fs::read_to_string(lamp.on("/etc/systemd/system/pai-skills.service")).unwrap();
     assert!(skills.contains("--say-socket /run/pai-say/say.sock"));
     assert!(skills.contains("--dir /var/lib/pai/skills"));
-    // Dance's tool reaches the model from pai-skills' own folder, which the
+    // A skill's tool reaches the model from pai-skills' own folder, which the
     // voice reads at each session (#1656), not the actions part's.
     assert!(skills.contains("--tools-dir /run/pai-skills"));
     // Who is known for a watch and a hello (#1685) is asked of the eyes on
@@ -4957,8 +4957,8 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
 fn an_install_puts_a_core_skills_changed_file_back_and_says_so() {
     let mut lamp = Lamp::new(189, &[]);
     lamp.install().unwrap();
-    let path = "/var/lib/pai/skills/dance/skill.toml";
-    let ours = fs::read(skills_root().join("dance/skill.toml")).unwrap();
+    let path = "/var/lib/pai/skills/pose/skill.toml";
+    let ours = fs::read(skills_root().join("pose/skill.toml")).unwrap();
     fs::write(lamp.on(path), "enabled = false\n").unwrap();
     lamp.said.clear();
     lamp.install().unwrap();
@@ -4986,14 +4986,14 @@ fn reinstall_leaves_an_earlier_local_trial_and_prunes_only_its_core_entry() {
     fs::copy(source.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
     let trial = fs::read(source.join("skill.toml")).unwrap();
     fs::write(&toml, &trial).unwrap();
-    fs::write(state.join("on"), "dance\nsmoky-air\n").unwrap();
+    fs::write(state.join("on"), "pose\nsmoky-air\n").unwrap();
     fs::write(state.join("off"), "light-out\n").unwrap();
     lamp.install().unwrap();
     assert_eq!(fs::read(toml).unwrap(), trial);
     // #2585 drops a retired name from the core turn-on record. The
     // installed trial remains enabled and the person's stop list survives.
     assert!(pai_skills::load(&folder).unwrap().enabled);
-    assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "dance\n");
+    assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "pose\n");
     assert_eq!(
         fs::read_to_string(state.join("off")).unwrap(),
         "light-out\n"
@@ -5053,7 +5053,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
             .last()
             .unwrap()
             .starts_with(
-                "The skills here give the model 8 functions (dance, lamp_help, light_scene, move_lamp, point_light, prepare_to_unplug, set_pose, wellbeing_nudges)."
+                "The skills here give the model 7 functions (lamp_help, light_scene, move_lamp, point_light, prepare_to_unplug, set_pose, wellbeing_nudges)."
             ),
         "{listed}"
     );
@@ -5659,7 +5659,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let (notices, models): (Vec<_>, Vec<_>) = all
         .iter()
         .partition(|model| model.path.starts_with(NOTICES));
-    assert_eq!((models.len(), notices.len()), (16, 6));
+    assert_eq!((models.len(), notices.len()), (15, 6));
     let release = "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/";
     let same_voice_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-04/";
@@ -5788,25 +5788,20 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         include_str!("../../../deploy/product/pai-name.service")
             .contains("--models /opt/pai/name/models")
     );
-    // The mesh and Blendshape V2 (#1671, #2799): placed beside YuNet and
-    // SFace at the eyes' own pins, and passed by the product's unit, so how
-    // a face seems is read by Blendshape V2 on every lamp.
-    for (name, pin) in [
-        ("face_mesh_v2.onnx", include_str!("../../eyes/src/mesh.rs")),
-        (
-            "face_blendshapes.onnx",
-            include_str!("../../eyes/src/blendshapes.rs"),
-        ),
-    ] {
-        let model = find(name);
-        assert_eq!(model.path, format!("/opt/pai/eyes/models/{name}"));
-        assert!(pin.contains(&model.sha256), "{name}");
-    }
-    assert!(eyes.contains(
-        "--mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx"
-    ));
-    assert_eq!(find("face_mesh_v2.onnx").bytes, 4_915_552);
-    assert_eq!(find("face_blendshapes.onnx").bytes, 1_882_583);
+    // The mesh: placed beside YuNet and SFace at the eyes' own pin, and
+    // passed by the product's unit. No model of how a face seems is placed or
+    // passed (#12464).
+    let mesh = find("face_mesh_v2.onnx");
+    assert_eq!(mesh.path, "/opt/pai/eyes/models/face_mesh_v2.onnx");
+    assert!(include_str!("../../eyes/src/mesh.rs").contains(&mesh.sha256));
+    assert_eq!(mesh.bytes, 4_915_552);
+    assert!(eyes.contains(" --mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --full-look "));
+    assert!(!eyes.contains("--seems"));
+    assert!(
+        !models
+            .iter()
+            .any(|model| model.path.ends_with("/face_blendshapes.onnx"))
+    );
     // The attention pair (#9157): Light-ASD's head and Silero VAD, from their
     // own release, at the paths and pins the eyes read and check.
     for (name, pin, path, bytes) in [

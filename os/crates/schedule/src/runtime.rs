@@ -594,7 +594,7 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
 
 use crate::client::{SERVICE, TYPE};
 /// Who may ask `schedule/call`: the action layer (every change), the mind (the list), skills, voice
-/// and cloud by their units; off
+/// and cloud by their units, and pai-control, for an agent's work that reads the list; off
 /// Linux (the simulator on a developer's machine) also the developer's own
 /// processes, as no kernel names a caller there (`pai-mind`'s `mind/moment` the same).
 #[cfg(target_os = "linux")]
@@ -604,7 +604,7 @@ const CALLERS: &[Writer] = &[
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
-    Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-control.service", "pai"),
 ];
 #[cfg(not(target_os = "linux"))]
 const CALLERS: &[Writer] = &[
@@ -613,7 +613,7 @@ const CALLERS: &[Writer] = &[
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
-    Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-control.service", "pai"),
     Writer::same_user(),
 ];
 

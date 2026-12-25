@@ -17,8 +17,12 @@ impl ServicesLinkedRequest {
     pub const TYPE: &str = "pai_msgs/ServicesLinkedRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "services/linked/request";
-    /// Its one asker, as the kernel names it.
-    pub const CALLERS: &'static [Writer] = &[Writer::new("pai-mind.service", "pai")];
+    /// Its two askers, as the kernel names them: `pai-mind` for the line a person asks in, and
+    /// `pai-control` for an agent, with the line its work was asked for in.
+    pub const CALLERS: &'static [Writer] = &[
+        Writer::new("pai-mind.service", "pai"),
+        Writer::new("pai-control.service", "pai"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

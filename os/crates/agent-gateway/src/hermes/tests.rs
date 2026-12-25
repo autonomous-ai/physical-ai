@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::fake::{self, Fake};
-use super::{ApprovalRequest, Config, Decision, Session, fence_policy};
+use super::{ApprovalRequest, Config, Decision, PICTURES, Session, fence_policy};
 use crate::{AgentSession, DROPPED, Error, Outcome, Phase, RunId, Turn, TurnKind};
 
 const SECOND: Duration = Duration::from_secs(1);
@@ -20,6 +20,7 @@ fn config(f: &Fake) -> Config {
         url: f.url(),
         key_path: f.key_path(),
         state_path: Some(f.state_path()),
+        home: f.home(),
         call_timeout: 2 * SECOND,
         stream_idle: 2 * SECOND,
         settle: 2 * SECOND,
@@ -360,6 +361,47 @@ fn the_sessions_a_long_run_went_on_in_are_deleted_too() {
     f.push(&run.0, "run.completed", json!({"output": "ok"}));
     answered(s.wait(&run, 5 * SECOND).unwrap());
     assert!(all_gone(&f));
+}
+
+/// Hermes writes each picture a tool gives it to a file and says its path in
+/// the conversation: a run's own go with its session, another's stay, and no
+/// other file does, whatever an agent wrote.
+#[test]
+fn a_runs_pictures_go_with_its_session_and_no_other_file_does() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    following(&f, &run, 1);
+    let folder = f.home().join(PICTURES[0]);
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = |name: &str| {
+        let place = folder.join(name);
+        std::fs::write(&place, "the room").unwrap();
+        place
+    };
+    let own = [file("img_0123456789ab.jpg"), file("img_ba9876543210.png")];
+    let others = file("img_ffffffffffff.jpg");
+    let not_a_picture = file("img_notes.txt");
+    let outside = f.home().join("config.yaml");
+    std::fs::write(&outside, "x: 1").unwrap();
+    let said = |path: &std::path::Path| {
+        json!({"role": "tool", "content":
+            json!({"result": format!("{{}}\nMEDIA:{}", path.display())}).to_string()})
+    };
+    f.set_messages(
+        &held(&f)[0],
+        vec![
+            said(&own[0]),
+            said(&own[1]),
+            said(&not_a_picture),
+            json!({"role": "assistant", "content": "MEDIA:img_/../../config.yaml"}),
+        ],
+    );
+    f.push(&run.0, "run.completed", json!({"output": "ok"}));
+    answered(s.wait(&run, 5 * SECOND).unwrap());
+    assert!(all_gone(&f));
+    assert!(own.iter().all(|place| !place.exists()));
+    assert!(others.exists() && not_a_picture.exists() && outside.exists());
 }
 
 #[test]

@@ -228,11 +228,14 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
 /// store's reply ([`crate::engine::Engine::answer`], a refusal as [`crate::protocol::refusal`]).
 pub struct Tools<'a> {
     ask: &'a dyn Fn(&Request) -> Value,
+    /// The agent's work that asks (`agent:7`), when one does. What it sets keeps that in the id of its
+    /// ask (`agent:7.` and the rest), which is stored with each item, and it changes no other.
+    work: Option<&'a str>,
 }
 
 impl<'a> Tools<'a> {
     pub fn new(ask: &'a dyn Fn(&Request) -> Value) -> Self {
-        Self { ask }
+        Self { ask, work: None }
     }
 
     /// `{"ok":true,"result":{…}}`, or `{"ok":false,"code","error"}`. Successful result objects fit
@@ -260,7 +263,7 @@ impl<'a> Tools<'a> {
             let before = self.ask(&Request::Status {})?;
             let (store_id, revision) = identity(&before)?;
             let request = Request::Forget {
-                guard: guard(store_id, revision)?,
+                guard: guard(store_id, revision, None)?,
                 person: person.to_owned(),
             };
             let reply = self.ask(&request)?;
@@ -327,7 +330,7 @@ impl<'a> Tools<'a> {
             })?;
             // How many the room's line left out as someone's own.
             let hidden = reply["hidden"].as_u64().filter(|_| asker.is_some());
-            let mut listed = page(&reply, after_id, pending_only, hidden.is_some())?;
+            let mut listed = page(&reply, after_id, pending_only, hidden.is_some(), self.work)?;
             if let Some(hidden) = hidden.filter(|hidden| *hidden > 0) {
                 listed["hidden"] = json!(hidden);
                 listed["hidden_note"] = json!(HIDDEN);
@@ -392,6 +395,9 @@ impl<'a> Tools<'a> {
             }
             call => call,
         };
+        if let Call::Cancel { id } | Call::Snooze { id, .. } = &call {
+            self.its_own(*id, caller)?;
+        }
         // Snooze obtains guard and delivery from the SAME Get reply. A
         // line's set reads its own first page, which says what it has set
         // already with the same words (29e7, 2 Nov: a second water timer set
@@ -438,7 +444,7 @@ impl<'a> Tools<'a> {
             _ => Vec::new(),
         };
         let (store_id, revision) = identity(&before)?;
-        let guard = guard(store_id, revision)?;
+        let guard = guard(store_id, revision, self.work)?;
         let request = match call {
             Call::Set { text, when } => Request::Set {
                 guard,
@@ -505,6 +511,19 @@ impl<'a> Tools<'a> {
 }
 
 impl Tools<'_> {
+    /// Whether the work that asks set `id` itself: an agent changes nothing else, not even what the
+    /// person it works for set. Everyone else's ask passes.
+    fn its_own(&self, id: u64, caller: Option<&Caller>) -> Result<(), Failure> {
+        if self.work.is_none() {
+            return Ok(());
+        }
+        match (self.matching(|item| item["id"] == id, true, caller)?).as_slice() {
+            [] => Err(Failure::NotFound),
+            [one, ..] if one["yours"] == true => Ok(()),
+            _ => Err(Failure::NotYours),
+        }
+    }
+
     /// The asker's own items, read as list_reminders reads them, that `wanted`
     /// takes; with `said`, a one just said too, which may still be cancelled
     /// (C68).
@@ -586,6 +605,9 @@ impl Tools<'_> {
                 return Ok(json!({"moved": false, "matches": found, "next": next}));
             }
         };
+        if self.work.is_some() && one["yours"] != true {
+            return Err(Failure::NotYours);
+        }
         let not_by_clock = || {
             Ok(
                 json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This is a timer, or a reminder every so many minutes or hours: it is not moved by clock. Say so in a few words, and offer to cancel it and set a new one."}),
@@ -748,6 +770,8 @@ pub struct Ask {
     /// The act's id and its cause, as the contract has them: what its `robot/outcome` names.
     pub id: Option<String>,
     pub cause: Option<String>,
+    /// The agent's work it is for, as its claim names it ([`pai_msgs::ActRequest::agents`]).
+    work: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -817,6 +841,10 @@ impl Ask {
             what,
             id: id("id"),
             cause: id("cause"),
+            work: line["claim"]["source"]
+                .as_str()
+                .filter(|source| source.starts_with(pai_msgs::ActRequest::AGENTS))
+                .map(str::to_owned),
         })
     }
 
@@ -831,7 +859,10 @@ impl Ask {
 
     /// Done on the store `ask` reaches.
     pub fn answer(&self, ask: &dyn Fn(&Request) -> Value) -> Value {
-        let tools = Tools::new(ask);
+        let tools = Tools {
+            ask,
+            work: self.work.as_deref(),
+        };
         match &self.what {
             What::Tool { name, args, caller } => tools.call_for(name, args, caller),
             What::Forget(person) => tools.forget_person(person),
@@ -952,14 +983,22 @@ fn same_words_set(page: &Value, text: &str) -> Vec<Value> {
 }
 
 /// A fresh compare-and-set guard on the store's identity and revision.
-fn guard(store_id: &str, revision: u64) -> Result<Guard, Failure> {
+fn guard(store_id: &str, revision: u64, work: Option<&str>) -> Result<Guard, Failure> {
     let mut random = [0u8; 16];
     getrandom::fill(&mut random).map_err(|_| Failure::Unavailable)?;
+    let random: String = random.iter().map(|b| format!("{b:02x}")).collect();
     Ok(Guard {
         store_id: store_id.into(),
         revision,
-        request_id: random.iter().map(|b| format!("{b:02x}")).collect(),
+        request_id: work.map_or_else(|| random.clone(), |work| format!("{work}.{random}")),
     })
+}
+
+/// Whether `work` set the item whose ask was `request_id` ([`guard`]).
+fn set_in(work: &str, request_id: Option<&str>) -> bool {
+    request_id
+        .and_then(|id| id.strip_prefix(work))
+        .is_some_and(|rest| rest.starts_with('.'))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -969,6 +1008,8 @@ enum Failure {
     Uncertain,
     Conflict,
     NotFound,
+    /// An agent's work asked for one it did not set itself.
+    NotYours,
     NotPending,
     /// A one-time reminder said longer ago than it may be snoozed or
     /// cancelled ([`SAID_TOO_LONG_AGO`]).
@@ -996,6 +1037,10 @@ fn failure(why: Failure) -> Value {
             "The reminders changed while I was checking. Please list the current reminders before choosing that change again.",
         ),
         Failure::NotFound => ("not_found", "That reminder or timer is no longer active."),
+        Failure::NotYours => (
+            "not_yours",
+            "This work did not set that one. It changes only what it set itself, marked yours in the list; the person can change any of theirs by asking the robot.",
+        ),
         Failure::NotPending => (
             "not_pending",
             "That exact reminder is not currently due. Please list the current reminders before choosing one to snooze.",
@@ -1460,6 +1505,9 @@ struct Item {
     /// Set by no one (`list_set`, #8840); absent from an older Schedule.
     #[serde(default)]
     set_by_room: Option<bool>,
+    /// The id of the ask that set it: whose work, when an agent's did.
+    #[serde(default)]
+    request_id: Option<String>,
 }
 /// When an item was set, as the model is told it: its day (`today`,
 /// `yesterday` or `YYYY-MM-DD`) and its local `HH:MM`, both or neither. An
@@ -1531,7 +1579,13 @@ fn reserve(probe: &mut Value, pending_only: bool, hidden: bool) {
     }
 }
 
-fn page(reply: &Value, after_id: u64, pending_only: bool, hidden: bool) -> Result<Value, Failure> {
+fn page(
+    reply: &Value,
+    after_id: u64,
+    pending_only: bool,
+    hidden: bool,
+    work: Option<&str>,
+) -> Result<Value, Failure> {
     let values = reply["items"]
         .as_array()
         .filter(|v| v.len() <= 8)
@@ -1556,6 +1610,9 @@ fn page(reply: &Value, after_id: u64, pending_only: bool, hidden: bool) -> Resul
         // Set by no one: a move keeps it the room's (#8840).
         if i.set_by_room == Some(true) {
             one["set_by_room"] = json!(true);
+        }
+        if let Some(work) = work {
+            one["yours"] = json!(set_in(work, i.request_id.as_deref()));
         }
         checked.push(one);
     }
@@ -1582,7 +1639,7 @@ fn page(reply: &Value, after_id: u64, pending_only: bool, hidden: bool) -> Resul
     };
     let mut listed = json!({"items":items,"next_after_id":next,"pending_only":pending_only,"complete":next.is_none()});
     if let Some(said) = reply.get("said") {
-        said_recently(&mut listed, said, pending_only, hidden)?;
+        said_recently(&mut listed, said, pending_only, hidden, work)?;
     }
     Ok(listed)
 }
@@ -1596,6 +1653,7 @@ fn said_recently(
     said: &Value,
     pending_only: bool,
     hidden: bool,
+    work: Option<&str>,
 ) -> Result<(), Failure> {
     let said = said
         .as_array()
@@ -1639,6 +1697,9 @@ fn said_recently(
             && let Some(id) = one["id"].as_u64().filter(|id| *id > 0)
         {
             view["id"] = json!(id);
+            if let Some(work) = work {
+                view["yours"] = json!(set_in(work, one["request_id"].as_str()));
+            }
         }
         views.push(view);
     }

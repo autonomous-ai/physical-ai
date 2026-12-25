@@ -1625,6 +1625,7 @@ impl<P: Persistence> Engine<P> {
                 let view = views.last_mut().expect("just pushed");
                 view["can_snooze_or_cancel"] = json!(true);
                 view["delivery"] = json!(again.delivery);
+                view["request_id"] = json!(again.request_id);
                 view["until_unix_ms"] = json!(said.said_unix_ms + SAID_SNOOZABLE_MS);
             }
             probe["said"] = json!(views);
