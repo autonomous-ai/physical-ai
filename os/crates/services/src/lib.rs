@@ -19,14 +19,16 @@
 //! kept here too, and `pai-tasks.service` may ask for a run's
 //! ([`skill_secrets`]).
 //!
-//! On the bus it serves one thing, `services/linked`: which services are linked, by name alone, for
-//! `pai-mind` ([`linked_asked`]).
+//! On the bus it serves `pai-mind` two things: `services/linked`, which services are linked, by name
+//! alone ([`linked_asked`]), and `services/read`, a read for the line a person asks in, with what can
+//! be read kept on `services/offered` ([`read_asked`]).
 pub mod catalog;
 pub mod linked_asked;
 pub mod mail;
 pub mod mcp;
 pub mod mcp_server;
 pub mod net;
+pub mod read_asked;
 pub mod reads;
 pub mod refresh;
 pub mod run_calls;
