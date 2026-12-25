@@ -139,7 +139,8 @@ fact("what it passed over, and why", lambda w: {x["ask"] for x in at(w, "self.pa
      lambda p: p["ask"] if p.get("outcome") == "dropped" else NONE, EVER)
 fact("a reminder that is due", path("signals.due"), "schedule/due", lambda p: ANY if p.get("oldest") else NONE)
 fact("how many tasks run", path("tasks_running"))
-fact("each task: its goal, how it goes, whose it is (0.184)", lambda w: at(w, "self.tasks"), "tasks/progress", lambda p: p or NONE)
+work = lambda tasks: [(t.get("id"), t.get("status"), t.get("person")) for t in tasks] if isinstance(tasks, list) else None
+fact("each task: how it goes, whose it is (0.184)", lambda w: work(at(w, "self.tasks")), "tasks/progress", lambda p: work(p.get("tasks")), EVER)
 fact("each timer and reminder ahead, and whose (0.189)", lambda w: at(w, "self.timers"), "schedule/next", lambda p: p or NONE)
 
 
