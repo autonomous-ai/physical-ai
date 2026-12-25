@@ -96,23 +96,32 @@ One fixed order decides who goes first on a device (`pai_msgs::rank`):
 | Rank | Who | `from` | Claim sent |
 |---|---|---|---|
 | 1 | a stop and safety | (its own path) | |
-| 2 | a person's own app or computer, once it asks here | `app` | `conversation` |
+| 2 | a person's own app, once it asks here | `app` | `conversation` |
 | 3 | turning to someone | `attention` | `conversation` |
 | 4 | speaking | `talk` | `conversation` |
-| 5 | the brain's own acts, and a skill it runs | `thought` | `skill` |
+| 5 | the brain's own acts, a skill it runs, an agent's work, and a program on a paired computer | `thought`, `skill`, `agent`, `computer` | `skill` |
 | 6 | breathing, the feeling's light and a big feeling's gesture | `expression` | `idle` |
 
-The parts cap what `pai-act` may claim at `conversation`. A stop and a
-person's own app keep their own straight ways, so they never come on
-`act/request`: a stop reaches the motors through `gate/hold`, and the app's
-light and a paired computer's moves go as before.
+The parts cap what `pai-act` may claim at `conversation`. A stop keeps its own
+straight way to the motors, through `gate/hold`. The app's light, a paired
+computer's moves and lights and a skill's go straight to the parts today; they
+come here as each caller moves (contract 0.194), and nothing refuses them there
+before that.
+
+- **An act goes under its asker's own name** (`args.source`: `skill:<name>` or
+  `control:<client>`; the app's is `cloud`), said by the program and checked
+  against who calls, never by a model. The ring keeps one light for each name, so
+  a skill's light and the lamp's own don't end each other. A light may carry its
+  32 `pixels`, and a skill's or a computer's move may be `drawn`.
+- **A computer's newer move takes the place of its last,** and never another
+  computer's: that one is passed over as `busy`.
 
 - **One turn per device:** the head, the voice and the skills. A request that ranks before the turn holding its
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`, unless
   a person asked for it.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
-  `pai-skills` for a step of a run, such as a light the person keeps, and `pai-control` and `pai-tasks` for an agent alone), with an `act/request` as its body, and is answered: `given` once its
+  `pai-skills` for a step of a run, such as a light the person keeps, `pai-control` for a computer or an agent, `pai-tasks` for an agent, and `pai-cloud` for the app), with an `act/request` as its body, and is answered: `given` once its
   part took it, with the part's `next` and `result` as they came; `waits`, with
   the act it is `behind`; or `refused` with `why`, always a code: the
   part's own, or for a call that failed `not_there`, `no_answer`,
@@ -351,8 +360,9 @@ Only safety and privacy, never a pace:
   the lamp. A pause `pai-mind` is still `unsure` of is no verdict: "Hey Lamp"
   itself can sound like a stop, so the talk waits for the next one. With no
   verdict within 8 s it's passed over.
-- A person's own app (`from: app`) is never held by the lamp's own holds, nor
-  by the lease, which is often its own.
+- A person's own app (`from: app`) and a paired computer (`from: computer`) are
+  never held by the lamp's own holds, nor by the lease: which computer has the head
+  is `pai-control`'s to know, and it asks for no other.
 
 ## The stream's words
 

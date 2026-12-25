@@ -585,9 +585,10 @@ pub enum ActFrom {
     Expression,
     /// The talker's words (`pai-talk`).
     Talk,
-    /// A person's own app or computer, once one sends here (the PM's 10:46 on #12464): until
-    /// then the apps keep their own paths, and nothing sends it.
+    /// A person's own app: what they tap is theirs, as what they say is (`pai-cloud`).
     App,
+    /// A program on a paired computer (`pai-control`). It asks as a skill does, below a talk (0.194).
+    Computer,
     /// A step of a skill's run, its `cause` the run's id (stage 1, seam 1).
     Skill,
     /// A person's stop, from the reflexes (`pai-gate`).
@@ -666,6 +667,11 @@ impl ActRequest {
     /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
+    /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>` or
+    /// `control:<client>` ([`Self::source`]). Its program says it, never a model.
+    pub const SOURCE: &str = "source";
+    /// The app's name at the ring, over a paired computer's light: the person's own preview.
+    pub const APP: &str = "cloud";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-thought.service", "root"),
@@ -689,8 +695,31 @@ impl ActRequest {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
+    /// Whose act it is, for one that isn't the lamp's own: a skill's, a computer's or the app's.
+    pub fn source(&self) -> Option<&str> {
+        match self.from {
+            ActFrom::App => Some(Self::APP),
+            ActFrom::Skill | ActFrom::Computer => self.action.args.get(Self::SOURCE)?.as_str(),
+            _ => None,
+        }
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
+        let own = match self.from {
+            ActFrom::Skill => Some("skill:"),
+            ActFrom::Computer => Some("control:"),
+            _ => None,
+        };
+        if let Some(own) = own {
+            let said = self.action.args.contains_key(Self::SOURCE);
+            let named = |source: &str| {
+                source.len() > own.len() && source.starts_with(own) && crate::is_code(source)
+            };
+            if (said || self.from == ActFrom::Computer) && !self.source().is_some_and(named) {
+                return invalid("a skill or a computer names itself, and nobody else".into());
+            }
+        }
         let stop = self.action.kind == ActionKind::Stop;
         if stop != (self.from == ActFrom::Gate) || stop != self.said_us.is_some() {
             return invalid("a stop is the gate's, and says when it was asked".into());
@@ -729,8 +758,9 @@ impl ActRequest {
             }
         }
         if let Some(drawn) = &self.drawn {
-            if self.from != ActFrom::Skill || self.action.kind != ActionKind::Body {
-                return invalid("only a skill draws a move".into());
+            let draws = matches!(self.from, ActFrom::Skill | ActFrom::Computer);
+            if !draws || self.action.kind != ActionKind::Body {
+                return invalid("only a skill or a computer draws a move".into());
             }
             drawn.check()?;
         }

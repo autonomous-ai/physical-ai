@@ -147,10 +147,12 @@ pub enum Ask {
     /// `back`: the light given back to what the ring shows by itself (its
     /// claim asked again, already lapsed, with no id). `pattern` and
     /// `fade_ms` as `light/request` takes them; `lasts_us` the claim's
-    /// length. `from` names whose light it is at the ring.
+    /// length. `from` and `source` name whose light it is at the ring; `pixels` as it draws them.
     Light {
         id: String,
         from: ActFrom,
+        source: Option<String>,
+        pixels: Option<Value>,
         cause: Option<String>,
         light: Map<String, Value>,
         pattern: Option<Value>,
@@ -296,6 +298,8 @@ pub enum Withdrawn {
 struct Turn {
     /// The act that holds it, as `act/now` says it.
     act: ActHeld,
+    /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
+    source: Option<String>,
     rank: u8,
     /// Whether it's a person's: they asked for it ([`by_a_person`]), or it's
     /// the turn to their call ([`reflex`]).
@@ -701,7 +705,9 @@ impl Turns {
                 && rank(request.from) == turn.rank;
             // A run keeps its own beat: its next move goes as it is asked, and the body lays it over
             // the last one, already on its way home.
-            let next_step = same_plan && request.from == ActFrom::Skill;
+            // A computer's newer move is what its program wants now: it takes the last one's place.
+            let next_step = same_plan && request.from == ActFrom::Skill
+                || request.from == ActFrom::Computer && turn.source.as_deref() == request.source();
             if same_plan && !next_step {
                 if request.from == ActFrom::Attention {
                     self.pass_older_looks();
@@ -738,6 +744,7 @@ impl Turns {
         self.held.insert(
             device,
             Turn {
+                source: request.source().map(str::to_owned),
                 act: act_of(request, now_us),
                 rank: rank(request.from),
                 asked: by_a_person(request) || reflex(request),
@@ -1369,6 +1376,10 @@ impl Turns {
                 Some(Ask::Light {
                     id,
                     from: request.from,
+                    source: request.source().map(str::to_owned),
+                    pixels: (action.args.get("pixels"))
+                        .filter(|_| request.source().is_some())
+                        .cloned(),
                     cause,
                     light,
                     pattern: action.args.get("pattern").cloned(),
@@ -1523,8 +1534,8 @@ impl Turns {
             }
             _ => return None,
         };
-        // `dim` and `lift` go from a light the mind asked, never from the mood's.
-        if request.from != ActFrom::Expression {
+        // `dim` and `lift` go from a light the mind asked, never from the mood's or another asker's.
+        if request.from != ActFrom::Expression && request.source().is_none() {
             self.shown = (!back).then(|| Shown {
                 id: request.id.clone(),
                 on,
@@ -1635,9 +1646,10 @@ fn says_what_now(request: &ActRequest) -> bool {
 }
 
 /// Whether a move gives way to a paired computer that holds the head: the lamp's own do. What a
-/// person asked for doesn't, nor does their app.
+/// person asked for doesn't, nor does their app. Nor does a computer's own: which of them has the
+/// head is `pai-control`'s to know, and it asks for no other.
 fn gives_way(request: &ActRequest) -> bool {
-    rank(request.from) > 2 && !by_a_person(request)
+    !matches!(request.from, ActFrom::App | ActFrom::Computer) && !by_a_person(request)
 }
 
 /// The heard line whose verdict a request waits for: the one a talk answers,
@@ -1689,9 +1701,9 @@ fn own_remark(request: &ActRequest) -> bool {
 }
 
 /// Why the gate or the world holds a request now, if they do. A person's
-/// own app is never held by the lamp's own holds; the lamp's minds are.
+/// own app or computer is never held by the lamp's own holds; the lamp's minds are.
 pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
-    if request.from == ActFrom::App {
+    if matches!(request.from, ActFrom::App | ActFrom::Computer) {
         return None;
     }
     // What a person asked for is never held (contract 0.9). A talk answering
@@ -2135,6 +2147,51 @@ mod tests {
                 Taken::Passed("seen")
             );
         }
+    }
+
+    /// A computer's move goes while it has the head and whatever the lamp's own holds are, below a
+    /// talk. Its newer one takes the last one's place; another computer's doesn't.
+    #[test]
+    fn a_computers_newer_move_takes_its_last_ones_place() {
+        let moves = |id: &str, source: &str| {
+            let mut nod = req(id, "c-1", "computer", "body", "nod");
+            nod.action.args.insert("source".into(), json!(source));
+            nod
+        };
+        let leased = Gate {
+            head_leased: true,
+            hold: Some(GateHold {
+                scopes: vec!["move".into()],
+                why: Some("asleep".into()),
+            }),
+            ..open()
+        };
+        let mut turns = Turns::default();
+        let ask = |turns: &mut Turns, nod: &ActRequest, at| match turns
+            .request(nod, &leased, &judged, at)
+        {
+            Taken::Given(Ask::Move {
+                priority, instead, ..
+            }) => Ok((priority, instead)),
+            other => Err(other),
+        };
+        let first = ask(&mut turns, &moves("m1", "control:c_1"), 10);
+        assert_eq!(first, Ok((Priority::Skill, Some(None))));
+        let newer = ask(&mut turns, &moves("m2", "control:c_1"), 20);
+        assert_eq!(newer, Ok((Priority::Skill, Some(Some("m1".into())))));
+        let others = ask(&mut turns, &moves("m3", "control:c_2"), 30);
+        assert_eq!(others, Err(Taken::Passed("busy")));
+        // The talk's move goes before it.
+        let gate = Gate {
+            head_leased: true,
+            ..open()
+        };
+        let mut nod = req("t1", "line-7", "talk", "body", "nod");
+        nod.asked_by = Some("line-7".into());
+        assert!(matches!(
+            turns.request(&nod, &gate, &judged, 40),
+            Taken::Given(_)
+        ));
     }
 
     /// While the body looks to someone who called, the head isn't free: the dance they ask for
