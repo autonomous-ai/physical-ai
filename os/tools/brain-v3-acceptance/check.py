@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-spoken-stop", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -5463,6 +5463,128 @@ def scene_made_new_lamp(messages, report, args, requests):
     if not met[-1].payload.get("called_ms"):
         wrong.append("never known as called by its name")
     one_case(report, "new-lamp", wrong, f"{sum(line['first_talk'] for line in asked)} line(s) in its first talk, {sum(not line['first_talk'] for line in asked)} after")
+
+
+def microphone_result(case, events):
+    """What happened after the word, with every receipt timed on the same host clock."""
+    def rows(topic, after=0):
+        return [e for e in events if e["t"] == topic and e["us"] >= after]
+
+    starts, ends = rows("word/start"), rows("word/end")
+    if len(starts) != 1 or len(ends) != 1:
+        return ["no complete stop clip during the activity"], ""
+    # A mic frame is sent all at once. Its last sample arrives at send, not 20 ms later.
+    start, end = starts[0]["us"] - 20_000, ends[0]["us"] - 20_000
+    wrong = []
+    mode, act = case["mode"], case["act"]
+    if starts[0]["samples"] != case["word"]["samples"]:
+        wrong.append("wrong clip length")
+    expected = case.get("transcript", "Stop.")
+    sent, text = rows("transcript/sent"), rows("voice/heard", start)
+    if not rows("ask/end") or len(rows("voice/heard")) != 2 or len(text) != 1 or text[0]["p"].get("text") != expected:
+        wrong.append("expected opening question and designated transcript")
+    if len(sent) != 1 or not 600_000 <= sent[0]["us"] - end <= 620_000:
+        wrong.append("transcript outside the 600 ms target plus one microphone frame")
+    lines = [e for e in rows("hearing/line", start) if e["p"].get("words") == expected]
+    if len(lines) != 1:
+        wrong.append("missing or repeated transcript on hearing/line")
+    if events[-1]["us"] < end + 10_000_000:
+        wrong.append("less than ten seconds watched after the word")
+    detections = rows("stop/heard", start)
+    verdicts = [e for e in rows("call/verdict", start) if e["p"].get("kind") in ("pause", "stop")]
+    holds = [e for e in rows("gate/hold", start) if e["p"].get("scopes")]
+    def when(found):
+        return f"{(found[0]['us'] - end) / 1000:+.1f}ms" if found else "none"
+
+    # A final word can stop the lamp even when the early detector missed it.
+    if not verdicts:
+        wrong.append("pai-mind issued no pause or stop")
+    if any(e["us"] < start for e in rows("stop/heard")):
+        wrong.append("detector fired before the word")
+    stops = [e for e in verdicts if e["p"]["kind"] == "stop"]
+    details = [f"heard={when(detections)}", f"sent={when(sent)}", f"line={when(lines)}",
+               f"stop={when(stops)}", f"hold={when(holds)}"]
+    if verdicts:
+        details.append(verdicts[0]["p"]["kind"])
+
+    def falls(topic, active, what):
+        timeline = rows(topic)
+        before = [e for e in timeline if e["us"] < start]
+        if not before or not active(before[-1]["p"]):
+            wrong.append(f"{what} absent when the word started")
+        off = [e for e in timeline if e["us"] >= start and not active(e["p"])]
+        details.append(f"{what}={when(off)}")
+        if not off or off[0]["us"] > end + 1_000_000:
+            wrong.append(f"{what} did not stop within one second")
+        if off and any(active(e["p"]) for e in timeline if e["us"] > off[0]["us"]):
+            wrong.append(f"{what} resumed")
+
+    if mode == "waiting":
+        ended = [e for e in rows("voice/line") if e["us"] < start]
+        asks = [e for e in rows("act/request") if e["p"].get("action", {}).get("kind") == "talk"
+                and "so funny" in str(e["p"]) and e["us"] < start]
+        queued = [e for e in rows("act/progress") if e["p"].get("status") == "waits" and asks
+                  and e["p"].get("id") == asks[0]["p"]["id"]]
+        if not ended or not queued or queued[0]["us"] >= ended[-1]["us"]:
+            wrong.append("remark not queued during the answer")
+        if rows("voice/line", start) or any(e["p"].get("state") == "speaking" for e in rows("voice/state", start)):
+            wrong.append("the lamp spoke again")
+        details.append(f"remark={when(asks)}")
+    elif not act or mode == "story":
+        speaking = [e for e in rows("voice/state") if e["p"].get("state") == "speaking"]
+        if mode == "short" and (not speaking or end - speaking[0]["us"] > 2_000_000):
+            wrong.append("word outside the first two seconds")
+        falls("voice/state", lambda p: p.get("state") == "speaking", "voice")
+    elif any(e["p"].get("state") == "speaking" for e in rows("voice/state", start)):
+        wrong.append("spoke after the interruption")
+    if any(e["p"].get("text") for e in rows("voice/line", end + 600_000)):
+        wrong.append("said words after the transcript")
+    if act:
+        activity = [e for e in rows("act/progress") if e["p"].get("what") == act]
+        began = [e for e in activity if e["p"]["status"] == "started"]
+        if len(began) != 1 or began[0]["us"] >= start:
+            wrong.append("expected one act already running")
+        else:
+            ident = began[0]["p"]["id"]
+            def belongs(value):
+                return value == ident or str(value or "").startswith(ident + "-")
+
+            if mode in ("dance", "story"):
+                # A move has its own ask id. Its cause links it to the act. During an
+                # uncertain pause the ask stays live even while the joints stand still.
+                moves = {e["p"]["id"] for e in rows("act/progress") if e["p"].get("cause") == ident}
+                before = [e for e in rows("body/now") if e["us"] < start]
+                if not before or before[-1]["p"].get("ask") not in moves:
+                    wrong.append("no act move at the word")
+                falls("body/posture", lambda p: p.get("moving"), "body")
+            else:
+                def lit(p):
+                    req = p.get("request") or {}
+                    return belongs(req.get("cause")) or belongs(req.get("id"))
+                falls("light/show", lit, "light")
+            done = [e for e in rows("robot/outcome") if e["p"].get("ask") == ident]
+            details.append(f"act={when(done)}")
+            if len(done) != 1 or done[0]["p"].get("outcome") != "cut":
+                wrong.append("act not cut")
+    return wrong, " ".join(details)
+
+
+def scene_made_spoken_stop(messages, report, args, requests):
+    """The complete bus recording is checked above. Use the high-resolution side log for the one-second limit."""
+    for case in the_cases(report, args):
+        name = f"{case['mode']} | seed {case['seed']}"
+        with open(os.path.join(os.path.dirname(args.cases), "audio.log")) as handle:
+            events = [json.loads(line) for line in handle if line.startswith("{") and line.endswith("}\n")]
+        wrong, trace = microphone_result(case, events)
+        if not any(m.payload.get("words") == case.get("transcript", "Stop.") for m in on(messages, "hearing/line")):
+            wrong.append("no transcript in the bus recording")
+        with open(os.path.join(os.path.dirname(args.cases), "detector.log")) as handle:
+            log = handle.read()
+        if "listening_to=mic2/over_voice" not in log:
+            wrong.append("pai-stop did not load")
+        elif "heard a stop word" not in log and any(e["t"] == "stop/heard" for e in events):
+            wrong.append("detector log disagrees with bus")
+        one_case(report, name, wrong + [trace] if wrong and trace else wrong, trace)
 
 
 def scene_made_stops(messages, report, args, requests):

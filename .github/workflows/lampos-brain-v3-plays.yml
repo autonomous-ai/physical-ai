@@ -75,7 +75,8 @@ jobs:
           plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
           each = int(plan["plays_each"])
           first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
-          for seed in range(first, first + each):
+          for offset in range(each):
+              seed = plan["first_seed"] + (first - plan["first_seed"] + offset) * plan.get("stride", 1)
               print(f"::group::{plan['scene']}, number {seed}", flush=True)
               subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
                               "--root", os.path.expanduser("~/.p"), "--no-build"])
@@ -91,6 +92,10 @@ jobs:
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
             /home/runner/.p/**/sim.log
+            /home/runner/.p/**/audio.log
+            /home/runner/.p/**/detector.log
+            /home/runner/.p/**/scene.log
+            /home/runner/.p/**/rec.log
             /home/runner/.p/**/rec.jsonl
             /home/runner/.p/**/brain/*.asked.jsonl
             /home/runner/.p/**/memory/Record/day.*.jsonl

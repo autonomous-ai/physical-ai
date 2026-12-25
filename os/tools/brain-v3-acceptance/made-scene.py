@@ -8,6 +8,7 @@ the thinking's `made.thought.json`, and `cases.json`, what check.py counts, one 
 import json
 import os
 import random
+from pathlib import Path
 import sys
 import time
 
@@ -639,13 +640,61 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def spoken_stop(seed, folder):
+    """Use the same stop clip in each setting. The audio driver sends its transcript 600 ms later."""
+    pair, kind = divmod((int(seed) - 1) % 40, 4)
+    mode = ("short", "dance", "light", "story")[kind]
+    if int(seed) > 40:
+        pair, kind = divmod((int(seed)-41) % 20, 2)
+        mode = ("misheard", "waiting")[kind]
+    row = 2 * pair
+    clips = Path(__file__).with_name("stop-audio")
+    info = {c["file"]: c for c in json.loads((clips / "clips.json").read_text())}
+    ask = f"{row:02}-" + {"dance": "dance", "light": "show", "story": "story", "misheard": "show"}.get(mode, "answer") + ".pcm"
+    word = f"{row:02}-stop.pcm"
+    for which, filename in (("ask", ask), ("stop", word)):
+        data = (clips / filename).read_bytes()
+        assert len(data) == 2 * info[filename]["samples"]
+        (Path(folder) / f"{which}.pcm").write_bytes(data)
+    act = {"dance": "dance_body_wave", "light": "light_show", "story": "scanning", "misheard": "light_show"}.get(mode)
+    # Stop in the opening two seconds of a short reply, or a few seconds into the act.
+    delay = (2200 + 100 * row if act else 1020 + 12 * row) * 1000
+    line = info[ask]["text"]
+    answer = f"[{act}] Here I go." if act else "As days get shorter, the green fades and the yellow underneath shows through."
+    if mode == "story":
+        answer = ("[scanning] The lighthouse keeper swept the sea for a little green boat. "
+                  "All night the beam crossed empty water, until a green sail rose behind the rocks. "
+                  "A child on the deck waved a lantern, and the keeper waved back.")
+    events = [(4, "arrive"), (7, "sit"), (14, f"say {line}"), (39, "end")]
+    turns = [{"when": line[10:-1], "first_ms": 300, "say": answer}, {"again": True, "say": "Okay."}]
+    case = dict(seed=int(seed), mode=mode, ask_us=14_000_000, delay_us=delay, act="act." + act if act else "",
+                request=info[ask], word=info[word])
+    if mode == "misheard":
+        case["transcript"] = ("So.", "Solve.")[pair % 2]
+    if mode == "waiting":
+        # pai-thought elects to make a remark while the answer has the voice.
+        # Leave the timing of its turn and any cancellation to pai-act and pai-mind.
+        case["delay_us"] = 220_000  # First audio frame spans the preceding 20 ms.
+        events.append((18, "laugh 0:19"))
+        turns.insert(0, {"when": "so funny", "first_ms": 1200, "every_ms": 5, "say": "What made you laugh?"})
+        script = Path(__file__).resolve().parents[2] / "crates/sim/scenes/seam-answer-waits.thought.json"
+        thoughts = json.loads(script.read_text())
+        thoughts["turns"] = [t for t in thoughts["turns"] if t.get("when") != "next meeting"]
+        (Path(folder) / "made.thought.json").write_text(json.dumps(thoughts))
+    return events, turns, [case]
+
+
+KINDS = {"spoken-stop": spoken_stop, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    if kind == "spoken-stop":
+        events, turns, cases = spoken_stop(seed, folder)
+        yesterday, thoughts = None, None
+    else:
+        events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

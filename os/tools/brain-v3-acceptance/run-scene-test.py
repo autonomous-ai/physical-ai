@@ -135,6 +135,56 @@ class Table(unittest.TestCase):
         for name in ("line", "posture", "reminder", "reminder-stalled", "reminder-asked", "task"):
             self.assertEqual(runner.SCENES[name]["speed"], 1, name)
 
+    def test_matched_stops_have_only_the_prompt_in_the_scene(self):
+        from array import array
+        from pathlib import Path
+        made = load("made", "made-scene.py")
+        voices = {}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for seed in range(1, 41):
+                made.make("spoken-stop", str(seed), folder)
+                case, = json.loads((root / "cases.json").read_text())["cases"]
+                lines = (root / "made.scene").read_text().splitlines()[1:]
+                mode, word = case["mode"], case["word"]
+                self.assertEqual(sum(" say " in line for line in lines), 1)
+                self.assertNotIn("stop", " ".join(lines).lower())
+                self.assertEqual(case["request"]["speaker"], word["speaker"])
+                self.assertEqual(word["speaker"] % 8, 7)
+                voices.setdefault(mode, set()).add(word["speaker"])
+                pcm = array("h", (root / "stop.pcm").read_bytes())
+                self.assertEqual(len(pcm), word["samples"])
+                if not case["act"]:
+                    self.assertLess(case["delay_us"] + len(pcm) * 1e6 / 16000, 2e6)
+                if mode == "short":
+                    reference = pcm
+                else:
+                    self.assertEqual(pcm, reference)
+                if mode == "story":
+                    self.assertEqual(case["act"], "act.scanning")
+                    self.assertIn("[scanning]", (root / "made.model.json").read_text())
+        self.assertEqual({mode: len(v) for mode, v in voices.items()},
+                         dict(short=10, dance=10, light=10, story=10))
+
+    def test_misheard_and_waiting(self):
+        from pathlib import Path
+        made = load("made", "made-scene.py")
+        for seed in range(41, 61):
+            with tempfile.TemporaryDirectory() as folder:
+                made.make("spoken-stop", str(seed), folder)
+                root = Path(folder)
+                case, = json.loads((root / "cases.json").read_text())["cases"]
+                self.assertEqual(case["word"]["text"], "Stop.")
+                if seed % 2:
+                    self.assertEqual(case["mode"], "misheard")
+                    self.assertIn(case["transcript"], ("So.", "Solve."))
+                    self.assertEqual(case["act"], "act.light_show")
+                    self.assertFalse((root / "made.thought.json").exists())
+                else:
+                    self.assertEqual(case["mode"], "waiting")
+                    self.assertIn("so funny", (root / "made.thought.json").read_text())
+                    self.assertEqual(case["delay_us"] - 20_000, 200_000)
+
     def test_only_the_sleep_scenes_are_made_at_night(self):
         # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
         hours = {"sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",

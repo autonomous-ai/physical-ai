@@ -1,1 +1,1 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{"build_run": 51856448125, "build": "2a1fd43b55cfb0826ce51cc71ff299008dbb349d", "row": "Stop after an answer with a waiting remark", "scene": "made-spoken-stop", "machines": 2, "plays_each": 5, "first_seed": 42, "stride": 2}
