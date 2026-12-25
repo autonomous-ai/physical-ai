@@ -1369,6 +1369,7 @@ impl Mind {
             marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
             marked: 0,
+            begun: Vec::new(),
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
@@ -1766,6 +1767,13 @@ impl Mind {
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
         for mark in std::mem::take(&mut answer.waiting) {
             let Some(act) = mark.act() else { continue };
+            // The act this answer has just begun, named where its words speak of it.
+            if let marks::Marked::Act(name) = &mark
+                && let Some(at) = answer.begun.iter().position(|begun| begun == name)
+            {
+                answer.begun.remove(at);
+                continue;
+            }
             if answer.marked as usize == pai_msgs::WordMark::MOST {
                 break;
             }
@@ -2084,6 +2092,13 @@ impl Mind {
             results[at] = outcomes::told(results[at].take(), outcome.as_ref());
         }
         self.not_done(cause, calls, &results);
+        for (call, result) in calls.iter().zip(&results) {
+            if call.name == acts::ACT && result["ok"] == true {
+                answer
+                    .begun
+                    .extend(call.args["name"].as_str().map(str::to_owned));
+            }
+        }
         results
     }
 
@@ -2724,6 +2739,10 @@ struct Answer {
     waiting: Vec<marks::Marked>,
     /// How many were asked.
     marked: u32,
+    /// The acts it called, begun or waiting their turn, that no mark has named yet: the first mark
+    /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
+    /// has just called.
+    begun: Vec<String>,
     /// How many characters went to the door.
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.
