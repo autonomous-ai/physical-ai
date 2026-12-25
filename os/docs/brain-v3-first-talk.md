@@ -36,15 +36,19 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 
 A few words, from the one function that already tells the talk and the thinking how things are now (`pai_mind::now::Now`), with only what is still open:
 
-> You are new here: nobody has talked with you yet. You have not yet seen anybody well, learned anybody's face, had your head touched, or been called by your name.
+> You are new here: nobody has talked with you yet, and everything is a first time. What you don't know yet and would love to: who this is, their name and their face, so that you know them again tomorrow; you can keep a face once they have said their name and that you may; how it feels when somebody touches your head; how your own name, Lamp, sounds when somebody says it to you; what the person here looks like, close by.
 
-Once the first talk has begun, the first sentence is `You are new here: this is your first talk with anybody.` After it, that one goes. How long ago it was set up isn't told: a new lamp's clock may not be right yet.
+Once the first talk has begun, it starts `You are new here: this is your first talk with anybody, and everything is a first time.` After that talk, only what is still open is told, as a fact: `You have not yet learned anybody's face or had your head touched.` How long ago it was set up isn't told: a new lamp's clock may not be right yet.
 
 While `updating`, after it:
 
 > You are being updated, and will start again when it is done.
 
-Nothing says what to ask, in which order, or when to stop. These words are what is counted first.
+Nothing says what to ask, in which order, or when to stop.
+
+**Why as its own curiosity (counted 25 Dec, two models, invented people):** told the open things as bare facts, the lamp asked the person's name in 6 of 15 first talks and kept a face in none; told them as what it would love to know, 20 of 20 and 8 of 20. Both ways it said nothing to an empty room, and after "not now" it said one line and was quiet.
+
+**`remember_face` changes with it:** its line today, "Only when they ask", forbids the lamp's own question. It becomes "When they ask, or said yes when you asked if you may", and says that what is kept of a face stays on the lamp, which is true and which nobody had told it when a person asked. That line goes in where a person's own face (0.202) and this one are joined.
 
 ## Who reads the walk today, and what each gets
 

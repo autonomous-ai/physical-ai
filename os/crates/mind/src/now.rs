@@ -256,28 +256,54 @@ impl Now {
     }
 }
 
-/// What a new lamp has not met yet, in words: only what is still open, and never what to do about
-/// it.
+/// What a new lamp has not met yet, in words. Until its first talk is over, as what it would love to
+/// know: told as bare facts, it talked about the mug and asked nobody's name (core-loop-m2's count, 25
+/// Dec). After it, as the facts they are. Only what is still open, in no order, and never a step to take.
 fn new_here(met: &pai_msgs::SetupMeeting) -> String {
-    let mut text = String::new();
-    match (met.began_ms, met.ended_ms) {
-        (None, _) => text.push_str("You are new here: nobody has talked with you yet.\n"),
-        (Some(_), None) => {
-            text.push_str("You are new here: this is your first talk with anybody.\n")
-        }
-        (Some(_), Some(_)) => {}
-    }
-    let open: Vec<&str> = [
-        (met.seen_ms, "seen anybody well"),
-        (met.face_ms, "learned anybody's face"),
-        (met.petted_ms, "had your head touched"),
-        (met.called_ms, "been called by your name"),
+    let open: Vec<(&str, &str)> = [
+        (
+            met.face_ms,
+            "who this is, their name and their face, so that you know them again tomorrow; you can keep a \
+             face once they have said their name and that you may",
+            "learned anybody's face",
+        ),
+        (
+            met.petted_ms,
+            "how it feels when somebody touches your head",
+            "had your head touched",
+        ),
+        (
+            met.called_ms,
+            "how your own name, Lamp, sounds when somebody says it to you",
+            "been called by your name",
+        ),
+        (
+            met.seen_ms,
+            "what the person here looks like, close by",
+            "seen anybody well",
+        ),
     ]
     .into_iter()
-    .filter_map(|(at, what)| at.is_none().then_some(what))
+    .filter_map(|(at, curious, fact)| at.is_none().then_some((curious, fact)))
     .collect();
-    if let Some((last, others)) = open.split_last() {
-        let list = match others {
+    let mut text = String::new();
+    if met.ended_ms.is_none() {
+        text.push_str(match met.began_ms {
+            None => "You are new here: nobody has talked with you yet",
+            Some(_) => "You are new here: this is your first talk with anybody",
+        });
+        text.push_str(", and everything is a first time.");
+        if !open.is_empty() {
+            let curious: Vec<&str> = open.iter().map(|(curious, _)| *curious).collect();
+            text.push_str(&format!(
+                " What you don't know yet and would love to: {}.",
+                curious.join("; ")
+            ));
+        }
+        text.push('\n');
+    } else if let Some(((_, last), others)) = open.split_last() {
+        let others: Vec<&str> = others.iter().map(|(_, fact)| *fact).collect();
+        let list = match others.as_slice() {
             [] => (*last).to_owned(),
             [one] => format!("{one} or {last}"),
             _ => format!("{}, or {last}", others.join(", ")),
