@@ -2115,6 +2115,8 @@ struct Report {
     /// Each task's hand-over and newest result, without words, for
     /// `brain/events` (#10724 step 2, [`Engine::brain_events`]).
     brain: Vec<BrainEvent>,
+    /// How far the newest sign-in has come (`tasks/sign_in`).
+    sign_in: pai_msgs::TaskSignIn,
 }
 /// What `serve --set-up-later` last found.
 #[derive(Clone, Copy, Default)]
@@ -3316,6 +3318,7 @@ fn owner<C: Clock>(
                             | Request::SignInTakeCode { .. }
                             | Request::SignInAsked { .. }
                             | Request::SignInAnswer { .. }
+                            | Request::SignInConfirm { .. }
                     ),
                 ) {
                     let before = sign_ins;
@@ -3917,6 +3920,9 @@ fn owner<C: Clock>(
             watched,
             prompts,
             brain: engine.brain_events(),
+            sign_in: sign_in
+                .as_ref()
+                .map_or_else(Default::default, SignInSession::stands),
         };
     }
     Ok(())
@@ -4022,7 +4028,7 @@ fn sign_in_operation(
                 }),
             }
         }
-        Request::SignInAnswer { answer, request } => {
+        Request::SignInAnswer { answer, .. } | Request::SignInConfirm { answer, .. } => {
             let session = sign_in.as_mut().ok_or(EngineError {
                 code: "not_asking",
                 message: "No sign-in is asking for an answer.",
@@ -4031,7 +4037,13 @@ fn sign_in_operation(
                 eprintln!("tasks: sign-in {}: {said}", session.id());
             }
             let said = if *answer == Answer::Yes { "yes" } else { "no" };
-            match session.answer(*answer == Answer::Yes, *request, now) {
+            let yes = *answer == Answer::Yes;
+            let taken = match request {
+                Request::SignInConfirm { id, .. } => session.confirm(*id, yes, now),
+                Request::SignInAnswer { request, .. } => session.answer(yes, *request, now),
+                _ => Err("not_asking"),
+            };
+            match taken {
                 Ok(()) => {
                     eprintln!("tasks: sign-in {}: answered {said}", session.id());
                     Ok(session.view(now))
@@ -6583,6 +6595,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
         watched: Vec::new(),
         prompts: BTreeMap::new(),
         brain: Vec::new(),
+        sign_in: pai_msgs::TaskSignIn::default(),
     }));
     let (public, _public_binding) = bind(&config.socket)?;
     let (trusted, _trusted_binding) = bind(&config.voice_socket)?;
@@ -6649,6 +6662,16 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None
     };
     let mut status_published = 0u64;
+    let mut sign_in_out = if config.sign_in_by_code {
+        Some(bus.publisher_declared(
+            pai_msgs::TaskSignIn::TOPIC,
+            &pai_msgs::TaskSignIn::declaration(),
+            "tasks",
+        )?)
+    } else {
+        None
+    };
+    let mut sign_in_said: Option<pai_msgs::TaskSignIn> = None;
     // An OpenClaw task's own steps (#7267), on a thread of their own, never
     // on this accept loop: read while pai-peek is in monitor mode
     // (#9211); else nothing is read and a work
@@ -6970,6 +6993,12 @@ fn serve_with_port<C: Clock, A: Adapter>(
             {
                 publish(out, status.as_ref(), &mut errors);
                 status_published = *number;
+            }
+            if let Some(out) = sign_in_out.as_mut()
+                && sign_in_said.as_ref() != Some(&report.sign_in)
+            {
+                publish(out, &report.sign_in, &mut errors);
+                sign_in_said = Some(report.sign_in.clone());
             }
             if let Some(out) = engines_out.as_mut()
                 && engines_looked.is_none_or(|at| at.elapsed() >= ENGINES_LOOK_EVERY)

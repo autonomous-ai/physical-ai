@@ -130,6 +130,7 @@ impl ReceiptOwner {
             watched: Vec::new(),
             prompts: BTreeMap::new(),
             brain: Vec::new(),
+            sign_in: Default::default(),
         }));
         let (send, incoming) = mpsc::sync_channel(1);
         let (jobs, no_jobs) = mpsc::sync_channel(1);

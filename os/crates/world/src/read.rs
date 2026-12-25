@@ -12,8 +12,8 @@ use pai_msgs::{
     FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
     Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
     RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupZone,
-    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskStatus, TasksProgress, TouchEvent,
-    TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn, TaskStatus, TasksProgress,
+    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -117,6 +117,8 @@ pub enum Input {
     Next,
     /// `tasks/progress`: the work started, how each piece stands and who asked for it.
     Work,
+    /// `tasks/sign_in`: how far signing a person's computer in has come.
+    SignIn,
     /// `consent/state`, from its one writer only: the seen-activity yes that
     /// [`Input::DoingNow`] is read under.
     Consent,
@@ -141,7 +143,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 60] = [
+    pub const ALL: [Input; 61] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -194,6 +196,7 @@ impl Input {
         Input::Zone,
         Input::Next,
         Input::Work,
+        Input::SignIn,
         Input::Consent,
         Input::Hand,
         Input::Motors,
@@ -252,6 +255,7 @@ impl Input {
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
             Input::Work => (TasksProgress::TOPIC, TasksProgress::TYPE),
+            Input::SignIn => (TaskSignIn::TOPIC, TaskSignIn::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
@@ -556,6 +560,11 @@ pub fn feed(
         Input::Work => message.parse::<TasksProgress>().map(|v| {
             if v.check().is_ok() {
                 world.work(v);
+            }
+        }),
+        Input::SignIn => message.parse::<TaskSignIn>().map(|v| {
+            if v.check().is_ok() {
+                world.sign_in(v);
             }
         }),
         Input::Next => message.parse::<ScheduleNext>().map(|v| {

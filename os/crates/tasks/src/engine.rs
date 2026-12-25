@@ -2484,6 +2484,7 @@ impl<P: Persistence> Engine<P> {
             | Request::SignInTakeCode { .. }
             | Request::SignInAsked { .. }
             | Request::SignInAnswer { .. }
+            | Request::SignInConfirm { .. }
             | Request::AppSignInStart { .. }
             | Request::AppSignInState {}
             | Request::AppSignInAnswer { .. }

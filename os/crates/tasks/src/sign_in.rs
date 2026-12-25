@@ -32,6 +32,7 @@
 //! given in one app view per telling ([`Session::app_view_claiming`]), never
 //! said, journalled, put on the broker or in a `Debug`, and forgotten when
 //! the sign-in ends.
+use pai_msgs::{SignInStands, TaskSignIn};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -687,6 +688,18 @@ impl Session {
         self.pass_on(yes, told_at, now)
     }
 
+    /// The answer the action layer brings for sign-in `id`: that it is the person's, after the
+    /// question, is checked where it comes in.
+    pub fn confirm(&mut self, id: u64, yes: bool, now: Instant) -> Result<(), &'static str> {
+        if self.by == By::App {
+            return Err("started_in_app");
+        }
+        if id != self.id || !matches!(self.state, State::Asking { .. }) {
+            return Err("not_asking");
+        }
+        self.pass_on(yes, now, now)
+    }
+
     /// pai-cloud's word on its last put of sign-in `id`'s code or
     /// question to the backend (#5198): a change of it is a change, with a
     /// new revision, and the sign-in itself goes on either way.
@@ -741,6 +754,30 @@ impl Session {
         self.state = State::Answered { yes };
         self.changes += 1;
         Ok(())
+    }
+
+    /// How far it has come, for the bus: never its code, its link or the account.
+    pub fn stands(&self) -> TaskSignIn {
+        let (stands, why) = match &self.state {
+            State::Starting => (SignInStands::Starting, None),
+            State::Code { .. } | State::Qr { .. } => (SignInStands::Code, None),
+            State::Asking { .. } => (SignInStands::Asking, None),
+            State::Answered { .. } => (SignInStands::Answered, None),
+            State::Done(Done::Success { .. }) => (SignInStands::Done, None),
+            State::Done(Done::Error { code }) => {
+                let why = Some(code.to_ascii_lowercase()).filter(|why| pai_msgs::is_code(why));
+                (
+                    SignInStands::Failed,
+                    why.or_else(|| Some("failed".to_owned())),
+                )
+            }
+        };
+        TaskSignIn {
+            stands,
+            id: Some(self.id),
+            in_app: self.by == By::App,
+            why,
+        }
     }
 
     /// What the voice reads (`sign_in_state`). An app-started sign-in is

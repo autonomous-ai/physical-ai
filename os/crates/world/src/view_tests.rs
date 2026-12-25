@@ -4257,6 +4257,35 @@ fn a_reply_and_a_fixed_line_are_told_once() {
     assert_eq!(after[5..], [Outcome]);
 }
 
+/// `self.sign_in` (contract 0.235): how far a sign-in is as `pai-tasks` said it last, gone when there is
+/// none, and none of it for a skill.
+#[test]
+fn how_far_a_sign_in_is_stands_in_the_view_and_no_skill_is_given_it() {
+    let mut run = Replay::new();
+    let held = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().sign_in;
+    let asking = json!({"stands": "asking", "id": 7});
+    run.feed(Input::SignIn, "tasks", T0, json!({"stands": "none"}));
+    assert_eq!(held(&mut run, T0), None);
+    run.feed(Input::SignIn, "tasks", T0 + S, asking.clone());
+    // One with no number is not taken.
+    run.feed(Input::SignIn, "tasks", T0 + S, json!({"stands": "code"}));
+    let view = run.world.view(T0 + 60 * S, false);
+    view.check().unwrap();
+    let whole = serde_json::to_value(&view).unwrap();
+    assert_eq!(whole["self"]["sign_in"], asking);
+    let bytes = serde_json::to_vec(&view).unwrap();
+    let left = pai_msgs::WorldView::for_skills("world/state", &bytes);
+    let left: serde_json::Value = serde_json::from_slice(&left).unwrap();
+    assert_eq!(left["self"].get("sign_in"), None);
+    run.feed(
+        Input::SignIn,
+        "tasks",
+        T0 + 61 * S,
+        json!({"stands": "none"}),
+    );
+    assert_eq!(held(&mut run, T0 + 61 * S), None);
+}
+
 /// `self.tasks` (contract 0.184): each piece of work with how it stands and who asked, as `pai-tasks`
 /// said it last, and none of it for a skill.
 #[test]
