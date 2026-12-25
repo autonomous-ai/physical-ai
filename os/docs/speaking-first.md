@@ -908,29 +908,23 @@ Policy's hold. The Policy is not asked here: whoever asks the voice to
 speak has asked the Policy's gate first ([skills.md](skills.md)).
 
 **What the voice keeps: `from` (#939, (c), the first builder's 12:32).**
-`{"skill":"reminders","from":"schedule","priority":8,"expires_in_ms":30000}`
-asks for the reminder Schedule has due; `"from":"tasks"` for the news of
+`{"skill":"task-news","from":"tasks","priority":8,"expires_in_ms":30000}`
+asks for the news of
 work handed over. The skill says when, and moves and lights with the
-words; the voice keeps their delivery, as it always did: a reminder's
-durable acknowledgement, news told once. The words are the skill's own
-(`[news.words]`, `[reminder.words]`, #940), read by the voice from the
+words; the voice keeps their delivery, as it always did: news told once.
+The words are the skill's own
+(`[news.words]`, #940), read by the voice from the
 installed `skill.toml`. `pai-skills` sends it
-for `say = { from = "schedule" | "tasks" }` ([skills.md](skills.md)).
+for `say = { from = "tasks" }` ([skills.md](skills.md)).
 - Such an ask is never said on its own: the general say passes it by, its
   quiet included. It waits for its source's turn, which takes it
-  (`Says::take_from`) and says the reminder or the news as it always did,
+  (`Says::take_from`) and says the news as it always did,
   with the ask's ticket on that turn: `begun` as the turn is committed, and
-  `spoken` on the same proof the reminder's acknowledgement takes, or
+  `spoken` once it played whole, or
   `dropped`. Not taken in time, it is `expired`: a `from` ask lives at most
   20 s from when its line was read (`say::FROM_LIVES_US`), whatever its
-  `expires_in_ms`, so one that came too late for its reminder is never
-  taken for the next one due (Fourth on #1038). Within those 20 s it can
-  be: an ask names its source, not an item (the Reminders skill sees
-  `schedule/due`'s counts, not which reminder), so one read just after the
-  voice said its reminder rides a second reminder or news due in that
-  window, and the skill looks and moves with that one. It is still a
-  reminder said, with its own words; the case is two reminders due within
-  20 s of each other (Thirteen on #1038).
+  `expires_in_ms`, so one that came too late for its news is never
+  taken for the next (Fourth on #1038).
 - **A news ask may name its task:** `"from":"tasks","task":10`. It is
   given that task's news and no other; an ask naming none takes any, as
   before. `task` goes only with `from: tasks`. Without it, task 9 done and
@@ -945,38 +939,16 @@ for `say = { from = "schedule" | "tasks" }` ([skills.md](skills.md)).
   told with a skill's ask, or while another such ask waits, is told one
   at a time, not together (the reviewer on #1223): each run takes its own
   task's news.
-- With **`PAI_SCHEDULE_SPEAK=skill`** (Schedule speech on, as `on`), a due
-  reminder waits for such an ask, at most 10 s from when it was first held
-  (`say::SKILL_WAITS_US`), and then the voice says it itself, with
-  `pai-voice: no skill asked for the reminder due within 10 s` in the
-  journal: a reminder never waits on `pai-skills` being up. The provider
-  worker speaks reminders under `skill` as under `on` (its
-  `--schedule-speak`, by the same rule, `reminders::speaks`); until 17 Oct
-  it got that only for `on`, refused every reminder under `skill`, and
-  none was said (the reviewer on #1038). With
-  **`PAI_TASK_NEWS=skill`** news of work finished, stopped or asking waits
-  the same way, but from when the voice had it (above); progress is the Policy's to time already and is told as it
-  was. Without them nothing waits, and a `from` ask that is waiting is
+- With **`PAI_TASK_NEWS=skill`** news of work finished, stopped or asking waits
+  for such an ask, at most 10 s from when the voice had it (above;
+  `say::SKILL_WAITS_US`), then the voice says it itself; progress is the
+  Policy's to time already and is told as it
+  was. Without it nothing waits, and a `from` ask that is waiting is
   taken whenever its source next says one, so the skill still moves with
   the words. With the switch but no say service (`PAI_SAY` off), nothing
   can ask, and nothing waits.
-- While a reminder is held for its skill, and is still the one offered,
-  the say service's own says and the news wait for it: a due
-  reminder comes before anything else the lamp says unasked, as it did
-  without the switch (Fourth on #1038).
 - Tests: `say::tests::an_ask_for_what_the_voice_keeps_waits_for_its_own_source`,
-  `coordinator::tests::say::a_due_reminder_or_news_waits_for_a_skill_at_most_its_time`,
-  `coordinator::tests::reminders::a_reminder_a_skill_asked_for_is_answered_on_the_acknowledgements_own_proof`,
-  `reminders::tests::on_and_skill_turn_schedule_speech_on_and_nothing_else_does`,
-  `coordinator::tests::reminders::a_reminder_held_for_its_skill_keeps_other_unasked_speech_waiting_while_it_is_offered`.
-  The last is of the condition only: the places it holds (the say
-  service's turn and the news, in the coordinator's loop; the voice's own
-  hello was a third until #2825) are driven by no test, as no harness runs
-  the loop with all of them (Thirteen
-  on #1038). On a lamp: with `PAI_SCHEDULE_SPEAK=skill` and `pai-skills`
-  stopped, a say sent in the 10 s a due reminder is held is said after the
-  reminder, never before (`no skill asked for the reminder due within
-  10 s` comes before `saying what the skill … asked` in the journal).
+  `coordinator::tests::say::news_waits_for_a_skill_at_most_its_time`.
 
 **Most likely wrong:** a say of priority 8 or more in the second after a
 conversation's last turn: a reminder takes that second today, and a skill
@@ -1000,7 +972,7 @@ skill's say, so the voice's loop never waits for it, and checked as a
 socket client's `text` is (1 to 900 bytes, no control characters): one that
 fails is refused, never queued. Like any say, it does not ask the Policy. It
 is said once when the body first lets go, not for each report; again only
-when the lamp is called by name (`call/verdict`'s `start`, `pai-call`'s word), at most
+when the lamp is called by name (`call/verdict`'s `start`, `pai-mind`'s word), at most
 once in 2 minutes from when it was last handed over, longer than its minute's
 expiry so a second is never queued while the first may wait, and so a lamp
 named again and again in a meeting does not repeat its plea at each mention;

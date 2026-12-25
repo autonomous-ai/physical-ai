@@ -59,6 +59,8 @@ macro_rules! embedded {
 /// part takes its own action from the stream's step). `pai-mood` is gone
 /// too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep rule, the feeling
 /// and `mood/state` are `pai-thought`'s. It kept nothing on disk.
+/// `pai-call`, the judge of whether a line was for the lamp, runs inside
+/// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -67,6 +69,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ),
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
+    ("pai-call.service", &["/opt/pai/call"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -119,8 +122,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-mind.service"),
     // The Dec 22 design's stream, which thinks all the time (docs/thought.md).
     embedded!("pai-thought.service"),
-    // The one writer of `call/verdict`: whether a heard line is for the lamp (docs/call.md).
-    embedded!("pai-call.service"),
     // Quick web look-ups for the mind and the voice (docs/mind.md, "Quick web searches").
     embedded!("pai-search.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
@@ -227,7 +228,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
-    "pai-call.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",
@@ -282,13 +282,11 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 /// Each ships enabled, with its own defaults. Trial skills and optional
 /// nudges stay outside both install and the signed bundle.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
-/// the voice's own hello is off in `lamp-voice.service`, and its reminders
-/// and task news wait for the skill's ask (`LAMP_SCHEDULE_SPEAK=skill`,
-/// `LAMP_TASK_NEWS=skill`). Prepare-to-unplug is installed but hidden and
+/// the voice's own hello is off in `lamp-voice.service`, and its task
+/// news waits for the skill's ask (`LAMP_TASK_NEWS=skill`). Prepare-to-unplug is installed but hidden and
 /// inactive unless `LAMP_UNPLUG=on`, which the product's units set (#5747).
 pub const PRODUCT_SKILLS: &[&str] = &[
     "welcome-back",
-    "reminders",
     "task-news",
     "onboarding",
     "dance",
@@ -539,8 +537,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("welcome-back", "skill.toml"),
     skill_file!("welcome-back", "SKILL.md"),
     skill_file!("welcome-back", "lights/warm_glow.toml"),
-    skill_file!("reminders", "skill.toml"),
-    skill_file!("reminders", "SKILL.md"),
     skill_file!("task-news", "skill.toml"),
     skill_file!("task-news", "SKILL.md"),
     skill_file!("onboarding", "skill.toml"),

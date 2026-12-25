@@ -122,7 +122,7 @@ pub struct BusSenses {
     care: Arc<Mutex<Care>>,
 }
 
-/// `call/verdict`, from its one writer (`pai-call.service`), checked by the kernel on a lamp.
+/// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
@@ -134,7 +134,7 @@ pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subs
     )
 }
 
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-call.service`: typed only.
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-mind.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
@@ -205,6 +205,25 @@ fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(ActRequest::TOPIC, "mind", ActRequest::TYPE)
 }
 
+/// `gate/senses`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateSenses;
+    bus.subscribe_from(
+        GateSenses::TOPIC,
+        "mind",
+        GateSenses::TYPE,
+        GateSenses::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateSenses;
+    bus.subscribe_typed(GateSenses::TOPIC, "mind", GateSenses::TYPE)
+}
+
 /// Reads `verdicts` into `calls` for as long as anyone else holds it.
 fn keep_calls(verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     keep(verdicts, "mind-calls", calls, |calls, message| {
@@ -221,6 +240,17 @@ fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     keep(stops, "mind-stops", calls, |calls, message| {
         if let Some(stop) = pai_msgs::GateStop::read(message) {
             calls.keep_stop(&stop);
+        }
+    });
+}
+
+/// Reads `senses` into `calls`, as [`keep_calls`].
+fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+    keep(senses, "mind-senses", calls, |calls, message| {
+        if let Ok(senses) = message.parse::<pai_msgs::GateSenses>()
+            && senses.check().is_ok()
+        {
+            calls.keep_senses(&senses);
         }
     });
 }
@@ -591,6 +621,10 @@ impl BusSenses {
             Ok(stops) => keep_stops(stops, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a press to stop is not known: {error}"),
         }
+        match subscribe_senses(&bus) {
+            Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
+            Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
+        }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_said(&said);
         let told = subscribe_care(&bus);
@@ -804,6 +838,13 @@ impl BusSenses {
 }
 
 impl Senses for BusSenses {
+    fn open(&self) -> bool {
+        use pai_msgs::GateSenses;
+        let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
+        gate.filter(|said| !said.expired)
+            .and_then(|said| said.parse::<GateSenses>().ok())
+            .is_some_and(|gate| gate.open)
+    }
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }
@@ -817,6 +858,9 @@ impl Senses for BusSenses {
     }
     fn stopped_us(&self) -> u64 {
         self.judged.stopped_us()
+    }
+    fn shut_us(&self) -> u64 {
+        self.judged.shut_us()
     }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
         let mut held = self.verdicts.lock().ok()?;
@@ -882,6 +926,7 @@ impl Senses for BusSenses {
             .map(|line| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
                 theirs: false,
+                face: None,
                 text: line.text.clone(),
                 cut: line.cut,
             })

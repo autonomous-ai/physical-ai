@@ -190,8 +190,6 @@ class topics:
     """Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends."""
     humans_posture = Topic("humans/posture")
     """How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s…"""
-    learn_notes = Topic("learn/notes")
-    """What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms`"""
     light_command = Topic("light/command")
     """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`)."""
     light_drawn = Topic("light/drawn")
@@ -243,7 +241,7 @@ class topics:
     mind_state = Topic("mind/state")
     """What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``…"""
     mood_state = Topic("mood/state")
-    """The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named."""
+    """The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`…"""
     name_heard = Topic("name/heard")
     """The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began."""
     name_near = Topic("name/near")

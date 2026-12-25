@@ -5,11 +5,11 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::day_record::DayRecord;
 use pai_mind::model::{ChatModel, Model, Unset};
+use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, LearnNote, MemoryPages, Online, RobotOutcome,
-    SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind,
-    WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, Online, RobotOutcome, SaidLine,
+    SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -17,7 +17,6 @@ use pai_thought::rest::Keeper;
 use pai_thought::seen::SeenDay;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use pai_thought::thinking::{Known, Thinking};
-use pai_thought::{door, route};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -522,7 +521,7 @@ fn run(args: Args) -> Result<(), String> {
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
             let (line, from) = door_line(&args)?;
-            let (made, path) = route::chat(path, &line).map_err(|error| error.to_string())?;
+            let (made, path) = route::chat(path, None, &line).map_err(|error| error.to_string())?;
             eprintln!(
                 "pai-thought: the stream's model is {} on {path} ({from})",
                 made.told()
@@ -628,8 +627,6 @@ fn run(args: Args) -> Result<(), String> {
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
-    // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
-    let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -663,18 +660,6 @@ fn run(args: Args) -> Result<(), String> {
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(signal, Arc::clone(&stop))
             .map_err(|error| format!("signal: {error}"))?;
-    }
-    if let Some(chat) = &chat {
-        let model: Arc<dyn Model> = Arc::new(chat.clone().at_temperature(0.0));
-        let (bus, handle, stop) = (bus.clone(), runtime.handle().clone(), Arc::clone(&stop));
-        std::thread::Builder::new()
-            .name("said-to-me".into())
-            .spawn(move || {
-                if let Err(error) = pai_thought::said_to_me::serve(&bus, &model, &handle, &stop) {
-                    eprintln!("pai-thought: said to me? stopped: {error}");
-                }
-            })
-            .map_err(|error| format!("said-to-me thread: {error}"))?;
     }
     eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
@@ -800,21 +785,6 @@ fn run(args: Args) -> Result<(), String> {
                     && outcome.check().is_ok()
                 {
                     outcome_told(&outcome, &run, now, &mut fresh);
-                }
-            }
-            for message in take(&mut notes) {
-                if let Ok(note) = message.parse::<LearnNote>()
-                    && note.check().is_ok()
-                {
-                    fresh.learned.push(stream::Learned {
-                        at_us: now,
-                        after: note.after.clone(),
-                        what: serde_json::to_value(note.what)
-                            .ok()
-                            .and_then(|what| what.as_str().map(str::to_owned))
-                            .unwrap_or_default(),
-                        within_ms: note.within_ms,
-                    });
                 }
             }
             for message in take(&mut said) {

@@ -911,14 +911,17 @@ impl World {
 
     /// Memory's id for the person whose face has had the passing id `face`, while the eyes know it.
     fn person_of(&self, face: &str) -> Option<String> {
-        let known = self.known_face.as_ref()?;
         let track = |id: &str| {
             let mut tracks = self.grown.tracks.iter();
             tracks
                 .find(|(had, ..)| had == id)
                 .map(|(_, track, _)| track)
         };
-        (track(face)? == track(&known.face)?).then(|| known.person.clone())
+        let theirs = track(face)?;
+        let mut known = self.known_faces.iter();
+        known
+            .find(|known| track(&known.face) == Some(theirs))
+            .map(|known| known.person.clone())
     }
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
@@ -1124,6 +1127,7 @@ impl World {
                 Some(WorldFocus {
                     track: to_code(focus.track.as_deref()?)?,
                     why: focus.why?,
+                    line: focus.line.clone(),
                 })
             });
         let ago = |at: u64| now_us.saturating_sub(at) / 1_000;

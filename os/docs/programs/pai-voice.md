@@ -15,7 +15,7 @@
 
 ## What it never does
 
-- It does not say if a line was for the lamp. `pai-call` does, and the voice
+- It does not say if a line was for the lamp. `pai-mind` does, and the voice
   waits for its verdict (`os/crates/voice/src/settled.rs`).
 - It does not write the answer (`pai-mind`), or choose to speak first
   (`pai-thought`).
@@ -45,7 +45,7 @@
 | `body/limits` | – | `pai-body` |
 | `body/unplug_state` | – | `pai-body` |
 | `brain/events` | – | `pai-tasks` |
-| `call/verdict` | kept | `pai-call` |
+| `call/verdict` | kept | `pai-mind` |
 | `camera/image` | – | `pai-eyes` |
 | `chat/in` | – | `pai-cloud` |
 | `controls/gesture` | – | `pai-controls` |
@@ -104,15 +104,15 @@ From the hardware: microphone 2.
 | `chat/out` | – | `pai-cloud` |
 | `consent/state` | – | `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
-| `hearing/line` | event | `pai-call`, `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
-| `hearing/turn` | kept | `pai-body`, `pai-call`, `pai-mind`, `pai-world` |
+| `hearing/line` | event | `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
+| `hearing/turn` | kept | `pai-body`, `pai-mind`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `memory/rules` | – | `pai-skills` |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest`, `pai-stop` |
 | `onboarding/pending` | – | `pai-cloud`, `pai-skills` |
 | `reports/request` | – | `pai-cloud` |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `room/state` | – | `pai-body`, `pai-skills`, `pai-world` |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
@@ -133,7 +133,7 @@ From the hardware: microphone 2.
 | `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
 | `voice/said` | – | `pai-body`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-world` |
 | `voice/sound` | – | `pai-expression` |
-| `voice/state` | – | `pai-body`, `pai-call`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
+| `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |
 | `voice/timing` | – | `pai-expression` |
 | `voice/turn` | – | `pai-cloud`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-world` |
@@ -177,7 +177,7 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 
 | Rule | What replaces it |
 |---|---|
-| Its own second verdict on whether a line is for the lamp (`simple_verdict`, `simple_called`) | `pai-call`'s verdict alone. On a lamp a line already waits for it (0.114), also while `pai-call` is down, so the copy decides nothing there and can go |
+| Its own second verdict on whether a line is for the lamp (`simple_verdict`, `simple_called`) | `pai-mind`'s verdict alone. On a lamp a line already waits for it (0.114), also while `pai-mind` is down, so the copy decides nothing there and can go |
 | "Hey Lamp" found in the written words (`HEY_GREETINGS`) | `pai-name`, once it hears these |
 | The name alone gets a look and no answer (`NAME_LOOKS_HELD`) | The stream decides what to do when called: a look, or a short word |
 | Waits before it may speak: 45 s, 60 s after a talk (`HOLD_AFTER_TALK_US`), 15 s of quiet (`QUIET_US`), with some skills let past by name (`exact_answers`) | The voice's turn, given by `pai-act`. What stays: never start over a person's line or its own sound |
@@ -191,7 +191,7 @@ the microphone and the speaker. From `os/`:
 
 ```sh
 cargo build --release --locked -p pai-sim -p pai-bus -p pai-body -p pai-control -p pai-skills \
-  -p pai-voice -p pai-controls -p pai-gate -p pai-call -p pai-mind -p pai-world \
+  -p pai-voice -p pai-controls -p pai-gate -p pai-mind -p pai-world \
   --features pai-voice/sim-paths,pai-bus/sim-paths,pai-sim/sim-paths
 mkdir -p -m 700 ~/.lampsim
 target/release/pai-sim run ~/.lampsim/voice --page --real-voice=second --brain
@@ -200,7 +200,7 @@ target/release/pai-sim run ~/.lampsim/voice --page --real-voice=second --brain
 - **The key:** the team's relay key (`pai-sim keys set relay`; `pai-sim
   voice-keys` says what is set). With your own keys the voice keeps its old chat
   and does not use `pai-mind`. With no key, a stand-in voice runs instead.
-- **Without `pai-call` beside it, no line is answered.**
+- **Without `pai-mind` beside it, no line is answered:** it judges each one.
 - **With none of these:** the tests above; `cargo test --locked -p pai-voice say::`
   runs one part.
 - **Scene:** none runs this program; the stand-in voice speaks in all of them.

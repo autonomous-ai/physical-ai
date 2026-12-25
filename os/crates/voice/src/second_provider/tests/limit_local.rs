@@ -96,14 +96,9 @@ async fn engine_going_on(
             .unwrap()
             .is_none()
             || (on
-                && [
-                    "Brighter.",
-                    LIMIT_TIMER_DONE,
-                    LIMIT_REMINDER_DUE,
-                    last_piece,
-                ]
-                .iter()
-                .any(|line| engine.shared.fixed_clips.kept(line).is_none()))
+                && ["Brighter.", last_piece]
+                    .iter()
+                    .any(|line| engine.shared.fixed_clips.kept(line).is_none()))
         {
             tokio::task::yield_now().await;
         }
@@ -455,110 +450,4 @@ fn the_time_is_said_from_pieces_rendered_at_start() {
             }
         }
     }
-}
-
-/// A due timer (`timer`) or reminder, said by this route.
-fn due(request: u64, timer: bool) -> ProviderInput {
-    ProviderInput::Reminder {
-        request,
-        session: 1,
-        privacy_generation: 1,
-        text: "Tea".into(),
-        late: false,
-        late_by_ms: None,
-        also: Vec::new(),
-        again: false,
-        ids: Vec::new(),
-        timer,
-    }
-}
-
-/// #7642 (V2's ruling A): at the known limit a due timer is rung with
-/// "Your timer is done." and a reminder with "You have a reminder.", from
-/// their clips, with no chat asked, and each turn ends answered with that
-/// audio, so the coordinator completes it as said (no ring again, and no
-/// attempt lost to the no-audio retries); told as the lamp's own words, so
-/// it ends no refusal.
-#[tokio::test]
-async fn at_the_known_limit_a_due_timer_or_reminder_is_rung_with_its_own_line() {
-    let (engine, script, _) = engine(
-        true,
-        &["Lamp, what's the weather?"],
-        vec![limited()],
-        Duration::ZERO,
-    )
-    .await;
-    let mut engine = engine.saying_reminders(true);
-    let refused = sent_with_down(&mut engine, 1).await;
-    assert!(
-        refused.contains(&format!("audio:{}", DOWN_LINE_LIMIT.len())),
-        "{refused:?}"
-    );
-    for (request, timer, line) in [(2, true, LIMIT_TIMER_DONE), (3, false, LIMIT_REMINDER_DUE)] {
-        engine.submit(due(request, timer));
-        let rung = turn(&mut engine).await;
-        assert!(rung.contains(&format!("audio:{}", line.len())), "{rung:?}");
-        assert!(rung.contains(&format!("own_words:{request}")), "{rung:?}");
-        assert_eq!(rung.last().unwrap(), "complete", "{rung:?}");
-    }
-    assert_eq!(script.asked.lock().unwrap().len(), 1, "no chat asked");
-}
-
-/// #7642: the limit not known yet, a due timer's own chat refused with the
-/// relay's `usage_limit` is rung with its line all the same, ending
-/// answered. Outside English, nothing said, the turn
-/// failed, for the consumer to offer again.
-#[tokio::test]
-async fn a_due_timer_at_the_limit_uses_the_local_clip_only_for_english() {
-    for on in [true, false] {
-        let (engine, script, _) = engine(on, &[], vec![limited()], Duration::ZERO).await;
-        let mut engine = engine.saying_reminders(true);
-        engine.submit(due(1, true));
-        let rung = turn(&mut engine).await;
-        let ended = rung.last().cloned().unwrap_or_default();
-        if on {
-            assert!(
-                rung.contains(&format!("audio:{}", LIMIT_TIMER_DONE.len())),
-                "{rung:?}"
-            );
-            assert_eq!(ended, "complete", "{rung:?}");
-        } else {
-            assert!(
-                !rung.iter().any(|label| label.starts_with("audio:")),
-                "{rung:?}"
-            );
-            assert!(ended.starts_with("failed:"), "{rung:?}");
-        }
-        assert_eq!(script.asked.lock().unwrap().len(), 1);
-    }
-}
-
-/// #7642: plain 429s that last [`LIMIT_AFTER`] ring no due timer: its chat
-/// refused, the turn says nothing and fails as before, for the consumer to
-/// offer it again; only the usage-limit word rings it.
-#[tokio::test]
-async fn plain_429s_that_last_ring_no_due_timer() {
-    let plain = || vec![Err(net::Error::Status(429))];
-    let (engine, script, _) = engine(
-        true,
-        &["Lamp, what's the weather?"],
-        vec![plain(), plain()],
-        Duration::ZERO,
-    )
-    .await;
-    let mut engine = engine.saying_reminders(true);
-    sent_with_down(&mut engine, 1).await;
-    tokio::time::pause();
-    tokio::time::advance(LIMIT_AFTER + Duration::from_secs(10)).await;
-    tokio::time::resume();
-    engine.submit(due(2, true));
-    let refused = turn(&mut engine).await;
-    assert!(
-        !refused.contains(&format!("audio:{}", LIMIT_TIMER_DONE.len())),
-        "no timer line: {refused:?}"
-    );
-    assert!(!refused.contains(&"own_words:2".to_owned()), "{refused:?}");
-    let ended = refused.last().cloned().unwrap_or_default();
-    assert!(ended.starts_with("failed:"), "{refused:?}");
-    assert_eq!(script.asked.lock().unwrap().len(), 2);
 }

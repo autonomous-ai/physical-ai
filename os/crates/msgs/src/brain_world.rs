@@ -358,6 +358,10 @@ pub enum FocusWhy {
 pub struct WorldFocus {
     pub track: String,
     pub why: FocusWhy,
+    /// The line they say now, when the lamp hears one of theirs, as
+    /// `hearing/turn` names it. It stays on the lamp ([`WorldView::FOCUS_LINE`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
 }
 
 /// Whether someone is at the lamp, as `room/presence` says it, held a minute
@@ -516,14 +520,22 @@ impl WorldView {
     pub const HAPPENED: &str = "happened";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
+    /// Which line the one attended to says ([`WorldFocus::line`]).
+    pub const FOCUS_LINE: &str = "focus.line";
     pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
 
-    /// A message on `topic` as skills may see it: `world/state` without those three parts, whoever
+    /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
     pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
-        let private = [Self::HAPPENED, Self::MEMORY, Self::SIGNALS, Self::PERSON];
+        let private = [
+            Self::HAPPENED,
+            Self::MEMORY,
+            Self::SIGNALS,
+            Self::PERSON,
+            Self::FOCUS_LINE,
+        ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
             .flatten()
@@ -608,6 +620,9 @@ impl WorldView {
         }
         if let Some(focus) = &self.focus {
             check_id("focus.track", &focus.track)?;
+            if let Some(line) = &focus.line {
+                check_id("focus.line", line)?;
+            }
         }
         if let Some(signals) = &self.signals {
             signals.check()?;
@@ -802,42 +817,6 @@ impl WorldEvent {
     }
 }
 
-/// What a person did after an act.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum NoteWhat {
-    Repeated,
-    Corrected,
-    CutIn,
-    Left,
-    Thanked,
-    WentOn,
-}
-
-/// What happened next (`learn/notes`). Written by `pai-learn` (later),
-/// read by `pai-choice`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LearnNote {
-    /// The outcome's ask id.
-    pub after: String,
-    pub what: NoteWhat,
-    pub within_ms: u32,
-}
-
-impl LearnNote {
-    pub const TYPE: &str = "pai_msgs/LearnNote";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "learn/notes";
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        check_id("after", &self.after)
-    }
-}
-
 /// Whether the senses may take anything in (`gate/senses`). Written by
 /// `pai-gate` (later), read by every sense.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -885,7 +864,7 @@ impl GateSenses {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopBy {
-    /// A line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`).
+    /// A line `pai-mind` judged a stop (`call/verdict`'s `kind: "stop"`).
     Said,
     /// A press the controls read as a stop (`controls/state`'s
     /// `latest_stop`).
@@ -1273,7 +1252,6 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (WorldEvent::TOPIC, WorldEvent::declaration()),
         (WorldDoing::TOPIC, WorldDoing::declaration()),
-        (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
         (GateAskStopRequest::TOPIC, GateAskStopRequest::declaration()),

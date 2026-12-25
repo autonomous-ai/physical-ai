@@ -75,7 +75,6 @@ impl Continuation {
             current.owner.turn() == request
                 && current.cloud.session == session
                 && current.input_sequence > 0
-                && current.reminder.is_none()
                 && current.say.is_none()
         }) {
             self.offer(request, session, worker);

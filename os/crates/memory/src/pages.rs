@@ -28,7 +28,7 @@ pub use pai_msgs::memory_note::one_line;
 use pai_msgs::memory_note::turns;
 use pai_msgs::memory_page::{self, Answer, Page};
 use pai_msgs::routines;
-use pai_msgs::{MemoryPages, PageCounts};
+use pai_msgs::{MemoryPages, PageCounts, WeekDay, memory_told};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -47,6 +47,8 @@ pub const MOST_DAY_BYTES: u64 = 256 * 1024;
 pub const MOST_PERSON_BYTES: u64 = 64 * 1024;
 /// `pai-learn`'s list's page (contract 0.100), beside the place's and the lamp's own.
 pub const LEARNED_FILE: &str = "learned.md";
+/// The directory of each known person's own list, `<person>.md`.
+pub const LEARNED_DIR: &str = "learned";
 /// Holds the newest forget's mark ([`Pages::forgot`]), and nothing of what went.
 const FORGOT_FILE: &str = "forgot";
 /// The most entries the `learned` page keeps, as `pai-learn`'s engine gives at most.
@@ -108,6 +110,7 @@ impl Pages {
             root.clone(),
             root.join("days"),
             root.join("people"),
+            root.join(LEARNED_DIR),
             root.join(MOMENTS),
         ] {
             match fs::DirBuilder::new().mode(0o700).create(&dir) {
@@ -225,7 +228,7 @@ impl Pages {
     }
 
     /// The owner's name now, as `memory/person` takes it; none without one.
-    fn owner_name(&self) -> Option<String> {
+    pub fn owner_name(&self) -> Option<String> {
         use std::io::Read as _;
         let file = self.owner_file.as_ref()?;
         let mut bytes = Vec::new();
@@ -469,7 +472,8 @@ impl Pages {
             },
             Page::Place => (None, Some(self.root.join("place.md"))),
             Page::Myself => (None, Some(self.root.join("self.md"))),
-            Page::Learned => (None, Some(self.root.join(LEARNED_FILE))),
+            Page::Learned => (None, Some(self.learned_file(None)?)),
+            Page::LearnedOf(who) => (None, Some(self.learned_file(Some(who))?)),
             Page::Moments => {
                 return Ok(Answer {
                     page: page.name().to_owned(),
@@ -496,6 +500,54 @@ impl Pages {
             day: day.filter(|_| !text.is_empty()),
             text: memory_page::newest(&text),
         })
+    }
+
+    /// The pages of the [`memory_told::WEEK_DAYS`] before the day of `now_unix_ms` that have one
+    /// (`memory/week`): the newest days whole first, within [`memory_told::WEEK_BYTES`] together,
+    /// and of the one that no longer fits its newest whole lines.
+    pub fn week(&self, now_unix_ms: u64) -> io::Result<Vec<WeekDay>> {
+        let today = self.local.day(now_unix_ms);
+        let mut room = memory_told::WEEK_BYTES;
+        let mut days = Vec::new();
+        for back in 1..=memory_told::WEEK_DAYS as i64 {
+            let day = day_name(today - back);
+            let text = read_page(&self.day_file(&day))?;
+            if text.trim().is_empty() {
+                continue;
+            }
+            let whole = text.len() <= room;
+            let text = memory_page::newest_within(&text, room);
+            room -= text.len();
+            days.push(WeekDay { day, text });
+            if !whole {
+                break;
+            }
+        }
+        days.reverse();
+        Ok(days)
+    }
+
+    /// Everybody who has a page, by the name it is kept under.
+    pub fn people(&self) -> io::Result<Vec<String>> {
+        let mut found = Vec::new();
+        for entry in fs::read_dir(self.root.join("people"))? {
+            let name = entry?.file_name();
+            found.extend(
+                name.to_str()
+                    .and_then(|name| name.strip_suffix(".md"))
+                    .filter(|who| memory_page::person_id(who))
+                    .map(str::to_owned),
+            );
+        }
+        Ok(found)
+    }
+
+    /// `who`'s page whole; empty for none.
+    pub fn page_of(&self, who: &str) -> io::Result<String> {
+        if !memory_page::person_id(who) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
+        }
+        read_page(&self.root.join("people").join(format!("{who}.md")))
     }
 
     /// The night's tidy's read ([`routines::Read`]): `who`'s page and the pages of the last
@@ -584,9 +636,10 @@ impl Pages {
     }
 
     /// A forget of everything kept under one person: their page, every
-    /// day's page, the `learned` list and every moment kept, since none of
-    /// these can yet be told apart by person (no tidy strips one person's
-    /// lines, and a picture may show them).
+    /// day's page, their own learned list, the room's and every moment kept, since
+    /// none of the last three can be told apart by person (no tidy strips one
+    /// person's lines, and a picture may show them). What was learned from
+    /// somebody else's own words stays theirs.
     pub fn forget_person(&self, who: &str) -> io::Result<()> {
         let marked = self.mark_forgot();
         let done = self.forget_person_now(who);
@@ -610,20 +663,35 @@ impl Pages {
             }
         }
         remove_files(&self.root.join(MOMENTS))?;
-        self.forget_list_now()?;
+        self.lists_moved();
+        remove_if_there(&self.learned_file(None)?)?;
+        if memory_page::person_id(who) {
+            remove_if_there(&self.learned_file(Some(who))?)?;
+        }
         remove_files(&self.root.join("days"))
     }
 
-    /// The list's mark: another after each forget that removed something,
+    /// Where a learned list is kept: `who`'s own, or the room's.
+    fn learned_file(&self, who: Option<&str>) -> io::Result<PathBuf> {
+        match who {
+            None => Ok(self.root.join(LEARNED_FILE)),
+            Some(who) if memory_page::person_id(who) => {
+                Ok(self.root.join(LEARNED_DIR).join(format!("{who}.md")))
+            }
+            Some(_) => Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person")),
+        }
+    }
+
+    /// The lists' one mark: another after each forget that removed something,
     /// and after a start. `pai-learn` takes it before it reads the talk, and
-    /// its list is kept only while it still stands, so a list made from what
+    /// a list is kept only while it still stands, so a list made from what
     /// was since forgotten is never kept.
     pub fn list_mark(&self) -> u64 {
         self.mark.load(Ordering::Relaxed)
     }
 
-    /// Remove the `learned` list, since it can't be told which entry came
-    /// from what was forgotten, and move its mark on: `pai-learn` makes it
+    /// Remove every learned list, since it can't be told which entry came
+    /// from what was forgotten, and move their mark on: `pai-learn` makes them
     /// again from the talk that's left.
     pub fn forget_list(&self) -> io::Result<()> {
         let marked = self.mark_forgot();
@@ -637,15 +705,18 @@ impl Pages {
     }
 
     fn forget_list_now(&self) -> io::Result<()> {
-        self.mark.fetch_add(1, Ordering::Relaxed);
-        self.changed(|n| n.learned += 1);
-        match fs::remove_file(self.root.join(LEARNED_FILE)) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        self.lists_moved();
+        remove_if_there(&self.root.join(LEARNED_FILE))?;
+        remove_files(&self.root.join(LEARNED_DIR))
     }
 
-    /// `pai-learn`'s list (contract 0.100) as the whole `learned` page, in
+    /// No list begun before now is kept.
+    fn lists_moved(&self) {
+        self.mark.fetch_add(1, Ordering::Relaxed);
+        self.changed(|n| n.learned += 1);
+    }
+
+    /// `pai-learn`'s list (contract 0.100), `who`'s own or the room's, as its whole page, in
     /// place of the one before: a heading, then `- entry` a line, each one
     /// line, at most
     /// [`MOST_LEARNED_ENTRIES`] and [`MOST_LEARNED_ENTRY_CHARS`] characters
@@ -654,14 +725,14 @@ impl Pages {
     /// removes the page. Alone of the pages it holds the owner's own name
     /// (the PM's 02:14 on #12464, 24 Dec): it is where a wrong name is
     /// corrected. The number of entries kept.
-    pub fn learned(&self, list: &[String]) -> io::Result<usize> {
+    pub fn learned(&self, who: Option<&str>, list: &[String]) -> io::Result<usize> {
         let entries: Vec<String> = list
             .iter()
             .filter_map(|entry| one_line(entry))
             .map(|entry| entry.chars().take(MOST_LEARNED_ENTRY_CHARS).collect())
             .take(MOST_LEARNED_ENTRIES)
             .collect();
-        let file = self.root.join(LEARNED_FILE);
+        let file = self.learned_file(who)?;
         if entries.is_empty() {
             return match fs::remove_file(&file) {
                 Ok(()) => {
@@ -783,7 +854,7 @@ impl Pages {
     /// Remove every line about any of `subjects` (key words, every one of a
     /// subject in the line) from every page: a forget about a thing
     /// (contract 0.105). Headings stay. Each page is replaced whole. The
-    /// `learned` list goes whole when anything did ([`Self::forget_list`]). How
+    /// learned lists go whole when anything did ([`Self::forget_list`]). How
     /// many lines went.
     pub fn forget_about(&self, subjects: &[Vec<String>]) -> io::Result<usize> {
         let marked = self.mark_forgot();
@@ -835,13 +906,18 @@ impl Pages {
                 gone += went;
             }
         }
-        let list = read_page(&self.root.join(LEARNED_FILE))?;
-        gone += list
-            .lines()
-            .filter(|line| {
-                line.starts_with("- ") && crate::service_records::about_any(subjects, line)
-            })
-            .count();
+        let mut lists = vec![self.root.join(LEARNED_FILE)];
+        for entry in fs::read_dir(self.root.join(LEARNED_DIR))? {
+            lists.push(entry?.path());
+        }
+        for list in lists {
+            gone += read_page(&list)?
+                .lines()
+                .filter(|line| {
+                    line.starts_with("- ") && crate::service_records::about_any(subjects, line)
+                })
+                .count();
+        }
         if gone > 0 {
             self.forget_list_now()?;
         }

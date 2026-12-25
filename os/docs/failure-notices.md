@@ -207,13 +207,9 @@ stays local. The coordinator uses the same recent playback signal for
 `voice/state` and the ring as for any other speech. This does not send the
 offline turn to the provider or authorize any action.
 
-**A timer's or reminder's ring offline is no failure line (#8632, #8708,
-`PAI_OFFLINE_RINGS=on`).** A due one rings from its clip as a turn of the
-lamp's own, a reminder in its own words when its clip was rendered while
-online ([schedule.md](schedule.md), "With no link"). A reminder that rang
-with the generic "You have a reminder." instead is said in its words once
-the link is back, as a model ring when the lamp is free; that is the
-reminder told, not a line of this table.
+**A timer or reminder said offline is no failure line (#8632, #8708).** A due
+one is said in plain words from its clip
+([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
 **Back online.** When the link is ready again after an outage in which the
 line was said, "I'm back online." (`back_online`) is owed for 60 s

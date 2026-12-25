@@ -742,9 +742,6 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             ProviderOutput::TurnFailed { stage, reason, .. } => {
                 (format!("failed:{stage:?}:{reason:?}"), true)
             }
-            ProviderOutput::ReminderDeferred { reason, .. } => {
-                (format!("deferred:{reason:?}"), true)
-            }
             ProviderOutput::Unclear {
                 request,
                 why,
@@ -5978,82 +5975,52 @@ async fn the_only_voice_never_says_it_sounds_different() {
     assert_eq!(turn(&mut engine).await, expected(2));
 }
 
-/// A routine's optional exact speech is a Say written turn, not a due
-/// reminder. The second route sends its instruction to chat and its answer
-/// to speech with the reminder switch either way; it never opens STT.
+/// A routine's optional exact speech is a Say written turn. The second
+/// route sends its instruction to chat and its answer to speech; it never
+/// opens STT.
 #[tokio::test]
-async fn bedtime_words_use_the_second_routes_written_path_independently_of_reminders() {
-    for reminders in [false, true] {
-        for words in ["Good evening.", "Good morning."] {
-            let mut chats = VecDeque::from([vec![text(words), Ok(ChatEvent::Done)]]);
-            if reminders {
-                chats.push_back(vec![text("Time to stretch."), Ok(ChatEvent::Done)]);
-            }
-            let script = Arc::new(Script {
-                chats: Mutex::new(chats),
-                // A written turn must never ask this empty STT script.
-                ..Script::default()
-            });
-            let (engine, calls, _) = scripted(script.clone());
-            let mut engine = engine.announcing(false).saying_reminders(reminders);
-            let request = crate::say::parse(
-                &json!({
-                    "skill": "bedtime-morning",
-                    "text": words,
-                    "priority": 8,
-                    "expires_in_ms": 3_600_000,
-                })
-                .to_string(),
-            )
-            .expect("the routine's exact-word Say request");
-            let instruction = request.words.turn().expect("a written turn");
-            assert_eq!(instruction, format!("{} {words}", crate::say::AS_WRITTEN));
-            engine.submit(written(1, &instruction));
-            assert_eq!(
-                tokio::time::timeout(Duration::from_secs(3), turn(&mut engine))
-                    .await
-                    .expect("the routine's written turn completes"),
-                [
-                    "started:1".to_owned(),
-                    format!("said:{words}"),
-                    format!("audio:{}", words.len()),
-                    "generated".into(),
-                    "complete".into(),
-                ],
-                "reminders={reminders}, words={words}"
-            );
-            assert_eq!(
-                script.asked.lock().unwrap()[0].last(),
-                Some(&Message::user(&instruction))
-            );
-            assert_eq!(script.samples_heard.load(Ordering::Relaxed), 0);
-            assert_eq!(script.listened.load(Ordering::Relaxed), 0);
-            assert!(calls.lock().unwrap().is_empty());
-
-            // A real reminder still obeys its separate opt-in. This control
-            // catches accidentally treating the routine as a reminder.
-            engine.submit(reminder(2, "stretch"));
-            let reminder_output = tokio::time::timeout(Duration::from_secs(3), turn(&mut engine))
+async fn bedtime_words_use_the_second_routes_written_path() {
+    for words in ["Good evening.", "Good morning."] {
+        let script = Arc::new(Script {
+            chats: Mutex::new([vec![text(words), Ok(ChatEvent::Done)]].into()),
+            // A written turn must never ask this empty STT script.
+            ..Script::default()
+        });
+        let (engine, calls, _) = scripted(script.clone());
+        let mut engine = engine.announcing(false);
+        let request = crate::say::parse(
+            &json!({
+                "skill": "bedtime-morning",
+                "text": words,
+                "priority": 8,
+                "expires_in_ms": 3_600_000,
+            })
+            .to_string(),
+        )
+        .expect("the routine's exact-word Say request");
+        let instruction = request.words.turn().expect("a written turn");
+        assert_eq!(instruction, format!("{} {words}", crate::say::AS_WRITTEN));
+        engine.submit(written(1, &instruction));
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(3), turn(&mut engine))
                 .await
-                .expect("the reminder is completed or deferred");
-            if reminders {
-                assert_eq!(
-                    reminder_output,
-                    [
-                        "started:2",
-                        "said:Time to stretch.",
-                        "audio:16",
-                        "generated",
-                        "complete",
-                    ]
-                );
-                assert_eq!(script.asked.lock().unwrap().len(), 2);
-            } else {
-                assert_eq!(reminder_output, ["deferred:Disabled"]);
-                assert_eq!(script.asked.lock().unwrap().len(), 1);
-            }
-            assert_eq!(script.listened.load(Ordering::Relaxed), 0);
-        }
+                .expect("the routine's written turn completes"),
+            [
+                "started:1".to_owned(),
+                format!("said:{words}"),
+                format!("audio:{}", words.len()),
+                "generated".into(),
+                "complete".into(),
+            ],
+            "words={words}"
+        );
+        assert_eq!(
+            script.asked.lock().unwrap()[0].last(),
+            Some(&Message::user(&instruction))
+        );
+        assert_eq!(script.samples_heard.load(Ordering::Relaxed), 0);
+        assert_eq!(script.listened.load(Ordering::Relaxed), 0);
+        assert!(calls.lock().unwrap().is_empty());
     }
 }
 
@@ -6192,67 +6159,26 @@ async fn a_speech_to_text_stream_lost_mid_line_fails_that_turn_and_the_next_is_a
     );
 }
 
-#[tokio::test]
-async fn a_reminder_is_deferred_as_the_fixture_does() {
-    let (mut engine, _, _) = scripted(Arc::default());
-    engine.submit(ProviderInput::Reminder {
-        request: 1,
-        session: 1,
-        privacy_generation: 1,
-        text: "Tea".into(),
-        late: false,
-        late_by_ms: None,
-        also: Vec::new(),
-        again: false,
-        ids: Vec::new(),
-        timer: false,
-    });
-    assert_eq!(turn(&mut engine).await, ["deferred:Disabled"]);
-}
-
 /// #2882 (reviewer-two's P2 on #2919): every turn the engine begins,
-/// spoken, written or a reminder said, settles the relay's routes once, as
-/// it begins; a retired request's settles none, nor a reminder not said.
+/// spoken or written, settles the relay's routes once, as it begins; a
+/// retired request's settles none.
 #[tokio::test]
 async fn every_turn_begun_settles_the_routes_once() {
     let script = Arc::new(Script::default());
-    let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine.saying_reminders(true);
+    let (mut engine, _, _) = scripted(script.clone());
     let begun = || script.turns_begun.load(Ordering::Relaxed);
     engine.submit(start(1));
     assert_eq!(begun(), 1);
     engine.submit(written(2, "Hello"));
     assert_eq!(begun(), 2);
-    engine.submit(reminder(3, "Tea"));
-    assert_eq!(begun(), 3);
-    engine.retire_through(6);
+    engine.retire_through(5);
     engine.submit(start(4));
     engine.submit(written(5, "Hello"));
-    engine.submit(reminder(6, "Tea"));
-    assert_eq!(begun(), 3);
-    let quiet = Arc::new(Script::default());
-    let (mut deferring, _, _) = scripted(quiet.clone());
-    deferring.submit(reminder(1, "Tea"));
-    assert_eq!(quiet.turns_begun.load(Ordering::Relaxed), 0);
+    assert_eq!(begun(), 2);
 }
 
-fn reminder(request: u64, text: &str) -> ProviderInput {
-    ProviderInput::Reminder {
-        request,
-        session: 1,
-        privacy_generation: 1,
-        text: text.into(),
-        late: false,
-        late_by_ms: None,
-        also: Vec::new(),
-        again: false,
-        ids: Vec::new(),
-        timer: false,
-    }
-}
-
-/// #9373 (`PAI_LAMP_LINES_OWNER`): a skill's say, a nudge, task news and a
-/// reminder are admitted in the owner's scope, sticky (no forget or yes runs
+/// #9373 (`PAI_LAMP_LINES_OWNER`): a skill's say, a nudge and task news
+/// are admitted in the owner's scope, sticky (no forget or yes runs
 /// on it), with an owner; with none, or the camera closed to memory, or the
 /// switch off, the room's as before. A line going on from a person's (the
 /// ask again) stays the room's.
@@ -6263,7 +6189,7 @@ async fn the_lamps_own_lines_are_admitted_in_the_owners_scope() {
         let (engine, _, _) = scripted(Arc::new(Script::default()));
         let runner: ScopedToolRunner =
             Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
-        let mut engine = engine.saying_reminders(true).with_memory_scope(
+        let mut engine = engine.with_memory_scope(
             pai_turn_owner::BootId::new([9; 16]).unwrap(),
             Arc::new(FaceCache::default()),
             runner,
@@ -6280,7 +6206,6 @@ async fn the_lamps_own_lines_are_admitted_in_the_owners_scope() {
                 3,
                 "(Your agent finished the task: the report is in your folder.)",
             ),
-            reminder(4, "Call the dentist"),
         ]
     };
     let admitted = |engine: &Engine| {
@@ -6325,257 +6250,6 @@ async fn the_lamps_own_lines_are_admitted_in_the_owners_scope() {
     }
     crate::known_faces::owner_for_test(None);
     crate::at_desk::set_on_for_test(false);
-}
-
-/// The only voice (`PAI_VOICE_ROUTE=second`, with the lamp saying its
-/// reminders) says a due reminder as the Live route does: the chat is
-/// given the Live route's own note for it, the item's words as data, and
-/// what it says is said. A call it makes is not run: a reminder is only
-/// said. An item the Live route would refuse is refused the same way.
-#[tokio::test]
-async fn the_only_voice_says_a_due_reminder_with_the_live_routes_note_and_no_tools() {
-    let script = Arc::new(Script {
-        chats: Mutex::new(
-            [
-                vec![text("Time to stretch."), Ok(ChatEvent::Done)],
-                vec![
-                    text("Stretch now."),
-                    Ok(ChatEvent::ToolCalls(vec![call(
-                        "c1",
-                        "set_timer",
-                        json!({}),
-                    )])),
-                    Ok(ChatEvent::Done),
-                ],
-            ]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (engine, calls, _) = scripted(script.clone());
-    let mut engine = engine.announcing(false).saying_reminders(true);
-    engine.submit(reminder(1, "stretch"));
-    assert_eq!(
-        turn(&mut engine).await,
-        [
-            "started:1".to_owned(),
-            "said:Time to stretch.".into(),
-            "audio:16".into(),
-            "generated".into(),
-            "complete".into(),
-        ]
-    );
-    let note = crate::provider_worker::reminder_note("stretch", &[], false, None, false).unwrap();
-    // Asked as a moment the model picks (#10683).
-    assert_eq!(
-        script.asked.lock().unwrap()[0][1],
-        Message::user(crate::say::reminder_moment_turn(&note))
-    );
-    engine.submit(reminder(2, "stretch"));
-    assert_eq!(
-        turn(&mut engine).await,
-        [
-            "started:2".to_owned(),
-            "said:Stretch now.".into(),
-            "audio:12".into(),
-            "generated".into(),
-            "complete".into(),
-        ]
-    );
-    assert!(calls.lock().unwrap().is_empty(), "no tool ran");
-    assert_eq!(
-        script.asked.lock().unwrap().len(),
-        2,
-        "no round after the call"
-    );
-    engine.submit(reminder(3, "  "));
-    assert_eq!(turn(&mut engine).await, ["deferred:Invalid"]);
-}
-
-/// #10683: a due reminder is a moment the model picks. Offered
-/// `stay_quiet`, its call alone ends the turn unsaid, the coordinator told
-/// so, and no round follows; its other calls still never run.
-#[tokio::test]
-async fn a_due_reminder_the_model_stays_quiet_on_ends_unsaid() {
-    let script = Arc::new(Script {
-        chats: Mutex::new(
-            [
-                vec![
-                    Ok(ChatEvent::ToolCalls(vec![
-                        call("c1", crate::say::STAY_QUIET, json!({})),
-                        call("c2", "set_timer", json!({})),
-                    ])),
-                    Ok(ChatEvent::Done),
-                ],
-                vec![text("Never asked."), Ok(ChatEvent::Done)],
-            ]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (engine, calls, _) = scripted(script.clone());
-    let mut engine = engine.announcing(false).saying_reminders(true);
-    engine.submit(reminder(1, "stretch"));
-    let labels = turn(&mut engine).await;
-    assert!(labels.contains(&"stayed_quiet:1".to_owned()), "{labels:?}");
-    assert!(
-        !labels.iter().any(|label| label.starts_with("audio:")),
-        "{labels:?}"
-    );
-    assert_eq!(script.asked.lock().unwrap().len(), 1, "{labels:?}");
-    assert!(calls.lock().unwrap().is_empty(), "no tool ran");
-    // The reminder's turn is told `stay_quiet`.
-    let withheld = script.withheld.lock().unwrap().clone();
-    assert!(
-        !withheld[0].contains(&crate::say::STAY_QUIET),
-        "{withheld:?}"
-    );
-}
-
-/// #10683 (pre-review P1 on #11306): a due timer is said when due, never a
-/// moment: asked with the plain note, not offered `stay_quiet`, and a
-/// `stay_quiet` it calls anyway ends nothing unsaid.
-#[tokio::test]
-async fn a_due_timer_is_no_moment() {
-    let script = Arc::new(Script {
-        chats: Mutex::new(
-            [vec![
-                text("Your tea timer is done."),
-                Ok(ChatEvent::ToolCalls(vec![call(
-                    "c1",
-                    crate::say::STAY_QUIET,
-                    json!({}),
-                )])),
-                Ok(ChatEvent::Done),
-            ]]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine.announcing(false).saying_reminders(true);
-    let mut timer = reminder(1, "tea");
-    if let ProviderInput::Reminder { timer: kind, .. } = &mut timer {
-        *kind = true;
-    }
-    engine.submit(timer);
-    let labels = turn(&mut engine).await;
-    assert!(!labels.contains(&"stayed_quiet:1".to_owned()), "{labels:?}");
-    let note = crate::provider_worker::reminder_note("tea", &[], false, None, false).unwrap();
-    assert_eq!(script.asked.lock().unwrap()[0][1], Message::user(note));
-    let withheld = script.withheld.lock().unwrap().clone();
-    assert!(
-        withheld[0].contains(&crate::say::STAY_QUIET),
-        "{withheld:?}"
-    );
-}
-
-/// `PAI_REMINDER_SAID_FIXED` (#9784): with the switch on, a due reminder
-/// on time, alone and not again is said as the lamp's own line, the offline
-/// ring's words, with no chat asked; a late one is still phrased by the
-/// chat. With the switch off, the on-time one is phrased by the chat too.
-#[tokio::test]
-async fn a_plain_due_reminder_is_said_as_a_fixed_line_only_with_the_switch() {
-    let on_time = |request, late, late_by_ms| ProviderInput::Reminder {
-        request,
-        session: 1,
-        privacy_generation: 1,
-        text: "stretch".into(),
-        late,
-        late_by_ms,
-        also: Vec::new(),
-        again: false,
-        ids: Vec::new(),
-        timer: false,
-    };
-    let line = crate::ring_clips::words(None, "stretch");
-    let script = Arc::new(Script {
-        chats: Mutex::new([vec![text("Time to stretch."), Ok(ChatEvent::Done)]].into()),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine
-        .announcing(false)
-        .saying_reminders(true)
-        .saying_reminders_fixed(true);
-    engine.submit(on_time(1, false, Some(0)));
-    assert_eq!(
-        turn(&mut engine).await,
-        [
-            "started:1".to_owned(),
-            format!("said:{line}"),
-            format!("audio:{}", line.len()),
-            "generated".into(),
-            "complete".into(),
-        ]
-    );
-    assert!(script.asked.lock().unwrap().is_empty(), "no chat asked");
-    assert_eq!(*script.spoken.lock().unwrap(), [line.as_str()]);
-    // Late by ten minutes: the chat says how late.
-    engine.submit(on_time(2, true, Some(600_000)));
-    assert_eq!(turn(&mut engine).await[1], "said:Time to stretch.");
-    assert_eq!(script.asked.lock().unwrap().len(), 1);
-
-    let script = Arc::new(Script {
-        chats: Mutex::new([vec![text("Time to stretch."), Ok(ChatEvent::Done)]].into()),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine.announcing(false).saying_reminders(true);
-    engine.submit(on_time(1, false, Some(0)));
-    assert_eq!(turn(&mut engine).await[1], "said:Time to stretch.");
-    assert_eq!(script.asked.lock().unwrap().len(), 1, "the chat phrased it");
-}
-
-/// `PAI_REMINDER_SAID_FIXED` (#9784): a timer on time and alone is said as
-/// the lamp's own line too, with the ring's timer words; the experience
-/// eval's room-talk water item is a timer, so a reminder-only line never
-/// fired there (Nova, 10 Dec: 0 in the 2 of 2 blocks with the switch on).
-/// A timer with others joined is still phrased by the chat.
-#[tokio::test]
-async fn a_plain_due_timer_is_said_as_a_fixed_line_with_the_switch() {
-    let timer = |request, also: Vec<String>| ProviderInput::Reminder {
-        request,
-        session: 1,
-        privacy_generation: 1,
-        text: "drink some water".into(),
-        late: false,
-        late_by_ms: Some(0),
-        also,
-        again: false,
-        ids: Vec::new(),
-        timer: true,
-    };
-    let line = format!(
-        "{} drink some water",
-        crate::language::ring_words(None, true)
-    );
-    let script = Arc::new(Script {
-        chats: Mutex::new([vec![text("Time to drink some water."), Ok(ChatEvent::Done)]].into()),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine
-        .announcing(false)
-        .saying_reminders(true)
-        .saying_reminders_fixed(true);
-    engine.submit(timer(1, Vec::new()));
-    assert_eq!(
-        turn(&mut engine).await,
-        [
-            "started:1".to_owned(),
-            format!("said:{line}"),
-            format!("audio:{}", line.len()),
-            "generated".into(),
-            "complete".into(),
-        ]
-    );
-    assert_eq!(line, "Your timer is done. drink some water");
-    assert!(script.asked.lock().unwrap().is_empty(), "no chat asked");
-    // Joined with another: the chat says them together.
-    engine.submit(timer(2, vec!["stretch".into()]));
-    assert_eq!(turn(&mut engine).await[1], "said:Time to drink some water.");
-    assert_eq!(script.asked.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -8735,6 +8409,114 @@ async fn after_the_first_limit_line_only_a_line_naming_the_lamp_hears_it_again()
         heard[8].contains(&limit),
         "a new run's first line: {heard:?}"
     );
+}
+
+/// The same limit met by the mind (contract 0.93), whose lines go another
+/// way (`agent_reply`): said with its time at once to every line let in,
+/// never `turn_lost` over it. Every line goes to the mind, and nothing is
+/// done here in its place.
+#[tokio::test(start_paused = true)]
+async fn the_minds_usage_limit_is_said_with_its_time_to_every_line() {
+    const NAMED: &str = "Lamp, turn the light off.";
+    const UNNAMED: &str = "Turn the light off.";
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let reset = now + 3 * 3_600;
+    let timed = crate::local_time::offset_here()
+        .and_then(|offset| usage_limit::line_at(None, reset, now, offset))
+        .unwrap_or_else(|| DOWN_LINE_LIMIT.to_owned());
+    let answered = || vec![text("It is off."), Ok(ChatEvent::Done)];
+    // Which line it answers is told first, as `mind_ask` does.
+    let limited = |reset| {
+        vec![
+            Ok(ChatEvent::Line("line-1".to_owned())),
+            Err(net::Error::UsageLimit(reset)),
+        ]
+    };
+    let turns = [
+        (UNNAMED, answered()),
+        (UNNAMED, limited(Some(reset))),
+        (UNNAMED, limited(Some(reset))),
+        (NAMED, limited(None)),
+        (UNNAMED, answered()),
+    ];
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            turns
+                .iter()
+                .map(|(words, _)| Ok((*words).to_owned()))
+                .collect(),
+        ),
+        chats: Mutex::new(turns.iter().map(|(_, chat)| chat.clone()).collect()),
+        ..Script::default()
+    });
+    let (engine, calls, _) = scripted(script.clone());
+    let mut engine = engine.saying_when_down(true).for_limit_language(None);
+    let mut heard = Vec::new();
+    for request in 1..=turns.len() as u64 {
+        // A clip goes out in several packets: one of each is kept.
+        let mut sent = sent_with_down(&mut engine, request).await;
+        sent.dedup();
+        heard.push(sent);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    let says = |line: &str| {
+        [
+            format!("audio:{}", line.len()),
+            "down".to_owned(),
+            "failed".to_owned(),
+        ]
+    };
+    assert!(heard[0].contains(&"complete".to_owned()), "{heard:?}");
+    assert_eq!(heard[1], says(&timed), "with its time: {heard:?}");
+    assert_eq!(heard[2], says(&timed), "and again: {heard:?}");
+    assert_eq!(heard[3], says(DOWN_LINE_LIMIT), "no time given: {heard:?}");
+    assert!(heard[4].contains(&"complete".to_owned()), "{heard:?}");
+    assert_eq!(script.asked.lock().unwrap().len(), turns.len());
+    assert!(calls.lock().unwrap().is_empty());
+}
+
+/// A sound with no words cuts a line before the mind has said it is at its
+/// usage limit: the sound's turn says so in the line's place, as it would an
+/// answer, never silence, the limit told to an earlier line or not.
+#[tokio::test]
+async fn the_minds_usage_limit_told_after_a_wordless_cut_is_said_in_the_lines_place() {
+    let limited = || {
+        vec![
+            Ok(ChatEvent::Line("line-1".to_owned())),
+            Err(net::Error::UsageLimit(None)),
+        ]
+    };
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            [
+                Ok("Lamp, what time is it?".to_owned()),
+                Ok("Lamp, turn the light off.".to_owned()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([limited(), limited()].into()),
+        first_event_after: Some(Duration::from_millis(300)),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.saying_when_down(true);
+    let limit = format!("audio:{}", DOWN_LINE_LIMIT.len());
+    assert!(sent_with_down(&mut engine, 1).await.contains(&limit));
+    engine.submit(start(2));
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    until_the_agent_asked(&mut engine, &script, 2).await;
+    engine.retire_through(2);
+    let mut sent = sent_with_down(&mut engine, 3).await;
+    sent.dedup();
+    assert_eq!(sent, [limit, "down".to_owned(), "complete".to_owned()]);
+    assert_eq!(script.asked.lock().unwrap().len(), 2, "never asked again");
 }
 
 /// #7346: the usage-limit line is said in each of the owner's languages,
@@ -14666,28 +14448,6 @@ async fn a_held_offer_is_said_before_the_line_that_nothing_was_kept() {
         "{labels:?}"
     );
     assert_eq!(script.asked.lock().unwrap().len(), 3, "{labels:?}");
-}
-
-/// The reviewer-lead's P3 on #3628: a turn offered no function (here a
-/// reminder) is never held for a claim, since it could never call
-/// `remember`: its words are said as they come.
-#[tokio::test]
-async fn a_turn_offered_no_function_is_never_held_for_a_claim() {
-    let script = Arc::new(Script {
-        chats: Mutex::new([vec![text("Saved it: time for water."), Ok(ChatEvent::Done)]].into()),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine.announcing(false).saying_reminders(true);
-    engine.submit(reminder(1, "Time for water."));
-    let labels = turn(&mut engine).await;
-    assert!(
-        labels
-            .iter()
-            .any(|label| label == "said:Saved it: time for water."),
-        "{labels:?}"
-    );
-    assert_eq!(script.asked.lock().unwrap().len(), 1, "{labels:?}");
 }
 
 /// #1712: a line let out for the lamp is answered itself, and the words it
@@ -28329,66 +28089,6 @@ async fn agent_reply_admitted_speech_and_written_words_each_reach_the_adapter_on
 }
 
 #[tokio::test]
-async fn agent_reminders_are_spoken_as_data_without_chat_or_tools() {
-    let script = Arc::new(Script {
-        agent_route: true,
-        ..Script::default()
-    });
-    let (engine, calls, _) = scripted(script.clone());
-    let mut engine = engine.announcing(false).saying_reminders(true);
-    let mut repeated = reminder(1, "Stretch.");
-    if let ProviderInput::Reminder {
-        again, late_by_ms, ..
-    } = &mut repeated
-    {
-        *again = true;
-        *late_by_ms = Some(0);
-    }
-    engine.submit(repeated);
-    let events = turn(&mut engine).await;
-    let expected = format!("Again. {}", crate::ring_clips::words(None, "Stretch."));
-    assert_eq!(events[1], format!("said:{expected}"));
-    assert_eq!(events[2], format!("audio:{}", expected.len()));
-    assert_eq!(&events[3..], ["generated", "complete"]);
-    let mut due = reminder(2, "Open the door.");
-    if let ProviderInput::Reminder {
-        also,
-        again,
-        late,
-        late_by_ms,
-        ..
-    } = &mut due
-    {
-        also.push("Turn off the light.".into());
-        *again = true;
-        *late = true;
-        *late_by_ms = Some(600_000);
-    }
-    engine.submit(due);
-    let events = turn(&mut engine).await;
-    let words: String = events
-        .iter()
-        .filter_map(|e| e.strip_prefix("said:"))
-        .collect();
-    assert_eq!(
-        words,
-        "Again. From earlier. Open the door. Turn off the light."
-    );
-    assert_eq!(events.last().map(String::as_str), Some("complete"));
-    assert_eq!(
-        events
-            .iter()
-            .filter(|event| event.starts_with("audio:"))
-            .count(),
-        2
-    );
-    engine.submit(reminder(3, "  "));
-    assert_eq!(turn(&mut engine).await, ["deferred:Invalid"]);
-    assert!(script.asked.lock().unwrap().is_empty());
-    assert!(calls.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
 async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
     let script = Arc::new(Script {
         agent_route: true,
@@ -28464,64 +28164,28 @@ fn agent_quoted_words_require_the_original_frame_and_bounds() {
 }
 
 #[tokio::test]
-async fn agent_reminders_do_not_complete_a_group_with_a_silent_second_item() {
+async fn agent_quoted_partial_audio_fails_without_replay() {
     let script = Arc::new(Script {
         agent_route: true,
-        skipped: Some(" Second."),
+        partial_speech: true,
         ..Script::default()
     });
     let (engine, calls, _) = scripted(script.clone());
-    let mut engine = engine.announcing(false).saying_reminders(true);
-    let mut due = reminder(1, "First.");
-    if let ProviderInput::Reminder { also, .. } = &mut due {
-        also.push("Second.".into());
+    let mut engine = engine.announcing(false);
+    let mut line = written(1, &crate::say::agent_turn("First."));
+    if let ProviderInput::Written { quoted, .. } = &mut line {
+        *quoted = true;
     }
-    engine.submit(due);
+    engine.submit(line);
     let events = turn(&mut engine).await;
-    assert!(events.iter().any(|e| e.starts_with("audio:")));
     assert_eq!(
-        events.last().map(String::as_str),
-        Some("failed:Responding:StalledResponse")
+        &events[2..],
+        ["audio:7", "failed:Responding:StalledResponse"]
     );
-    assert!(!events.iter().any(|e| e == "generated"));
+    assert!(engine.try_output().is_none());
+    assert_eq!(script.spoken.lock().unwrap().len(), 1);
     assert!(script.asked.lock().unwrap().is_empty());
     assert!(calls.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn agent_quoted_and_repeated_reminder_partial_audio_fails_without_replay_or_next_item() {
-    for reminder_turn in [false, true] {
-        let script = Arc::new(Script {
-            agent_route: true,
-            partial_speech: true,
-            ..Script::default()
-        });
-        let (engine, calls, _) = scripted(script.clone());
-        let mut engine = engine.announcing(false).saying_reminders(true);
-        if reminder_turn {
-            let mut due = reminder(1, "First.");
-            if let ProviderInput::Reminder { again, also, .. } = &mut due {
-                *again = true;
-                also.push("Second.".into());
-            }
-            engine.submit(due);
-        } else {
-            let mut line = written(1, &crate::say::agent_turn("First."));
-            if let ProviderInput::Written { quoted, .. } = &mut line {
-                *quoted = true;
-            }
-            engine.submit(line);
-        }
-        let events = turn(&mut engine).await;
-        assert_eq!(
-            &events[2..],
-            ["audio:7", "failed:Responding:StalledResponse"]
-        );
-        assert!(engine.try_output().is_none());
-        assert_eq!(script.spoken.lock().unwrap().len(), 1);
-        assert!(script.asked.lock().unwrap().is_empty());
-        assert!(calls.lock().unwrap().is_empty());
-    }
 }
 
 #[tokio::test]

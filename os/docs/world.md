@@ -87,7 +87,7 @@ service `eyes/known`, on a thread of its own, answered as soon as it changes ([e
   `pai-mind` and `pai-thought` don't tell their models it.
 - **Who said a line** is `person` on its `heard` entry in `happened`, by the line's own `face`. A line with no face, or
   one whose face the eyes don't know, has none: nobody can tell who said it, whoever else is in view.
-- **One person at a time.** The eyes match the nearest face only, so of two people they know, one has an id.
+- **Everybody they know has one,** up to four near faces, while the eyes' prints run on the NPU. Without it only the nearest known person has an id. Only the nearest is held through a look away; the others have an id while their faces match ([eyes.md](eyes.md#who-is-there)).
 
 A replay of a recording leaves it out of the comparison, as it isn't on the topics recorded.
 
@@ -117,7 +117,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `seen` | `{raised_hand_ms_ago, face_ms_ago, face_at}`. `face_ms_ago` (contract 0.115): how long ago a face was last in view, 0 while one is, however long ago; absent until one has been seen since `pai-world` began. `face_at{x, y}`: where in the picture the nearest face was last, 0 to 1 from the top left, once none is in view, so the lamp can tell which way they went. `raised_hand_ms_ago`: a hand raised to the lamp by someone near, for 60 s after the eyes last said one. They say it once, when it has been held about 1.25 s, and not again while they follow it, so a hand still up grows old too. Its age alone: where the hand was and how sure the eyes were are dropped. Only on a lamp that has the hand models (eyes.md, "Gestures") | `humans/gestures`, `humans/faces/tracked` |
 | `watching_s` | For how many whole seconds `pai-world` has been watching (contract 0.115). An age that is absent hasn't happened in that time: soon after a start that is not "never" | its own start |
 | `air` | `{feel, co2_ppm}`, when said within 15 s | `air/state` |
-| `focus` | `{track, why}`: who the lamp attends to, the eyes' passing face id (never a name) and why (`called`, `speaking`, `facing` or `arrived`), when said within 3 s; left out when nobody is the focus (`attention-focus.md`) | `attention/focus` |
+| `focus` | `{track, why, line?}`: who the lamp attends to, the eyes' passing face id (never a name) and why (`called`, `heard`, `speaking`, `facing` or `arrived`), and the line they say now, when the lamp hears one of theirs (it stays on the lamp), when said within 3 s; left out when nobody is the focus (`attention-focus.md`) | `attention/focus` |
 
 `world/state` is still sent at once on a change and once a second, and with each event. Since contract 0.149 no change waits: pai-world sleeps until a message comes on one of its topics, and looks again without one only as often as the bus asks of a reader (`Bus::looks_every`, 200 ms), which is when something that is over by the clock alone is told. A change to `touch.ms_ago`, `heard`'s and `seen`'s ages, `news` or a person's `here_s` alone does not count as a change; each look of the eyes does (what `news` tells comes with its event). Each view is checked by `WorldView::check` before it is sent.
 
@@ -133,7 +133,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `body` | `{at_us, score, keypoints}`: the surest body in view. It names nobody: the eyes don't match a body to a face | `humans/bodies/tracked` |
 | `turn` | the line being said, and the newest one once it ended, until the voice goes or begins again: its id, state and, at its end, whether it had words | `hearing/turn` |
 | `name` | `{began_us, at_us, sure}`: the lamp's name, from its first sign. `sure` once it was the name; a near miss stays unsure | `name/rising`, `name/heard` |
-| `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-call` alone |
+| `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-mind` alone |
 | `stop` | `{id, by, said_us, at_us}`: the newest stop asked for, `said` or `touch`. It ends what was asked before `said_us`, and nothing asked after: when the press began, or, for one said, when its line ended, or when it was heard in a line still open; never when its line began. What to do about it is `pai-gate`'s, which takes each `id` once | `call/verdict`, `controls/state` |
 | `stop_heard` | `{at_us, score, ago_ms, word}`: the stop model's newest hearing | `stop/heard`, from `pai-stop` alone |
 | `slide` | `open`, `closed`, `fault` (wired, and can't be read) or `not_wired`; absent when the controls say nothing of it | `controls/state` |
@@ -152,10 +152,10 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 `signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out of `world/state` before a skill sees it. No model is told `signals` as a whole: the mind names each field it takes. A message is never longer than the bus takes: the oldest entries of `happened` go first.
 
-**What happened, with the words: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). One list in `world/state`, so that no program has to put the moment together from the senses' own topics. An entry is a line heard (`heard`), `pai-call`'s word on it (`judged`), what the lamp said (`said`), what an act came to (`outcome`), or a change in the room as `world/events` has it. `at_us` is when it was over, and `since_us` when it began: a line's first word; for an act, when it was asked for. So a line that began between an act's two times came over it, and the act was cut there if its `outcome` is `cut`. For words, the time to their first sound is between the two as well: a line that began then came before the lamp was heard, and is no interruption.
+**What happened, with the words: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). One list in `world/state`, so that no program has to put the moment together from the senses' own topics. An entry is a line heard (`heard`), `pai-mind`'s word on it (`judged`), what the lamp said (`said`), what an act came to (`outcome`), or a change in the room as `world/events` has it. `at_us` is when it was over, and `since_us` when it began: a line's first word; for an act, when it was asked for. So a line that began between an act's two times came over it, and the act was cut there if its `outcome` is `cut`. For words, the time to their first sound is between the two as well: a line that began then came before the lamp was heard, and is no interruption.
 
 - **Each once, in order, numbered.** `n` only grows, also across a restart, so a reader keeps the last one it took. What one look read is put in the order of its times. A line said again is told once, and a say that was done is told by its words alone.
-- **A line never waits for its judgment,** since `pai-call` may be waiting for the stream to read that line.
+- **A line never waits for its judgment,** since `pai-mind` may be waiting for the stream to read that line.
 - **How a line was spoken isn't in it:** `talking`, `talking_over`, `paused` and `faced_line` stay on `world/events`. `heard.faced` says that someone was turned to the lamp.
 - **A forget** (`memory/forgot`, `memory/forgot_one`) takes out all that was said before it, and an answer that comes later to a line from before. What was done stays.
 - **It is short:** the newest 64 entries, or 32 KiB of words. It is in memory alone: a restart keeps no entry, and its numbers begin from the lamp's clock, past all given before.
@@ -168,7 +168,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | Someone | `arrived`, `left` (nobody shown for `here`'s 60 s) | none |
 | A face | `face_came`, `face_gone`, `known` (the eyes recognise them), `facing`, `facing_away`, `near`, `moved_back` | its track |
 | Talk | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused`, `called` (it heard its name: one each time, also in a conversation) | none |
-| A line | `faced_line`: a line is over (`hearing/line`, final), and it says itself that someone was turned to the lamp as it was said (`faced`, 0.141): the voice reads it from the eyes' looks, from 1 s before the line began to its end. A face whose mouth the eyes saw still doesn't count, and a mouth not read does. It doesn't say the line was for the lamp: that is `pai-call`'s | the line's id |
+| A line | `faced_line`: a line is over (`hearing/line`, final), and it says itself that someone was turned to the lamp as it was said (`faced`, 0.141): the voice reads it from the eyes' looks, from 1 s before the line began to its end. A face whose mouth the eyes saw still doesn't count, and a mouth not read does. It doesn't say the line was for the lamp: that is `pai-mind`'s | the line's id |
 | A hand | `touch`; `hand_on`, `hand_off` (a hand began to push the body, or let go, against a reading said within 1 s; after a silence only a push is told); `hand_raised` (someone near raised a hand to the lamp, after none for 3 s: both hands up are one) | none |
 | The room | `room_quiet`, `room_busy`, `air` (its `feel`), `laughed` (a laugh began, after none for 3 s), `sudden_sound` (a short sound rose out of the quiet, a knock or something dropped, after none for 3 s; from `ears/sudden`. Never one the ears call long, such as a voice beginning, nor one while a gesture of the lamp's own plays, which may be its motors) | none |
 | Tasks | `task_began`, `task_ended` | none |
