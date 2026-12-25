@@ -725,6 +725,7 @@ impl Turns {
                 && request.when.is_none()
                 && request.cause.is_some()
                 && request.cause == turn.act.cause
+                && request.source() == turn.source.as_deref()
                 && rank_of(request) == turn.rank;
             // A run keeps its own beat: its next move goes as it is asked, and the body lays it over
             // the last one, already on its way home.

@@ -718,7 +718,14 @@ impl Real {
             serde_json::from_value(reply).map_err(|_| "the lamp's light said nonsense")?;
         match reply.why {
             None => Ok(reply.result),
-            Some(why) => Err(reply.next.unwrap_or(why)),
+            // Its part's own words, where it gave any.
+            Some(why) => {
+                let said = reply
+                    .result
+                    .as_ref()
+                    .and_then(|said| said["error"].as_str());
+                Err(said.map_or(why, str::to_owned))
+            }
         }
     }
 }
@@ -1802,7 +1809,8 @@ mod tests {
         assert_eq!(lamp.preview_light(&blue), Err(NO_RING.to_owned()));
         assert_eq!(lamp.set_light(&blue), Err(NO_RING.to_owned()));
         let given = json!({"turn": "given"});
-        let refused = json!({"turn": "refused", "why": "uncertain", "next": "not confirmed"});
+        let refused = json!({"turn": "refused", "why": "refused",
+            "result": {"error": "not confirmed"}});
         let act = (ActAskReply::SERVICE, ActAskReply::STEM, "act");
         let answers = vec![given.clone(), given.clone(), given.clone(), given, refused];
         let serving = fake(&bus_root, act, answers);
