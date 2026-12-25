@@ -1,0 +1,257 @@
+//! What is so now and for how long, in plain words: the one place that words it, for the talk and
+//! for the thinking (contract 0.188, section 7), so that the two never differ in what they know.
+
+use serde_json::Value;
+
+/// The acts under way that a moment names, at most.
+const MOST_ACTS: usize = 12;
+
+/// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
+/// someone is here (`here`, held 20 s so a turn away is no leaving) and since when, the person's
+/// line (`turn`) and since when, and what the lamp is doing (`self.doing`) and since when. Each
+/// moment says these in words ("with you for 40 min"), so the stream doesn't greet someone who
+/// has been there all along, nor ask again for what it is already doing (the PM's 17:34 plan on
+/// #12464, B1 and C1).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Now {
+    /// Since when someone has been here, while they are.
+    pub here: Option<u64>,
+    /// With nobody here: when it last saw a face, and when someone last spoke or touched it, by the
+    /// talker's words ([`crate::unseen`], contract 0.123). Not while someone is here and only
+    /// their face is out of view, as they look down or the head turns: told so, the model took the
+    /// face's coming back for their coming back, and greeted them.
+    pub unseen: Option<String>,
+    /// The person's line to the lamp, its state, and since when.
+    pub turn: Option<(String, u64)>,
+    /// The lamp's acts under way: whose (body, light...), what, and since when.
+    pub doing: Vec<(String, String, u64)>,
+    /// The body's posture (`self.posture`): its stand, how far up, since when (once `pai-body`
+    /// says it, #12703), and the share a person asked it to hold, if any.
+    pub posture: Option<Posture>,
+    /// Since when it has sat at rest the way it sits (`signals.sits_since_us`, contract 0.148).
+    pub sits: Option<u64>,
+    /// Since when somebody has sat at the desk (`signals.desk`, contract 0.170), a short look away
+    /// forgiven by the eyes. Never whose sitting it is, as `signals` doesn't say.
+    pub sitting: Option<u64>,
+    /// A hand pushing the body (`self.hand`), and since when.
+    pub hand: Option<u64>,
+    /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
+    /// for the one it already has.
+    pub light: Option<pai_msgs::WorldLight>,
+    /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
+    pub waiting: Vec<Waiting>,
+}
+
+/// An act that waits for the body, the voice or a skill's turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Waiting {
+    /// The move's or the skill's name; none for a talk, whose words `act/now` never has.
+    pub what: Option<String>,
+    /// Whether a person asked for it, not the lamp by itself.
+    pub asked: bool,
+    pub since_us: u64,
+}
+
+/// The body's posture as `world/state` gives it (`self.posture`, `pai_msgs::SelfPosture`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Posture {
+    /// `folded`, `rising`, `standing` or `folding`.
+    pub stand: String,
+    /// From folded (0) to standing (100), in percent.
+    pub share: u64,
+    pub since_us: Option<u64>,
+    /// The share a person asked the body to hold in place of its own.
+    pub asked: Option<u64>,
+    /// Who had it stand or fold so ([`Now::chosen`]); none when that isn't known.
+    pub chosen: Option<Chosen>,
+}
+
+/// Whose `stand` or `fold` the posture is (contract 0.119).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chosen {
+    /// A person asked for it.
+    Asked,
+    /// A step of the stream's own.
+    Own,
+}
+
+impl Now {
+    /// From a `world/state` as `pai-world` says it.
+    pub fn of(world: &Value) -> Self {
+        let since = |value: &Value| value["since_us"].as_u64();
+        let here = (world["here"]["someone"] == true)
+            .then(|| since(&world["here"]))
+            .flatten();
+        let turn = world["turn"]["state"]
+            .as_str()
+            .map(str::to_owned)
+            .zip(since(&world["turn"]));
+        let doing = world["self"]["doing"]
+            .as_array()
+            .map(|acts| {
+                acts.iter()
+                    .filter_map(|act| {
+                        Some((
+                            act["who"].as_str()?.to_owned(),
+                            act["what"].as_str()?.to_owned(),
+                            since(act)?,
+                        ))
+                    })
+                    .take(MOST_ACTS)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let lamp = &world["self"];
+        let posture = lamp["posture"]["stand"].as_str().map(|stand| Posture {
+            stand: stand.to_owned(),
+            share: lamp["posture"]["share"].as_u64().unwrap_or(0).min(100),
+            since_us: since(&lamp["posture"]),
+            asked: lamp["posture"]["asked"]["share"].as_u64(),
+            chosen: None,
+        });
+        let hand = (lamp["hand"]["pushed"].as_bool() == Some(true))
+            .then(|| since(&lamp["hand"]))
+            .flatten();
+        Self {
+            here,
+            unseen: (world["here"]["someone"] == false)
+                .then(|| crate::unseen(world))
+                .flatten(),
+            turn,
+            doing,
+            posture,
+            sits: world["signals"]["sits_since_us"].as_u64(),
+            sitting: world["signals"]["desk"]["sitting_since_us"].as_u64(),
+            hand,
+            light: crate::light_of(world),
+            waiting: Vec::new(),
+        }
+    }
+
+    /// What still waits for its turn, from `act/now`: the head's first, then the voice's and the
+    /// skills', the next first in each. What is under way is `self.doing`'s to tell.
+    pub fn waits(&mut self, act: &pai_msgs::ActNow) {
+        self.waiting = [&act.head, &act.voice, &act.skills]
+            .into_iter()
+            .flat_map(|queue| &queue.waiting)
+            .map(|held| Waiting {
+                what: held.what.clone(),
+                asked: held.asked_by.is_some(),
+                since_us: held.since_us,
+            })
+            .collect();
+    }
+
+    /// Who chose the posture, from `act/now`'s last `stand` or `fold` while that is still why the
+    /// body is so ([`pai_msgs::ActNow::why_so`]). For `pai-act`'s own, nobody is named.
+    pub fn chosen(&mut self, act: &pai_msgs::ActNow) {
+        if let Some(posture) = &mut self.posture
+            && let Some(last) = act.why_so(&posture.stand)
+        {
+            posture.chosen = match last.from {
+                _ if last.asked_by.is_some() => Some(Chosen::Asked),
+                pai_msgs::ActFrom::Thought => Some(Chosen::Own),
+                _ => None,
+            };
+        }
+    }
+
+    /// In words, at `now_us`: a line for each that is known.
+    pub fn words(&self, now_us: u64) -> String {
+        let long = |since: u64| for_how_long(now_us.saturating_sub(since));
+        let mut text = String::new();
+        if let Some(since) = self.here {
+            text.push_str(&format!(
+                "Someone has been here with you for {}.\n",
+                long(since)
+            ));
+        }
+        if let Some(since) = self.sitting {
+            text.push_str(&format!(
+                "Someone has been sitting at the desk for {}.\n",
+                long(since)
+            ));
+        }
+        if let Some(unseen) = &self.unseen {
+            text.push_str(unseen);
+            text.push('\n');
+        }
+        if let Some((state, since)) = &self.turn {
+            text.push_str(&format!(
+                "Their line to you: {state}, for {}.\n",
+                long(*since)
+            ));
+        }
+        if let Some(posture) = &self.posture {
+            text.push_str(&format!(
+                "Your body: {}, {}% up",
+                posture.stand, posture.share
+            ));
+            if let Some(since) = posture.since_us {
+                text.push_str(&format!(", for {}", long(since)));
+            }
+            if let Some(asked) = posture.asked {
+                text.push_str(&format!(" (holding the {asked}% a person asked for)"));
+            }
+            text.push_str(match posture.chosen {
+                Some(Chosen::Asked) => ", because a person asked you to",
+                Some(Chosen::Own) => ", because you chose to",
+                None => "",
+            });
+            text.push_str(".\n");
+        }
+        if let Some(since) = self.sits {
+            text.push_str(&format!("You have sat the same way for {}.\n", long(since)));
+        }
+        if let Some(since) = self.hand {
+            text.push_str(&format!(
+                "A hand is pushing your body, for {}.\n",
+                long(since)
+            ));
+        }
+        if let Some(light) = &self.light {
+            text.push_str(&crate::light_now(light, now_us));
+            text.push('\n');
+        }
+        if !self.doing.is_empty() {
+            let acts: Vec<String> = self
+                .doing
+                .iter()
+                .map(|(who, what, since)| format!("{what} ({who}, for {})", long(*since)))
+                .collect();
+            text.push_str(&format!("What you are doing now: {}.\n", acts.join("; ")));
+        }
+        if !self.waiting.is_empty() {
+            let acts: Vec<String> = (self.waiting.iter())
+                .map(|act| {
+                    format!(
+                        "{} ({}, for {})",
+                        act.what.as_deref().unwrap_or("something to say"),
+                        if act.asked {
+                            "a person asked for it"
+                        } else {
+                            "your own idea"
+                        },
+                        long(act.since_us)
+                    )
+                })
+                .collect();
+            text.push_str(&format!(
+                "Asked for and still waiting for its turn: {}.\n",
+                acts.join("; ")
+            ));
+        }
+        text
+    }
+}
+
+/// A span in words: `4 s`, `12 min`, `2 h 5 min`.
+pub fn for_how_long(us: u64) -> String {
+    let s = us / 1_000_000;
+    match s {
+        0..60 => format!("{s} s"),
+        60..3_600 => format!("{} min", s / 60),
+        _ if (s % 3_600) / 60 == 0 => format!("{} h", s / 3_600),
+        _ => format!("{} h {} min", s / 3_600, (s % 3_600) / 60),
+    }
+}

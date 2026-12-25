@@ -699,7 +699,7 @@ async fn what_time_is_it_is_answered_from_the_lamps_clock_in_the_call() {
         "{system}"
     );
     // After the moment, before memory: the moment's JSON is whole before it.
-    assert!(system.find("The time").unwrap() > system.find(r#""stand":"standing""#).unwrap());
+    assert!(system.find("The time").unwrap() > system.find("Your body: standing").unwrap());
     // A lamp whose clock isn't set is told so, never a time.
     let unset = prompt(Some(&standing()), Some(crate::time::TOLD_UNSET), &[]);
     assert!(unset.contains("you do not know the time or the date"));
@@ -852,7 +852,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
     assert!(asked[0].system.starts_with(PERSONA));
     assert!(asked[0].system.starts_with(CHARACTER));
     assert!(
-        asked[0].system.contains(r#""stand":"standing""#),
+        asked[0].system.contains("\nYour body: standing, "),
         "{}",
         asked[0].system
     );
@@ -5911,7 +5911,7 @@ fn how_long_somebody_has_sat_at_the_desk_is_told_in_plain_words() {
         sat(json!({"state": "at_desk", "since_us": 1, "sitting_since_us": since_us}))
     };
     let told = |long: &str| format!("{here}\nSomeone has been sitting at the desk for {long}.");
-    assert_eq!(at(9_970_000_000), told("less than a minute"));
+    assert_eq!(at(9_970_000_000), told("30 s"));
     assert_eq!(at(7_000_000_000), told("50 min"));
     assert_eq!(at(4_000_000_000), told("1 h 40 min"));
     assert_eq!(sat(json!({"state": "away", "since_us": 1})), here);
@@ -5933,13 +5933,13 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
     };
     assert!(prompt(Some(&at(40, 30)), None, &[]).ends_with(
         " (cut)\nSomeone has been here with you for 40 min.\
-         \nYou are standing at 30% of your full height."
+         \nYour body: standing, 30% up."
     ));
     assert_eq!(
         now_note(&at(75, 98)),
-        "\nSomeone has been here with you for 1 h 15 min.\nYou are standing at your full height."
+        "\nSomeone has been here with you for 1 h 15 min.\nYour body: standing, 98% up."
     );
-    assert!(now_note(&at(0, 100)).contains("less than a minute"));
+    assert!(now_note(&at(0, 100)).contains("with you for 0 s."));
     let nobody = json!({"at_ms": 9, "here": {"someone": false, "since_us": 1}});
     assert_eq!(now_note(&nobody), "");
     assert_eq!(now_note(&json!({})), "");
@@ -5988,6 +5988,32 @@ fn the_light_is_told_in_words_with_whose_it_is_and_since_when() {
     bright["level"] = json!(9);
     assert_eq!((told(odd), told(bright)), (String::new(), String::new()));
     assert_eq!(told(json!(null)), "");
+}
+
+/// The talk and the thinking are told what is so now by one function (contract 0.188, section 7):
+/// each fact once, in words with its age, and no clock's count left for the model to read.
+#[test]
+fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
+    let world = json!({"at_ms": 100_000, "people_in_view": 1,
+        "here": {"someone": true, "since_us": 40_000_000},
+        "turn": {"state": "speaking", "since_us": 98_000_000},
+        "self": {"posture": {"stand": "folded", "share": 0, "since_us": 70_000_000},
+            "light": {"on": true, "colour": "warm", "level": 3, "whose": "lamp",
+                "since_us": 60_000_000, "drawn": true},
+            "hand": {"pushed": true, "since_us": 96_000_000},
+            "doing": [{"who": "body", "what": "move.nod", "since_us": 99_000_000}]}});
+    let words = now::Now::of(&world).words(100_000_000);
+    assert_eq!(
+        words,
+        "Someone has been here with you for 1 min.\nTheir line to you: speaking, for 2 s.\n\
+         Your body: folded, 0% up, for 30 s.\nA hand is pushing your body, for 4 s.\n\
+         Your light now: warm at level 3, the light you asked for, since 40 s ago.\n\
+         What you are doing now: move.nod (body, for 1 s).\n"
+    );
+    let told = prompt(Some(&world), None, &[]);
+    assert!(told.ends_with(&format!("\n{}", words.trim_end())), "{told}");
+    assert!(!told.contains("since_us"), "{told}");
+    assert_eq!(told.matches("move.nod").count(), 1);
 }
 
 /// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or

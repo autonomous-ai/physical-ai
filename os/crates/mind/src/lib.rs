@@ -28,6 +28,7 @@ pub mod http;
 pub mod marks;
 pub mod model;
 pub mod moment;
+pub mod now;
 pub mod outcomes;
 pub mod owed;
 pub mod own;
@@ -773,53 +774,15 @@ my desk. Is it raining?\"\n\
 - They ask how you look when you're curious. You call move with curious, and: \"Hm, what's that?\""
 );
 
-/// What the world view says of the moment that a model can't read from its numbers, in plain words:
-/// how long someone has been here (`here.since_us` is a clock's count) and has sat at the desk
-/// (`signals.desk`), with no face in view
-/// how long ago a face was last seen and someone last heard, and how the lamp stands now
-/// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose), and what its light
-/// shows and whose it is ([`light_now`]). Facts only; nothing for what the view doesn't know.
+/// What the world view says of the moment that a model can't read from its numbers, as the
+/// thinking is told it too ([`now::Now::words`]), after a view that may be cut. Facts only; nothing
+/// for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
-    let mut text = String::new();
-    let since = |since_us: &Value| {
-        let (since_us, at_ms) = since_us.as_u64().zip(world["at_ms"].as_u64())?;
-        let minutes = at_ms.saturating_mul(1_000).saturating_sub(since_us) / 60_000_000;
-        Some(match minutes {
-            0 => "less than a minute".to_owned(),
-            1..60 => format!("{minutes} min"),
-            _ => format!("{} h {} min", minutes / 60, minutes % 60),
-        })
-    };
-    let here = &world["here"];
-    if here["someone"] == true
-        && let Some(long) = since(&here["since_us"])
-    {
-        text.push_str(&format!("\nSomeone has been here with you for {long}."));
-    }
-    // How long they sit, which the lamp is asked for: a short look away is forgiven by the eyes.
-    // Never whose sitting it is, as `signals` doesn't say (contract 0.170).
-    if let Some(long) = since(&world["signals"]["desk"]["sitting_since_us"]) {
-        text.push_str(&format!(
-            "\nSomeone has been sitting at the desk for {long}."
-        ));
-    }
-    if let Some(unseen) = unseen(world) {
-        text.push_str(&format!("\n{unseen}"));
-    }
-    if let Some(share) = world["self"]["posture"]["share"].as_u64() {
-        text.push_str(&if share >= FULL_SHARE {
-            "\nYou are standing at your full height.".to_owned()
-        } else {
-            format!("\nYou are standing at {share}% of your full height.")
-        });
-    }
-    if let Some(at_ms) = world["at_ms"].as_u64()
-        && let Some(light) = light_of(world)
-    {
-        text.push('\n');
-        text.push_str(&light_now(&light, at_ms.saturating_mul(1_000)));
-    }
-    text
+    let mut told = now::Now::of(world);
+    told.unseen = unseen(world);
+    let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
+    let words = told.words(now_us);
+    words.lines().map(|line| format!("\n{line}")).collect()
 }
 
 /// With no face in view: the last one, and the last words and touch, each with how long ago
@@ -856,19 +819,23 @@ pub fn unseen(world: &Value) -> Option<String> {
     Some(text)
 }
 
-/// A stand this near the whole is the full height: the body's own reading of it wavers a little.
-const FULL_SHARE: u64 = 95;
-
 /// What `world/state` carries for other programs, and the talker is not told: the signals of the
 /// senses and the mind, the words and the memory it has in the talk itself (0.149), how warm each
 /// motor is, which waits for a count on the real model (0.144), and the id of the line in focus
-/// (0.179). Taken out before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 5] = [
+/// (0.179); and what [`now_note`] says in words, whose times are a clock's count. Taken out before
+/// the cut, so that they push nothing else out of it.
+const NOT_TOLD: [&str; 11] = [
     "/signals",
     "/happened",
     "/memory",
     "/self/motors",
     "/focus/line",
+    "/here/since_us",
+    "/turn/since_us",
+    "/self/doing",
+    "/self/posture",
+    "/self/light",
+    "/self/hand",
 ];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
