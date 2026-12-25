@@ -50,6 +50,10 @@ class Lamp:
         self.log = open(os.path.join(folder, name, "log"), "w")
         self.running = [self.start([self.program("pai-lamps"), "--bus-root", self.bus]),
                         self.start([self.program("pai-bus"), "--root", self.bus, "record-all", self.recording])]
+        # A lamp with no word from its gate is held, and may not join.
+        table = " ".join(map(shlex.quote, (self.program("pai-sim"), "units", "started", self.bus)))
+        gate = " ".join(map(shlex.quote, (self.program("pai-gate"), "--bus-root", self.bus)))
+        self.running.append(self.start(["sh", "-c", f"{table} $$ pai-gate && exec {gate}"]))
 
     def program(self, name):
         return os.path.join(self.release, name)
