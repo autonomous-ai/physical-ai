@@ -10,7 +10,7 @@ use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES, MemoryTold};
 use pai_msgs::{Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -41,6 +41,9 @@ pub struct ToldOut {
     today: Option<Said<MemoryToday>>,
     week: Option<Said<MemoryWeek>>,
     people: BTreeMap<String, Option<Said<MemoryOfPerson>>>,
+    /// Those the talk follows: said also while nothing is known of them, so that a later start of
+    /// memory finds their topic and goes on with it.
+    followed: BTreeSet<String>,
     /// The day of the last look, none while the clock wasn't set.
     day: Option<String>,
     /// The bus the eyes answer on, on the host's clock.
@@ -81,6 +84,7 @@ impl ToldOut {
             today: None,
             week: None,
             people,
+            followed: BTreeSet::new(),
             day: None,
             eyes: root.to_owned(),
             names: Names::new(),
@@ -98,10 +102,11 @@ impl ToldOut {
         &self.names
     }
 
-    /// From now on `id`'s topic is said too, once something is known of them: the talk asked for
-    /// their page and follows it. Somebody who only asked something of the lamp is on no other list.
+    /// From now on `id`'s topic is said too: the talk asked for their page and follows it. Somebody
+    /// new, or who only asked something of the lamp, is on no other list.
     pub fn follow(&mut self, id: &str) {
         self.people.entry(id.to_owned()).or_default();
+        self.followed.insert(id.to_owned());
     }
 
     /// Says each topic that is no longer what `pages` and `store` hold at `now_unix_ms`. One that
@@ -150,7 +155,12 @@ impl ToldOut {
         for (id, said) in &mut self.people {
             let who = who_is(id, owner.as_ref(), &self.names);
             let now = person(pages, store, id, who, now_unix_ms);
-            let told = now.and_then(|now| say_of(&self.bus, id, said, now, forgot.clone(), at));
+            let read = said.is_some() || self.followed.contains(id);
+            let forgot = forgot.clone();
+            let told = now.and_then(|now| {
+                let now = MemoryOfPerson { forgot, ..now };
+                say_of(&self.bus, id, said, read, now, at)
+            });
             failed = failed.and(told);
         }
         failed
@@ -192,25 +202,27 @@ impl ToldOut {
         let owner = owner_of(pages, &self.names);
         let who = who_is(id, owner.as_ref(), &self.names);
         let now = person(pages, store, id, who, now_unix_ms)?;
+        let now = MemoryOfPerson { forgot, ..now };
         let said = self.people.entry(id.to_owned()).or_default();
-        say_of(&self.bus, id, said, now, forgot, at)
+        let read = said.is_some() || self.followed.contains(id);
+        say_of(&self.bus, id, said, read, now, at)
     }
 }
 
-/// Says `now` on `id`'s topic, unless it is what was last said there or nothing ever was known.
+/// Says `now` on `id`'s topic, unless it is what was last said there, or nothing ever was known and
+/// nobody reads it (`read`: it was said before, or the talk follows it).
 fn say_of(
     bus: &Bus,
     id: &str,
     said: &mut Option<Said<MemoryOfPerson>>,
+    read: bool,
     now: MemoryOfPerson,
-    forgot: String,
     at: u64,
 ) -> io::Result<()> {
     let topic = pai_msgs::person_topic(id).ok_or(io::ErrorKind::InvalidInput)?;
-    if said.is_none() && now.nothing_known() && bus.latest(&topic)?.is_none() {
+    if !read && now.nothing_known() && bus.latest(&topic)?.is_none() {
         return Ok(());
     }
-    let now = MemoryOfPerson { forgot, ..now };
     say(bus, &topic, &MemoryOfPerson::declaration(), said, now, at)
 }
 

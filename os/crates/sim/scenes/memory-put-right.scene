@@ -1,0 +1,14 @@
+# What the lamp remembers, by both halves of contract 0.239: he tells it a date, asks for it later, puts it right by the number his
+# recall gave, asks again, and has it forgotten. The second recall finds what is right and not what was wrong, and after the forget
+# there is nothing. What the thinking wrote on today's page as he came is told the talk from then on, after the forget too.
+# Run it with `pai-sim run DIR --kit --full --brain --mind-script memory-put-right.model.json --thought-script
+# thought-note.thought.json`; what the model was told is in `DIR/brain/model.asked.jsonl`.
+0:05 arrive
+0:08 sit
+0:14 say Hey Lamp, my sister's birthday is on Sunday
+0:28 say Hey Lamp, when does my sister celebrate?
+0:44 say Hey Lamp, no, it is on Monday
+1:00 say Hey Lamp, tell me again about my sister
+1:16 say Hey Lamp, forget about my sister
+1:32 say Hey Lamp, what did I tell you before?
+1:48 end

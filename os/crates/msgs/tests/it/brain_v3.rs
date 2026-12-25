@@ -979,6 +979,21 @@ fn a_mind_decision_names_acts_and_never_words() {
     .unwrap();
     assert_eq!(quiet.check(), Ok(()));
     assert!(quiet.acts.is_empty());
+    // Only a line's words or acts say that the talk's model answered (0.246).
+    let line = |said: bool, acts: &[pai_msgs::MindAct], quiet: Option<&str>| MindDecision {
+        said,
+        acts: acts.to_vec(),
+        quiet: quiet.map(str::to_owned),
+        ..read.clone()
+    };
+    assert!(line(true, &[], None).model_answered());
+    assert!(line(false, &read.acts, Some("acted")).model_answered());
+    assert!(!line(false, &[], Some("model_failed")).model_answered());
+    let moment = MindDecision {
+        cause: pai_msgs::MindCause::Moment,
+        ..read.clone()
+    };
+    assert!(!moment.model_answered());
     let act = read.acts[1].clone();
     // All its acts, however many: a long story marks a move at many of its lines (hear-m2's, 24 Dec).
     let story = MindDecision {

@@ -845,45 +845,55 @@ pub fn lent<C, R>(
     Some(done)
 }
 
-/// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
-/// they were said, the day before and the day after it ([`crate::time::said_day`]) when the
-/// lamp's zone and clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
+/// A recall's entries for the model, oldest first: each day once, with the day before it and the
+/// day after it ([`crate::time::said_day`]) when the lamp's zone and clock are known (`now`), and
+/// under it what was said and kept that day. Told with each entry, the days were a third of all
+/// the model was given (Bench M2, 25 Dec). Each says whose it is when memory does (`speaker`).
 /// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
 /// know that yet" was said again with the answer in the line beside it (24 Dec).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
-    let Some(entries) = reply["entries"].as_array() else {
-        return Vec::new();
-    };
-    entries
-        .iter()
-        .filter_map(|entry| match entry["kind"].as_str() {
-            Some("kept") => entry["text"]
-                .as_str()
-                .map(|text| format!("kept{}{}: {text}", number(entry), whose(entry))),
-            Some("exchange") => {
-                let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
-                let sides = match (side("heard"), side("said")) {
-                    (None, None) => return None,
-                    (Some(heard), None) => format!("they said: {heard}"),
-                    (None, Some(said)) => format!("you said: {said}"),
-                    (Some(heard), Some(said)) => {
-                        format!("they said: {heard} (you answered then: {said})")
-                    }
-                };
-                Some(format!(
-                    "earlier{}{}, {sides}",
-                    whose(entry),
-                    now.zip(entry["at_unix_ms"].as_u64())
-                        .map(|((zone, now_ms), at)| format!(
-                            ", on {}",
-                            crate::time::said_day(zone, now_ms, at)
-                        ))
-                        .unwrap_or_default(),
-                ))
-            }
-            _ => None,
-        })
-        .collect()
+    let mut lines: Vec<String> = Vec::new();
+    let mut under = None;
+    for entry in reply["entries"].as_array().into_iter().flatten() {
+        let Some(line) = recalled_line(entry) else {
+            continue;
+        };
+        let day = now
+            .zip(entry["at_unix_ms"].as_u64())
+            .map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        match (&day, lines.last_mut()) {
+            (Some(_), Some(last)) if day == under => last.push_str(&format!("\n  - {line}")),
+            (Some(day), _) => lines.push(format!("on {day}:\n  - {line}")),
+            (None, _) if entry["kind"] == "kept" => lines.push(line),
+            (None, _) => lines.push(format!("earlier, {line}")),
+        }
+        under = day;
+    }
+    lines
+}
+
+fn recalled_line(entry: &Value) -> Option<String> {
+    if entry["kind"] == "kept" {
+        let whose = match whose(entry) {
+            "they" => String::new(),
+            whose => format!(", from {whose}"),
+        };
+        let text = entry["text"].as_str()?;
+        return Some(format!("kept{}{whose}: {text}", number(entry)));
+    }
+    if entry["kind"] != "exchange" {
+        return None;
+    }
+    let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
+    match (side("heard"), side("said")) {
+        (None, None) => None,
+        (Some(heard), None) => Some(format!("{} said: {heard}", whose(entry))),
+        (None, Some(said)) => Some(format!("you said: {said}")),
+        (Some(heard), Some(said)) => Some(format!(
+            "{} said: {heard} (you answered then: {said})",
+            whose(entry)
+        )),
+    }
 }
 
 /// A kept entry's number, which a correction names it by.
@@ -944,12 +954,12 @@ pub fn learned_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Whose a recalled entry is, against the person of this line: told only when memory knows.
+/// Whose a recalled entry is, against the person of this line: "they" when memory doesn't know.
 fn whose(entry: &Value) -> &'static str {
     match entry["speaker"].as_str() {
-        Some("this") => ", from the person here now",
-        Some("other") => ", from somebody else",
-        _ => "",
+        Some("this") => "the person here now",
+        Some("other") => "somebody else",
+        _ => "they",
     }
 }
 
@@ -1428,7 +1438,8 @@ impl Senses for BusSenses {
             );
             serde_json::from_value(told?.ok()?).ok()
         };
-        let forgot_us = self.forgot_us();
+        // The newest forget there is by now, not the one last read off the queue.
+        let forgot_us = self.knows_us();
         let pages = self.pages.lock().ok();
         pages.map_or_else(Remembered::default, |mut pages| {
             pages.told(person, forgot_us, ask)

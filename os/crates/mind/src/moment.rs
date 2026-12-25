@@ -564,6 +564,7 @@ impl Mind {
                 .await;
         }
         let words = recall_words(&taken);
+        // Before anything it is told from is read: what a forget takes later is known by it.
         let knows_us = self.senses.knows_us();
         // The lamp's own words are for the one it is alone with, when it knows them.
         let world = self.world().await;
@@ -713,6 +714,7 @@ impl Mind {
                 .await;
         }
         let had = tokio::time::timeout_at(by.into(), self.had_it(&talk.id));
+        // Before anything it is told from is read, as above.
         let knows_us = self.senses.knows_us();
         // An answer is for whoever said the line, and the lamp's own words for the one it is alone
         // with, when it knows them.

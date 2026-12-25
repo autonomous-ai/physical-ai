@@ -1311,14 +1311,14 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     assert_eq!(
         entry(json!("this")),
         [
-            "earlier, from the person here now, they said: I'm Sam (you answered then: Hi.)",
+            "earlier, the person here now said: I'm Sam (you answered then: Hi.)",
             "kept (number 2), from the person here now: has a cat"
         ]
     );
     assert_eq!(
         entry(json!("other")),
         [
-            "earlier, from somebody else, they said: I'm Sam (you answered then: Hi.)",
+            "earlier, somebody else said: I'm Sam (you answered then: Hi.)",
             "kept (number 2), from somebody else: has a cat"
         ]
     );
@@ -1333,26 +1333,28 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     }
 }
 
-/// With the lamp's zone and clock, a recalled exchange says the day it was said, the day before
-/// and the day after it, so "yesterday" or "tomorrow" in it reads from that day; a kept thing as
-/// before.
+/// With the lamp's zone and clock, what was said and kept stands under its day, which is told once,
+/// with the day before and the day after it, so "yesterday" or "tomorrow" in it reads from that day.
 #[test]
-fn a_recalled_exchange_says_its_day_and_the_days_before_and_after() {
+fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
     let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
     // Now: Sunday 20 December 2026 there; the line Thursday 17 December, the kept thing 1 December.
     const NOW: u64 = 1_797_769_920_000;
     let reply = json!({"entries": [
-        {"kind": "exchange", "id": 1, "at_unix_ms": NOW - 3 * 86_400_000,
-            "heard": "my sister came over yesterday", "said": "Nice."},
-        {"kind": "kept", "id": 2, "at_unix_ms": 1_796_059_800_000_u64, "text": "sister visits often"}
+        {"kind": "kept", "id": 2, "at_unix_ms": NOW - 19 * 86_400_000, "text": "sister visits often"},
+        {"kind": "exchange", "id": 3, "at_unix_ms": NOW - 3 * 86_400_000,
+            "heard": "my sister came over yesterday", "said": "Nice.", "speaker": "this"},
+        {"kind": "other", "at_unix_ms": NOW},
+        {"kind": "exchange", "id": 5, "at_unix_ms": NOW - 3 * 86_400_000 + 1, "heard": "good night"}
     ]});
     assert_eq!(
         bus_door::recalled_lines(&reply, Some((&zone, NOW))),
         [
-            "earlier, on Thursday 17 December (the day before was Wednesday 16 December; the day \
-             after was Friday 18 December), they said: my sister came over yesterday (you \
-             answered then: Nice.)",
-            "kept (number 2): sister visits often"
+            "on Tuesday 1 December (the day before was Monday 30 November; the day after was \
+             Wednesday 2 December):\n  - kept (number 2): sister visits often",
+            "on Thursday 17 December (the day before was Wednesday 16 December; the day after was \
+             Friday 18 December):\n  - the person here now said: my sister came over yesterday (you \
+             answered then: Nice.)\n  - they said: good night"
         ]
     );
 }
@@ -9919,6 +9921,15 @@ impl OnABus {
         self.model.asked()[n - 1].words.clone()
     }
 
+    /// Waits for the ask that should come, however busy the machine, and then for one too many.
+    async fn asks_come_to(&self, count: usize) -> usize {
+        let by = std::time::Instant::now() + Duration::from_secs(5);
+        while self.model.asked().len() < count && std::time::Instant::now() < by {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        self.asks_after_a_while().await
+    }
+
     /// Long enough for an ask that should not come to have come.
     async fn asks_after_a_while(&self) -> usize {
         tokio::time::sleep(Duration::from_millis(400)).await;
@@ -10020,14 +10031,14 @@ async fn words_of_harm_are_answered_whoever_they_were_said_to() {
         lamp.heard("h-1.2-3", harm);
         assert!(lamp.asked(1).await.contains("I wish I was dead"));
         lamp.settled("h-1.2-3", why);
-        assert_eq!(lamp.asks_after_a_while().await, 1);
+        assert_eq!(lamp.asks_come_to(1).await, 1);
         let answers = lamp.stage.said_answers.lock().unwrap().clone();
         assert_eq!(answers, [Some("h-1.2-3".to_owned())]);
         assert!(lamp.stage.journalled.lock().unwrap().is_empty());
         // Any other line nobody was called by is nobody's to answer.
         lamp.heard("h-1.2-4", json!({"words": "pass the salt"}));
         lamp.settled("h-1.2-4", None);
-        assert_eq!(lamp.asks_after_a_while().await, 1);
+        assert_eq!(lamp.asks_come_to(1).await, 1);
     }
 }
 
@@ -10067,7 +10078,7 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
 
     lamp.heard("h-1.2-4", first("parakeet"));
     lamp.read_again("h-1.2-4", "", false).await;
-    assert_eq!(lamp.asks_after_a_while().await, 1);
+    assert_eq!(lamp.asks_come_to(1).await, 1);
     lamp.settled("h-1.2-4", Some("window"));
     assert!(lamp.asked(2).await.contains("what's the whether"));
 
@@ -10084,7 +10095,7 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     let none = json!({"sound": {"for_ms": 900, "heard_by": "nova"}});
     lamp.heard("h-1.2-8", none);
     lamp.settled("h-1.2-8", Some("name"));
-    assert_eq!(lamp.asks_after_a_while().await, 4);
+    assert_eq!(lamp.asks_come_to(4).await, 4);
     lamp.read_again("h-1.2-8", "Set a timer.", false).await;
     assert!(lamp.asked(5).await.contains("Set a timer."));
 }
@@ -10126,7 +10137,7 @@ async fn a_line_only_the_stream_took_is_none_without_words_in_its_sound() {
             lamp.settled(&id, Some(why));
         }
         asks += usize::from(answered);
-        assert_eq!(lamp.asks_after_a_while().await, asks, "{n}");
+        assert_eq!(lamp.asks_come_to(asks).await, asks, "{n}");
         assert!(!lamp.mind.has_a_talk_begun(&id), "{n}");
     }
 }
@@ -10178,7 +10189,7 @@ async fn a_later_sound_is_never_taken_for_the_one_that_cut_the_answer() {
     lamp.mind.hear_aloud(story).await.expect("answered");
     lamp.heard("h-1.2-4", json!({"sound": {"for_ms": 300}}));
     lamp.settled("h-1.2-4", None);
-    assert_eq!(lamp.asks_after_a_while().await, 1);
+    assert_eq!(lamp.asks_come_to(1).await, 1);
     assert_eq!(lamp.stage.said.lock().unwrap().len(), 1);
     lamp.heard(
         "h-1.2-5",
