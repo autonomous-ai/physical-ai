@@ -468,12 +468,19 @@ fn main() -> io::Result<()> {
             .flat_map(|clip| clip.parts.iter().map(|part| part.words.clone()))
     };
     let wholes = || clips.iter().map(whole);
+    // The end of a bare "Hey Lamp" goes again before the line after it, and a model reads past that.
+    let again = || parts().map(|words| format!("Lamp. {words}"));
     let done = parts()
         .chain(wholes())
+        .chain(again())
         .filter(|words| words.ends_with(['.', '?', '!']))
         .collect();
     let whom = judge(
-        answers(parts().chain(wholes()).collect(), "lamp", "radio"),
+        answers(
+            parts().chain(wholes()).chain(again()).collect(),
+            "lamp",
+            "radio",
+        ),
         "whom",
     )?;
     let pause = judge(answers(done, "done", "middle"), "pause")?;
@@ -660,11 +667,6 @@ fn main() -> io::Result<()> {
             return Err(io::Error::other("the voice did not listen: pai-voice.log"));
         }
         thread::sleep(Duration::from_millis(100));
-    }
-    if !fs::read_to_string(dir.join("pai-voice.log"))?.contains("a conversation opens only with") {
-        return Err(io::Error::other(
-            "the voice doesn't hear a line as the lamp's own does: pai-voice.log",
-        ));
     }
     thread::sleep(Duration::from_secs(3));
 

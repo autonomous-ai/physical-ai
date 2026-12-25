@@ -2,7 +2,7 @@ name: lampOS pauses aloud
 
 # When a line ends, from its last word: whole questions, a call and then the question, lines with a pause in the middle,
 # and words of self-harm that break off, said aloud to the real voice and mind (os/crates/sim/examples/pauses_aloud.rs),
-# on the two trees named in os/tools/pauses-aloud/tree. On GitHub's own ARM64 machines, as the voice needs one that
+# on the trees named in os/tools/pauses-aloud/tree. On GitHub's own ARM64 machines, as the voice needs one that
 # nobody else keeps busy.
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [before, after]
+        tree: [pause, oneway, radio]
     env:
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_RELEASE_LTO: 'off'
@@ -91,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [before, after]
+        tree: [pause, oneway, radio]
         part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
