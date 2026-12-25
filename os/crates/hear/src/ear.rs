@@ -7,7 +7,7 @@ use crate::{
     again::{Again, Coming},
     care::Care,
     line::{Lines, Read},
-    reading::{self, Sound, Told},
+    reading::{self, Ahead, Sound, Told},
     stream::{Service, Stream},
     turn::{BLOCK, BLOCK_US, Step, Turn},
     whole::Whole,
@@ -83,7 +83,7 @@ fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Res
 enum Heard {
     First(Told),
     /// The line's sound, after its first words.
-    Sound(Vec<i16>),
+    Sound(Vec<i16>, Ahead),
     Again(Read, Option<String>),
 }
 
@@ -179,7 +179,9 @@ impl Ear {
                 if !self.judges().is_empty() {
                     self.turn.ask(since_us);
                 }
-                self.give(Sound::Pause(since_us));
+                let first = self.services.by == HeardBy::Parakeet;
+                let called = first && self.lines.open().is_some_and(|line| self.again.comes(line));
+                self.give(Sound::Pause { since_us, called });
             }
             Step::Resumed => {
                 self.asked = None;
@@ -229,8 +231,8 @@ impl Ear {
             let tell = |told| {
                 let _ = tells.send((line.clone(), Heard::First(told)));
             };
-            if let Some(sound) = reading::read(live, &whole, sounds, tell).await {
-                let _ = tells.send((line, Heard::Sound(sound)));
+            if let Some((sound, ahead)) = reading::read(live, &whole, sounds, tell).await {
+                let _ = tells.send((line, Heard::Sound(sound, ahead)));
             }
         });
         self.readings.push(Reading {
@@ -262,7 +264,7 @@ impl Ear {
                     self.lines.read_by(&line, HeardBy::Nova);
                     self.first(&line, read);
                 }
-                Heard::Sound(sound) => {
+                Heard::Sound(sound, ahead) => {
                     self.readings.retain(|reading| reading.line != line);
                     if let Some(at) = self.over.iter().position(|over| over.line == line) {
                         let line = self.over.swap_remove(at);
@@ -270,7 +272,7 @@ impl Ear {
                         if coming.sound.is_empty() {
                             self.say_line(&coming.line);
                         } else {
-                            self.read_again(coming);
+                            self.read_again(coming, ahead);
                         }
                     }
                 }
@@ -336,17 +338,20 @@ impl Ear {
         let waits = self.lines.waits(&verdict.line)
             || self.over.iter().any(|over| over.line == verdict.line);
         if let Some(coming) = self.again.judged(verdict, waits) {
-            self.read_again(coming);
+            self.read_again(coming, Ahead::new());
         }
     }
 
-    /// Says that a line is being read again, and has it read whole.
-    fn read_again(&mut self, Coming { line, sound }: Coming) {
+    /// Says that a line is being read again, and has it read whole, unless that began `ahead`, at its last pause.
+    fn read_again(&mut self, Coming { line, sound }: Coming, mut ahead: Ahead) {
         self.counts.again += 1;
         self.say_line(&line);
         let (id, whole, tells) = (line.line.clone(), self.whole.clone(), self.tells.clone());
         let task = self.runtime.spawn(async move {
-            let (read, why) = reading::whole_read(&whole, &sound).await;
+            let (read, why) = match ahead.join_next().await {
+                Some(Ok((read, why))) if read != Read::Failed => (read, why),
+                _ => reading::whole_read(&whole, &sound).await,
+            };
             let _ = tells.send((id, Heard::Again(read, why)));
         });
         self.readings.push(Reading {
