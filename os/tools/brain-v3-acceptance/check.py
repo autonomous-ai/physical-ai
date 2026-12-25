@@ -46,7 +46,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-forgets-restarted", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
@@ -3872,6 +3872,17 @@ def scene_act_dance(messages, report, args, requests):
     if report.check(len(lights) >= 2, "lit", f"{len(lights)} light(s) of the act's were shown"):
         stood = [(b.recv_us - a.recv_us) / 1e6 for (a, _), (b, _) in zip(lights, lights[1:])]
         report.check(min(stood) >= COLOUR_STANDS_S, "colours-stand", f"the shortest of its {len(stood)} colours stood {min(stood):.2f} s, the first {stood[0]:.2f} s")
+
+
+def scene_act_dance_called(messages, report, args, requests):
+    """The same, and the body looks to who called first: the dance waits for the end of that look, and its colours wait with it."""
+    given = [m for m in on(messages, "act/turns") if m.payload.get("kind") == "act" and m.payload.get("turn") == "given"]
+    looks = [m for m in on(messages, "body/now") if m.payload.get("reflex")]
+    playing = [m for m in on(messages, "body/now") if given and m.n > given[0].n and str(m.payload.get("ask") or "").startswith(given[0].payload["id"])]
+    looked = bool(given and playing) and any(given[0].recv_us < m.recv_us < playing[0].recv_us for m in looks)
+    report.check(looked, "case-looked", "the body still looked to who called when the act had its turn" if looked
+                 else f"{len(looks)} word(s) of a look to who called, none between the act's turn and its first move: the scene's case never came")
+    scene_act_dance(messages, report, args, requests)
 
 
 def scene_act_asks_doing(messages, report, args, requests):

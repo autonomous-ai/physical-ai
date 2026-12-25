@@ -845,6 +845,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             }
         }
     }
+    // The body turns to a call where something says `name/heard`: the real pai-name, or, with `--called-looks`, a scene's own "Hey Lamp"
+    // (scene.rs). Without it a scene's body never looks to who called before it does what they asked, as a lamp's does.
+    let called_looks = sounds || args.iter().any(|a| a == "--called-looks");
     // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
     let region = pai_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The mind, which answers every line the real voice hears, as on a lamp: a real voice that will run always has it, and one is
@@ -1478,7 +1481,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         dir,
         &bus_root,
         expression,
-        sounds,
+        called_looks,
         scene_clock.as_deref(),
     )?
     .spawn_part()?;
@@ -2089,7 +2092,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     dir,
                     &bus_root,
                     expression,
-                    sounds,
+                    called_looks,
                     scene_clock.as_deref(),
                 )
                 .and_then(|mut c| c.spawn_part())
@@ -2196,7 +2199,7 @@ fn body_command(
     dir: &Path,
     bus_root: &Path,
     expression: bool,
-    sounds: bool,
+    called_looks: bool,
     scene_clock: Option<&Path>,
 ) -> std::io::Result<Command> {
     let counts = body_counts()?;
@@ -2286,8 +2289,8 @@ fn body_command(
     let mut clock = Vec::new();
     pai_sim::brain::on_scene_clock("pai-body", &mut clock, scene_clock);
     command.args(clock);
-    // With the real pai-name on the bus the body turns to a call, as the product unit has it.
-    command.args(pai_sim::sounds::body_arguments(sounds));
+    // Where the name is said on the bus the body turns to a call, as the product unit has it.
+    command.args(pai_sim::sounds::body_arguments(called_looks));
     command
         .stdout(
             std::fs::OpenOptions::new()
