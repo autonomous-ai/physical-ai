@@ -1615,6 +1615,26 @@ mod feeling_light {
         );
     }
 
+    #[test]
+    fn a_spoken_feeling_moves_once_after_the_words_and_not_again_on_an_echo() {
+        let mut lamp = Lamp::new(NOON);
+        lamp.state = Voice::Speaking;
+        lamp.feel(json!({"id":"line-1","from":"talk","kind":"sad","strength":"big"}));
+        lamp.run(3);
+        assert!(lamp.acts.is_empty());
+        lamp.state = Voice::Resting;
+        lamp.run(5);
+        lamp.feel(json!({"id":"line-2","from":"talk","kind":"sad","strength":"big"}));
+        lamp.run(5);
+        assert_eq!(lamp.acts.len(), 1);
+        let ask = &lamp.acts[0];
+        assert_eq!(ask.cause.as_deref(), Some("line-1"));
+        assert_eq!(
+            ask.action.what,
+            pai_expression::gesture::nearest(FeltKind::Sad.dials())[0]
+        );
+    }
+
     /// On the lamp 4 of 71 feelings lost their move as `busy` (Pipeline, 25 Dec): asked beside another's
     /// move it is passed over, and it is asked once. So it comes as the head is free, if the feeling is
     /// still held then.

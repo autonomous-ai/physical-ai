@@ -516,9 +516,12 @@ fn feeling(world: &Value, now_us: u64) -> Option<String> {
         let ago = ago(Duration::from_micros(now_us.saturating_sub(start)));
         format!(", since {ago}")
     });
-    Some(format!(
-        "You feel {name}{since}. If that has passed, end this reply with [feel calm]."
-    ))
+    let release = if felt.by_talk {
+        " If that has passed, end this reply with [feel calm]."
+    } else {
+        ""
+    };
+    Some(format!("You feel {name}{since}.{release}"))
 }
 
 /// The light that shows at rest, in `world/state`'s words for it (`self.light`). None when it
@@ -1452,6 +1455,7 @@ impl Mind {
             back_at: None,
             marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
+            feeling: None,
             marked: 0,
             begun: Vec::new(),
             sent_chars: 0,
@@ -1479,6 +1483,11 @@ impl Mind {
         if ended == ended::WHOLE && answer.stopped.is_none() {
             let at = answer.sent_chars;
             self.ask_marked(&mut answer, at);
+            if answer.said
+                && let Some(mark) = &answer.feeling
+            {
+                self.ask_feeling(&answer.id, &answer.cause_id, mark, &answer.acts);
+            }
         }
         // Timing and how it ended, for the journal: never the words.
         eprintln!(
@@ -1847,19 +1856,35 @@ impl Mind {
                         return false;
                     }
                 }
+                marks::Bit::Mark(mark @ marks::Marked::Feel(_)) => answer.feeling = Some(mark),
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
             }
         }
         true
     }
 
+    /// At the end of a spoken line, expression can show its feeling with one gesture.
+    /// If the line already asked the body for a move, keep just the held part.
+    fn ask_feeling(&self, id: &str, cause: &str, mark: &marks::Marked, acts: &[Act]) {
+        let Some(mut request) = mark.request(format!("{id}-feel"), cause, None) else {
+            return;
+        };
+        if request.action.what != pai_msgs::FeelAsk::CALM
+            && !acts.iter().any(|a| a.actor == "body" && a.verb == "move")
+        {
+            request.action.args.insert(
+                pai_msgs::StepAction::STRENGTH.into(),
+                serde_json::json!("big"),
+            );
+        }
+        self.actors.request(&request);
+    }
+
     /// The marks waiting, asked of `pai-act`: with the phrase that begins `at` characters into the
     /// answer, when it has words and its caller says when they begin; else at once.
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
         for mark in std::mem::take(&mut answer.waiting) {
-            if mark == marks::Marked::Quiet
-                || (!answer.said && matches!(mark, marks::Marked::Feel(_)))
-            {
+            if mark == marks::Marked::Quiet {
                 continue;
             }
             let voice = mark.voice(answer.marks.acts());
@@ -2929,6 +2954,8 @@ struct Answer {
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
     waiting: Vec<marks::Marked>,
+    /// One feeling for the whole line. Its movement depends on what the line already asked.
+    feeling: Option<marks::Marked>,
     /// How many were asked.
     marked: u32,
     /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.

@@ -71,8 +71,7 @@ impl Marked {
         let (kind, what) = match self {
             Self::Act(name) => (ActionKind::Act, name.as_str()),
             Self::Light(name) => (ActionKind::Light, *name),
-            // The line owns any gesture. The default strength (small) carries the
-            // feeling in posture, breath and light without playing another move.
+            // The complete line supplies the strength once its moves are known.
             Self::Feel(name) => (ActionKind::Feel, name.as_str()),
             Self::Quiet => return None,
         };
@@ -367,13 +366,13 @@ pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)
 /// The joke's line was "Ha! Wait, the chicken knew?", and it answered jokes with "Wait" and their
 /// own words, puzzled (the PM's 04:34 scene): with "you get it", 6 of 40 new jokes, not 33.
 const MOMENTS: &str = "\
-- They got the job they wanted. You: \"[happy_wiggle] Yes! I knew it! [feel happy]\"\n\
-- They tell you they're getting married. You: \"[excited] Ooh! Can I hold the rings? [feel excited]\"\n\
-- They won the race. You: \"[happy_wiggle] No way! Show me the medal!\"\n\
+- They got the job they wanted. You: \"[feel happy] Yes! I knew it!\"\n\
+- They tell you they're getting married. You: \"[feel excited] Ooh! Can I hold the rings?\"\n\
+- They won the race. You: \"[feel happy] No way! Show me the medal!\"\n\
 - Their mother is coming home from hospital. You: \"[warm] Oh, I'm so glad.\"\n\
-- They finished the thing they'd been dreading. You: \"[happy_wiggle] I'm doing a little dance for you.\"\n\
-- They tell you their dog died. You: \"[dim] Oh no. [sad] I'm so sorry. [feel sad]\"\n\
-- They lost something they'd worked on for a year. You: \"[sad] That's not fair. [lean] I'm staying right here.\"\n\
+- They finished the thing they'd been dreading. You: \"[feel happy] I'm doing a little dance for you.\"\n\
+- They tell you their dog died. You: \"[feel sad] Oh no. I'm so sorry.\"\n\
+- They lost something they'd worked on for a year. You: \"[feel sad] That's not fair. I'm staying right here.\"\n\
 - They had a fight with their brother. You: \"[dim] Ouch. [lean] Do you want to talk, or just sit?\"\n\
 - They say they feel awful today. You: \"[lean] Then I'll just sit here with you.\"\n\
 - They had a hard day and want to talk. You: \"[lean] I'm here. What happened?\"\n\
@@ -401,9 +400,9 @@ const STORY: [&str; 4] = [
 pub fn note(acts: &ActLibrary) -> String {
     let names = pai_msgs::FeltKind::NAMED.map(|(_, name)| name).join(", ");
     let feel = format!(
-        "\n\nWhen your feeling changes, put its name after your words, as in \"I'm so sorry. [feel sad]\". Your posture, breath and light \
-carry that feeling. Choose a gesture separately where it belongs. When that feeling passes, write [feel calm]. \
-The feeling names are {names}."
+        "\n\nWhen your feeling changes, one mark gives you the gesture and holds the feeling in your posture, breath and light. \
+Use it in place of a move, as in \"[feel sad] I'm so sorry.\" A move on its own can act out a story. \
+The feeling names are {names}. To let your own feeling go, write [feel calm]."
     );
     let Some(list) = crate::library::told(acts) else {
         return feel;
@@ -689,8 +688,8 @@ mod tests {
             let request = marked[0].0.request("m1".into(), "l1", None).unwrap();
             request.check().unwrap();
         }
-        assert!(note.contains("[sad] I'm so sorry. [feel sad]"), "{note}");
-        assert!(note.contains("Yes! I knew it! [feel happy]"), "{note}");
+        assert!(note.contains("[feel sad] Oh no. I'm so sorry."), "{note}");
+        assert!(note.contains("[feel happy] Yes! I knew it!"), "{note}");
         assert!(note.contains("for the windowsill. [feel calm]"), "{note}");
     }
 }

@@ -200,7 +200,7 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
     assert_eq!(feeling.action.what, "curious");
     assert_eq!(
         feeling.action.strength().unwrap(),
-        pai_msgs::FeltStrength::Small
+        pai_msgs::FeltStrength::Big
     );
     assert!(feeling.when.is_none());
 

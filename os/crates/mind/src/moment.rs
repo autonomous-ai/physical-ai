@@ -1003,6 +1003,14 @@ impl Mind {
             say: Some(say_id(id, 1)),
         });
         self.spoken.said(id);
+        let feeling_of = |marks: &[(Marked, usize)]| {
+            marks
+                .iter()
+                .rev()
+                .find(|(m, _)| matches!(m, Marked::Feel(_)))
+                .map(|(m, _)| m.clone())
+        };
+        let mut feeling = feeling_of(&marked);
         self.ask_marked_say(id, 1, &marked, true, &mut acts);
         // The rest that wasn't written soon, said once it is, unless a person has begun a line.
         if !ended {
@@ -1036,6 +1044,7 @@ impl Mind {
                     let all = format!("{written} {}", rest.join(" "));
                     self.owed_words(&ids, whole.then_some(all.as_str()), &sent);
                 }
+                feeling = feeling_of(&marked).or(feeling);
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);
             } else {
                 whole = false;
@@ -1044,6 +1053,9 @@ impl Mind {
             // Something was left to say. A line begun once all was said cuts nothing: it may be
             // the yes to what these words asked.
             whole = false;
+        }
+        if whole && let Some(mark) = &feeling {
+            self.ask_feeling(id, id, mark, &acts);
         }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);
@@ -1141,9 +1153,8 @@ impl Mind {
         acts: &mut Vec<crate::Act>,
     ) {
         for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
-            // A line left unsaid may gesture, but has no spoken feeling.
-            // A trailing mark in part two still belongs to the words of part one.
-            if n == 1 && !worded && matches!(mark, Marked::Feel(_)) {
+            // The feeling belongs to the whole line, once both parts are known.
+            if matches!(mark, Marked::Feel(_)) {
                 continue;
             }
             let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));

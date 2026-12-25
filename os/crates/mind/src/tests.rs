@@ -2933,7 +2933,7 @@ fn the_talker_hears_what_the_lamp_holds_even_when_the_world_is_cut() {
         "at_ms": 14_000, "extra":"x".repeat(MOST_WORLD_BYTES),
         "self":{"mood":{
             "energy":0.3, "warmth":0.6, "breath":{"phase":0.2,"pace":1.0,"at_us":14_000_000},
-            "felt":{"kind":"sad","since_us":4_000_000,"until_us":94_000_000,"step":"line-1"}
+            "felt":{"by_talk":true,"kind":"sad","since_us":4_000_000,"until_us":94_000_000,"step":"line-1"}
         }}
     });
     let told = |world: &Value| prompt(&library::todays(), Some(world), None, &[]);
@@ -2946,6 +2946,10 @@ fn the_talker_hears_what_the_lamp_holds_even_when_the_world_is_cut() {
     );
     assert!(!text.contains("line-1") && !text.contains("until_us"));
     assert!(!now::Now::of(&world).words(14_000_000).contains("sad"));
+    world["self"]["mood"]["felt"]["by_talk"] = json!(false);
+    let thought = told(&world);
+    assert!(thought.contains("You feel sad, since 10 s ago."));
+    assert!(!thought.contains("If that has passed") && !thought.contains("by_talk"));
     world["at_ms"] = json!(94_000);
     assert!(told(&world).contains("You feel calm."));
     world["self"]["mood"] = Value::Null;
@@ -3720,6 +3724,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     );
     let (out, mut rx) = mpsc::channel(16);
     let mut answer = Answer {
+        feeling: None,
         out,
         said: false,
         acts: Vec::new(),
@@ -10774,6 +10779,32 @@ async fn the_first_words_do_not_wait_for_a_feeling() {
     assert_eq!(hearing.await.unwrap().ended, ended::WHOLE);
     assert!(words.recv().await.is_none());
     assert_eq!(asked_of_act(&stage), [("happy".into(), None)]);
+    let requests = stage.requests.lock().unwrap();
+    assert_eq!(
+        requests[0].action.strength().unwrap(),
+        pai_msgs::FeltStrength::Big
+    );
+}
+
+#[tokio::test]
+async fn a_single_mark_gives_expression_one_move_and_no_phrase() {
+    for (parts, name) in [
+        (vec!["[fe", "el sad] Oh no. I'm so sorry."], "sad"),
+        (vec!["[feel sad] Oh, you're back! [feel happy]"], "happy"),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&parts)]);
+        let stage = Arc::new(Stage::default());
+        let (decision, words) = hear(&bare(&model, &stage), line("l-1", "news")).await;
+        assert!(decision.said && !words.concat().contains('['));
+        assert_eq!(asked_of_act(&stage), [(name.into(), None)]);
+        let requests = stage.requests.lock().unwrap();
+        requests[0].check().unwrap();
+        assert_eq!(requests[0].action.kind, pai_msgs::ActionKind::Feel);
+        assert_eq!(
+            requests[0].action.strength().unwrap(),
+            pai_msgs::FeltStrength::Big
+        );
+    }
 }
 
 /// A line's one gesture goes with its words. Its feeling goes to expression without
@@ -10836,12 +10867,16 @@ async fn a_feeling_in_the_lamps_own_line_survives_the_clause_split() {
     );
     assert_eq!(
         asked_of_act(&stage),
-        [("happy".into(), None), ("nod".into(), at_phrase(&s1, "m2"))]
+        [("nod".into(), at_phrase(&s1, "m2")), ("happy".into(), None)]
     );
     let requests = stage.requests.lock().unwrap();
-    requests[0].check().unwrap();
-    assert_eq!(requests[0].action.kind, pai_msgs::ActionKind::Feel);
-    assert_eq!(requests[0].cause.as_ref(), Some(&decision.id));
+    requests[1].check().unwrap();
+    assert_eq!(requests[1].action.kind, pai_msgs::ActionKind::Feel);
+    assert_eq!(
+        requests[1].action.strength().unwrap(),
+        pai_msgs::FeltStrength::Small
+    );
+    assert_eq!(requests[1].cause.as_ref(), Some(&decision.id));
     assert_eq!(decision.acts.len(), 1);
 }
 

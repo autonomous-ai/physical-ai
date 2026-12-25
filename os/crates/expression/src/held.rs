@@ -36,7 +36,6 @@ const TOO_SOON: &str = "too_soon";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Held {
     felt: Option<Felt>,
-    by_talk: bool,
     breath: MoodBreath,
 }
 
@@ -44,7 +43,6 @@ impl Held {
     pub fn new(now_us: u64) -> Self {
         Self {
             felt: None,
-            by_talk: false,
             breath: MoodBreath {
                 phase: below_one(plain_breath_phase(now_us)),
                 pace: 1.0,
@@ -65,7 +63,7 @@ impl Held {
                 if ask.id.is_some()
                     && let Some(felt) = &self.felt
                 {
-                    if self.by_talk != talk {
+                    if felt.by_talk != talk {
                         return Err("held_by_other");
                     }
                     if !talk && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < CALM_WAITS_US {
@@ -73,7 +71,6 @@ impl Held {
                     }
                 }
                 self.felt = None;
-                self.by_talk = false;
                 None
             }
             Some(kind) => Some(self.named(kind, ask, talk, now_us)?),
@@ -100,7 +97,7 @@ impl Held {
         let until_us = now_us.saturating_add(FELT_HOLD_US);
         if let Some(felt) = &mut self.felt {
             let same = felt.kind == kind && ask.id.is_some();
-            if same && (talk || self.by_talk) {
+            if same && (talk || felt.by_talk) {
                 return Ok(felt.step.clone().unwrap_or(step));
             }
             if same && ask.strength <= felt.strength {
@@ -111,8 +108,8 @@ impl Held {
                 return Err(TOO_SOON);
             }
         }
-        self.by_talk = talk;
         self.felt = Some(Felt {
+            by_talk: talk,
             kind,
             until_us,
             dials: Some(dials),
@@ -131,7 +128,6 @@ impl Held {
             .is_some_and(|felt| now_us >= felt.until_us)
         {
             self.felt = None;
-            self.by_talk = false;
             self.pace(now_us);
         }
     }
@@ -279,6 +275,7 @@ mod tests {
         assert_eq!(kind(&held), Some(FeltKind::Sad));
         assert!(!mind(&mut held, "calm", "small", "t-2", 24 * S));
         let once = held.felt().unwrap().clone();
+        assert!(once.by_talk);
         assert!(held.asked(&line("sad"), 26 * S).is_ok());
         assert!(mind(&mut held, "sad", "big", "t-3", 27 * S));
         assert_eq!(held.felt(), Some(&once));
@@ -294,6 +291,7 @@ mod tests {
         let mut held = Held::new(S);
         assert!(mind(&mut held, "sad", "small", "t-1", S));
         let original = held.felt().unwrap().clone();
+        assert!(!original.by_talk);
         let echo = ask(json!({"id":"line", "from":"talk", "kind":"sad"}));
         assert_eq!(held.asked(&echo, 9 * S), Ok(Some("t-1".into())));
         assert_eq!(held.felt(), Some(&original));
