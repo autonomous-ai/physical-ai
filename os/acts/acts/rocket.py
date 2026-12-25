@@ -1,52 +1,46 @@
-import asyncio
-import math
 import random
+
+from pai_act.flow import Flow, breathe, burst, fill, glow, over, run
 
 
 async def rocket(robot, size=1.0, speed=1.0):
-    """Crouches with a rumble, blasts up in a white flare and banks away with a blue trail."""
+    """Rumbles and shakes on the launch pad, shoots up on a column of fire and banks away in blue."""
     side = random.choice((-1, 1))
-    height = min(1, size * random.uniform(0.94, 1.04))
-    step = max(round(random.uniform(89, 96) / speed), math.ceil(81 * height), 40)
-    poses, lights = [], []
-    for i in range(73):
-        # Compress on the pad, launch straight up, then bank at the top of the climb.
-        load = rise(i, 0, 14)
-        fire = rise(i, 20, 44)
-        coast = 1 - rise(i, 51, 70)
-        bank = rise(i, 38, 54) - rise(i, 54, 70)
-        rumble = (rise(i, 4, 12) - rise(i, 14, 18)) * math.sin(i * math.pi / 4)
-        poses.append({
-            "shoulder": height * (-24 * load + 42 * rise(i, 18, 38)) * coast,
-            "elbow": height * (-28 * load + 59 * fire) * coast,
-            "nod": height * (17 * rise(i, 10, 20) - 17 * rise(i, 45, 66)),
-            "turn": side * height * (2 * rumble + 19 * bank),
-            "tilt": -side * height * (3 * rumble + 21 * (rise(i, 41, 56) - rise(i, 56, 72))),
-        })
-        # A fuse runs round the rim. A single white flare cools to blue and trails away.
-        heat = rise(i, 0, 19) - rise(i, 30, 44)
-        white = rise(i, 18, 25) - rise(i, 26, 43)
-        blue = rise(i, 27, 43) - rise(i, 51, 72)
-        ring = []
-        for pixel in range(32):
-            spark = ((1 + math.cos(math.tau * (pixel / 32 - side * i / 16))) / 2) ** 6
-            ring.append((round(98 + heat * (95 + 58 * spark) - 72 * blue),
-                         round(52 - 29 * heat + 49 * spark * heat + 174 * white + 72 * blue),
-                         round(235 * white + (185 + 64 * spark) * blue)))
-        lights.append(ring)
-
-    flight = robot.draw(poses, step)
-    robot.light("orange", frames=lights, step_ms=step, beside=flight)
-    robot.say("[low, rumbling] Brrrrr...", beside=flight)
-    await asyncio.wait({flight}, timeout=19 * step / 1000)
-    if not flight.done():
-        if random.choice((True, False)):
-            robot.say("[excited, rising pitch] Fwoooosh!")
-        else:
-            robot.say("[excited] Vroooom!")
-    await flight
-
-
-def rise(i, start, end):
-    t = max(0, min(1, (i - start) / (end - start)))
-    return t * t * (3 - 2 * t)
+    pad = {"shoulder": -25, "elbow": -24, "nod": -12, "sway": 4 * side, "dip": 7, "side": 0.65}
+    flight = Flow(
+        body=[
+            (2, pad | {"dip": 0}),
+            (2.6, pad),
+            (4.5, pad),
+            (5.7, {"shoulder": -26, "elbow": -30, "nod": 12, "sway": 0, "dip": 0}),
+            (6, {"elbow": -30, "nod": 14}),
+            (9.5, {"shoulder": 19, "elbow": 31, "nod": 17}),
+            (11, {"turn": 18 * side, "tilt": -21 * side}),
+            (14, {}),
+        ],
+        light=[
+            (0, run("orange", 1.4, back=0.2, way=side)),
+            (2, over(breathe("red", 0.45, 1, 1), run("orange", 1.2, way=side))),
+            (5, glow("red", 0.3), 0.4),
+            (5.8, fill("yellow", 1.6, level=1, back=0.14), 0.2),
+            (7.5, burst("white", 2, start=16), 0.2),
+            (8.7, fill("cyan", 1.6, back=0.35)),
+            (10.5, fill("blue", 2.5, down=True)),
+            (13, glow("warm", 0.45)),
+        ],
+        beat=random.uniform(0.46, 0.50) / speed,
+        size=min(size, 1.05),
+    )
+    going = flight.play(robot, "orange")
+    await flight.at(1.8)
+    if going.done():
+        return
+    robot.say("[low, rumbling] Brrrrr...")
+    await flight.at(6)
+    if going.done():
+        return
+    if side > 0:
+        robot.say("[excited, rising pitch] Fwoooosh!")
+    else:
+        robot.say("[excited] Vroooom!")
+    await going

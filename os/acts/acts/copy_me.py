@@ -1,49 +1,46 @@
-import math
 import random
+
+from pai_act.flow import Flow, breathe, fill, glow, over, run
 
 
 async def copy_me(robot, size=1.0, speed=1.0):
-    """Plays high and low, looks up in green for your turn, then repeats so you can copy along."""
+    """Offers a high pose and a low one, facing you in green after each to wait for you to copy it."""
     side = random.choice((-1, 1))
-    reach = min(1, size * random.uniform(0.9, 1.04))
-    step = min(138, max(round(random.uniform(90, 100) / speed), math.ceil(88 * reach), 40))
-    poses, lights = [], []
-    for i in range(73):
-        # Two notes, high on one side and low on the other. Lean in and leave a turn to answer.
-        high = note(i, 0, 10, 12, 28)
-        low = note(i, 12, 28, 30, 45)
-        invite = note(i, 30, 45, 58, 71)
-        look = note(i, 34, 48, 58, 72)
-        poses.append({
-            "shoulder": reach * (13 * high - 18 * low + 10 * invite),
-            "elbow": reach * (24 * high - 18 * low + 4 * invite),
-            "nod": reach * (6 * high - 13 * low + 17 * look),
-            "turn": side * reach * 17 * (high - low),
-            "tilt": -side * reach * (23 * (note(i, 2, 12, 14, 30) - note(i, 14, 30, 32, 46)) - 12 * look),
-        })
-        # The two coloured halves answer each other. A mint-green circle is the player's turn.
-        ring = []
-        for pixel in range(32):
-            wave = side * math.sin(math.tau * pixel / 32)
-            pink = high * (0.65 + 0.35 * wave)
-            sky = low * (0.65 - 0.35 * wave)
-            mint = invite * (0.8 + 0.2 * math.cos(math.tau * (pixel / 32 - i / 20)))
-            ring.append((round(98 + 145 * pink - 78 * sky - 72 * mint),
-                         round(52 - 34 * pink + 73 * sky + 158 * mint),
-                         round(138 * pink + 251 * sky + 115 * mint)))
-        lights.append(ring)
-
-    # Repeat the very same pattern so the second time they can join in.
-    for _ in range(2):
-        showing = robot.draw(poses, step)
-        robot.light("cyan", frames=lights, step_ms=step, beside=showing)
+    high = {"shoulder": 12, "elbow": 26, "nod": 10, "turn": 15 * side, "tilt": -25 * side}
+    low = {"shoulder": -18, "elbow": -24, "nod": -10, "turn": -15 * side, "tilt": 25 * side}
+    watch = {"shoulder": 11, "elbow": 5, "nod": 16, "turn": 0, "tilt": 0}
+    your_turn = breathe("green", 0.45, 0.94, beats=4)
+    game = Flow(
+        body=[
+            (2, high),
+            (3.5, high),
+            (5.5, watch),
+            (10, watch),
+            (12.5, low),
+            (14, low),
+            (16.5, watch),
+            (21, watch),
+            (23, {}),
+        ],
+        light=[
+            (0, over(run("pink", way=side), glow("pink", 0.65))),
+            (4, fill("green", 1.6, back=0.25), 0.6),
+            (5.5, your_turn),
+            (10, over(run("cyan", way=-side), glow("cyan", 0.65)), 0.6),
+            (15, fill("green", 1.6, back=0.25), 0.6),
+            (16.5, your_turn),
+            (21, glow("warm", 0.45), 2),
+        ],
+        beat=min(0.81, random.uniform(0.49, 0.54) / speed),
+        size=min(size, 1.05),
+    )
+    going = game.play(robot, "green")
+    for beat in (5.5, 16.5):
+        await game.at(beat)
+        if going.done():
+            return
         if side > 0:
-            robot.say("[playful, singsong] Dee, dum!", beside=showing)
+            robot.say("[playful, questioning] Hmm?")
         else:
-            robot.say("[playful, singsong] Beep, boop!", beside=showing)
-        await showing
-
-
-def note(i, start, peak, leave, end):
-    t = max(0, min(1, (i - start) / (peak - start), (end - i) / (end - leave)))
-    return t * t * (3 - 2 * t)
+            robot.say("[encouraging, rising pitch] Mm-hmm?")
+    await going
