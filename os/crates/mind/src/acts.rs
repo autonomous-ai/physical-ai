@@ -708,7 +708,10 @@ pub fn act(
                 None
             } else if name == SET_SETTING {
                 let Some((setting, value)) = pai_msgs::Setting::asked(&call.args) else {
-                    return refused("unknown_setting");
+                    return refused(match pai_msgs::Setting::is_in_the_app(&call.args) {
+                        true => IN_THE_APP,
+                        false => "unknown_setting",
+                    });
                 };
                 Some(format!("{}.{value}", setting.name))
             } else {
@@ -1119,6 +1122,9 @@ fn skills_file(folder: &Path) -> Option<Value> {
     }
     serde_json::from_slice(&bytes).ok()
 }
+
+/// What the model is told of a value that only the person may set (`pai_msgs::Setting::in_app`).
+pub const IN_THE_APP: &str = "nothing changed: only the person can do that, in the app";
 
 /// Every setting the model may ask for, in the `tools.json` shape: the one tool for the lamp's own
 /// settings (`pai_msgs::SETTINGS`), a person's own face, the light's (`pai-light`), then the timers'

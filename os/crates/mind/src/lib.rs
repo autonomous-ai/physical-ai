@@ -635,6 +635,11 @@ pub trait Senses: Send + Sync + 'static {
     fn aware(&self) -> Option<String> {
         None
     }
+    /// The settings that go on by themselves, by their names in `pai_msgs::SETTINGS`, and whether
+    /// each is on now ([`set_note`]): none by default, and never one whose program doesn't say.
+    fn set_now(&self) -> Vec<(&'static str, bool)> {
+        Vec::new()
+    }
     /// The voice's line with a place to turn, and whether it says it now (`voice/care`): none by
     /// default, or before the voice has said it.
     fn care(&self) -> Option<pai_msgs::VoiceCare> {
@@ -1013,6 +1018,23 @@ pub fn prompt(
         }
     }
     text
+}
+
+/// What is on and off now of what the lamp does by itself, by the names `set_setting` takes. Told
+/// nothing, the talker took "stop watching my desk" for talk and said that it had stopped, and "send
+/// the reports again" for a stop (the main test lamp, 25 Dec).
+pub fn set_note(set: &[(&str, bool)]) -> String {
+    if set.is_empty() {
+        return String::new();
+    }
+    let each: Vec<String> = (set.iter())
+        .map(|(name, on)| format!("{name} is {}", if *on { "on" } else { "off" }))
+        .collect();
+    format!(
+        "\n\nYour settings now: {}. Only {} changes one.",
+        each.join(", "),
+        acts::SET_SETTING
+    )
 }
 
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
