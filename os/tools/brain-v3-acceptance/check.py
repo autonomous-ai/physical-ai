@@ -4974,12 +4974,16 @@ def scene_made_skills30(messages, report, args, requests):
         wrong.append("new skill absent from model tools")
     elif part == "remove" and (len(initial) < 2 or tool in offered(initial[-1])):
         wrong.append("no second ask without removed tool")
+    if part == "remove" and initial and any(f"failed to load and cannot run: {name}." in str(m["content"])
+                                            for m in initial[-1]["messages"] if m["role"] == "system"):
+        wrong.append("removal described as a load failure")
     if part == "broken":
         if not initial or any(tool in offered(r) or "desk_beacon" not in offered(r) for r in initial):
             wrong.append("wrong skills offered")
         # A scripted apology alone proves nothing. The model must have learned
         # the load failure from the lamp, before it produced a word.
-        if not initial or not any(name in str(m["content"]) for m in initial[0]["messages"] if m["role"] == "system"):
+        if not initial or not any(f"failed to load and cannot run: {name}." in str(m["content"])
+                                  for m in initial[0]["messages"] if m["role"] == "system"):
             wrong.append("talk was not told which skill could not load")
         if case["words"] not in words:
             wrong.append("missing spoken explanation")
