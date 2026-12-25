@@ -5,6 +5,7 @@ pub mod care;
 pub mod ear;
 pub mod line;
 mod net;
+pub mod plain;
 pub mod reading;
 pub mod settings;
 pub mod stream;
