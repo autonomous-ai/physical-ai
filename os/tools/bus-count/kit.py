@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""A person's program on the developer kit that reads the picture and the first microphone's sound: kit.py PORT
-
-`camera/jpeg` is the picture itself, and what makes the camera open for the kit; `camera/image` says that there is a new one.
+"""A person's program on the developer kit that reads the first microphone's sound and the word that there is a new picture: kit.py PORT
 
 pai-bridge reads a topic on the bus only while a program asks it to. This one lets go and asks again every 20 seconds, so that its reading
 also begins anew."""
@@ -28,7 +26,7 @@ def read(topic, begins):
             time.sleep(1)
 
 
-for number, name in enumerate(("camera/jpeg", "camera/image", "mic1/audio")):
+for number, name in enumerate(("camera/image", "mic1/audio")):
     threading.Thread(target=read, args=(name, number * 7), daemon=True).start()
 while True:
     time.sleep(60)

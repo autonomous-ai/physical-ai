@@ -23,7 +23,10 @@ SERVICES = ("memory/recall", "search/ask")
 # Whether the lamp speaks, by its voice's own word: no row, but what tells the situation.
 SPEAKS = "voice/state"
 LOOKS_WITHIN_S = 0.2
+# So long after its program began, a writer or a reader is one that has started anew; and after it began to listen, for one that listens on and
+# off, as the kit's bridge does for whoever asks it.
 FRESH_S = 60.0
+FRESH_SOCKET_S = 5.0
 KINDS = ("quiet", "talks", "dances", "writer anew", "reader anew")
 OTHERS = ("sockets.tsv", "marks.jsonl", "rec.jsonl")
 # A program of the test's own. It counts as a reader only where the lamp has none.
@@ -225,11 +228,11 @@ class Play:
             elif name.startswith(("pai-", "senses")):
                 first[name] = its
 
-    def situation(self, message, readers):
+    def situation(self, message, readers, just_came=False):
         at, by = self.sent[message]["at"], self.sent[message]["by"]
         if at - self.anew.get(by, float("-inf")) < FRESH_S:
             return "writer anew"
-        if any(at - self.anew.get(reader, float("-inf")) < FRESH_S for reader in readers):
+        if just_came or any(at - self.anew.get(reader, float("-inf")) < FRESH_S for reader in readers):
             return "reader anew"
         for kind in ("dances", "talks"):
             if any(began <= at <= ended and its == kind for began, ended, its in self.spans):
@@ -264,7 +267,7 @@ class Play:
         writer = self.program.get(said["by"], "?")
         if writer not in row["writers"]:
             row["writers"].append(writer)
-        whole, readers, any_reader = True, [], False
+        whole, readers, any_reader, just_came = True, [], False, False
         took = {socket: at for socket, at in self.took[message].items() if isinstance(socket, str)}
         there = {name for name, (began, ended) in self.listens[message.topic].items() if began <= said["at"] < ended}
         found_all = [(socket, found) for socket in sorted(there | set(took)) if (found := SOCKET.search(socket))]
@@ -273,6 +276,9 @@ class Play:
         full = sum(error in ("EAGAIN", "ENOBUFS") for error in returned)
         left = sum(error is None for error in returned) - len(took)
         of_the_lamp = [(socket, found) for socket, found in found_all if found[1] not in OWN]
+        if not of_the_lamp and any(SOCKET.search(name) and SOCKET.search(name)[1] not in OWN for name in self.listens[message.topic]):
+            # The lamp reads this topic, though nothing of it did just now.
+            found_all = []
         for socket, found in of_the_lamp or found_all:
             its = int(found[2])
             program = self.program.get(its, "?")
@@ -297,6 +303,8 @@ class Play:
                 continue
             any_reader = True
             readers.append(its)
+            began = self.listens[message.topic].get(socket, [float("-inf")])[0]
+            just_came |= began > self.begins and said["at"] - began < FRESH_SOCKET_S
             reader["all"] += 1
             if fault is None or fault.startswith("kept"):
                 reader["right"] += 1
@@ -308,7 +316,7 @@ class Play:
             if len(row["faults"]) < 40:
                 row["faults"].append(f"{fault}: {program}, {message.topic} {message.seq} of {writer}, {said['at'] - self.begins:.1f} s"
                                      + (f", {age * 1000:.0f} ms" if fault == "late" else ""))
-        kind = self.situation(message, readers)
+        kind = self.situation(message, readers, just_came)
         tally = row["by"].setdefault(kind if any_reader else "no reader", [0, 0])
         tally[0] += whole
         tally[1] += 1

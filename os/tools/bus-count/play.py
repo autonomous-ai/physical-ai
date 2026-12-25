@@ -22,6 +22,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCENES = os.path.join(os.path.dirname(os.path.dirname(HERE)), "crates", "sim", "scenes")
+PICTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "sdk", "python", "tests", "jpeg", "camera-320x240-420.jpg")
 # No more than the count needs: each call asked about waits for `strace`, which is one process, and what that is late with, all are.
 CALLS = "trace=write,sendto,sendmsg,recvfrom,recvmsg,bind,execve,clone,clone3,fork,vfork"
 # The programs started anew, in turn: writers and readers of the page's rows. pai-control and pai-bridge are the kit's doors, whose end is
@@ -276,6 +277,18 @@ class Lamp:
                     del known[item]
                     out.write(f"{now:.3f}\tgone\t{item[0]}\t{item[1]}\n")
 
+    def sight(self):
+        """The camera's picture, a new one ten times a second, where the simulator's own camera puts it: the stand-in eyes say each on
+        `camera/image` while the voice permits. (The kit's own `camera/jpeg` stays shut in a scene: the voice says on the scene's clock that the
+        slide is open, and the bridge tells its age by the machine's.)"""
+        with open(PICTURE, "rb") as file:
+            picture = file.read()
+        partial = os.path.join(self.folder, ".sight.new")
+        while not self.over.wait(0.1):
+            with open(partial, "wb") as out:
+                out.write(picture)
+            os.replace(partial, os.path.join(self.folder, "sight.jpg"))
+
     def hands(self):
         """What the scene has no word for: a tap on the head, and the air's reading, a new one each time."""
         number = 0
@@ -336,7 +349,7 @@ def run(arguments):
         lamp.start([lamp.program("pai-bus"), "--root", lamp.bus, "--clock-file", os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all",
                     "--max-mb", "900", os.path.join(folder, "rec.jsonl")], "rec.log")
         lamp.start([sys.executable, "-B", os.path.join(HERE, "kit.py"), "18765"], "kit.log")
-        for work in (lamp.sockets, lamp.hands):
+        for work in (lamp.sockets, lamp.hands, lamp.sight):
             threading.Thread(target=work, daemon=True).start()
         time.sleep(8)
         for number in (0, 1):
