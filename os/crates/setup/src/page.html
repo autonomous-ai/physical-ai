@@ -105,7 +105,18 @@ async function scan() {
 
 let startedRun = 0, lanIp = "", host = "", startedAt = 0, lastHeard = 0, timer = 0;
 
-function show(form) { $("form").hidden = !form; $("progress").hidden = form; }
+// A retry starts a new join. The old verdict belongs to the previous run.
+const joiningTitle = $("progress-title").textContent, joiningText = $("progress-text").textContent;
+function show(form) {
+  $("form").hidden = !form;
+  $("progress").hidden = form;
+  $("progress-title").textContent = joiningTitle;
+  $("progress-text").textContent = joiningText;
+  $("progress-error").textContent = "";
+  $("again").hidden = true;
+  // Keep the network the person chose. Only a redirected page lacks a list.
+  if (form && !$("ssid").value) scan();
+}
 
 function done(title, text) {
   clearTimeout(timer);
@@ -125,6 +136,13 @@ function seen(status) {
   lastHeard = Date.now();
   if (status.lan_ip) lanIp = status.lan_ip;
   if (status.mac) host = status.mac;
+  // Run numbers start over when setup restarts. Idle is a fresh form,
+  // even while the phone still has the interrupted run open.
+  if (status.phase === "idle" && !status.set_up_completed) {
+    show(true);
+    $("form-error").textContent = "Setup was interrupted. Check your Wi-Fi and tap Set up again.";
+    return true;
+  }
   if (status.run < startedRun) return false;
   if (status.phase === "connected" || status.set_up_completed) {
     done("Your lamp is set up", "It is starting now. In a minute, say “Hey Lamp”.");
@@ -193,7 +211,7 @@ $("go").addEventListener("click", async () => {
 });
 
 $("rescan").addEventListener("click", scan);
-$("again").addEventListener("click", () => { $("again").hidden = true; $("progress-error").textContent = ""; show(true); scan(); });
+$("again").addEventListener("click", () => show(true));
 
 // The reports box starts from what the lamp kept (#8642): a person's earlier
 // no shows unticked; with nothing kept it stays ticked, as reports are on by
