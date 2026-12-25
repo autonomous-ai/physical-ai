@@ -67,15 +67,17 @@ back. …" and "Your page for yesterday, DAY:". No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
-**What was asked of it stands in each moment too,** last and while it holds: "What the person you live
-with asked of you, and it holds: Speak only when asked." (`day::Day::holds`). In the opening alone it
-was gone by. It isn't kept with a moment gone by.
+**What was asked of it for a time stands in each moment too,** last and until it ends: "What the person
+you live with asked of you at 14:10 on Saturday, and it holds: Say nothing to them for an hour. (until
+2026-12-26T15:10)" (`day::holds`). In the opening alone it was gone by. It isn't kept with a moment gone
+by. One without an end stays in the opening alone: let off in soft words, it isn't always taken back,
+and told in each moment it might keep the lamp silent for good.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
 it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
 person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked,
-and once more when something asked for a time is over (the answer's `until_unix_ms`). So an
+and once more when something asked for a time is over (the answer's `timed`). So an
 opening made before memory was up gets its pages, a changed page reaches it within about a second,
 and the new yesterday comes with the day's turn. An ask that failed, for any of the three, is made again at the next
 second's word. When the pages differ from the opening's, they take the opening's place, and the

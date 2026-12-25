@@ -3665,7 +3665,7 @@ def memory_test():
 
 
 def asked_test():
-    def run(kept=True, back=True, stream=True, answered=True, forgets=False, moment=True):
+    def run(kept=True, back=True, stream=True, answered=True, forgets=False):
         """He asks it to speak only when asked, at 14 s, and takes it back at 48 s: `kept` and `back` as memory did, `stream` when the stream is told."""
         r, wish = Recording(), "- (1) Speak to them only when they ask you something."
         lines = ((14, "Hey Lamp, don't talk to me unless I ask you"), (32, "Hey Lamp, what time is it?"),
@@ -3680,8 +3680,6 @@ def asked_test():
             talk.append({"scene_us": int((at + 1) * S), "body": {"messages": [
                 {"role": "system", "content": "Somebody asked, and you couldn't tell who:\n" + (wish if held else "")}, {"role": "user", "content": words}]}})
             told = "- somebody here: Speak to them only when they ask you something.\n" if held and stream else ""
-            if told and moment:
-                told += "What somebody here asked of you, and it holds: Speak to them only when they ask you something."
             thought.append(ask(at + 6, "What they asked of you, until they take it back.\n" + told))
         r.files = {"asked.jsonl": stream_asked(talk), "thought.jsonl": stream_asked(thought)}
         return r.world(82.0).run("asked-from-then-on", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
@@ -3689,7 +3687,6 @@ def asked_test():
     expect("asked-from-then-on: kept nowhere fails", run(kept=False), 1, "FAIL held-by-the-talk")
     expect("asked-from-then-on: never taken back fails", run(back=False), 1, "FAIL let-go-by-the-talk")
     expect("asked-from-then-on: the stream isn't told fails", run(stream=False), 1, "FAIL held-by-the-stream")
-    expect("asked-from-then-on: the stream has it in its opening alone fails", run(moment=False), 1, "FAIL held-by-the-stream")
     expect("asked-from-then-on: no answer to it fails", run(answered=False), 1, "FAIL answered-asked")
     expect("asked-from-then-on: taken back as a forget fails", run(forgets=True), 1, "FAIL no-forget")
 

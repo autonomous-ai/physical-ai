@@ -489,7 +489,7 @@ impl Pages {
                     page: page.name().to_owned(),
                     day: None,
                     text: memory_page::newest(&self.moments()?),
-                    until_unix_ms: None,
+                    timed: Vec::new(),
                 });
             }
             Page::Person(who) => {
@@ -510,7 +510,7 @@ impl Pages {
             page: page.name().to_owned(),
             day: day.filter(|_| !text.is_empty()),
             text: memory_page::newest(&text),
-            until_unix_ms: None,
+            timed: Vec::new(),
         })
     }
 

@@ -379,8 +379,15 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
             (theirs, page.text.contains("Say nothing until noon.")),
             (holds, holds)
         );
-        // The page says when it is another one, so whoever has it asks again then.
-        assert_eq!(page.until_unix_ms, holds.then_some(NOW + 60_000));
+        // It says when that was asked and when it ends, so whoever has it asks again then.
+        let timed: Vec<_> = page
+            .timed
+            .iter()
+            .map(|one| (one.at_unix_ms, one.until_unix_ms))
+            .collect();
+        let ends = holds.then_some((NOW, NOW + 60_000));
+        assert_eq!(timed, ends.into_iter().collect::<Vec<_>>());
+        assert_eq!(page.check(), Ok(()));
     }
     let pirate = crate::asked::list(&mut store, Some(PERSON), NOW).unwrap()[1].id;
     let gone = ask(&mut store, Operation::Forget, back(None, pirate));

@@ -151,7 +151,7 @@ pub struct View {
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
-    /// What was asked of the lamp from then on, and holds ([`crate::day::Day::holds`]).
+    /// What was asked of the lamp for a time, and holds ([`crate::day::holds`]).
     pub asked: Vec<String>,
     /// Who is in view, and what is remembered of them ([`crate::who`]).
     pub who: Vec<String>,

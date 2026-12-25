@@ -5999,9 +5999,8 @@ def scene_asked_from_then_on(messages, report, args, requests):
     # The stream asks memory again as its count moves, so its first step after may still have been on its way.
     for name, since, until, want in (("held-by-the-stream", "later", "taken-back", True), ("let-go-by-the-stream", "after", None, False)):
         steps_asked = [r for r in stream if request_us(r) > lines[since].at_us and (until is None or request_us(r) < lines[until].at_us)]
-        beside = lambda r: f"it holds: {wish}" in " ".join(texts(r)).lower()
-        ok = bool(steps_asked) and holds(steps_asked[-1]) == beside(steps_asked[-1]) == want
-        report.check(ok, name, f"{sum(map(holds, steps_asked))} of {len(steps_asked)} step(s) of the stream were told it, {sum(map(beside, steps_asked))} in the moment too")
+        ok = bool(steps_asked) and holds(steps_asked[-1]) == want
+        report.check(ok, name, f"{sum(map(holds, steps_asked))} of {len(steps_asked)} step(s) of the stream were told it")
     marks = {m.payload.get("forgot") for m in on(messages, "memory/pages") if m.n > lines["asked"].n}
     report.check(len(marks) == 1, "no-forget", "memory's mark of a forget stayed as it was" if len(marks) == 1 else f"{len(marks)} marks of a forget")
 

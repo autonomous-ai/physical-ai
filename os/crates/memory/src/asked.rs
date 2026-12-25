@@ -2,10 +2,11 @@
 //! beside theirs ([`Person::rules`]): never recalled, never told to anyone else, and gone with a
 //! forget of the person. What the voice kept there before Brain v3 is on the same list.
 use crate::Person;
+use crate::pages::without;
 use crate::server::Memory;
 use pai_msgs::known;
 use pai_msgs::memory_asked::{Asked, Keep, TakeBack};
-use pai_msgs::memory_page::{Answer, Page, newest};
+use pai_msgs::memory_page::{Answer, Page, Timed, newest};
 use serde_json::{Value, json};
 
 /// The scope `person`'s list is in; the room's when nobody is named.
@@ -41,16 +42,26 @@ pub fn list(
     person: Option<&str>,
     now_unix_ms: u64,
 ) -> Option<Vec<Asked>> {
+    let all = kept(store, person, now_unix_ms)?;
+    Some(all.into_iter().map(|(_, one)| one).collect())
+}
+
+/// [`list`], each with when it was asked.
+fn kept(
+    store: &mut (impl Memory + ?Sized),
+    person: Option<&str>,
+    now_unix_ms: u64,
+) -> Option<Vec<(u64, Asked)>> {
     let ask = json!({"op": "kept", "person": scope(person)?.as_str(), "max_bytes": 16_384});
     let answer = store.answer(ask.to_string().as_bytes(), now_unix_ms);
     let answer: Value = serde_json::from_str(&answer.line).ok()?;
-    let all: Option<Vec<Asked>> = answer["entries"]
-        .as_array()?
-        .iter()
-        .map(|one| Some(Asked::of_kept(one["id"].as_u64()?, one["text"].as_str()?)))
-        .collect();
+    let one = |one: &Value| {
+        let asked = Asked::of_kept(one["id"].as_u64()?, one["text"].as_str()?);
+        Some((one["at_unix_ms"].as_u64()?, asked))
+    };
+    let all: Option<Vec<_>> = answer["entries"].as_array()?.iter().map(one).collect();
     let mut all = all?;
-    all.retain(|one| one.holds(now_unix_ms));
+    all.retain(|(_, one)| one.holds(now_unix_ms));
     Some(all)
 }
 
@@ -64,23 +75,31 @@ pub fn page(
     now_unix_ms: u64,
 ) -> Option<Answer> {
     let theirs = match owner {
-        Some(name) => list(store, Some(&known::person_id(name)), now_unix_ms)?,
+        Some(name) => kept(store, Some(&known::person_id(name)), now_unix_ms)?,
         None => Vec::new(),
     };
-    let rooms = list(store, None, now_unix_ms)?;
-    let ends = theirs.iter().chain(&rooms);
-    let until_unix_ms = ends.filter_map(|one| one.until_unix_ms).min();
-    let line = |by: &str, one: Asked| format!("- {by}: {}\n", one.text);
     let theirs = theirs
         .into_iter()
-        .map(|one| line("the person you live with", one));
-    let rooms = rooms.into_iter().map(|one| line("somebody here", one));
-    let text: String = theirs.chain(rooms).collect();
-    let text = owner.map_or_else(|| text.clone(), |name| crate::pages::without(&text, name));
+        .map(|one| ("the person you live with", one));
+    let rooms = kept(store, None, now_unix_ms)?;
+    let rooms = rooms.into_iter().map(|one| ("somebody here", one));
+    let (mut text, mut timed) = (String::new(), Vec::new());
+    for (by, (at_unix_ms, one)) in theirs.chain(rooms) {
+        let line = Timed {
+            by: by.to_owned(),
+            text: owner.map_or_else(|| one.text.clone(), |name| without(&one.text, name)),
+            at_unix_ms,
+            until_unix_ms: one.until_unix_ms.unwrap_or_default(),
+        };
+        text.push_str(&line.line());
+        timed.extend(one.until_unix_ms.map(|_| line));
+    }
+    let text = newest(&text);
+    timed.retain(|one| text.contains(&one.line()));
     Some(Answer {
         page: Page::Asked.name().to_owned(),
         day: None,
-        text: newest(&text),
-        until_unix_ms,
+        text,
+        timed,
     })
 }

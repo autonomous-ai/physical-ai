@@ -8,7 +8,8 @@
 //! about people, so it is never logged.
 use pai_bus::service::Client;
 use pai_bus::{Bus, Writer};
-use pai_msgs::memory_page::{self, Answer, Page};
+use pai_local_time::LocalTime;
+use pai_msgs::memory_page::{self, Answer, Page, Timed};
 use pai_msgs::{MemoryForgot, MemoryForgotOne, MemoryPages, SkillsChanged};
 use std::time::Duration;
 
@@ -69,8 +70,8 @@ pub struct Day {
     pub person: String,
     /// What was asked of the lamp from then on, a line each with whose it is; empty for nothing.
     pub asked: String,
-    /// When something of that ends which was asked for a time: the list is another one then.
-    pub asked_until_unix_ms: Option<u64>,
+    /// Those of them that were asked for a time: once the first of these ends, the list is another.
+    pub timed: Vec<Timed>,
     /// Yesterday's page, with its day, empty for none.
     pub yesterday: Option<(String, String)>,
     /// Whether memory answered for all of it: an empty page from memory is an answer, no reply is
@@ -99,20 +100,27 @@ impl Day {
         }
         (!parts.is_empty()).then(|| parts.join("\n\n"))
     }
+}
 
-    /// Each thing asked of the lamp from then on once more, for the moment itself. In the opening
-    /// alone, thousands of words above it, "speak only when asked" was gone by in 27 of 32 moments;
-    /// so told, in 8 (core-loop-m2 on #12964, 26 Dec).
-    pub fn holds(&self) -> Vec<String> {
-        let lines = self
-            .asked
-            .lines()
-            .filter_map(|line| line.strip_prefix("- "));
-        lines
-            .filter_map(|line| line.split_once(": "))
-            .map(|(who, what)| format!("What {who} asked of you, and it holds: {what}"))
-            .collect()
-    }
+/// Each thing asked of the lamp for a time once more, for the moment itself, with when it was asked:
+/// what was said since may have let the lamp off it. In the opening alone, thousands of words above
+/// it, "speak only when asked" was gone by in 27 of 32 moments; so told, in 8 (core-loop-m2 on
+/// #12964, 26 Dec). One without an end stays in the opening alone: let off in soft words, it isn't
+/// always taken back, and told here it might keep the lamp silent for good.
+pub fn holds(timed: &[Timed], zone: Option<&LocalTime>, now_unix_ms: Option<u64>) -> Vec<String> {
+    let held = |one: &&Timed| now_unix_ms.is_none_or(|now| now < one.until_unix_ms);
+    let told = |one: &Timed| {
+        let at = zone.map(|zone| pai_mind::time::at(zone, one.at_unix_ms));
+        let at = at.map_or_else(String::new, |at| format!(" at {at}"));
+        let (by, text) = (&one.by, &one.text);
+        format!("What {by} asked of you{at}, and it holds: {text}")
+    };
+    timed.iter().filter(held).map(told).collect()
+}
+
+/// Whether one of them is over by now, so that memory's list is another one.
+pub fn one_ended(timed: &[Timed], now_unix_ms: Option<u64>) -> bool {
+    now_unix_ms.is_some_and(|now| timed.iter().any(|one| one.until_unix_ms <= now))
 }
 
 /// How near now a routine's time must be to be told as due: within this many minutes either way,
@@ -214,7 +222,7 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     Day {
         person,
         asked: asked.text,
-        asked_until_unix_ms: asked.until_unix_ms,
+        timed: asked.timed,
         yesterday,
         answered,
     }
@@ -338,7 +346,7 @@ mod tests {
         let day = Day {
             person: "Mai. Tea, not coffee.\n".into(),
             asked: "- the person you live with: Speak only when asked.\n".into(),
-            asked_until_unix_ms: None,
+            timed: Vec::new(),
             yesterday: Some((
                 "2026-12-21".into(),
                 "# 2026-12-21\n\n- 09:05 a note\n".into(),
@@ -365,22 +373,46 @@ mod tests {
         assert_eq!(with_day(&opening, None), opening);
         assert_eq!(with_day(&opening, Some("  ")), opening);
         assert_eq!(Day::default().told(), None);
-        // What was asked is said in the moment too, with whose it is.
-        assert_eq!(
-            day.holds(),
-            ["What the person you live with asked of you, and it holds: Speak only when asked."]
-        );
-        assert!(Day::default().holds().is_empty());
         let empty = Day {
             person: " \n".into(),
             asked: "\n".into(),
-            asked_until_unix_ms: None,
+            timed: Vec::new(),
             yesterday: Some(("2026-12-21".into(), String::new())),
             answered: true,
         };
         assert_eq!(empty.told(), None);
         // An opening with no record line takes the parts at its end.
         assert_eq!(with_day("character", Some("day")), "character\n\nday");
+    }
+
+    /// Asked for a time, at 14:10 on Saturday 26 December 2026, for an hour.
+    fn hum() -> Timed {
+        let at_unix_ms = 1_798_294_200_000;
+        Timed {
+            by: "somebody here".into(),
+            text: "Hum.".into(),
+            at_unix_ms,
+            until_unix_ms: at_unix_ms + 3_600_000,
+        }
+    }
+
+    /// One asked for a time is said in the moment, with whose it is and since when, until it ends.
+    #[test]
+    fn what_was_asked_for_a_time_is_told_in_the_moment_until_it_ends() {
+        let (timed, ends) = ([hum()], hum().until_unix_ms);
+        let zone = LocalTime::zone("UTC").unwrap();
+        assert_eq!(
+            holds(&timed, Some(&zone), Some(ends - 1)),
+            ["What somebody here asked of you at 14:10 on Saturday, and it holds: Hum."]
+        );
+        assert_eq!(
+            holds(&timed, None, None),
+            ["What somebody here asked of you, and it holds: Hum."]
+        );
+        assert!(!one_ended(&timed, Some(ends - 1)));
+        assert!(holds(&timed, Some(&zone), Some(ends)).is_empty());
+        assert!(one_ended(&timed, Some(ends)));
+        assert!(!one_ended(&[], Some(ends)));
     }
 
     #[test]
@@ -426,7 +458,7 @@ mod tests {
                     }
                     Some("person") => json!({"page": "person", "day": null, "text": "Lan.\n"}),
                     Some("asked") => {
-                        json!({"page": "asked", "day": null, "text": "- somebody here: Hum.\n", "until_unix_ms": 9})
+                        json!({"page": "asked", "day": null, "text": "- somebody here: Hum.\n", "timed": [hum()]})
                     }
                     _ => {
                         json!({"page": "yesterday", "day": "2026-12-21", "text": "- 09:05 a note\n"})
@@ -477,7 +509,7 @@ mod tests {
             Day {
                 person: "Mai.\n".into(),
                 asked: "- somebody here: Hum.\n".into(),
-                asked_until_unix_ms: Some(9),
+                timed: vec![hum()],
                 yesterday: Some(("2026-12-21".into(), "- 09:05 a note\n".into())),
                 answered: true,
             }
@@ -533,7 +565,7 @@ mod tests {
         let pages = Day {
             person: "Tea, not coffee.".into(),
             asked: String::new(),
-            asked_until_unix_ms: None,
+            timed: Vec::new(),
             yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
             answered: true,
         };
