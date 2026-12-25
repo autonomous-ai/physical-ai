@@ -8,10 +8,7 @@
 //! The words go to the voice as the file has them, tags and all, and are told without them.
 use crate::ring_clips::{Ahead, Clips};
 use pai_msgs::{ActLibrary, ActNow};
-use std::{
-    io,
-    time::{Duration, Instant},
-};
+use std::{io, time::Instant};
 
 /// Where the clips are kept: the voice's own state (root's, 0700), under the folder a factory reset wipes,
 /// as the reminders' are ([`crate::ring_clips::DIR`]): an act of the person's own may have their words.
@@ -64,7 +61,7 @@ pub fn spawn(bus: &pai_bus::Bus) -> io::Result<()> {
                     continue;
                 }
                 match ahead.pass(now.as_deref().unwrap_or_default()) {
-                    Some(wait) => retry_at = Instant::now() + wait.max(Duration::from_secs(1)),
+                    Some(wait) => retry_at = Instant::now() + wait,
                     None => done = now,
                 }
             }

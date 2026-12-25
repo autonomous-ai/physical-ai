@@ -4,17 +4,15 @@
 use crate::{ACT_WAIT, BUS_NAME, Replied, claim_for, turns};
 use pai_bus::{Bus, action::Client};
 use serde_json::{Value, json};
-use std::{collections::VecDeque, io, time::Duration};
-
-/// The sounds whose goals are kept, to be stopped by: an act has one or two at a time.
-const SOUNDS_KEPT: usize = 8;
+use std::{io, time::Duration};
 
 /// The client, and the talk the voice took last: its ask, and the goal that is the whole talk's. The
-/// acts' newest sounds are kept the same way.
+/// sounds of the act that made the last one are kept the same way, each with that act.
 pub(crate) struct Voice {
     client: Client,
     talk: Option<(String, String)>,
-    sounds: VecDeque<(String, String)>,
+    sounds: Vec<(String, String)>,
+    sounds_of: Option<String>,
 }
 
 impl Voice {
@@ -23,7 +21,8 @@ impl Voice {
         Ok(Self {
             client,
             talk: None,
-            sounds: VecDeque::new(),
+            sounds: Vec::new(),
+            sounds_of: None,
         })
     }
 
@@ -105,8 +104,11 @@ pub(crate) fn ask(bus: &Bus, slot: &mut Option<Voice>, ask: turns::Ask) -> Repli
             });
             let goal = voice.goal(&id, &body);
             if let Ok(Ok(goal)) = &goal {
-                voice.sounds.truncate(SOUNDS_KEPT - 1);
-                voice.sounds.push_front((id, goal.clone()));
+                if voice.sounds_of != cause {
+                    voice.sounds.clear();
+                    voice.sounds_of = cause;
+                }
+                voice.sounds.push((id, goal.clone()));
             }
             goal
         }
