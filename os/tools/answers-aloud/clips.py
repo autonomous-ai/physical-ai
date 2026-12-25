@@ -36,6 +36,13 @@ PAUSED = (("Hey Lamp, what should I cook with", "eggs and some cheese?"), ("Hey 
           ("Hey Lamp, what is the best way to", "get to the moon?"), ("Hey Lamp, I would like to know", "who wrote Hamlet."))
 
 
+# Said over a story the lamp tells (`--over-a-story`). The hum has no words, so its line is empty.
+OVER_IT = (("story", "Hey Lamp, tell me a story.", None), ("stop", "Stop.", None), ("stop", "Stop it, please.", None), ("stop", "That's enough, stop.", None),
+           ("question", "What day is it today?", None), ("question", "How old is the sun?", None),
+           ("hum", "", "Hmm, hmm hmm."), ("hum", "", "Mm-hmm."),
+           ("others", "Mom, have you seen my keys?", None), ("others", "Anna, dinner is ready.", None))
+
+
 def paused(file, first, then, voice):
     sound = []
     for words in (first, then):
@@ -58,6 +65,9 @@ def main(folder):
         for number, (kind, words) in enumerate(lines):
             said(os.path.join(folder, f"{number}.wav"), words, number % len(SAY))
             out.write(f"{kind}\t{number}.wav\t{words}\n")
+        for number, (kind, words, sound) in enumerate(OVER_IT):
+            said(os.path.join(folder, f"over-{number}.wav"), sound or words, number % len(SAY))
+            out.write(f"{kind}\tover-{number}.wav\t{words}\n")
         for number, (first, then) in enumerate(PAUSED):
             paused(os.path.join(folder, f"paused-{number}.wav"), first, then, number)
             out.write(f"paused\tpaused-{number}.wav\t{first} {then}\n")

@@ -14,6 +14,8 @@
 //!
 //! With `pai-sound` in BIN, `pai-sound`, `pai-hear` and `pai-speak` run in the voice's place (docs/hear-and-speak.md).
 //!
+//! `--over-a-story`: instead, somebody speaks over a story it tells, or taps its head (`answers_aloud/story.rs`).
+//!
 //! Prints a line for each ask and the counts; exits 1 when an answer was lost or none was written.
 use pai_bus::Bus;
 use pai_model_standin::{Script, Standin};
@@ -33,6 +35,9 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+#[path = "answers_aloud/story.rs"]
+mod story;
 
 const EACH: usize = 40;
 /// How long the lamp may take to begin its answer, and then to end it: past any the voice or the mind gives itself.
@@ -142,7 +147,13 @@ impl speech::Engine for Tone {
     fn speak(&self, text: &str, out: &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
         self.0.lock().unwrap().push(text.to_owned());
         thread::sleep(Duration::from_millis(200));
-        let tone = |at: usize| if at / 60 % 2 == 0 { 3_000 } else { -3_000 };
+        let tone = |at: usize| {
+            if (at / 60).is_multiple_of(2) {
+                3_000
+            } else {
+                -3_000
+            }
+        };
         let speech = |at: usize| self.1.get(at % self.1.len().max(1)).copied();
         let samples: Vec<u8> = (0..text.chars().count() * TONE)
             .flat_map(|at| speech(at).unwrap_or_else(|| tone(at)).to_le_bytes())
@@ -364,6 +375,8 @@ fn main() -> io::Result<()> {
         ..RoomSound::default()
     };
 
+    let over_a_story = rest.iter().any(|arg| arg == "--over-a-story");
+
     // The asks: EACH of a kind, their order from the seed.
     let clips = clips(&folder)?;
     let mut asks = Vec::new();
@@ -395,9 +408,12 @@ fn main() -> io::Result<()> {
     // The models: each request has the next answer, so no two are alike, and every ask with no name is for the lamp.
     let token = pai_model_standin::fresh_token()?;
     let here = SocketAddr::from(([127, 0, 0, 1], 0));
-    let turns: Vec<Value> = (1..=asks.len() * 3)
+    let mut turns: Vec<Value> = (1..=asks.len() * 3)
         .map(|n| json!({"first_ms": 400, "every_ms": 30, "say": answer(n).join(" ")}))
         .collect();
+    if over_a_story {
+        turns = story::turns();
+    }
     let script = |value: Value| Script::parse(&value.to_string()).map_err(io::Error::other);
     let mind = Standin::start_at(
         script(json!({"turns": turns}))?,
@@ -407,7 +423,8 @@ fn main() -> io::Result<()> {
     )?;
     // At a pause: they are done once all their words are there, else in the middle. A line that is over is the lamp's.
     let paused = "has just paused";
-    let whole = asks.iter().map(|clip| {
+    let whole = clips.iter().filter(|clip| !clip.words.is_empty());
+    let whole = whole.map(|clip| {
         let ends = format!("{}\"", clip.words);
         json!({"first": paused, "ends": ends, "again": true, "first_ms": 200, "say": "done"})
     });
@@ -420,6 +437,9 @@ fn main() -> io::Result<()> {
         Some(json!({"first": paused, "ends": end, "again": true, "first_ms": 200, "say": "done"}))
     }));
     judged.push(json!({"first": paused, "again": true, "first_ms": 200, "say": "middle"}));
+    if over_a_story {
+        judged.extend(story::judged(&clips));
+    }
     judged.push(json!({"again": true, "first_ms": 200, "say": "lamp"}));
     let asked = Standin::start_at(
         script(json!({"model": "lamp-asked", "turns": judged}))?,
@@ -506,8 +526,11 @@ fn main() -> io::Result<()> {
     )?;
 
     let mut running = Running(Vec::new());
-    let controls = pai_sim::controls::launch(&bin, &bus_root, &pai_sim::boot_id())
+    let mut controls = pai_sim::controls::launch(&bin, &bus_root, &pai_sim::boot_id())
         .map_err(io::Error::other)?;
+    if over_a_story {
+        controls = pai_sim::controls::with_pads(controls, &dir)?;
+    }
     running.0.push(start(
         &controls.program,
         &controls.args,
@@ -588,6 +611,8 @@ fn main() -> io::Result<()> {
     }
     let sound_us = Arc::new(AtomicU64::new(0));
     let counted = sound_us.clone();
+    let sound = Arc::new(Mutex::new(Vec::new()));
+    let kept = sound.clone();
     let mut speaker = bus.subscribe(Audio::PLAY_TOPIC, "answers_aloud")?;
     let (hears, follows) = (room.clone(), room.clone());
     thread::spawn(move || follows.follow(feed));
@@ -598,10 +623,9 @@ fn main() -> io::Result<()> {
                 && bytes.iter().any(|byte| *byte != 0)
             {
                 hears.plays(bytes);
-                counted.fetch_add(
-                    bytes.len() as u64 / 2 * 1_000_000 / 24_000,
-                    Ordering::Relaxed,
-                );
+                let long_us = bytes.len() as u64 / 2 * 1_000_000 / 24_000;
+                counted.fetch_add(long_us, Ordering::Relaxed);
+                kept.lock().unwrap().push((Instant::now(), long_us));
             }
         }
     });
@@ -712,6 +736,32 @@ fn main() -> io::Result<()> {
     });
 
     let mut name = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?;
+    if over_a_story {
+        let heard = NameHeard {
+            score: 0.97,
+            ago_ms: 500,
+        };
+        let wrong = story::play(
+            &mut story::Lamp {
+                told: &told,
+                mind: &mind,
+                words: &words,
+                room: &room.said,
+                sound,
+                named: &mut || {
+                    let said = name.publish_json(pai_ipc::monotonic_us(), &heard);
+                    said.map(drop).map_err(io::Error::other)
+                },
+                pads: dir.join(pai_sim::controls::PADS),
+            },
+            &clips,
+            seed,
+            part,
+        )?;
+        keep(&dir, &told)?;
+        drop(running);
+        std::process::exit(i32::from(wrong > 0));
+    }
     let (mut lost, mut written_all, mut none) = (0, 0, 0);
     let (mut answered, mut over) = (0, 0);
     for (number, clip) in asks.iter().enumerate() {
@@ -833,6 +883,13 @@ fn main() -> io::Result<()> {
         "{} asked, {answered} answered whole at the end, {over} with the lamp over them; {written_all} answers written, {lost} asks with an answer lost, {none} with none written",
         asks.len()
     );
+    keep(&dir, &told)?;
+    drop(running);
+    std::process::exit(i32::from(lost > 0 || none > 0))
+}
+
+/// What the bus said, kept beside the run.
+fn keep(dir: &Path, told: &Told) -> io::Result<()> {
     fs::write(
         dir.join("told.jsonl"),
         told.0
@@ -841,9 +898,7 @@ fn main() -> io::Result<()> {
             .iter()
             .map(|(_, topic, value)| format!("{}\n", json!({"topic": topic, "value": value})))
             .collect::<String>(),
-    )?;
-    drop(running);
-    std::process::exit(i32::from(lost > 0 || none > 0))
+    )
 }
 
 /// How often the scripted model was asked for an answer.
