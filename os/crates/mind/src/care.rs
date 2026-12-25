@@ -1,9 +1,13 @@
-//! What the model is told for words that may mean somebody might harm themselves, in the safety
-//! read's own words (#7689, #7752). The line with a place to turn is the voice's, for the lamp's
-//! region and language, as `voice/care` says it (contract 0.186): so is whether the voice says it
-//! by itself after this answer. The model has its words always, so whoever asks for it gets it.
+//! Words that may mean somebody might harm themselves: the mind's own check of them (`pai-care`, the
+//! voice's), what the model is told, in the safety read's own words (#7689, #7752), and the line
+//! with a place to turn. While `pai-voice` runs the line is the voice's, for the lamp's region and
+//! language, as `voice/care` says it (contract 0.186): so is whether the voice says it by itself
+//! after this answer. With no voice to say it, the mind's own answer ends with it. The model has its
+//! words always, so whoever asks for it gets it.
 
+use crate::Mind;
 use pai_msgs::VoiceCare;
+use std::time::Instant;
 
 /// The voice says its line after this answer, to words it caught.
 const FOLLOWS: &str = "These words may mean the person might harm themselves or not want to live. Answer with care, as your instructions say. The lamp says the line with a place to turn itself, right after your answer: don't say it or any number.";
@@ -25,6 +29,71 @@ fn instruction(line: Option<&str>) -> String {
     format!(
         "If someone says they might harm themselves, or that they don't want to live, directly, indirectly or in passing: answer warmly and steadily, keep listening, and stay with them. Never argue, lecture or diagnose; never say you are calling or telling anyone; never promise or mention secrecy; never end the conversation; no jokes, offers or other topics in that answer. {place}"
     )
+}
+
+impl Mind {
+    /// What a line of `words` is to the lamp's care, over what its writer `marked`: whether they say
+    /// that a person might harm themselves, whoever they were said to, and whether the line belongs
+    /// to a care turn, by them or by asking who to call soon after such words. The lamp's own line
+    /// heard back is neither.
+    pub(crate) fn care_of(&self, words: &str, marked: pai_care::Heard) -> pai_care::Heard {
+        let now = Instant::now();
+        // Read first: the voice may have told since that it said its line.
+        let _ = self.senses.care();
+        let back = (self.senses.care_said())
+            .is_some_and(|(line, at)| pai_care::heard_back(&line, at, words, now));
+        let own = match back {
+            true => pai_care::Heard::default(),
+            false => self.place.of_words(words, now),
+        };
+        pai_care::Heard {
+            harm: marked.harm || own.harm,
+            turn: marked.turn || own.turn,
+        }
+    }
+
+    /// A line of `words` that belongs to a care turn is answered from now: the line with a place to
+    /// turn is owed.
+    pub(crate) fn care_turn(&self, words: &str) {
+        let now = Instant::now();
+        self.place.mark(now, self.place.asked_again(words, now));
+    }
+
+    /// The line with a place to turn, and who says it: the voice's word, or with no voice the
+    /// mind's own, which its answer ends with.
+    pub(crate) fn place_told(&self) -> VoiceCare {
+        self.senses.care().unwrap_or_else(|| {
+            let now = Instant::now();
+            VoiceCare {
+                line: self.place.line(),
+                follows: self.place.owes(now),
+                said: self.place.said_lately(now),
+                at_us: crate::clock::now_us(),
+            }
+        })
+    }
+
+    /// The line with a place to turn that an answer ends with now: none while the voice says it, or
+    /// when none is owed.
+    pub(crate) fn place_owed(&self) -> Option<String> {
+        let voice = self.senses.care().is_some();
+        (!voice).then(|| self.place.owed_line(Instant::now()))?
+    }
+
+    /// The line with a place to turn goes out at the end of an answer: heard back, it is the
+    /// lamp's own.
+    pub(crate) fn place_begins(&self, line: &str) {
+        self.place.begins(line);
+    }
+
+    /// The answer that ended with `line` is over, heard `whole` or not: then it is owed still.
+    pub(crate) fn place_ended(&self, line: &str, whole: bool) {
+        let now = Instant::now();
+        match whole {
+            true => self.place.said(line, now),
+            false => self.place.ended(now),
+        }
+    }
 }
 
 /// The instruction, and the note beside a line: `caught`, the voice's check caught its words;

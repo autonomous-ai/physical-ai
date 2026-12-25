@@ -19,6 +19,8 @@ pai-actions = { path = "../actions" }
 pai-volume = { path = "../volume" }
 # pai-schedule's catalog of timers and reminders, and the names of its service.
 pai-schedule = { path = "../schedule" }
+# The check for words of self-harm and the line with a place to turn: the voice's own, one for both.
+pai-care = { path = "../care" }
 # The light's own, the same way.
 pai-light = { path = "../light" }
 # The lamp's zone for the time in the model's call, and the kernel's word on whether the clock is

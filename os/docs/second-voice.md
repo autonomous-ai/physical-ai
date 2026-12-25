@@ -2236,7 +2236,7 @@ that follows their cut care turn, below), never on its own.
   the model. Built when the worker starts.
   `pai-mind` tells its model the same, with the line and whether the lamp says
   it after this answer from `voice/care` (`Care::tell_on`, `crates/mind/src/care.rs`).
-- **The check in code** (`care_line::said_harm`). Phrases on word
+- **The check in code** (`said_harm`, in the crate `pai-care`, which `pai-voice` and `pai-mind` both use). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese
   decomposed). A phrase is caught in either spelling, in the line and in the

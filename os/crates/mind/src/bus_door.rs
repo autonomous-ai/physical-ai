@@ -490,6 +490,8 @@ fn keep_said(said: &Arc<Mutex<SaidLately>>) {
 struct Care {
     told: Option<pai_bus::Subscriber>,
     newest: Option<pai_msgs::VoiceCare>,
+    /// The line as it was said last, and when it was told that it had been.
+    said: Option<(String, Instant)>,
 }
 
 impl Care {
@@ -499,8 +501,16 @@ impl Care {
             if let Ok(care) = message.parse::<pai_msgs::VoiceCare>()
                 && care.check().is_ok()
             {
+                let owed = (self.newest.as_ref()).is_some_and(|last| last.follows || !last.said);
+                if owed && care.said && !care.follows {
+                    self.said = Some((care.line.clone(), Instant::now()));
+                }
                 self.newest = Some(care);
             }
+        }
+        // Nobody else says the line then, so the mind does.
+        if told.source_gone() {
+            self.newest = None;
         }
     }
 }
@@ -622,7 +632,11 @@ impl BusSenses {
     }
 
     fn caring(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Care>> {
-        let care = Arc::new(Mutex::new(Care { told, newest: None }));
+        let care = Arc::new(Mutex::new(Care {
+            told,
+            newest: None,
+            said: None,
+        }));
         keep_care(&care);
         care
     }
@@ -1085,6 +1099,25 @@ impl Senses for BusSenses {
         let mut care = self.care.lock().ok()?;
         care.read();
         care.newest.clone()
+    }
+
+    fn care_said(&self) -> Option<(String, Instant)> {
+        self.care.lock().ok()?.said.clone()
+    }
+
+    fn place(&self) -> (Option<String>, String) {
+        let set: Option<pai_msgs::SetupLanguage> = self.kept(pai_msgs::SetupLanguage::TOPIC);
+        let language = (set.and_then(|set| set.language)).unwrap_or_else(|| "en".to_owned());
+        let zone = LocalTime::zone("system").ok().and_then(|zone| zone.name());
+        let placement = (pai_env::var_os(pai_care::REGION_FILE_ENVIRONMENT))
+            .and_then(|file| std::fs::read_to_string(file).ok());
+        let region = pai_care::region_from(
+            pai_env::var(pai_care::REGION_ENVIRONMENT).ok().as_deref(),
+            placement.as_deref(),
+            zone.as_deref(),
+            &language,
+        );
+        (region, language)
     }
 
     fn set_now(&self) -> Vec<(&'static str, bool)> {

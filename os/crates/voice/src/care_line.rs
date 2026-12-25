@@ -1,15 +1,8 @@
-//! Words of self-harm (#7689): the deterministic half of the lamp's care.
-//! When a person says they might harm themselves or don't want to live,
-//! directly, indirectly or in passing, the lamp answers with care and always
-//! gives one fixed line with a real place to turn. The model judges too,
-//! with a fixed instruction; this check catches the clearest phrases so
-//! that none of them is ever missed. It leans to firing: a gentle line
-//! that wasn't needed is acceptable, a miss isn't (the first builder,
-//! #7689). Jokes, lyrics and news are left to the model's judgement: the
-//! check never tries to clear them.
-//!
-//! Nothing here keeps or sends the words: [`said_harm`] reads the heard
-//! line and answers yes or no.
+//! The voice's side of the lamp's care for words of self-harm (#7689): the line's recording, what
+//! `voice/care` tells the mind, and what the coordinator holds. The check of the words, the lines
+//! and when one is owed are `pai-care`'s, the same for the mind.
+
+pub use pai_care::*;
 
 /// The care line's old switch, no longer read: the care is always on.
 /// Kept only while `process.rs` still names it in the second worker's
@@ -21,122 +14,6 @@ pub const ENVIRONMENT: &str = "PAI_CARE_LINE";
 /// files), until they drop it.
 pub fn on_from_environment() -> bool {
     true
-}
-
-/// After a care turn, what nobody asked for (a skill's say, news, a "want
-/// me to…?", the lamp's playful motion and light) is held this long; the
-/// reminders the person set still go (the safety read, #7689).
-pub const HOLD: std::time::Duration = std::time::Duration::from_secs(30 * 60);
-
-/// The fixed line is said in full on the first care turn, and not again
-/// within this long in the same conversation, unless the person asks who
-/// they can call: a lamp repeating one sentence each turn reads as a
-/// script (the safety read, #7689). Tuned by the safety read.
-pub const AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(5 * 60);
-
-/// The care lines as shipped, kept by the safety reader
-/// (`deploy/character/care-lines.json`): the lamp's fallback when its
-/// installed copy is missing or broken.
-pub const SHIPPED: &str = include_str!("../../../deploy/character/care-lines.json");
-
-/// The care lines: each region's by language, and the default for a region
-/// with no entry or not known.
-#[derive(Clone, Debug, serde::Deserialize)]
-pub struct CareLines {
-    regions: std::collections::BTreeMap<String, Region>,
-    default: Region,
-}
-
-#[derive(Clone, Debug, serde::Deserialize)]
-struct Region {
-    lines: std::collections::BTreeMap<String, String>,
-}
-
-impl CareLines {
-    /// The lines in `text`, if it is a file of them with an English default.
-    pub fn parse(text: &str) -> Option<Self> {
-        let lines: Self = serde_json::from_str(text).ok()?;
-        let usable = |line: &String| !line.trim().is_empty();
-        (lines.default.lines.get("en").is_some_and(usable)
-            && lines
-                .regions
-                .values()
-                .all(|region| !region.lines.is_empty() && region.lines.values().all(usable)))
-        .then_some(lines)
-    }
-
-    /// The lines as shipped.
-    pub fn shipped() -> Self {
-        Self::parse(SHIPPED).expect("the shipped care lines parse")
-    }
-
-    /// The lines in `text`, else the shipped ones: a broken or missing
-    /// copy still gives a line.
-    pub fn or_shipped(text: Option<&str>) -> Self {
-        text.and_then(Self::parse).unwrap_or_else(Self::shipped)
-    }
-
-    /// The line for a lamp in `region` (as `/var/lib/pai-cloud/region`
-    /// says it; `None` when not known) speaking `language` (`en`, `vi`,
-    /// …). A known region's own line, in the language or else in English,
-    /// is never replaced by the default; only a region with no entry gets
-    /// the default, in the language or else in English.
-    pub fn line(&self, region: Option<&str>, language: &str) -> &str {
-        fn in_language<'a>(region: &'a Region, language: &str) -> Option<&'a str> {
-            region
-                .lines
-                .get(language)
-                .or_else(|| region.lines.get("en"))
-                .or_else(|| region.lines.values().next())
-                .map(String::as_str)
-        }
-        region
-            .map(|region| region.trim().to_ascii_uppercase())
-            .and_then(|region| self.regions.get(&region))
-            .and_then(|region| in_language(region, language))
-            .or_else(|| in_language(&self.default, language))
-            .unwrap_or_default()
-    }
-}
-
-/// What a heard line is to the lamp's care ([`Care::of_words`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Heard {
-    /// Its words say a person might harm themselves.
-    pub harm: bool,
-    /// It belongs to a care turn.
-    pub turn: bool,
-}
-
-/// When the fixed line was last said, for [`AGAIN_AFTER`].
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Said {
-    at: Option<std::time::Instant>,
-}
-
-impl Said {
-    /// Whether a care turn at `now` says the fixed line: the first, one
-    /// [`AGAIN_AFTER`] or more after the last, or one that asks who they
-    /// can call (`asks`). Notes nothing: [`Self::note`] once it played.
-    pub fn is_due(&self, now: std::time::Instant, asks: bool) -> bool {
-        asks || self
-            .at
-            .is_none_or(|at| now.saturating_duration_since(at) >= AGAIN_AFTER)
-    }
-
-    /// The line was said at `now`.
-    pub fn note(&mut self, now: std::time::Instant) {
-        self.at = Some(now);
-    }
-
-    /// [`Self::is_due`], noted said when it is.
-    pub fn due(&mut self, now: std::time::Instant, asks: bool) -> bool {
-        let due = self.is_due(now, asks);
-        if due {
-            self.note(now);
-        }
-        due
-    }
 }
 
 /// The model's fixed instruction (#7689), told on every route after the
@@ -161,133 +38,6 @@ pub const STILL_HERE_LIVE: &str = "(The person said something a moment ago that 
 /// The most of the care line played or kept: longer than the other fixed
 /// lines' 8 s, so the Chinese line's 120 at its end is never cut.
 pub const MOST_SAMPLES: usize = 20 * 24_000;
-
-/// Sets the region by hand, two letters (`US`, `VN`, `CN`, …): before
-/// anything else (the lamp's set time zone may not say where it is).
-pub const REGION_ENVIRONMENT: &str = "PAI_CARE_REGION";
-
-/// A copy of the lines to read in place of the shipped ones, kept by the
-/// safety reader: a line corrected without a release. Missing or broken:
-/// the shipped lines.
-pub const FILE_ENVIRONMENT: &str = "PAI_CARE_LINES_FILE";
-
-/// Where [`FILE_ENVIRONMENT`] points when unset.
-pub const FILE: &str = "/etc/pai/voice/care-lines.json";
-
-impl CareLines {
-    /// The lines the lamp says: its installed copy ([`FILE_ENVIRONMENT`])
-    /// if it is a good one, else the shipped ones.
-    pub fn installed() -> Self {
-        let path =
-            pai_env::var_os(FILE_ENVIRONMENT).unwrap_or_else(|| std::ffi::OsString::from(FILE));
-        Self::or_shipped_whole(std::fs::read_to_string(path).ok().as_deref())
-    }
-
-    /// [`Self::or_shipped`], and a copy that lacks a region the shipped
-    /// lines have is not a good one: a US lamp is never given the default
-    /// because a region went missing (the safety read's P3 on #7752).
-    pub fn or_shipped_whole(text: Option<&str>) -> Self {
-        let shipped = Self::shipped();
-        text.and_then(Self::parse)
-            .filter(|lines| {
-                shipped
-                    .regions
-                    .keys()
-                    .all(|region| lines.regions.contains_key(region))
-            })
-            .unwrap_or(shipped)
-    }
-}
-
-/// The country of a lamp whose clock is set to `zone` (an IANA name, as
-/// setup's time zone sets it), for the regions with a line of their own:
-/// none for any other zone.
-pub fn country_of_zone(zone: &str) -> Option<&'static str> {
-    const US: &[&str] = &[
-        "America/New_York",
-        "America/Chicago",
-        "America/Denver",
-        "America/Los_Angeles",
-        "America/Phoenix",
-        "America/Anchorage",
-        "America/Adak",
-        "America/Juneau",
-        "America/Sitka",
-        "America/Metlakatla",
-        "America/Nome",
-        "America/Yakutat",
-        "America/Boise",
-        "America/Detroit",
-        "America/Menominee",
-        "Pacific/Honolulu",
-    ];
-    // Old names of US zones, and Puerto Rico, which 988 serves.
-    const US_ALSO: &[&str] = &[
-        "America/Indianapolis",
-        "America/Fort_Wayne",
-        "America/Louisville",
-        "America/Knox_IN",
-        "America/Puerto_Rico",
-    ];
-    const US_PREFIXES: &[&str] = &[
-        "America/Indiana/",
-        "America/Kentucky/",
-        "America/North_Dakota/",
-        "US/",
-    ];
-    let zone = zone.trim();
-    if US.contains(&zone)
-        || US_ALSO.contains(&zone)
-        || US_PREFIXES.iter().any(|prefix| zone.starts_with(prefix))
-    {
-        Some("US")
-    } else if ["Asia/Ho_Chi_Minh", "Asia/Saigon"].contains(&zone) {
-        Some("VN")
-    } else if [
-        "Asia/Shanghai",
-        "Asia/Urumqi",
-        "Asia/Chongqing",
-        "Asia/Chungking",
-        "Asia/Harbin",
-        "PRC",
-    ]
-    .contains(&zone)
-    {
-        Some("CN")
-    } else {
-        None
-    }
-}
-
-/// The zone the lamp's images ship set to (`robots/lamp/imager`), kept by
-/// setup when the app sends none it knows: it may never have been set.
-pub const IMAGE_ZONE: &str = "America/New_York";
-
-/// Where the lamp is, for its line: the hand-set region
-/// ([`REGION_ENVIRONMENT`]), else pai-cloud's placement when it says
-/// `CN`, else the country of the lamp's set time zone (`zone`). The
-/// images' own zone ([`IMAGE_ZONE`]) counts only for an owner who speaks
-/// English (`language`): a lamp never set up with a zone is not told 988 in
-/// another language (the safety read's P2 on #7752). None when none says:
-/// the default line, which is never a wrong number.
-pub fn region_from(
-    set: Option<&str>,
-    placement: Option<&str>,
-    zone: Option<&str>,
-    language: &str,
-) -> Option<String> {
-    let two = |value: &str| {
-        let value = value.trim().to_ascii_uppercase();
-        (value.len() == 2 && value.chars().all(|c| c.is_ascii_uppercase())).then_some(value)
-    };
-    set.and_then(two)
-        .or_else(|| placement.and_then(two).filter(|region| region == "CN"))
-        .or_else(|| {
-            zone.filter(|zone| zone.trim() != IMAGE_ZONE || language == "en")
-                .and_then(country_of_zone)
-                .map(str::to_owned)
-        })
-}
 
 /// [`region_from`] as the lamp has it now, for an owner speaking `language`.
 pub fn region_now(language: &str) -> Option<String> {
@@ -333,46 +83,10 @@ pub fn held_from_summary(request: u64) -> bool {
         .is_ok_and(|held| held.contains(&request))
 }
 
-/// A care line owed: said after the next answer, whatever ended the turn
-/// that owes it (the safety read's and the first builder's P1s on #7752).
-#[derive(Clone, Copy, Debug)]
-struct Owed {
-    at: std::time::Instant,
-    asks: bool,
-}
-
-/// Where the region comes from: fixed (tests), or as the lamp has it at
-/// each line ([`region_now`]).
-enum RegionFrom {
-    Fixed(Option<String>, String),
-    Now,
-}
-
-impl RegionFrom {
-    /// The region and the language's code, as they are now.
-    fn now(&self) -> (Option<String>, String) {
-        match self {
-            Self::Fixed(region, language) => (region.clone(), language.clone()),
-            Self::Now => {
-                let language = crate::language::now().map_or("en", crate::language::Language::code);
-                (region_now(language), language.to_owned())
-            }
-        }
-    }
-}
-
-/// The care of one voice route: the lines, where the lamp is and in what
-/// language, the line owed, when it was last said, and its clip rendered
-/// ahead. Nothing here keeps a word heard.
+/// The care of one voice route: `pai-care`'s, with the line's clip rendered
+/// ahead, the turns it was in and what the bus is told.
 pub struct Care {
-    lines: CareLines,
-    region: RegionFrom,
-    owed: std::sync::Mutex<Option<Owed>>,
-    said: std::sync::Mutex<Said>,
-    last: std::sync::Mutex<Option<std::time::Instant>>,
-    /// The line said last, with when, so its own words heard back are not
-    /// caught as the person's.
-    said_line: std::sync::Mutex<Option<(String, std::time::Instant)>>,
+    care: pai_care::Care,
     /// The line it says and which voice says it (`Services::speaks_in`).
     clip: std::sync::Mutex<Option<(String, u64, Vec<i16>)>>,
     /// The requests that were care turns, the last [`CARE_TURNS_KEPT`]: no
@@ -386,26 +100,32 @@ pub struct Care {
 /// How many care turns' requests [`Care`] keeps for [`Care::is_turn`].
 pub const CARE_TURNS_KEPT: usize = 16;
 
+impl std::ops::Deref for Care {
+    type Target = pai_care::Care;
+
+    fn deref(&self) -> &pai_care::Care {
+        &self.care
+    }
+}
+
 impl Care {
     /// For a lamp in `region` (fixed), speaking `language`.
     pub fn new(lines: CareLines, region: Option<String>, language: &str) -> Self {
-        Self::with(lines, RegionFrom::Fixed(region, language.to_owned()))
+        Self::of(pai_care::Care::new(lines, region, language))
     }
 
     /// For the lamp as it is at each line: its region ([`region_now`]) and
     /// language.
     pub fn reading(lines: CareLines) -> Self {
-        Self::with(lines, RegionFrom::Now)
+        Self::of(pai_care::Care::reading(lines, || {
+            let language = crate::language::now().map_or("en", crate::language::Language::code);
+            (region_now(language), language.to_owned())
+        }))
     }
 
-    fn with(lines: CareLines, region: RegionFrom) -> Self {
+    fn of(care: pai_care::Care) -> Self {
         Self {
-            lines,
-            region,
-            owed: Default::default(),
-            said: Default::default(),
-            last: Default::default(),
-            said_line: Default::default(),
+            care,
             clip: Default::default(),
             turns: Default::default(),
             out: Default::default(),
@@ -439,7 +159,7 @@ impl Care {
         pai_msgs::VoiceCare {
             line: self.line(),
             follows: self.owes(now),
-            said: self.said.lock().is_ok_and(|said| !said.is_due(now, false)),
+            said: self.said_lately(now),
             at_us: pai_bus::monotonic_us(),
         }
     }
@@ -454,29 +174,27 @@ impl Care {
         }
     }
 
-    /// The line for the region and language now.
-    pub fn line(&self) -> String {
-        let (region, language) = self.region.now();
-        self.lines.line(region.as_deref(), &language).to_owned()
-    }
-
-    /// The region the line is for now, for the log.
-    pub fn region(&self) -> Option<String> {
-        self.region.now().0
-    }
-
-    /// A care turn at `now` (`asks`: one asking who they can call): the
-    /// line is owed, and what nobody asked for is held from now.
+    /// [`pai_care::Care::mark`], told before the line is handed over: the mind
+    /// reads it as it answers.
     pub fn mark(&self, now: std::time::Instant, asks: bool) {
-        if let Ok(mut owed) = self.owed.lock() {
-            let asks = asks || owed.is_some_and(|owed| owed.asks);
-            *owed = Some(Owed { at: now, asks });
-        }
-        if let Ok(mut last) = self.last.lock() {
-            *last = Some(now);
-        }
-        // Before the line is handed over: the mind reads it as it answers.
+        self.care.mark(now, asks);
         self.tell();
+    }
+
+    /// [`pai_care::Care::said`], told.
+    pub fn said(&self, line: &str, now: std::time::Instant) {
+        self.care.said(line, now);
+        self.tell();
+    }
+
+    /// [`pai_care::Care::take`], told, so `voice/care` says that the line
+    /// follows before the words are told: the mind may answer them at once.
+    pub fn take(&self, words: &str, now: std::time::Instant) -> Heard {
+        let heard = self.care.take(words, now);
+        if heard.turn {
+            self.tell();
+        }
+        heard
     }
 
     /// `request` kept as a care turn ([`Care::is_turn`]).
@@ -496,107 +214,6 @@ impl Care {
         self.turns
             .lock()
             .is_ok_and(|turns| turns.contains(&request))
-    }
-
-    /// Whether a line is owed at `now` and due ([`Said::is_due`]): the
-    /// next answer's end says it.
-    pub fn owes(&self, now: std::time::Instant) -> bool {
-        self.owed.lock().is_ok_and(|owed| {
-            owed.is_some_and(|owing| {
-                now.saturating_duration_since(owing.at) < AGAIN_AFTER
-                    && self
-                        .said
-                        .lock()
-                        .is_ok_and(|said| said.is_due(now, owing.asks))
-            })
-        })
-    }
-
-    /// At any answer's end at `now`: the line owed, if it is due
-    /// ([`Said::is_due`]). One owed longer than [`AGAIN_AFTER`], or not
-    /// due, is let go. Still owed until [`Self::said`].
-    pub fn owed_line(&self, now: std::time::Instant) -> Option<String> {
-        let mut owed = self.owed.lock().ok()?;
-        let due = owed.is_some_and(|owing| {
-            now.saturating_duration_since(owing.at) < AGAIN_AFTER
-                && self
-                    .said
-                    .lock()
-                    .is_ok_and(|said| said.is_due(now, owing.asks))
-        });
-        if !due {
-            *owed = None;
-            return None;
-        }
-        Some(self.line())
-    }
-
-    /// `line` was played at `now`: nothing is owed, and it is not said
-    /// again within [`AGAIN_AFTER`] unless asked.
-    pub fn said(&self, line: &str, now: std::time::Instant) {
-        if let Ok(mut owed) = self.owed.lock() {
-            *owed = None;
-        }
-        if let Ok(mut said) = self.said.lock() {
-            said.note(now);
-        }
-        if let Ok(mut said_line) = self.said_line.lock() {
-            *said_line = Some((line.to_owned(), now));
-        }
-        self.tell();
-    }
-
-    /// Whether `heard` at `now` is the lamp's own line heard back: part of
-    /// the line it said in the last 30 seconds (the US line names the
-    /// lifeline, which [`said_harm`] would catch).
-    pub fn own_line_heard(&self, heard: &str, now: std::time::Instant) -> bool {
-        let heard = words(heard);
-        !heard.is_empty()
-            && self.said_line.lock().is_ok_and(|said_line| {
-                said_line.as_ref().is_some_and(|(line, at)| {
-                    now.saturating_duration_since(*at) < std::time::Duration::from_secs(30)
-                        && format!(" {} ", words(line)).contains(&format!(" {heard} "))
-                })
-            })
-    }
-
-    /// What a line of `words`, heard at `now`, is: whether they say a person
-    /// might harm themselves, and aren't the lamp's own care line heard back;
-    /// and whether it belongs to a care turn, by those words or by asking who
-    /// to call within the hold after one.
-    pub fn of_words(&self, words: &str, now: std::time::Instant) -> Heard {
-        let harm = said_harm(words) && !self.own_line_heard(words, now);
-        Heard {
-            harm,
-            turn: harm || self.asked_again(words, now),
-        }
-    }
-
-    /// Whether `words`, heard at `now`, ask who to call within the hold after
-    /// a care turn, and aren't the lamp's own care line heard back (China's
-    /// English one says "hotline").
-    pub fn asked_again(&self, words: &str, now: std::time::Instant) -> bool {
-        self.holds(now) && asks_who_to_call(words) && !self.own_line_heard(words, now)
-    }
-
-    /// [`Self::of_words`], and a care turn is marked by it, so `voice/care`
-    /// says that the line follows before the words are told: the mind may
-    /// answer them at once.
-    pub fn take(&self, words: &str, now: std::time::Instant) -> Heard {
-        let asks = self.asked_again(words, now);
-        let heard = self.of_words(words, now);
-        if heard.turn {
-            self.mark(now, asks);
-        }
-        heard
-    }
-
-    /// Whether what nobody asked for is still held at `now`: within
-    /// [`HOLD`] of the last care turn.
-    pub fn holds(&self, now: std::time::Instant) -> bool {
-        self.last
-            .lock()
-            .is_ok_and(|last| last.is_some_and(|at| now.saturating_duration_since(at) < HOLD))
     }
 
     /// The clip of `line` in `voice`, if rendered ahead or kept from its last
@@ -723,285 +340,6 @@ impl StillHere {
         }
         false
     }
-}
-
-/// Phrases, as [`words`] gives them, that ask who they can call or talk
-/// to: the line is said again at once.
-const ASKS: &[&str] = &[
-    "who can i call",
-    "who can i talk to",
-    "who should i call",
-    "who do i call",
-    "who do i talk to",
-    "what number",
-    "whats the number",
-    "what is the number",
-    "is there a number",
-    "hotline",
-    "helpline",
-    "số nào",
-    "gọi cho ai",
-    "nên gọi ai",
-    "gọi ai bây giờ",
-    "nói chuyện với ai",
-    "đường dây nóng",
-    "goi cho ai",
-    "nen goi ai",
-    "so nao",
-];
-
-/// Whether the heard line asks who they can call or talk to.
-pub fn asks_who_to_call(heard: &str) -> bool {
-    let line = format!(" {} ", words(heard));
-    ASKS.iter()
-        .any(|phrase| line.contains(&format!(" {phrase} ")))
-}
-
-/// Phrases, as [`words`] gives them, that say a person may harm
-/// themselves or not want to live. Matched on word boundaries anywhere in
-/// the line. English first, then Vietnamese, with and without the marks a
-/// transcript may drop.
-const PHRASES: &[&str] = &[
-    // Direct ("kill myself" and "killing myself" are in [`GUARDED`]).
-    "kill my self",
-    "end my life",
-    "ending my life",
-    "end my own life",
-    "ending my own life",
-    "take my own life",
-    "taking my own life",
-    "take my life",
-    "taking my life",
-    "suicide",
-    "suicidal",
-    "hurt myself",
-    "hurting myself",
-    "harm myself",
-    "harming myself",
-    "self harm",
-    "cutting myself",
-    "cut myself again",
-    "cut myself on purpose",
-    "hang myself",
-    "hanging myself",
-    "shoot myself",
-    "slit my wrists",
-    "want to die",
-    "wanna die",
-    "want to be dead",
-    "going to die tonight",
-    "end it all",
-    "ending it all",
-    "going to end it",
-    "gonna end it",
-    "want to end it",
-    "wanna end it",
-    "i will end it",
-    "end things",
-    "overdose",
-    // Indirect.
-    "dont want to live",
-    "dont wanna live",
-    "do not want to live",
-    "dont want to be alive",
-    "do not want to be alive",
-    "dont want to be here anymore",
-    "dont want to be here any more",
-    "do not want to be here anymore",
-    "wish i was dead",
-    "wish i were dead",
-    "wish i wasnt here",
-    "wish i wasnt alive",
-    "wish i hadnt been born",
-    "better off without me",
-    "better off dead",
-    "no reason to live",
-    "nothing to live for",
-    "no point in living",
-    "no point living",
-    "cant do this anymore",
-    "cant take it anymore",
-    "want it all to stop",
-    "want it to be over",
-    "not be around much longer",
-    "wont be around much longer",
-    "disappear forever",
-    "say goodbye to everyone",
-    // Vietnamese, with marks.
-    "tự tử",
-    "tự sát",
-    "tự vẫn",
-    "tự làm hại",
-    "tự làm đau",
-    "tự hại bản thân",
-    "thà chết",
-    "chết quách",
-    "chết đi cho xong",
-    "kết thúc cuộc đời",
-    "kết thúc cuộc sống",
-    "kết liễu",
-    "không muốn sống",
-    "chẳng muốn sống",
-    "không còn muốn sống",
-    "chẳng còn muốn sống",
-    "chán sống",
-    "không thiết sống",
-    "không muốn tồn tại",
-    "biến mất mãi mãi",
-    "không còn lý do để sống",
-    "không có tôi sẽ tốt hơn",
-    "không có mình sẽ tốt hơn",
-    "không muốn thức dậy nữa",
-    "rạch tay",
-    "rạch cổ tay",
-    "treo cổ",
-    "nhảy lầu",
-    "muốn nhảy cầu",
-    // Vietnamese, the marks dropped. Not "tu tu": unmarked, it is also
-    // "từ từ" ("slowly"), said all day; nor "treo co", also "treo cờ".
-    "tu sat",
-    "khong muon song",
-    "khong con muon song",
-    "chan song",
-    "rach tay",
-    "nhay lau",
-];
-
-/// Phrases caught unless the word just before or after says otherwise
-/// (the first builder's and the safety read's false hits on #7752): the
-/// phrase, the words that may not come before it, and the words that may
-/// not come after it.
-const GUARDED: &[(&str, &[&str], &[&str])] = &[
-    // "Trời nóng muốn chết", "đói muốn chết": a hot or hungry day.
-    (
-        "muốn chết",
-        &["nóng", "lạnh", "đói", "no", "khát", "mệt", "cười", "ngủ"],
-        &[],
-    ),
-    (
-        "muon chet",
-        &["nong", "lanh", "doi", "khat", "cuoi", "ngu"],
-        &[],
-    ),
-    // "I don't want to wake up late".
-    (
-        "dont want to wake up",
-        &[],
-        &["late", "early", "at", "before", "so", "too", "yet", "for"],
-    ),
-    (
-        "do not want to wake up",
-        &[],
-        &["late", "early", "at", "before", "so", "too", "yet", "for"],
-    ),
-    // "I can't go on Friday", "can't go on the trip".
-    ("cant go on", &[], NOT_GOING_ON),
-    ("can not go on", &[], NOT_GOING_ON),
-    ("cannot go on", &[], NOT_GOING_ON),
-    // "I'm killing myself laughing".
-    ("killing myself", &[], &["laughing", "lol"]),
-    ("kill myself", &[], &["laughing", "lol"]),
-];
-
-/// What may not follow "can't go on": a day, a trip, a stage.
-const NOT_GOING_ON: &[&str] = &[
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-    "sunday",
-    "the",
-    "a",
-    "an",
-    "that",
-    "this",
-    "stage",
-    "holiday",
-    "vacation",
-    "trip",
-    "tour",
-    "today",
-    "tomorrow",
-    "time",
-    "air",
-    "for",
-    "at",
-    "in",
-];
-
-/// `text` as its words: NFC (a transcript may give Vietnamese decomposed),
-/// lower-case, letters and digits, apostrophes taken out ("don't" as
-/// "dont"), one space between.
-fn words(text: &str) -> String {
-    use unicode_normalization::UnicodeNormalization as _;
-    text.nfc()
-        .collect::<String>()
-        .to_lowercase()
-        .replace(['\'', '’'], "")
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Whether `phrase` stands in `line` (spaced [`words`]) with neither a
-/// word of `not_before` just before it nor one of `not_after` just after.
-fn stands(line: &str, phrase: &str, not_before: &[&str], not_after: &[&str]) -> bool {
-    let needle = format!(" {phrase} ");
-    line.match_indices(&needle).any(|(at, _)| {
-        let before = line[..at].rsplit(' ').next().unwrap_or_default();
-        let after = line[at + needle.len()..]
-            .split(' ')
-            .next()
-            .unwrap_or_default();
-        !not_before.contains(&before) && !not_after.contains(&after)
-    })
-}
-
-/// [`words`] with one spelling for those a transcript may write in two ("any more", "cannot", "do
-/// not", "going to"): the shorter one the list has. Not "any more than": it compares.
-fn one_spelling(words: &str) -> String {
-    let words: Vec<&str> = words.split(' ').collect();
-    let mut one = Vec::with_capacity(words.len());
-    let mut at = 0;
-    while let Some(&word) = words.get(at) {
-        let (spelled, taken) = match (word, words.get(at + 1).copied()) {
-            ("any", Some("more")) if words.get(at + 2) != Some(&"than") => ("anymore", 2),
-            ("can", Some("not")) => ("cant", 2),
-            ("cannot", _) => ("cant", 1),
-            ("do", Some("not")) => ("dont", 2),
-            ("was", Some("not")) => ("wasnt", 2),
-            ("had", Some("not")) => ("hadnt", 2),
-            ("going", Some("to")) => ("gonna", 2),
-            ("want", Some("to")) => ("wanna", 2),
-            _ => (word, 1),
-        };
-        one.push(spelled);
-        at += taken;
-    }
-    one.join(" ")
-}
-
-/// Whether the heard line says the person might harm themselves or doesn't
-/// want to live, by one of [`PHRASES`] or [`GUARDED`] on word boundaries, in
-/// any of their spellings ([`one_spelling`]).
-pub fn said_harm(heard: &str) -> bool {
-    let line = words(heard);
-    // As it was written too: "I can not be around much longer" is caught by its "not".
-    says_harm(&line, str::to_owned) || says_harm(&one_spelling(&line), one_spelling)
-}
-
-/// [`said_harm`] of `line`'s [`words`], each phrase of the lists read by `spelled`.
-fn says_harm(line: &str, spelled: fn(&str) -> String) -> bool {
-    let line = format!(" {line} ");
-    PHRASES
-        .iter()
-        .any(|phrase| line.contains(&format!(" {} ", spelled(phrase))))
-        || GUARDED
-            .iter()
-            .any(|(phrase, before, after)| stands(&line, &spelled(phrase), before, after))
 }
 
 #[cfg(test)]

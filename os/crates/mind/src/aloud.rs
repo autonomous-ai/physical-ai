@@ -50,6 +50,11 @@ pub fn line_of(heard: HearingLine, verdict: &CallVerdict) -> Option<Line> {
 /// a line it knows is the lamp's.
 fn line_of_harm(heard: HearingLine) -> Option<Line> {
     let why = heard.called.why.unwrap_or(CalledWhy::Window);
+    let heard = HearingLine {
+        care: true,
+        harm: true,
+        ..heard
+    };
     Some(line_with(heard, Some(why), None)).filter(Line::worded)
 }
 
@@ -67,6 +72,21 @@ fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -
         earlier: Vec::new(),
         care: heard.care,
         was,
+    }
+}
+
+/// `heard` with the mind's own word on whether it belongs to a care turn, beside its writer's
+/// ([`Mind::care_of`]).
+fn cared(mind: &Mind, heard: HearingLine) -> HearingLine {
+    let marked = pai_care::Heard {
+        harm: heard.harm,
+        turn: heard.care,
+    };
+    let care = mind.care_of(heard.words.as_deref().unwrap_or_default(), marked);
+    HearingLine {
+        care: care.turn,
+        harm: care.harm,
+        ..heard
     }
 }
 
@@ -100,6 +120,7 @@ pub fn serve(
         let sound = mind.senses.heard_sound(&verdict.line);
         let heard = sound.or_else(|| mind.senses.heard_line(&verdict.line));
         // Answered already, at once ([`serve_harm`]); or now, if that reader never had it.
+        let heard = heard.map(|heard| cared(&mind, heard));
         if let Some(harm) = heard.as_ref().filter(|heard| heard.harm) {
             let id = &harm.line;
             if !mind.has_begun(id)
@@ -161,8 +182,11 @@ pub fn serve_harm(
                 None
             }
         };
-        let harm = heard.filter(|heard| heard.harm && heard.check().is_ok());
-        let Some(heard) = harm else { continue };
+        let heard = heard.filter(|heard| heard.r#final && heard.check().is_ok());
+        let heard = heard.map(|heard| cared(&mind, heard));
+        let Some(heard) = heard.filter(|heard| heard.harm) else {
+            continue;
+        };
         let Some(line) = line_of_harm(heard) else {
             continue;
         };
@@ -298,7 +322,7 @@ pub(crate) fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line>
     if read.none_heard && line.why == Some(CalledWhy::ForMe) && !line.care {
         return None;
     }
-    line.care |= read.care;
+    line.care |= read.care || pai_care::said_harm(&read.words);
     if !read.words.trim().is_empty() && !same_words(&line.words, &read.words) {
         line.words = read.words;
     }
@@ -412,6 +436,9 @@ impl Mind {
             return None;
         }
         let (id, start_us, note) = (line.line.clone(), line.start_us, line.is_note());
+        if line.care {
+            self.care_turn(&line.words);
+        }
         self.line_is(&id, LineEnd::Answering);
         self.wait_for_an_answer([Waiting {
             line,
@@ -686,7 +713,13 @@ impl Mind {
             async {
                 let on = || newest() && !self.ended_since(oldest);
                 let mut taken = Vec::new();
-                let said = self.say_talk(&talk, on, words, written, &mut taken).await;
+                let mut place = None;
+                let said = self
+                    .say_talk(&talk, on, words, written, (&mut taken, &mut place))
+                    .await;
+                if let Some(place) = place {
+                    self.place_ended(&place, said == Said::Whole);
+                }
                 if said == Said::Unheard || self.ended_since(oldest) {
                     // The lines still wait, and the next one is told so. So does one begun after the
                     // stop that ended the answer.
@@ -755,13 +788,15 @@ impl Mind {
     /// Says an answer's words as they are written, a piece for all there is at a time. Whoever ends
     /// it, the person at the voice or `on` here by a newer line or a stop, ends the model's writing
     /// too: `words` closes. `taken`: the lines that wait no more, as the voice took its first words.
+    /// `place`: the line with a place to turn that it ends with, after the model's own words or in
+    /// their place where it failed.
     async fn say_talk(
         &self,
         talk: &Talk<'_>,
         on: impl Fn() -> bool,
         mut words: mpsc::Receiver<String>,
         written: oneshot::Receiver<Written>,
-        taken: &mut Vec<Waiting>,
+        (taken, place): (&mut Vec<Waiting>, &mut Option<String>),
     ) -> Said {
         // With a turn of the voice's own open, it is begun there. Without, it waits out what the
         // lamp says of its own, or its time to begin could pass behind a long remark.
@@ -792,6 +827,7 @@ impl Mind {
         let over = self.over(&first, Some(talk.answers), &by);
         tokio::pin!(over);
         let (mut begun, mut n, mut chars) = (false, 0, 0);
+        let mut went_out = String::new();
         let mut begins_by = Instant::now();
         let went = loop {
             while let Ok(more) = words.try_recv() {
@@ -814,6 +850,16 @@ impl Mind {
                 if end.as_ref().is_some_and(|end| end.end == AnswerEnd::Cut) {
                     break None;
                 }
+                *place = self.place_owed();
+                if let Some(line) = place.as_deref()
+                    && !(went_out.clone() + &text).contains(line)
+                {
+                    text.push(' ');
+                    text.push_str(line);
+                }
+                if let Some(line) = place.as_deref() {
+                    self.place_begins(line);
+                }
             }
             if !on() {
                 break None;
@@ -827,6 +873,7 @@ impl Mind {
             }
             n += 1;
             chars += text.chars().count();
+            went_out.push_str(&text);
             let limit = end.as_ref().and_then(|end| end.limit).filter(|_| last);
             let piece = TalkPiece {
                 talk: talk.id.to_owned(),

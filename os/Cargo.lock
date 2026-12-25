@@ -3068,6 +3068,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-care"
+version = "0.1.0"
+dependencies = [
+ "pai-env",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "pai-checked-replace"
 version = "0.1.0"
 dependencies = [
@@ -3415,6 +3425,7 @@ dependencies = [
  "base64 0.22.1",
  "pai-actions",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-light",
@@ -4055,6 +4066,7 @@ dependencies = [
  "pai-body",
  "pai-bus",
  "pai-camera",
+ "pai-care",
  "pai-controls",
  "pai-ears",
  "pai-env",

@@ -54,6 +54,14 @@ SetCredential=deepseek.key:\n
 LoadCredential=deepseek.key:/etc/pai/voice/own/deepseek.key
 SetCredential=deepseek.url:\n
 LoadCredential=deepseek.url:/etc/pai/voice/own/deepseek.url
+# The line with a place to turn, for words of self-harm: pai-cloud's placement (`CN` or empty) and the installed
+# copy of the lines, the voice's own two files, neither of them readable to pai.
+SetCredential=region:\n
+LoadCredential=region:/var/lib/pai-cloud/region
+SetCredential=care-lines:\n
+LoadCredential=care-lines:/etc/pai/voice/care-lines.json
+Environment=PAI_REGION_FILE=%d/region
+Environment=PAI_CARE_LINES_FILE=%d/care-lines
 Slice=pai-parts.slice
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image

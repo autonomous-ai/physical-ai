@@ -348,9 +348,10 @@ impl Mind {
             .then(|| (asked, person_of(line, self.senses.world().as_ref())))
     }
 
-    /// How to answer words that may mean harm, and whether the voice's own line follows ([`care`]).
+    /// How to answer words that may mean harm, and whether the line with a place to turn follows by
+    /// itself ([`care`]).
     fn care_for(&self, line: &Line) -> String {
-        care::note(line.care, self.senses.care().as_ref(), true)
+        care::note(line.care, Some(&self.place_told()), true)
     }
 
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its
