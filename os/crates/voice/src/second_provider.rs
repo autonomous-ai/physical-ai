@@ -804,6 +804,9 @@ struct ReadingOwed {
     shared: Arc<Shared>,
     request: u64,
     told: bool,
+    /// The line's words are Nova's own: with any of the person's among them
+    /// the mind waits for no reading.
+    novas: bool,
 }
 
 impl Shared {
@@ -844,6 +847,11 @@ impl Drop for Ends {
 }
 
 impl ReadingOwed {
+    /// The mind is told the line with `words`, the person's alone.
+    fn line_told(&mut self, words: &str) {
+        self.told |= self.novas && !words.trim().is_empty();
+    }
+
     fn tell(&mut self, words: Option<&str>) {
         if std::mem::replace(&mut self.told, true) {
             return;
@@ -6611,6 +6619,7 @@ async fn spoken(
         shared: shared.clone(),
         request,
         told: false,
+        novas: false,
     });
     let mut listener = match connected {
         Ok(listener) => listener,
@@ -6874,10 +6883,8 @@ async fn spoken(
             .is_ok_and(|words| !words.trim().is_empty());
     let keep_sound = keep_sound && novas.is_none();
     let novas = novas.flatten();
-    if let Some(reading) = &mut reading
-        && (novas_own || novas.is_some())
-    {
-        reading.told = true;
+    if let Some(reading) = &mut reading {
+        reading.novas = novas_own || novas.is_some();
     }
     let finished = match novas {
         Some(words) => {
@@ -6995,6 +7002,9 @@ async fn spoken(
             let words = persons_words(&shared, request, words, &said, &marks);
             if none || !words.trim().is_empty() {
                 let harm = harm_said(&shared, &words);
+                if let Some(reading) = &mut reading {
+                    reading.line_told(&words);
+                }
                 shared
                     .overtaken
                     .keep(request, words, harm, owed.every.clone());
@@ -7022,6 +7032,9 @@ async fn spoken(
                 kept_round::rest_is_over(&shared, request);
             }
             owed.tell(words);
+            if let Some(reading) = &mut reading {
+                reading.line_told(words);
+            }
         }
         // Heard out ([`Engine::hear_out`]): for that alone.
         if tell.is_closed() {
@@ -7902,6 +7915,9 @@ async fn spoken(
         crate::hearing::cut_answer(request);
     }
     owed.tell(&told);
+    if let Some(reading) = &mut reading {
+        reading.line_told(&told);
+    }
     if !shared
         .emit(ProviderOutput::Transcript {
             request: None,
@@ -7959,7 +7975,11 @@ async fn spoken(
         && let crate::attention::Verdict::Play(_) = crate::settled::answered(&verdict)
     {
         if split {
-            found = reread(&shared, request, &kept_sound, kept_from_us).await;
+            // Without the lamp's own among them, as a line's first words are.
+            found = reread(&shared, request, &kept_sound, kept_from_us)
+                .await
+                .map(|words| persons_words(&shared, request, &words, &said, &marks))
+                .filter(|words| !words.trim().is_empty());
         }
         if let Some(reading) = &mut reading {
             reading.tell(found.as_deref());

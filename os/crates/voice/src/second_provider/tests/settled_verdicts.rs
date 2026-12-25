@@ -1188,6 +1188,73 @@ async fn a_call_with_no_words_overtaken_by_a_noise_is_still_asked() {
     );
 }
 
+/// The lamp called by a touch over its own voice, and all that is heard is its own words: in the
+/// stream, or in the second reading of a stream with none. They are nobody's, so the mind is told a
+/// call without words, and that no better words come: it waits for none, and answers none of its own.
+#[tokio::test(start_paused = true)]
+async fn under_the_split_the_lamps_own_words_over_a_call_are_no_words_of_the_call() {
+    const BEGAN_US: u64 = 100_000_000;
+    const OWN: &str = "The dragon slept under the mountain.";
+    for (stream, reread, asks) in [(OWN, None, 1), ("", Some(OWN), 2)] {
+        let _thread = thread_held();
+        let heard = ["Tell me a story."; 2].into_iter().chain([stream]);
+        let script = Arc::new(Script {
+            splits: true,
+            heard: Mutex::new(
+                heard
+                    .chain(reread)
+                    .map(|words| Ok(words.to_owned()))
+                    .collect(),
+            ),
+            chats: Mutex::new(
+                [OWN, "Hm?"]
+                    .map(|says| vec![text(says), Ok(ChatEvent::Done)])
+                    .into(),
+            ),
+            ..Script::default()
+        });
+        let (engine, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let told = settled.clone();
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let kept = lines.clone();
+        let mut engine = engine
+            .holding_own_echo(true)
+            .telling_every_line(Arc::new(move |request, words| {
+                kept.lock().unwrap().push((request, words.to_owned()));
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                told.take(verdict(&line, Some(CalledWhy::Touch), None));
+            }))
+            .settling(settled);
+        spoken_turn(&mut engine);
+        turn_within(&mut engine, Duration::from_secs(20)).await;
+        let until = &engine.shared.said_until_us;
+        until.store(BEGAN_US - 300_000, Ordering::Relaxed);
+        engine.submit(start_over(2));
+        engine.submit(audio_at(2, 1, BEGAN_US));
+        engine.submit(end(2));
+        let events = turn_within(&mut engine, Duration::from_secs(20)).await;
+        let last = script.models.lock().unwrap()[2..].to_vec();
+        assert!(
+            last.iter()
+                .all(|model| *model == crate::second_config::SttModel::Nova)
+        );
+        assert_eq!(
+            lines.lock().unwrap().last(),
+            Some(&(2, String::new())),
+            "{events:?}"
+        );
+        let read = script.read_again.lock().unwrap().clone();
+        assert_eq!(read.last(), Some(&(2, String::new(), false)), "{stream:?}");
+        let asked = script.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), asks, "{stream:?}: {asked:?} {events:?}");
+        if asks == 2 {
+            assert_eq!(asked[1], [Message::user(String::new())]);
+        }
+    }
+}
+
 /// "Hey Lamp", a pause, the question: with the name heard by the second reading alone it goes as with
 /// the name heard at once. The name is held, nothing said, and the question begun in its wait is what
 /// is asked last and answered. The name may be asked ahead as the question begins
