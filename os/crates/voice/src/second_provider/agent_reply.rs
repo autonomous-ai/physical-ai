@@ -90,7 +90,6 @@ pub(super) async fn talk(shared: &Shared, request: u64, name: String, times: Arc
         quoted: false,
         news: false,
         moment: false,
-        typed: false,
     };
     answer_with(shared, (request, None), Asking::Talk(name), asked, times).await;
 }
@@ -361,7 +360,6 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
         led.is_some_and(|led| led(playback.request))
     };
     match playback.asked {
-        Asker::Written { typed: true, .. } => CalledWhy::Typed,
         Asker::Written { .. } => CalledWhy::Computer,
         _ if crate::attention::called_by_name_on(said, true) || led() => CalledWhy::Name,
         _ => CalledWhy::Window,
@@ -747,7 +745,6 @@ mod tests {
                     quoted: false,
                     news: false,
                     moment: false,
-                    typed: false,
                 },
             ] {
                 let chunks = reply
@@ -893,7 +890,6 @@ mod tests {
             quoted: false,
             news: false,
             moment: false,
-            typed: false,
         };
         for (asked, alone, line) in [
             (Asker::Spoken, false, "Should I start my English lesson?"),
@@ -1021,30 +1017,26 @@ mod tests {
         assert_eq!(adapter.speech.lock().unwrap().concat(), "Already here. ");
     }
 
-    /// A line typed on the lamp itself goes to the mind as the person's words, called for
-    /// `typed`, and its answer is spoken; a written turn of the lamp's own stays a computer's.
+    /// A written turn of the lamp's own goes to the mind as a computer's, and its answer is spoken.
     #[tokio::test]
-    async fn a_typed_line_goes_to_the_mind_called_for_typed_and_is_spoken() {
-        for (typed, why) in [
-            (true, pai_msgs::CalledWhy::Typed),
-            (false, pai_msgs::CalledWhy::Computer),
-        ] {
-            let chunks = [
-                Ok(ChatEvent::Text("Here's a wiggle! ".into())),
-                Ok(ChatEvent::Done),
-            ];
-            let (adapter, mut engine) = fixture(stream::iter(chunks).boxed());
-            let asked = Asker::Written {
-                quoted: false,
-                news: false,
-                moment: false,
-                typed,
-            };
-            run(&mut engine, asked, "do a happy wiggle").await;
-            assert_eq!(*adapter.inputs.lock().unwrap(), ["do a happy wiggle"]);
-            assert_eq!(*adapter.whys.lock().unwrap(), [why]);
-            assert_eq!(adapter.speech.lock().unwrap().concat(), "Here's a wiggle! ");
-        }
+    async fn a_written_turn_goes_to_the_mind_as_a_computers_and_is_spoken() {
+        let chunks = [
+            Ok(ChatEvent::Text("Here's a wiggle! ".into())),
+            Ok(ChatEvent::Done),
+        ];
+        let (adapter, mut engine) = fixture(stream::iter(chunks).boxed());
+        let asked = Asker::Written {
+            quoted: false,
+            news: false,
+            moment: false,
+        };
+        run(&mut engine, asked, "do a happy wiggle").await;
+        assert_eq!(*adapter.inputs.lock().unwrap(), ["do a happy wiggle"]);
+        assert_eq!(
+            *adapter.whys.lock().unwrap(),
+            [pai_msgs::CalledWhy::Computer]
+        );
+        assert_eq!(adapter.speech.lock().unwrap().concat(), "Here's a wiggle! ");
     }
 
     #[tokio::test]

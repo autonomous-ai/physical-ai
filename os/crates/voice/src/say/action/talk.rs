@@ -8,7 +8,8 @@
 //!
 //! The voice has a turn open for a line it heard and took as for the lamp,
 //! and its talk is said in that. A line only the stream could call has none
-//! (`call/verdict`'s `for_me`), nor has a remark, which answers no line: a
+//! (`call/verdict`'s `for_me`), nor has one typed on the lamp itself
+//! ([`crate::typed_line`]), nor a remark, which answers no line: a
 //! turn is opened for their talk, as an exact line's is.
 use super::{
     Answer, Cancel, Lines, POLL, Pending, STOPPED_BY_ASKER, Slot, TOO_LATE,
@@ -255,7 +256,8 @@ impl Talks {
             return None;
         }
         let cancel = Cancel::default();
-        let turn = (remark || self.only_streams(&line)).then(|| {
+        let no_turn = remark || crate::typed_line::is_one(&line) || self.only_streams(&line);
+        let turn = no_turn.then(|| {
             let (answer, turn) = mpsc::channel();
             let mut request = Request::for_talk(line.clone(), !remark, by_us);
             request.line.for_person = priority_of(ask.as_ref()) == Some(Priority::Person);
