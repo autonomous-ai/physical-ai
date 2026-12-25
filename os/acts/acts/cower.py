@@ -1,42 +1,31 @@
 # Learned from: https://commons.wikimedia.org/wiki/File:Hermit_crab_coming_out_of_its_shell.webm
 # 7.875–13.875 s, Mary Qin, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
-# Half-second beats. Fold behind the claw, feelers trembling. A look out at 4,
-# then retreat even further. The last feeler to disappear is a low arc of light.
-import math
+# Half-second beats. Fold behind the claw. Only the feelers stir, in two short
+# flurries. The face is the last thing to come out from under cover.
 import random
 
-from pai_act.flow import CURL, Flow, glow
+from pai_act.flow import Flow, glow
 
 
 async def cower(robot, size=1.0, speed=1.0):
-    """Makes all of itself small at once, shivers, peeks back and shrinks smaller still: very scared."""
+    """Folds low and away, trembles under a pale light and creeps back out, still scared."""
     side = random.choice((-1, 1))
-    tucked = {"shoulder": -8, "elbow": -24, "nod": -15, "turn": 16 * side}
-    deeper = CURL | {"turn": 20 * side}
+    shell = {"shoulder": -4, "elbow": -30, "nod": -17, "turn": 21 * side}
+    quiver = shell | {"turn": 13 * side, "nod": -11, "elbow": -27}
+    faint = shell | {"turn": 15 * side, "nod": -13, "elbow": -28}
+    ice = (0.44, 0.79, 1)
 
-    # The light trembles along the lower lip in time with the head.
-    def tremble(beat, pixel):
-        centre = 16 + side * 2 * math.sin(2 * math.pi * beat)
-        edge = max(0, 1 - abs(pixel - centre) / 6)
-        return (0.18 * edge, 0.13 + 0.7 * edge, 0.36 + 0.64 * edge)
-
-    fright = Flow(
+    await Flow(
         body=[
-            (1.2, tucked), (1.6, tucked),
-            (1.92, {"turn": 10 * side, "nod": -12, "elbow": -22}), (2.26, {"turn": 17 * side, "nod": -16, "elbow": -26}),
-            (2.58, {"turn": 11 * side, "nod": -13, "elbow": -23}), (2.9, tucked),
-            (3.4, tucked), (4.3, {"turn": -5 * side, "nod": -9, "elbow": -21}),
-            (4.7, {"nod": -9}), (5.7, tucked), (6.1, tucked), (7.4, deeper),
-            (7.74, {"turn": 14 * side, "nod": -13, "elbow": -26}), (8.08, deeper), (8.38, {"turn": 16 * side, "nod": -14, "elbow": -28}),
-            (8.68, deeper), (10, deeper),
-            (11, {"shoulder": -5, "elbow": -10, "turn": 2 * side, "nod": -13}),
-            (12, {}),
+            (1.45, shell), (2.2, shell),
+            (2.55, quiver), (2.9, shell), (3.25, faint), (3.6, shell),
+            (5.35, shell), (5.7, quiver), (6.05, shell), (6.4, faint), (6.75, shell),
+            (7.6, shell),
+            # Unwind from the foot. The chin stays tucked while the arm uncurls.
+            (9.1, {"turn": 8 * side, "elbow": -24, "shoulder": -14}),
+            (10.4, {"turn": -3 * side, "elbow": -12, "shoulder": -9, "nod": -12}),
+            (11.8, {}),
         ],
-        light=[
-            (0, glow("warm", 0.35)), (0.1, glow("yellow"), 0.2), (0.35, tremble, 0.85),
-            (3.55, glow("cyan", 0.58), 0.85), (4.8, tremble, 0.8), (6.15, glow("yellow"), 0.3),
-            (6.55, tremble, 0.8), (8.7, glow("blue", 0.16), 1), (10, glow("warm", 0.32), 2),
-        ],
-        beat=random.uniform(0.49, 0.5) / speed, size=size, follow=0.45,
-    )
-    await fright.play(robot, "blue")
+        light=[(0, glow(ice, 0.83)), (0.1, glow(ice, 0.32), 1.4), (7.7, glow(ice, 0.62), 4)],
+        beat=random.uniform(0.49, 0.5) / speed, size=size, follow=0.55,
+    ).play(robot, "cyan")
