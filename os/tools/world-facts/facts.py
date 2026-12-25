@@ -48,7 +48,8 @@ def same(a, b):
     if isinstance(a, set):
         return b in a
     if isinstance(a, dict) and isinstance(b, dict):
-        return all(same(a.get(k), b.get(k)) for k in set(a) | set(b))
+        # While the body moves the recorder has not every height it said: the world's may be one between two of them.
+        return all(abs((a.get(k) or 0) - (b.get(k) or 0)) <= 10 if k == "share" else same(a.get(k), b.get(k)) for k in set(a) | set(b))
     if isinstance(a, float) or isinstance(b, float):
         return a is not None and b is not None and abs(a - b) < 0.011
     return a == b
@@ -83,7 +84,8 @@ fact("music, and its style", path("heard.music_playing_s"))
 fact("when and where a face was last seen", path("seen.face_ms_ago"))
 fact("a raised hand", path("seen.raised_hand_ms_ago"))
 fact("the last touch", path("touch.kind"), "controls/touch", lambda p: p.get("kind") or NONE, EVER)
-fact("what the room sounds like", lambda w: w.get("room") if w.get("room") != "unknown" else None, "room/state", lambda p: p["state"])
+fact("what the room sounds like", lambda w: w.get("room") if w.get("room") != "unknown" else None, "room/state",
+     lambda p: p["state"] if p["state"] != "unknown" else NONE)
 fact("the air", path("air.feel"), "air/state", lambda p: p.get("feel") or NONE, 15.0)
 fact("somebody at the desk or away", path("signals.desk.state"), "room/activity",
      lambda p: p["state"] if p.get("state") in ("at_desk", "away") else NONE)
