@@ -513,6 +513,7 @@ fn every_skill_folder_says_its_kind_and_version() {
     assert_eq!(
         named(SkillKind::Core),
         [
+            "act-it-out",
             "bedtime-morning",
             "company-lean",
             "company-look",

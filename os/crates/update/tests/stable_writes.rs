@@ -412,9 +412,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // refused already, so no lamp does anything else. Nor is reminders one:
         // the mind has a due reminder said. faq's knowledge no longer names
         // a search setting the voice had; a comment only.
+        // #12831: act-it-out, a skill the agent does by its page, is new.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "fcf1cc61356182cb5d747ee5060e0e09ef83586b9cc10ed0a96060b148bcd869",
+            "4678965428ef5653644b0653985f688f486c69a82c62c9c18bc9801c885a3d86",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
