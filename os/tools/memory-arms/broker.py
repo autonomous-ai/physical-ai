@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The one way out to a model for every arm: it holds the key, puts in the one model, and counts calls and tokens.
 
-    broker.py PORT COUNTS            BENCH_RELAY_URL (…/v1), BENCH_MODEL, BENCH_MODEL_KEY_FILE
+    broker.py PORT COUNTS            BENCH_RELAY_URL (…/v1), BENCH_MODEL, BENCH_MODEL_KEY_FILE, BENCH_MODEL_WITH (more of the body, as JSON)
     broker.py PORT COUNTS --stand-in answers with made-up facts, to try an arm with no model at all
 
 It listens on this machine alone, and takes the OpenAI chat form on any path that ends in /chat/completions. An arm needs
@@ -13,6 +13,7 @@ PORT, COUNTS, STAND_IN = int(sys.argv[1]), sys.argv[2], "--stand-in" in sys.argv
 MODEL = os.environ.get("BENCH_MODEL", "stand-in")
 RELAY = os.environ.get("BENCH_RELAY_URL", "").rstrip("/")
 KEY = "" if STAND_IN else open(os.environ["BENCH_MODEL_KEY_FILE"], encoding="utf-8").read().strip()
+WITH = json.loads(os.environ.get("BENCH_MODEL_WITH", "{}"))  # what the one model is asked with every time, the same for every arm
 TRIES, LOCK = 3, threading.Lock()
 
 
@@ -72,7 +73,7 @@ class Door(BaseHTTPRequestHandler):
             return self.reply(404, b'{"error":{"message":"the broker takes chat completions alone"}}')
         begun, streamed = time.time(), asked.pop("stream", False)
         asked.pop("stream_options", None)
-        asked["model"] = MODEL
+        asked |= {"model": MODEL, **WITH}
         status, body = self.stand_in(asked) if STAND_IN else self.relay(asked)
         try:
             answer = json.loads(body)
@@ -97,7 +98,7 @@ class Door(BaseHTTPRequestHandler):
     def relay(self, asked):
         for left in reversed(range(TRIES)):
             ask = urllib.request.Request(RELAY + "/chat/completions", json.dumps(asked).encode(),
-                                         {"content-type": "application/json", "authorization": "Bearer " + KEY})
+                                         {"content-type": "application/json", "authorization": "Bearer " + KEY, "user-agent": "bench/1"})
             try:
                 with urllib.request.urlopen(ask, timeout=600) as answer:
                     return answer.status, answer.read()
