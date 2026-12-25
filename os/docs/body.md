@@ -699,7 +699,7 @@ steps:
 
 The wander is an offset in degrees laid on the thinking pose's counts. A
 person's voice ends it at the next step (listening wins, as before), and
-while the lamp keeps still for someone (`{"quiet":true}`, the voice's care
+while the lamp keeps still for someone (`voice/care`'s `still`, the voice's care
 hold, #7689) there is none. Nor is there while the lamp is kept down
 (`kept_down`: tired after a load, a heat or tracking rest, unable to lift,
 seated, or a rest that ends folded; the Reviewer-lead's HOLD on #8678): a
@@ -1908,11 +1908,11 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
   `a_gesture_not_the_holders_is_dropped_under_the_lease`,
   `a_replace_by_the_holder_plays_while_the_person_talks`).
 
-### Kept still for someone (`{"quiet":true}`, #7689)
+### Kept still for someone (`voice/care`, #7689)
 
-The voice tells the body `{"quiet":true}` on the mood socket every 40 ms, while its care hold holds (always on, [second-voice.md](second-voice.md), "Words of
-self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{"quiet":false}` or for
-`MOOD_STALE` (1.5 s) after the last one, so a voice gone lets it go (`Asked::quiet`). While it holds:
+The body reads `still` on `voice/care` (contract 0.277, `care_in.rs`): the voice says it at once and each second
+while its care hold holds (30 minutes, [second-voice.md](second-voice.md), "Words of self-harm"). Three seconds
+without a word are a voice gone, and let it go (`Asked::quiet`). While it holds:
 
 - **No shift at rest:** the idle shifts do not begin, and no rest glance is taken from Expression.
 - **What is under way ends:** as it begins, a gesture playing or waiting to begin (but a plain nod),
@@ -1925,14 +1925,11 @@ self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{
 - **The face is followed again** once the gate's hold after the stop lifts (below), whenever the lamp
   listens or speaks.
 
-Only the voice sends it. The socket lets in root and the four units named in
-[Who may ask: `senders`](#who-may-ask-senders-goal-9), and none of them passes a skill's or an app's
-words through as a datagram. The bridge, in whose cgroup every app program runs, is let in for a
-mood and a named gesture, so an app can reach the socket through it; it has no path that sends this
-one. Expression's small
-offsets (the head's breath) go on; only its rest glances stop.
-A body built before it drops the datagram (`not a mood or a gesture this body has`) and keeps the mood.
-A mood datagram with `quiet` in it is refused whole, as any unknown field is.
+It is taken from `pai-voice.service` as `root` alone. No skill or app can read or write the topic, and it stays on
+the lamp. The body uses `still` and nothing else of the message, and its own topics don't say why it holds.
+Expression's small offsets (the head's breath) go on; only its rest glances stop.
+Until 26 December it was a datagram on the mood socket, which root and four units could send. The socket takes it
+no more: `{"quiet":…}` is dropped there as unknown.
 
 ### A person's stop (on `act/request`; contracts 0.57 and 0.151)
 

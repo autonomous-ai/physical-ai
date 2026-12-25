@@ -68,6 +68,8 @@ impl Mind {
                 line: self.place.line(),
                 follows: self.place.owes(now),
                 said: self.place.said_lately(now),
+                // Only the voice holds the body still.
+                still: false,
                 at_us: crate::clock::now_us(),
             }
         })
@@ -126,6 +128,7 @@ mod tests {
             line: LINE.into(),
             follows,
             said,
+            still: false,
             at_us: 1,
         }
     }

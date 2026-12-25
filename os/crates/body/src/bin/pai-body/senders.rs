@@ -52,7 +52,7 @@ pub(super) enum Who {
 /// What a request is: it decides who may send it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
-    /// A mood, a quiet, or a gesture named.
+    /// A mood, or a gesture named.
     Plain,
     /// A move sent whole, with its frames.
     Move,

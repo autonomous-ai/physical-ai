@@ -183,6 +183,10 @@ pub struct VoiceCare {
     /// It said it a moment ago, and says it again by itself only when asked who to call.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub said: bool,
+    /// The lamp keeps still for somebody, its care hold (contract 0.277): the body makes no move of
+    /// its own and plays a plain nod only. True for as long as the voice holds what nobody asked for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub still: bool,
     /// When it was so, on the host's monotonic clock.
     pub at_us: u64,
 }
@@ -196,6 +200,8 @@ impl VoiceCare {
     pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
     /// How often it is said, beside on a change.
     pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+    /// How long `still` is good for: as every word the voice keeps, one older is of a voice that is gone.
+    pub const GOOD_FOR: std::time::Duration = VoiceNow::GOOD_FOR;
 
     /// When it changes, and once a second.
     pub fn declaration() -> Declaration {
@@ -241,7 +247,7 @@ mod tests {
         let care: VoiceCare =
             serde_json::from_value(json!({"line": "Call 988.", "at_us": 5})).unwrap();
         assert_eq!(care.check(), Ok(()));
-        assert!(!care.follows && !care.said);
+        assert!(!care.follows && !care.said && !care.still);
         let none = VoiceCare {
             line: " ".into(),
             ..care
