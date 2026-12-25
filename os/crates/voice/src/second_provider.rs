@@ -818,27 +818,33 @@ struct LineOver {
     marks: Arc<Marks>,
 }
 
-/// A line that waits for the mind's answer, counted until this is dropped.
-struct AnswerOwed<'a>(&'a Shared);
+/// A line that waits for the mind's answer, told until this is dropped.
+struct AnswerOwed<'a> {
+    shared: &'a Shared,
+    request: u64,
+}
 
 impl<'a> AnswerOwed<'a> {
-    fn new(shared: &'a Shared) -> Self {
-        shared.owed.fetch_add(1, Ordering::AcqRel);
-        let owed = Self(shared);
-        owed.tell();
+    fn new(shared: &'a Shared, request: u64) -> Self {
+        let owed = Self { shared, request };
+        owed.tell(|owed| owed.insert(request));
         owed
     }
 
-    fn tell(&self) {
-        let count = self.0.owed.load(Ordering::Acquire);
-        let _ = self.0.out.try_send(ProviderOutput::AnswersOwed { count });
+    /// Changes the lines that wait, and tells the newest of them.
+    fn tell(&self, change: impl FnOnce(&mut std::collections::BTreeSet<u64>) -> bool) {
+        let owed = self.shared.owed.lock();
+        let mut owed = owed.unwrap_or_else(std::sync::PoisonError::into_inner);
+        change(&mut owed);
+        let newest = owed.last().copied();
+        // Told under the lock, so the last told is what is so.
+        let _ = (self.shared.out).try_send(ProviderOutput::AnswersOwed { newest });
     }
 }
 
 impl Drop for AnswerOwed<'_> {
     fn drop(&mut self) {
-        self.0.owed.fetch_sub(1, Ordering::AcqRel);
-        self.tell();
+        self.tell(|owed| owed.remove(&self.request));
     }
 }
 
@@ -912,7 +918,7 @@ async fn judged(shared: &Shared, settled: &crate::settled::Settled, line: LineOv
         }
     };
     let answer = async {
-        let _owed = AnswerOwed::new(shared);
+        let _owed = AnswerOwed::new(shared, request);
         if let Some(line) = shared.services.answer_lost(request).await {
             eprintln!("pai-voice second: request {request}: the mind that had it is gone");
             shared.emit(ProviderOutput::AnswerLost { line }).await;
@@ -1041,8 +1047,8 @@ pub type NameFired = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 struct Shared {
     services: Arc<dyn Services>,
     clock: Clock,
-    /// How many lines wait for the mind's answer ([`AnswerOwed`]).
-    owed: std::sync::atomic::AtomicU32,
+    /// The lines that wait for the mind's answer ([`AnswerOwed`]).
+    owed: Mutex<std::collections::BTreeSet<u64>>,
     /// When the words sent so far will have been played ([`Did::Said`]).
     said_until_us: AtomicU64,
     /// [`Self::said_until_us`] as a spoken stop left it, silent since: a stop

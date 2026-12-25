@@ -492,10 +492,11 @@ pub enum ProviderOutput {
         request: u64,
         key: String,
     },
-    /// How many lines are for the lamp and wait for the mind's answer: the
-    /// lamp thinks while there are any, with no turn open for them.
+    /// The newest of the lines that are for the lamp and wait for the mind's
+    /// answer, which it gives to them together: the lamp thinks while there is
+    /// one, with no turn open for it.
     AnswersOwed {
-        count: u32,
+        newest: Option<u64>,
     },
     /// Nobody will answer the line kept as `line`: the mind that had it is
     /// gone, or was never told its words. The lamp says so in a turn of its

@@ -5079,8 +5079,8 @@ fn conversation_with_gate_inner(
     let mut floor_held_for: Option<u64> = None;
     // The turn ended for an answer that is ready, till that answer begins.
     let mut answer_ready: Option<u64> = None;
-    // How many lines wait for the mind's answer (`ProviderOutput::AnswersOwed`).
-    let mut answers_owed = 0;
+    // The newest line that waits for the mind's answer (`ProviderOutput::AnswersOwed`).
+    let mut answer_owed: Option<u64> = None;
     // The turn the lamp last ended, for speech that goes on with it
     // (`PAI_CUT_KEEPS_NAME`, #782). Never kept without the switch.
     let mut ended_turn: Option<EndedTurn> = None;
@@ -6821,7 +6821,7 @@ fn conversation_with_gate_inner(
             match event {
                 ProviderOutput::Ready { setup_us } => {
                     // A worker begun again runs no make of the old one's.
-                    answers_owed = 0;
+                    answer_owed = None;
                     if make_held.gone() {
                         make_held_ended(trace, "provider_ready")?;
                     }
@@ -6832,7 +6832,7 @@ fn conversation_with_gate_inner(
                 }
                 // The worker's makes under way (#7418): thinking with no
                 // turn while any runs, bounded.
-                ProviderOutput::AnswersOwed { count } => answers_owed = count,
+                ProviderOutput::AnswersOwed { newest } => answer_owed = newest,
                 ProviderOutput::AnswerLost { line } => {
                     if let Some(says) = says.as_mut() {
                         says.answer_lost(line, monotonic_us());
@@ -6963,7 +6963,7 @@ fn conversation_with_gate_inner(
                     // answer, or said to it while a run is under way) ends
                     // the skill run the voice started (#8475).
                     stop_made_run("a stop said to the lamp");
-                    answers_owed = 0;
+                    answer_owed = None;
                 }
                 // The second route's times for the request, recorded with the
                 // end of speech decision's time, for an A/B scored on each
@@ -9268,11 +9268,11 @@ fn conversation_with_gate_inner(
         // A line's turn is over while the mind answers it: the lamp thinks, with
         // no turn, until the answer's own begins.
         if snapshot.microphone_permission() != Permission::Allowed {
-            answers_owed = 0;
+            answer_owed = None;
         }
         let answering = reply.is_none()
             && snapshot.microphone_permission() == Permission::Allowed
-            && (answers_owed > 0 || says.as_ref().is_some_and(crate::say::Says::mind_answers));
+            && (answer_owed.is_some() || says.as_ref().is_some_and(crate::say::Says::mind_answers));
         let phase = voice_phase(snapshot, origin, held, listen_first)
             .or(answering.then_some(crate::ring_wire::RingPhase::Waiting));
         // The memory's nightly pass begins nothing during a person's turn.
@@ -9348,7 +9348,10 @@ fn conversation_with_gate_inner(
             if agent_route(&rig.provider.role) {
                 bus.sentences(phrases.sentences(turn), clock);
             }
-            bus.answers(phrases.answering(turn), clock);
+            // Else the line that waits for its answer, so that no remark of the
+            // lamp's own begins just before it.
+            let owed = || answer_owed.and_then(crate::hearing::line_of);
+            bus.answers(phrases.answering(turn).or_else(owed), clock);
         }
         if let Some(out) = expression_out.as_mut() {
             // The first sound of an answer that has come and is not yet
