@@ -74,6 +74,7 @@ fn step(run: Option<&str>, name: &str, args: Value, at_us: u64) -> ActRequest {
         drawn: None,
         work: None,
         piece: None,
+        said_us: None,
     }
 }
 
