@@ -345,6 +345,32 @@ A skill that carries code (a `do.task` run, pai-tasks) reaches the lamp's hardwa
 - **It ends with the run.** `{"end": {"run": RUN_ID}}` (pai-tasks, when the run ends), answered `{"ended": BOOL, "said": N, "said_first": TEXT}`: `said` is how many of the run's `say`s the voice said whole (`done` with `how: finished`; a `sound` is not counted), taken once, so a skill's `run` step knows it said something (#8158, `Parts::said_take`); `said_first` is the first of those says' words, on one line, at most 120 characters (`parts::SAID_FIRST_CHARS`, `Parts::said_take_first`, #8180: what a make's try tells the person it did), left out when none was said. It closes the run's connections, stops what it asked for that still goes (as its `stop` would) and ends its token; so does the token's time (`expires_in_ms`, at most 30 minutes, 10 by default; checked once a second by the door's clock) and a restart of pai-control (tokens are not kept). At most 8 runs at once.
 - **Limits.** At most 16 connections on the socket. A connection that ends because its run did says why in its close frame ("the run ended"; "the run started again" for the connections of a token a newer mint replaced), as a revoke's does.
 
+### The robot's own agent on this socket
+
+(contract 0.188, #12831) A task a person says aloud runs in Hermes's standing gateway, which holds no run's token: no owner's yes is asked for it. pai-control knows that peer by its unit, `pai-hermes-gateway.service`, read from its cgroup straight after the accept (`robot_agent.rs`), as it knows an installed app. Everything in that unit is the agent, a shell command it started too.
+
+- **`hello` needs no token** from it, and answers `"agent": true` and `"grants": []`. With a run's token it is that run, as any peer is.
+- **It asks by the robot's tools for an agent alone** (`tool.call`, below). Every other op is refused `no_grant` "the robot's own agent asks by its tools alone", those that need no grant (`stop`, `get`, `subscribe`) too.
+- **Connect SDK off does not close it:** this socket is a local one.
+- It is kept in memory only, never in the owner's list of computers. A skill's run is not in that unit (pai-tasks runs it) and still needs its token.
+
+#### `tool.call`: the robot's tools
+
+For the robot's own agent alone. A computer, an app and a skill's run are refused `no_grant` (`tools.rs`): each has its own ops, within the grants a person gave. The list, its inputs and who may call what are `pai_msgs::robot_tools`.
+
+```
+{"id": 1, "op": "hello", "client": "c_0", "sig": "...", "task": 7}
+{"id": 2, "op": "tool.call", "name": "move", "args": {"moves": [{"name": "nod"}, {"name": "sit"}]}}
+{"re": 2, "ok": true, "answer": {"ok": true, "result": {"done": ["nod", "sit"]}}}
+{"re": 2, "ok": true, "answer": {"ok": false, "why": "stopped", "result": {"done": ["nod"], "at": "sit"}}}
+```
+
+- **`hello` names the work** (`task`, its number in `pai-tasks`): one session for each work. The door puts it beside every act, with `from: agent`. A call that names one is refused, as is a call in a session that named none. The number gives no right.
+- **Read `answer.ok`.** The reply's own `ok` only says that the door took the call. A tool an agent may not call, or inputs that do not fit, are refused `bad_request`.
+- **Answered at the end.** Acts go to `pai-act` (`act/ask`). A row of moves goes one after the other and ends at the first that does not come off. There is no limit of time on a move: it is waited for as long as `pai-act` says itself there (`act/now`), then it is `away`. An act that `pai-act` no longer has, though no end came within a second of its first word of that, is `uncertain`. A light needs its `seconds` (one without an end is the person's own) and is answered as the lamp takes it, with the light it had. One refused says why in the light's words, in `result.error`.
+- **`stop` ends this work's calls that are not answered yet,** a row of moves whole, and nothing of anyone else's. A light already answered goes on to its end. The work goes on and may ask again. Calls may overlap on one connection, so it can be sent while a move is under way.
+- **In today:** `move`, `light` and `stop`. `look`, `see`, `web_search`, `timer` and `status` answer `why: away`.
+
 ### A make's tried run
 
 (#8157, #8180) `{"mint": {"try": [GRANTS...], "run": RUN_ID}}` mints a draft's run before it is kept, as the skill `make-try`, marked tried. Its grants are the draft's own, each once, the camera and the microphone among them (#8180: a try has its declared grants, as its run); `net` is dropped (no token's grant: pai-tasks gives the try its own way out), and `skills` refuses the mint (`task_yes::try_grants_of`). Each op of a tried run is done live within its grants, exactly as a skill run's, but for its `say`: nothing is stubbed or refused for being a try, `service.write` goes on to pai-services (off when linked services are off, as any run's), and the notes it keeps stay after it ends. Its `say` (exact or rephrased) is the one op not sent on: the voice holds a voice make's turn open until the make answers, and the make waits on its try, so a line sent to the voice would wait on itself until the try's 30 s kill. Its words are checked as any `say`'s (words, no control characters, at most `SAY_MAX_BYTES`, the voice's `MOST_WORDS_BYTES`), so a line the voice would refuse is refused and not counted; a taken one is answered at once, `{"to": "make"}`, with its `done` `finished`, and counted with its words (`Parts::say_tried`), so the person hears them after the make, in its tried line. Never said live, it is not held to the lamp's quiet hours (#9899); the try's `sound` and `turn.start` are.

@@ -45,17 +45,17 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/library` | – | no program |
-| `act/now` | – | `pai-body`, `pai-thought` |
+| `act/now` | – | `pai-body`, `pai-control`, `pai-thought` |
 | `act/turns` | event | no program |
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | no program |
-| `robot/outcome` | event | `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `act/ask` | `pai-mind`, `pai-skills` |
+| `act/ask` | `pai-control`, `pai-mind`, `pai-skills` |
 
 | It asks | Answered by |
 |---|---|

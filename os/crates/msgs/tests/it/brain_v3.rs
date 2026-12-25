@@ -2835,6 +2835,24 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
     assert!(!ask("agent", 7.into(), "skill", None));
     assert!(!ask("agent", 0.into(), "body", None));
     assert!(!ask("agent", ().into(), "body", None));
+    // Its light has its end: one with none would be the person's own.
+    let light = |args: serde_json::Value, what: &str| {
+        serde_json::from_value::<ActRequest>(serde_json::json!({"id": "l1", "at_us": 1,
+            "from": "agent", "task": 7,
+            "action": {"kind": "call", "what": what, "args": args}}))
+        .unwrap()
+        .check()
+        .is_ok()
+    };
+    assert!(light(
+        serde_json::json!({"to": "blue", "seconds": 5}),
+        "light"
+    ));
+    assert!(!light(serde_json::json!({"to": "blue"}), "light"));
+    assert!(!light(
+        serde_json::json!({"text": "tea", "seconds": 5}),
+        "set_timer"
+    ));
     assert!(!ask("talk", 7.into(), "body", None));
     assert!(ask("talk", ().into(), "body", None));
     let may = pai_msgs::ActAskReply::may_ask;
