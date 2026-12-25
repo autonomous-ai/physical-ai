@@ -34,7 +34,7 @@ async def dance_529(robot):
             await asyncio.wait({dancing}, timeout=2 * BEAT * STEP_MS / 1000)
         await dancing
     robot.light("warm")
-    await robot.move({"pose": "droop", "up": 8, "hold": 0.8})  # no lower than a lamp without a map takes it
+    await robot.move({"pose": "droop", "hold": 0.8})
 
 
 def steps(part, beats):
