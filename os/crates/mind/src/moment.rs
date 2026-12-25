@@ -646,8 +646,8 @@ impl Mind {
         let line_turn = self.newest.load(Ordering::SeqCst);
         let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
         let found = if self.tells_found(&talk.id) {
-            let world = self.world().await.unwrap_or_default();
-            self.found_wording(&talk.id, &world)
+            let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
+            self.found_wording(&talk.id, &world.unwrap_or_default(), &own)
         } else {
             None
         };
@@ -841,9 +841,7 @@ impl Mind {
             id: &id,
             system,
             ask: match &owed {
-                Some(Owed::Ask(ask)) => {
-                    ask.clone() + &self.found_since(&talk.id, &own).unwrap_or_default()
-                }
+                Some(Owed::Ask(ask)) => ask.clone(),
                 _ if let Some(account) = &account => {
                     let what = crate::sign_in::question(account);
                     let talk = Talk {
