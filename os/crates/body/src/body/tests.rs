@@ -32714,3 +32714,83 @@ fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
         );
     }
 }
+
+/// A hand that pushes the shoulder or the elbow, for #12831 (eighth; Peter-actor's mend is tested by
+/// it). The hand takes the joint from where the arm is without a hand at `from` ms, moves it `by`
+/// counts at `speed` counts a second in 20 ms steps, and holds it there for 6 s. Every case in which
+/// the body ends the run of its own, so that the whole lamp is let go, is named.
+///
+/// Run: `cargo test -p pai-body --lib -- pushes_the` (two tests, both failing until the mend).
+///
+/// What this hand can't show: it always beats the servo, whatever the torque; its load is a fixed
+/// 200; the joint has no weight or spring; no read is missed. A real push may move the arm less.
+fn pushed_arm_ends_no_run(froms: &[u64]) {
+    let ms = Duration::from_millis;
+    let (mut cases, mut let_go) = (0, Vec::new());
+    for speed in [100u64, 300, 1_500] {
+        for joint in [1usize, 2] {
+            for by in [
+                -500.0f32, -300.0, -150.0, -60.0, 0.0, 60.0, 150.0, 300.0, 500.0,
+            ] {
+                for &from in froms {
+                    // Where the arm is at `from` with no hand on it: rising until about 5 s.
+                    let base: [f32; 2] = match from {
+                        1_000 => [2_055.0, 2_052.0],
+                        2_000 => [2_183.0, 2_170.0],
+                        3_000 => [2_399.0, 2_369.0],
+                        4_000 => [2_590.0, 2_545.0],
+                        _ => [2_650.0, 2_600.0],
+                    };
+                    let start = base[joint - 1];
+                    let (mut lamp, mut clock) = folded(ms(30_000));
+                    lamp.arm_moves = true;
+                    lamp.overload_clears = 1;
+                    let ramp = ((by.abs() * 1_000.0 / speed as f32) as u64).max(20);
+                    let mut t = 0;
+                    while t < ramp {
+                        let at = start + by * (t + 20).min(ramp) as f32 / ramp as f32;
+                        lamp.hands
+                            .push((ms(from + t), ms(from + t + 20), joint, at));
+                        t += 20;
+                    }
+                    lamp.hands
+                        .push((ms(from + t), ms(from + t + 6_000), joint, start + by));
+                    lamp.strains = vec![(ms(from), ms(from + t + 6_000), joint, 200)];
+                    let report = run_standing(
+                        &mut lamp,
+                        &mut clock,
+                        giving_way(GiveWay::Return),
+                        Some(HOME),
+                        Some(standing(100, 60)),
+                        || Some((Mood::Listening, 100)),
+                        |_| {},
+                    );
+                    cases += 1;
+                    if report.stop != Stop::Cancelled {
+                        let off = lamp.servos.iter().all(|servo| servo.torque == 0);
+                        let_go.push(format!(
+                            "{speed}/s joint {joint} by {by} at {from} ms, torque off {off}: {:?}",
+                            report.stop
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        let_go.is_empty(),
+        "{} of {cases} pushes ended the run:\n{}",
+        let_go.len(),
+        let_go.join("\n")
+    );
+}
+
+#[test]
+fn a_hand_that_pushes_the_arm_as_it_rises_never_ends_the_run() {
+    pushed_arm_ends_no_run(&[1_000, 2_000, 3_000, 4_000]);
+}
+
+#[test]
+fn a_hand_that_pushes_the_standing_arm_never_ends_the_run() {
+    pushed_arm_ends_no_run(&[10_000, 14_000]);
+}
