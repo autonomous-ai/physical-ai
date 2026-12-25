@@ -86,6 +86,18 @@ impl Replay {
             json!({ "someone": someone, "someone_now": someone, "nobody_s": nobody_s }),
         )
     }
+
+    /// An end as its part tells it: on both topics, an act's on `act/progress` too.
+    fn ended(&mut self, source: &str, at: u64, end: Value) -> &mut Self {
+        let act = serde_json::from_value(end.clone()).ok();
+        let act = act.and_then(|end| pai_msgs::ActProgress::of(&end));
+        self.feed(Input::Outcome, source, at, end);
+        if let Some(act) = act {
+            let act = serde_json::to_value(act).unwrap();
+            self.feed(Input::Progress, source, at, act);
+        }
+        self
+    }
 }
 
 fn touch_event(gesture: TouchGesture, enabled: bool) -> Value {
@@ -147,8 +159,7 @@ fn a_nod_a_skill_asked_for_is_doing_while_it_plays_and_the_bodys_own_outcome_end
         run.world.take_outcomes().is_empty(),
         "the body tells its own (#11816)"
     );
-    run.feed(
-        Input::Outcome,
+    run.ended(
         "body",
         T0 + 900 * MS,
         told(
@@ -183,8 +194,7 @@ fn the_bodys_own_moves_at_rest_are_not_doing_nor_one_of_the_last_acts() {
     // Both completed and interrupted rest shifts stay out of the action history.
     for (n, name) in ["idle", "tilt_left", "settle"].iter().enumerate() {
         let at = T0 + (n as u64 + 1) * S;
-        run.feed(
-            Input::Outcome,
+        run.ended(
             "body",
             at,
             told(
@@ -201,8 +211,7 @@ fn the_bodys_own_moves_at_rest_are_not_doing_nor_one_of_the_last_acts() {
     assert!(lamp.last.is_empty(), "{:?}", lamp.last);
     assert!(run.world.take_events().is_empty());
     // A rest move an ask caused, or one that failed, is an act.
-    run.feed(
-        Input::Outcome,
+    run.ended(
         "body",
         T0 + 5 * S,
         told(
@@ -214,8 +223,7 @@ fn the_bodys_own_moves_at_rest_are_not_doing_nor_one_of_the_last_acts() {
             T0 + 5 * S,
         ),
     );
-    run.feed(
-        Input::Outcome,
+    run.ended(
         "body",
         T0 + 6 * S,
         told("body", "body-1-9", None, "move.idle", "failed", T0 + 6 * S),
@@ -768,10 +776,10 @@ fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
         json!({ "ask": ask, "cause": null, "who": "skills", "what": "sip_of_water",
                 "outcome": "did", "why": null, "by": null, "at_us": T0, "took_ms": 5 })
     };
-    run.feed(Input::Outcome, "skills", T0, outcome("skills-1"));
-    run.feed(Input::Outcome, crate::OUTCOMES, T0, outcome("body-1"));
+    run.ended("skills", T0, outcome("skills-1"));
+    run.ended(crate::OUTCOMES, T0, outcome("body-1"));
     // Words where a code goes are refused.
-    run.feed(Input::Outcome, "skills", T0, outcome("You said hello"));
+    run.ended("skills", T0, outcome("You said hello"));
     assert_eq!(run.counts.unreadable, 1);
     let view = run.world.view(T0, false);
     assert_eq!(view.lamp.clone().unwrap().last.len(), 1);
@@ -787,14 +795,28 @@ fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
 #[test]
 fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
     use WorldEventKind::Outcome;
-    let turn = |id: &str, kind: &str, turn: &str| json!({"id": id, "cause": "l-1", "from": "talk", "kind": kind, "turn": turn, "at_us": T0});
+    let goes = |id: &str, what: &str, status: &str| json!({"id": id, "cause": "l-1", "kind": "move", "what": what, "status": status, "began": status != "waits", "at_us": T0, "took_ms": 5});
     let mut run = Replay::new();
     run.world.view(T0, false);
     run.kinds();
-    run.feed(Input::Turns, "act", T0, turn("d-1-0", "act", "given"));
+    // It waited for a look first, as when he asks for it while the lamp turns to him.
+    for status in ["waits", "started"] {
+        run.feed(
+            Input::Progress,
+            "act",
+            T0,
+            goes("d-1-0", "act.tada", status),
+        );
+    }
     // Neither of these is an act under way: what they caused is the lamp's own doing.
-    run.feed(Input::Turns, "act", T0, turn("d-2-0", "body", "given"));
-    run.feed(Input::Turns, "act", T0, turn("d-3-0", "act", "waits"));
+    let nods = goes("d-2-0", "move.nod", "started");
+    run.feed(Input::Progress, "body", T0, nods);
+    run.feed(
+        Input::Progress,
+        "act",
+        T0,
+        goes("d-3-0", "act.tada", "waits"),
+    );
     assert_eq!(run.counts.unreadable, 0);
     for (who, ask, cause, what, went) in [
         ("body", "act-7-0", "d-1-0", "move.custom", "did"),
@@ -808,7 +830,7 @@ fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
         ("body", "x-2", "d-3-0", "move.nod", "did"),
     ] {
         let outcome = told(who, ask, Some(cause), what, went, T0 + S);
-        run.feed(Input::Outcome, who, T0 + S, outcome);
+        run.ended(who, T0 + S, outcome);
     }
     assert_eq!(run.counts.unreadable, 0);
     let of = |ask: &str| Some(ask.to_owned());
@@ -823,29 +845,6 @@ fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
     let last: Vec<_> = lamp.last.iter().map(|act| act.act.as_str()).collect();
     assert_eq!(last, ["act.tada", "move.nod", "move.nod"]);
     assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
-}
-
-/// He asks for a nod as the lamp turns to him: it waits for the look, is told `follows`, and nothing
-/// more as it begins (tests-9674 and Quiet 2 on #12831, 25 Dec 2026). It was told as two things done.
-#[test]
-fn an_act_that_waited_for_a_look_is_told_once_too() {
-    let mut run = Replay::new();
-    run.world.view(T0, false);
-    for turn in ["waits", "follows"] {
-        let turn = json!({"id": "d-1-0", "cause": "l-1", "from": "talk", "kind": "act", "turn": turn, "at_us": T0});
-        run.feed(Input::Turns, "act", T0, turn);
-    }
-    for (ask, cause, what) in [
-        ("act-7-0", "d-1-0", "move.drawn"),
-        ("d-1-0", "l-1", "act.nod"),
-    ] {
-        let outcome = told("body", ask, Some(cause), what, "did", T0 + S);
-        run.feed(Input::Outcome, "body", T0 + S, outcome);
-    }
-    assert_eq!(run.counts.unreadable, 0);
-    let last = run.world.view(T0 + S, false).lamp.unwrap().last;
-    let last: Vec<_> = last.iter().map(|act| act.act.as_str()).collect();
-    assert_eq!(last, ["act.nod"]);
 }
 
 /// The body plays each piece of an act as `drawn`, so the lamp was told it does "drawn", whichever act it
@@ -884,7 +883,7 @@ fn an_act_under_way_is_told_by_its_name_and_with_who_asked() {
     let piece = goes("act-7-0", "move", "done", "move.drawn", T0 + 2 * S);
     run.feed(Input::Progress, "body", T0 + 2 * S, piece);
     assert_eq!(doing(&mut run, T0 + 2 * S), [danced]);
-    // Its end on the old topic is read first: it isn't told as done and under way at once.
+    // Its end on the old topic says nothing: the new one tells it.
     let end = told(
         "body",
         "d-1-0",
@@ -894,7 +893,7 @@ fn an_act_under_way_is_told_by_its_name_and_with_who_asked() {
         T0 + 3 * S,
     );
     run.feed(Input::Outcome, "act", T0 + 3 * S, end);
-    assert_eq!(doing(&mut run, T0 + 3 * S), []);
+    assert_eq!(doing(&mut run, T0 + 3 * S)[0].1, "dance_529");
     let over = goes("d-1-0", "move", "done", "act.dance_529", T0 + 3 * S);
     run.feed(Input::Progress, "act", T0 + 3 * S, over);
     assert_eq!(doing(&mut run, T0 + 3 * S), []);
@@ -920,31 +919,29 @@ fn an_act_goes_with_the_layer_that_played_it() {
     assert!(run.world.view(T0, false).lamp.unwrap().doing.is_empty());
 }
 
-/// A busy lamp reads both in one look, one topic after the other: an act's turn first, so that a
-/// piece which failed at once is still known for one.
+/// On a busy lamp all of it waits together. One topic is read in the order it was told, whoever told it, so
+/// a piece which failed at once is still known for one.
 #[test]
-fn an_acts_turn_is_read_before_a_piece_that_waits_with_it() {
+fn an_acts_start_is_read_before_a_piece_that_waits_with_it() {
     let root = tempfile::tempdir().unwrap();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let mut ears: Vec<_> = (Input::ALL.into_iter())
-        .filter(|input| matches!(input, Input::Turns | Input::Outcome))
-        .map(|input| {
-            let topic = input.topic_and_type().0;
-            (input, bus.subscribe(topic, "world").unwrap())
-        })
-        .collect();
-    let event = |topic, by| bus.publisher(topic, pai_bus::Kind::Event, by).unwrap();
-    let (mut turns, mut outcomes) = (event("act/turns", "act"), event("robot/outcome", "body"));
+    let topic = Input::Progress.topic_and_type().0;
+    let mut ears = vec![(Input::Progress, bus.subscribe(topic, "world").unwrap())];
+    let teller = |by| bus.publisher(topic, pai_bus::Kind::Event, by).unwrap();
+    let (mut act, mut body) = (teller("act"), teller("body"));
     let at = pai_bus::monotonic_us();
-    let turn = json!({"id": "d-1-0", "from": "talk", "kind": "act", "turn": "given", "at_us": at});
-    turns.publish_json(at, &turn).unwrap();
-    for (ask, cause, what, went) in [
-        ("act-7-0", "d-1-0", "move.custom", "failed"),
-        ("d-1-0", "l-1", "act.tada", "did"),
-    ] {
-        let outcome = told("body", ask, Some(cause), what, went, at);
-        outcomes.publish_json(at, &outcome).unwrap();
-    }
+    let goes = |id: &str, cause: &str, what: &str, status: &str| {
+        json!({"id": id, "cause": cause, "kind": "move", "what": what, "status": status,
+            "why": if status == "failed" { Some("servo") } else { None }, "at_us": at, "took_ms": 5})
+    };
+    let (start, end) = (
+        goes("d-1-0", "l-1", "act.tada", "started"),
+        goes("d-1-0", "l-1", "act.tada", "done"),
+    );
+    act.publish_json(at, &start).unwrap();
+    let piece = goes("act-7-0", "d-1-0", "move.custom", "failed");
+    body.publish_json(at, &piece).unwrap();
+    act.publish_json(at, &end).unwrap();
     let (mut world, mut counts) = (World::default(), Counts::default());
     let now = || (at, crate::read::unix_ms());
     crate::read::look_on(&mut world, &mut ears, None, &mut counts, &now);
@@ -959,7 +956,7 @@ fn the_last_acts_keep_the_newest_eight() {
     let mut run = Replay::new();
     // What it did stays, however many asks are passed over after it.
     let did = told("body", "m-1", Some("l-1"), "move.nod", "did", T0);
-    run.feed(Input::Outcome, "body", T0, did);
+    run.ended("body", T0, did);
     for n in 0..12u64 {
         let at = T0 + n * S;
         let mut outcome = told(
@@ -975,7 +972,7 @@ fn the_last_acts_keep_the_newest_eight() {
             outcome["by"] = json!("person");
             outcome["by_ask"] = json!("m-1");
         }
-        run.feed(Input::Outcome, "skills", at, outcome);
+        run.ended("skills", at, outcome);
     }
     let view = run.world.view(T0 + 12 * S, false);
     view.check().unwrap();
@@ -2430,8 +2427,7 @@ fn a_full_view_passes_the_contracts_own_check() {
     run.voice(T0, "thinking");
     for n in 0..12u64 {
         let at = T0 + n * MS;
-        run.feed(
-            Input::Outcome,
+        run.ended(
             "body",
             at,
             told(
@@ -2500,12 +2496,12 @@ fn a_move_cut_short_is_no_longer_doing_once_the_body_says_so() {
     assert_eq!(doing(&mut run, T0 + S), 1, "a second ask never begun?");
     // Another's move cut, or a second ask of this one passed over: it plays on.
     let other = told("body", "b-9", None, "move.nod", "cut", T0 + S);
-    run.feed(Input::Outcome, "body", T0 + S, other);
+    run.ended("body", T0 + S, other);
     let mut passed = told("body", "b-8", None, "move.dance_jazz", "dropped", T0 + S);
     passed["why"] = json!("busy");
-    run.feed(Input::Outcome, "body", T0 + S, passed);
+    run.ended("body", T0 + S, passed);
     assert_eq!(doing(&mut run, T0 + S), 1);
-    run.feed(Input::Outcome, "body", T0 + S, cut("b-1", T0 + S));
+    run.ended("body", T0 + S, cut("b-1", T0 + S));
     assert_eq!(doing(&mut run, T0 + S), 0);
 
     // Handed on to its own second: the first's end leaves the second playing,
@@ -2513,12 +2509,12 @@ fn a_move_cut_short_is_no_longer_doing_once_the_body_says_so() {
     run.gesture(T0 + 10 * S, says("began"));
     run.gesture(T0 + 11 * S, says("dropped"));
     run.gesture(T0 + 11 * S, says("began"));
-    run.feed(Input::Outcome, "body", T0 + 11 * S, cut("b-2", T0 + 11 * S));
+    run.ended("body", T0 + 11 * S, cut("b-2", T0 + 11 * S));
     assert_eq!(doing(&mut run, T0 + 11 * S), 1);
-    run.feed(Input::Outcome, "body", T0 + 12 * S, cut("b-3", T0 + 12 * S));
+    run.ended("body", T0 + 12 * S, cut("b-3", T0 + 12 * S));
     run.gesture(T0 + 12 * S, says("began"));
     assert_eq!(doing(&mut run, T0 + 12 * S), 1);
-    run.feed(Input::Outcome, "body", T0 + 13 * S, cut("b-4", T0 + 13 * S));
+    run.ended("body", T0 + 13 * S, cut("b-4", T0 + 13 * S));
     assert_eq!(doing(&mut run, T0 + 13 * S), 0);
 }
 
@@ -3330,14 +3326,12 @@ fn a_talk_is_told_once_in_order_with_its_words() {
     let mut run = Replay::new();
     run.world.view(T0, false);
     // Read last to first, as a look that reads one topic after another may.
-    run.feed(
-        Input::Outcome,
+    run.ended(
         "body",
         T0 + 4 * S,
         act("a-2", "move.nod", "did", T0 + 4 * S),
     )
-    .feed(
-        Input::Outcome,
+    .ended(
         "voice",
         T0 + 3 * S,
         act("a-1", "say.mind", "did", T0 + 3 * S),
@@ -3485,10 +3479,10 @@ fn a_cut_answers_end_gives_way_to_its_words_when_they_come() {
     use WorldEventKind::{Outcome, Said};
     let mut run = Replay::new();
     let end = act("a-1", "say.mind", "cut", T0);
-    run.feed(Input::Outcome, "voice", T0, end);
+    run.ended("voice", T0, end);
     assert_eq!(listed(&mut run), [named(1, Outcome, "a-1")]);
     let nod = act("a-2", "move.nod", "did", T0 + S);
-    run.feed(Input::Outcome, "body", T0 + S, nod);
+    run.ended("body", T0 + S, nod);
     let words = spoke("Once upon a time", Some("l-1"), "a-1", true);
     run.feed(Input::Line, "voice", T0 + 2 * S, words);
     let once = [named(2, Outcome, "a-2"), named(3, Said, "a-1")];
@@ -3505,7 +3499,7 @@ fn a_say_that_was_not_said_is_an_outcome() {
     let mut at = T0;
     let mut end = |run: &mut Replay, ask: &str, went: &str| {
         at += S;
-        run.feed(Input::Outcome, "voice", at, act(ask, "say", went, at));
+        run.ended("voice", at, act(ask, "say", went, at));
     };
     end(&mut run, "a-1", "dropped");
     end(&mut run, "a-2", "cut");
@@ -3543,12 +3537,7 @@ fn a_forget_takes_out_what_was_said_before_it() {
             T0 + S,
             spoke("Who is Ann?", Some("l-1"), "a-1", false),
         )
-        .feed(
-            Input::Outcome,
-            "body",
-            T0 + S,
-            act("a-2", "move.nod", "did", T0 + S),
-        )
+        .ended("body", T0 + S, act("a-2", "move.nod", "did", T0 + S))
         .feed(
             Input::HearingLine,
             "voice",
@@ -3666,12 +3655,7 @@ fn the_room_is_in_the_list_and_the_list_is_bounded() {
     assert_eq!((list.n, list.entries[0].n), (801, 801));
     for n in 0..100u64 {
         let at = T0 + (n + 1) * S;
-        run.feed(
-            Input::Outcome,
-            "body",
-            at,
-            act(&format!("a-{n}"), "move.nod", "did", at),
-        );
+        run.ended("body", at, act(&format!("a-{n}"), "move.nod", "did", at));
     }
     let list = run.world.happened();
     assert_eq!(

@@ -90,11 +90,11 @@ pub enum Input {
     /// `memory/forgot` and `memory/forgot_one`: what was said before goes.
     Forgot,
     ForgotOne,
-    /// Brain v3: an actor's own `robot/outcome`.
+    /// Brain v3: `robot/outcome`, for a skill's run, work and an app's tool: an act's end is on `act/progress`.
     Outcome,
-    /// Brain v3: `act/progress`, which act of the library's is under way (contract 0.216).
+    /// Brain v3: `act/progress`, how each of the lamp's own acts goes (contract 0.216).
     Progress,
-    /// Brain v3: `act/turns`, which asks are acts of the library's.
+    /// Brain v3: `act/turns`, for that `pai-act` began again, which its first word there says.
     Turns,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
     Decision,
@@ -180,7 +180,6 @@ impl Input {
         Input::Verdict,
         Input::Forgot,
         Input::ForgotOne,
-        // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
         Input::Turns,
         Input::Progress,
         Input::Outcome,
@@ -573,16 +572,19 @@ pub fn feed(
                 return;
             }
         },
-        Input::Turns => message.parse::<ActTurn>().map(|turn| {
-            if turn.check().is_ok() {
-                world.act_turn(&turn);
-            }
-        }),
-        Input::Progress => message.parse::<ActProgress>().map(|act| {
-            if act.check().is_ok() {
+        Input::Turns => message.parse::<ActTurn>().map(drop),
+        // What pai-world published itself it took in as it made it.
+        Input::Progress if message.header.source == crate::OUTCOMES => return,
+        Input::Progress => match message.parse::<ActProgress>() {
+            Ok(act) if act.check().is_ok() => {
                 world.act_goes(&act);
+                Ok(())
             }
-        }),
+            _ => {
+                counts.unreadable += 1;
+                return;
+            }
+        },
         Input::Decision => message.parse::<MindDecision>().map(|v| {
             if v.check().is_ok() {
                 world.decision(&v);
@@ -592,7 +594,10 @@ pub fn feed(
         Input::Outcome if message.header.source == crate::OUTCOMES => return,
         Input::Outcome => match message.parse::<RobotOutcome>() {
             Ok(outcome) if outcome.check().is_ok() => {
-                world.outcome(&outcome);
+                // An act's end comes on `act/progress`: here, a skill's run, work and an app's tool.
+                if ActProgress::of(&outcome).is_none() {
+                    world.outcome(&outcome);
+                }
                 Ok(())
             }
             _ => {
