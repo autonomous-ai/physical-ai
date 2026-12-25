@@ -569,6 +569,11 @@ pub trait Senses: Send + Sync + 'static {
     fn brief(&self, _skill: &str) -> Option<String> {
         None
     }
+    /// The skills the agent does by their page (`skills/brief`, contract 0.200): none by default,
+    /// or while `pai-skills` doesn't answer.
+    fn paged(&self) -> Vec<tasks::Paged> {
+        Vec::new()
+    }
     /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
@@ -1982,7 +1987,7 @@ impl Mind {
             if let Some(tasks) = &self.tasks
                 && matches!(
                     call.name.as_str(),
-                    tasks::START_TASK | tasks::CONFIRM_TASK | tasks::STOP_TASK
+                    tasks::START_TASK | tasks::START_SKILL | tasks::CONFIRM_TASK | tasks::STOP_TASK
                 )
             {
                 let ask = format!("{id}-a{}", at + 1);
@@ -2272,7 +2277,17 @@ impl Mind {
             };
             return (Some(Act::new("tasks", "stop", Some(setting))), told);
         }
-        let (verb, outcome) = if call.name == tasks::START_TASK {
+        let (verb, outcome) = if call.name == tasks::START_SKILL {
+            let given = |key: &str| {
+                let said = call.args[key].as_str().map(str::trim);
+                said.filter(|said| !said.is_empty()).map(str::to_owned)
+            };
+            let (Some(skill), Some(task)) = (given("skill"), given("task")) else {
+                return (None, serde_json::json!({"ok": false, "why": "no_task"}));
+            };
+            let started = blocking(move || tasks.skill(&ask, &skill, &task)).await;
+            ("skill", started)
+        } else if call.name == tasks::START_TASK {
             let Some(task) = call.args["task"]
                 .as_str()
                 .map(str::trim)
@@ -2372,6 +2387,13 @@ impl Mind {
     async fn skills(&self) -> Value {
         let actors = self.actors.clone();
         tokio::task::spawn_blocking(move || actors.skills())
+            .await
+            .unwrap_or_default()
+    }
+
+    async fn paged(&self) -> Vec<tasks::Paged> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.paged())
             .await
             .unwrap_or_default()
     }

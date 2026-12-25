@@ -1380,6 +1380,7 @@ mod tests {
         let reply = serde_json::json!({"brief": null, "skills": [
             {"skill": "posture", "asked": true, "does": "Says which part to ease.", "on": ["neck", "trunk"]},
             {"skill": "sip-of-water", "does": "Offers a sip."},
+            {"skill": "find", "does": "Looks for a thing.", "page": true},
             {"skill": "dance", "asked": true, "does": "Dances to the music."},
             {"skill": "pose", "asked": true, "does": "Changes the height.", "takes": [
                 {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
