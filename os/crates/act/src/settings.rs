@@ -221,7 +221,7 @@ mod tests {
             VoiceSetRequest::SERVICE,
             VoiceSetRequest::STEM,
             "voice",
-            VoiceSetRequest::CALLERS,
+            &[pai_bus::Writer::new("pai-act.service", "root")],
             pai_bus::caller::Caller {
                 pid: 1,
                 uid: 0,
