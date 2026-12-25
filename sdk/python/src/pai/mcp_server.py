@@ -107,7 +107,8 @@ mind/decision mind/moment/reply mind/moment/request mind/state
 robot/outcome setup/voice setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
 tasks/approvals world/events
 act/ask/reply act/ask/request act/now act/turns body/lease body/motors body/now memory/forgot_one
-memory/pages voice/now voice/phrase voice/stt
+memory/pages services/linked/reply services/linked/request voice/now voice/phrase voice/set/reply
+voice/set/request voice/stt
 """.split())
 
 # Publishing on these grants or takes away what the robot may see and hear.
