@@ -1439,12 +1439,12 @@ def scene_thought_welcome(messages, report, args, requests):
         return
     reply = replies[0]
     gap = (reply.payload.get("start_us", reply.at_us) - good[0].at_us) / 1e6
-    if not report.check(0 <= gap <= WINDOW_S, "case-after-the-hello", f"they answered {gap:.1f} s after the hello (window {WINDOW_S} s)"):
+    if not report.check(gap >= 0, "case-after-the-hello", f"they answered {gap:.1f} s after the hello" if gap >= 0 else "they answered before the hello was over"):
         return
     why = [(m.payload.get("called") or {}).get("why") for m in on(messages, "call/verdict")
            if m.payload.get("settled") and m.payload.get("line") == reply.payload.get("line")]
-    report.check(why == ["window"], "answer-called", "their answer, without the lamp's name, is called by the window" if why == ["window"]
-                 else f"their answer to the hello isn't called by the window: {why or 'no settled verdict'}")
+    report.check(why == ["for_me"], "answer-called", "their answer, without the lamp's name, is called: the model says it was for the lamp" if why == ["for_me"]
+                 else f"their answer to the hello isn't called: {why or 'no settled verdict'}")
 
 
 def scene_thought_note(messages, report, args, requests):
@@ -3136,13 +3136,13 @@ def scene_cut_by_sound(messages, report, args, requests):
     report.check(not more, "leaves-it", "nothing more is said" if not more else f"it speaks again at {ns(more)}")
 
 
-TOLD_LONG_US = 21_000_000    # a story this long has outlasted every window open before it (`pai-call`'s 20 s, and a call's 15 s)
+TOLD_LONG_US = 21_000_000    # a story this long has outlasted every call open before it (a call's 15 s)
 CALLED_WITHIN_US = 1_000_000
 
 
 def scene_cut_then_go_on(messages, report, args, requests):
     """He says "go on" into a story the lamp has told for 26 s, and it goes quiet a moment before his line begins: the line is called at
-    once, by the window, told as said over the lamp's words, and answered."""
+    once, told as said over the lamp's words, and answered."""
     lines = [m for m in on(messages, "hearing/line") if (m.payload.get("words") or "").strip().lower() == "go on"]
     if not need(report, lines, "the-go-on", "a heard \"go on\""):
         return
@@ -3163,9 +3163,7 @@ def scene_cut_then_go_on(messages, report, args, requests):
         return
     verdict = verdicts[0]
     called, took = verdict.payload.get("called") or {}, verdict.at_us - line.at_us
-    report.check(called.get("open") is True and called.get("why") == "window", "called-by-the-window",
-                 "the line is called, by the window" if called.get("open") and called.get("why") == "window"
-                 else f"the line is {'called by ' + str(called.get('why')) if called.get('open') else 'not called'}: nobody told `pai-call` that the lamp had just been speaking")
+    report.check(called.get("open") is True, "called", f"the line is called: {called.get('why')}" if called.get("open") else "the line is not called")
     report.check(took <= CALLED_WITHIN_US * args.speed, "called-at-once", f"settled {took / 1e6:.1f} s after its words")
     over = "words" in (verdict.payload.get("over") or [])
     # That the voice stopped for this very line is on no topic yet as the line begins: contract 0.184 tells it (Brain Loop,

@@ -1558,7 +1558,7 @@ def skill_dance_test():
 
 
 def cut_then_go_on_test():
-    def run(began_s=17.0, called=True, why="window", settled_s=53.1, over=("words",), again=True, quiet_first=True):
+    def run(began_s=17.0, called=True, why="for_me", settled_s=53.1, over=("words",), again=True, quiet_first=True):
         r = Recording().world(4.0)
         r.add(began_s, "voice/said", {"text": "A long story.", "finished": True}, source="voice").add(began_s, "voice/state", {"state": "speaking"}, source="voice")
         turn = {"line": "l2", "state": "speaking", "since_us": 52 * S}
@@ -1573,11 +1573,10 @@ def cut_then_go_on_test():
         if again:
             r.add(54.0, "voice/said", {"text": "From then on.", "finished": True}, source="voice")
         return r.world(72.0).run("cut-then-go-on")
-    expect("cut-then-go-on: called by the window and answered, passes", run(), 0, "PASS answered")
-    expect("cut-then-go-on: not called, as on the lamp, fails", run(called=False, settled_s=59.3, over=(), again=False), 1, "FAIL called-by-the-window: the line is not called")
+    expect("cut-then-go-on: called and answered, passes", run(), 0, "PASS answered")
+    expect("cut-then-go-on: not called, as on the lamp, fails", run(called=False, settled_s=59.3, over=(), again=False), 1, "FAIL called: the line is not called")
     expect("cut-then-go-on: silence after it fails", run(called=False, again=False), 1, "FAIL answered")
     expect("cut-then-go-on: called after six seconds fails", run(settled_s=59.0), 1, "FAIL called-at-once")
-    expect("cut-then-go-on: called for another reason isn't this fact", run(why="for_me"), 1, "FAIL called-by-the-window: the line is called by for_me")
     expect("cut-then-go-on: not told as over its words waits for contract 0.184", run(over=()), 0, "WARN told-as-over-its-words")
     expect("cut-then-go-on: a story of ten seconds is no case", run(began_s=42.0), 1, "FAIL case-long-story")
     expect("cut-then-go-on: a voice still speaking as he begins is no case", run(quiet_first=False), 1, "FAIL case-quiet-first")
@@ -2751,7 +2750,7 @@ def main():
     expect("reminder: pending again later fails", reminder_scene(comes_back=True).run("reminder"), 1, "FAIL done-in-the-schedule")
     expect("reminder-stalled: passes the same way", reminder_scene().run("reminder-stalled"), 0)
 
-    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None, answer_s=375, why="window"):
+    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None, answer_s=375, why="for_me"):
         r = Recording()
         event = {"skill": "welcome-back", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
@@ -2778,9 +2777,8 @@ def main():
         return r
 
     expect("thought-welcome: their answer to the hello not called fails", welcome(why=None).run("thought-welcome"), 1,
-           "FAIL answer-called: their answer to the hello isn't called by the window")
-    expect("thought-welcome: called by the thinking alone fails", welcome(why="for_me").run("thought-welcome"), 1, "FAIL answer-called")
-    expect("thought-welcome: an answer long after it is no case", welcome(answer_s=390).run("thought-welcome"), 1, "FAIL case-after-the-hello")
+           "FAIL answer-called: their answer to the hello isn't called")
+    expect("thought-welcome: an answer before it is over is no case", welcome(answer_s=366).run("thought-welcome"), 1, "FAIL case-after-the-hello")
 
     expect("thought-welcome: a pick given its turn passes, no `answered` said",
            welcome(let=False, turn="given").run("thought-welcome"), 0, "PASS let-through")
