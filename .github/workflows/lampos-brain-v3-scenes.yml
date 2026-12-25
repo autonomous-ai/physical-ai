@@ -40,123 +40,15 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: lampos-brain-v3-scenes-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: brain v3 — the virtual lamp, built once for the scenes
-    outputs:
-      built: ${{ steps.kept.outputs.built }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    # Not blocking until the PM calls the virtual lamp green (Reviewer 1, #12358): the flows need pieces 2, 3, 10, 11 and 14
-    # together, and a red here would hold each of them back from the merge loop. The steps still show red. Remove this line
-    # to make it blocking.
-    continue-on-error: true
-    steps:
-      - name: system packages
-        run: |
-          # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
-          # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
-          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets three minutes.
-          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
-          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
-          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
-          for s in /etc/apt/sources.list.d/*; do
-            [ -f "$s" ] || continue
-            [ "${s##*/}" = ubuntu.sources ] && continue
-            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
-          done
-          if ! sudo timeout -k 10 180 apt-get --error-on=any update; then
-            # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
-            # take the first mirror outside that domain that serves this release.
-            if [ "$(dpkg --print-architecture)" = amd64 ]; then
-              ms="http://mirrors.edge.kernel.org/ubuntu http://mirrors.ocf.berkeley.edu/ubuntu"
-            else
-              ms="http://mirrors.ocf.berkeley.edu/ubuntu-ports http://ftp.tu-chemnitz.de/pub/linux/ubuntu-ports"
-            fi
-            c=$(. /etc/os-release; echo "$VERSION_CODENAME")
-            u=
-            for m in $ms; do
-              if curl -sfI -m 15 "$m/dists/$c/InRelease" >/dev/null; then u=$m; break; fi
-            done
-            [ -n "$u" ] || { echo "::error::no fallback mirror answers"; exit 1; }
-            echo "::warning::apt-get update failed; retrying with $u"
-            for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
-              [ -f "$f" ] && sudo sed -i -E "s#mirror\+file:/etc/apt/apt-mirrors\.txt|https?://[a-z0-9.-]*(archive\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/?#$u#g" "$f"
-            done
-            sudo apt-get update
-          fi
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Rust 1.96.0
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: restore the registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
-          restore-keys: lampos-sim-registry-
-      - name: is the stream on this branch
-        id: stream
-        run: |
-          if [ -f os/crates/thought/Cargo.toml ]; then echo "here=yes" >> "$GITHUB_OUTPUT"
-          else echo "here=no" >> "$GITHUB_OUTPUT"; echo "::notice::no os/crates/thought on this branch yet: the stream's scenes are skipped until pai-thought (piece 2) lands"; fi
-      - name: build the virtual lamp (release, sim-paths), as run-scene.py builds it, and its first scene
-        if: steps.stream.outputs.here == 'yes'
-        run: |
-          mkdir -m 700 -p "$HOME/.lampsim"
-          # Exit 1 is a failed check (the scene's own step below says it); exit 2 is a build or run that didn't happen.
-          python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-step --root "$HOME/.lampsim" || [ $? -eq 1 ]
-      # The scenes play on two machines from this one build, no more, so release builds never wait for one (PM 23:18): 62 minutes one after another (run 51339927771), the build 10
-      # of them. Never side by side on one machine: their checks time the lamp to the second.
-      - name: keep the programs for the scenes
-        id: kept
-        if: steps.stream.outputs.here == 'yes'
-        run: |
-          cd os/target/release
-          find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"
-          echo ./builtin-skills >> "$RUNNER_TEMP/programs"
-          tar -czf "$RUNNER_TEMP/virtual-lamp.tgz" -T "$RUNNER_TEMP/programs"
-          echo "built=yes" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        if: steps.kept.outputs.built == 'yes'
-        with:
-          name: brain-v3-virtual-lamp
-          path: ${{ runner.temp }}/virtual-lamp.tgz
-          retention-days: 1
-          compression-level: 0
-      - name: keep the check logs and the lamp's log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: brain-v3-scenes-build
-          path: |
-            /home/runner/.lampsim/**/check.log
-            /home/runner/.lampsim/**/sim.log
-            /home/runner/.lampsim/**/topics.txt
-            /home/runner/.lampsim/**/rec.log
-            /home/runner/.lampsim/**/brain/*.asked.jsonl
-          if-no-files-found: warn
-          # The scenes' folders are under ~/.lampsim, a hidden folder upload-artifact skips unless told.
-          include-hidden-files: true
-          retention-days: 7
-
   scenes:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
-    needs: build
-    # No build, no scenes: a table of blanks would read as a pass.
-    if: needs.build.outputs.built == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     # Not blocking, as the build job above.
@@ -175,6 +67,9 @@ jobs:
         with:
           name: brain-v3-virtual-lamp
           path: ${{ runner.temp }}
+          # This run branch only: Build A's programs, built by that run from f63744b9d9.
+          run-id: 51733990173
+          github-token: ${{ github.token }}
       - name: unpack the virtual lamp
         run: |
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
