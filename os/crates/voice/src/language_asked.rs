@@ -20,6 +20,9 @@
 //! Anyone heard at the lamp may ask, as for the volume (the Lead's call on
 //! #10737). Only for a line heard at the lamp (`heard`), never a typed one
 //! or a skill's, and not while onboarding is under way. Never a skill.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::Tool;
 use serde_json::{Value, json};
 use std::path::Path;

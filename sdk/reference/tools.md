@@ -168,12 +168,14 @@ For talk:
 
 - `about` (may be left out): integer. The number of work under way that their words are about: "make it shorter".
 - `offer` (may be left out): string. The offer they said yes to.
+- `on` (may be left out): string. Only when they said where this longer work is to be done: "robot" for yourself, or a computer as your status names it ("office", "claude on computer 2").
 - `skill` (may be left out): string. A skill's name, from the list.
 - `task` (may be left out): string. Longer work, as they asked for it.
 - `words` (may be left out): string. What they said, and what the work needs to know.
 
 For thinking:
 
+- `on` (may be left out): string. Only when they said where this longer work is to be done: "robot" for yourself, or a computer as your status names it ("office", "claude on computer 2").
 - `skill` (may be left out): string. A skill's name, from the list.
 - `task` (may be left out): string. Longer work, as they asked for it.
 - `words` (may be left out): string. What they said, and what the work needs to know.

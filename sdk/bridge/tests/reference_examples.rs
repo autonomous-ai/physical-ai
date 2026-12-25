@@ -87,6 +87,8 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::MicrophonePrivacy>(&mut failed, "topics.md voice/privacy", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "controller_boot": "example", "microphone_generation": 1, "observed_us": 1, "expires_at_us": 1, "permitted": true, "physical_muted": true, "no_slide": true}"#);
     check::<pai_msgs::VoiceProgress>(&mut failed, "topics.md voice/progress", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "state": "resting", "accepting_input": true, "event": "state", "first_audio_us": 1, "audio_generation": 1, "held": true, "face": "listening"}"#);
     check::<pai_msgs::Speech>(&mut failed, "topics.md voice/said", r#"{"text": "example", "finished": true, "locale": "example", "request": 1}"#);
+    check::<pai_msgs::VoiceSetReply>(&mut failed, "topics.md voice/set/reply", r#"{"value": "example", "changed": true, "note": "example"}"#);
+    check::<pai_msgs::VoiceSetRequest>(&mut failed, "topics.md voice/set/request", r#"{"line": "example", "name": "example", "value": "example"}"#);
     check::<pai_msgs::VoiceSound>(&mut failed, "topics.md voice/sound", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "start_us": 1, "end_us": 1, "level": 0.5, "audio_generation": 1}"#);
     check::<pai_msgs::VoiceState>(&mut failed, "topics.md voice/state", r#"{"state": "resting"}"#);
     check::<pai_msgs::SttUse>(&mut failed, "topics.md voice/stt", r#"{"model": "nova", "open": true, "why": "line", "request": 1, "from_us": 1, "took_ms": 1, "used": true}"#);
@@ -193,6 +195,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);
     check::<pai_msgs::SetupLanguage>(&mut failed, "topics.md setup/language", r#"{"language": "example"}"#);
+    check::<pai_msgs::SetupVoice>(&mut failed, "topics.md setup/voice", r#"{"voice": "example", "own": "example"}"#);
     check::<pai_msgs::SetupZone>(&mut failed, "topics.md setup/zone", r#"{"zone": "example"}"#);
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
