@@ -112,6 +112,11 @@ THINK["moves"] = THINK["bare"].replace("- act: one act by its name", "- move: on
 if os.environ.get("SHIPPED"):
     PAGE = lambda n: open(os.path.join(os.environ["SHIPPED"], n + ".md")).read()
     THINK["shipped"] = "\n".join([PAGE("character") + PAGE("steps"), PAGE("manners"), T["stream_skills"], "\n".join(f"- {s['name']}: {s['description']}" for s in ASKED_SKILLS), PAGE("record")])
+    if os.environ.get("ASKED_FOR"):  # `shipped 14`: only the skills somebody asks for by name (a `tool` in their skill.toml), ASKED_FOR a json list of them; the acts close the opening in both, as thought/src/main.rs has it (cbbf54cc3a)
+        told = "\n\nYour acts, by name, and what each shows:\n" + "\n".join(f"{n}: {t}" for n, t in L.files(os.environ["LIBRARY"]).items()); few = json.load(open(os.environ["ASKED_FOR"]))
+        THINK["shipped"] += told; THINK["shipped 14"] = THINK["shipped"].replace("\n".join(f"- {s['name']}: {s['description']}" for s in ASKED_SKILLS), "\n".join(f"- {s['name']}: {s['description']}" for s in ASKED_SKILLS if s["name"] in few)); assert THINK["shipped 14"] != THINK["shipped"]
+        last = [f"- {s['name']}: {s['description']}" for s in ASKED_SKILLS if s["name"] in few][-1]; assert THINK["shipped 14"].count(last) == 1
+        THINK["shipped 16"] = THINK["shipped 14"].replace(last, last + "\n" + "\n".join(f"- {n}: {d}" for n, d in S.SKILLS if n in ("calendar", "mail")))  # and the contract's two that somebody asks for, which have no `tool` today
 def as_call(kind, what):
     """A line of `kinds` as the tool it stands for, so that `way` counts all sides alike. Words the tool doesn't take stay in, and count as wrong."""
     m = re.match(r"([^{]*)(\{.*\})?", what, re.S); word = m[1].strip().rstrip("."); more = load(m[2]) if m[2] else {}
@@ -130,7 +135,7 @@ def think(side, said, w):
     b = stream({"model": "qwen/qwen4-35b-a3b", "messages": [{"role": "system", "content": THINK[side]}, {"role": "user", "content": "At 10:41 on Thursday: nothing new."}, {"role": "assistant", "content": last}, {"role": "user", "content": [{"type": "text", "text": m}, {"type": "image_url", "image_url": {"url": pic}}]}], "temperature": .3, "reasoning_effort": "none", "stream": True})
     if b is None: return None
     raw = b[0]; acts = re.findall(r"^- (\w+): *(.*)$", raw.split("actions:")[-1], re.M)
-    return dict(text=raw, later=[], calls=[as_call(k, w) for k, w in acts] if side in ("kinds", "bread", "acts", "bare", "moves", "shipped") else [(k, (load(w) if w.strip().startswith("{") else w)) for k, w in acts], marks=0, word=None, act=b[4])
+    return dict(text=raw, later=[], calls=[as_call(k, w) for k, w in acts] if side in ("kinds", "bread", "acts", "bare", "moves", "shipped", "shipped 14", "shipped 16") else [(k, (load(w) if w.strip().startswith("{") else w)) for k, w in acts], marks=0, word=None, act=b[4])
 # ---- which way
 def way(side, name, ans):
     kind, _, _, *want = ASKS[name]; calls = [(n, i) for n, i in ans["calls"]]; look_up = [n for n, _ in calls if n not in GESTURE]
@@ -140,6 +145,9 @@ def way(side, name, ans):
     fit = want[1 if side.startswith("today") else 0]
     if fit is None: return "no way today"
     if side in ("acts", "bare", "moves") and name in ("dance", "show"): fit = {"move": lambda i: bool({"dance": {"music_jazz", "dance_529"}, "show": {"light_show"}}[name] & set(i.get("moves") or []))}
+    if side.startswith("shipped") and name in ("dance", "calendar", "mail"):  # the lamp's own names for the same: a dance is an act too, and its calendar and mail skills are called by the morning
+        if name == "dance": fit = {**fit, "move": lambda i: bool({"music_jazz", "dance_529"} & set(i.get("moves") or []))}
+        else: fit = {"start_task": lambda i: i.get("skill") in {"calendar": ("calendar", "tomorrows-plan", "morning-agenda"), "mail": ("mail", "morning-mail")}[name]}
     def good(n, i):
         try: return n in fit and fit[n](i if isinstance(i, dict) or MIND == "think" and side == "today" else {"_": i})
         except AttributeError: return False
