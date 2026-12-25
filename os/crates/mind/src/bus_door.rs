@@ -120,7 +120,7 @@ pub struct BusSenses {
     judged: Arc<crate::held::Calls>,
     said: Arc<Mutex<SaidLately>>,
     care: Arc<Mutex<Care>>,
-    sounds: Arc<Mutex<Sounds>>,
+    sounds: Arc<Mutex<crate::sounding::Sounding>>,
 }
 
 /// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
@@ -626,47 +626,47 @@ impl Reads for Verdicts {
     }
 }
 
-/// `voice/playout` and `voice/sentence`, and what they say of the words that sound now.
-struct Sounds {
-    plays: Option<pai_bus::Subscriber>,
-    sentences: Option<pai_bus::Subscriber>,
-    now: crate::sounding::Sounding,
-}
-
-impl Sounds {
-    fn new(bus: &Bus) -> Self {
-        use pai_msgs::{VoicePlayout, VoiceSentence};
-        let on = |topic: &str, kind: &str| {
-            let read = bus.subscribe_typed(topic, "mind", kind);
-            read.map_err(|error| eprintln!("pai-mind: {topic}: a talk makes no room: {error}"))
-                .ok()
-        };
-        Self {
-            plays: on(VoicePlayout::TOPIC, VoicePlayout::TYPE),
-            sentences: on(VoiceSentence::TOPIC, VoiceSentence::TYPE),
-            now: Default::default(),
-        }
+/// Where the sentence that sounds now ends, by `voice/playout` and `voice/sentence`. Each is taken as
+/// it comes: a piece of sound is told as it plays and is good for a fifth of a second.
+fn keep_sounding(bus: &Bus) -> Arc<Mutex<crate::sounding::Sounding>> {
+    use pai_msgs::{VoicePlayout, VoiceSentence};
+    let sounds: Arc<Mutex<crate::sounding::Sounding>> = Arc::default();
+    let on = |topic: &str, kind: &str| {
+        let read = bus.subscribe_typed(topic, "mind", kind);
+        read.map_err(|error| eprintln!("pai-mind: {topic}: a talk makes no room: {error}"))
+            .ok()
+    };
+    if let Some(plays) = on(VoicePlayout::TOPIC, VoicePlayout::TYPE) {
+        keep(
+            plays,
+            "mind-playout",
+            Arc::clone(&sounds),
+            |sounds, told| {
+                let piece = told.parse::<VoicePlayout>().ok();
+                if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
+                    && let Ok(mut sounds) = sounds.lock()
+                {
+                    sounds.plays(&piece, told.gap);
+                }
+            },
+        );
     }
-}
-
-impl Reads for Sounds {
-    fn read(&mut self) {
-        // A sentence is told of once some of its answer has played.
-        while let Some(Ok(Some(message))) = self.plays.as_mut().map(|on| on.recv(Duration::ZERO)) {
-            let piece = message.parse::<pai_msgs::VoicePlayout>().ok();
-            if let Some(piece) = piece.filter(|piece| piece.check().is_ok()) {
-                self.now.plays(&piece);
-            }
-        }
-        while let Some(Ok(Some(message))) =
-            self.sentences.as_mut().map(|on| on.recv(Duration::ZERO))
-        {
-            let told = message.parse::<pai_msgs::VoiceSentence>().ok();
-            if let Some(told) = told.filter(|told| told.check().is_ok()) {
-                self.now.sentence(told);
-            }
-        }
+    if let Some(sentences) = on(VoiceSentence::TOPIC, VoiceSentence::TYPE) {
+        keep(
+            sentences,
+            "mind-sentences",
+            Arc::clone(&sounds),
+            |sounds, told| {
+                let one = told.parse::<VoiceSentence>().ok();
+                if let Some(one) = one.filter(|one| one.check().is_ok())
+                    && let Ok(mut sounds) = sounds.lock()
+                {
+                    sounds.sentence(one);
+                }
+            },
+        );
     }
+    sounds
 }
 
 /// `voice/care`, from its one writer, checked by the kernel on a lamp.
@@ -832,8 +832,7 @@ impl BusSenses {
             kept: VecDeque::new(),
         }));
         keep_reading(&verdicts, "mind-verdicts");
-        let sounds = Arc::new(Mutex::new(Sounds::new(&bus)));
-        keep_reading(&sounds, "mind-sounds");
+        let sounds = keep_sounding(&bus);
         let pages = Arc::new(Mutex::new(crate::pages::Pages::new(&bus)));
         crate::pages::keep(&pages);
         let told = subscribe_care(&bus);
@@ -1234,9 +1233,8 @@ impl Senses for BusSenses {
         asks.any(|ask| ask.asked_by.is_some_and(|by| !mine(&by)))
     }
     fn sentence_ends(&self) -> Option<(u32, Duration)> {
-        let mut sounds = self.sounds.lock().ok()?;
-        sounds.read();
-        sounds.now.ends(self.bus.now().monotonic_us)
+        let sounds = self.sounds.lock().ok()?;
+        sounds.ends(self.bus.now().monotonic_us)
     }
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()

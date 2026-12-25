@@ -9654,6 +9654,60 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     assert!(!beside("h-1.2-9", &owed, &[]));
 }
 
+/// The voice tells each piece of its sound as it plays, good for a fifth of a second, and nobody asks
+/// where the sentence ends until something waits: by then the mind has had them all.
+#[test]
+fn the_end_of_a_sentence_is_known_though_nobody_asked_while_it_sounded() {
+    use pai_msgs::{VoicePlayout, VoiceSentence};
+    const PIECE_US: u64 = 20_000;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut plays = bus
+        .publisher_declared(VoicePlayout::TOPIC, &VoicePlayout::declaration(), "voice")
+        .unwrap();
+    let mut sentences = bus
+        .publisher_declared(VoiceSentence::TOPIC, &VoiceSentence::declaration(), "voice")
+        .unwrap();
+    let from_us = bus.now().monotonic_us;
+    for (at, from_ms, to_ms) in [(0, 0, 900), (20, 900, 5_000)] {
+        let one = VoiceSentence {
+            request: 7,
+            at,
+            characters: 20,
+            from_ms,
+            to_ms: Some(to_ms),
+        };
+        sentences.publish_json(from_us, &one).unwrap();
+    }
+    for sequence in 0..75 {
+        let start_us = from_us + sequence * PIECE_US;
+        let wait_us = start_us.saturating_sub(bus.now().monotonic_us);
+        std::thread::sleep(Duration::from_micros(wait_us));
+        let at_us = bus.now().monotonic_us;
+        let piece = VoicePlayout {
+            stamp: pai_msgs::ClockStamp {
+                clock_id: "boot".into(),
+                at_us,
+                sequence,
+            },
+            session_id: "s".into(),
+            turn: 7,
+            request: 7,
+            start_us,
+            end_us: start_us + PIECE_US,
+            level: 0.5,
+        };
+        plays.publish_json(at_us, &piece).unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    let into_us = bus.now().monotonic_us - from_us;
+    let (characters, left) = senses.sentence_ends().expect("it still sounds");
+    assert_eq!(characters, 40);
+    let off_us = (5_000_000 - into_us).abs_diff(left.as_micros() as u64);
+    assert!(off_us < 50_000, "{off_us} us off");
+}
+
 /// A line said while the tea is told ends the story there: nothing more of it is said, and what was
 /// heard of it is known. With nothing waiting, or nothing left after the sentence, it goes on.
 #[tokio::test]

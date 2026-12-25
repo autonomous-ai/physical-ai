@@ -1018,7 +1018,11 @@ impl Act {
                 });
                 Ok(true)
             }
-            turns::Withdrawn::Holds(turns::Device::Voice) if self.pieces.sent(id) => {
+            // A long talk's turn has run out while the voice still says it: the voice has it until its
+            // end is told.
+            turns::Withdrawn::Holds(turns::Device::Voice) | turns::Withdrawn::Over
+                if request.from == pai_msgs::ActFrom::Talk && self.pieces.sent(id) =>
+            {
                 self.parts.send(turns::Ask::Hush {
                     id: request.id.clone(),
                     of: id.to_owned(),
@@ -2738,7 +2742,7 @@ mod tests {
     use super::*;
     use std::sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     };
 
     /// A part's answer comes back to the asker of `act/ask` as it came: taken with its note and its
@@ -3336,20 +3340,31 @@ mod tests {
                 "action": {"kind": "withdraw", "what": "p1"}}),
         ];
         let ask_bus = bus.clone();
+        // It is taken back after its turn has run out, as in the middle of a long story.
+        let later_us = std::sync::Arc::new(AtomicU64::new(0));
+        let later = std::sync::Arc::clone(&later_us);
         let asker = thread::spawn(move || {
             let mut client =
                 Client::new_private(&ask_bus, ActAskReply::SERVICE, ActAskReply::STEM, "mind")
                     .unwrap();
             asks.map(|body| {
                 let id = body["id"].as_str().unwrap().to_owned();
+                if id == "w1" {
+                    later.store(2 * turns::HOLDS_US, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(50));
+                }
                 let reply = client.call(&id, &body, Duration::from_secs(5)).unwrap();
                 serde_json::from_value::<ActAskReply>(reply).unwrap()
             })
         });
         while !asker.is_finished() {
-            act.poll(pai_ipc::monotonic_us());
+            let now = pai_ipc::monotonic_us() + later_us.load(Ordering::SeqCst);
+            act.senses_at = Some((now, true));
+            act.hold_at = Some((now, Vec::new()));
+            act.poll(now);
             thread::sleep(Duration::from_millis(1));
         }
+        assert!(!act.turns.has("p1"), "its turn has run out");
         let replies = asker.join().unwrap();
         let _ = done.send(());
         let heard = speaks.join().unwrap();
