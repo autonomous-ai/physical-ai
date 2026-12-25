@@ -34,7 +34,7 @@ class Feed(unittest.TestCase):
         self.deleted = []
         self.build(90001)
 
-    def build(self, seq, published=True, level=19):
+    def build(self, seq, published=True, level=20):
         """A signed main build: its pinned release and the rolling head both serve its manifest."""
         tag, commit = f"lampos-lamp-voice-{seq}", f"{seq:040x}"
         raw = json.dumps(dict(channel="lamp-voice", sequence=seq, commit=commit,
@@ -167,6 +167,11 @@ class Feed(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "keeps every lamp"):
             self.run_feed()
         self.assertEqual(self.live()["revision"], 3)
+
+    def test_a_level_19_head_with_no_parts_takes_a_first_grant(self):
+        self.build(90002, level=19)
+        self.run_feed()
+        self.assertEqual(self.live()["sequence"], 90002)
 
     def test_a_level_18_head_only_renews_the_lamps_it_already_admits(self):
         self.build(90002, level=18)
