@@ -9,7 +9,7 @@
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{FirstUpdate, SetupMeeting, WorldEvent, WorldEventKind, WorldState, WorldView};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use std::{fs, io};
 
 /// The file's name, beside setup's marker.
@@ -159,14 +159,6 @@ fn first(fact: &mut Option<u64>, at: Option<u64>) {
     *fact = fact.or(at);
 }
 
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| {
-            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-        })
-}
-
 /// How a run ended.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Ended {
@@ -180,10 +172,11 @@ pub enum Ended {
 
 /// Says `setup/meeting` on `bus` for the lamp whose setup marker is `marker`, at the start and as each
 /// fact comes true, until nothing is left or `until`. `walk` is the voice's old one ([`WALK`]), read
-/// only while the lamp has no file.
+/// only while the lamp has no file. Its time is the bus's, which on the virtual lamp is a scene's.
 pub fn run(bus: &Bus, marker: &Path, walk: &Path, until: Option<Instant>) -> io::Result<Ended> {
     let path = beside(marker);
     let first_update = crate::first_update::beside(marker);
+    let now_ms = || bus.now().unix_ms;
     let updating = || FirstUpdate::read(&first_update).is_some_and(|file| file.owed(now_ms()));
     let kept = match read(&path)? {
         Some(kept) => kept,
@@ -196,10 +189,11 @@ pub fn run(bus: &Bus, marker: &Path, walk: &Path, until: Option<Instant>) -> io:
     let mut world = bus.subscribe_typed(WorldView::TOPIC, crate::SUBSCRIBER, WorldView::TYPE)?;
     let mut out =
         bus.publisher_declared(SetupMeeting::TOPIC, &SetupMeeting::declaration(), "setup")?;
+    out.stamp_monotonic_clock();
     let mut meeting = Meeting::new(kept);
     meeting.met.updating = updating();
     let mut said = kept;
-    say(&mut out, &path, &meeting.met, &mut said, true)?;
+    say(&mut out, bus, &path, &meeting.met, &mut said, true)?;
     while !meeting.over() {
         if until.is_some_and(|until| Instant::now() >= until) {
             return Ok(Ended::Stopped);
@@ -218,7 +212,7 @@ pub fn run(bus: &Bus, marker: &Path, walk: &Path, until: Option<Instant>) -> io:
             }
         }
         meeting.met.updating = updating();
-        say(&mut out, &path, &meeting.met, &mut said, false)?;
+        say(&mut out, bus, &path, &meeting.met, &mut said, false)?;
     }
     Ok(Ended::AllMet)
 }
@@ -226,6 +220,7 @@ pub fn run(bus: &Bus, marker: &Path, walk: &Path, until: Option<Instant>) -> io:
 /// Keeps `met` and then says it, when it is another than was `said` or at the start.
 fn say(
     out: &mut Publisher,
+    bus: &Bus,
     path: &Path,
     met: &SetupMeeting,
     said: &mut SetupMeeting,
@@ -237,13 +232,14 @@ fn say(
         return Ok(());
     }
     *said = *met;
-    out.publish_json(pai_ipc::monotonic_us(), met).map(drop)
+    out.publish_json(bus.now().monotonic_us, met).map(drop)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::{Value, json};
+    use std::time::SystemTime;
 
     /// `world/state` with nobody there, and `more`.
     fn world(talk_open: bool, more: Value) -> WorldView {
