@@ -441,6 +441,9 @@ impl Own {
 
 /// An answer the mind gave the voice, over by all it knows.
 struct JustSaid {
+    /// When the line it answers was said: a forget after that lets the answer go too, as "The picnic
+    /// is gone" is told after the forget and names it. As the last lines off the bus.
+    said_us: u64,
     /// When its words began to be written, on [`clock::now_us`]'s clock.
     began_us: u64,
     over_us: u64,
@@ -2532,7 +2535,7 @@ impl Mind {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
         if let Ok(mut just_said) = self.just_said.lock() {
-            just_said.take_if(|said| said.began_us <= forgot_us);
+            just_said.take_if(|said| said.said_us <= forgot_us);
             // The voice tells the line of a talk after its end, and the end may be lost: asked in
             // between, the model knew nothing of the answer it had just given, and gave it again
             // (the main test lamp, 25 Dec 14:03:31).

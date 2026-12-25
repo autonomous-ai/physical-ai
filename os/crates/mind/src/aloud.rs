@@ -600,6 +600,7 @@ impl Mind {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
         let id = new_id("d");
         let answers = line.line.clone();
+        let said_us = line.said_us();
         // The voice has a turn open for every line but the stream's, and it ends by its talk.
         let turn_open = line.why != Some(CalledWhy::ForMe);
         let (out, words) = mpsc::channel(16);
@@ -634,7 +635,7 @@ impl Mind {
                 self.owed_answered(&answers, self.heard_of(&answers, said));
                 self.let_go_of_the_waiting();
                 self.keep_cut(&answers, said);
-                self.keep_said(&answers, said);
+                self.keep_said(&answers, said_us, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
             }
         );
@@ -643,7 +644,7 @@ impl Mind {
 
     /// The answer to `line`, for whoever is asked before the voice has told its line. One cut is
     /// told by how much was heard of it ([`Self::keep_cut`]).
-    fn keep_said(&self, line: &str, said: Said) {
+    fn keep_said(&self, line: &str, said_us: u64, said: Said) {
         let whole = said == Said::Whole;
         let words = self
             .held
@@ -651,6 +652,7 @@ impl Mind {
             .filter(|(_, words)| !words.is_empty() && (whole || said == Said::Cut(None)));
         if let Ok(mut just_said) = self.just_said.lock() {
             *just_said = words.map(|(began_us, text)| crate::JustSaid {
+                said_us,
                 began_us,
                 over_us: crate::clock::now_us(),
                 text,
