@@ -273,6 +273,7 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
     # Made from a number (made-scene.py), for a count: `--seed` says which.
+    "made-skills30": dict(made="skills30", at="10:00", speed=1, beside=("skill-owner.py",), run=("--kit", "--brain")),
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-arrivals": dict(made="arrivals", at="10:00", speed=1, run=LOOP),
     "made-returns": dict(made="returns", at="10:00", speed=1, owner="Ana", run=LOOP),

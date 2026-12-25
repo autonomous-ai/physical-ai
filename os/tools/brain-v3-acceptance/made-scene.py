@@ -639,13 +639,44 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def skills30(seed):
+    """The same ten installs exercised in three ways on independent lamps."""
+    index, part = divmod(int(seed) - 1, 3)
+    part = ("use", "remove", "broken")[part]
+    name = ("harbour", "sunset", "iris", "forest", "orchid", "beach", "ocean", "berry", "lake", "dawn")[index] + "-signal"
+    colour = ("blue", "orange", "purple", "cyan", "pink")[index % 5]
+    label = name.replace("-", " ")
+    damage = ('\n[unclosed\n', '\ninvalid_step = true\n', '\nlight = {}\n')[index % 3]
+    case = dict(part=part, skill=name, colour=colour, damage=damage)
+    events = [(4, "arrive"), (7, "sit")]
+    turns = []
+    def ask(t, key, skill=None, words=None):
+        events.append((t, "say Hey Lamp, " + key))
+        if skill:
+            turns.append(dict(when=key, calls=[dict(name=skill.replace("-", "_"), arguments={})]))
+            turns.append(dict(role="tool", say="There you go."))
+        else:
+            turns.append(dict(when=key, say=words))
+    if part == "broken":
+        case["words"] = f"I couldn't load the {label} skill."
+        ask(15, f"what happened to my {label} skill?", words=case["words"])
+        ask(26, "show me the desk beacon.", "desk-beacon")
+    else:
+        ask(15, f"show me the {label}.", name)
+        if part == "remove":
+            ask(29, f"do you still have the {label} skill?", words="I don't have that one now.")
+    turns.append(dict(again=True, say="Okay."))
+    events.append((31 if part == "use" else 43, "end"))
+    return events, turns, [case]
+
+
+KINDS = {"skills30": skills30, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](seed if kind == "skills30" else random.Random(f"{kind}-{seed}")), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

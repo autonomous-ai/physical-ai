@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-skills30", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -4948,6 +4948,54 @@ def never_begun_again(messages, case):
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.
 TIMER_TOLD_WITHIN_US = 10_000_000
+
+
+def scene_made_skills30(messages, report, args, requests):
+    """A live install, a removal, or a broken folder beside a working one."""
+    case, = the_cases(report, args)
+    part, name = case["part"], case["skill"]
+    tool = name.replace("-", "_")
+    folder = os.path.dirname(args.cases)
+    wrong = []
+    if not os.path.exists(os.path.join(folder, "owner.json")):
+        wrong.append("owner never finished")
+    heard = heard_lines(messages)
+    if len(heard) != (1 if part == "use" else 2):
+        wrong.append(f"heard {len(heard)}")
+    words = " ".join(m.payload.get("text", "") for m in on(messages, "voice/said"))
+    model = [r["body"] for r in requests if r.get("body", {}).get("tools")]
+    def offered(body):
+        return {t["function"]["name"] for t in body["tools"]}
+    initial = [r for r in model if r["messages"][-1]["role"] == "user"]
+    report.say("INFO", "owner", f"{part} {name}, {len(initial)} asks, {words!r}")
+    if not initial:
+        wrong.append("no request of model")
+    elif part != "broken" and tool not in offered(initial[0]):
+        wrong.append("new skill absent from model tools")
+    elif part == "remove" and (len(initial) < 2 or tool in offered(initial[-1])):
+        wrong.append("no second ask without removed tool")
+    if part == "broken":
+        if not initial or any(tool in offered(r) or "desk_beacon" not in offered(r) for r in initial):
+            wrong.append("wrong skills offered")
+        # A scripted apology alone proves nothing. The model must have learned
+        # the load failure from the lamp, before it produced a word.
+        if not initial or not any(name in str(m["content"]) for m in initial[0]["messages"] if m["role"] == "system"):
+            wrong.append("talk was not told which skill could not load")
+        if case["words"] not in words:
+            wrong.append("missing spoken explanation")
+    want = "desk-beacon" if part == "broken" else name
+    colour = "green" if part == "broken" else case["colour"]
+    done = [m.payload for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills"]
+    report.say("INFO", "skill-outcomes", str(done)[:400])
+    if len([e for e in done if e.get("outcome") == "did" and want in str(e)]) != 1:
+        wrong.append(f"{want} did not run exactly once")
+    lights = [p.payload.get("request", {}).get("light", {}) for p in on(messages, "light/show")]
+    if not any(l.get("colour") == colour and l.get("level") == 4 for l in lights):
+        wrong.append("no requested light")
+    if part in ("remove", "broken") and any(e.get("outcome") == "did" and name in str(e)
+        for e in (m.payload for m in on(messages, "robot/outcome") if heard and m.recv_us > heard[-1].recv_us)):
+        wrong.append("missing skill ran again")
+    one_case(report, f"{part} | {name}", wrong, f"ran {want}, showed {colour}")
 
 
 def scene_made_timers(messages, report, args, requests):
