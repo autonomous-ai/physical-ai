@@ -84,6 +84,8 @@ use std::io::{self, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
+use pai_agent_gateway::hermes::PICTURES;
+
 /// The custom provider's name in `providers:`.
 pub const PROVIDER: &str = "lamp";
 /// The model asked: the voice's DeepSeek default (`second_config.rs`'s
@@ -1145,11 +1147,6 @@ pub fn write_for(
     }
     Ok(written)
 }
-
-/// Where Hermes keeps a file of each picture a tool gave it, the robot's
-/// camera's among them, for a day (`cache_image_from_bytes`, v0.22.2): the
-/// first when it is there, as its installer makes it, else the second.
-const PICTURES: [&str; 2] = ["image_cache", "cache/images"];
 
 /// What Hermes kept of the person under `hermes_home`, gone (the owner's
 /// "forget everything"): its own memory and its [`PICTURES`] deleted, and

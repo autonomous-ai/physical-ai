@@ -6774,7 +6774,7 @@ dấu không ghi được thì trả lời `forget_failed`. Cuộc trò
 chuyện được giữ của mỗi agent trực tiếp được kết thúc và xóa
 (`Direct::forget`): ngay lập tức khi không có lượt nào đang chạy, nếu không
 thì sau lượt đó và trước lượt kế tiếp; trên Hermes phiên riêng của mỗi tác vụ
-mất đi khi nó kết thúc. Lần nào gateway từ chối thì được thử
+mất đi khi nó kết thúc, cùng các bức ảnh mà công cụ đưa cho nó. Lần nào gateway từ chối thì được thử
 lại và không giữ tác vụ nào; pai-tasks khởi động lại trước khi xong thì mất
 lần đó của OpenClaw. Những gì Hermes đã giữ về người dùng trước khi việc này bị tắt,
 `memories/` của chính nó và lời trong log, cũng bị xóa, cùng các bức ảnh mà

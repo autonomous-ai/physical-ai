@@ -11132,7 +11132,7 @@ puts it on the records
 mark that can't be written answers `forget_failed`. Each direct agent's
 kept conversation is ended and deleted (`Direct::forget`): at once when no
 turn is under way, else after it and before the next; on Hermes each task's
-own session goes at its end. One the gateway
+own session goes at its end, with the pictures its tools gave it. One the gateway
 refuses is tried again and holds no task; a restart of pai-tasks before it
 is done loses OpenClaw's. What Hermes kept of the person before that was switched
 off, its own `memories/` and the words in its logs, goes too, and so do the

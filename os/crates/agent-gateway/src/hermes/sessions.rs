@@ -91,13 +91,46 @@ pub(crate) enum Kept {
 
 /// Deletes session `id` with every session Hermes went on in when it made
 /// the conversation shorter: Hermes deletes the one it is asked for and
-/// leaves the others, so the newest goes first.
-pub(crate) fn delete(base: &str, key: &str, id: &str, within: Duration) -> Result<(), Kept> {
+/// leaves the others, so the newest goes first. Before that the pictures its
+/// tools gave it, in Hermes' own folder `home`: only the conversation says
+/// which files are its own.
+pub(crate) fn delete(
+    base: &str,
+    key: &str,
+    id: &str,
+    home: &Path,
+    within: Duration,
+) -> Result<(), Kept> {
     let deadline = Instant::now() + within;
     let call = |method: &'static str, path: String| -> Result<Resp, Kept> {
         let req = Req::new(method, &path).header("Authorization", format!("Bearer {key}"));
         http::call(base, &req, deadline).map_err(Kept::Failed)
     };
+    let mut read_so_far = 0;
+    loop {
+        let page = call(
+            "GET",
+            format!(
+                "/api/sessions/{id}/messages?include_compacted=true&order=oldest&limit={PAGE}&offset={read_so_far}"
+            ),
+        )?;
+        // Not read, its pictures' names would go with it: asked again later.
+        if !matches!(page.status, 200 | 404) {
+            return Err(Kept::Failed(HttpError::Io(page.error_words())));
+        }
+        let page = page.json();
+        for name in pictures(&page.to_string()) {
+            for folder in super::PICTURES {
+                // Not there: gone already, or in the other folder.
+                let _ = std::fs::remove_file(home.join(folder).join(name));
+            }
+        }
+        let returned = page["data"].as_array().map_or(0, Vec::len);
+        if returned < PAGE {
+            break;
+        }
+        read_so_far += returned;
+    }
     loop {
         let read = call(
             "GET",
@@ -117,6 +150,23 @@ pub(crate) fn delete(base: &str, key: &str, id: &str, within: Duration) -> Resul
             _ => return Err(Kept::Failed(HttpError::Io(deleted.error_words()))),
         }
     }
+}
+
+/// The messages read at a time.
+const PAGE: usize = 200;
+
+/// The names of Hermes' picture files in `text`, as it names them itself:
+/// `img_`, twelve hexadecimal digits and the picture's kind. A name only,
+/// never a path: what a conversation says is an agent's word.
+fn pictures(text: &str) -> impl Iterator<Item = &str> {
+    text.match_indices("img_").filter_map(|(at, start)| {
+        let id = at + start.len();
+        let dot = id + 12;
+        let of_its_own = text.get(id..dot)?.bytes().all(|b| b.is_ascii_hexdigit());
+        let kind = text.get(dot..)?.strip_prefix('.')?;
+        let long = kind.bytes().take_while(u8::is_ascii_alphanumeric).count();
+        (of_its_own && long > 0).then(|| &text[at..dot + 1 + long])
+    })
 }
 
 /// Writes `bytes` to `path` as a 0600 file, whole or not at all.
