@@ -136,6 +136,20 @@ fn a_line_opens_once_and_follows_its_placement() {
     );
 }
 
+/// The second reading of a line comes while the next one is open: that one stays open.
+#[test]
+fn a_second_reading_opens_no_line_again() {
+    let mut lines = Lines::default();
+    let slot = Some(0);
+    assert!(lines.heard(&heard("l-1", slot)).is_some());
+    assert!(lines.heard(&heard("l-2", slot)).is_some());
+    let mut better = heard("l-1", slot);
+    better.r#final = true;
+    better.again = Some(pai_msgs::ReadAgain::Better);
+    assert_eq!(lines.heard(&better), None);
+    assert_eq!(lines.heard(&heard("l-2", slot)), None);
+}
+
 #[test]
 fn a_placement_taken_back_drops_what_was_kept() {
     let mut kept = ready("a", 0);

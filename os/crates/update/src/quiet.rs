@@ -10,13 +10,13 @@
 //! anything but resting is someone in a turn. A voice that says nothing on
 //! the bus cannot be judged quiet: what cannot be seen is not quiet.
 //!
-//! A muted voice says no state, so its mute is read too (`voice/mute`, said
+//! A muted voice says no state, so its mute is read too (`gate/muted`, said
 //! once a second, #3770): muted, asleep or not, is quiet at once, since its
 //! microphones are closed and no turn can be cut. Under the same 3 s as the
 //! state, and never while a fresh state says a turn.
 //!
 //! The privacy slide closed is the same (the first builder on #4710): its
-//! mute is not `voice/mute`'s, and a voice muted by it says no state, so a
+//! mute is not `gate/muted`'s, and a voice muted by it says no state, so a
 //! lamp left on privacy was never quiet and took no update. It is read from
 //! the voice's newest lease (`voice/privacy`, `physical_muted`), by the same
 //! 3 s.
@@ -41,7 +41,7 @@ pub enum Heard {
     Speech,
     /// Its state (`voice/state`).
     State(Voice),
-    /// Its mute (`voice/mute`).
+    /// Its mute (`gate/muted`).
     Mute(VoiceMute),
     /// Its newest privacy lease (`voice/privacy`): whether it says the
     /// slide is closed.

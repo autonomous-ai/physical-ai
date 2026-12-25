@@ -12,6 +12,7 @@
 //! known. A forget is gone from the very next line: nothing held from before it is told again. An
 //! answer under way is let go by the forget itself.
 use crate::{Line, Mind};
+use pai_local_time::LocalTime;
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryWeek};
 use serde_json::{Value, json};
 
@@ -72,6 +73,40 @@ impl Remembered {
     }
 }
 
+/// `us` in words, in days once it is two of them.
+pub fn for_how_long(us: u64) -> String {
+    match us / 86_400_000_000 {
+        0 | 1 => crate::now::for_how_long(us),
+        days => format!("{days} days"),
+    }
+}
+
+/// What the one in view for `here_s` said last before they came now, with what the lamp answered:
+/// the lines memory knows were theirs (contract 0.245). Told to the thinking, and to the talk that
+/// finds the words for what the thinking wants said, or it says "you're back!" and asks nothing.
+/// What was said since they came is told elsewhere. Empty for none.
+pub fn last_told(of: &MemoryOfPerson, here_s: u32, zone: &LocalTime, now_ms: u64) -> String {
+    let came_ms = now_ms.saturating_sub(u64::from(here_s) * 1_000);
+    let before = || of.last.iter().filter(|line| line.at_unix_ms < came_ms);
+    let Some(newest) = before().next_back() else {
+        return String::new();
+    };
+    let ago = for_how_long(now_ms.saturating_sub(newest.at_unix_ms) * 1_000);
+    let at = crate::time::at(zone, newest.at_unix_ms);
+    let mut text = format!(
+        "\nThe last you know they said to you, before they came now, was {ago} ago, at {at}:"
+    );
+    for line in before() {
+        for (whose, words) in [("they", &line.heard), ("you", &line.said)] {
+            let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
+            if !words.is_empty() {
+                text.push_str(&format!("\n  - {whose} said: \"{words}\""));
+            }
+        }
+    }
+    text
+}
+
 fn asked(whose: &str, asked: &[pai_msgs::memory_asked::Asked]) -> String {
     if asked.is_empty() {
         return String::new();
@@ -99,8 +134,8 @@ pub struct Asked {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Found {
     pub lines: Vec<String>,
-    /// Memory's numbers of the kept ones among them: what [`CORRECT`] may name.
-    pub kept: Vec<u64>,
+    /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
+    pub kept: Vec<(u64, String)>,
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.
@@ -158,6 +193,22 @@ pub fn alone_in_view(world: Option<&Value>) -> Option<String> {
 }
 
 impl Mind {
+    /// [`last_told`] of the one person in view, by the lamp's clock.
+    pub(crate) async fn last_note(&self, of: &MemoryOfPerson, world: Option<&Value>) -> String {
+        let here_s = world.and_then(|world| world["people"][0]["here_s"].as_u64());
+        let here_s = here_s
+            .and_then(|here| u32::try_from(here).ok())
+            .unwrap_or(0);
+        let clock = tokio::task::spawn_blocking(crate::time::zone_now).await;
+        let Some((zone, now_ms)) = clock.ok().flatten() else {
+            return String::new();
+        };
+        match last_told(of, here_s, &zone, now_ms) {
+            last if last.is_empty() => last,
+            last => format!("\n{last}"),
+        }
+    }
+
     /// What the lamp remembers before a word is said, of `person` too when the lamp knows who it is.
     pub(crate) async fn remembered(&self, person: Option<String>) -> Remembered {
         let senses = self.senses.clone();
@@ -183,7 +234,7 @@ impl Mind {
         line: &Line,
         person: Option<String>,
         args: &Value,
-        kept: &mut Vec<u64>,
+        kept: &mut Vec<(u64, String)>,
     ) -> Value {
         let asked = match asked_for(&line.line, person, args) {
             Ok(asked) => asked,

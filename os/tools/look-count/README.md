@@ -15,6 +15,10 @@ It takes 10 to 20 minutes, one question after the other: the relay allows a lamp
 - **Where nothing may be built,** `PAI_LOOK_BIN=DIR` takes `pai-search`, `look_count` and `forwarder` from a folder. All three have to be built with `--features pai-bus/sim-paths`, as the script does it.
 - **`PAI_LOOK_SETTINGS`** names other model settings than the product's, and **`PAI_LOOK_RELAY`** another address for the search. A key of another relay needs that relay's address as `deepseek_base_url` in the settings: with `llm_base_url` alone the model answers 404. **A second file** is another list of questions, each `{"kind", "ask"}`.
 
+- **`PAI_LOOK_ZONE`** is the time zone a person has set on the lamp (`Asia/Ho_Chi_Minh`). Without it the lamp has none, as before setup, and prices come from any country: of the first two hundreds, that is how two were wrong (26 Dec).
+- **`places.json`** is a second list: 20 questions whose answer hangs on the country, 20 on the town, and none names it.
+- **`rounds.json`** is a third: 12 questions the web hardly answers, three times each. It shows how many looks one question takes, and how often the lamp tells the same half answer.
+
 ## What comes out
 
 A line of JSON for each question, in `OUT.jsonl`:

@@ -38,8 +38,8 @@ fn shown(bus: &Bus) -> Result<Option<(Light, Duration)>, String> {
     }
 }
 
-/// Who says `voice/mute`: only the voice's own word counts.
-pub const MUTE_PUBLISHER: &str = "voice";
+/// Who says `gate/muted`: only the gate's own word counts.
+pub const MUTE_PUBLISHER: &str = "gate";
 
 /// Whether the voice says now that the lamp is asleep, put to sleep by a
 /// hand on its head: then the asleep face draws the ring and nothing says
@@ -47,7 +47,7 @@ pub const MUTE_PUBLISHER: &str = "voice";
 /// its 21:43 self-test failed the ring, and the app said "not working
 /// right").
 fn asleep(bus: &Bus) -> bool {
-    bus.latest(VoiceMute::TOPIC)
+    bus.latest(VoiceMute::GATE_TOPIC)
         .ok()
         .flatten()
         .is_some_and(|message| {
@@ -59,9 +59,9 @@ fn asleep(bus: &Bus) -> bool {
         })
 }
 
-/// The voice's `voice/mute` says asleep: still within its life (renewed
-/// every second, kept 3 s), from the voice itself, muted for sleep. A
-/// lapsed one, kept on the bus after the voice stopped, or one another part
+/// The gate's `gate/muted` says asleep: still within its life (renewed
+/// every second, kept 3 s), from the gate itself, muted for sleep. A
+/// lapsed one, kept on the bus after the gate stopped, or one another part
 /// wrote, says nothing (the Reviewer-lead's P2 on #4881), as the body's
 /// `sleep_in` reads it.
 pub fn said_asleep(expired: bool, source: &str, mute: Option<VoiceMute>) -> bool {

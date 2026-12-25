@@ -97,7 +97,16 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
   If `pai-hear` itself goes, the bus says that its writer is gone, and the mind answers the words it has.
 - **A line called after it was final** is said again with `coming`, then with how it went.
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
-- While both run beside each other, the old voice's `mind/hear` stays what the mind reads.
+- **The mind reads both ways:** `mind/hear` from the old voice, and `again` on `hearing/line`, which nobody says there
+  before the change-over. It says `had` once the line is settled and how it went is handed to who answers. A mind that
+  began since judges the line by the better words.
+- **Said again is not said twice:** the line and its verdict come more than once. `pai-mind` answers the line once.
+  `pai-world`, `pai-tasks`, `pai-act` and the thinking pass over a verdict with `again`: it tells of an older call.
+  The thinking tells its model nothing of `again`, and `pai-memory` opens no older line by it.
+- **`pai-hear` stopped before a reading was over:** it shows itself on `hearing/line` between lines too, so
+  `pai-mind` sees that who wrote `coming` is gone. The line is then answered by its first words, as with `not_read`.
+  World counts nobody as speaking, `pai-tasks` dates no "yes" later, and words of harm are answered once. A forget
+  since the line lets go of its better words too.
 
 **The words speech to text is told to listen for** are the lamp's name and its acts' names, as many as the service takes
 (100), and the journal says how many it had no room for.

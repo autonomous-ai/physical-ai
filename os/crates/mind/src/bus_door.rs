@@ -455,7 +455,22 @@ impl SaidLately {
                     if !heard_at.iter().any(|(id, _)| *id == line.line) {
                         heard_at.push_back((line.line.clone(), at_us));
                     }
-                    if line.r#final && line.words.is_some() {
+                    let known = heard_kept.iter().chain(&*wordless);
+                    let known = known.rev().find(|(_, known)| known.line == line.line);
+                    let known_us = known.map(|(at_us, _)| *at_us);
+                    // Its second reading (contract 0.265) is the same line, as old as it was: only better
+                    // words are news of it, and a forget since then has let go of them too.
+                    let at_us = match line.again {
+                        Some(_) => known_us.unwrap_or(line.start_us),
+                        None => at_us,
+                    };
+                    if line.again.is_some() && known_us.is_some() {
+                        if line.again == Some(pai_msgs::ReadAgain::Better) {
+                            heard_kept.retain(|(_, known)| known.line != line.line);
+                            wordless.retain(|(_, known)| known.line != line.line);
+                            heard_kept.push_back((at_us, line));
+                        }
+                    } else if line.r#final && line.words.is_some() {
                         heard_kept.push_back((at_us, line));
                     } else if line.r#final {
                         wordless.push_back((at_us, line));
@@ -1005,14 +1020,14 @@ fn number(entry: &Value) -> String {
     id.map_or_else(String::new, |id| format!(" (number {id})"))
 }
 
-/// Memory's answer to a recall: its lines, and the numbers of the kept ones.
+/// Memory's answer to a recall: its lines, and the kept ones among them by number.
 pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>) -> Found {
     let entries = reply["entries"].as_array().into_iter().flatten();
     Found {
         lines: recalled_lines(reply, now),
         kept: entries
             .filter(|entry| entry["kind"] == "kept")
-            .filter_map(|entry| entry["id"].as_u64())
+            .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
             .collect(),
     }
 }
@@ -1240,7 +1255,7 @@ impl Senses for BusSenses {
             .map(|line| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
                 theirs: false,
-                face: None,
+                by: crate::Sayer::default(),
                 text: line.text.clone(),
                 cut: line.cut,
                 as_is: false,

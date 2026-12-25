@@ -75,7 +75,9 @@ SOCKETS = {"pai-act": ["pai-act-run"]}
 # with it, as root and as pai, would leave it to whichever starts last. `back` starts the lamp's own
 # pai-actions, whose unit takes the folder and all in it again.
 OWN_SETTINGS = {"pai-voice": ["StateDirectory", "StateDirectoryMode", "PAI_OUTPUT_CAPS_DIR", "PAI_MIXER_CARD", "PAI_MIXER_CONTROL"],
-                "pai-actions": ["StateDirectory"]}
+                "pai-actions": ["StateDirectory"],
+                # Who may ask it for a linked account: it has read this itself since it answers the talk.
+                "pai-services": ["PAI_PRIVATE_ROOM"]}
 # How the voice has the mind's answers (its PAI_SECOND_AGENT_URL): as talks on
 # voice/say, the only way.
 HEAR = "bus:voice/say"

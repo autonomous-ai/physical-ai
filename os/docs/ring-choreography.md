@@ -278,6 +278,12 @@ At level 1 there is no room under it: there excited shows in the ring by its
 pace alone. Sad keeps the plain pace, since the pace leaves the lamp and
 `felt` doesn't. A light that is off keeps its ember, with no breath.
 
+**Its own light has the feeling's colour and shape** (`Face::feeling`): while the ring holds the light that shows what
+the lamp feels (its source is `LightRequest::FEELING`), a cold feeling makes white cool, and the breath has the
+feeling's direction. Toward somebody, a wide bright side goes round once a breath; away, the breath draws in to the foot
+of the ring; with neither the whole ring breathes as one. Both ease in over about a second. A colour somebody chose
+stays, and nobody else's light is changed.
+
 The breath begins where the plain one is and moves on at the pace, so a
 change of pace never makes it jump. With no fresh `world/state` the ring goes back to the
 plain breath. Tests: `held.rs` in `pai-expression`, `ring_mood.rs`,
