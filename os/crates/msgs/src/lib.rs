@@ -461,8 +461,7 @@ pub const SETUP_OPENED: &str = "Setup is open. Set my Wi-Fi again in the app.";
 
 /// The sleep line (#3748, `docs/controls.md`): said by a hand's hold on the
 /// head with `PAI_SLEEP_LINE=on`, played from the voice's speech cache
-/// (rendered at start in the product voice), and by the `go_to_sleep`
-/// function. The cache is keyed by these exact words.
+/// (rendered at start in the product voice). The cache is keyed by these exact words.
 pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 
 /// The line a replugged lamp says once (#9036, `docs/controls.md`), only
@@ -521,6 +520,10 @@ impl Audio {
     pub const TYPE: &str = "pai_msgs/Audio";
     pub const VERSION: u32 = 1;
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
+    /// Microphone 2 at the same moment as `mic2/audio`, cleaned so that a person who speaks while
+    /// the lamp does is kept, and more of the lamp's own voice with them. For who listens for one
+    /// word it knows; who asks whether anybody speaks at all reads `mic2/audio`.
+    pub const OVER_VOICE_TOPIC: &str = "mic2/over_voice";
     /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
     /// Sound a paired computer sends to the lamp's speaker (`speaker.stream`,
@@ -865,7 +868,34 @@ pub enum SpeakingState {
     Unknown,
 }
 
+/// A face the detector is at least this sure of counts as someone, however
+/// small: the voice's own bar for a face at the desk
+/// (`known_faces::AT_DESK_CONFIDENCE`). On the empty desk's six evenings
+/// (5 Dec) the faces found with nobody there scored 0.60 to 0.85, 20 of 23
+/// under 0.70 (`lamp-vision-evals` `data/presence-20261215`; #10725's asset
+/// `lampos-rows-10725`, `offline/presence-sources.txt`, part C).
+pub const SOMEONE_SURE: f32 = 0.70;
+
+/// A face at least this tall, as a share of the picture, counts as someone
+/// however unsure: someone near the lamp (`pai_eyes::who::NEAR_ENOUGH`). On the lamp's
+/// desk sessions the tallest face of someone there scored under 0.70 in 56
+/// of 12,685 looks, and was this tall or more in 55 of them (#10725's asset
+/// `lampos-rows-10725`, `offline/presence-sources.txt`, part B).
+pub const SOMEONE_TALL: f32 = 0.10;
+
+/// Whether a face shows someone at the lamp: sure ([`SOMEONE_SURE`]) or near ([`SOMEONE_TALL`]).
+/// The eyes' `room/presence` and `pai-world`'s `people[]` both go by it, so a face that is nobody
+/// to the one isn't somebody who came to the other.
+pub fn shows_someone(confidence: f32, tall: f32) -> bool {
+    confidence >= SOMEONE_SURE || tall >= SOMEONE_TALL
+}
+
 impl Face {
+    /// [`shows_someone`], by its box in the picture.
+    pub fn shows_someone(&self) -> bool {
+        shows_someone(self.confidence, self.ymax - self.ymin)
+    }
+
     /// The box lies in the picture and has a size, and the confidence is
     /// one.
     pub fn check(&self) -> Result<(), Invalid> {
@@ -3637,6 +3667,12 @@ pub fn sleep_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![(Audio::SLEEP_TOPIC, Audio::declaration())]
 }
 
+/// Microphone 2 with a person over the lamp's voice kept (`mic2/over_voice`), separate from the
+/// original seventeen.
+pub fn over_voice_topics() -> Vec<(&'static str, Declaration)> {
+    vec![(Audio::OVER_VOICE_TOPIC, Audio::declaration())]
+}
+
 /// Sound a computer plays through the lamp's speaker (`speaker/audio`),
 /// separate from the original seventeen: pai-control publishes it and the
 /// voice reads it only while it holds that computer's open stream.
@@ -3667,6 +3703,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(name_topics())
         .chain(stop_topics())
         .chain(sleep_audio_topics())
+        .chain(over_voice_topics())
         .chain(speaker_audio_topics())
         .chain(mute_topics())
         .chain(tasks_topics())
@@ -5326,6 +5363,17 @@ mod tests {
                 .iter()
                 .any(|(name, _)| *name == Audio::SLEEP_TOPIC)
         );
+    }
+
+    /// `mic2/over_voice` is a microphone's block like any other, and no program that asks for "the
+    /// microphones" by [`Audio::TOPICS`] gets it unasked.
+    #[test]
+    fn the_sound_with_a_person_over_the_lamp_is_declared_as_the_microphones() {
+        assert_eq!(
+            declaration_of(Audio::OVER_VOICE_TOPIC),
+            Some(Audio::declaration())
+        );
+        assert!(!Audio::TOPICS.contains(&Audio::OVER_VOICE_TOPIC));
     }
 
     /// `speaker1/play`: the voice's own sound put on the bus for a simulator, a

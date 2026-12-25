@@ -100,7 +100,9 @@ when it calls `Publisher::alive()` with nothing to publish, and removes it
 when it ends. An entry not refreshed for a lease (3 s unless the `Bus` is
 told another, the same for every process on a root) is a dead publisher's:
 whoever lists the publishers removes it. A publisher that was only silent
-puts its entry back with its next message.
+puts its entry back with its next message. An entry that says what was dropped
+(below) stays while its process runs, however long it is silent: it is not
+listed as a publisher after the lease, but its losses are still told.
 
 ### Publisher cadence in local fixtures
 
@@ -213,10 +215,17 @@ and keeps totals, for each subscriber too. It is an error only for a message
 too large or badly labelled, and once, not with every message, for a root it
 cannot use or more than 64 live subscribers, with how many were found.
 Past the cap a read tries at most 64 more, so a flood of live sockets costs
-it a bounded number of connects. `subs/` is read at most every 200 ms
-and when a subscriber is found dead (`body/gesture`'s publisher reads it with
-every message, so a listener that has just subscribed gets the next one); between reads, an event with nobody
-subscribed costs no system call but the publisher's own entry, once a second.
+it a bounded number of connects. `subs/` is read when somebody has come or gone
+since the last read, when a subscriber is found dead, and every 200 ms in any
+case, for a folder put in another's place. Whether somebody came the folder's
+own time says, asked with every message (one `fstat` on the handle held): a
+subscriber that has bound is sent the very next message. Until 25 Dec it waited
+for the next 200 ms look, so a part that had just started was never given an
+`act/request` or a `controls/touch` said in between, and an event is kept
+nowhere (8 of 6,006 in five plays of the virtual lamp). Where nobody has ever
+subscribed there is no `subs/` to ask: an event's publisher asks the topic's
+own folder, where the first subscriber makes it, and a `latest` value waits for
+the 200 ms look, since whoever comes finds it in its file.
 A publisher that declares its topic is the one case that fails at the start:
 it has to write the declaration, so it needs a root it can use.
 
@@ -224,8 +233,8 @@ A subscriber is not promised delivery. It is promised order within one
 publisher, none between two, and that loss shows: each message has `gap`, how
 many of its publisher's were missed since the last one received, and
 `publisher_restarted` when that publisher is a new instance whose count began
-again. A new subscriber waits up to 200 ms to be found, and what was sent
-before is not a gap. On a `latest` topic, `recv` with nothing waiting returns
+again. A new subscriber is sent the next message, and what was sent before it
+bound is not a gap. On a `latest` topic, `recv` with nothing waiting returns
 the file's value if the subscriber has not had it, so the newest value
 arrives though its datagram was dropped.
 
@@ -353,7 +362,8 @@ never a payload:
   for each subscriber it has dropped for. A publisher that never drops
   keeps the empty entry it always had, touched as before. `Bus::drops`
   and `pai-bus drops` read it; a subscriber that has gone may be listed
-  until its publisher next drops, and the totals go with the publisher.
+  until its publisher next drops, and the totals go with the publisher: not when
+it falls silent, but when its process ends.
 
 Nothing about delivery changes: the same non-blocking send and the same
 queues. The cost on the publish path is a comparison per message, a scan of
@@ -487,7 +497,9 @@ and type before opening either service. Use at least two path components
 
 The client subscribes before submitting. Reuse the service call ID on a
 retry. Filter events by the returned goal ID. A client can observe other
-goals too. Events have the usual loss and queue limits. A late observer
+goals too. A caller that never reads feedback or results opens
+`asking_private`, which subscribes to neither: a queue nobody reads stays full,
+and every later event counts as lost. Events have the usual loss and queue limits. A late observer
 can read the last snapshot, which can be stale after a crash. A new server
 starts a fresh ID sequence under a new publisher boot ID.
 
@@ -555,7 +567,7 @@ whose process died is `stale`. What is missing is `declaration none`,
 
 `drops [TOPIC]` prints one line for each subscriber of every topic, or of
 TOPIC: `<topic> <subscriber> dropped=<n>`, the sum of what the topic's live
-publishers say they dropped for it since each found it (above), `0` for a
+publishers, silent ones too, say they dropped for it since each found it (above), `0` for a
 subscriber none dropped for. It exits 1 for a TOPIC that is not on the bus.
 
 `hz` listens for `--seconds` (5) and prints one line, and exits 1 if no
@@ -1024,6 +1036,7 @@ of each, and its kind and period as a declaration, are in
 
 | Topic | What it carries | Kind | Published by | How often |
 |---|---|---|---|---|
+| `mic2/over_voice` | The same 20 ms of microphone 2 as on `mic2/audio`, with a person over the lamp's voice kept, and more of that voice: for `pai-stop` | stream | The voice, with `mic2/audio` | 50 a second |
 | `mic1/audio`, `mic2/audio` | Sound, 20 ms at a time (16 kHz, one channel), as `json+pcm`: what the voice hears after its echo canceller | stream | The voice, only with `PAI_BUS=on` and `PAI_BUS_AUDIO=on` (`bus_out.rs`, `MicOut`); the capture worker itself never touches the bus | 50 a second |
 | `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file. Read by the voice for take a look's picture (#10152, always since #10242; subscriber `voice_look`, only while a look waits, which the eyes take as a look pending; [second-voice.md](second-voice.md)) and by pai-seen, and by pai-control's fast camera stream (subscriber `control`, only while a computer's stream runs, #10547), and by pai-bridge's `camera/jpeg` (its kept message, `Bus::latest`, at each look while a kit client subscribes, the kit is on, the lamp is not private and the ring shows its mark: the PM's c7719145864 ruling 2; [developer-kit-product.md](developer-kit-product.md)) | latched | Eyes | Every frame the camera makes, 25 a second (its one rate since #10314) |
 | `body/joint_states` | Position, speed and load of each joint | latched | Body | 10 to 20 a second |
@@ -1056,9 +1069,8 @@ of each, and its kind and period as a declaration, are in
 | `room/presence` | Whether anyone is at the lamp: someone (a face or a voice within 20 s) and someone now (within 5 s), or nobody for how long; a face counts when the detector is sure of it (0.70) or it is near (0.10 of the picture tall), a sure body in view holds someone a face or voice showed, and a room the body runs see empty ends `someone` 3.5 s after a face that left with no body seen after it, 5 s after a body seen after the face or a voice, and only at 20 s after a body that held someone alone or in a dark picture (#1677, [presence.md](presence.md)) | latched | Eyes, with `PAI_PRESENCE=on` | Once a second while they look, and at once when someone comes or goes, or is no longer seen now or seen now again; each good for 3 s |
 | `room/activity` | What the face at the desk shows: at the desk, leaning in, head down, or away, with how long and the sitting's length (#1678, [eyes.md](eyes.md)) | latched | Eyes, with `PAI_ACTIVITY=on` | Once a second while they look, and on a change; each good for 3 s |
 | `room/stood_up` | Someone at the desk stood up and left, and the sitting's length (#1678) | event | Eyes, with `PAI_ACTIVITY=on` | Once each time |
-| `eyes/camera_closed` | The camera is shut for a close the voice asked a receipt for, and whether the device's last stop released it (#1802). Nothing asks since the setup walk went | latched | Eyes | Once per asked close, after the stop |
 | `eyes/light` | How light the camera's picture is: the mean luma of the picture each look is made from, one number, never the picture ([eyes.md](eyes.md), "A dark picture") | latched | Eyes, with `PAI_BUS=on` | At the first look after the camera opens, then once a second and at once on a change of a fifth or more; nothing while it is shut |
-| `voice/camera_permit` | Whether the camera may be open: the voice's yes or no, with a close's token when a no asks the eyes for a receipt (`CameraPermit`, [msgs.md](msgs.md)). Read by the eyes from the voice's service as root alone ("Writers checked"; until #10152 the eyes' `permit.sock`) | latched | Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`) | Twice a second while the microphone is permitted; a no once, at once |
+| `voice/camera_permit` | Whether the camera may be open: the voice's yes or no (`CameraPermit`, [msgs.md](msgs.md)). Read by the eyes from the voice's service as root alone ("Writers checked"; until #10152 the eyes' `permit.sock`) | latched | Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`) | Twice a second while the microphone is permitted; a no once, at once |
 | `consent/state` | The lamp's yeses (face expressions, room sounds, seen activity), each as `pai_msgs::consent::allowed` reads its file in the consent folder, with a kept no, who kept it, when, and whether there is a file (`ConsentState`, [msgs.md](msgs.md)). Read from the voice's service as root alone ("Writers checked"), never from the folder or the kept file; none, run out or unreadable is no ([onboarding.md](onboarding.md), "The yeses on the bus") | latched | Voice, with `PAI_BUS=on` (`consent_out.rs`), its own writes and root's helper's seen by a watch on the folder | At once on a change (three times, 10 ms apart) and once a second; each good for 3 s |
 | `voice/privacy` | Whether the microphones may capture now: a lease from the voice's privacy worker with its controller, microphone generation, whether the switch is closed (or unknown), and when it expires, at most 50 ms on (`MicrophonePrivacy`, [msgs.md](msgs.md)). It says `permitted` only while the voice's own reading and a fresh `gate/senses` from `pai-gate.service` both say open (contract 0.29). Read by `pai-ears`, which captures only under a fresh lease, and by Expression, `pai-skills`, the add-ons and `pai-cloud`; and by pai-control, from the voice's service alone ("Writers checked": its camera, microphone and speaker gate); and by pai-bridge (its kept lease at each look of `camera/jpeg`: private, or said 1 s ago or more, and the camera is not read) | latched | Voice, only with `PAI_PRIVACY_CONTROLS=on` or `no-slide` (`on` in the product; `privacy_bus.rs`) | On each change, and again once 10 ms have passed: about 56 a second through a turn on lamp-52e6 (stable 8670, 30 Oct), the busiest topic after the sound |
 | `account/state` | Whether this lamp's login is no longer accepted, and for how long (`AccountState`, [msgs.md](msgs.md)) | latched | `pai-cloud`, with `PAI_SERVICES=on` | When it changes, and every 5 s |

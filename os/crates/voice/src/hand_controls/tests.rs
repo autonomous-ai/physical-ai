@@ -1366,12 +1366,12 @@ fn asleep_by_a_hold(directory: &Directory) -> (HandControls, TestHead, u64) {
     (owner, head, START + 4_800_000)
 }
 
-/// #3748: a sleep the person asked for aloud (`go_to_sleep`) is the same
+/// #3748: a sleep asked with no hand on the head (the slide's closing) is the same
 /// sleep a hand's hold asks: the durable mute with the reason `sleep`,
 /// saved and woken as that one is. Never over a mute already in force, never without head sleep (a tap
 /// on the head is how it is woken), and asked once.
 #[test]
-fn a_sleep_asked_aloud_is_a_hands_sleep() {
+fn a_sleep_asked_with_no_hand_is_a_hands_sleep() {
     // Without head touch, nothing could wake it as it says: not taken.
     let directory = Directory::new();
     let (mut owner, _sender) = fixture(options(false, Some(&directory.file())));
@@ -1395,27 +1395,6 @@ fn a_sleep_asked_aloud_is_a_hands_sleep() {
     owner.ask_sleep();
     let seen = owner.poll_at(START + 3_000_000).unwrap();
     assert!(!seen.mute_changed && seen.muted && seen.asleep, "{seen:?}");
-}
-
-/// #3748 part 3: a sleep asked aloud while the lamp says the cached sleep
-/// line is owed as a hand's hold's is: not while its cue sounds, then once
-/// it no longer does; never without head sleep.
-#[test]
-fn a_sleep_asked_aloud_with_the_sleep_line_waits_for_its_cue() {
-    let directory = Directory::new();
-    let (mut owner, _sender) = fixture(options(false, Some(&directory.file())));
-    owner.owe_sleep(START + 500_000);
-    assert!(owner.hold_owed.is_none(), "no head sleep: nothing owed");
-    let directory = Directory::new();
-    let (mut owner, _sender) = fixture(head_options(Some(&directory)));
-    owner.set_sleep_line(true);
-    owner.owe_sleep(START + 1_000_000);
-    owner.sleep_cue_sounding(START + 1_400_000);
-    let seen = owner.poll_at(START + 1_500_000).unwrap();
-    assert!(!seen.mute_changed && !seen.muted, "cue sounding: {seen:?}");
-    let seen = owner.poll_at(START + 3_600_000).unwrap();
-    assert!(seen.mute_changed && seen.muted && seen.asleep, "{seen:?}");
-    assert!(owner.hold_owed.is_none());
 }
 
 /// #3747: a sleeping lamp wakes at a hand kept a second on its head, at the
@@ -3801,10 +3780,9 @@ fn a_short_press_wakes_a_lamp_the_buttons_hold_put_to_sleep() {
     assert_eq!(owner.take_woken(5_050_001), Some(5_050_000), "its hm?");
 }
 
-/// #9036: a short press wakes a sleep asked aloud ("go to sleep"), as a
-/// head tap does.
+/// #9036: a short press wakes a sleep asked with no hand, as a head tap does.
 #[test]
-fn a_short_press_wakes_a_sleep_asked_aloud() {
+fn a_short_press_wakes_a_sleep_asked_with_no_hand() {
     let directory = Directory::new();
     let (mut owner, sender) = fixture(head_options(Some(&directory)));
     owner.ask_sleep();
@@ -4428,31 +4406,6 @@ fn an_owed_head_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() {
     }
 }
 
-/// #9998 (a): a sleep asked aloud with the sleep line, owed while the line
-/// sounds, then a restart by a stop or a crash: asleep at the next start.
-#[test]
-fn an_owed_sleep_asked_aloud_lands_at_the_next_start_after_a_stop_or_a_crash() {
-    for how in [Restart::Stop, Restart::Crash] {
-        let directory = Directory::new();
-        let (mut owner, _sender) = armed_owner(head_options(Some(&directory)));
-        let asked_at = START + 1_000_000;
-        owner.owe_sleep(asked_at);
-        owner.sleep_cue_sounding(asked_at + 100_000);
-        assert!(!owner.poll_at(asked_at + 100_000).unwrap().muted);
-        assert!(owner.hold_owed.is_some());
-        assert!(owed_note_path(&directory).is_file(), "{how:?}: noted");
-        let (restarted, _sender, landed) = restart_same_boot(
-            &directory,
-            owner,
-            how,
-            head_options(Some(&directory)),
-            asked_at + 4_000_000,
-        );
-        assert!(landed, "{how:?}");
-        assert_asleep_as_asked(&directory, &restarted, how);
-    }
-}
-
 /// #9998 (a): the button's 2 to 5 s hold with the sleep line, noted once its
 /// line is asked and while it is owed, then a restart by a stop or a crash:
 /// asleep at the next start.
@@ -4533,12 +4486,14 @@ fn a_buttons_hold_4_s_before_a_restart_is_in_force_by_its_note() {
 }
 
 #[test]
-fn without_a_mute_record_a_spoken_sleep_cannot_arm_a_restart_note() {
-    let (mut owner, _sender) = fixture(head_options(None));
+fn without_a_mute_record_a_hands_hold_cannot_arm_a_restart_note() {
+    let (mut owner, sender) = fixture(head_options(None));
     owner.set_sleep_line(true);
-    owner.owe_sleep(START + 1_000_000);
-    owner.sleep_cue_sounding(START + 1_100_000);
-    owner.poll_at(START + 1_100_000).unwrap();
+    let mut head = TestHead::new(CLOCK, START);
+    feed(&mut owner, &sender, head.run(START + 500_000, false), true);
+    feed(&mut owner, &sender, head.run(START + 4_500_000, true), true);
+    owner.sleep_cue_sounding(START + 4_600_000);
+    owner.poll_at(START + 4_600_000).unwrap();
     assert!(owner.hold_owed.is_none());
     assert!(owner.noted.is_none());
 }

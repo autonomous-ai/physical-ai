@@ -71,6 +71,7 @@ publishers declare them with their own `declaration()`.
 | `ActionDoneV2` / `ActionObservation` | `actions/done` | event | none | V1 receipts retain their shape. A distinct `record=observation` contains fixed owner evidence under `v2`, with a pre-queue observation sequence and observation time. Only Actions owns mixer effects, Controls owns physical inputs, and Voice owns playback-context/stop observations. Same wire declaration and 512-byte limit; old readers safely refuse the new record shape ([contract](actions-done.md#v2-owner-observations-and-coverage)) |
 | `ActionCoverage` | `actions/coverage` | event | none | Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. A closing checkpoint is not an exposure denominator. At most 768 bytes ([contract](actions-done.md#v2-owner-observations-and-coverage)) |
 | `Audio` | `mic1/audio`, `mic2/audio` | event | 20 ms | A block's header: sample rate, channels, sample format, the block's count. The samples follow it in the payload as they are (`Audio::block`), under the encoding `json+pcm` |
+| `Audio` | `mic2/over_voice` | event | 20 ms | Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. More of the lamp's own voice stays in it. For `pai-stop`, which listens for a word it knows; who asks whether anybody speaks at all reads `mic2/audio` |
 | `Audio` | `mic2/sleep_audio` | event | 20 ms | Legacy audio topic. Current voice and name services neither publish nor consume it. |
 | `Audio` | `speaker/audio` | event | 100 ms | A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. pai-control publishes it and the voice reads it only while it holds that computer's open stream |
 | `ImageRef` | `camera/image` | latest | 500 ms | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes whenever their bus is on (`PAI_BUS=on`, every product lamp; no switch of its own since 11 Dec, #9416): while the camera is open, every frame the camera makes at its one rate of 25 a second, each good for 2 s; the file is `/run/pai-eyes-image/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `pai` group, replaced whole by the next frame and removed when the camera closes ([eyes.md](eyes.md), "The camera stream") |
@@ -309,18 +310,16 @@ the coordinated opt-in across Controls, Voice and Ears.
 
 ## Optional microphone permission contract (#755)
 
-`privacy_topics()` declares three new topics, separate from the original
+`privacy_topics()` declares two new topics, separate from the original
 seventeen. Only Voice's selected privacy worker publishes `voice/privacy`;
-only the eyes publish `eyes/camera_closed`; only Voice's service run as root
-writes `voice/camera_permit`, and the eyes take it from nobody else
+only Voice's service run as root writes `voice/camera_permit`, and the eyes take it from nobody else
 (`CameraPermit::WRITERS`, checked by the kernel's naming of each sender:
 [bus.md](bus.md), "Writers checked").
 
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `MicrophonePrivacy` | `voice/privacy` | latest | 10 / 50 ms | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
-| `CameraClosed` | `eyes/camera_closed` | latest | on ask | The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a fault; said only once the camera is shut |
-| `CameraPermit` | `voice/camera_permit` | latest | 500 ms / 1.5 s | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no once, at once, when it is not, with `close_receipt` (the close's token) when a no asks the eyes for a receipt (#1802). The camera's gate (#10152; the eyes' `permit.sock` until then): the eyes take it only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file |
+| `CameraPermit` | `voice/camera_permit` | latest | 500 ms / 1.5 s | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. The camera's gate (#10152; the eyes' `permit.sock` until then): the eyes take it only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file |
 
 Version 1 of `pai_msgs/MicrophonePrivacy` carries a publication `ClockStamp`,
 16-character hexadecimal Bus `session_id`, 32-character hexadecimal
@@ -901,9 +900,8 @@ and are re-exported at the crate root; `reports_topics()` and
 | `ReportsState` | `reports/state` | latest | 5 s / 15 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup` or null), `held`, and `at_s` (wall seconds) |
 | `VoiceTurnTime` | `voice/turn_time` | event | none / none | One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` ([cloud.md](cloud.md), "Report counters") |
 
-Published by the voice's `reports_stop` (`reports/request`) and
-`pai-cloud` (`reports/state`), only with `PAI_REPORTS=on`; the voice's
-`reports_state` reads `reports/state`.
+Published by `pai-act` (`reports/request`) and
+`pai-cloud` (`reports/state`), the latter only with `PAI_REPORTS=on`.
 `pai-voice` starts without a `voice/turn_time` publisher. Tests create
 one with `TurnTimeOut::on`. The reader in `pai-cloud` is `cloud_turn_times`.
 Counting requires consent and is disabled in the shipped build (#6256 F8).

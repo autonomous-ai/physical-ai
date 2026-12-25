@@ -36,6 +36,11 @@ impl ForgotOut {
         })
     }
 
+    /// Now, on the clock its messages are on.
+    pub fn now_us(&self) -> u64 {
+        self.clock.now_us()
+    }
+
     /// What the message says of `forgot`.
     pub fn message(forgot: &Forgot) -> MemoryForgot {
         MemoryForgot {
@@ -46,8 +51,9 @@ impl ForgotOut {
         }
     }
 
-    /// Tells that one thing was forgotten (`memory/forgot_one`, contract 0.108): never what.
-    pub fn tell_one(&mut self) -> io::Result<()> {
+    /// Tells at `at_us` that one thing was forgotten (`memory/forgot_one`, contract 0.108): never
+    /// what.
+    pub fn tell_one(&mut self, at_us: u64) -> io::Result<()> {
         if self.one.is_none() {
             self.one = Some(self.bus.publisher_declared(
                 MemoryForgotOne::TOPIC,
@@ -59,7 +65,7 @@ impl ForgotOut {
             .one
             .as_mut()
             .expect("just made")
-            .publish_json(self.clock.now_us(), &MemoryForgotOne {})
+            .publish_json(at_us, &MemoryForgotOne {})
             .map(|_| ());
         if result.is_err() {
             self.one = None;
@@ -67,10 +73,10 @@ impl ForgotOut {
         result
     }
 
-    /// Tells `forgot`, unless its person is no id of memory's own (a slug
+    /// Tells `forgot` at `at_us`, unless its person is no id of memory's own (a slug
     /// a caller chose, which could be a name): that is never told
     /// ([`MemoryForgot::check`]).
-    pub fn tell(&mut self, forgot: &Forgot) -> io::Result<()> {
+    pub fn tell(&mut self, forgot: &Forgot, at_us: u64) -> io::Result<()> {
         let message = Self::message(forgot);
         if message.check().is_err() {
             return Ok(());
@@ -86,7 +92,7 @@ impl ForgotOut {
             .publisher
             .as_mut()
             .expect("just made")
-            .publish_json(self.clock.now_us(), &message)
+            .publish_json(at_us, &message)
             .map(|_| ());
         if result.is_err() {
             // Made again at the next forget, as the health reports' is.
