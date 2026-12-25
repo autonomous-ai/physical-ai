@@ -3170,11 +3170,12 @@ impl Hand {
 pub enum GestureState {
     /// The body began playing it.
     Began,
-    /// It ended: played out, or let go as it played.
+    /// It ended: played out, or replaced by another.
     Over,
     /// Asked of the body and dropped before it began (paused, held by a
-    /// hand, busy, another playing, ...), or ended for a higher ask before
-    /// it played out: no `over` follows.
+    /// hand, busy, another playing, ...), or ended before it played out:
+    /// for a higher ask, for the arm's own way up or down, or let go because
+    /// a joint could not keep up. No `over` follows.
     Dropped,
 }
 

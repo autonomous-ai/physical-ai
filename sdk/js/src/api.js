@@ -54,7 +54,7 @@ export const topics = Object.freeze({
   board_state: new Topic("board/state"),
   /** body/gaze_command */
   body_gaze_command: new Topic("body/gaze_command"),
-  /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`… */
+  /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a… */
   body_gesture: new Topic("body/gesture"),
   /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th… */
   body_hand: new Topic("body/hand"),

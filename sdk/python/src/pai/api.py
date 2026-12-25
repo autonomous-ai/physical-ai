@@ -57,7 +57,7 @@ class topics:
     body_gaze_command = Topic("body/gaze_command")
     """body/gaze_command"""
     body_gesture = Topic("body/gesture")
-    """What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`…"""
+    """What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a…"""
     body_hand = Topic("body/hand")
     """Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th…"""
     body_joint_states = Topic("body/joint_states")
