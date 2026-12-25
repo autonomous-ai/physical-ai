@@ -464,7 +464,10 @@ class OnTheLamp(unittest.TestCase):
         nothing of them changes nothing for the voice."""
         def drop_in():
             with open(os.path.join(self.lamp, "run", "pai-voice.service.d", "zz-b-arm.conf")) as f:
-                return f.read().splitlines()[3:]
+                lines = f.read().splitlines()[3:]
+            # The voice is shown the build's skills too: those two lines are the last.
+            self.assertEqual([line.split("=")[0] for line in lines[-2:]], ["BindPaths", "BindReadOnlyPaths"])
+            return lines[:-2]
 
         self.assertEqual(self.run_script("on").returncode, 0)
         self.assertEqual(drop_in(), ["StateDirectory="])

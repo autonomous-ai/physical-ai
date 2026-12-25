@@ -91,7 +91,7 @@ CORE_BRIEF = re.compile(r'^\s*core_brief!\(\s*"([a-z0-9-]+)"\s*\)', re.M)
 SDK_FILE = re.compile(r'\(\s*"([A-Za-z0-9_./-]+)"\s*,\s*include_bytes!\(\s*"([^"]+)"\s*\)\s*\)')
 # The units that read those two folders, or make the agent's view of them: each is shown the build's
 # while B is on. A name ending in @ is started by its socket, when it is asked something.
-FOLDERS = ["pai-skills", "pai-tasks", "pai-control", "pai-hermes-gateway", "pai-skills-manage@", "pai-apps-manage@"]
+FOLDERS = ["pai-skills", "pai-tasks", "pai-control", "pai-voice", "pai-expression", "pai-hermes-gateway", "pai-skills-manage@", "pai-apps-manage@"]
 NAME = re.compile(r"pai-[a-z0-9-]+")
 WORDS = {n: w for n, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
