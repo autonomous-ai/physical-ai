@@ -13,6 +13,9 @@ use serde_json::Value;
 pub struct Now {
     /// Since when someone has been here, while they are.
     pub here: Option<u64>,
+    /// For how long nobody had been here before them, where the world saw the last one leave: a few
+    /// minutes and a night are not one coming back.
+    pub alone: Option<u64>,
     /// With nobody at the desk, by the eyes: when it last saw a face, and when someone last spoke
     /// or touched it ([`crate::unseen`], contract 0.123).
     pub unseen: Option<String>,
@@ -84,6 +87,9 @@ impl Now {
         let here = (world["here"]["someone"] == true)
             .then(|| since(&world["here"]))
             .flatten();
+        let alone = here
+            .zip(world["here"]["nobody_since_us"].as_u64())
+            .map(|(came, left)| came.saturating_sub(left));
         let turn = serde_json::from_value(world["turn"]["state"].clone())
             .ok()
             .zip(since(&world["turn"]));
@@ -119,6 +125,7 @@ impl Now {
             .flatten();
         Self {
             here,
+            alone,
             unseen: face_gone(world).then(|| crate::unseen(world)).flatten(),
             turn,
             doing,
@@ -166,9 +173,13 @@ impl Now {
         let mut text = self.meeting.as_ref().map(new_here).unwrap_or_default();
         if let Some(since) = self.here {
             text.push_str(&format!(
-                "Someone has been here with you for {}.\n",
+                "Someone has been here with you for {}",
                 long(since)
             ));
+            if let Some(alone) = self.alone {
+                text.push_str(&format!("; before that nobody for {}", for_how_long(alone)));
+            }
+            text.push_str(".\n");
         }
         if let Some(since) = self.sitting {
             text.push_str(&format!(

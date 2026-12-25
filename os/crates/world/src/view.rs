@@ -171,6 +171,8 @@ pub(crate) struct Grown {
     here: Option<WorldHere>,
     /// While `here` says someone: since when nothing has shown them.
     unseen_since: Option<u64>,
+    /// While `here` says nobody: the last sign of the last one it saw leave.
+    left_us: Option<u64>,
     /// When the stay before this one ended: a face from before it is no lost one.
     stay_over: u64,
     arrived_at: Option<u64>,
@@ -440,11 +442,13 @@ impl Grown {
         self.here = Some(WorldHere {
             someone,
             since_us: self.unseen_since.take().unwrap_or(at_us),
+            nobody_since_us: self.left_us.take(),
         });
         match was {
             Some(false) => self.arrived(at_us),
             Some(true) => {
                 let since = last_sign_us.max(self.shown_at).unwrap_or(at_us);
+                self.left_us = Some(since);
                 self.event_since(WorldEventKind::Left, at_us, None, since);
             }
             None => {}

@@ -1071,7 +1071,13 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
     let mut run = Replay::new();
     assert_eq!(run.world.view(T0, false).here, None, "nothing known");
     run.presence(T0, false, 300);
-    let here = |someone, since_us| Some(WorldHere { someone, since_us });
+    let here = |someone, since_us| {
+        Some(WorldHere {
+            someone,
+            since_us,
+            nobody_since_us: None,
+        })
+    };
     assert_eq!(run.world.view(T0, false).here, here(false, T0));
     run.presence(T0 + S, true, 0);
     run.presence(T0 + 12 * S, true, 0);
@@ -1112,6 +1118,33 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             WorldEventKind::ConversationOver,
         ]
     );
+}
+
+/// Somebody who comes back is told with since when nobody was there: the last sign of whoever left. The
+/// first to come since `pai-world` started are told without it, as it doesn't know how long nobody was.
+#[test]
+fn who_comes_is_told_with_since_when_nobody_was_there() {
+    let mut run = Replay::new();
+    run.presence(T0, false, 300);
+    run.presence(T0 + S, true, 0);
+    let first = run.world.view(T0 + S, false).here.unwrap();
+    assert_eq!((first.someone, first.nobody_since_us), (true, None));
+    for s in 2..=180 {
+        run.presence(T0 + s * S, false, u32::try_from(s - 1).unwrap());
+    }
+    let gone = run.world.view(T0 + 180 * S, false).here.unwrap();
+    assert_eq!((gone.someone, gone.nobody_since_us), (false, None));
+    run.presence(T0 + 181 * S, true, 0);
+    // It stays so for as long as they are here, a look away and back too.
+    for (s, someone) in [(182, true), (183, false), (184, true)] {
+        run.presence(T0 + s * S, someone, u32::from(!someone));
+        let back = run.world.view(T0 + s * S, false).here.unwrap();
+        assert_eq!(
+            (back.someone, back.since_us, back.nobody_since_us),
+            (true, T0 + 181 * S, Some(T0 + S)),
+            "{s}"
+        );
+    }
 }
 
 /// Contract 0.115: a leaving is told late, with when the last sign of

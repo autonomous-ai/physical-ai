@@ -73,6 +73,7 @@ fn world(holds: &[&str], here: Option<bool>) -> pai_msgs::WorldView {
     view.here = here.map(|someone| pai_msgs::WorldHere {
         someone,
         since_us: 1,
+        nobody_since_us: None,
     });
     view
 }

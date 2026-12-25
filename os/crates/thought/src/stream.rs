@@ -2811,6 +2811,7 @@ pub fn picture(world: &Value) -> String {
     // in words ([`Now`]): a monotonic time means nothing to the model.
     if let Some(Value::Object(here)) = picture.get_mut("here") {
         here.remove("since_us");
+        here.remove("nobody_since_us");
     }
     // Which passing ids a face has had, and memory's id for them, are for the programs that match
     // a line to its person.
