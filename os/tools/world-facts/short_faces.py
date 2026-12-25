@@ -73,8 +73,11 @@ def main(rec):
             print(f"  {name}: seen in one look {sum(len(ids[k]) == 1 for k in some)}; tall {quarters(tall)}; sure {quarters(sure)}; "
                   f"at the picture's edge {sum(any(min(s[1][0], 1 - s[1][2], s[1][1], 1 - s[1][3]) <= .01 for s in ids[k]) for k in some)}; "
                   f"the camera turning as they came {sum(turned(ids[k][0][0]) > .05 for k in some)}; follows another {sum(any(s[4] for s in ids[k]) for k in some)}")
+    some = lambda k: any(s[2] >= .7 or s[1][3] - s[1][1] >= .1 for s in ids[k])  # pai_msgs::shows_someone
+    near_by = lambda k: any(s[1][3] - s[1][1] >= .1 for s in ids[k])  # tall enough for a print of the face
     why = collections.Counter()
     for k in short:
+        kind = "near" if near_by(k) else "far, sure" if some(k) else "nobody by the bar"
         s = ids[k]
         beside = False  # another face's box over it in the same look
         before = []  # faces of other numbers seen in the 60 s around, by how far off in the room, in widths of a face
@@ -94,15 +97,18 @@ def main(rec):
                 before.append((off, abs(x[0] - y[0])))
         near = min((gap for off, gap in before if off < 1), default=None)
         if beside:
-            why["a second box over a face that has a number"] += 1
+            why[kind, "a second box over a face that has a number"] += 1
         elif near is not None:
-            why["where a longer number was, " + ("one look apart" if near <= LOOK else "within 1.5 s" if near <= 1.5 else "within a minute")] += 1
+            why[kind, "where a longer number was, " + ("one look apart" if near <= LOOK else "within 1.5 s" if near <= 1.5 else "within a minute")] += 1
         elif any(gap <= 1.5 for _, gap in before):
-            why["a longer number just lost, but elsewhere in the room"] += 1
+            why[kind, "a longer number just lost, but elsewhere in the room"] += 1
         else:
-            why["no longer number near in place or time"] += 1
-    for name, n in why.most_common():
-        print(f"    {n:4}  {name}")
+            why[kind, "no longer number near in place or time"] += 1
+    for kind in ("nobody by the bar", "far, sure", "near"):
+        those = [(n, name) for (of, name), n in why.items() if of == kind]
+        print(f"  {kind}: {sum(n for n, _ in those)} of {len(short)}; of the {len(long)} of 3 s or more: {sum((near_by(k), some(k)) == {'near': (True, True), 'far, sure': (False, True)}.get(kind, (False, False)) for k in long)}")
+        for n, name in sorted(those, reverse=True):
+            print(f"    {n:4}  {name}")
     # The same place in the room again and again is a thing, or somebody who stays there.
     places = []
     for k in short:
