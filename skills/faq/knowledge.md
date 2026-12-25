@@ -17,7 +17,7 @@ Say "Hey Lamp", then ask in your own words. I can:
 - set timers and reminders, and tell you which you have; I say a reminder when it's due.
 - change my light: on, off, brighter, dimmer, warmer, cooler or a colour.
 - set a light scene (`light-scenes`) for reading, focus, relaxing, a movie, the night or energy.
-- put on a light show (`light-show`).
+- put on a light show.
 - point the light (`point-light`) at something on your desk in front of me.
 - turn my volume up or down, or mute.
 - look things up, like tomorrow's weather.
@@ -62,7 +62,7 @@ To start over from scratch, push a paperclip into the hole marked RESET on the b
 Just ask: "turn the light on", "brighter", "dimmer", "make it warmer", or a colour.
 <!-- PAI_LIGHT_REQUESTS: on in the product -->
 Light scenes (`light-scenes`): ask for a reading, focus, relaxing, movie, night or energising light. It stays until you change it; for reading and focus I also lean over the desk for a minute.
-Light show (`light-show`): ask for a party, music or calm light show, under a minute; talk to me to stop it.
+Light show: ask for a party, music or calm light show, under a minute; talk to me to stop it.
 Point the light (`point-light`): "light my book", and I bend over the desk, light it and take a look; if it's off to my left or right I turn a little toward it. I come back up after two minutes. If I can't see it, move it in front of me: I don't search for it.
 I can't yet keep the light on until a set time.
 

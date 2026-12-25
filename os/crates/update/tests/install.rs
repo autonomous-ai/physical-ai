@@ -5107,7 +5107,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 21);
+    assert_eq!(installed.len(), 20);
     assert!(
         installed
             .iter()
@@ -5133,7 +5133,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 21);
+    assert_eq!(inventory.len(), 20);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -5151,13 +5151,13 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
             .last()
             .unwrap()
             .starts_with(
-                "The skills here give the model 9 functions (dance, lamp_help, light_scene, light_show, move_lamp, point_light, prepare_to_unplug, set_pose, wellbeing_nudges)."
+                "The skills here give the model 8 functions (dance, lamp_help, light_scene, move_lamp, point_light, prepare_to_unplug, set_pose, wellbeing_nudges)."
             ),
         "{listed}"
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 21);
+    assert_eq!(live.len(), 20);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
@@ -5985,33 +5985,6 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
             "{arg}"
         );
     }
-}
-
-/// A light show a person asks for comes with the product (#5745): Light
-/// show is installed as its own file, on,
-/// with its three shows, so a customer's "do a light show" plays one.
-#[test]
-fn the_product_plays_a_light_show_when_asked() {
-    assert!(install::PRODUCT_SKILLS.contains(&"light-show"));
-    let mut lamp = Lamp::new(188, &[]);
-    lamp.install().unwrap();
-    for file in [
-        "skill.toml",
-        "shows/calm.toml",
-        "shows/music.toml",
-        "shows/party.toml",
-    ] {
-        assert_eq!(
-            fs::read(lamp.on(&format!("/var/lib/pai/skills/light-show/{file}"))).unwrap(),
-            fs::read(skills_root().join("light-show").join(file)).unwrap(),
-            "{file}"
-        );
-    }
-    assert!(
-        pai_skills::load(&lamp.on("/var/lib/pai/skills/light-show"))
-            .unwrap()
-            .enabled
-    );
 }
 
 /// Music sway and watch you leave are core skills on in the product (#2834):

@@ -524,7 +524,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "laugh-glance",
             "light-out",
             "light-scenes",
-            "light-show",
             "move",
             "music-sway",
             "not-feeling-well",
@@ -9123,7 +9122,7 @@ fn the_asking_turns_late_words_do_not_stop_a_light_show() {
     );
 }
 
-/// A show after the model's line, as light-show has it (#5745).
+/// A show after the model's line (#5745).
 const SHOW_AFTER_SAY: &str = r#"
 tool = "light_show"
 [[do]]

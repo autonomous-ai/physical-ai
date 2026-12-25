@@ -91,8 +91,7 @@ const SERVICES: &str = "services";
 /// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
 /// skill's function (`PAI_USE_SKILL=on` since #2826; Dance's `dance`,
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
-/// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
-/// `light_show` since #5745, Light scenes' `light_scene` and Point the
+/// were 3 before it; the FAQ's `lamp_help` since #5790, Light scenes' `light_scene` and Point the
 /// light's `point_light` since #5744): 55, within the bound of 64.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
@@ -511,7 +510,6 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
             "lamp_help",
             "set_pose",
             "move_lamp",
-            "light_show",
             "light_scene",
             "point_light"
         ]
@@ -570,7 +568,6 @@ fn with_reports_on_dance_stays_at_the_bound() {
             "lamp_help",
             "set_pose",
             "move_lamp",
-            "light_show",
             "light_scene",
             "point_light"
         ]
