@@ -8,7 +8,7 @@ STEP_MS = 77
 BEAT = 6  # steps a beat: 130 beats a minute
 LOW = {"shoulder": -22, "elbow": -28, "nod": 14}  # the arm goes 360 counts at most without a map of the lamp
 MID = {"shoulder": 0, "elbow": 6, "nod": 2}
-HIGH = {"shoulder": 16, "elbow": 42, "nod": -18}
+HIGH = {"shoulder": 16, "elbow": 42, "nod": -17}  # its head goes 200 counts at most without a map
 # Its two parts, how many beats each has, and in each: from beat, shape, hip degrees, beats a side,
 # how much further the head goes than the face needs, dip.
 # A sway of one beat throws the head less than one of two: motors that speed up slowly fall behind more than that.
@@ -34,7 +34,7 @@ async def dance_529(robot):
             await asyncio.wait({dancing}, timeout=2 * BEAT * STEP_MS / 1000)
         await dancing
     robot.light("warm")
-    await robot.move({"pose": "droop", "hold": 0.8})
+    await robot.move({"pose": "droop", "up": 8, "hold": 0.8})  # no lower than a lamp without a map takes it
 
 
 def steps(part, beats):
