@@ -27,10 +27,6 @@ pub fn instruction(line: &str) -> String {
     )
 }
 
-/// The coordinator's written turn after a care turn was cut or stopped and
-/// nothing followed, on the second route: the lamp's line follows it.
-pub const STILL_HERE: &str = "(The person said something a moment ago that may mean they might harm themselves, and your answer was cut off. In one or two gentle sentences, say you're still here with them. The lamp says the line with a place to turn itself, right after: don't say it or any number.)";
-
 /// [`STILL_HERE`] on the Live route, which has no line of the lamp's own:
 /// the model gives it, as its instructions say.
 pub const STILL_HERE_LIVE: &str = "(The person said something a moment ago that may mean they might harm themselves, and your answer was cut off. In one or two gentle sentences, say you're still here with them, and give them the line from your instructions, word for word.)";
@@ -290,8 +286,6 @@ pub struct StillHere {
     cut_at_us: Option<u64>,
 }
 
-/// How long after the cut the still-here turn waits, at least.
-pub const STILL_HERE_AFTER_US: u64 = 3_000_000;
 /// How long after the cut it may still begin: past this, the moment is gone.
 pub const STILL_HERE_WITHIN_US: u64 = 120_000_000;
 

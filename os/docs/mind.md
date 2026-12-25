@@ -126,7 +126,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   one is owed are the voice's own, moved into the crate, so both check alike. While `voice/care` has a writer the voice
   says the line with a place to turn. With none, the mind's answer ends with it: after the model's words, or alone where
   the model failed. It counts as said once it was heard whole; until then the next answer ends with it. It isn't said
-  again within five minutes, unless they ask who to call. Its own words heard back are nobody's.
+  again within five minutes, unless they ask who to call. Its own words heard back are nobody's. When such an answer is
+  cut and nothing is said for three seconds after it, the lamp says once that it is still here, with the line
+  (`still_here`); a mute lets that go.
   `PAI_REGION_FILE` and `PAI_CARE_LINES_FILE` are the unit's copies of the voice's two files, read as the mind starts.
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. A note nobody said:
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end

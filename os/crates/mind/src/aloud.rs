@@ -690,6 +690,7 @@ impl Mind {
         let id = new_id("d");
         let answers = line.line.clone();
         let said_us = line.said_us();
+        let care = line.care && !line.is_note();
         // The voice has a turn open for every line but the stream's, and it ends by its talk.
         let turn_open = line.why != Some(CalledWhy::ForMe);
         let (out, words) = mpsc::channel(16);
@@ -735,7 +736,48 @@ impl Mind {
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
             }
         );
+        if care && newest() {
+            self.still_here();
+        }
         (heard, newest() && !self.ended_since(oldest))
+    }
+
+    /// The answer to words of self-harm, or its line with a place to turn, wasn't heard to its end:
+    /// when nothing is said after it, the lamp says once that it is still here, and the line follows
+    /// ([`pai_care::STILL_HERE`]). The voice does that for itself, while it runs. A mute since lets
+    /// it go.
+    fn still_here(&self) {
+        let Some(mind) = self.me.upgrade().filter(|_| self.place_owed().is_some()) else {
+            return;
+        };
+        let cut_us = clock::now_us();
+        let turn = self.newest.load(Ordering::SeqCst);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_micros(pai_care::STILL_HERE_AFTER_US)).await;
+            let nothing_since = mind.newest.load(Ordering::SeqCst) == turn
+                && mind.senses.shut_us() < cut_us
+                && mind.place_owed().is_some();
+            if !nothing_since {
+                return;
+            }
+            eprintln!(
+                "pai-mind: an answer to a care line was cut and nothing followed: still here"
+            );
+            let note = Line {
+                line: new_id("n"),
+                words: pai_care::STILL_HERE.to_owned(),
+                why: Some(CalledWhy::Computer),
+                who: None,
+                face: None,
+                start_us: clock::now_us(),
+                cut: None,
+                earlier: Vec::new(),
+                care: true,
+                was: None,
+                early: false,
+            };
+            mind.hear_aloud(note).await;
+        });
     }
 
     /// The answer to `line`, for whoever is asked before the voice has told its line. One cut is

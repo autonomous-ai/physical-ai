@@ -35,6 +35,12 @@ pub const HOLD: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 /// script (the safety read, #7689). Tuned by the safety read.
 pub const AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
+/// What the lamp is asked to word after a care turn was cut or stopped and
+/// nothing followed, and the lamp's line follows it.
+pub const STILL_HERE: &str = "(The person said something a moment ago that may mean they might harm themselves, and your answer was cut off. In one or two gentle sentences, say you're still here with them. The lamp says the line with a place to turn itself, right after: don't say it or any number.)";
+
+/// How long after the cut the still-here turn waits, at least.
+pub const STILL_HERE_AFTER_US: u64 = 3_000_000;
 /// What a heard line is to the lamp's care ([`Care::of_words`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Heard {

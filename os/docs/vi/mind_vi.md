@@ -114,7 +114,8 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   giọng nói, nay nằm trong crate, nên hai bên kiểm tra như nhau. Khi `voice/care` có bên ghi, giọng nói đọc câu chỉ nơi giúp đỡ.
   Khi không có, câu trả lời của trí óc kết thúc bằng câu đó: sau lời của mô hình, hoặc một mình khi mô hình hỏng. Câu đó chỉ được
   tính là đã nói khi đã nghe trọn; chưa trọn thì câu trả lời kế tiếp kết thúc bằng nó. Trong năm phút không nói lại, trừ khi họ hỏi
-  gọi cho ai. Lời của chính đèn vọng lại không phải là của ai cả. `PAI_REGION_FILE` và `PAI_CARE_LINES_FILE` là bản sao hai tệp của
+  gọi cho ai. Lời của chính đèn vọng lại không phải là của ai cả. Khi một câu trả lời như thế bị cắt và ba giây sau không ai nói gì,
+  đèn nói một lần rằng nó vẫn ở đây, kèm câu đó (`still_here`); tắt tiếng thì bỏ qua. `PAI_REGION_FILE` và `PAI_CARE_LINES_FILE` là bản sao hai tệp của
   giọng nói mà unit trao cho, đọc khi trí óc khởi động.
 - **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Một ghi chú
   không ai nói: được trả lời ngay, và được diễn đạt như một câu, bằng một lời nói mang id của ghi chú. Với

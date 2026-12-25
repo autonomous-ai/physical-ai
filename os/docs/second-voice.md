@@ -2273,7 +2273,7 @@ that follows their cut care turn, below), never on its own.
 - **Nothing after a cut** (`care_line::StillHere`, the coordinator's): a
   care turn's answer cut or stopped, and the lamp quiet and free for 3 s
   (no later answer played whole), within 2 min: one written turn,
-  `care_line::STILL_HERE`, has the model say gently it is still here; the
+  `pai_care::STILL_HERE`, has the model say gently it is still here; the
   second route's owed line follows it, and on Live the model gives the line
   (`STILL_HERE_LIVE`). Once; a mute or sleep lets it go.
 - **The line** comes from the installed copy (`PAI_CARE_LINES_FILE`,

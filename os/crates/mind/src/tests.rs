@@ -10148,6 +10148,37 @@ async fn a_place_to_turn_they_did_not_hear_is_owed_to_the_next_answer() {
     assert!(system.contains(owed), "{system}");
 }
 
+/// An answer to such words cut, and then silence: the lamp says once that it is still here, with the
+/// line. Not when they said something since, which has an answer of its own.
+#[tokio::test]
+async fn after_a_cut_and_silence_the_lamp_says_once_that_it_is_still_here() {
+    for speaks_on in [false, true] {
+        let stage = Stage {
+            says_end: Some(Went::Cut),
+            heard: Some(4),
+            ..Stage::default()
+        };
+        let turns = (0..4).map(|_| Turn::says(&["I'm here."])).collect();
+        let mut lamp = OnABus::new(stage, turns).await;
+        lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
+        lamp.asked(1).await;
+        if speaks_on {
+            lamp.asks_after_a_while().await;
+            lamp.heard("h-1.2-4", json!({"words": "what time is it?"}));
+            lamp.settled("h-1.2-4", Some("window"));
+        }
+        let wait = Duration::from_micros(pai_care::STILL_HERE_AFTER_US);
+        tokio::time::sleep(wait * 2 + Duration::from_secs(1)).await;
+        let asked: Vec<String> = lamp.model.asked().iter().map(|a| a.words.clone()).collect();
+        assert_eq!(asked.len(), 2, "{asked:?}");
+        let still = asked[1].contains("say you're still here with them");
+        assert_eq!(still, !speaks_on, "{asked:?}");
+        let system = lamp.model.asked()[1].system.clone();
+        assert!(system.contains("right after your answer: don't say it"));
+        assert!(lamp.stage.journalled.lock().unwrap().is_empty() || speaks_on);
+    }
+}
+
 /// The line is in the language the lamp speaks, and changes with it.
 #[tokio::test]
 async fn the_line_with_a_place_to_turn_is_in_the_lamps_language() {
