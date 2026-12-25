@@ -107,6 +107,7 @@ impl Moves {
                 answers: None,
             },
             when: None,
+            withheld: None,
             drawn: None,
             said_us: None,
             caller: None,

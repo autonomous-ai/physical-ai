@@ -27,6 +27,7 @@ use crate::owed::Wording as Owed;
 use crate::{Decision, Mind, new_id, prompt};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
+use pai_msgs::memory_record::Withheld;
 use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -180,6 +181,8 @@ pub struct Talk {
     pub with: String,
     /// Work for the lamp's agent it offers (contract 0.109): asked about, never started here.
     pub task: Option<String>,
+    /// The step that asked it was told of words the record may not have (contract 0.162).
+    pub withheld: Option<Withheld>,
 }
 
 impl Talk {
@@ -271,6 +274,7 @@ impl Mind {
             what: talk.what.clone(),
             with: with_it(&talk.args, &self.senses.acts()),
             task: talk.task.clone(),
+            withheld: talk.withheld,
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -536,7 +540,7 @@ impl Mind {
         );
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own, None, world.as_ref()));
-        system.push_str(&self.saying_note(&own));
+        system.push_str(&crate::saying_note(world.as_ref()));
         let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
         let wording = Wording {
             id: &id,
@@ -646,11 +650,10 @@ impl Mind {
                 .await;
         }
         let had = tokio::time::timeout_at(by.into(), self.had_it(&talk.id));
-        let (world, time, own, aware, recalled, learned, offer, had) = tokio::join!(
+        let (world, time, own, recalled, learned, offer, had) = tokio::join!(
             self.world(),
             self.time(),
             self.last_lines(&answering),
-            self.aware(),
             self.recall(&id, &talk.what),
             self.learned(),
             self.offer_of(
@@ -682,6 +685,10 @@ impl Mind {
             }
         };
         let cause = json!({"cause": cause, "cause_id": cause_id});
+        // Its words come before the world has what their step was told.
+        if let Some(why) = talk.withheld {
+            self.withhold(why);
+        }
         let mut telling = self.telling(&id, cause, false);
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
@@ -698,9 +705,9 @@ impl Mind {
         };
         let face = told.as_ref().and_then(|told| told.face.as_deref());
         system.push_str(&crate::own_lines_note(&own, face, world.as_ref()));
-        let saying = self.saying_note(&own);
+        let saying = crate::saying_note(world.as_ref());
         system.push_str(&saying);
-        if let Some(aware) = aware {
+        if let Some(aware) = self.aware(world.as_ref()) {
             system.push_str(&crate::aware_note(&aware));
         }
         if talk.answers.is_some() {

@@ -81,6 +81,7 @@ impl Marked {
                 args: Default::default(),
             },
             when: when.map(ActWhen::Phrase),
+            withheld: None,
             drawn: None,
             work: None,
             piece: None,

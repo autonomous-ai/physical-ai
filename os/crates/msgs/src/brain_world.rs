@@ -950,6 +950,7 @@ impl GateStop {
                 args: Default::default(),
             },
             when: None,
+            withheld: None,
             drawn: None,
             work: None,
             piece: None,

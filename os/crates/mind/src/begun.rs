@@ -198,7 +198,7 @@ impl Mind {
             Some("a_forget")
         } else if begun.line != *line {
             Some("another_line")
-        } else if begun.left != left || !same_lines(&begun.own, &own) {
+        } else if begun.left != left || !nothing_new(&begun.own, &own) {
             Some("something_said")
         } else if begun.care != care {
             Some("the_care_line")
@@ -221,7 +221,7 @@ impl Mind {
     /// All the talker reads before it asks its model about `line`.
     async fn read_for(&self, line: &Line) -> Read {
         let (answering, words) = (of(line), line.all_words());
-        let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
+        let (world, time, recalled, offered, own, learned) = tokio::join!(
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &words)),
@@ -233,15 +233,15 @@ impl Mind {
                     self.paged()
                 )
             }),
-            timed(self.aware()),
             timed(self.last_lines(&answering)),
             self.learned()
         );
-        let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
+        let took = [world.1, time.1, recalled.1, offered.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running, paged) = offered.0;
         let settings = rules::settings(&offered);
         Read {
+            aware: self.aware(world.0.as_ref()),
             world: world.0,
             time: time.0,
             recalled: recalled.0,
@@ -249,7 +249,6 @@ impl Mind {
             settings,
             running,
             paged,
-            aware: aware.0,
             own: own.0,
             learned,
             took,
@@ -472,10 +471,19 @@ fn of(line: &Line) -> Vec<String> {
     lines
 }
 
-/// Whether the same was said lately, whenever each was read.
-fn same_lines(one: &[Own], other: &[Own]) -> bool {
-    let said = |own: &Own| (own.theirs, own.cut, own.text.clone());
-    one.iter().map(said).eq(other.iter().map(said))
+/// Whether nothing was said between the last lines read `before` and those of `now`. The oldest may
+/// have fallen out, by its age or as this very line came in, which is no news: so of each kind, which
+/// are kept apart, those of now are the end of those before.
+fn nothing_new(before: &[Own], now: &[Own]) -> bool {
+    let of = |lines: &[Own], theirs, as_is| -> Vec<(bool, String)> {
+        let kind = lines
+            .iter()
+            .filter(|own| (own.theirs, own.as_is) == (theirs, as_is));
+        kind.map(|own| (own.cut, own.text.clone())).collect()
+    };
+    [(true, false), (false, false), (false, true)]
+        .iter()
+        .all(|&(theirs, as_is)| of(before, theirs, as_is).ends_with(&of(now, theirs, as_is)))
 }
 
 /// A call of the model that nobody hears, counted by its line in the journal.

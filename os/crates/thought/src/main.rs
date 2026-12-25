@@ -430,9 +430,15 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         .and_then(|online| online.online);
     (known.online, known.world) = (online, world.is_some());
     let mut view = stream::view(world.as_ref(), online);
-    let act = fresh_latest(bus, pai_msgs::ActNow::TOPIC)
-        .and_then(|act| serde_json::from_value::<pai_msgs::ActNow>(act).ok());
-    if let Some(act) = act.filter(|act| act.check().is_ok()) {
+    let act = (bus.latest(pai_msgs::ActNow::TOPIC).ok().flatten())
+        .filter(|act| !act.expired)
+        .and_then(|act| Some((act.header.at_us, act.parse::<pai_msgs::ActNow>().ok()?)));
+    if let Some((at_us, mut act)) = act.filter(|(_, act)| act.check().is_ok()) {
+        let voice = act.voice.now.iter().chain(&act.voice.waiting);
+        view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
+        // Its own are told by their words (`Stream::not_said_yet`).
+        let own = pai_msgs::ActFrom::Thought;
+        act.voice.waiting.retain(|held| held.from != own);
         view.now.chosen(&act);
         view.now.waits(&act);
     }
@@ -1031,6 +1037,16 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             let said = stream.poll(now, &view, fresh);
+            macro_rules! say_back {
+                () => {
+                    if let Some(state) =
+                        told_back.say(thinking.why(known), stream.attends(), stream.noticed(), now)
+                        && let Err(error) = back.publish_json(now, &state)
+                    {
+                        eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
+                    }
+                };
+            }
             // Before the record, so a line's answer is there when its talk is weighed.
             for heard in stream.lines_answered() {
                 if let Err(error) = listening.publish_json(now, &heard) {
@@ -1059,6 +1075,8 @@ fn run(args: Args) -> Result<(), String> {
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
                         }
+                        // The world has it before the talk that words its acts looks.
+                        say_back!();
                         // After the record, in its order: a rest asks nothing.
                         for act in stream::act_requests(&step, now) {
                             if let Err(error) =
@@ -1114,11 +1132,7 @@ fn run(args: Args) -> Result<(), String> {
                     ),
                 }
             }
-            if let Some(state) = told_back.say(thinking.why(known), stream.attends(), now)
-                && let Err(error) = back.publish_json(now, &state)
-            {
-                eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
-            }
+            say_back!();
             if seen_said.elapsed() >= Duration::from_secs(60) {
                 let (steps, seeing) = stream.take_seen_counts();
                 eprintln!(

@@ -1625,6 +1625,7 @@ fn ids_and_lists_are_bounded() {
             args: Default::default(),
             // Work it offers (contract 0.109).
             task: Some("compare small sofas".into()),
+            withheld: None,
         }),
         ..moment.clone()
     };
@@ -3159,9 +3160,22 @@ fn a_note_goes_to_the_mind_by_a_private_ask() {
     let none = MindHearRequest {
         words: String::new(),
         again: true,
+        ..ask.clone()
+    };
+    assert_eq!((none.check(), none.none_heard), (Ok(()), false));
+    // Or was made, and there were none: said of nothing else.
+    let none_heard = |ask: MindHearRequest| MindHearRequest {
+        none_heard: true,
         ..ask
     };
-    assert_eq!(none.check(), Ok(()));
+    assert_eq!(none_heard(none.clone()).check(), Ok(()));
+    let words = "And tomorrow?".to_owned();
+    assert!(
+        none_heard(MindHearRequest { words, ..none })
+            .check()
+            .is_err()
+    );
+    assert!(none_heard(ask).check().is_err());
     let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
     assert_eq!(taken.check(), Ok(()));
 }
@@ -3257,6 +3271,10 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
             "at_us": 9, "thinking": true, "since_us": 3,
             "attends": {"step": "s-1", "to": "thing", "since_us": 5, "seen_at_us": 4,
                         "at": {"x": 0.5, "y": 0.25}},
+            "aware": {"at_us": 5, "what": "Sam is back."},
+            "saw": {"at_us": 4, "what": "A mug by the window."},
+            "felt": {"kind": "curious", "since_us": 3},
+            "withheld": {"at_us": 2, "why": "care"},
         }),
         &["at_us", "thinking", "since_us"],
     );
@@ -3292,6 +3310,28 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
             since_us: 0,
             ..read.clone()
         },
+        // It noticed nothing that says nothing, nor from after it was said.
+        MindState {
+            aware: Some(pai_msgs::MindNotice {
+                at_us: 5,
+                what: " ".into(),
+            }),
+            ..read.clone()
+        },
+        MindState {
+            saw: Some(pai_msgs::MindNotice {
+                at_us: read.at_us + 1,
+                what: "A mug.".into(),
+            }),
+            ..read.clone()
+        },
+        MindState {
+            withheld: Some(pai_msgs::MindWithheld {
+                at_us: read.at_us + 1,
+                why: pai_msgs::memory_record::Withheld::Care,
+            }),
+            ..read.clone()
+        },
     ];
     for wrong in wrong {
         assert!(wrong.check().is_err(), "{wrong:?}");
@@ -3309,6 +3349,43 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
     assert_eq!(
         said["signals"]["mind"],
         serde_json::to_value(&read).unwrap()
+    );
+}
+
+/// What the talk says back to the world, and what the world makes of it (0.162).
+#[test]
+fn the_talk_says_which_line_it_answers_and_how_far_it_is() {
+    use pai_msgs::{MindDecision, TalkState, WorldTalk};
+    let read: TalkState = contract(
+        json!({"at_us": 9, "answers": "h-1.2-3", "at_it": true, "said": "Once a fox ",
+               "withheld": "care"}),
+        &["at_us"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    declared("talk/state", TalkState::declaration());
+    assert_eq!(TalkState::WRITERS, MindDecision::WRITERS);
+    let nobody = TalkState {
+        at_us: 9,
+        ..Default::default()
+    };
+    assert_eq!(nobody.check(), Ok(()));
+    let to_no_line = TalkState {
+        answers: None,
+        ..read.clone()
+    };
+    // A long answer is told from its beginning, as far as there is room, and no letter is cut in two.
+    let mut long = read.clone();
+    long.says(&"é".repeat(TalkState::SAID_MOST));
+    assert!(long.said.starts_with("Once a fox é") && long.said.len() >= TalkState::SAID_MOST - 1);
+    assert_eq!(long.check(), Ok(()));
+    long.said.push_str("more");
+    let at_no_time = TalkState { at_us: 0, ..read };
+    for wrong in [to_no_line, at_no_time, long] {
+        assert!(wrong.check().is_err());
+    }
+    let _: WorldTalk = contract(
+        json!({"line": "h-1.2-3", "since_us": 5, "said": "Once a fox ", "withheld": "care"}),
+        &["line", "since_us"],
     );
 }
 

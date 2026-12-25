@@ -1075,6 +1075,7 @@ impl World {
     pub fn forget(&mut self, at_us: u64, told_us: u64) {
         self.grown.happened.forget(at_us);
         self.signals.lines_over(at_us);
+        self.signals.forget(at_us);
         // Never later than what was let go of.
         self.grown.happened.knows(told_us.min(at_us));
     }

@@ -655,9 +655,12 @@ def signals_as_said(messages, report, speed=1):
         return
     until = views[-1].at_us - within_us
     lost, took, soon = [], [], 0
+    forgets = [m.at_us for topic in ("memory/forgot", "memory/forgot_one") for m in on(messages, topic)]
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
-        what = lambda p: in_32_bits({k: v for k, v in p.items() if v is not None and not (timed and k == "at_us")})
+        # What the mind noticed before a forget goes with it (contract 0.162): the world leaves it out, though the mind may still say it.
+        gone = lambda k, v, at: name == "mind" and k in ("aware", "saw", "withheld") and any(v["at_us"] <= f <= at + within_us for f in forgets)
+        what = lambda p, at: in_32_bits({k: v for k, v in p.items() if v is not None and not (timed and k == "at_us") and not gone(k, v, at)})
         said = [m for m in on(messages, topic) if views[0].at_us <= m.at_us <= until]
         k = 0
         for i, m in enumerate(said):
@@ -668,7 +671,7 @@ def signals_as_said(messages, report, speed=1):
                 if view.at_us > m.at_us + within_us:
                     break
                 held = view.payload["signals"].get(name)
-                if held is not None and what(held) == what(m.payload):
+                if held is not None and what(held, m.at_us) == what(m.payload, m.at_us):
                     told = view
                     break
             if told is not None:
@@ -4329,6 +4332,31 @@ def scene_seam_nobody_told(messages, report, args, requests):
                  else "the talker is never told in words that nobody is there, or since when")
 
 
+# What a step may be told of a talk it asked for that isn't said yet: the ask's own words, or that it is still to come.
+NOT_SAID_YET = re.compile(r"(isn't|not) (said|begun|told|spoken) yet|(still )?wait(s|ing) to be said")
+
+
+def asked_not_said(messages, steps):
+    """The stream's steps sent while a talk it had asked for was neither said nor passed over: how many, how many told nothing of it,
+    and how many only that something waits to be said, not what. A talk whose end isn't in the recording is left out (the test lamp, 25 Dec 18:59: the same question three times in 10 s, from steps that knew nothing of the ask before them)."""
+    over = {}
+    for m in messages:
+        done = m.topic == "robot/outcome" and m.payload.get("ask") or m.topic == "act/turns" and m.payload.get("turn") == "passed" and m.payload.get("id")
+        if done:
+            over.setdefault(done, m.at_us)
+    asks = [m for m in on(messages, "act/request") if act_kind(m) == "talk" and m.payload.get("from") == "thought"]
+    sent = blind = half = 0
+    for step in steps:
+        waits = [m for m in asks if m.at_us <= step["scene_us"] < over.get(m.payload.get("id"), 0)]
+        if waits:
+            sent += 1
+            told = " ".join(texts(step, newest=True))
+            if not NOT_SAID_YET.search(told) and not any((act_what(m) or "").lower() in told for m in waits):
+                only = "waiting for its turn: something to say" in told
+                half, blind = half + only, blind + (not only)
+    return sent, blind, half
+
+
 def scene_seam_same_ask(messages, report, args, requests):
     """The stream asks the same talk at each step. Once its question is said, each step is told its words, how long ago, and
     that nobody has answered. How many times it is said is told as a count: which part should end it isn't settled yet."""
@@ -4355,6 +4383,11 @@ def scene_seam_same_ask(messages, report, args, requests):
                  if wrong else f"all {len(steps_after)} steps after it are told its words and how long ago")
     report.check(not silent, "told-unanswered", f"{len(silent)} of {len(steps_after)} steps aren't told that nobody has answered"
                  if silent else "each is told that nobody has answered yet")
+    sent, blind, half = asked_not_said(messages, args.thought_requests or [])
+    # A failure once the stream is told of its own ask (Quiet 2, #12831 8066288465, 2).
+    if sent:
+        report.say("WARN" if blind or half else "PASS", "told-not-said-yet", f"of {sent} steps sent between its ask and the words, {blind} are told nothing of it"
+                   f" and {half} only that something waits to be said" if blind or half else f"all {sent} steps sent between its ask and the words are told that it asked")
     apart = [(b.at_us - a.at_us) / 1e6 for a, b in zip(said, said[1:])]
     if len(said) > 1:
         report.say("WARN", "said-again", f"the same question was said {len(said)} times for {len(asks)} asks, "

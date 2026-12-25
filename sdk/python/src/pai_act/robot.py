@@ -24,8 +24,8 @@ class End(str):
 
 
 class NotDone(Exception):
-    """A move the act waited for did not play to its end, so the act ends there too. ``ident`` is the
-    ask it was, for ``pai-act`` to end the act for the same reason."""
+    """The body was taken from the act (a move ``cut`` or ``dropped``), so the act ends there too; or none
+    of its moves was made. ``ident`` is the ask it was, for ``pai-act`` to end the act for the same reason."""
 
     def __init__(self, why: str, ident: str | None = None) -> None:
         super().__init__(why)
@@ -42,6 +42,8 @@ class Robot:
         self._ids = itertools.count(1)
         self._going: dict[str, asyncio.Future[End]] = {}
         self._body: asyncio.Task[None] | None = None
+        self._made = 0  # moves played whole
+        self._missed: NotDone | None = None  # the last one that failed
 
     # ---- the body
     def move(self, *poses: Any, hold: float = 0.3, pace: float = 1.0) -> asyncio.Task[None]:
@@ -104,8 +106,13 @@ class Robot:
             going = self._going[ask["id"]] = asyncio.get_running_loop().create_future()
             self._send(ask)
             end = await going
-            if end != "did":
-                raise NotDone(f"{end}: {end.why}" if end.why else str(end), ask["id"])
+            if end == "did":
+                self._made += 1
+                continue
+            missed = NotDone(f"{end}: {end.why}" if end.why else str(end), ask["id"])
+            if end != "failed":
+                raise missed
+            self._missed = missed  # tried, and not made: the act goes on
 
     def ended(self, ident: str, end: End) -> None:
         """``pai-act`` says how the thing asked as ``ident`` ended."""
@@ -117,3 +124,5 @@ class Robot:
         """Until the last thing asked of the body has ended."""
         if self._body is not None:
             await self._body
+        if self._missed is not None and not self._made:
+            raise self._missed

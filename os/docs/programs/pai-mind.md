@@ -56,7 +56,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `skills/events` | – | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
-| `thought/step` | event | `pai-thought` |
+| `thought/step` (the design's; not seen in the code) | event | `pai-thought` |
 | `voice/care` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `voice/link` | – | `pai-voice` |
@@ -77,6 +77,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
+| `talk/state` | kept | `pai-world` |
 
 ## Asks
 

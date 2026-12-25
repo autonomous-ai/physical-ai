@@ -2390,15 +2390,17 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
 
 def same_ask_test():
     told = '{ago} s ago, you said: "do you like the tea?" and nobody has answered yet'
-    def run(times=(10.0,), asks=5, after=told):
+    def run(times=(10.0,), asks=5, after=told, between=None):
         r = Recording().world(4.0)
+        for i in range(asks if between else 0):
+            r.outcome(9.8 if i == 0 else 9.0 + i, f"{i}-0", None, who="voice", what="talk", outcome="did" if i == 0 else "dropped", took_ms=700 if i == 0 else 0)
         for i in range(asks):
             r.add(9.0 + i, "act/request", {"id": f"{i}-0", "from": "thought", "action": {"kind": "talk", "what": "ask him if he likes the tea"}},
                   source="thought")
         for at in times:
             r.add(at, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
         steps = [ask(at, after.format(ago=int(at - max(t for t in times if t <= at)))) for at in (12.0, 20.0, 30.0)] if times else []
-        r.files = {"thought.jsonl": stream_asked(steps)}
+        r.files = {"thought.jsonl": stream_asked(([ask(9.2, between)] if between else []) + steps)}
         return r.run("seam-same-ask", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-same-ask: said once, and each step told, passes", run(), 0, "PASS said-once")
     expect("seam-same-ask: said three times is told as a count", run(times=(10.0, 18.0, 26.0)), 0, "WARN said-again")
@@ -2407,6 +2409,13 @@ def same_ask_test():
            "FAIL told-its-own-line")
     expect("seam-same-ask: a step not told that it waits fails", run(after='{ago} s ago, you said: "do you like the tea?"'), 1,
            "FAIL told-unanswered")
+    expect("seam-same-ask: a step before the words, told nothing of its ask, is told as a count", run(between="nothing new since your last step"), 0,
+           "WARN told-not-said-yet: of 1 steps sent between its ask and the words, 1 are told nothing of it and 0 only")
+    expect("seam-same-ask: nor is one told only that something waits", run(between="asked for and still waiting for its turn: something to say (your own idea, for 1 s)"), 0,
+           "0 are told nothing of it and 1 only that something waits")
+    expect("seam-same-ask: one told that it asked and it isn't said yet, passes", run(between="0 s ago, you asked for a talk: it isn't said yet"), 0,
+           "PASS told-not-said-yet")
+    expect("seam-same-ask: one told the ask in its own words too", run(between='your own ask, under way: "ask him if he likes the tea"'), 0, "PASS told-not-said-yet")
     expect("seam-same-ask: never said fails", run(times=()), 1, "FAIL said")
     expect("seam-same-ask: asked once is no case", run(asks=1), 1, "FAIL case-asked")
 
@@ -2548,7 +2557,7 @@ def turns_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1):
+    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1, saw=None, forget=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
@@ -2556,6 +2565,8 @@ def signals_test():
             said.insert(1, (10.1, "turn", "hearing/turn", {"line": "l1", "state": "goes_on"}))
         if stop:
             said.append((16.0, "stop_heard", "stop/heard", {"score": stop[0], "ago_ms": 0}))
+        if saw:
+            said.append((17.0, "mind", "mind/state", {"at_us": int(17.0 * S), "thinking": True, "saw": {"at_us": int(saw * S), "what": "a red mug"}}))
         r, now = Recording(), {}
         if speed != 1:   # the world said before the first message, or those before its first word aren't judged
             r.add(5.0, "world/state", {"signals": {"turn": {"line": "l0", "state": "ended"}}, "happened": {"n": 0, "entries": []}}, source="lamp_world")
@@ -2566,8 +2577,12 @@ def signals_test():
             held = {**payload, "line": "l9"} if change and name == "turn" else payload
             if name == "stop_heard":
                 held = {**payload, "score": stop[1]}
+            if name == "mind":   # the world leaves out what it noticed, as after a forget
+                held = {k: v for k, v in payload.items() if k != "saw"}
             now = {**now, name: {**held, "at_us": 1} if name in ("faces", "stop_heard") else held}
             r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
+        if forget:
+            r.add(forget, "memory/forgot_one", {"at_us": int(forget * S)}, source="memory")
         r.add(20.0 * speed, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step", *(("--speed", str(speed)) if speed != 1 else ()))   # any scene: this check runs in all of them
         return int("FAIL signals-" in printed), printed
@@ -2578,6 +2593,9 @@ def signals_test():
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
     expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
     expect("signals-as-said: another number fails", run(stop=(0.95, 0.94)), 1, "1 of `stop/heard` never came")
+    expect("signals-as-said: what the mind noticed before a forget goes with it, passes", run(saw=15.5, forget=16.5), 0, "PASS signals-as-said: 5 message(s)")
+    expect("signals-as-said: what it noticed after the forget must be there", run(saw=16.8, forget=16.5), 1, "1 of `mind/state` never came")
+    expect("signals-as-said: with no forget what it noticed must be there", run(saw=15.5), 1, "1 of `mind/state` never came")
     expect("signals-as-said: told three seconds late fails", run(late=3.0), 1, "FAIL signals-as-said")
     expect("signals-as-said: three of the scene's seconds at 10 times speed are 0.3 s of the lamp's, passes", run(late=3.0, speed=10), 0, "PASS signals-as-said")
     expect("signals-as-said: 25 of them at 10 times speed fails", run(late=25.0, speed=10), 1, "FAIL signals-as-said")
