@@ -107,6 +107,8 @@ use std::time::Duration;
 
 /// How often the eyes look, as the stand-in in `people.rs` says it.
 pub const LOOK_EVERY: Duration = Duration::from_millis(200);
+/// How finely the scene's clock goes between two looks at real speed.
+const CLOCK_STEP: Duration = Duration::from_millis(20);
 /// The face's height as a share of the picture's, at the desk (`people.rs`'s
 /// fixed face).
 const FACE_SIZE: f32 = 0.6;
@@ -196,6 +198,14 @@ impl Clock {
         };
         self.write(next)?;
         Ok(next)
+    }
+
+    /// The clock at `since` after `from`, which is one of its own readings.
+    fn stand_at(&self, from: Reading, since: Duration) -> io::Result<()> {
+        self.write(Reading {
+            monotonic_us: from.monotonic_us + since.as_micros() as u64,
+            wall_ms: from.wall_ms + since.as_millis() as u64,
+        })
     }
 
     fn write(&self, reading: Reading) -> io::Result<()> {
@@ -614,8 +624,8 @@ struct RealBody {
     limits: Subscriber,
     newest_limits: Option<BodyLimits>,
     limits_said: Option<u64>,
-    /// The base's yaw as last said, in radians.
-    yaw: Option<f64>,
+    /// The base's yaw as last said, in radians, and when the body read it, on the host's clock.
+    yaw: Option<(f64, u64)>,
 }
 
 impl RealBody {
@@ -641,12 +651,17 @@ impl RealBody {
     }
 
     /// The newest of what waits on `from`, passing over what a scene said.
-    fn newest<T: serde::de::DeserializeOwned>(from: &mut Subscriber) -> Option<T> {
+    fn newest<T: serde::de::DeserializeOwned>(from: &mut Subscriber) -> Option<(T, u64)> {
         let mut newest = None;
         // The body says 50 a second: far more than wait between two looks.
         for _ in 0..1_000 {
             match from.recv(Duration::ZERO) {
-                Ok(Some(message)) if Self::its_own(&message) => newest = message.parse().ok(),
+                Ok(Some(message)) if Self::its_own(&message) => {
+                    newest = message
+                        .parse::<T>()
+                        .ok()
+                        .map(|said| (said, message.header.at_us));
+                }
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) => break,
             }
@@ -660,11 +675,11 @@ impl RealBody {
         now_us: u64,
         (joints, limits): &mut (Publisher, Publisher),
     ) -> io::Result<()> {
-        if let Some(newest) = Self::newest(&mut self.limits) {
+        if let Some((newest, _)) = Self::newest(&mut self.limits) {
             self.newest_limits = Some(newest);
             self.limits_said = None;
         }
-        let Some(pose) = Self::newest::<JointState>(&mut self.joints) else {
+        let Some((pose, read_us)) = Self::newest::<JointState>(&mut self.joints) else {
             return Ok(());
         };
         if let Some(said) = &self.newest_limits
@@ -679,7 +694,7 @@ impl RealBody {
             .name
             .iter()
             .position(|name| name == "base_yaw")
-            .and_then(|at| pose.position.get(at).copied());
+            .and_then(|at| Some((pose.position.get(at).copied()?, read_us)));
         joints.publish_json(now_us, &pose)?;
         Ok(())
     }
@@ -999,7 +1014,8 @@ pub fn play_with(
         _ => None,
     };
     std::thread::sleep(warmup);
-    let start_us = clock.read()?.monotonic_us;
+    let start = clock.read()?;
+    let start_us = start.monotonic_us;
     let length = events
         .iter()
         .find(|event| event.act == Act::End)
@@ -1206,9 +1222,12 @@ pub fn play_with(
             .filter(|at| person.came_in_at.stays() || now_us.saturating_sub(*at) < COMES_IN_US)
             .map_or(0.0, |_| person.came_in_at.side());
         let yaw = real_body.as_ref().and_then(|real| real.yaw);
+        // Said with the look: a head that turns has gone on since the pose their place is from.
+        let mut posed_us = None;
         let side = match yaw {
-            Some(now) if person.in_view && person.came_in_at.there() => {
+            Some((now, read_us)) if person.in_view && person.came_in_at.there() => {
                 let came = *person.yaw_at_arrival.get_or_insert(now);
+                posed_us = Some(read_us);
                 side + pai_msgs::head_settle::picture_moved([came, 0.0], [now, 0.0])[0]
             }
             _ => side,
@@ -1273,10 +1292,11 @@ pub fn play_with(
                 follows: None,
             });
         }
-        // The place is where the face is as this is said: a picture taken now.
+        // The place is where the face is as this is said, a picture taken now, or as the body last read its joints.
+        let age_us = posed_us.map_or(0, |at| pai_ipc::monotonic_us().saturating_sub(at));
         let seen = FacesAged {
             faces: Faces { faces },
-            age_ms: Some(0),
+            age_ms: Some(u32::try_from(age_us / 1_000).unwrap_or(u32::MAX)),
         };
         out.faces.publish_json(now_us, &seen)?;
         person.faced.look(&seen.faces, now_us);
@@ -1366,8 +1386,8 @@ pub fn play_with(
         if !after_tick(elapsed) || elapsed >= length {
             break;
         }
-        clock.advance(LOOK_EVERY)?;
         elapsed += LOOK_EVERY;
+        clock.stand_at(start, elapsed)?;
     }
     Ok(played)
 }
@@ -1545,13 +1565,31 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         // then keeps up (`pai-bus record-all` misses messages when a scene
         // goes as fast as it can).
         if let Some(speed) = speed.filter(|speed| *speed > 0.0) {
-            let due = at.div_f64(speed);
-            if let Some(wait) = due.checked_sub(began.elapsed()) {
-                std::thread::sleep(wait);
-            }
+            wait_for(&clock, at.div_f64(speed), began, speed);
         }
         true
     })
+}
+
+/// Waits for the next look, `due` after `began`. At real speed the clock goes on meanwhile, so that what is told by it (how
+/// old a picture is by the time the head turns to a face in it) is as long as it took.
+fn wait_for(clock: &Clock, due: Duration, began: std::time::Instant, speed: f64) {
+    let look = clock.read().ok();
+    loop {
+        let left = due.saturating_sub(began.elapsed());
+        if left.is_zero() {
+            return;
+        }
+        std::thread::sleep(left.min(CLOCK_STEP));
+        // Never as far as the next look: that is the player's own to say.
+        let left = due.saturating_sub(began.elapsed()).mul_f64(speed);
+        let gone = LOOK_EVERY.checked_sub(left.max(Duration::from_millis(1)));
+        if speed <= 1.0
+            && let (Some(look), Some(gone)) = (look, gone)
+        {
+            let _ = clock.stand_at(look, gone);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1842,6 +1880,19 @@ mod tests {
         );
         assert!(parse("0:40 remind 0:30 too late").is_err());
         assert!(parse("0 remind 0:30").is_err());
+    }
+
+    /// Between two looks the clock goes on at real speed, short of the next look; faster than that it stands.
+    #[test]
+    fn at_real_speed_the_clock_goes_on_between_two_looks() {
+        let dir = folder("goes-on");
+        for (speed, least, most) in [(1.0, 150, 199), (2.0, 0, 0)] {
+            let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+            wait_for(&clock, LOOK_EVERY.div_f64(speed), Instant::now(), speed);
+            let gone = (clock.read().unwrap().monotonic_us - 1_000_000) / 1_000;
+            assert!((least..=most).contains(&gone), "{speed}: {gone} ms");
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// Someone with a place in the room is seen from where the base points: at the right as they come in, in the middle once it
