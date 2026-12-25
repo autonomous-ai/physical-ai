@@ -1,5 +1,6 @@
 //! The mind on the bus: what it reads (`world/state`, `memory/recall`), and where its decisions go
 //! (`mind/decision`). No topic carries a word of the person's, or of the answer.
+use crate::remembered::{Asked, Found, Remembered};
 use crate::{DECISION_TOPIC, Decision, Decisions};
 use crate::{Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Writer};
@@ -70,9 +71,13 @@ pub fn brief_of(reply: &Value) -> Option<String> {
 
 /// How long memory has to answer a recall, inside [`crate::RECALL_WITHIN`].
 pub const RECALL_LIMIT: Duration = Duration::from_millis(350);
-/// The most recalled entries the model is told, and their bytes of text.
-pub const RECALL_ENTRIES: u64 = 6;
-pub const RECALL_BYTES: u64 = 1_500;
+/// How long it has when the model itself thinks back, which it says as a person would: only a memory
+/// that is stuck is let go by it.
+pub const THINK_WITHIN: Duration = Duration::from_secs(2);
+/// The most entries asked for, and their bytes of text: 200 lines are about 27 KB, and with their
+/// names and times they fit one message of the bus (contract 0.239).
+pub const RECALL_ENTRIES: u64 = 200;
+pub const RECALL_BYTES: u64 = 32 * 1024;
 
 /// The world view and memory, read on the bus.
 pub struct BusSenses {
@@ -85,6 +90,10 @@ pub struct BusSenses {
     /// `memory/page`'s client, for the learned list, apart from the recall's: they are asked at
     /// once.
     page: Mutex<Option<Client>>,
+    /// `memory/page`'s client, for all that memory tells before the talk.
+    told: Mutex<Option<Client>>,
+    /// The same as memory says each change of it since.
+    pages: Arc<Mutex<crate::pages::Pages>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
     /// `tasks/targets`' client, made at the first question about the computer.
@@ -661,6 +670,8 @@ impl BusSenses {
         }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_said(&said);
+        let pages = Arc::new(Mutex::new(crate::pages::Pages::new(&bus)));
+        crate::pages::keep(&pages);
         let told = subscribe_care(&bus);
         if let Err(error) = &told {
             eprintln!("pai-mind: the voice's care line is not read: {error}");
@@ -674,6 +685,8 @@ impl BusSenses {
             bus,
             recall: Mutex::new(None),
             page: Mutex::new(None),
+            told: Mutex::new(None),
+            pages,
             search: Mutex::new(None),
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
@@ -846,7 +859,7 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
         .filter_map(|entry| match entry["kind"].as_str() {
             Some("kept") => entry["text"]
                 .as_str()
-                .map(|text| format!("kept{}: {text}", whose(entry))),
+                .map(|text| format!("kept{}{}: {text}", number(entry), whose(entry))),
             Some("exchange") => {
                 let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
                 let sides = match (side("heard"), side("said")) {
@@ -873,19 +886,50 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
         .collect()
 }
 
-/// The recall by a line's words. As the voice asks it: a question's common words ("what", "my")
+/// A kept entry's number, which a correction names it by.
+fn number(entry: &Value) -> String {
+    let id = entry["id"].as_u64();
+    id.map_or_else(String::new, |id| format!(" (number {id})"))
+}
+
+/// Memory's answer to a recall: its lines, and the numbers of the kept ones.
+pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>) -> Found {
+    let entries = reply["entries"].as_array().into_iter().flatten();
+    Found {
+        lines: recalled_lines(reply, now),
+        kept: entries
+            .filter(|entry| entry["kind"] == "kept")
+            .filter_map(|entry| entry["id"].as_u64())
+            .collect(),
+    }
+}
+
+/// The recall by a line's words, by meaning, words and names together, of the room's and of whoever
+/// speaks when the lamp knows them (contract 0.239). As the voice asks it: a question's common words ("what", "my")
 /// find nothing on their own, and a word is found in its other forms ("chew" in "chewed"). What was
 /// told comes before what was asked, so a question asked often doesn't find only itself.
-pub fn recall_ask(words: &str) -> Value {
-    json!({
+pub fn recall_ask(asked: &Asked) -> Value {
+    let mut ask = json!({
         "op": "recall",
-        "query": words,
+        "with_room": true,
+        "fused": true,
         "limit": RECALL_ENTRIES,
         "max_bytes": RECALL_BYTES,
         "recall_v2": true,
         "stem": true,
         "told_first": true,
-    })
+    });
+    if !asked.words.is_empty() {
+        ask["query"] = asked.words.clone().into();
+    }
+    if let Some(person) = &asked.person {
+        ask["person"] = person.clone().into();
+    }
+    if let Some((from, to)) = &asked.days {
+        ask["day_from"] = from.clone().into();
+        ask["day_to"] = to.clone().into();
+    }
+    ask
 }
 
 /// The `learned` page's sentences, one a line.
@@ -1340,39 +1384,86 @@ impl Senses for BusSenses {
     }
 
     fn recall(&self, line: &str, words: &str) -> Vec<String> {
-        let Ok(mut held) = self.recall.lock() else {
-            return Vec::new();
+        let asked = Asked {
+            line: line.to_owned(),
+            words: words.to_owned(),
+            ..Asked::default()
         };
-        if held.is_none() {
-            *held = self.client().ok();
-        }
-        let Some(client) = held.as_mut() else {
-            return Vec::new();
-        };
+        self.find(&asked).lines
+    }
+
+    fn find(&self, asked: &Asked) -> Found {
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
+        // What memory recalled when this line opened, taken at once: no search on the answer's
+        // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).
+        let mut ahead = Vec::new();
+        if AHEAD_IN_THE_CALL && self.ahead_ready() {
+            let ask = ahead_ask(&asked.line);
+            let reply = self.memory_told(&crate::new_id("ahead"), &ask, RECALL_LIMIT);
+            let zone_now = crate::time::zone_now();
+            let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
+            ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
+        }
+        // Refused, away or late: answered without it.
+        let mut found = self.found_for(asked, RECALL_LIMIT).unwrap_or_default();
+        found.lines.splice(0..0, ahead);
+        found
+    }
+
+    fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
+        self.found_for(asked, THINK_WITHIN)
+    }
+
+    /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
+    fn remembered(&self, person: Option<&str>) -> Remembered {
+        use pai_msgs::memory_page::{SERVICE, TYPE};
+        let ask = || {
+            let told = lent(
+                &self.told,
+                || self.memory(SERVICE, TYPE),
+                |client| {
+                    let ask = pai_msgs::MemoryTold::ask(person);
+                    client.call(&crate::new_id("told"), &ask, RECALL_LIMIT)
+                },
+            );
+            serde_json::from_value(told?.ok()?).ok()
+        };
+        let forgot_us = self.forgot_us();
+        let pages = self.pages.lock().ok();
+        pages.map_or_else(Remembered::default, |mut pages| {
+            pages.told(person, forgot_us, ask)
+        })
+    }
+}
+
+impl BusSenses {
+    /// Memory's answer to `ask`, with a client no other call waits behind.
+    fn memory_told(&self, id: &str, ask: &Value, within: Duration) -> Result<Value, &'static str> {
+        use crate::remembered::why;
+        let told = lent(
+            &self.recall,
+            || self.client(),
+            |client| client.call(id, ask, within),
+        );
+        match told {
+            Some(Ok(reply)) => Ok(reply),
+            _ => Err(why::AWAY),
+        }
+    }
+
+    fn found_for(&self, asked: &Asked, within: Duration) -> Result<Found, &'static str> {
+        use crate::remembered::why;
+        let reply = self.memory_told(&crate::new_id("recall"), &recall_ask(asked), within)?;
+        if reply["ok"] == false {
+            return Err(match reply["error"].as_str() {
+                Some("bad_day") => why::DAYS,
+                _ => why::AWAY,
+            });
+        }
         // Each recalled line says the day it was said, in the lamp's zone.
         let zone_now = crate::time::zone_now();
         let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
-        // What memory recalled when this line opened, taken at once: no search
-        // on the answer's path, asked by the line's own id. Left out of the call
-        // for now ([`AHEAD_IN_THE_CALL`]).
-        let mut lines = Vec::new();
-        if AHEAD_IN_THE_CALL
-            && self.ahead_ready()
-            && let Ok(reply) = client.call(&crate::new_id("ahead"), &ahead_ask(line), RECALL_LIMIT)
-        {
-            lines = ahead_lines(&reply, now);
-        }
-        let id = crate::new_id("recall");
-        let ask = recall_ask(words);
-        // Refused, away or late: answered without it.
-        lines.extend(
-            client
-                .call(&id, &ask, RECALL_LIMIT)
-                .map(|reply| recalled_lines(&reply, now))
-                .unwrap_or_default(),
-        );
-        lines
+        Ok(found(&reply, now))
     }
 }
 
