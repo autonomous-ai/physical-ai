@@ -11,7 +11,10 @@
 //! moves one (`slide closed`).
 use crate::scene::{Clock, Slide};
 use pai_bus::Bus;
-use pai_msgs::{ClockStamp, ControlFault, ControlsState, HoldTier, PrivacySwitch};
+use pai_msgs::{
+    ClockStamp, ControlFault, ControlGesture, ControlIntent, ControlSource, ControlsState, Gesture,
+    HoldTier, PrivacySwitch,
+};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -69,7 +72,8 @@ pub fn launch(bin: &Path, bus_root: &Path, boot_id: &str) -> Result<Launch, Stri
 
 /// `controls/state` on a scene's clock, until the process ends: what the real `pai-controls` says on
 /// a computer (no slide wired, its input missing), said at each step of `clock`, which `bus` is on.
-/// Once the scene says `slide open` or `slide closed`, the state carries that slide, at once.
+/// Once the scene says `slide open` or `slide closed`, the state carries that slide, at once, and
+/// after `press` the button's last short press, which is a stop.
 pub fn on_a_scene(bus: &Bus, clock: &Clock) -> io::Result<()> {
     let mut out = bus.publisher_declared(
         ControlsState::TOPIC,
@@ -81,12 +85,35 @@ pub fn on_a_scene(bus: &Bus, clock: &Clock) -> io::Result<()> {
     let (mut said, mut sequence) = (None, 0);
     loop {
         let (at_us, slide) = (bus.now().monotonic_us, clock.slide());
-        if said != Some((at_us, slide)) {
+        let pressed_us = clock.pressed_us().filter(|pressed_us| *pressed_us <= at_us);
+        if said != Some((at_us, slide, pressed_us)) {
             sequence += 1;
-            said = Some((at_us, slide));
-            let _ = out.publish_json(at_us, &state(&session_id, at_us, sequence, slide));
+            said = Some((at_us, slide, pressed_us));
+            let mut now = state(&session_id, at_us, sequence, slide);
+            now.latest_stop = pressed_us.map(|at_us| pressed(&session_id, at_us));
+            now.event_sequence = pressed_us.unwrap_or_default();
+            let _ = out.publish_json(at_us, &now);
         }
         std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// A tap of the base's button at `at_us`. The time is its number too: no two presses share one.
+fn pressed(session_id: &str, at_us: u64) -> ControlGesture {
+    ControlGesture {
+        stamp: ClockStamp {
+            clock_id: crate::scene::BOOT_ID.to_owned(),
+            at_us,
+            sequence: at_us,
+        },
+        session_id: session_id.to_owned(),
+        source: ControlSource::Button,
+        name: "base".to_owned(),
+        gesture: Gesture::Tap,
+        intent: ControlIntent::Stop,
+        duration_us: at_us.min(120_000),
+        released_us: at_us,
+        enabled: true,
     }
 }
 
@@ -191,8 +218,27 @@ mod tests {
                 state.check().unwrap();
                 let said = state.privacy.and_then(|switch| switch.muted);
                 if said == muted && state.no_privacy_slide == muted.is_none() {
+                    assert!(state.latest_stop.is_none(), "nobody pressed the button");
                     break;
                 }
+            }
+        }
+        // The scene presses the button: a stop, said at once and kept.
+        let now_us = clock.read().unwrap().monotonic_us;
+        clock.leave_press(Some(now_us)).unwrap();
+        loop {
+            let message = states
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("the press was not said");
+            let state: ControlsState = message.parse().unwrap();
+            state.check().unwrap();
+            if let Some(press) = state.latest_stop {
+                assert_eq!(
+                    (press.stamp.at_us, press.intent),
+                    (now_us, ControlIntent::Stop)
+                );
+                break;
             }
         }
         let _ = std::fs::remove_dir_all(&dir);

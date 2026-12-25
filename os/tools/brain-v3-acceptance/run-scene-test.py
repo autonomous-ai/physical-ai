@@ -12,6 +12,8 @@ import os
 import re
 import socket
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -323,6 +325,21 @@ class Runs(Bench):
         self.assertEqual(code, 2)
         self.assertIn("too long", out.getvalue())
 
+
+class Counts(unittest.TestCase):
+    """count-plays.py, on folders as the plays leave them."""
+
+    def test_a_play_that_died_is_told_and_not_counted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, log in (("a", "CASE ok tea: told\nCASE bad soup: never set\nFAIL made-timers"), ("b", "CASE ok tea: told\nPASS made-timers"), ("c", None)):
+                os.makedirs(os.path.join(folder, name))
+                with open(os.path.join(folder, name, "check.log" if log else "sim.log"), "w") as out:
+                    out.write(log or "it died")
+            count = lambda planned: subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "count-plays.py"), folder,
+                                                    "--planned", str(planned)], capture_output=True, text=True).stdout
+            self.assertIn("made-timers: 2 of 3 right, in 2 play(s)", count(3))
+            self.assertIn("NO RESULT: 1 of 3 play(s)", count(3))
+            self.assertNotIn("NO RESULT", count(2))
 
 if __name__ == "__main__":
     unittest.main()

@@ -155,8 +155,9 @@ impl Clock {
         let clock = Self {
             path: path.to_owned(),
         };
-        // No slide of an earlier run's.
+        // No slide and no press of an earlier run's.
         clock.leave_slide(Slide::NotWired)?;
+        clock.leave_press(None)?;
         clock.write(Reading {
             monotonic_us: start_us,
             wall_ms,
@@ -237,6 +238,29 @@ impl Clock {
         let temporary = path.with_extension("new");
         fs::write(&temporary, word)?;
         fs::rename(&temporary, &path)
+    }
+
+    /// When the scene last pressed the button, by its own clock, for `controls/state` (`controls.rs`).
+    pub fn pressed_us(&self) -> Option<u64> {
+        fs::read_to_string(self.press_path()).ok()?.parse().ok()
+    }
+
+    /// Leaves the press beside the clock, for [`Self::pressed_us`].
+    pub(crate) fn leave_press(&self, at_us: Option<u64>) -> io::Result<()> {
+        let path = self.press_path();
+        let Some(at_us) = at_us else {
+            return match fs::remove_file(&path) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+                _ => Ok(()),
+            };
+        };
+        let temporary = path.with_extension("new");
+        fs::write(&temporary, at_us.to_string())?;
+        fs::rename(&temporary, &path)
+    }
+
+    fn press_path(&self) -> PathBuf {
+        self.path.with_file_name("scene-press")
     }
 
     /// Whether a scene that mutes says `voice/mute` now, in place of the stand-in voice.
@@ -352,6 +376,10 @@ pub enum Act {
     Slide(Slide),
     /// The voice muted (true), as a long press of the button does it, or open again.
     Mute(bool),
+    /// The base's button pressed for a moment, which is a stop.
+    Press,
+    /// One of the lamp's programs killed and started again, as after a fault of its own.
+    Restart(String),
     /// A reminder due at that scene time, of that text.
     Remind(Duration, String),
     End,
@@ -466,6 +494,11 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("slide", "closed") => Act::Slide(Slide::Closed),
             ("mute", "") => Act::Mute(true),
             ("unmute", "") => Act::Mute(false),
+            ("press", "") => Act::Press,
+            ("restart", program) => match a_program(program) {
+                true => Act::Restart(program.to_owned()),
+                false => return Err(bad("restart takes one of the lamp's programs, as pai-mind")),
+            },
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("stand", "") => Act::Stand,
@@ -473,7 +506,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, remind AT TEXT and end",
                 ));
             }
         };
@@ -486,6 +519,19 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
         return Err("a scene has at least one event".to_owned());
     }
     spoken_out(events)
+}
+
+/// Whether `word` is a program's name, as `pai-mind`: it names a file beside the clock ([`again_path`]).
+fn a_program(word: &str) -> bool {
+    word.strip_prefix("pai-").is_some_and(|name| {
+        !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+    })
+}
+
+/// The file in the lamp's folder `dir` that has `program` killed and started again by the shell it
+/// runs under (`main.rs` `watched`), which takes the file away.
+pub fn again_path(dir: &Path, program: &str) -> PathBuf {
+    dir.join(format!("again-{program}"))
 }
 
 /// `90`, `2.5` or `1:30`, as a time from the scene's start.
@@ -975,8 +1021,9 @@ pub fn play_with(
     mut after_tick: impl FnMut(Duration) -> bool,
 ) -> io::Result<Played> {
     let warmup = options.warmup;
-    // Each scene starts with no slide, whatever the one before left.
+    // Each scene starts with no slide and no press, whatever the one before left.
     clock.leave_slide(Slide::NotWired)?;
+    clock.leave_press(None)?;
     let mut out = Out::on(bus)?;
     // Before the warm-up, as every event topic: its readers have found it by the first one.
     if events
@@ -1176,6 +1223,13 @@ pub fn play_with(
                 Act::LookAway(away) => person.looking_away = *away,
                 Act::NewFace => person.face += 1,
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
+                Act::Press => clock.leave_press(Some(now_us))?,
+                Act::Restart(program) => {
+                    fs::write(
+                        again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
+                        "",
+                    )?;
+                }
                 Act::Mute(on) => {
                     if out.mute.is_none() {
                         out.mute = Some(stamped(bus.publisher_declared(
@@ -1663,6 +1717,28 @@ mod tests {
             .unwrap();
         assert!(talk.0 < Duration::from_secs(30) && Duration::from_secs(30) < talk.1);
         assert!(steady.last().is_some_and(|e| e.act == Act::End));
+    }
+
+    /// `restart PROGRAM` leaves its file in the lamp's folder, and `press` its time beside the clock.
+    #[test]
+    fn a_scene_restarts_a_program_and_presses_the_button() {
+        for bad in [
+            "restart",
+            "restart bash",
+            "restart pai-",
+            "restart pai-../x",
+            "press hard",
+        ] {
+            assert!(parse(&format!("0 {bad}\n1 end\n")).is_err(), "{bad}");
+        }
+        let dir = folder("again");
+        let events = parse("0 arrive\n1 restart pai-mind\n2 press\n3 end\n").unwrap();
+        let clock = Clock::create(&clock_path(&dir), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        play(&events, &clock, &bus, |_| true).unwrap();
+        assert!(again_path(&dir, "pai-mind").exists());
+        assert_eq!(clock.pressed_us(), Some(3_000_000));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// A scene goes on from a clock made beforehand, so the recorder and the

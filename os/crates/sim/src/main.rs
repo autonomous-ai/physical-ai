@@ -822,6 +822,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // part, and pai-sim standing in for one, is written there with the lamp unit and user it stands for, and a `sim-paths`
     // build of pai-bus names its callers as a lamp's kernel would.
     pai_sim::units::open(&bus_root)?;
+    let _ = LAMP.set(dir.to_owned());
     // `--real-voice=second`: the real pai-voice on the relay's or the developer's own keys (real_voice.rs). Said
     // before anything starts when it cannot be; with no key, one line and the stand-in voice as always. The key
     // is read into its file here and dropped (zeroed) at once.
@@ -2412,19 +2413,30 @@ fn spawn_named(name: &str, work: impl FnOnce() + Send + 'static) -> thread::Join
         .expect("a thread")
 }
 
+/// The folder of the lamp that runs, for [`watched`].
+static LAMP: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 /// A part of the lamp (`pai-body`, `pai-control`) under a shell that stops it
-/// when pai-sim ends, even killed: the parts never outlive their lamp.
+/// when pai-sim ends, even killed: the parts never outlive their lamp. A scene's `restart PROGRAM`
+/// leaves a file ([`pai_sim::scene::again_path`]): the shell takes it away, kills the part and
+/// starts it again within a second, as systemd does on a lamp.
 fn watched(program: PathBuf) -> Command {
+    let name = program.file_name().unwrap_or_default().to_string_lossy();
+    let again = LAMP.get().map(|dir| pai_sim::scene::again_path(dir, &name));
     let mut command = pai_sim::keys::command("sh");
     command
         .args([
             "-c",
             "\"$@\" & F=$!; \
-             while kill -0 \"$OWNER\" 2>/dev/null && kill -0 $F 2>/dev/null; do sleep 1; done; \
+             while kill -0 \"$OWNER\" 2>/dev/null && kill -0 $F 2>/dev/null; do \
+             if [ -n \"$AGAIN\" ] && [ -e \"$AGAIN\" ]; then rm -f \"$AGAIN\"; kill -9 $F; wait $F 2>/dev/null; \
+             \"$@\" & F=$!; echo \"pai-sim: ${1##*/} was killed, and is started again\" >&2; fi; \
+             sleep 1; done; \
              kill $F 2>/dev/null; wait $F 2>/dev/null",
             "lamp-part",
         ])
         .arg(program)
+        .env("AGAIN", again.unwrap_or_default())
         .env("OWNER", std::process::id().to_string());
     command
 }
@@ -2573,6 +2585,54 @@ mod tests {
 
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    /// A scene's `restart`: the shell kills the part and starts it again, once for each file left.
+    #[test]
+    fn a_part_a_scene_restarts_is_killed_and_started_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("sim-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = super::LAMP.get_or_init(|| dir);
+        let (part, starts) = (dir.join("pai-mind"), dir.join("starts"));
+        let script = format!(
+            "#!/bin/sh\necho $$ >> '{}'\nexec sleep 60\n",
+            starts.display()
+        );
+        std::fs::write(&part, script).unwrap();
+        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let mut shell = super::watched_group(part).spawn().unwrap();
+        let began = |times: usize| {
+            for _ in 0..200 {
+                let text = std::fs::read_to_string(&starts).unwrap_or_default();
+                if text.lines().count() >= times {
+                    return text;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            panic!("it was not started {times} time(s)");
+        };
+        began(1);
+        let again = pai_sim::scene::again_path(dir, "pai-mind");
+        std::fs::write(&again, "").unwrap();
+        let text = began(2);
+        let pids: Vec<&str> = text.lines().collect();
+        assert_ne!(pids[0], pids[1]);
+        assert!(!again.exists(), "the file is taken away");
+        let alive = |pid: &str| {
+            let looked = std::process::Command::new("kill")
+                .args(["-0", pid])
+                .output();
+            looked.unwrap().status.success()
+        };
+        assert!(!alive(pids[0]) && alive(pids[1]));
+        std::process::Command::new("kill")
+            .arg(pids[1])
+            .status()
+            .unwrap();
+        shell.wait().unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn the_stand_in_voice_never_runs_beside_the_real_one() {
