@@ -4,8 +4,9 @@
 //! ([`aloud`]); one handler, [`Mind::hear`], also serves the eval's loopback chat door ([`http`]). For each line it reads the kept
 //! `world/state`, asks `memory/recall`, reads what the stream is aware of (`thought/step`, the Dec 22
 //! build), calls the fast model ([`model`]), sends the answer out clause by clause and publishes
-//! `mind/decision`, which the stream reads back as a moment. A second call words what the acts came
-//! to, only when the first call's words didn't already say it ([`acts::said_already`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
+//! `mind/decision`, which the stream reads back as a moment. Told what its calls came to, the model is
+//! asked again, with its functions, until it calls nothing more, or its words before its acts already
+//! said it ([`acts::said_already`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
 //! prepared on the model's call, started only on the same person's later yes (R12).
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
@@ -1622,6 +1623,7 @@ impl Mind {
             asked_us: line.said_us(),
             also: line.also(),
             told_acts: None,
+            called: 0,
             first: None,
             rounds: Vec::new(),
             reads: None,
@@ -1659,7 +1661,7 @@ impl Mind {
         } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
             self.answer_no_words(turn, &line, cut, &mut answer).await
         } else {
-            self.answer(turn, &id, &line, &mut answer).await
+            self.answer(turn, &line, &mut answer).await
         };
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
@@ -1800,7 +1802,7 @@ impl Mind {
         cut.is_some()
     }
 
-    async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
+    async fn answer(&self, turn: u64, line: &Line, answer: &mut Answer) -> &'static str {
         let (first, mut begun) = self.first_of(line, answer).await;
         answer.reads = Some(first.took);
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
@@ -1808,9 +1810,10 @@ impl Mind {
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.kept = first.kept;
         let mut ask = first.ask;
-        // The first round may ask acts; the second only words what they came to, and is not called
-        // when the first's words already said it ([`acts::said_already`]).
-        for round in 0..2 {
+        // Each round is told what the one before came to, and may call again: read the timers, then
+        // cancel one; what failed, then another way. One that calls nothing is the end.
+        for _ in 0..MOST_ROUNDS {
+            let told = answer.text.len();
             let calls = match self.round(turn, ask.clone(), begun.take(), answer).await {
                 Ok(calls) => calls,
                 Err(code) => return code,
@@ -1819,8 +1822,9 @@ impl Mind {
             if let (true, Some(stopped)) = (calls.is_empty(), answer.stopped) {
                 return stopped;
             }
-            if calls.is_empty() || round == 1 {
-                break;
+            // With no functions to call, whatever it calls is none of the lamp's.
+            if calls.is_empty() || ask.tools.is_empty() {
+                return ended::WHOLE;
             }
             // As the model asked them, which it is told them back as, and as the acts they are.
             let asked: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
@@ -1829,12 +1833,13 @@ impl Mind {
                 .map(|call| acts::as_run(call.clone(), &skills))
                 .collect();
             let results = self
-                .act(turn, id, line, (&settings, &apps), &calls, answer)
+                .act(turn, line, (&settings, &apps), &calls, answer)
                 .await;
             for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
-                let ask = format!("{id}-a{}", at + 1);
+                let ask = answer.ask_id(at);
                 answer.telling.result(&ask, &call.name, result);
             }
+            answer.called += calls.len();
             // Stopped once its words were heard: the acts they promised are asked, and nothing
             // more is said.
             if let Some(stopped) = answer.stopped {
@@ -1848,10 +1853,11 @@ impl Mind {
                 return quiet::CUT;
             }
             // Its words went before its acts, and every act did what was asked or is a motion under
-            // way: those words were the answer, and the second call, which would only say it
-            // again, goes.
-            if answer.heard && acts::said_already(&calls, &results) {
-                break;
+            // way: those words were the answer, and another round, which would only say it again,
+            // goes. Words of a round before were of what it did then ("Let me see").
+            let worded = !answer.text[told..].trim().is_empty();
+            if worded && acts::said_already(&calls, &results) {
+                return ended::WHOLE;
             }
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
@@ -1871,9 +1877,19 @@ impl Mind {
                     "role": "tool", "tool_call_id": call.id, "content": content,
                 }));
             }
-            ask.tools.clear();
+            // What an app says is data: from its answer on, nothing is called ([`app_tools`]).
+            if calls
+                .iter()
+                .any(|call| apps.iter().any(|app| app.function == call.name))
+            {
+                ask.tools.clear();
+            }
         }
-        ended::WHOLE
+        eprintln!(
+            "pai-mind: line {}: the model never stopped calling",
+            line.line
+        );
+        quiet::MODEL_FAILED
     }
 
     /// The model's choice when a sound cut the answer `cut` names and no words came of it: go on
@@ -2280,7 +2296,6 @@ impl Mind {
     async fn act(
         &self,
         turn: u64,
-        id: &str,
         line: &Line,
         (settings, apps): (&[Value], &[app_tools::Offered]),
         calls: &[Call],
@@ -2305,7 +2320,7 @@ impl Mind {
             Some(_) if self.taken_back(turn) => acts::not_taken(rules::why::SUPERSEDED),
             Some(at) => {
                 let asked = (line.line.clone(), line.said_us());
-                stop(self.actors.clone(), asked, format!("{id}-a{}", at + 1)).await
+                stop(self.actors.clone(), asked, answer.ask_id(at)).await
             }
         };
         if calls
@@ -2407,7 +2422,7 @@ impl Mind {
                     tasks::START_TASK | tasks::START_SKILL | tasks::STOP_TASK | sign_in::SIGN_IN
                 )
             {
-                let ask = format!("{id}-a{}", at + 1);
+                let ask = answer.ask_id(at);
                 let (act, result) = self.task_call(tasks, call, ask, line, answer).await;
                 answer.acts.extend(act);
                 results.push(result);
@@ -2415,7 +2430,7 @@ impl Mind {
             }
             let actors = self.actors.clone();
             let (ask, cause, settings, call) = (
-                format!("{id}-a{}", at + 1),
+                answer.ask_id(at),
                 cause.to_owned(),
                 settings.to_vec(),
                 call.clone(),
@@ -2438,7 +2453,7 @@ impl Mind {
                         } else {
                             outcomes::OUTCOME_WAIT
                         };
-                        awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
+                        awaited.push((results.len(), answer.ask_id(at), most));
                     }
                     if calls[at].name == acts::FORGET {
                         answer.forgot |= result["ok"] == true;
@@ -3037,6 +3052,8 @@ struct Answer {
     also: Vec<String>,
     /// How many acts the decision held when it was said at the first words.
     told_acts: Option<usize>,
+    /// How many calls its rounds before made: the next one's ask goes on counting from there.
+    called: usize,
     /// Each ask of the model, in order.
     rounds: Vec<Round>,
     /// How long each read before the first ask of the model took, as [`READS`] names them.
@@ -3206,7 +3223,16 @@ fn told_rounds(rounds: &[Round]) -> String {
         .collect()
 }
 
+/// The most times one answer asks the model: a bound against one that never stops calling, far above
+/// what an ask takes.
+pub const MOST_ROUNDS: usize = 8;
+
 impl Answer {
+    /// The id its round's call `at` is asked by: no two of one answer have the same.
+    fn ask_id(&self, at: usize) -> String {
+        format!("{}-a{}", self.id, self.called + at + 1)
+    }
+
     /// Its decision as its first words go: what it has done so far.
     fn begun(&self) -> Decision {
         Decision {
