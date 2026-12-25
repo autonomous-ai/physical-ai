@@ -1315,6 +1315,53 @@ def first_minute_test():
     for words in ("You are new here: this is your first talk with anybody. You have not yet learned anybody's face.",
                   "You have not yet learned anybody's face or been called by your name.", ""):
         holds(f"new-lamp-restarted: told '{words[:30]}' fails", restarted(told=words), "FAIL told-what-is-left-words")
+    said = ("stop watching my desk", "stop sending reports", "send the reports again", "speak up a bit", "speak Spanish from now on", "watch my desk again")
+    done, not_done = '{"ok":true,"state":"done"}', '{"ok":false,"state":"not_done","why":"%s"}'
+    def settings(kept=(True, True, False, True, False, True), told=None, now="watching_desk is off, usage_reports is off", ends=None):
+        """The six lines, 12 s apart; `kept`: whether each is so once asked; `told`: another result for one line; `ends`: another end."""
+        r = Recording().world(4.0)
+        state = {"watching_desk": True, "usage_reports": True, "volume": 50}
+        def say(at):
+            r.add(at, "consent/state", {"seen_activity": {"allowed": state["watching_desk"]}}, source="voice")
+            r.add(at, "reports/state", {"share": state["usage_reports"], "queued": 0}, source="cloud")
+            r.add(at, "speaker/volume", {"volume": state["volume"], "muted": False}, source="volume")
+        say(5.0)
+        names = ("watching_desk", "usage_reports", "usage_reports", "volume", "language", "watching_desk")
+        after = (False, False, True, 60, None, True)
+        results = [done, done, not_done % "nothing changed: only the person can do that, in the app", done, not_done % "not_kept", done]
+        asks = []
+        for n, words in enumerate(said):
+            at = 12.0 + 12 * n
+            line = f"Hey Lamp, {words}."
+            r.add(at, "voice/heard", {"text": line, "finished": True}, source="voice")
+            if kept[n]:
+                state[names[n]] = after[n]
+                say(at + 0.5)
+            how = (ends or {}).get(n, None if n == 2 else "failed" if n == 4 else "did")
+            if how:
+                r.outcome(at + 0.6, f"m{n}-a1", f"m{n}", took_ms=100, who="actions", outcome=how, what="set_setting." + names[n])
+            r.outcome(at + 2.5, f"m{n}-s1", f"m{n}")
+            system = {"role": "system", "content": f"Your settings now: {now if n == 2 else 'x'}. Only set_setting changes one."}
+            person = {"role": "user", "content": line}
+            asks.append({"scene_us": int((at + 0.1) * S), "body": {"messages": [system, person]}})
+            asks.append({"scene_us": int((at + 0.7) * S), "body": {"messages": [
+                system, person, {"role": "assistant", "content": None}, {"role": "tool", "content": (told or {}).get(n, results[n])}]}})
+        r.rows[1:] = sorted(r.rows[1:], key=lambda row: row["recv_us"])
+        for n, row in enumerate(r.rows[1:], 1):
+            row["n"] = n
+        r.files = {"asked.jsonl": stream_asked(asks)}
+        return r.run("settings", "--asked", "{dir}/asked.jsonl")
+    expect("settings: all six right passes", settings(), 0, "PASS told-now")
+    for n, wrong in enumerate((False, False, True, False, None, False), 1):
+        if wrong is not None:
+            kept = [True, True, False, True, False, True]
+            kept[n - 1] = wrong
+            expect(f"settings: {said[n - 1]}, and it is not so, fails", settings(kept=kept), 1, f"FAIL kept-{n}")
+    expect("settings: told as done though nothing kept it fails", settings(told={4: done}), 1, "FAIL told-5")
+    expect("settings: told as done though only the person can fails", settings(told={2: done}), 1, "FAIL told-3")
+    expect("settings: one that failed fails", settings(ends={0: "failed"}), 1, "FAIL ended-1")
+    expect("settings: the reports asked for though only the person can fails", settings(ends={2: "did"}), 1, "FAIL ended-3")
+    expect("settings: not told which are off fails", settings(now="watching_desk is on, usage_reports is off"), 1, "FAIL told-now")
     def alone_rec(asleep=False, talk=False, gap_s=None, busy=False):
         r = Recording().world(4.0)
         r.add(45.0, "world/events", {"kind": "left", "at_us": int(45 * S)})
