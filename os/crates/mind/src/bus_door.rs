@@ -1498,7 +1498,25 @@ impl BusSenses {
 
     fn found_for(&self, asked: &Asked, within: Duration) -> Result<Found, &'static str> {
         use crate::remembered::why;
-        let reply = self.memory_told(&crate::new_id("recall"), &recall_ask(asked), within)?;
+        let began = std::time::Instant::now();
+        let mut ask = recall_ask(asked);
+        let told = |ask: &Value, within| self.memory_told(&crate::new_id("recall"), ask, within);
+        // What words find is there at once, and begins the question's meaning; the second ask
+        // brings that. Late or refused, the words' answer stands.
+        let by_words = if asked.words.is_empty() {
+            None
+        } else {
+            ask["words_first"] = true.into();
+            let reply = told(&ask, within)?;
+            ask["words_first"] = false.into();
+            Some(reply)
+        };
+        let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
+            (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
+            (Ok(reply), _) => reply,
+            (Err(_), Some(by_words)) => by_words,
+            (Err(why), None) => return Err(why),
+        };
         if reply["ok"] == false {
             return Err(match reply["error"].as_str() {
                 Some("bad_day") => why::DAYS,

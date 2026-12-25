@@ -3324,6 +3324,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-memory",
  "pai-mind",
  "pai-model-standin",
  "pai-msgs",

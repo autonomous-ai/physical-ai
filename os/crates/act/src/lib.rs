@@ -859,6 +859,9 @@ impl Act {
                 self.reply(call, given());
                 return;
             }
+            if let Some(line) = &request.action.answers {
+                self.phrases.says(&request.id, line);
+            }
         }
         if request.action.kind == ActionKind::Withdraw {
             match self.withdraw(&request, now_us) {
@@ -1395,10 +1398,12 @@ impl Act {
             match message.parse::<Value>() {
                 Ok(said) => {
                     phrase(&mut self.phrases, &said);
-                    if said["ended"] == "cut"
-                        && let Some(of) = said["of"].as_str()
-                    {
-                        self.turns.speech_cut(of);
+                    if let Some(of) = said["of"].as_str() {
+                        match said["ended"].as_str() {
+                            Some("cut") => self.turns.speech_cut(of),
+                            Some(_) => self.turns.speech_said(of),
+                            None => {}
+                        }
                     }
                 }
                 Err(error) => (self.note)(format!("voice/phrase not read: {error}")),
@@ -1424,6 +1429,15 @@ impl Act {
                 self.pieces.over(&outcome.ask);
                 self.moves.over(&outcome.ask);
                 self.talks.ended(&outcome);
+                // Of a talk given up before its first word the voice begins no phrase, so it tells no
+                // end of one: this is its end.
+                if outcome.who == pai_msgs::Actor::Voice
+                    && outcome.outcome != Went::Did
+                    && let Some(of) = self.phrases.speech_of_ask(&outcome.ask)
+                {
+                    self.phrases.ends(&of, true);
+                    self.turns.speech_cut(&of);
+                }
             }
         }
         while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
@@ -3337,6 +3351,8 @@ mod tests {
         assert_eq!(said, [("refused", Some("cut")), yes, yes, yes], "{heard:?}");
         let ids: Vec<_> = heard.iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(ids, ["p1", "p2", "stopped"]);
+        // What is marked in it ends with that ask.
+        assert_eq!(act.phrases.speech_of_ask("p1").as_deref(), Some("l1"));
         let first = &heard[0].1;
         assert_eq!(
             (&first["talk"], &first["text"], &first["answers_line"]),
