@@ -160,7 +160,8 @@ claim}`, and answers its asker with what comes back
   `pulse`) goes with it. It is answered as it begins. Its time counts from when
   the ring first shows it, since the talk's own face is drawn over it (a talk
   that begins after that still covers a part of it), and one
-  not shown within a claim's 30 s is dropped. `pai-light` renews its claim, a
+  not shown within a claim's 30 s is dropped. `pai-light` renews its claim, at
+  the rank `pai-act` gave the ask, a
   newer one takes its place, and the person's own light ends it. So does a
   person's stop (`act/request` from `pai-gate`, read here itself) said after
   they asked for it (`said_us`, which `pai-act` sends along): `cut`, `stop`, by `person`.
