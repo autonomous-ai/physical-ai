@@ -1188,6 +1188,59 @@ async fn a_call_with_no_words_overtaken_by_a_noise_is_still_asked() {
     );
 }
 
+/// "Hey Lamp", a pause, the question: with the name heard by the second reading alone it goes as with
+/// the name heard at once. The name is held, nothing said, and the question begun in its wait is what
+/// is asked last and answered. The name may be asked ahead as the question begins
+/// ([`agent_reply::asked_ahead`]); that answer is not said.
+#[tokio::test(start_paused = true)]
+async fn under_the_split_a_name_only_the_second_reading_hears_waits_for_the_question() {
+    for first in [&["Hey Lamp."][..], &["", "Hey Lamp."]] {
+        let _thread = thread_held();
+        let script = Arc::new(Script {
+            splits: true,
+            heard: Mutex::new(
+                (first.iter().chain(&["What time is it?"; 3]))
+                    .map(|words| Ok((*words).to_owned()))
+                    .collect(),
+            ),
+            ..Script::default()
+        });
+        let (engine, now) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let told = settled.clone();
+        let mut engine = engine
+            .carrying_the_name(true)
+            .looking_at_its_name(true)
+            .telling_every_line(Arc::new(move |request, _| {
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                told.take(verdict(&line, Some(CalledWhy::Name), None));
+            }))
+            .settling(settled);
+        *script.chats.lock().unwrap() = ["Yes?", "Ten."]
+            .map(|says| vec![text(says), Ok(ChatEvent::Done)])
+            .into();
+        let after = Duration::from_millis(3_500);
+        engine.submit(start(9_995));
+        engine.submit(audio_at(9_995, 1, 1_000_000));
+        engine.submit(end(9_995));
+        tokio::time::sleep(after).await;
+        assert!(script.asked.lock().unwrap().is_empty(), "{first:?}");
+        *now.lock().unwrap() += after;
+        engine.submit(start(9_996));
+        engine.submit(audio_at(9_996, 1, 1_000_000 + after.as_micros() as u64));
+        engine.submit(end(9_996));
+        let events = turn_within(&mut engine, Duration::from_secs(20)).await;
+        let asked = script.asked.lock().unwrap().clone();
+        let question = vec![Message::user("What time is it?".to_owned())];
+        assert_eq!(asked.last(), Some(&question), "{first:?}: {events:?}");
+        // The last ask's answer is the one said, and nothing else is.
+        let said: Vec<_> = events.iter().filter(|e| e.starts_with("said:")).collect();
+        let answer = ["said:Yes?", "said:Ten."][asked.len() - 1];
+        assert_eq!(said, [answer], "{first:?}: {asked:?}");
+    }
+}
+
 /// Under the split, a call no words came of is read again before the mind is asked, whichever model
 /// heard it: with the words found, or with none, and the mind, which waits for that reading, is told.
 /// Only the lamp's name found, it is held as the name alone.
