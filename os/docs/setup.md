@@ -1054,7 +1054,10 @@ contract 0.212). Setup writes `/var/lib/pai-setup/meeting.json`, with nothing
 met, just before its marker. `pai-setup meeting --config FILE --bus-root
 /run/pai-bus --enable` reads `pai-world`, keeps each fact there the first time it
 is true, says it, and ends after the last. A lamp with no such file was set up
-before it, and nothing is said. `pai-setup-meeting.service` runs it
+before it, and goes once by the voice's old walk
+(`/var/lib/pai/voice/onboarding/progress.json`): one left half done keeps what
+its done steps say, one that never began is as new, and for one that was over
+nothing is said. `pai-setup-meeting.service` runs it
 ([brain-v3-first-talk.md](brain-v3-first-talk.md)).
 
 The voice the lamp speaks in goes with them, as `setup/voice`

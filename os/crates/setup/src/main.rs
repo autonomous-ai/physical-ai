@@ -1258,7 +1258,8 @@ fn meeting(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::err
     if !options.is_empty() {
         return Err("meeting takes --config, --bus-root, --seconds and --enable".into());
     }
-    let ended = pai_setup::meeting::run(&bus, &config.marker, until)?;
+    let walk = std::path::Path::new(pai_setup::meeting::WALK);
+    let ended = pai_setup::meeting::run(&bus, &config.marker, walk, until)?;
     println!(
         "{}",
         serde_json::json!({"enabled": true, "ended": format!("{ended:?}")})

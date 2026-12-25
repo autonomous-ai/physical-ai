@@ -344,7 +344,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // What a new lamp has met (contract 0.212).
         "product/pai-setup-meeting.service" => {
-            Some("ea55ea0f0b020b7adcdf397ade368309d5c72e1cd89dbe1e8967320f3f4968c3")
+            Some("9f39302f5d4ea2b391f063274c205521e56f626848daa4b757f7f509dd7360c0")
         }
         _ => None,
     }

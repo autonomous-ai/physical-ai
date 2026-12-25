@@ -1,7 +1,8 @@
 //! What a new lamp has met (`setup/meeting`, contract 0.212, `docs/brain-v3-first-talk.md`): four
 //! facts and its first talk with a person, copied from `pai-world`, which has each from the program
-//! that owns it. Setup writes the file just before its marker, so a lamp that was set up without one
-//! has met its person, and nothing is said of it.
+//! that owns it. Setup writes the file just before its marker. A lamp that was set up without one goes
+//! once by the voice's old walk ([`from_walk`]): one whose walk was over has met its person, and
+//! nothing is said of it.
 //!
 //! `pai-setup meeting` waits on the bus while there is something left to come true, keeps each in the
 //! file as it does, and ends itself after the last.
@@ -17,6 +18,48 @@ pub const FILE: &str = "meeting.json";
 /// The file of a lamp whose setup marker is `marker`.
 pub fn beside(marker: &Path) -> PathBuf {
     marker.with_file_name(FILE)
+}
+
+/// The voice's old setup walk, on a lamp set up before there was a file.
+pub const WALK: &str = "/var/lib/pai/voice/onboarding/progress.json";
+
+/// What a lamp with no file has met, by the walk kept at `walk`: what its done steps say while it was
+/// not over, and nothing yet when it never began. None once it was over, or when it isn't a walk.
+fn from_walk(walk: &Path) -> io::Result<Option<SetupMeeting>> {
+    let bytes = match fs::read(walk) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(Some(SetupMeeting::default()));
+        }
+        Err(error) => return Err(error),
+    };
+    let kept: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    let Some(steps) = kept["steps"].as_object() else {
+        return Ok(None);
+    };
+    let over = !kept["done_at_unix_ms"].is_null()
+        || pai_msgs::ONBOARDING_STEPS
+            .iter()
+            .all(|step| steps.contains_key(*step));
+    if over {
+        return Ok(None);
+    }
+    let done = |step: &str| {
+        let kept = steps.get(step).filter(|kept| kept["outcome"] == "done")?;
+        kept["at_unix_s"].as_u64()?.checked_mul(1_000)
+    };
+    let mut met = SetupMeeting {
+        seen_ms: done("where_you_sit"),
+        face_ms: done("who_you_are"),
+        petted_ms: done("touch"),
+        called_ms: done("how_you_sound"),
+        ..SetupMeeting::default()
+    };
+    met.began_ms = [met.seen_ms, met.face_ms, met.petted_ms, met.called_ms]
+        .into_iter()
+        .flatten()
+        .min();
+    Ok(Some(met))
 }
 
 /// The file at `path`: none on a lamp that was set up before there was one.
@@ -127,7 +170,7 @@ fn now_ms() -> u64 {
 /// How a run ended.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Ended {
-    /// The lamp was set up before there was a file: nothing was said.
+    /// The lamp was set up before there was a file, its walk over: nothing was said.
     MetItsPerson,
     /// All of it has come true.
     AllMet,
@@ -136,13 +179,18 @@ pub enum Ended {
 }
 
 /// Says `setup/meeting` on `bus` for the lamp whose setup marker is `marker`, at the start and as each
-/// fact comes true, until nothing is left or `until`.
-pub fn run(bus: &Bus, marker: &Path, until: Option<Instant>) -> io::Result<Ended> {
+/// fact comes true, until nothing is left or `until`. `walk` is the voice's old one ([`WALK`]), read
+/// only while the lamp has no file.
+pub fn run(bus: &Bus, marker: &Path, walk: &Path, until: Option<Instant>) -> io::Result<Ended> {
     let path = beside(marker);
     let first_update = crate::first_update::beside(marker);
     let updating = || FirstUpdate::read(&first_update).is_some_and(|file| file.owed(now_ms()));
-    let Some(kept) = read(&path)? else {
-        return Ok(Ended::MetItsPerson);
+    let kept = match read(&path)? {
+        Some(kept) => kept,
+        None => match from_walk(walk)? {
+            Some(met) => met,
+            None => return Ok(Ended::MetItsPerson),
+        },
     };
     let mut events = bus.subscribe_typed(WorldEvent::TOPIC, crate::SUBSCRIBER, WorldEvent::TYPE)?;
     let mut world = bus.subscribe_typed(WorldView::TOPIC, crate::SUBSCRIBER, WorldView::TYPE)?;
@@ -283,6 +331,44 @@ mod tests {
     }
 
     #[test]
+    fn a_walk_left_half_done_gives_what_it_did() {
+        let walk = PathBuf::from(format!("/tmp/pmeet-walk-{}.json", std::process::id()));
+        let met = |text: &str| {
+            fs::write(&walk, text).unwrap();
+            from_walk(&walk).unwrap()
+        };
+        let half = r#"{"steps":{"where_you_sit":{"outcome":"done","at_unix_s":7},
+            "who_you_are":{"outcome":"later","at_unix_s":8},
+            "touch":{"outcome":"done","at_unix_s":9}}}"#;
+        assert_eq!(
+            met(half),
+            Some(SetupMeeting {
+                began_ms: Some(7_000),
+                seen_ms: Some(7_000),
+                petted_ms: Some(9_000),
+                ..SetupMeeting::default()
+            })
+        );
+        assert_eq!(met(r#"{"steps":{}}"#), Some(SetupMeeting::default()));
+        // Over: every step with an outcome, or its end dated and a redo left half done.
+        let every: serde_json::Map<String, Value> = pai_msgs::ONBOARDING_STEPS
+            .iter()
+            .map(|step| {
+                (
+                    (*step).to_owned(),
+                    json!({"outcome": "later", "at_unix_s": 1}),
+                )
+            })
+            .collect();
+        assert_eq!(met(&json!({"steps": every}).to_string()), None);
+        assert_eq!(met(r#"{"steps":{},"done_at_unix_ms":5}"#), None);
+        for text in ["{", "[]", r#"{"steps":3}"#] {
+            assert_eq!(met(text), None, "not a walk: {text}");
+        }
+        let _ = fs::remove_file(&walk);
+    }
+
+    #[test]
     fn it_is_said_kept_and_ended_on_the_bus() {
         let root = PathBuf::from(format!("/tmp/pmeet-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
@@ -290,17 +376,27 @@ mod tests {
         let bus = Bus::new(root.join("bus")).unwrap();
         let marker = root.join("done");
         let now = || Some(Instant::now());
-        // Set up before there was a file: nothing is said.
-        assert_eq!(run(&bus, &marker, now()).unwrap(), Ended::MetItsPerson);
+        let walk = root.join("progress.json");
+        let run = |until| run(&bus, &marker, &walk, until);
+        // Set up before there was a file, and its walk over: nothing is said.
+        fs::write(&walk, r#"{"steps":{},"done_at_unix_ms":5}"#).unwrap();
+        assert_eq!(run(now()).unwrap(), Ended::MetItsPerson);
+        assert_eq!(read(&beside(&marker)).unwrap(), None);
         assert!(bus.latest(SetupMeeting::TOPIC).unwrap().is_none());
         let kept = || -> SetupMeeting {
             let message = bus.latest(SetupMeeting::TOPIC).unwrap().unwrap();
             message.parse().unwrap()
         };
-        write(&beside(&marker), &SetupMeeting::default()).unwrap();
+        // Set up by an older build and updated before anybody talked with it: as new.
+        fs::remove_file(&walk).unwrap();
+        assert_eq!(run(now()).unwrap(), Ended::Stopped);
+        assert_eq!(
+            read(&beside(&marker)).unwrap(),
+            Some(SetupMeeting::default())
+        );
         crate::first_update::write(&crate::first_update::beside(&marker), SystemTime::now())
             .unwrap();
-        assert_eq!(run(&bus, &marker, now()).unwrap(), Ended::Stopped);
+        assert_eq!(run(now()).unwrap(), Ended::Stopped);
         assert!(kept().updating, "the first update is owed");
         fs::remove_file(crate::first_update::beside(&marker)).unwrap();
         let all = SetupMeeting {
@@ -325,11 +421,11 @@ mod tests {
             .publish_json(pai_ipc::monotonic_us(), &view)
             .unwrap();
         let until = Some(Instant::now() + Duration::from_secs(10));
-        assert_eq!(run(&bus, &marker, until).unwrap(), Ended::AllMet);
+        assert_eq!(run(until).unwrap(), Ended::AllMet);
         assert!(kept().called_ms.is_some());
         assert_eq!(read(&beside(&marker)).unwrap(), Some(kept()));
         fs::write(beside(&marker), "{").unwrap();
-        assert!(run(&bus, &marker, now()).is_err(), "a file nobody can read");
+        assert!(run(now()).is_err(), "a file nobody can read");
         let _ = fs::remove_dir_all(&root);
     }
 }

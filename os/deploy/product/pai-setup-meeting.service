@@ -1,11 +1,10 @@
 # What a new lamp has met (contract 0.212, docs/brain-v3-first-talk.md): four facts and its first talk with
 # a person, read from pai-world, kept beside setup's marker and said as the kept `setup/meeting`. It ends by itself
-# once all of it has come true. A lamp set up before there was a file never starts it.
+# once all of it has come true, and at once on a lamp whose setup walk was over before there was a file.
 [Unit]
 Description=lampOS setup: what a new lamp has met
 PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
-ConditionPathExists=/var/lib/pai-setup/meeting.json
 After=local-fs.target
 
 [Service]

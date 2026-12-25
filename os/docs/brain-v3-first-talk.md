@@ -62,8 +62,9 @@ Nothing says what to ask, in which order, or when to stop. These words are what 
 
 ## Lamps that are set up already
 
-- **What tells them apart:** setup writes `meeting.json` just before its `done` marker, as it writes the first update's file. A lamp with the marker and no such file was set up before this: it has met its person, and there is no `self.meeting`.
-- **Half-way through the walk:** at its first start, with the marker, no file of its own and a `progress.json` with no end in it, `pai-setup meeting` takes over the steps that were `done` with their times. The talk goes on from the open ones. This is read once, and the reading goes a release later.
+- **What tells them apart:** setup writes `meeting.json` just before its `done` marker, as it writes the first update's file. A lamp with the marker and no such file was set up before this, and `pai-setup meeting` goes once by the walk's `progress.json`. If that walk was over, the lamp has met its person, and there is no `self.meeting`.
+- **Half-way through the walk:** it takes over the steps that were `done` with their times. That first talk is then over, and what is still open is told as on any new lamp. This is read once, and the reading goes a release later.
+- **Set up by an older build and updated before anybody talked with it:** its first update brings this in before the walk has a file. No `progress.json` is a walk that never began, as `lamp-update` reads it today, so such a lamp is as new.
 - **The owner** stays where they are kept today, in the voice's file, and that one field outlives the walk until memory's design says where a person's part lives. 0.202 already follows the owner by memory's id, learned from the eyes, so no lamp has to turn a name into an id here. On a new lamp the owner is the first person it ever remembers, as with the walk: marked once, when `face` first comes true.
 - **A factory reset** wipes `meeting.json`: it goes into the three reset plans and their test's list.
 
