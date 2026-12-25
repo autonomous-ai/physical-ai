@@ -2526,20 +2526,23 @@ def made_timers_test():
 
 
 def made_calls_test():
-    def run(looks=((20.3, "called"),), outcome="did", seen=((20.4, 0.21), (21.0, 0.29), (24.5, 0.3)), before=0.21, heard=20.0):
+    def run(looks=((20.3, "called"),), outcome="did", seen=((20.4, 0.21), (21.0, 0.29), (24.5, 0.3)), before=0.21, heard=20.0, came=()):
         r = Recording().world(4.0)
         face = lambda at_s, xmin: r.add(at_s, "humans/faces/tracked", {"faces": [{"xmin": xmin, "xmax": xmin + 0.4}]})
-        face(19.8, before)
+        if before is None:
+            r.add(19.8, "humans/faces/tracked", {"faces": []})
+        else:
+            face(19.8, before)
         r.add(20.0, "name/heard", {"score": 0.9})
         if heard:
             r.add(heard, "voice/heard", {"text": "Hey Lamp, what about the garden?", "finished": True})
         for number, (at_s, why) in enumerate(looks):
             r.add(at_s, "act/request", {"id": f"attention-{number}", "from": "attention", "action": {"kind": "body", "what": "look", "args": {"why": why}}})
             r.add(at_s + 2, "robot/outcome", {"ask": f"attention-{number}", "who": "body", "what": "look", "outcome": outcome, "why": None})
-        for at_s, xmin in seen:
+        for at_s, xmin in came or seen:
             face(at_s, xmin)
         r.add(60.0, "voice/heard", {"text": "I told my sister to buy a new umbrella.", "finished": True})
-        r.files = {"cases.json": json.dumps({"cases": [{"thing": "garden", "when": "at rest", "side": "left", "said_s": 20},
+        r.files = {"cases.json": json.dumps({"cases": [{"thing": "garden", "when": "at rest", "side": "left", "said_s": 20, "unseen": bool(came)},
                                                        {"aside": "my sister", "said_s": 60}]})}
         r.rows.sort(key=lambda row: row.get("recv_us", 0))
         return r.world(70.0).run("made-calls", "--cases", "{dir}/cases.json")
@@ -2551,6 +2554,8 @@ def made_calls_test():
     expect("made-calls: never on them is bad", run(seen=((20.4, 0.21), (24.5, 0.21))), 1, "CASE bad call-1-at-rest: not on them within 3 s, 0.09")
     expect("made-calls: on them too late is bad", run(seen=((20.4, 0.21), (23.4, 0.3), (24.5, 0.3))), 1, "CASE bad call-1-at-rest: not on them within 3 s")
     expect("made-calls: away again is bad", run(seen=((20.4, 0.3), (24.5, 0.2))), 1, "CASE bad call-1-at-rest: on them after 0.4 s, and 0.10 of the picture off again 4.5 s after the name")
+    behind = run(before=None, came=((22.0, 0.21), (23.0, 0.3), (26.5, 0.3)))
+    expect("made-callers: one who came into view 2 s after calling is counted from then", behind, 0, "on them after 1.0 s")
     expect("made-calls: a line never heard is bad", run(heard=None), 1, "CASE bad call-1-at-rest: the line was never heard")
     expect("made-calls: somebody else's line turned to as a call is told", run(looks=((20.3, "called"), (60.2, "called"))), 1, "FAIL aside")
 

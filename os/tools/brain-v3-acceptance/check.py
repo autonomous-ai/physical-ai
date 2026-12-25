@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-forgets", "made-calls",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-forgets", "made-calls", "made-callers",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -797,6 +797,9 @@ def common(messages, report, speed=1.0):
     aims_the_focus(messages, report, speed)
 
 
+CALL_SAID_WITHIN_US = 1_500_000   # of an aim at a far caller: the focus is said at least each second
+
+
 def near(face):
     return (face.get("ymax", 0) - face.get("ymin", 0)) >= NEAR
 
@@ -901,6 +904,9 @@ def aims_the_focus(messages, report, speed=1.0):
     lag_us = max(int(FOCUS_LAG_US * speed), STEP_US if stepped else 0)
     looks_by_time = topic_times(messages, "humans/faces/tracked")
 
+    # Who called is looked at from wherever they are: the focus says so at each second while the call lasts.
+    calls = [f for f in focuses.found if f.payload.get("why") == "called"]
+
     def tracks_at(at_us):
         """The focus as it stood at `at_us`, then each one said within the least gap after it."""
         if focuses.times is not None:
@@ -936,8 +942,12 @@ def aims_the_focus(messages, report, speed=1.0):
 
     def fits(aim, look, tracks):
         faces = {f.get("id"): f for f in look.payload.get("faces") or []}
-        wanted = [sight_of(faces[i]) for t in tracks for i in {t} | ids.get(t, set()) if i in faces and near(faces[i])]
+        theirs = [(t, faces[i]) for t in tracks for i in {t} | ids.get(t, set()) if i in faces]
+        called = {f.payload.get("track") for f in calls if abs(f.at_us - aim.at_us) <= CALL_SAID_WITHIN_US}
+        wanted = [sight_of(face) for t, face in theirs if near(face) or t in called]
         face = (aim.payload or {}).get("face")
+        if face is None and not any(near(face) for _, face in theirs):
+            return True
         if face is None:
             return not wanted or len(tracks) > 1
         got = (face.get("x"), face.get("y"), face.get("size"))
@@ -4678,7 +4688,8 @@ ON_THEM = 0.06   # of the picture's width between their face's middle and its ow
 def scene_made_calls(messages, report, args, requests):
     """Each call by the name finds the lamp turned to them, as they see it: within three seconds of the name their face is in the middle of
     its picture, and two seconds later it still is. Told beside it: how many calls found the head elsewhere, and how many asked for a turn of
-    their own as a call. A line for somebody else asks for none. By receipt: a scene's clock steps too coarsely for this."""
+    their own as a call. A line for somebody else asks for none. Who called from where the lamp couldn't see them is counted from when it
+    first does. By receipt: a scene's clock steps too coarsely for this."""
     looks = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention" and act_kind(m) == "body"
              and ((m.payload.get("action") or {}).get("args") or {}).get("why") == "called"]
     did = {m.payload.get("ask") for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "did"}
@@ -4694,6 +4705,8 @@ def scene_made_calls(messages, report, args, requests):
                 one_case(report, name, ["the line was never heard"], "")
             continue
         began = next((m.recv_us for m in names if abs(m.recv_us - heard.recv_us) <= CALL_SIGN_BEFORE_US), heard.recv_us)
+        if case.get("unseen"):
+            began = next((m.recv_us for m in faces if m.recv_us > began and m.payload.get("faces")), began)
         its = [m for m in looks if began - CALL_SIGN_BEFORE_US <= m.recv_us <= began + CALL_ON_THEM_WITHIN_US]
         if "aside" in case:
             report.check(not its, "aside", "a line for somebody else is no call" if not its else f"a line for somebody else was turned to as a call, {len(its)} time(s)")
@@ -4717,6 +4730,9 @@ def scene_made_calls(messages, report, args, requests):
     report.say("INFO", "from-elsewhere", f"{sum(elsewhere)} of {len(elsewhere)} calls right that found the head elsewhere"
                + (f"; on them after {sorted(after)[len(after) // 2]:.1f} s in the middle, {max(after):.1f} s at most" if after else ""))
     report.say("INFO", "as-a-call", f"{sum(as_a_call)} of {played} calls had one turn of their own as a call, made")
+
+
+scene_made_callers = scene_made_calls
 
 
 def scene_power_gone(messages, report, args, requests):

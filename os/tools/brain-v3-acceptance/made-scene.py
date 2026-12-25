@@ -162,7 +162,29 @@ def calls(draw):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "calls": calls}
+def callers(draw):
+    """Eight calls by the name from where the lamp doesn't have them close in front, in any order: four from across the room, at the left or
+    the right, and four from where it can't see them, who come round into its picture a moment later. Before each they were gone for a while."""
+    events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 12.0
+    for when, thing in zip(draw.sample(("across the room",) * 4 + ("from behind",) * 4, 8), draw.sample(CALLED_ABOUT, 8)):
+        side = draw.choice(("left", "right"))
+        events.append((now, "leave"))
+        now += draw.choice((14, 16, 18))
+        if when == "across the room":
+            events += [(now, f"arrive {side} there"), (now, "far")]
+            now += draw.choice((4, 5, 6))
+        else:
+            events.append((now + draw.choice((1, 2, 3)), f"arrive {side} there"))
+        events.append((now, f"say Hey Lamp, what about the {thing}?"))
+        turns.append({"when": f"about the {thing}", "first_ms": 400, "say": f"The {thing} is fine."})
+        cases.append({"thing": thing, "when": when, "side": side, "said_s": now, "unseen": when == "from behind"})
+        now += draw.choice((10, 11, 12))
+    events.append((now + 2, "end"))
+    turns.append({"again": True, "first_ms": 300, "say": "Okay."})
+    return events, turns, cases
+
+
+KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "calls": calls, "callers": callers}
 
 
 def make(kind, seed, folder):
