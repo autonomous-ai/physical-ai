@@ -838,6 +838,19 @@ impl Hearer {
         Ok(self)
     }
 
+    /// As [`Hearer::with_stop`], with a stop model to try in place of the
+    /// pinned one: the file at `path`, whatever its bytes. Offline replay only.
+    pub fn with_stop_to_try(mut self, path: &Path) -> Result<Self, String> {
+        use sha2::{Digest, Sha256};
+        let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let sha256: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        self.models.stop = Some(head(path, &sha256, "the model to try's")?);
+        Ok(self)
+    }
+
     /// Steps of `ms` (one of [`STEPS_MS`]) in place of 80: 80 / `ms` grids,
     /// each `ms` later than the one before, each step's score the highest
     /// of them ([`Grids`]). The models' work grows as many times (#694).

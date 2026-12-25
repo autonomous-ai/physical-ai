@@ -9,6 +9,8 @@
 //!     [--lamp-audio BIN] [--workspace DIR] BUNDLE[:PLAYS] ...
 //! ```
 //!
+//! - `--stop FILE --stop-linear FILE` tries two other stop models in place of
+//!   the pinned one: the second hears `aec_linear`, the first the rest.
 //! - `MODELS_DIR` holds the three name models and `stop.onnx`, with `stop.onnx`
 //!   checked against its pinned SHA-256.
 //! - A `BUNDLE` is a `pai-audio replay-aec … --linear-output` output (its
@@ -69,7 +71,7 @@ const RATE: u64 = 16_000;
 /// A stop this near before a line's start is not counted false.
 const NEAR_US: u64 = 1_000_000;
 
-const USAGE: &str = "usage: stop_words_replay --models DIR [--stop-least 0.5[,0.9…]] [--after-ms MS] [--lamp-audio BIN] [--workspace DIR] BUNDLE[:PLAYS] ...";
+const USAGE: &str = "usage: stop_words_replay --models DIR [--stop-least 0.5[,0.9…]] [--after-ms MS] [--lamp-audio BIN] [--workspace DIR] [--stop FILE --stop-linear FILE] BUNDLE[:PLAYS] ...";
 
 fn main() {
     if let Err(why) = run(std::env::args().skip(1).collect()) {
@@ -85,12 +87,16 @@ struct Options {
     after_us: u64,
     lamp_audio: Option<PathBuf>,
     workspace: PathBuf,
+    /// The stop models to try in place of the lamp's: for every source but
+    /// `aec_linear`, and for that one.
+    to_try: Option<(PathBuf, PathBuf)>,
     items: Vec<String>,
 }
 
 fn options(args: &[String]) -> Result<Options> {
     let (mut models, mut bars, mut after_us, mut lamp_audio, mut workspace) =
         (None, None, None, None, None);
+    let (mut only, mut linear) = (None, None);
     let mut items = Vec::new();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -106,6 +112,8 @@ fn options(args: &[String]) -> Result<Options> {
             }
             "--lamp-audio" => lamp_audio.replace(PathBuf::from(value()?)).is_some(),
             "--workspace" => workspace.replace(PathBuf::from(value()?)).is_some(),
+            "--stop" => only.replace(PathBuf::from(value()?)).is_some(),
+            "--stop-linear" => linear.replace(PathBuf::from(value()?)).is_some(),
             option if option.starts_with("--") => return Err(USAGE.to_owned()),
             item => {
                 items.push(item.to_owned());
@@ -129,6 +137,11 @@ fn options(args: &[String]) -> Result<Options> {
         after_us: after_us.unwrap_or(1_000_000),
         lamp_audio,
         workspace,
+        to_try: match (only, linear) {
+            (Some(only), Some(linear)) => Some((only, linear)),
+            (None, None) => None,
+            _ => return Err("--stop and --stop-linear go together".to_owned()),
+        },
         items,
     })
 }
@@ -149,15 +162,24 @@ fn bars_of(value: &str) -> Result<Vec<f32>> {
 
 fn run(args: Vec<String>) -> Result<()> {
     let options = options(&args)?;
-    let hearer = Hearer::load(&options.models)?
-        .with_stop(&options.models)?
-        .with_lead(LEAD)?;
-    let mut quiet = Quiet::new(hearer);
+    let hearer = |stop: Option<&PathBuf>| -> Result<_> {
+        let hearer = Hearer::load(&options.models)?;
+        let hearer = match stop {
+            Some(path) => hearer.with_stop_to_try(path)?,
+            None => hearer.with_stop(&options.models)?,
+        };
+        Ok(Quiet::new(hearer.with_lead(LEAD)?))
+    };
+    let (only, linear) = match &options.to_try {
+        Some((only, linear)) => (Some(only), Some(linear)),
+        None => (None, None),
+    };
+    let (mut quiet, mut linear) = (hearer(only)?, hearer(linear)?);
     let mut scratch = Scratch::default();
     let mut all = Vec::new();
     for item in &options.items {
         let bundle = resolve(item, &options, &mut scratch)?;
-        let heard = hear_bundle(&mut quiet, &bundle)?;
+        let heard = hear_bundle(&mut quiet, &mut linear, &bundle)?;
         print!(
             "{}",
             report(&bundle.name, &heard, &options.bars, options.after_us)
@@ -402,7 +424,12 @@ struct Heard {
     sources: Vec<(&'static str, Option<Scores>)>,
 }
 
-fn hear_bundle<M: Models>(quiet: &mut Quiet<M>, bundle: &Bundle) -> Result<Heard> {
+/// `linear` hears `aec_linear`, `quiet` every other source.
+fn hear_bundle<M: Models>(
+    quiet: &mut Quiet<M>,
+    linear: &mut Quiet<M>,
+    bundle: &Bundle,
+) -> Result<Heard> {
     let report = bundle.replay.join("report.json");
     if let Ok(text) = fs::read_to_string(&report) {
         let report: serde_json::Value =
@@ -429,7 +456,12 @@ fn hear_bundle<M: Models>(quiet: &mut Quiet<M>, bundle: &Bundle) -> Result<Heard
         }
         let samples = wav_samples(&wav)?;
         seconds = f64::max(seconds, samples.len() as f64 / RATE as f64);
-        sources.push((source, Some(scores(quiet, &samples, &clock)?)));
+        let ears = if source == SOURCES[1] {
+            &mut *linear
+        } else {
+            &mut *quiet
+        };
+        sources.push((source, Some(scores(ears, &samples, &clock)?)));
     }
     let both = match &sources[1..] {
         [(_, Some(linear)), (_, Some(only))] => Some(together(linear, only)),
@@ -758,6 +790,7 @@ mod tests {
             after_us: 1_000_000,
             lamp_audio: None,
             workspace: dir.clone(),
+            to_try: None,
             items: Vec::new(),
         };
         let found = resolve(dir.to_str().unwrap(), &options, &mut scratch).unwrap();
@@ -800,7 +833,12 @@ mod tests {
             &plays,
         );
         assert_eq!(bundle.plays.len(), 3, "the header is passed over");
-        let heard = hear_bundle(&mut Quiet::new(Loudness::default()), &bundle).unwrap();
+        let heard = hear_bundle(
+            &mut Quiet::new(Loudness::default()),
+            &mut Quiet::new(Loudness::default()),
+            &bundle,
+        )
+        .unwrap();
         let tally = |source: &str| {
             let (_, scores) = heard
                 .sources
@@ -837,7 +875,12 @@ mod tests {
         let plays = format!("{}\t1500000\n", us(5_000));
         let long_word = sound(&[5_000, 5_100, 5_200, 6_400]);
         let (_scratch, bundle) = bundle("hold-off", &[("aec_only", long_word)], &plays);
-        let heard = hear_bundle(&mut Quiet::new(Loudness::default()), &bundle).unwrap();
+        let heard = hear_bundle(
+            &mut Quiet::new(Loudness::default()),
+            &mut Quiet::new(Loudness::default()),
+            &bundle,
+        )
+        .unwrap();
         let scores = heard.sources[2].1.as_ref().unwrap();
         let tally = judge(scores, 0.5, &heard.plays, 1_000_000);
         assert_eq!((tally.caught, tally.other, tally.false_stops), (1, 1, 0));
@@ -857,7 +900,12 @@ mod tests {
             &[("pre_aec", sound(&[5_100])), ("aec_only", sound(&[5_100]))],
             &plays,
         );
-        let heard = hear_bundle(&mut Quiet::new(Loudness::default()), &bundle).unwrap();
+        let heard = hear_bundle(
+            &mut Quiet::new(Loudness::default()),
+            &mut Quiet::new(Loudness::default()),
+            &bundle,
+        )
+        .unwrap();
         let printed = report("no-linear", &heard, &[0.5], 1_000_000);
         assert!(
             printed.contains("aec_linear\t0.50\tnot in the replay"),
@@ -931,5 +979,6 @@ mod tests {
         assert!(options(&words("--models /m --models /n a")).is_err());
         assert!(options(&words("--stop-least 0.5 a")).is_err());
         assert!(options(&words("--models /m")).is_err());
+        assert!(options(&words("--models /m --stop x a")).is_err());
     }
 }
