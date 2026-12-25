@@ -2470,7 +2470,10 @@ impl Mind {
             })
             .await;
             match done {
-                Ok((act, result)) => {
+                Ok((act, mut result)) => {
+                    if calls[at].name == remembered::CORRECT && result["ok"] == true {
+                        result[acts::PUT_ASIDE] = put_aside(&result, &answer.kept);
+                    }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
                     if act.is_some() && result["ok"] == true && has_outcome(&calls[at].name) {
@@ -2533,7 +2536,8 @@ impl Mind {
     async fn kept_for(&self, mut call: Call, answer: &Answer) -> Call {
         if acts::keeps(&call.name) && call.args.is_object() {
             call.args[acts::SPEAKER] = serde_json::json!(self.who_said(answer).await);
-            call.args[acts::SHOWN] = serde_json::json!(answer.kept);
+            let shown: Vec<u64> = answer.kept.iter().map(|(number, _)| *number).collect();
+            call.args[acts::SHOWN] = serde_json::json!(shown);
         }
         call
     }
@@ -3101,8 +3105,8 @@ struct Answer {
     person: Option<(String, u64)>,
     /// The number of the face that said its line, as it came ([`number_of`]).
     face_n: Option<u64>,
-    /// Memory's numbers of the kept things it was told ([`remembered::CORRECT`]).
-    kept: Vec<u64>,
+    /// The kept things it was told, by memory's number ([`remembered::CORRECT`]), with their words.
+    kept: Vec<(u64, String)>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
@@ -3138,6 +3142,14 @@ struct Answer {
     nothing_of_it: bool,
     /// Its rows of the day's record.
     telling: record::Telling,
+}
+
+/// What the correction `result` tells of took the place of, in the words `kept` had for it: a number
+/// alone doesn't show that it was another thing's. Null when what is right took nothing's place.
+fn put_aside(result: &Value, kept: &[(u64, String)]) -> Value {
+    let replaced = result[acts::PUT_ASIDE].as_u64();
+    let old = kept.iter().find(|(number, _)| Some(*number) == replaced);
+    old.map_or(Value::Null, |(_, words)| words.clone().into())
 }
 
 /// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.

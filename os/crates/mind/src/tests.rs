@@ -12324,7 +12324,7 @@ impl Senses for Remembers {
         self.asked.lock().unwrap().push(asked.clone());
         crate::remembered::Found {
             lines: vec!["kept (number 4): her sister is Eva".into()],
-            kept: vec![4],
+            kept: vec![(4, "her sister is Eva".into())],
         }
     }
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
@@ -12496,7 +12496,7 @@ async fn a_correction_takes_the_old_ones_place() {
         ),
     ] {
         let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(reply));
-        let (mind, _, _, stage) = remembering(
+        let (mind, model, _, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(crate::remembered::CORRECT, args.clone()),
                 Turn::says(&["Hannah, then."]),
@@ -12513,12 +12513,27 @@ async fn a_correction_takes_the_old_ones_place() {
             (&first["replaces"], &first["shown"], &first["speaker"]),
             (&json!(4), &json!([4]), &json!(ANA))
         );
+        // It is told in words what it put aside, as the number doesn't show whose it was.
+        if asks == 1 {
+            let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+            let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+            assert_eq!(told["put_aside"], "her sister is Eva", "{told}");
+        }
         if let Some(plainly) = asked.get(1) {
             assert_ne!(plainly.1, asked[0].1, "an ask of its own");
             assert!(plainly.2.get("replaces").is_none());
             assert_eq!(plainly.2["text"], "Her sister is Hannah.");
         }
     }
+}
+
+/// A correction kept in nobody's place says so.
+#[test]
+fn a_correction_in_nothings_place_put_nothing_aside() {
+    let kept = [(4, "her sister is Eva".to_owned())];
+    assert_eq!(put_aside(&json!({"ok": true}), &kept), Value::Null);
+    let result = json!({"ok": true, "put_aside": 4});
+    assert_eq!(put_aside(&result, &kept), "her sister is Eva");
 }
 
 /// A program's note is no person's word: nothing is corrected by it.
