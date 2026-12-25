@@ -30,6 +30,7 @@ It changes the lamp's settings when asked: its light. It takes one named call wi
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `act/progress` | event | by the design, not seen in the code: `pai-world` |
 | `light/command` | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 

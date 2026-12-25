@@ -61,10 +61,9 @@ fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io:
     if TELLER.get().is_some() {
         return Err(already());
     }
-    let mut publisher =
-        bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), source)?;
+    let mut ends = crate::act_ends::ActEnds::on(bus, source)?;
     let clock: Box<dyn Fn() -> u64 + Send + Sync> = if on_bus_clock {
-        if !publisher.stamp_monotonic_clock() {
+        if !ends.stamp_monotonic_clock() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "robot/outcome on the bus's clock needs the bus's boot",
@@ -82,7 +81,7 @@ fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io:
     crate::spawn_without_signals("robot-outcome", move || {
         let mut first = true;
         while let Ok(outcome) = receive.recv() {
-            match publisher.publish_json(outcome.at_us, &outcome) {
+            match ends.tell(outcome.at_us, &outcome) {
                 Ok(_) if first => {
                     first = false;
                     eprintln!("{}", first_said_line(&outcome));

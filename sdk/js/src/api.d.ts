@@ -13,6 +13,8 @@ export declare const topics: {
   readonly act_ask_request: Topic<"act/ask/request", unknown>;
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   readonly act_now: Topic<"act/now", ActNow>;
+  /** How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`… */
+  readonly act_progress: Topic<"act/progress", ActProgress>;
   /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
   readonly act_turns: Topic<"act/turns", ActTurn>;
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
@@ -473,8 +475,17 @@ export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cau
 /** What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second. */
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
 
+/** How one act goes: that it waits, its start, or its end. */
+export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: string; cause?: string | null; from?: OutcomeFrom | null; task?: number | null; heard?: number | null; why?: string | null; by?: string | null; by_ask?: string | null; began?: boolean; undone?: Array<Undone>; at_us: number; took_ms: number };
+
 /** One device's turn, and those waiting behind it, the next first. */
 export type ActQueue = { now?: ActHeld | null; waiting: Array<ActHeld> };
+
+/** What kind of act it is. */
+export type ActSort = "speech" | "move" | "light" | "timer" | "setting";
+
+/** How an act stands. */
+export type ActStatus = "waits" | "started" | "done" | "failed" | "stopped";
 
 /** What became of one asked act (`act/turns`), for the Stream screen and the live watch: ids and codes, never words. */
 export type ActTurn = { id: string; cause?: string | null; from: ActFrom; kind: ActionKind; turn: string; why?: string | null; at_us: number };

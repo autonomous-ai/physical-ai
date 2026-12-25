@@ -1643,6 +1643,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (BodyNow::TOPIC, BodyNow::declaration()),
         (BodyMotors::TOPIC, BodyMotors::declaration()),
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
+        (crate::ActProgress::TOPIC, crate::ActProgress::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
         (SttUse::TOPIC, SttUse::declaration()),
