@@ -66,27 +66,29 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: play
+      - name: run each phone with its own lamp
         env:
           MACHINE: ${{ matrix.machine }}
         run: |
-          python3 -I - <<'PY'
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          each = int(plan["plays_each"])
-          first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
-          for seed in range(first, first + each):
-              print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", os.path.expanduser("~/.p"), "--no-build"])
-              print("::endgroup::", flush=True)
-          PY
+          npm install --prefix "$RUNNER_TEMP/mobile" --ignore-scripts --no-audit --no-fund playwright@1.66.0
+          export NODE_PATH="$RUNNER_TEMP/mobile/node_modules"
+          export PHONE_ROOT="$HOME/.p"
+          export SETUP_BIN="$PWD/os/target/release/phone-setup"
+          export PW_CHROMIUM="$(command -v google-chrome)"
+          if ! timeout 300 "$RUNNER_TEMP/mobile/node_modules/.bin/playwright" install --with-deps webkit; then
+            echo "WebKit unavailable. Record Chrome as the engine on both phone sizes."
+            export PW_FALLBACK=1
+          fi
+          first=$((201 + 10 * MACHINE))
+          node os/tools/setup-plays/phone-face.cjs "$first" "$((first+9))" 1
       - name: keep the logs and the recordings
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: plays-${{ matrix.machine }}
           path: |
+            /home/runner/.p/**/phone-result.json
+            /home/runner/.p/**/eyes.log
             /home/runner/.p/**/check.log
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
@@ -113,11 +115,9 @@ jobs:
           path: ${{ runner.temp }}/plays
       - name: the count
         run: |
-          python3 -I - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          row = ["--row", plan["row"]] if plan.get("row") else []
-          sys.stdout.flush()
-          subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
-                          "--planned", str(int(plan["machines"]) * int(plan["plays_each"])), "--build", plan.get("build") or "?"] + row)
-          PY
+          python3 -I os/tools/setup-plays/count-face.py "$RUNNER_TEMP/plays" "$RUNNER_TEMP/face-results.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: combined-face-results
+          path: ${{ runner.temp }}/face-results.json
+          retention-days: 7
