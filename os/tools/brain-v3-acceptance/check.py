@@ -43,8 +43,16 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
+<<<<<<< 1b14654b2ad8819dddbddf9e15a68863530901f2
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-forgets-restarted", "made-gate", "made-arrivals",
+||||||| c25c772886
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "made-timers-restarted", "made-forgets-restarted", "made-gate",
+=======
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "made-timers-restarted", "made-forgets-restarted", "made-forgets-nothing", "made-gate",
+>>>>>>> tests-9674/restarts-gone
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -5317,6 +5325,25 @@ def scene_made_forgets(messages, report, args, requests):
 
 
 scene_made_forgets_more = scene_made_forgets_restarted = scene_made_forgets
+
+
+def scene_made_forgets_nothing(messages, report, args, requests):
+    """Asked to forget what nobody ever told, the talk is told that nothing was found, and so can say it. It never hears that something went."""
+    talk = [r for r in requests or [] if r.get("scene_us") is not None]
+    for case in the_cases(report, args):
+        if case["told"]:
+            continue
+        thing, asked = case["thing"], f"forget about the {case['thing']}"
+        lines = [m for m in heard_lines(messages) if asked in m.payload["text"].lower()][case["time"] - 1:]
+        until = lines[1].at_us if lines[1:] else float("inf")
+        result = lines and next((r["body"]["messages"][-1] for r in talk if lines[0].at_us <= r["scene_us"] < until and r["body"]["messages"][-1].get("role") == "tool"
+                                and any(asked in text.lower() for text in texts(r))), None)
+        thing += ", asked again" if case["time"] > 1 else ""
+        if not result:
+            one_case(report, thing, ["it never asked memory, or was told no result: nothing shown"], "")
+            continue
+        wrong = [] if "nothing_found" in str(result.get("content")) else [f"told that something went: {' '.join(str(result.get('content')).split())[:120]}"]
+        one_case(report, thing, wrong, "nothing of it was there, and the talk is told so")
 
 
 def scene_power_gone(messages, report, args, requests):

@@ -263,6 +263,7 @@ SCENES = {
     "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
     "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
                                    run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
+    "made-forgets-nothing": dict(made="forgets-nothing", at="10:00", speed=1, record=True, pages=True, run=LOOP),
     "made-gate": dict(made="gate", at="10:00", speed=1, run=LOOP),
     "made-settings": dict(made="settings", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-settings-more": dict(made="settings-more", at="10:00", speed=1, record=True, run=LOOP + ("--tasks", "--settings", "--setup-helper")),

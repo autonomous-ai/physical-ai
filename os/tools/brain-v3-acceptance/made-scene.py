@@ -380,7 +380,8 @@ BRAIN = ("pai-mind", "pai-thought", "pai-memory", "pai-world")
 
 def timers_restarted(draw):
     """Six timers, and twice the schedule and the mind are killed and started again: once while all of them run, once around the
-    telling of one that falls due: before it, as it is asked and worded, in the middle of it, after it."""
+    telling of one that falls due: before it, as it is worded (the model takes its time for that one), in the middle of it, after it. A
+    question at the end shows that the last mind lives, as one with nothing left to tell says nothing."""
     things = draw.sample(THINGS, 6)
     events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 14.0
     for thing in things:
@@ -390,16 +391,41 @@ def timers_restarted(draw):
                       "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
         cases.append({"timer": thing, "seconds": seconds, "set_s": now, "off": False, "restarted": {"schedule/next": 2, "mind/decision": 2}})
         now += draw.choice((7, 8))
-    due = sorted(case["set_s"] + case["seconds"] for case in cases)
-    for when in (now + 1, draw.choice(due[2:]) + draw.choice((-1, 0, 0.4, 0.8, 1.2, 1.6, 2, 2.4, 3))):
+    due = sorted((case["set_s"] + case["seconds"], case["timer"]) for case in cases)
+    then, slow = draw.choice(due[2:])
+    for when in (now + 1, then + draw.choice((-1, 0, 0.6, 1.2, 1.8, 2.4, 3, 3.6, 4.2, 4.8))):
         events += [(when, f"restart {program}") for program in ("pai-schedule", "pai-mind")]
-    events.append((due[-1] + 25, "end"))
+    events += [(due[-1][0] + 20, "say Hey Lamp, are you there?"), (due[-1][0] + 28, "end")]
     had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"}
            for thing in things]
-    turns.append({"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
-        {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]})
+    tells = {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
+        {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]}
+    turns += [{**tells, "holds": [f'"text":"{slow}"'], "first_ms": 2500}, tells]
     return events, had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
         {"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
+def forgets_nothing(draw):
+    """Four things are to be forgotten that nobody ever told, among three that were told and that stay; and then, as one who wasn't heard
+    right says it again, the same four once more: the first asking itself is nothing that was told. ("Forget everything about pizza" was
+    answered "the pizza's gone" on the lamp, 26 Dec, though nothing of a pizza was there: the person meant Peter.)"""
+    things = draw.sample(TOLD, 7)
+    never, stay = things[:4], things[4:]
+    order = [(thing, False) for thing in never] + [(thing, True) for thing in stay]
+    draw.shuffle(order)
+    order += [(thing, False) for thing in draw.sample(never, 4)]
+    events, turns, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    for thing, told in order:
+        if told:
+            events.append((now, f"say Hey Lamp, the {thing} is on {draw.choice(('Monday', 'Tuesday', 'Friday', 'Sunday'))}."))
+            turns.append({"when": f"the {thing} is on", "first_ms": 400, "say": f"The {thing}, lovely."})
+        else:
+            events.append((now, f"say Hey Lamp, forget about the {thing}."))
+            turns.append({"when": f"forget about the {thing}", "first_ms": 400, "again": True, "calls": [{"name": "forget", "arguments": {"words": [thing]}}]})
+        now += draw.choice((9, 10, 12))
+    events.append((now + 4, "end"))
+    turns += [{"role": "tool", "again": True, "first_ms": 300, "say": "That's looked after."}, {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, [{"thing": thing, "told": told, "time": [one for one, _ in order[:n + 1]].count(thing)} for n, (thing, told) in enumerate(order)]
 
 
 def forgets_restarted(draw):
@@ -431,6 +457,7 @@ def gate(draw):
                     {"again": True, "first_ms": 300, "say": "Okay."}], cases
 
 
+<<<<<<< 1b14654b2ad8819dddbddf9e15a68863530901f2
 def arrivals(draw):
     """One person the eyes know, and who else comes by. They walk in; they are out of view for some seconds, each time found again under
     the eyes' next number; somebody else looks in; both are lost in one look, as when the head turns, and both found under new numbers;
@@ -479,6 +506,11 @@ def arrivals(draw):
 
 
 KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+||||||| c25c772886
+KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets,
+=======
+KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets,
+>>>>>>> tests-9674/restarts-gone
          "forgets-more": forgets_more, "stops": stops}
 
 
