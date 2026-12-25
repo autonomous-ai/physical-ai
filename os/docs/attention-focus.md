@@ -35,11 +35,11 @@ The focus goes to the face with the best reason, in this order:
 
 1. **`called`**: the one who called the lamp by its name. On the first verdict of a line called by the name, read on pai-attention's own clock (the line's `start_us` is the voice's, and the faces are kept only as last seen), the
    face in view whose mouth is speaking, else the one looking at the lamp,
-   else the largest. The call holds while a conversation is open, or for 15 s
+   else the largest. Somebody far off who neither speaks nor looks at the lamp is
+   passing by, and isn't taken for the caller. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.
    A call nobody was seen to make waits as long for its caller: whose face comes
-   into view meanwhile made it, and is turned to. Not somebody far off who neither
-   speaks nor looks at the lamp.
+   into view meanwhile made it, and is turned to.
    **The name rising** (its first sign, about half a second
    before the line is heard called) picks the caller the same way, as it is
    read, and holds them for 2 s alone, whether a conversation is open or not:
