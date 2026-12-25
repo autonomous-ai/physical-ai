@@ -5,19 +5,17 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::day_record::DayRecord;
 use pai_mind::model::{ChatModel, Model, Unset};
+use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, LearnNote, MemoryPages, Online, RobotOutcome,
-    SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind,
-    WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, Online, RobotOutcome, SaidLine,
+    SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
-use pai_thought::rest::Keeper;
 use pai_thought::seen::SeenDay;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use pai_thought::thinking::{Known, Thinking};
-use pai_thought::{door, route};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -39,7 +37,7 @@ pub const SOURCE: &str = "thought";
 const TICK: Duration = Duration::from_millis(50);
 /// The most messages taken from one topic in one look.
 const MOST_AT_ONCE: usize = 64;
-/// How often the publisher says it is there when no step comes (asleep, offline).
+/// How often the publisher says it is there when no step comes (offline).
 const ALIVE_EVERY_US: u64 = 1_000_000;
 
 #[derive(Debug)]
@@ -405,8 +403,8 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .and_then(|message| message.json().ok())
 }
 
-/// The view from the newest world state, the online word and the one sleep rule ([`Keeper`]).
-fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
+/// The view from the newest world state and the online word.
+fn view(bus: &Bus, known: &mut Known) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
     let online = bus
         .latest(Online::TOPIC)
@@ -414,8 +412,8 @@ fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
         .flatten()
         .and_then(|message| message.parse::<Online>().ok())
         .and_then(|online| online.online);
-    (known.asleep, known.online, known.world) = (asleep, online, world.is_some());
-    let mut view = stream::view(world.as_ref(), online, Some(asleep));
+    (known.online, known.world) = (online, world.is_some());
+    let mut view = stream::view(world.as_ref(), online);
     let act = fresh_latest(bus, pai_msgs::ActNow::TOPIC)
         .and_then(|act| serde_json::from_value::<pai_msgs::ActNow>(act).ok());
     if let Some(act) = act.filter(|act| act.check().is_ok()) {
@@ -522,7 +520,7 @@ fn run(args: Args) -> Result<(), String> {
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
             let (line, from) = door_line(&args)?;
-            let (made, path) = route::chat(path, &line).map_err(|error| error.to_string())?;
+            let (made, path) = route::chat(path, None, &line).map_err(|error| error.to_string())?;
             eprintln!(
                 "pai-thought: the stream's model is {} on {path} ({from})",
                 made.told()
@@ -564,14 +562,6 @@ fn run(args: Args) -> Result<(), String> {
         );
     }
     let stop = Arc::new(AtomicBool::new(false));
-    // The one sleep rule and the feeling held, before anything that may wait: they need no model.
-    let rest = Keeper::start(
-        &bus,
-        SOURCE,
-        args.clock.is_some(),
-        pai_mind::clock::now_us,
-        Arc::clone(&stop),
-    )?;
     // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
     // manners and the record. None is an opening without them.
     let mut base_opening = with_skills(&opening, skills.as_deref());
@@ -588,6 +578,8 @@ fn run(args: Args) -> Result<(), String> {
     // The camera's newest picture, asked on a thread of its own while awake (the product owner:
     // stream images to Qwen 4 every few seconds; #12667's `camera/glimpse`).
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
+    // What a step asks to know, on the host's clock as every ask is.
+    let mut lookups = pai_thought::lookup::Lookups::start(asks.clone(), SOURCE);
     // Pictures go only while the camera may be open, as the voice says it to the eyes.
     let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::CameraPermit::TOPIC))?;
@@ -628,8 +620,6 @@ fn run(args: Args) -> Result<(), String> {
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
-    // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
-    let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -663,18 +653,6 @@ fn run(args: Args) -> Result<(), String> {
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(signal, Arc::clone(&stop))
             .map_err(|error| format!("signal: {error}"))?;
-    }
-    if let Some(chat) = &chat {
-        let model: Arc<dyn Model> = Arc::new(chat.clone().at_temperature(0.0));
-        let (bus, handle, stop) = (bus.clone(), runtime.handle().clone(), Arc::clone(&stop));
-        std::thread::Builder::new()
-            .name("said-to-me".into())
-            .spawn(move || {
-                if let Err(error) = pai_thought::said_to_me::serve(&bus, &model, &handle, &stop) {
-                    eprintln!("pai-thought: said to me? stopped: {error}");
-                }
-            })
-            .map_err(|error| format!("said-to-me thread: {error}"))?;
     }
     eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
@@ -732,14 +710,10 @@ fn run(args: Args) -> Result<(), String> {
         let mut handing: Option<tokio::task::JoinHandle<()>> = None;
         let (came_in, came) = std::sync::mpsc::channel();
         // The rule's wakes: a fresh conversation on each.
-        let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
         let mut known = Known { model: stepping, ..Known::default() };
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
-            if rest.ended() && !stop.load(Ordering::Relaxed) {
-                return Err("the sleep rule stopped".to_owned());
-            }
             let now = pai_mind::clock::now_us();
             let mut fresh = Fresh::default();
             for message in take(&mut events) {
@@ -802,20 +776,9 @@ fn run(args: Args) -> Result<(), String> {
                     outcome_told(&outcome, &run, now, &mut fresh);
                 }
             }
-            for message in take(&mut notes) {
-                if let Ok(note) = message.parse::<LearnNote>()
-                    && note.check().is_ok()
-                {
-                    fresh.learned.push(stream::Learned {
-                        at_us: now,
-                        after: note.after.clone(),
-                        what: serde_json::to_value(note.what)
-                            .ok()
-                            .and_then(|what| what.as_str().map(str::to_owned))
-                            .unwrap_or_default(),
-                        within_ms: note.within_ms,
-                    });
-                }
+            for found in lookups.taken(now) {
+                eprintln!("pai-thought: {}: it {}", found.ask.id, found.journal());
+                fresh.found.push(found);
             }
             for message in take(&mut said) {
                 if let Ok(line) = message.parse::<SaidLine>()
@@ -836,6 +799,7 @@ fn run(args: Args) -> Result<(), String> {
                 // came after the forget, and is told (it was let go too, 4 in 25 runs on Mac 2:
                 // Hearing c7980080532, Reviewer 4's P3 on #12525).
                 fresh = Fresh::default();
+                lookups.forget();
                 while !take(&mut events).is_empty() {}
                 loop {
                     let queued = take(&mut lines);
@@ -957,25 +921,8 @@ fn run(args: Args) -> Result<(), String> {
                     );
                 }
             }
-            let asleep = rest.asleep();
-            let mut view = view(&bus, asleep, &mut known);
+            let mut view = view(&bus, &mut known);
             view.awake &= stepping;
-            // Each wake starts a fresh conversation with what memory holds (the product owner's
-            // one sleep rule, #12464 c7974470185): the pages asked again, as after a forget.
-            if waking.saw(Some(asleep)) {
-                eprintln!("pai-thought: awake: the conversation starts afresh");
-                let (opening, day) = opening_with_day(&asks, &base_opening);
-                told_now = pai_thought::day::Told::new(&day);
-                pages_had = pai_thought::day::Follow::new();
-                day_told = day.told();
-                if let Some((_, old)) = asking.take() {
-                    old.abort();
-                }
-                // Nothing runs while asleep, so there is no step to cut.
-                if let Some(Out::Cut(id)) = stream.afresh(opening) {
-                    eprintln!("pai-thought: step {id}: cut by a wake");
-                }
-            }
             for message in take(&mut permits) {
                 if let Ok(said) = message.parse::<pai_msgs::CameraPermit>() {
                     permit.said(said.allowed, std::time::Instant::now());
@@ -1089,8 +1036,10 @@ fn run(args: Args) -> Result<(), String> {
                                 );
                             }
                         }
-                        rest.step(&step);
-                        let felt = pai_thought::rest::named(&step.answers.mood).flatten();
+                        for ask in pai_thought::lookup::asked(&step) {
+                            lookups.ask(ask);
+                        }
+                        let felt = pai_thought::feeling::named(&step.answers.mood).flatten();
                         mood = Some(pai_thought::seen::Felt::of(&step.answers.mood));
                         if let Some(note) = step
                             .actions
@@ -1110,7 +1059,7 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
-                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by falling asleep"),
+                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by going offline"),
                     Out::Dropped(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} action(s) left out: no such move, or a timer without seconds"
                     ),
@@ -1162,7 +1111,7 @@ fn run(args: Args) -> Result<(), String> {
                 alive_us = Some(now);
             }
         }
-        Ok(())
+        Ok::<(), String>(())
     })?;
     eprintln!("pai-thought: stopped on purpose");
     Ok(())

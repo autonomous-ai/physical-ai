@@ -335,11 +335,9 @@ not yet shown on a lamp.
 People standing at lamp-4ace on 2026-10-13 asked it "What you see in front of
 you?" within their first minutes, and it answered that it could not see.
 
-The model sees a picture only when the lamp takes a look. Take a look's
-picture is a `camera/image` frame that the voice takes itself, 1280 by 960
-on the product ("A full look" and "The voice's look from `camera/image`",
-below; [second-voice.md](second-voice.md), "A look's picture from
-`camera/image`"). The eyes keep no frame of their own for it, nor for any
+Since 24 Dec 2026 the voice takes no look itself: its look went with its own
+chat, and `pai-mind` asks these eyes ([mind.md](mind.md)). What this page tells
+of "the voice's look" is how it was. The eyes keep no frame of their own for it, nor for any
 other program: by the topic rule (#10152) every reader takes its picture
 from `camera/image` ("The camera stream", below). The camera's frames are
 complete JPEGs: checked on lamp-4ace at 320 by 240, 12 to 17 KiB, each
@@ -559,11 +557,10 @@ as pending while the voice listens on `camera/image` by its look's name
 look waits (`full_look::look_listens`, read only when a try at the full
 size is due): a stream fallen back to 320 by 240 is not closed to try the
 full size (`full_look::Upgrade`) in the middle of a look. The voice's side,
-its checks on each frame and its timing are in
-[second-voice.md](second-voice.md) ("A look's picture from
-`camera/image`"). The virtual lamp's stand-in eyes say `camera/image`
-frames for its voice's looks as the eyes do
-([simulator-lamp.md](simulator-lamp.md), "Take a look"). The sight file
+its checks on each frame and its timing are
+no longer in the code. The virtual lamp's stand-in eyes say `camera/image`
+frames as the eyes do
+([simulator-lamp.md](simulator-lamp.md), "The camera"). The sight file
 is out too, since its last readers moved (#10152; "What the model sees",
 above).
 
@@ -2160,12 +2157,31 @@ no longer pass it.
   the name, its id, its age and `names_rev` alone
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
   unsure, the v2 record or `changed_us`. pai-world may wait too, and is
-  given the id, the face it goes with, its age and `names_rev`, and no name
+  given the id, the face it goes with, its age, `names_rev` and everybody
+  else known (`faces`, below), and no name
   (`KnownAnswer::for_world`, contract 0.159;
   [world.md](world.md#whose-a-face-is)). `tellable_check` from pai-cloud
   alone. Root by hand may ask all three, in full. None is journaled.
   `known_subscribe`, the old who socket's, is answered `not_understood` on
   the bus.
+- **Everybody who is known** (`faces[]{id, face, age_ms}`, contract 0.159;
+  `crates/eyes/src/others.rs`): the other near faces, up to three, the
+  largest first, whose print matches somebody kept. The nearest person's
+  check and its answer come first and are as they were; the others' prints
+  come after it, at the same check.
+  - **On the NPU alone,** with `PAI_EYES_NPU`'s `,print` on: 6.2 ms a face.
+    The CPU's print takes about 165 ms, so without the NPU's there is nobody
+    in `faces`. As with the nearest one's, the NPU isn't asked while a face
+    from a photo waits for its person's yes.
+  - **At the bar of the nearest one's match** (`identity::Bars`, 0.45 with
+    `PAI_FACE_STRICT_MATCH`), plus the NPU's border (`PRINT_BORDER`) in place of
+    the CPU's second look: a likeness too near the bar is nobody's. An
+    NPU that fails is asked no more at that check.
+  - **One person is on one face:** the more alike, and never the one known at
+    the lamp.
+  - **Never held:** somebody who turns away isn't in it at the next check.
+  - Matching the same people again wakes no wait; a wait hears their new age
+    at its heartbeat. A forget, and a camera closed for its permit, empty it.
 - **The voice** keeps a wait on `eyes/known` on one thread a process
   (`crates/voice/src/eyes_known.rs`, #10152) and keeps the last answer.
   Every reader reads that copy: none asks, waits or opens a file.
@@ -3743,6 +3759,11 @@ picture reaches `pai-thought` by a private call, never on a topic:
   picture given, never the picture, and count the cells that moved by
   `CELL_STEP` = 8 of 255 or more. It is left out when no picture was given in
   the 2 s before. The lamp's own turning head changes the picture too.
+- **Asked not to look, it gives none** (contract [0.168](contract/0.168.md)).
+  Each answer needs the yes to seen activity, as the voice says it on
+  `consent/state`. After that yes is taken back the next ask, a third of a
+  second later, is refused `no picture`, and the stream lets go of those it
+  kept. No yes heard for 3 s is no, as for every reader of it.
 - **Only `pai-thought.service` as root may ask**, as the kernel names the
   caller (`pai_msgs::camera_glimpse::CALLERS`), and the stream takes the
   answer only from `pai-eyes.service` as `pai` (`SERVER`). The picture goes

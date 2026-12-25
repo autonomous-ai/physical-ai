@@ -7799,9 +7799,8 @@ fn lamp_has(topic: &str) -> bool {
 
 /// The topics `pai_msgs` declares a type for that
 /// [`pai_msgs::declaration_of`] doesn't list, each by its own `TOPIC`.
-const DECLARED_BESIDE: [&str; 14] = [
+const DECLARED_BESIDE: [&str; 13] = [
     pai_msgs::AirState::TOPIC,
-    pai_msgs::MoodState::TOPIC,
     pai_msgs::RoomSound::TOPIC,
     pai_msgs::SuddenSound::TOPIC,
     pai_msgs::Addressed::TOPIC,
@@ -7848,7 +7847,6 @@ fn topic_cant_yet(topic: &str) -> Option<&'static str> {
         "schedule/due" => "starting when a reminder comes due",
         "tasks/status" => "starting on the news of your work",
         "controls/state" => "starting on a touch",
-        "mood/state" => "starting on its own mood",
         "robot/health" => "starting on how its parts are",
         "robot/pause" => "starting on a pause",
         _ => return None,
@@ -13733,15 +13731,6 @@ const NOT_MADE_TOLD: &str = "Tell the person this, in the language of the conver
                              remove, or turn a skill off or on calls make_skill again. Add \
                              nothing else: ";
 
-/// Whether `note` is the lamp's note of a skill made: it opens on
-/// [`ALREADY_DONE`] and isn't [`not_made_in_their_language`]'s note of
-/// one not made. `PAI_ACTION_CLAIM_CHECKED` counts only these as the
-/// turn's make (#7128).
-pub fn tells_made(note: &str) -> bool {
-    note.strip_prefix(ALREADY_DONE)
-        .is_some_and(|told| !told.starts_with(NOT_MADE_TOLD))
-}
-
 /// What the lamp says when a kept skill couldn't be put on: why, in the
 /// plain words [`put_on`] gives.
 pub fn not_on_line(why: &str) -> String {
@@ -17768,73 +17757,6 @@ light = { colour = "green", level = 3, for = "20s" }
         assert_ne!(stop_press[TAP_TEST.0], TAP_TEST.1);
     }
 
-    /// The person hears why a make failed in plain words, with what to try:
-    /// no file's, part's or program's name.
-    #[test]
-    fn the_reasons_a_person_hears_are_plain() {
-        for why in [
-            UNSAID,
-            MODEL_CUT_OFF,
-            NOT_A_SKILLS_FORM,
-            NOT_READABLE,
-            NOT_PASSED,
-        ] {
-            for jargon in [
-                "skill.toml",
-                "SKILL.md",
-                "pai-skills",
-                "[trigger]",
-                "plainly",
-            ] {
-                assert!(!why.contains(jargon), "{why}");
-            }
-            assert!(why.contains("try"), "{why}");
-        }
-        assert_eq!(
-            not_made_line(UNSAID),
-            "I couldn't make that: when it would run and what it would do didn't come out in \
-             plain words; try saying when it should run, like 'when I come to my desk', and \
-             what it should do, like 'glow green'."
-        );
-        assert_eq!(
-            not_made_line("A skill can't hear words."),
-            "I couldn't make that: A skill can't hear words."
-        );
-        let note = not_made_in_their_language(&not_made_line(NOT_PASSED));
-        assert!(note.starts_with(ALREADY_DONE), "{note}");
-        assert!(note.contains("call no tool"), "{note}");
-        assert!(in_their_language("I made x, and it's on.").starts_with(ALREADY_DONE));
-        assert!(!tells_made(&note), "{note}");
-        assert!(tells_made(&in_their_language("I made x, and it's on.")));
-        assert!(!tells_made("I made x, and it's on."));
-    }
-
-    /// Fourteen on lamp-9adf, 17 Nov 21:37–21:57: one make not made ("I
-    /// can't do that yet: hearing what is said") was told on as "my
-    /// skill-making isn't working", and later turns kept that belief: a
-    /// made skill's turn-off was answered "CloudFact was never actually
-    /// made" with no call. The note of a make not made tells it as that one
-    /// make's outcome, never as making, removing or turning skills off or on
-    /// not working, and still opens on what [`tells_made`] reads.
-    #[test]
-    fn a_make_not_made_is_told_as_that_one_makes_outcome() {
-        let line = not_made_line("I can't do that yet: hearing what is said");
-        let note = not_made_in_their_language(&line);
-        assert!(note.contains("this one ask's outcome alone"), "{note}");
-        assert!(
-            note.contains("never that making skills isn't working"),
-            "{note}"
-        );
-        assert!(
-            note.contains(
-                "a later ask to make, remove, or turn a skill off or on calls make_skill"
-            ),
-            "{note}"
-        );
-        assert!(note.ends_with(&format!("\"{line}\"")), "{note}");
-        assert!(!tells_made(&note), "{note}");
-    }
-
     /// With reads on, a read refused as unsaid goes back with lines that
     /// keep the service's read step, so the repair doesn't take the read away
     /// (lamp-9adf, 5 Nov 13:26: an app make of a mail read, refused twice).
@@ -20622,7 +20544,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// the name, and read-back no longer names it; one still in its folder
     /// as it went on stays on, its name taken.
     #[test]
-    fn a_made_skill_removed_by_lamp_skills_frees_its_name_and_is_not_read_back() {
+    fn a_made_skill_removed_by_lamp_skills_frees_its_name() {
         let dir = scratch("made-name-removed");
         let keeping = name_keeping(&dir);
         let installed = &keeping.installed;
@@ -20650,13 +20572,6 @@ light = { colour = "green", level = 3, for = "20s" }
         assert_eq!(free("evening-dim"), "evening-dim");
         assert_eq!(free("light-out"), "light-out-2");
         assert_eq!(kept_on_names(&keeping.directory), ["light-out"]);
-        // Read-back, the index as it was before any make.
-        write_index(&keeping.directory, &entries).unwrap();
-        assert_eq!(
-            crate::make_skill_local::read_back_names(&keeping),
-            ["light-out"]
-        );
-        assert_eq!(names(&keeping.directory), ["light-out"]);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -20,7 +20,7 @@
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
 //! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
 //! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
-//! frame, and never starts a step. Never while asleep (the mood's) or offline ([`awake`]). A step
+//! frame, and never starts a step. Never while offline or with no world ([`awake`]). A step
 //! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
 //! it, and an event that came meanwhile starts that step as soon as this one ends. Only falling
@@ -33,6 +33,7 @@
 use crate::record::{self, Refused};
 use pai_ipc::day_record::{About, DayRecord};
 use pai_mind::model::{Ask, Model, Piece};
+pub use pai_mind::now::{Chosen, Now, Posture, Waiting, for_how_long};
 pub use pai_msgs::StepCause as Cause;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
@@ -120,28 +121,6 @@ pub fn failed_wait(failures: u32) -> Duration {
         .min(FAILED_WAIT_MOST)
 }
 
-/// The lamp's wakes, from the sleep rule's own word: a wake is it saying `asleep: false`
-/// after it last said `true`. A gap (offline, a state run out, `pai-world`
-/// restarting) changes nothing remembered, so a Wi-Fi drop with someone at the desk is no wake
-/// and keeps the conversation (Mood's HOLD on #12525). The first word after the start is no wake
-/// either: the conversation is fresh already.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Waking {
-    said_asleep: Option<bool>,
-}
-
-impl Waking {
-    /// The rule's newest `asleep`, or none: whether the lamp woke.
-    pub fn saw(&mut self, asleep: Option<bool>) -> bool {
-        let Some(asleep) = asleep else {
-            return false;
-        };
-        let woke = self.said_asleep == Some(true) && !asleep;
-        self.said_asleep = Some(asleep);
-        woke
-    }
-}
-
 /// How long the world's events said while the lamp isn't awake are kept for its wake: what woke
 /// it is told in the first step, even when it came just before the rule said so.
 pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
@@ -168,246 +147,6 @@ pub struct View {
     pub kept_since_us: Option<u64>,
     /// The `world/state` all this is from, whole, for the day's record alone (`day_rows`).
     pub world: Value,
-}
-
-/// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
-/// someone is here (`here`, held 20 s so a turn away is no leaving) and since when, the person's
-/// line (`turn`) and since when, and what the lamp is doing (`self.doing`) and since when. Each
-/// moment says these in words ("with you for 40 min"), so the stream doesn't greet someone who
-/// has been there all along, nor ask again for what it is already doing (the PM's 17:34 plan on
-/// #12464, B1 and C1).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Now {
-    /// Since when someone has been here, while they are.
-    pub here: Option<u64>,
-    /// With nobody here: when it last saw a face, and when someone last spoke or touched it, by the
-    /// talker's words ([`pai_mind::unseen`], contract 0.123). Not while someone is here and only
-    /// their face is out of view, as they look down or the head turns: told so, the model took the
-    /// face's coming back for their coming back, and greeted them.
-    pub unseen: Option<String>,
-    /// The person's line to the lamp, its state, and since when.
-    pub turn: Option<(String, u64)>,
-    /// The lamp's acts under way: whose (body, light...), what, and since when.
-    pub doing: Vec<(String, String, u64)>,
-    /// The body's posture (`self.posture`): its stand, how far up, since when (once `pai-body`
-    /// says it, #12703), and the share a person asked it to hold, if any.
-    pub posture: Option<Posture>,
-    /// Since when it has sat at rest the way it sits (`signals.sits_since_us`, contract 0.148).
-    pub sits: Option<u64>,
-    /// A hand pushing the body (`self.hand`), and since when.
-    pub hand: Option<u64>,
-    /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
-    /// for the one it already has.
-    pub light: Option<pai_msgs::WorldLight>,
-    /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
-    pub waiting: Vec<Waiting>,
-}
-
-/// An act that waits for the body, the voice or a skill's turn.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Waiting {
-    /// The move's or the skill's name; none for a talk, whose words `act/now` never has.
-    pub what: Option<String>,
-    /// Whether a person asked for it, not the lamp by itself.
-    pub asked: bool,
-    pub since_us: u64,
-}
-
-/// The body's posture as `world/state` gives it (`self.posture`, `pai_msgs::SelfPosture`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Posture {
-    /// `folded`, `rising`, `standing` or `folding`.
-    pub stand: String,
-    /// From folded (0) to standing (100), in percent.
-    pub share: u64,
-    pub since_us: Option<u64>,
-    /// The share a person asked the body to hold in place of its own.
-    pub asked: Option<u64>,
-    /// Who had it stand or fold so ([`Now::chosen`]); none when that isn't known.
-    pub chosen: Option<Chosen>,
-}
-
-/// Whose `stand` or `fold` the posture is (contract 0.119).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Chosen {
-    /// A person asked for it.
-    Asked,
-    /// A step of the stream's own.
-    Own,
-}
-
-impl Now {
-    /// From a `world/state` as `pai-world` says it.
-    pub fn of(world: &Value) -> Self {
-        let since = |value: &Value| value["since_us"].as_u64();
-        let here = (world["here"]["someone"] == true)
-            .then(|| since(&world["here"]))
-            .flatten();
-        let turn = world["turn"]["state"]
-            .as_str()
-            .map(str::to_owned)
-            .zip(since(&world["turn"]));
-        let doing = world["self"]["doing"]
-            .as_array()
-            .map(|acts| {
-                acts.iter()
-                    .filter_map(|act| {
-                        Some((
-                            act["who"].as_str()?.to_owned(),
-                            act["what"].as_str()?.to_owned(),
-                            since(act)?,
-                        ))
-                    })
-                    .take(MOST_PER_MOMENT)
-                    .collect()
-            })
-            .unwrap_or_default();
-        let lamp = &world["self"];
-        let posture = lamp["posture"]["stand"].as_str().map(|stand| Posture {
-            stand: stand.to_owned(),
-            share: lamp["posture"]["share"].as_u64().unwrap_or(0).min(100),
-            since_us: since(&lamp["posture"]),
-            asked: lamp["posture"]["asked"]["share"].as_u64(),
-            chosen: None,
-        });
-        let hand = (lamp["hand"]["pushed"].as_bool() == Some(true))
-            .then(|| since(&lamp["hand"]))
-            .flatten();
-        Self {
-            here,
-            unseen: (world["here"]["someone"] == false)
-                .then(|| pai_mind::unseen(world))
-                .flatten(),
-            turn,
-            doing,
-            posture,
-            sits: world["signals"]["sits_since_us"].as_u64(),
-            hand,
-            light: pai_mind::light_of(world),
-            waiting: Vec::new(),
-        }
-    }
-
-    /// What still waits for its turn, from `act/now`: the head's first, then the voice's and the
-    /// skills', the next first in each. What is under way is `self.doing`'s to tell.
-    pub fn waits(&mut self, act: &pai_msgs::ActNow) {
-        self.waiting = [&act.head, &act.voice, &act.skills]
-            .into_iter()
-            .flat_map(|queue| &queue.waiting)
-            .map(|held| Waiting {
-                what: held.what.clone(),
-                asked: held.asked_by.is_some(),
-                since_us: held.since_us,
-            })
-            .collect();
-    }
-
-    /// Who chose the posture, from `act/now`'s last `stand` or `fold` while that is still why the
-    /// body is so ([`pai_msgs::ActNow::why_so`]). For `pai-act`'s own, nobody is named.
-    pub fn chosen(&mut self, act: &pai_msgs::ActNow) {
-        if let Some(posture) = &mut self.posture
-            && let Some(last) = act.why_so(&posture.stand)
-        {
-            posture.chosen = match last.from {
-                _ if last.asked_by.is_some() => Some(Chosen::Asked),
-                pai_msgs::ActFrom::Thought => Some(Chosen::Own),
-                _ => None,
-            };
-        }
-    }
-
-    /// In words, at `now_us`: a line for each that is known.
-    pub fn words(&self, now_us: u64) -> String {
-        let long = |since: u64| for_how_long(now_us.saturating_sub(since));
-        let mut text = String::new();
-        if let Some(since) = self.here {
-            text.push_str(&format!(
-                "Someone has been here with you for {}.\n",
-                long(since)
-            ));
-        }
-        if let Some(unseen) = &self.unseen {
-            text.push_str(unseen);
-            text.push('\n');
-        }
-        if let Some((state, since)) = &self.turn {
-            text.push_str(&format!(
-                "Their line to you: {state}, for {}.\n",
-                long(*since)
-            ));
-        }
-        if let Some(posture) = &self.posture {
-            text.push_str(&format!(
-                "Your body: {}, {}% up",
-                posture.stand, posture.share
-            ));
-            if let Some(since) = posture.since_us {
-                text.push_str(&format!(", for {}", long(since)));
-            }
-            if let Some(asked) = posture.asked {
-                text.push_str(&format!(" (holding the {asked}% a person asked for)"));
-            }
-            text.push_str(match posture.chosen {
-                Some(Chosen::Asked) => ", because a person asked you to",
-                Some(Chosen::Own) => ", because you chose to",
-                None => "",
-            });
-            text.push_str(".\n");
-        }
-        if let Some(since) = self.sits {
-            text.push_str(&format!("You have sat the same way for {}.\n", long(since)));
-        }
-        if let Some(since) = self.hand {
-            text.push_str(&format!(
-                "A hand is pushing your body, for {}.\n",
-                long(since)
-            ));
-        }
-        if let Some(light) = &self.light {
-            text.push_str(&pai_mind::light_now(light, now_us));
-            text.push('\n');
-        }
-        if !self.doing.is_empty() {
-            let acts: Vec<String> = self
-                .doing
-                .iter()
-                .map(|(who, what, since)| format!("{what} ({who}, for {})", long(*since)))
-                .collect();
-            text.push_str(&format!("What you are doing now: {}.\n", acts.join("; ")));
-        }
-        if !self.waiting.is_empty() {
-            let acts: Vec<String> = (self.waiting.iter())
-                .map(|act| {
-                    format!(
-                        "{} ({}, for {})",
-                        act.what.as_deref().unwrap_or("something to say"),
-                        if act.asked {
-                            "a person asked for it"
-                        } else {
-                            "your own idea"
-                        },
-                        long(act.since_us)
-                    )
-                })
-                .collect();
-            text.push_str(&format!(
-                "Asked for and still waiting for its turn: {}.\n",
-                acts.join("; ")
-            ));
-        }
-        text
-    }
-}
-
-/// A span in words: `4 s`, `12 min`, `2 h 5 min`.
-pub fn for_how_long(us: u64) -> String {
-    let s = us / 1_000_000;
-    match s {
-        0..60 => format!("{s} s"),
-        60..3_600 => format!("{} min", s / 60),
-        _ if (s % 3_600) / 60 == 0 => format!("{} h", s / 3_600),
-        _ => format!("{} h {} min", s / 3_600, (s % 3_600) / 60),
-    }
 }
 
 /// The first moment the lamp's clock can be trusted: 2025-01-01 UTC. Before it, the clock was
@@ -451,19 +190,18 @@ pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usi
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
-/// `robot/online` word (`online`) and the one sleep rule ([`crate::rest`], `asleep`):
-/// awake by the rule, and online. With no fresh world it doesn't step.
-pub fn awake(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -> bool {
-    world.is_some() && online != Some(false) && asleep == Some(false)
+/// `robot/online` word (`online`). With no fresh world, or offline, it doesn't step.
+pub fn awake(world: Option<&Value>, online: Option<bool>) -> bool {
+    world.is_some() && online != Some(false)
 }
 
-/// The view from the newest fresh `world/state`, `robot/online` and the one sleep rule.
-pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -> View {
+/// The view from the newest fresh `world/state` and `robot/online`.
+pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     let Some(state) = world else {
         return View::default();
     };
     View {
-        awake: awake(world, online, asleep),
+        awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
@@ -513,9 +251,9 @@ pub struct Fresh {
     /// The lamp's acts and what came of each (`robot/outcome`): told in every moment while there is
     /// room, never a change.
     pub did: Vec<Did>,
-    /// What people did just after the lamp's acts (`learn/notes`): told with the act while there is
-    /// room, never a change.
-    pub learned: Vec<Learned>,
+    /// What came of what a step asked to know, from the web ([`crate::lookup`]): told
+    /// while there is room, never a change.
+    pub found: Vec<crate::lookup::Found>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -553,14 +291,6 @@ pub struct Said {
     pub own: bool,
 }
 
-impl Learned {
-    /// Whether they did something. `went_on` says that they did none of what is watched for: that is
-    /// how the act ended, and not a thing that happened.
-    fn is_news(&self) -> bool {
-        self.what != "went_on"
-    }
-}
-
 impl Said {
     /// `line` of `voice/line`, said at `at_us`. What a step asks to say goes through `pai-mind`, whose
     /// ask the voice tells as a skill's.
@@ -583,24 +313,12 @@ impl Said {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Did {
     pub at_us: u64,
-    /// The act's ask, which a person's note after it names (`learn/notes`' `after`).
+    /// The act's ask.
     pub ask: String,
     /// The act by name, as the outcome's `what` says it (`move.look_at_face`, `light.warm`).
     pub what: String,
     /// How it went: `did`, `failed` or `cut`, then why and by whom where the outcome says.
     pub went: String,
-}
-
-/// What a person did just after one of the lamp's acts, as `learn/notes` gives it: no words.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Learned {
-    pub at_us: u64,
-    /// The act's ask id.
-    pub after: String,
-    /// `cut_in`, `corrected`, `left`, `thanked`, `repeated` or `went_on`.
-    pub what: String,
-    /// How soon after the act.
-    pub within_ms: u32,
 }
 
 /// One thing that happened, in the stream's one list.
@@ -621,8 +339,8 @@ enum What {
     Heard(Heard),
     Said(Said),
     Act(Act),
-    /// What people did after one of its acts.
-    After(Learned),
+    /// What came of what a step asked to know.
+    Found(crate::lookup::Found),
 }
 
 /// What one line of a moment or of the history tells, and when it was.
@@ -677,8 +395,7 @@ impl Happening {
         match &self.what {
             What::Said(said) => !said.own,
             What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
-            What::After(learned) => learned.is_news(),
-            What::World(_) | What::Heard(_) => true,
+            What::World(_) | What::Heard(_) | What::Found(_) => true,
         }
     }
 
@@ -690,7 +407,7 @@ impl Happening {
             What::Heard(heard) => size(&heard.text),
             What::Said(said) => size(&said.text),
             What::Act(act) => act.words().chars().count(),
-            What::After(learned) => size(&learned.what),
+            What::Found(found) => found.told().chars().count(),
         }
     }
 }
@@ -1415,7 +1132,7 @@ impl Stream {
     /// Lets go of everything waiting for the next moment.
     fn forget(&mut self) {
         self.past
-            .retain(|past| !matches!(past.what, What::Heard(_) | What::World(_)));
+            .retain(|past| !matches!(past.what, What::Heard(_) | What::World(_) | What::Found(_)));
         self.events.clear();
         self.lines.clear();
         self.line_ids.clear();
@@ -1455,7 +1172,7 @@ impl Stream {
         // What its steps wrote goes with them; that an act was done is still told.
         // One left out has no name but those words, so it goes too (Reviewer 1).
         self.past.retain(|past| match &past.what {
-            What::World(_) => false,
+            What::World(_) | What::Found(_) => false,
             What::Act(act) => !act.did.ask.is_empty(),
             _ => true,
         });
@@ -1473,7 +1190,7 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
-        // Sleep ends a feeling, as `mood/state` has it (Reviewer 1).
+        // Nor does it go on saying what it named before (Reviewer 1).
         self.felt = None;
         // What it attended to was in the conversation that is gone.
         self.attends = None;
@@ -1661,17 +1378,13 @@ impl Stream {
         let within = |past: &&Happening| {
             past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
         };
-        let after = |learned: &Learned| {
-            let soon = f64::from(learned.within_ms) / 1000.0;
-            let what = learned.what.replace('_', " ");
-            format!("they: {what}, {soon:.1} s after")
-        };
         let mut all: Vec<(bool, Line)> = Vec::new();
         for past in self.past.iter().filter(within) {
-            let mut news = past.is_news();
+            let news = past.is_news();
             let line = |what: String| Line::of(past.at_us, what);
             let told = match &past.what {
                 What::World(what) => line(what.clone()),
+                What::Found(found) => line(found.told()),
                 What::Heard(heard) if self.line_ids.contains(&heard.line) => continue,
                 What::Heard(heard) => {
                     // `pai-call`'s word on it stands, whenever it came.
@@ -1689,35 +1402,7 @@ impl Stream {
                         ..line(format!("you said: \"{}\"{cut}", quoted(&said.text)))
                     }
                 }
-                // What people did after an act is told with it, or on a line of its own when it came
-                // after the act was told.
-                What::Act(act) => {
-                    let mut told = act.line(past.at_us);
-                    for learned in self.past.iter().filter(within) {
-                        if let What::After(learned) = &learned.what
-                            && learned.after == act.did.ask
-                        {
-                            told = line(format!("{}; {}", told.words(), after(learned)));
-                            news |= learned.is_news();
-                        }
-                    }
-                    told
-                }
-                What::After(learned) => {
-                    let act = self.past.iter().rev().find_map(|past| match &past.what {
-                        What::Act(act) if act.did.ask == learned.after => Some((past, act)),
-                        _ => None,
-                    });
-                    if act.is_some_and(|(past, _)| within(&past)) {
-                        continue;
-                    }
-                    let its =
-                        act.map_or_else(|| "one of your acts".to_owned(), |(_, act)| act.words());
-                    Line {
-                        came_to: vec![(String::new(), 1)],
-                        ..line(format!("{} {its}", after(learned)))
-                    }
-                }
+                What::Act(act) => act.line(past.at_us),
             };
             all.push((news, told));
         }
@@ -2094,8 +1779,8 @@ impl Stream {
         for did in std::mem::take(&mut fresh.did) {
             self.keep_act(now_us, did);
         }
-        for learned in std::mem::take(&mut fresh.learned) {
-            self.happens(now_us, learned.at_us, What::After(learned));
+        for found in std::mem::take(&mut fresh.found) {
+            self.happens(now_us, found.at_us, What::Found(found));
         }
         self.keep_to_room();
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
@@ -2282,7 +1967,7 @@ impl Stream {
                             }
                             // The same feeling named again goes on; an answer that names none
                             // leaves it.
-                            match crate::rest::named(&record.answers.mood) {
+                            match crate::feeling::named(&record.answers.mood) {
                                 Some(Some(kind))
                                     if self.felt.is_none_or(|felt| felt.kind != kind) =>
                                 {
@@ -2547,15 +2232,50 @@ pub fn kept_nowhere(step: &ThoughtStep, action: &record::Action) -> bool {
     action.kind == ActionKind::Note && step.withheld == Some(Withheld::Care)
 }
 
-/// The acts a published step asks of `pai-act` (`act/request`): one per action, in the
-/// record's order, each `<step>-<n>` (`n` its place) with the step as its cause. A rest asks
-/// nothing, and an `intention` stays in the stream: the stream holds, rests and follows
-/// nothing itself, which is `pai-act`'s (the design's row 19).
+/// The acts a published step asks of `pai-act` (`act/request`): what it feels, when its mood answer
+/// names it (`<step>-feel`), then one per action, in the record's order, each `<step>-<n>` (`n` its
+/// place), all with the step as their cause. A rest asks nothing more, an `intention` stays in the
+/// stream, and what it asks to know is no act ([`crate::lookup`]): the stream holds, rests and
+/// follows nothing itself, which is `pai-act`'s (the design's row 19).
 pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest> {
-    step.actions
+    let ask = |id: String, action: record::Action, asked_by: Option<String>| pai_msgs::ActRequest {
+        id,
+        at_us,
+        cause: Some(step.id.clone()),
+        from: pai_msgs::ActFrom::Thought,
+        action,
+        when: None,
+        asked_by,
+        drawn: None,
+        work: None,
+        piece: None,
+        said_us: None,
+        task: None,
+    };
+    let feels = crate::feeling::felt(&step.answers.mood).map(|felt| {
+        let (what, strength) = match felt {
+            Some((kind, strength)) => (json!(kind), Some(strength)),
+            None => (json!(pai_msgs::FeelAsk::CALM), None),
+        };
+        let action = record::Action {
+            kind: ActionKind::Feel,
+            what: what.as_str().unwrap_or_default().to_owned(),
+            answers: None,
+            args: strength
+                .map(|strength| (record::Action::STRENGTH.to_owned(), json!(strength)))
+                .into_iter()
+                .collect(),
+        };
+        ask(format!("{}-feel", step.id), action, None)
+    });
+    let acts = step
+        .actions
         .iter()
         .enumerate()
-        .filter(|(_, action)| action.kind != ActionKind::Intention && !kept_nowhere(step, action))
+        .filter(|(_, action)| {
+            !matches!(action.kind, ActionKind::Intention | ActionKind::Search)
+                && !kept_nowhere(step, action)
+        })
         .map(|(n, action)| {
             let mut action = action.clone();
             // The line in which a person asked for it: a talk's is the line it answers, which
@@ -2564,21 +2284,9 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             if action.kind != ActionKind::Talk {
                 action.answers = None;
             }
-            pai_msgs::ActRequest {
-                id: format!("{}-{n}", step.id),
-                at_us,
-                cause: Some(step.id.clone()),
-                from: pai_msgs::ActFrom::Thought,
-                action,
-                when: None,
-                asked_by,
-                drawn: None,
-                work: None,
-                piece: None,
-                said_us: None,
-            }
-        })
-        .collect()
+            ask(format!("{}-{n}", step.id), action, asked_by)
+        });
+    feels.into_iter().chain(acts).collect()
 }
 
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a
@@ -2797,7 +2505,6 @@ pub fn picture(world: &Value) -> String {
         "room",
         "people",
         "here",
-        "turn",
         "focus",
         "touch",
         "air",
@@ -2814,6 +2521,8 @@ pub fn picture(world: &Value) -> String {
         "news",
         // For how long it has watched: an age that isn't there hasn't happened in that time.
         "watching_s",
+        // The time zone a person gave it: where it is.
+        "zone",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()
@@ -2822,14 +2531,16 @@ pub fn picture(world: &Value) -> String {
         }
     }
     if let Some(mood) = world.get("self").and_then(|lamp| lamp.get("mood")) {
-        picture.insert("mood".to_owned(), mood.clone());
+        // Never the feeling's name, nor what goes with it: told its own word the stream names it again,
+        // and a small sadness no longer ends (contract 0.116). `breath` is for what breathes.
+        let told = ["energy", "warmth"].map(|field| (field.to_owned(), mood[field].clone()));
+        let told = told.into_iter().filter(|(_, value)| !value.is_null());
+        picture.insert("mood".to_owned(), Value::Object(told.collect()));
     }
-    // What the lamp is doing, and the times of `here` and `turn`, are told in words ([`Now`]):
-    // a monotonic time means nothing to the model.
-    for field in ["here", "turn"] {
-        if let Some(Value::Object(kept)) = picture.get_mut(field) {
-            kept.remove("since_us");
-        }
+    // What the lamp is doing, the line someone is saying (`turn`) and the time of `here` are told
+    // in words ([`Now`]): a monotonic time means nothing to the model.
+    if let Some(Value::Object(here)) = picture.get_mut("here") {
+        here.remove("since_us");
     }
     // Which passing ids a face has had, and memory's id for them, are for the programs that match
     // a line to its person.

@@ -1407,6 +1407,11 @@ impl SessionLane for NoSessions {
 
 pub trait Adapter: Send + 'static {
     fn launch(&self, launch: &Launch) -> LaunchOutcome;
+    /// [`Self::launch`] of the store's task `work`.
+    fn launch_work(&self, work: u64, launch: &Launch) -> LaunchOutcome {
+        let _ = work;
+        self.launch(launch)
+    }
     /// The lamp's OpenClaw Gateway (#6226), started before an OpenClaw
     /// launch and stopped once idle; none when the adapter has none.
     fn openclaw_gateway(&self) -> Option<crate::gateway::Gateway> {
@@ -1691,6 +1696,14 @@ impl Adapter for Production {
             Self::Direct(direct, harness) => direct
                 .spoken_launch(launch)
                 .unwrap_or_else(|| harness.launch(launch)),
+        }
+    }
+    fn launch_work(&self, work: u64, launch: &Launch) -> LaunchOutcome {
+        match self {
+            Self::Direct(direct, harness) => direct
+                .launch_work(Some(work), launch)
+                .unwrap_or_else(|| harness.launch(launch)),
+            _ => self.launch(launch),
         }
     }
     fn observe(&self, machine_id: &str, agent_id: &str) -> Result<Observation, String> {
@@ -3377,6 +3390,9 @@ fn owner<C: Clock>(
                         // The kept session too: closed, its conversation
                         // deleted, and a new one opened (openharness#4393).
                         crate::one_session::forgotten();
+                        for direct in crate::direct::lamps() {
+                            direct.forget();
+                        }
                         // The work records too, with the person's words
                         // and the agents' answers in them (#7930): every
                         // task the store holds now, on the records yet or
@@ -3386,7 +3402,11 @@ fn owner<C: Clock>(
                         forgotten = Some(mark);
                         crate::works::forget_all();
                         let index = crate::session_index::forget(&session_index);
-                        match kept.and(index) {
+                        let hermes = crate::hermes_config::forget(Path::new(HERMES_HOME));
+                        match kept
+                            .and(index)
+                            .and_then(|index| hermes.map(|hermes| index || hermes))
+                        {
                             Ok(any) => {
                                 if any {
                                     eprintln!(
@@ -6683,7 +6703,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                         crate::gateway::launch_with(
                                             gateway.as_mut(),
                                             &job.launch,
-                                            || adapter.launch(&job.launch),
+                                            || adapter.launch_work(job.task_id, &job.launch),
                                         )
                                     }),
                             ),
@@ -9852,6 +9872,7 @@ mod tests {
                     engine: None,
                     cause: None,
                     claim: None,
+                    person: None,
                 },
                 &clock(0),
                 false,
@@ -9959,6 +9980,7 @@ mod tests {
                         engine: None,
                         cause: None,
                         claim: None,
+                        person: None,
                     },
                     &clock(at),
                     false,
@@ -10056,7 +10078,14 @@ mod tests {
             // The kit answer is kept, still readable as the bridge reads it
             // (an idle observation with its words), after that join.
             let kept = engine
-                .handle(&Request::GetTask { id: first }, &clock(10_004), false)
+                .handle(
+                    &Request::GetTask {
+                        id: first,
+                        person: None,
+                    },
+                    &clock(10_004),
+                    false,
+                )
                 .unwrap();
             let observation_id = kept["observations"][0]["id"].as_u64().unwrap();
             let read = engine
@@ -10557,6 +10586,7 @@ mod tests {
                         engine: None,
                         cause: None,
                         claim: None,
+                        person: None,
                     },
                     &boot(0),
                     false,
@@ -10587,7 +10617,7 @@ mod tests {
     /// The task's dispatch state and code, as the voice reads them.
     fn dispatch_of(engine: &mut Engine<Store>, id: u64, at: u64) -> (String, Option<String>) {
         let got = engine
-            .handle(&Request::GetTask { id }, &boot(at), true)
+            .handle(&Request::GetTask { id, person: None }, &boot(at), true)
             .unwrap();
         let dispatch = &got["task"]["dispatch"];
         (
@@ -10763,7 +10793,14 @@ mod tests {
             "the fourth passes its queued life"
         );
         let got = engine
-            .handle(&Request::GetTask { id: ids[3] }, &boot(end * 1000), true)
+            .handle(
+                &Request::GetTask {
+                    id: ids[3],
+                    person: None,
+                },
+                &boot(end * 1000),
+                true,
+            )
             .unwrap();
         assert!(
             !got["task"]["dispatch"]["confirmed"].is_null(),

@@ -1,8 +1,10 @@
 # lampOS mind (Brain v3, piece 6; docs/brain-v3.md, crates/mind/README.md): a line said to the lamp in,
 # the world view and memory read, one fast-model call, the answer streamed back clause by clause, its
-# decision said on the bus as mind/decision (names only, no words). The voice hands it lines by the
-# bus ask mind/hear (PAI_SECOND_CHAT=agent, PAI_SECOND_AGENT_URL=bus:mind/hear), its only way: the
-# loopback chat door below is no longer the voice's, and stays for the eval and the virtual lamp. A
+# decision said on the bus as mind/decision (names only, no words). It alone also judges, once for each
+# line, whether it was for the lamp and whether it was a stop (docs/call.md), on call/verdict: every reader
+# takes that from this unit alone, as user pai (pai_msgs::CallVerdict::WRITERS). It hears lines on
+# hearing/line and has its words said by voice/say (the voice's PAI_SECOND_AGENT_URL=bus:voice/say): the
+# loopback chat door below is no longer the voice's, and stays for the eval. A
 # product unit since ruling 1 of 23 Dec 2026 (the updater installs every unit in deploy/product).
 [Unit]
 Description=lampOS mind (pai-mind)
@@ -10,9 +12,9 @@ PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target pai-world.service pai-memory.service
-StartLimitIntervalSec=600
-# The voice's limit: a model key set or removed restarts both, and one past the limit leaves no mind running.
-StartLimitBurst=10
+# Started again for as long as it takes, as pai-voice is: it alone judges whether a line was for the lamp, so a
+# lamp whose pai-mind systemd gave up on would answer nobody, nor stop when told, until a reboot (0.114).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -21,7 +23,10 @@ Type=simple
 # user reads, made at its start, as pai-cloud takes the same key.
 User=pai
 Group=pai
+# Blank where there is none: it then answers no line, and still judges each one, so the lamp stops when told.
+SetCredential=second:\n
 LoadCredential=second:/etc/pai/voice/second.json
+SetCredential=key:\n
 LoadCredential=key:/etc/pai/voice/credential
 # The person's own model, when the app gave a key (docs/own-keys.md): each model service's key, address
 # and model, one credential each, never the folder. Each has a blank fallback first, as pai-cloud.service's
@@ -53,11 +58,13 @@ Slice=pai-parts.slice
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
 # Only the owner of a private service's listening folder, request/subs, may bind it (docs/bus.md), and /run is kept
-# until a reboot: the mind that ran as root left its three as root's, and this one would be refused at every start.
+# until a reboot: the mind that ran as root left its own as root's, and this one would be refused at every start.
 # So, as root and before the program, each is given to pai as pai-search.service gives its own: gone into first, its
 # real path checked, -h following no link. One not there is left for pai-mind to make.
-ExecStartPre=-+/bin/sh -c 'b=$$(/usr/bin/realpath -e /run/pai-bus) || exit 0; for s in hear words moment; do cd -P "$$b/mind/$$s/request" 2>/dev/null || continue; test "$$(/bin/pwd -P)" = "$$b/mind/$$s/request" || continue; /bin/chown -h pai:pai . ./subs; done'
-# No --login-callers: on the lamp nobody uses the chat door. The voice uses mind/hear, and pai can't see
+ExecStartPre=-+/bin/sh -c 'b=$$(/usr/bin/realpath -e /run/pai-bus) || exit 0; for s in hear moment; do cd -P "$$b/mind/$$s/request" 2>/dev/null || continue; test "$$(/bin/pwd -P)" = "$$b/mind/$$s/request" || continue; /bin/chown -h pai:pai . ./subs; done'
+# The private room (the owner's call, 6 Nov), as in pai-voice.service: each line hears of every timer and reminder.
+Environment=PAI_PRIVATE_ROOM=on
+# No --login-callers: on the lamp nobody uses the chat door. pai can't see
 # which process holds root's socket, so the door refuses every caller there.
 ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key --own-keys %d
 Restart=on-failure

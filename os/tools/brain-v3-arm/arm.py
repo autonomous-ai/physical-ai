@@ -39,21 +39,22 @@ BIN = "/opt/pai-brain-trial/bin"
 # lamp's pai-name of 20 Dec, and its loudness test measured the old one (#12464).
 SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
-        "pai-name"]
+        "pai-name", "pai-schedule"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
-# pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that
-# answers a line is held as not for the lamp (the PM's 05:05, item 2).
+# pai-mind judges whether a line was for the lamp too, on call/verdict: without that every talk the stream
+# asks that answers a line is held as not for the lamp (the PM's 05:05, item 2).
 # pai-act is the shared action layer (the Curious Lamp, 23 Dec 2026): the one writer of what the
 # lamp's minds ask the parts, in pai-choice's place, so the step's acts are carried out once.
-# pai-stop says stop/heard to pai-call (contract 0.50): the stop model is in the program, and its two
+# pai-stop says stop/heard to pai-mind (contract 0.50): the stop model is in the program, and its two
 # front-end files are the ones the lamp has for pai-name.
 NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-thought", "pai-call", "pai-act", "pai-stop", "pai-search"]
+       "pai-thought", "pai-act", "pai-stop", "pai-search"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
-# pai-mood, whose sleep rule and feeling are pai-thought's (`mood/state`, 23 Dec 2026). The
+# pai-mood, whose feeling is pai-expression's (contract 0.175), and
+# pai-call, the judge as a program of its own, which runs inside pai-mind (24 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
-STOP = ["pai-policy", "pai-mood"]
+STOP = ["pai-policy", "pai-mood", "pai-call"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
@@ -62,9 +63,9 @@ TOOLS = ["pai-bus"]
 # the product's `--endpoint smart-turn-fast`) from its own folder.
 # pai-body has pai-body-measure and pai-body-mood beside it (Bench M2 (b) on #12446).
 HELPERS = {"pai-voice": ["pai-same-voice", "pai-turn-end"], "pai-body": ["pai-body-measure", "pai-body-mood"]}
-# How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the bus
-# ask mind/hear (#12011), the only way since the chat door went.
-HEAR = "bus:mind/hear"
+# How the voice has the mind's answers (its PAI_SECOND_AGENT_URL): as talks on
+# voice/say, the only way.
+HEAR = "bus:voice/say"
 NAME = re.compile(r"pai-[a-z0-9-]+")
 WORDS = {n: w for n, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "

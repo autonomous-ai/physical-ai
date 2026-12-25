@@ -318,16 +318,12 @@ not in the image or the repository: it is fetched once, on first use, from the p
 SHA-256 checked) into the lamp's `models` folder (`--models DIR`; the launcher keeps it in `$LAMPOS_VIRTUAL_HOME/models`). If the model or the program cannot be had, the lamp says so and the voice runs without the check. Nothing about a voice is
 written: the prints stay in the voice's memory and go with it.
 
-Take a look (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice is given the stand-in eyes
-(`PAI_EYES_PERMIT_SOCKET=voice/camera_permit`: its camera grant on the lamp's bus, which they subscribe to with no writer list, #10152), so it offers take a look, and takes the look's picture as a lamp's voice does, the first `camera/image` frame after the
-head settles (#10152). pai-sim's stand-in eyes (`crates/sim/src/eyes.rs`, on every lamp) say those frames with the eyes' own code (`pai_eyes::camera_image`):
-while the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is
-written to `DIR/run/pai-eyes-image/camera.jpg` and said on `camera/image` by `eyes`. A desktop has no `/run` of the lamp's, and the container runs
-the voice as `lamp`: `DIR/run` stands for it. The voice reads it only when built with its `sim-paths` feature (the image, the native bundle and
-`tools/virtual-lamp-voice.sh` build it so; by hand, `cargo build --release -p pai-voice --features sim-paths`) and told the folder
-(`PAI_SIM_RUN_DIR=DIR/run`); it keeps its still in `DIR/run/pai-voice/look.jpg`. A product build has no `sim-paths` and reads only `/run`.
-Either says once at start, in its journal, a `PAI_SIM_RUN_DIR` it does not take: a `sim-paths` voice one it refuses (not absolute, with `..`, or
-making a path longer than 200 bytes) and the `/run` paths it uses instead; a product build that the variable is ignored, as it has no sim paths.
+The camera (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice says on
+`voice/camera_permit` when the camera may be open (`PAI_EYES_PERMIT_SOCKET=voice/camera_permit`), which pai-sim's stand-in eyes subscribe to with
+no writer list (#10152). They (`crates/sim/src/eyes.rs`, on every lamp) say `camera/image` with the eyes' own code (`pai_eyes::camera_image`): while
+the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is written to
+`DIR/run/pai-eyes-image/camera.jpg` and said by `eyes`. A desktop has no `/run` of the lamp's: `DIR/run` stands for it. The voice takes no picture
+itself any more: a look is `pai-mind`'s ([mind.md](mind.md)).
 
 Policy: the real `pai-policy` runs beside `pai-skills` with the product unit's arguments (`--hello --act hello --gate --hello-by-rule --rules`). It
 answers one thing, Welcome back's hello, by hard rules in code (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours

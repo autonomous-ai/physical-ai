@@ -15,7 +15,6 @@ on:
       - 'os/crates/sim/**'
       - 'os/crates/model-standin/**'
       - 'os/crates/choice/**'
-      - 'os/crates/call/**'
       - 'os/crates/mind/**'
       - 'os/crates/msgs/**'
       - 'os/crates/bus/**'
@@ -32,7 +31,6 @@ on:
       - 'os/crates/thought/**'
       - 'os/crates/sim/**'
       - 'os/crates/choice/**'
-      - 'os/crates/call/**'
       - 'os/crates/mind/**'
       - 'os/crates/msgs/**'
       - 'os/crates/world/**'
@@ -264,7 +262,7 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-hold-stop --root "$HOME/.lampsim" --no-build
         continue-on-error: true
-      - name: "the feeling held: a step's happy shows on mood/state within 1 s and calm ends it after 20 s"
+      - name: "the feeling held: a step's happy shows on expression/state within 1 s and calm ends it after 20 s"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-mood --root "$HOME/.lampsim" --no-build
         continue-on-error: true
@@ -343,6 +341,14 @@ jobs:
       - name: "work it offers by itself, in one sentence, starts on his yes (contract 0.109)"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-offer-yes --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "work under way is stopped because the person says so"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "work whose agent confirms the stop late is never told as stopped before it is"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-stop-late --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "the record: what the lamp did, and what it was given for it, is in one place (fails until 0.124 is built)"
         if: matrix.part == 1 && (success() || failure())

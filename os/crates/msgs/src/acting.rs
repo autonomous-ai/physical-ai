@@ -1,11 +1,11 @@
 //! Whether the lamp is acting without a word: its body moves, or a skill
 //! runs (`body/posture`, `skills/events`). `pai-stop` listens then and
-//! `pai-call` takes a stop then, as both do while the lamp speaks.
+//! `pai-mind` takes a stop then, as both do while the lamp speaks.
 //!
 //! What a stop may take is what somebody or something set going, never what
 //! the body does by itself at rest: its breath turns a joint as a move does
 //! (contract 0.128). So `pai-stop` listens whenever a joint turns, and
-//! `pai-call` goes by [`Acting::set_going`].
+//! `pai-mind` goes by [`Acting::set_going`].
 use crate::{BodyLease, BodyNow, BodyPosture, LeaseState, SkillEvent, SkillStage, Stand};
 use std::time::Duration;
 

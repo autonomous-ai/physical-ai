@@ -36,6 +36,11 @@ one second to send its line. A second `pai-actions` on the same directory
 is refused while the first answers. It cannot catch a signal; killed, it
 leaves the call it was in unanswered, and the voice tells its model so.
 
+A light the talk or the lamp's own mind asks for (`light {to}`) goes to `pai-light`
+(`light/call`, [light.md](light.md#the-light-tool)), not here. The
+light's functions here are only for who still asks this program itself: the
+voice's own chat, and a skill's light steps.
+
 With `--bus-root`, the same executive also answers the private bus service
 `actions/call` (`pai_msgs/ActionsCall`). Voice and the mind (root), control,
 skills and cloud (pai) can send the JSON object they would write to
@@ -46,8 +51,8 @@ The reply body is the same object, including `ok: false` on refusal. Both
 paths take turns on one executive, with one mixer and the same output caps.
 Reuse the same `call_id` when retrying a bus call. Only the receipt on
 `actions/call/done` is public. `pai-cloud`'s and `pai-control`'s volume
-calls use it, and so do `pai-skills`' light and level steps, reminders and
-output caps where it runs as `pai-skills.service` as `pai` (#10709; elsewhere, the
+calls use it, and so do `pai-skills`' reminders and output caps (a light the person
+keeps is asked of `pai-act`) where it runs as `pai-skills.service` as `pai` (#10709; elsewhere, the
 simulator, the virtual lamp or a Mac, it keeps the socket). The voice
 still uses the socket.
 

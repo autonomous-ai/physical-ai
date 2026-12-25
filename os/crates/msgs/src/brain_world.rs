@@ -11,8 +11,8 @@ use crate::brain_v3::{
     Actor, AskedStand, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
 use crate::{
-    AirFeel, FamiliarLevel, FeltKind, Invalid, Light, MusicStyle, PatternKind, TouchGesture,
-    WorldState, invalid,
+    AirFeel, FamiliarLevel, Invalid, Light, MusicStyle, PatternKind, TouchGesture, WorldState,
+    invalid,
 };
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -85,18 +85,6 @@ pub struct LastAct {
     pub by_ask: Option<String>,
 }
 
-/// The lamp's feeling, as `mood/state` holds it. `felt` stays on the lamp
-/// (`FIELDS_STAY_ON_THE_LAMP`).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SelfMood {
-    /// Each from 0 to 1.
-    pub awake: f32,
-    pub energy: f32,
-    pub warmth: f32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub felt: Option<FeltKind>,
-}
-
 /// The lamp's posture, as `body/posture` last said it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelfPosture {
@@ -166,7 +154,7 @@ pub struct WorldSelf {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub passed: Vec<LastAct>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mood: Option<SelfMood>,
+    pub mood: Option<crate::Mood>,
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
@@ -184,6 +172,10 @@ pub struct WorldSelf {
     /// says nothing fresh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<WorldLight>,
+    /// The timers and reminders still to come (contract 0.189): absent while `pai-schedule` says
+    /// nothing fresh, and with no items when none is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timers: Option<crate::ScheduleNext>,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from
@@ -297,9 +289,7 @@ impl WorldSelf {
             }
         }
         if let Some(mood) = &self.mood {
-            check_unit("self.mood.awake", mood.awake)?;
-            check_unit("self.mood.energy", mood.energy)?;
-            check_unit("self.mood.warmth", mood.warmth)?;
+            mood.check()?;
         }
         if let Some(health) = &self.health {
             check_code("self.health", health)?;
@@ -311,6 +301,9 @@ impl WorldSelf {
         }
         for waiting in &self.waiting {
             check_code("self.waiting.kind", &waiting.kind)?;
+        }
+        if let Some(timers) = &self.timers {
+            timers.check()?;
         }
         Ok(())
     }
@@ -358,6 +351,10 @@ pub enum FocusWhy {
 pub struct WorldFocus {
     pub track: String,
     pub why: FocusWhy,
+    /// The line they say now, when the lamp hears one of theirs, as
+    /// `hearing/turn` names it. It stays on the lamp ([`WorldView::FOCUS_LINE`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
 }
 
 /// Whether someone is at the lamp, as `room/presence` says it, held a minute
@@ -418,6 +415,10 @@ pub struct WorldView {
     /// absent hasn't happened in that time, which after a start is not "never".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching_s: Option<u64>,
+    /// The time zone the lamp is in (`Asia/Ho_Chi_Minh`), once a person has given one
+    /// (`setup/zone`). Absent before: the image's own zone says nothing of where the lamp is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone: Option<String>,
     /// What the senses said, for the programs that act by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signals: Option<crate::WorldSignals>,
@@ -516,14 +517,25 @@ impl WorldView {
     pub const HAPPENED: &str = "happened";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
+    /// Which line the one attended to says ([`WorldFocus::line`]).
+    pub const FOCUS_LINE: &str = "focus.line";
     pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
+    /// The timers and reminders still to come (contract 0.189): what people asked for, in their words.
+    pub const TIMERS: &str = "self.timers";
 
-    /// A message on `topic` as skills may see it: `world/state` without those three parts, whoever
+    /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
     pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
-        let private = [Self::HAPPENED, Self::MEMORY, Self::SIGNALS, Self::PERSON];
+        let private = [
+            Self::HAPPENED,
+            Self::MEMORY,
+            Self::SIGNALS,
+            Self::PERSON,
+            Self::FOCUS_LINE,
+            Self::TIMERS,
+        ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
             .flatten()
@@ -546,6 +558,7 @@ impl WorldView {
             seen: None,
             news: None,
             watching_s: None,
+            zone: None,
             signals: None,
             happened: None,
         }
@@ -561,6 +574,13 @@ impl WorldView {
             && (news.is_empty() || news.len() > Self::NEWS_MOST || news.contains('\n'))
         {
             return invalid(format!("news: one line of 1 to {} bytes", Self::NEWS_MOST));
+        }
+        if self
+            .zone
+            .as_deref()
+            .is_some_and(|zone| !crate::setup_zone::named(zone))
+        {
+            return invalid("zone: an IANA name".into());
         }
         if self.people.len() > Self::PEOPLE_MOST {
             return invalid(format!(
@@ -608,6 +628,9 @@ impl WorldView {
         }
         if let Some(focus) = &self.focus {
             check_id("focus.track", &focus.track)?;
+            if let Some(line) = &focus.line {
+                check_id("focus.line", line)?;
+            }
         }
         if let Some(signals) = &self.signals {
             signals.check()?;
@@ -802,42 +825,6 @@ impl WorldEvent {
     }
 }
 
-/// What a person did after an act.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum NoteWhat {
-    Repeated,
-    Corrected,
-    CutIn,
-    Left,
-    Thanked,
-    WentOn,
-}
-
-/// What happened next (`learn/notes`). Written by `pai-learn` (later),
-/// read by `pai-choice`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LearnNote {
-    /// The outcome's ask id.
-    pub after: String,
-    pub what: NoteWhat,
-    pub within_ms: u32,
-}
-
-impl LearnNote {
-    pub const TYPE: &str = "pai_msgs/LearnNote";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "learn/notes";
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        check_id("after", &self.after)
-    }
-}
-
 /// Whether the senses may take anything in (`gate/senses`). Written by
 /// `pai-gate` (later), read by every sense.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -885,7 +872,7 @@ impl GateSenses {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopBy {
-    /// A line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`).
+    /// A line `pai-mind` judged a stop (`call/verdict`'s `kind: "stop"`).
     Said,
     /// A press the controls read as a stop (`controls/state`'s
     /// `latest_stop`).
@@ -954,6 +941,7 @@ impl GateStop {
             work: None,
             piece: None,
             said_us: Some(self.said()),
+            task: None,
         }
     }
 
@@ -1273,7 +1261,6 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (WorldEvent::TOPIC, WorldEvent::declaration()),
         (WorldDoing::TOPIC, WorldDoing::declaration()),
-        (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
         (GateAskStopRequest::TOPIC, GateAskStopRequest::declaration()),

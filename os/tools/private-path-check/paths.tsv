@@ -118,7 +118,6 @@
 /run/pai-voice/code-yes-awaited.json	own	one program's own
 /run/pai-voice/look.jpg	own	the voice's still for a look, kept from a camera/image frame in its own 0700 runtime folder and read only by its own worker (#10242; ruled c7672489157)
 /run/pai-voice/look.jpg.new	own	the voice's still written beside look.jpg at 0600 and renamed over it (#10242; ruled c7672489157)
-/run/pai-voice/make-queue.json	own	one program's own
 /run/pai-voice/spoken-asks.json	own	one program's own
 /run/pai-voice/task-asked.json	own	one program's own
 /run/pai-voice/thread.json	move	voice

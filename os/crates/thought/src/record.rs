@@ -395,8 +395,10 @@ pub fn packaged(record: Record, left: bool) -> Record {
         }
         _ => true,
     });
-    if crate::rest::named(&packed.answers.mood).is_some() {
-        let feeling = packed.answers.mood.trim().to_ascii_lowercase();
+    if crate::feeling::named(&packed.answers.mood).is_some() {
+        // Its name alone: how strong it is, the body and the light show.
+        let name = packed.answers.mood.split(',').next().unwrap_or_default();
+        let feeling = name.trim().to_ascii_lowercase();
         talk.args
             .insert(MindTalk::FEELING.to_owned(), Value::from(feeling));
     }

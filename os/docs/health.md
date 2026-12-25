@@ -29,32 +29,9 @@ a part reports whether or not anybody listens. The skill Not feeling well
 `robot/health` has said nothing for its 15 s. It comes with the product
 since its lamp check, row 8 on lamp-52e6 (20 Oct; `install::PRODUCT_SKILLS`).
 
-The voice can say which part is unwell, when asked (#1681). Behind
-`PAI_HEALTH_FACTS=on` in the voice's unit (off unless set;
-`crates/voice/src/health_told.rs`), the provider worker reads
-`robot/health`'s kept value every 5 s, outside any turn, and tells the
-model one short line beside what a person is saying to the lamp:
-"(For you to know, not to answer: not working right in you now: camera,
-arm and head. Say so only if someone asks how you are or what's wrong,
-and then name each of them; never bring it up yourself.)" "and then name
-each of them" is there only with more than one part: told two, "how are
-you?" named only the first. The parts are named by `show::known_as`
-(below), and those the self-test found failed by its own names
-(`parts::part_known_as`, "the SD card" said as "SD card", a possessive
-name keeping its "the": `voice_route` is "the voice's connection"); at
-most four, then "and N more". A part counts when it has been `error` for 30 s, or
-`stale` for 5 minutes while `quiet_ms` is 5 minutes or more. It is told
-once a session for each set of parts; when the set empties after it was
-told, the session is told "all your parts are working again". Nothing is
-told when all is well, and nothing when no `robot/health` newer than 15 s
-is kept (not knowing is not well): the 30 s starts again. A turn never
-waits for it: the note comes from the last read, and is queued with the
-turn's input. On the second route (`PAI_VOICE_SECOND_CONFIG`), whose
-turns each start with nothing, a thread of its own reads `robot/health`
-every 5 s (`health_told::watch`) and the same line, without "all well
-again", is in every turn's system message while a part counts; the turn
-reads only what that thread keeps. Whether the model keeps quiet unasked
-has not been measured.
+Asked how it is, the lamp answers from `world/state` ([world.md](world.md)), whose `self.health` is this
+topic's level with the worst part's name. Until 24 Dec 2026 the voice told its
+own chat of it (`PAI_HEALTH_FACTS`); both are gone.
 
 ## The commands
 

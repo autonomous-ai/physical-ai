@@ -25,9 +25,6 @@
 /// (`crate::thread`).
 pub const WITHIN_US: u64 = 20_000_000;
 
-/// What the model is told beside such a line.
-pub const NOTE: &str = "(For you to know, not to answer: you said something a moment ago, so what you hear now may follow on from it.)";
-
 /// Whether a line whose speech began at `began_us` may follow on from the
 /// lamp's words, which last finished playing at `ended_us`: with the
 /// switch `on`, not taking over from the lamp's sound or a line said

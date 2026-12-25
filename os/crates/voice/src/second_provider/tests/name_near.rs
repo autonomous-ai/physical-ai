@@ -12,7 +12,7 @@ async fn a_similar_opening_is_never_replaced_with_the_lamps_name() {
             chats: Mutex::new([vec![text("Sure."), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
-        let (engine, _, _) = scripted(script.clone());
+        let (engine, _) = scripted(script.clone());
         let mut engine = engine;
         engine.submit(start(1));
         engine.submit(ProviderInput::Audio {

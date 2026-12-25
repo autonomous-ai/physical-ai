@@ -24,10 +24,20 @@ const CONTROL_READS: &[&str] = &["status", "targets"];
 const VOICE: &str = "pai-voice.service";
 /// Brain v3's action layer: `pai-act` is the one writer of the parts' asks, so it asks
 /// `tasks/status`, `tasks/prepare` and `tasks/run` for either half of the mind, beside the voice, on
-/// the voice's route. A cancel is not among them: an offer nobody says yes to lapses here
+/// the voice's route; and, for a person who wants work stopped, what is going and `tasks/stop`. A cancel is not among them: an offer nobody says yes to lapses here
 /// (`CONFIRM_MS`). Its confirm is checked here for a person's yes (`yes`).
 const ACT: &str = "pai-act.service";
-const ACT_OPS: &[&str] = &["status", "prepare", "confirm"];
+const ACT_OPS: &[&str] = &[
+    "status",
+    "prepare",
+    "confirm",
+    "tasks_now",
+    "get_task",
+    "stop",
+];
+/// The talker, for a person's question about their computers: this read alone (contract 0.188).
+const MIND: &str = "pai-mind.service";
+const MIND_READS: &[&str] = &["targets"];
 const SKILLS: &str = skill_task::CALLER_UNIT;
 const READS: &[&str] = &[
     "status",
@@ -234,6 +244,7 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
             Ok(Route::UpdateRead)
         }
         Some(CONTROL) if CONTROL_READS.contains(&request.name()) => Ok(Route::Public),
+        Some(MIND) if MIND_READS.contains(&request.name()) => Ok(Route::Public),
         _ => Err("untrusted"),
     }
 }
@@ -252,6 +263,9 @@ fn writers(op: &str) -> Vec<Writer> {
     }
     if CONTROL_READS.contains(&op) {
         writers.push(Writer::new(CONTROL, "pai"));
+    }
+    if MIND_READS.contains(&op) {
+        writers.push(Writer::new(MIND, "pai"));
     }
     if ACT_OPS.contains(&op) {
         writers.push(Writer::new(ACT, "pai"));
@@ -684,22 +698,14 @@ mod tests {
     /// The action layer asks `tasks/status`, `tasks/prepare` and `tasks/run`
     /// beside the voice, on the voice's route, and nothing else. The mind asks
     /// it, and not `pai-tasks`.
-    fn the_action_layer_may_prepare_and_confirm_only() {
-        const MIND: &str = "pai-mind.service";
+    fn the_action_layer_may_prepare_confirm_and_stop_only() {
         let mind = Writer::new(MIND, "pai");
         let act = Writer::new(ACT, "pai");
-        for op in ["status", "prepare", "confirm"] {
+        for op in ACT_OPS {
             assert!(!writers(op).contains(&mind), "{op}");
             assert!(writers(op).contains(&act), "{op}");
         }
-        for op in [
-            "cancel",
-            "stop",
-            "forget_sessions",
-            "session",
-            "list",
-            "answer",
-        ] {
+        for op in ["cancel", "forget_sessions", "session", "list", "answer"] {
             assert!(!writers(op).contains(&mind), "{op}");
             assert!(!writers(op).contains(&act), "{op}");
         }
@@ -727,6 +733,17 @@ mod tests {
         };
         assert_eq!(cause.as_deref(), Some("l-1"));
         assert_eq!(claim.as_ref().unwrap().source, "pai-act");
+    }
+
+    /// The talker reads the computers for a person's question, and asks nothing else.
+    #[test]
+    fn the_talker_may_read_the_computers_only() {
+        let mind = Writer::new(MIND, "pai");
+        for op in READS.iter().chain(VOICE_OPS).chain(APP).chain(&["answer"]) {
+            assert_eq!(writers(op).contains(&mind), *op == "targets", "{op}");
+        }
+        assert_eq!(route(&Request::Targets {}, Some(MIND)), Ok(Route::Public));
+        assert!(route(&Request::Status {}, Some(MIND)).is_err());
     }
 
     #[test]

@@ -244,7 +244,7 @@ The muted wait (`service_privacy_controls`) sends the worker its first
 authority as soon as it has read the worker's Ready, with no rate holding it
 back, and then in each look (`Waiting::step`) before its gate and between the
 gate's checks (the reminders, the say socket's refusal, the light, the
-controls, the owed reminder and the health), at most every 50 ms, as well as
+controls and the health), at most every 50 ms, as well as
 after the gate as before (#4332). A refused renewal says which it was at the
 end of its line: `(renewal after Ready)`, `(renewal before the gate)`,
 `(renewal in the gate after <check>)` or `(renewal after the gate)`.
@@ -640,7 +640,7 @@ can send what they read off the lamp, see neither `looking` nor `pitch`
 without the yes: `pai-skills` takes both out of `humans/faces/tracked`
 before any skill sees it unless `consent/state` holds the yes
 (`Faces::for_skills`, the Reviewer-lead's P2 on #7450), and takes `felt`,
-what Mood felt, out of `mood/state` the same way (`MoodState::for_skills`,
+what the lamp feels, out of `expression/state` and `world/state` the same way (`Mood::for_skills`,
 #1671): a smile or someone low starts it, and no
 skill reads `humans/seems` at all (`NEVER_READ`). Neither `humans/seems` nor
 `felt` is sent to a client of the developer kit's bridge, yes or no

@@ -182,7 +182,7 @@ turn are a light show (`show`), or a `task` step's code.
 **The lamp's own tables.** `[unplug]`, `[onboarding]` and `[startle]`
 need a core grant (`prepare_unplug`, `onboarding`, `startle`), so only a
 `kind = "core"` skill may have them. `[limits]` (needs `output_limits`),
-`[news]` and `[reminder]` (each with its `say = { from = … }`) are used
+`[news]` (with its `say = { from = "tasks" }`) are used
 only by the lamp's own skills today. Each is checked by the part that reads
 it, and the schema doesn't look inside them. They aren't part of the public
 format.
@@ -293,7 +293,7 @@ Gestures are the body's clips that a skill may name ([control.md](control.md),
 "Gestures"): the schema holds a gesture to those 19, so a misspelt one is
 caught before install.
 
-`say = { from = "schedule" | "tasks" | "onboarding" }` and
+`say = { from = "tasks" | "onboarding" }` and
 `requested_audio` are core.
 
 ### Reading a linked service

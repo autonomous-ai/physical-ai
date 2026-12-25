@@ -4029,8 +4029,8 @@ adds the key itself (`pai_cloud::hermes_llm`).
   files, the model list). **Context:** Gemini CLI compresses its history
   only at `model.compressionThreshold` (default 0.5) of its model's
   context, 1,048,576 tokens for any Gemini model name, about 524K tokens,
-  while DeepSeek's chat holds about 128K (`HERMES_CONTEXT_TOKENS`,
-  `crates/tasks/src/direct.rs`) and the forwarder takes a body
+  while DeepSeek's chat holds about 128K (`CONTEXT_TOKENS`,
+  `crates/tasks/src/one_session.rs`) and the forwarder takes a body
   of at most 2 MiB; so a long session's request would be refused before
   Gemini CLI compresses. The lamp's Gemini CLI settings (`settings.json`,
   #10685) set `"model": {"compressionThreshold": 0.1}` (about 104,858
@@ -4242,6 +4242,14 @@ adds the key itself (`pai_cloud::hermes_llm`).
     1 s; past that the engine is passed over) and 30 a minute, a budget of
     its own beside the chat's 60, which the search never uses; at most 2
     searches at once (429 past that), not among the chat's 4.
+  - **The thinking's own searches** (contract 0.180) come from `pai-search`
+    with the header `X-Lamp-Own: 1`: nobody waits for them, so nobody's
+    search waits behind one. They have one place of their own, and their
+    starts count for them alone: they keep to a second after every other
+    start and to what is left of the minute's 30, and an asked search looks
+    only at the asked ones. So when the thinking has used the minute's 30,
+    people can still start 30 more: at most 60 a minute to each engine. One
+    whose asker has closed the connection ends at once.
   - **Logs:** one line a search, of the engine, the count and why an
     engine failed; never the query, the token or the key.
 

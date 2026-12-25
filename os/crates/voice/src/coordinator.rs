@@ -77,7 +77,6 @@ mod hand;
 mod holding;
 mod key_refusals;
 mod line_speech;
-mod look_note;
 mod model_refusing;
 mod notices;
 mod open_name;
@@ -391,17 +390,6 @@ impl SleepOwed {
 /// said and said again, three times in three hours).
 const MOSTLY_PLAYED_PERCENT: u64 = 80;
 
-/// A reminder's reply cut with fewer samples than this handed to the
-/// speaker is never taken as heard at the cut
-/// ([`Reply::mostly_heard_at_cut`]): half a second at 16 kHz, a third at
-/// 24 kHz, the most the speaker's own buffer may still hold unplayed.
-const CUT_HEARD_MIN_SAMPLES: u64 = 8_000;
-
-/// A reminder's reply cut with at least this share, in percent, of its
-/// answer handed to the speaker (and [`CUT_HEARD_MIN_SAMPLES`]) was heard in
-/// part: its cut counts toward the hold ([`Reply::share_heard_at_cut`]).
-const CUT_HEARD_SHARE_PERCENT: u64 = 50;
-
 /// The zeros the speaker wrote into a reply's delivery gaps, the gaps
 /// `Reply::playback_gaps` counts (#5258).
 #[derive(Clone, Copy, Debug, Default)]
@@ -438,14 +426,6 @@ impl GapZeros {
             _ => {}
         }
     }
-}
-
-/// Where a line cut a reminder's reply that had mostly played
-/// ([`Reply::mostly_heard_at_cut`]): its playback occurrence and how many
-/// samples its whole answer had.
-struct HeardAtCut {
-    playback_sequence: u64,
-    whole: u64,
 }
 
 struct LongMakeFinish {
@@ -672,10 +652,6 @@ struct Reply {
     /// The speaker has accepted some of it (its playback started), now or
     /// before a pause: it has sounded. Never reset.
     sounded: bool,
-    /// The samples of audio that is not its answer (`spoken: false`: a wait
-    /// sound, or a look's holding line, `PAI_LOOK_WAITS_LONGER`) it was
-    /// given before any of its answer's ([`Self::answer_played`]).
-    unspoken_lead: u64,
     generation_done: bool,
     provider_idle: bool,
     input_sequence: u64,
@@ -692,7 +668,6 @@ struct Reply {
     media: RequestedMedia,
     /// Taken while the internet could not be reached (#830): never sent.
     local_only: Option<notices::LocalOnly>,
-    reminder: Option<crate::reminders::Receipt>,
     /// A say asked of the voice ([`crate::say`], #939), answered when the
     /// turn ends.
     say: Option<crate::say::Ticket>,
@@ -709,17 +684,11 @@ struct Reply {
     /// (#5198), a task's news none of which played is offered once more
     /// (#11410).
     news_not_heard: Option<crate::task_news::NotHeard>,
-    /// The second route said its down line for this turn
-    /// (`ProviderOutput::DownLineSaid`, #4332): a failure then says no
+    /// The route told the person its model is at its usage limit
+    /// (`ProviderOutput::DownLineSaid`, #4332): the failure then says no
     /// `turn_lost`. Not `had_audio`: an answer cut off mid-sentence still
     /// owes it.
     down_line_said: bool,
-    /// With the make's one run path (`ProviderOutput::MakeWaiting`, #7371):
-    /// the make's waiting line was said whole and the turn waits on the
-    /// make. The body then shows speaking only while audio is queued or
-    /// playing, so it thinks between that line and the make's answer.
-    /// Never set with the switch off.
-    make_waiting: bool,
     /// The model called `stay_quiet` on this moment's turn with none of its
     /// words out (`ProviderOutput::StayedQuiet`, #10683): its say is
     /// answered `unsaid`, not `dropped`.
@@ -823,93 +792,6 @@ impl Reply {
                     .saturating_mul(MOSTLY_PLAYED_PERCENT)
     }
 
-    /// Heard through with gaps in its playback, and mostly played
-    /// ([`Self::mostly_played`]): a reminder's play that counts as said
-    /// (#5258, #5219).
-    fn said_through_gaps(
-        &self,
-        speaker_pending: &Option<PendingSpeaker>,
-        snapshot: Snapshot,
-    ) -> bool {
-        self.playback_gaps > 0
-            && self.reminder.is_some()
-            && self.heard_through(speaker_pending, snapshot)
-            && self.mostly_played()
-    }
-
-    /// A reply that a line is cutting in on after most of it
-    /// played: the provider's answer had ended, so all its audio is here,
-    /// and the samples handed to the speaker are at least
-    /// [`MOSTLY_PLAYED_PERCENT`] of those, the ones still queued and the
-    /// zeros of its gaps. Its playback occurrence and the whole, or none
-    /// (06c1, 5 Nov 17:04: 4 of 5 words played before a wordless cut-in,
-    /// and the reminder was said again).
-    fn mostly_heard_at_cut(&self) -> Option<HeardAtCut> {
-        let playback = self.playback?;
-        let words = self.handed;
-        let whole = words.saturating_add(self.pcm.len() as u64);
-        let written = whole.saturating_add(self.gap_zeros.total);
-        // Read as its receipt is taken ([`take_interrupted_reminder`]).
-        (self.had_audio
-            && self.notice.origin() == SpeechOrigin::Provider
-            && matches!(self.cloud.outcome, Some(RequestOutcome::Complete))
-            && words >= CUT_HEARD_MIN_SAMPLES
-            && words.saturating_mul(100) >= written.saturating_mul(MOSTLY_PLAYED_PERCENT))
-        .then_some(HeardAtCut {
-            playback_sequence: playback.sequence(),
-            whole,
-        })
-    }
-
-    /// A real share of this reply was heard as a line cuts in on it: the
-    /// provider's answer was complete, and the samples handed to the
-    /// speaker are at least [`CUT_HEARD_MIN_SAMPLES`] and at least
-    /// [`CUT_HEARD_SHARE_PERCENT`] of its whole answer and gap zeros. Only
-    /// such a cut counts toward a reminder's hold; one a few frames in, as
-    /// the lamp's own echo or a cough's tail makes (#4938, #5491), is
-    /// offered again (Heron's P2 on #5509).
-    fn share_heard_at_cut(&self) -> bool {
-        let words = self.handed;
-        let written = words
-            .saturating_add(self.pcm.len() as u64)
-            .saturating_add(self.gap_zeros.total);
-        self.had_audio
-            && self.notice.origin() == SpeechOrigin::Provider
-            && matches!(self.cloud.outcome, Some(RequestOutcome::Complete))
-            && words >= CUT_HEARD_MIN_SAMPLES
-            && words.saturating_mul(100) >= written.saturating_mul(CUT_HEARD_SHARE_PERCENT)
-    }
-
-    fn complete_reminder(&mut self, speaker_pending: &Option<PendingSpeaker>, snapshot: Snapshot) {
-        // An offline ring's clip (#8632): said once all of it retired,
-        // nobody's turn taken over it and the microphones open.
-        if self.notice.origin() == SpeechOrigin::OfflineRing {
-            if self.settled(speaker_pending)
-                && self.notice.retired()
-                && snapshot.owner().is_none()
-                && snapshot.microphone_permission() == Permission::Allowed
-                && let Some(reminder) = &mut self.reminder
-            {
-                reminder.completed();
-            }
-            return;
-        }
-        let through_gaps = self.said_through_gaps(speaker_pending, snapshot);
-        if (through_gaps || self.heard_whole(speaker_pending, snapshot))
-            && let Some(reminder) = &mut self.reminder
-        {
-            if through_gaps {
-                eprintln!(
-                    "pai-voice: the reminder played through {} gap(s), its words {} of {} frames written: counted as said (#5258)",
-                    self.playback_gaps,
-                    self.handed,
-                    self.handed.saturating_add(self.gap_zeros.total)
-                );
-            }
-            reminder.completed();
-        }
-    }
-
     /// The news this turn tells has begun to be told: the model's words
     /// reached the speaker (#6530). A failure notice played in place of
     /// them tells no news.
@@ -987,15 +869,11 @@ impl Reply {
 
     /// A say this turn was ([`crate::say`]) is answered as it ends:
     /// `spoken` on the proof a reminder's acknowledgement takes, otherwise
-    /// `dropped` with what became of the turn. The skill of a say answered
-    /// `spoken`, if this turn was one, for what follows from it
-    /// ([`tells_air_said`], #8773).
-    fn answer_say(
-        &mut self,
-        speaker_pending: &Option<PendingSpeaker>,
-        snapshot: Snapshot,
-    ) -> Option<String> {
-        let say = self.say.take()?;
+    /// `dropped` with what became of the turn.
+    fn answer_say(&mut self, speaker_pending: &Option<PendingSpeaker>, snapshot: Snapshot) {
+        let Some(say) = self.say.take() else {
+            return;
+        };
         // A skill's sound or a computer's exact line is `spoken` when it was
         // played whole, with no gap in its playback.
         // A computer's stream is `spoken` when its last chunk played out;
@@ -1015,8 +893,7 @@ impl Reply {
             && fed_whole
             && self.settled(speaker_pending)
             && self.notice.retired();
-        // A reminder that played through gaps and counts as said
-        // (#5258) is spoken on the same proof. Any other model's say that
+        // A model's say that
         // played to its end through gaps is spoken too: every word of it
         // played, nobody took the turn over it and the mic was allowed
         // (#6749 D: a skill task's ask said whole was answered `dropped`
@@ -1025,15 +902,8 @@ impl Reply {
         let played_whole = fed_whole
             && (sound
                 || self.heard_whole(speaker_pending, snapshot)
-                || self.said_through_gaps(speaker_pending, snapshot)
-                || self.reminder.is_none() && self.heard_through(speaker_pending, snapshot));
-        // complete_reminder runs first. Read its resulting settlement, not the
-        // pre-completion eligibility that successful completion consumes.
-        let reminder_complete = self
-            .reminder
-            .as_ref()
-            .is_none_or(crate::reminders::Receipt::completion_recorded);
-        let spoken = played_whole && reminder_complete;
+                || self.heard_through(speaker_pending, snapshot));
+        let spoken = played_whole;
         // An exact line said is the lamp's own line in the thread, as a
         // written turn's answer is, so the model's next turn knows it was
         // said (lamp-52e6, 10 Nov: an unplug ask kept out of the history).
@@ -1044,52 +914,24 @@ impl Reply {
         {
             thread.lamp(self.owner.turn(), text, std::time::Instant::now());
         }
-        let skill = spoken.then(|| say.skill().to_owned());
         say.answer(if spoken {
             crate::say::Outcome::Spoken
         } else if self.stayed_quiet {
             crate::say::Outcome::Unsaid(crate::say::STAYED_QUIET.to_owned())
         } else {
-            let why = if played_whole && !reminder_complete {
-                "reminder_completion_unconfirmed"
-            } else {
-                self.delivery_outcome()
-            };
-            crate::say::Outcome::Dropped(why.to_owned())
+            crate::say::Outcome::Dropped(self.delivery_outcome().to_owned())
         });
-        skill
-    }
-
-    /// Whether any of its answer has played (`PAI_LOOK_ANSWER_OUTLASTS`'s
-    /// cut): audio handed to the speaker past what came before its answer
-    /// unspoken ([`Self::unspoken_lead`]: a wait sound, or a look's holding
-    /// line, "Still looking."), which is handed first. With none such, as
-    /// before: anything sounded or handed (the Reviewer-lead's P2 on #9930).
-    fn answer_played(&self) -> bool {
-        if self.unspoken_lead == 0 {
-            self.sounded || self.handed > 0
-        } else {
-            self.handed > self.unspoken_lead
-        }
     }
 
     /// Called after the current request and packet bounds have been checked.
     /// Text alone cannot prove speech: TTS may leave a piece unsaid.
     fn append_provider_packet(&mut self, samples: Vec<i16>, received_at_us: u64, spoken: bool) {
-        if !spoken && !self.media.spoken_audio {
-            self.unspoken_lead += samples.len() as u64;
-        }
         self.media.spoken_audio |= spoken && !samples.is_empty();
         self.append_provider_audio(samples, received_at_us);
     }
 
     fn append_provider_audio(&mut self, samples: Vec<i16>, received_at_us: u64) {
         self.media.confirmation_retired_at_us = None;
-        if !samples.is_empty()
-            && let Some(reminder) = &mut self.reminder
-        {
-            reminder.audio();
-        }
         // The gate counts frames to measure the service's lead. A plain gate
         // only records it; a continuity gate starts a new hold with the first
         // audio after a generation's final block left.
@@ -1428,7 +1270,6 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
     trace: &mut SessionState,
     cues: &mut Option<CueSink>,
     controls: &RefCell<Option<HandControls>>,
-    reminders: &RefCell<Option<crate::reminders::Reminders>>,
     tap_face: Option<crate::ring_asleep::TapFace<F>>,
     health: Option<crate::bus_out::WaitHealth>,
     wait: impl FnOnce(
@@ -1440,7 +1281,6 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
         trace,
         cues,
         controls,
-        reminders,
         tap_face,
         None::<crate::ring_asleep::SleepFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
         health,
@@ -1462,7 +1302,6 @@ fn muted_wait_pulsing<
     trace: &mut SessionState,
     cues: &mut Option<CueSink>,
     controls: &RefCell<Option<HandControls>>,
-    reminders: &RefCell<Option<crate::reminders::Reminders>>,
     tap_face: Option<crate::ring_asleep::TapFace<F>>,
     sleep_face: Option<crate::ring_asleep::SleepFace<G>>,
     mut health: Option<crate::bus_out::WaitHealth>,
@@ -1524,16 +1363,6 @@ fn muted_wait_pulsing<
         &mut |keep| {
             service::maintain_face_idle(&mut trace.borrow_mut());
             let mut calls = calls.borrow_mut();
-            #[cfg(test)]
-            test_wait_check()?;
-            {
-                let pass = calls.reminders.begin();
-                if let Some(reminders) = reminders.borrow_mut().as_mut() {
-                    reminders.poll(monotonic_us());
-                }
-                pass.done();
-            }
-            keep("reminders")?;
             #[cfg(test)]
             test_wait_check()?;
             // The say socket answers through the wait; nothing is said
@@ -1607,30 +1436,11 @@ fn muted_wait_pulsing<
                 crate::bus_out::Waiting::of(slide.get(), unreadable, allowed, asleep),
                 gate_open,
             );
-            // A due reminder is kept offered while it waits, and said once
-            // the microphones open; meanwhile the journal, the trace and the
-            // health say it is owed (#1545). Only while the wait is closed:
-            // it also runs at every start while the switch is first read,
-            // and a reminder pending then is no mute's (the reviewer on
-            // #1551).
-            let pass = calls.owed.begin();
-            let owed = match reminders.borrow_mut().as_mut() {
-                Some(reminders) if waiting.closed() => reminders.owed_while_muted(now),
-                _ => None,
-            };
-            pass.done();
-            if owed == Some(true) {
-                record(
-                    &mut trace.borrow_mut(),
-                    json!({"kind":"reminder_owed_while_muted", "at_us":now}),
-                )?;
-            }
             // No session runs while it waits, so the wait says how the
             // voice is: its microphones off, and why (#1371).
-            keep("owed")?;
             if let Some(health) = &mut health {
                 let pass = calls.health.begin();
-                health.report(now, waiting, owed.is_some());
+                health.report(now, waiting);
                 pass.done();
             }
             // And, never instead (`gate_senses`): the wait opens only when
@@ -1663,7 +1473,7 @@ fn muted_wait_pulsing<
     if let (Ok(crate::service_privacy::WaitOutcome::Allowed), Some(health)) =
         (&outcome, &mut health)
     {
-        health.report(monotonic_us(), crate::bus_out::Waiting::Opening, false);
+        health.report(monotonic_us(), crate::bus_out::Waiting::Opening);
     }
     outcome
 }
@@ -1674,11 +1484,9 @@ fn muted_wait_pulsing<
 /// wait between two of its calls. The wait's looks are `stalls-wait.log`
 /// (`service_privacy_controls`). Off unless set: nothing is started.
 struct WaitCalls {
-    reminders: crate::stalls::Stalls,
     say: crate::stalls::Stalls,
     light: crate::stalls::Stalls,
     controls: crate::stalls::Stalls,
-    owed: crate::stalls::Stalls,
     health: crate::stalls::Stalls,
     state: crate::stalls::Stalls,
 }
@@ -1687,11 +1495,9 @@ impl WaitCalls {
     fn from_environment() -> Self {
         use crate::stalls::Stalls;
         Self {
-            reminders: Stalls::from_environment("wait-reminders"),
             say: Stalls::from_environment("wait-say"),
             light: Stalls::from_environment("wait-light"),
             controls: Stalls::from_environment("wait-controls"),
-            owed: Stalls::from_environment("wait-owed"),
             health: Stalls::from_environment("wait-health"),
             state: Stalls::from_environment("wait-state"),
         }
@@ -1876,34 +1682,6 @@ fn send_authority(worker: &mut Worker, snapshot: Snapshot) -> io::Result<()> {
         {
             Ok(())
         }
-        Err(error) => Err(error),
-    }
-}
-
-/// Asks `worker` once for its link's check before the ring `key`
-/// (`PAI_OFFLINE_RINGS`, #8632): true when sent, and `asked` is then
-/// `key`. A full control socket (`WouldBlock`, the worker's one thread
-/// waiting on a slow call, #8204, as in an outage) is no error: false,
-/// `asked` left as it was, so the next pass asks again (the Reviewer-lead's
-/// P2 on #8687). Any other error is returned, as for every other send.
-/// While the worker's renewals are being skipped (`renewal_stall`, a stall
-/// going on), nothing is sent either, and the next pass asks again: a
-/// check queued behind a stale renewal could end the second route's worker
-/// (Twelve's P3 2 on #8687).
-fn ask_link_check(
-    worker: &mut Worker,
-    key: (u64, u64),
-    asked: &mut Option<(u64, u64)>,
-) -> io::Result<bool> {
-    if worker.renewal_stall.skipped() > 0 {
-        return Ok(false);
-    }
-    match worker.channels.control.send(Control::CheckLink) {
-        Ok(()) => {
-            *asked = Some(key);
-            Ok(true)
-        }
-        Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(false),
         Err(error) => Err(error),
     }
 }
@@ -2657,7 +2435,7 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     // Which route is the voice: refused here, before anything starts (the
     // signal handler, the hand controls, the session folder, any worker),
     // when `PAI_VOICE_ROUTE` is wrong or `second` lacks its configuration,
-    // and so is a wrong `PAI_SECOND_*` switch. Each run reads them again as
+    // and so is a voice with no mind configured (`PAI_SECOND_AGENT_URL`). Each run reads them again as
     // it starts its workers (`spawn_rig`), after the session folder: this
     // early refusal is held by `run_serve_refuses_a_wrong_route_before_anything_starts`.
     // An update round brings this binary and the second route's unit but
@@ -2681,7 +2459,7 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     }
     second::route_from_environment(true)?;
     eprintln!("{}", second::SECOND_ONLY_LINE);
-    second::route_flags_from_environment()?;
+    second::mind_from_environment()?;
     let termination = Termination::install()?;
     // The lamp's yeses on `consent/state` for every reader of one, for as
     // long as the service runs (`consent_out`): the voice is the consent
@@ -2842,27 +2620,6 @@ fn run_source(
     let session_reader = crate::session_reader::startup(lifetime.continuous(), output);
     // Restore the software latch before any worker, including metadata/GPIO.
     let controls = RefCell::new(HandControls::restore(controls_options)?);
-    // One optional storage/IPC process across every privacy cycle. Its failure
-    // only withdraws reminder authority; healthy capture and conversation stay.
-    // With Schedule speech off the consumer never starts, so its start
-    // never clears the reminders' clips: the voice's start does (#8894).
-    if lifetime.continuous() {
-        crate::reminders::clear_clips_without_speech(
-            pai_env::var(crate::reminders::SPEAK_VARIABLE)
-                .ok()
-                .as_deref(),
-            &crate::ring_clips::Clips::at_dir(),
-        );
-    }
-    let reminders = RefCell::new(match crate::reminders::Reminders::from_environment() {
-        Ok(reminders) => reminders,
-        Err(error) => {
-            eprintln!(
-                "pai-voice: Schedule consumer unavailable ({error}); reminders remain pending"
-            );
-            None
-        }
-    });
     if lifetime.continuous() && options.diagnostics {
         return Err(io::Error::other("serve does not allow raw audio diagnostics").into());
     }
@@ -2870,6 +2627,9 @@ fn run_source(
     // path covers, emptied and removed at a served start (`ring_clips::OLD_DIR`).
     if lifetime.continuous() {
         crate::ring_clips::remove_old_dir_at_start();
+        if let Err(why) = pai_bus::Bus::from_environment().and_then(crate::ring_clips::spawn) {
+            eprintln!("pai-voice: reminders' words are not rendered ahead: {why}");
+        }
     }
     if let Some(ceiling) = options.ring_channel_ceiling {
         pai_ring::ChannelCeiling::new(ceiling).map_err(io::Error::other)?;
@@ -3027,7 +2787,6 @@ fn run_source(
                         trace,
                         cues,
                         &controls,
-                        &reminders,
                         tap_face,
                         sleep_face,
                         crate::bus_out::WaitHealth::from_environment(),
@@ -3065,7 +2824,6 @@ fn run_source(
                         cues,
                         termination,
                         &mut controls.borrow_mut(),
-                        &mut reminders.borrow_mut(),
                     )
                 },
             );
@@ -3089,7 +2847,6 @@ fn run_source(
                 &mut cues,
                 termination,
                 &mut controls.borrow_mut(),
-                &mut reminders.borrow_mut(),
             )
         }
     })();
@@ -3501,9 +3258,7 @@ fn service_speaker_control_inner(
                             || observed_at_us > pending.permit.expires_at().as_micros()
                             || !matches!(
                                 pending.origin,
-                                SpeechOrigin::Provider
-                                    | SpeechOrigin::FailureNotice
-                                    | SpeechOrigin::OfflineRing
+                                SpeechOrigin::Provider | SpeechOrigin::FailureNotice
                             )
                         {
                             evidence.invalidate();
@@ -3541,10 +3296,6 @@ fn service_speaker_control_inner(
                     evidence.invalidate();
                 }
                 playback_mask.clock_reset(previous, next_epoch, observed_at_us, monotonic_us())?;
-                if let Some(reminder) = reply.as_mut().and_then(|current| current.reminder.as_mut())
-                {
-                    reminder.invalidate();
-                }
                 trace.receipts.reset(previous);
                 record(
                     trace,
@@ -3608,11 +3359,6 @@ fn service_speaker_control_inner(
                             observed_at_us,
                             monotonic_us(),
                         );
-                    }
-                    if matches!(origin, SpeechOrigin::Provider | SpeechOrigin::OfflineRing)
-                        && let Some(reminder) = &mut current.reminder
-                    {
-                        reminder.retired(token.sequence(), final_sample.epoch, final_sample.frame);
                     }
                     if origin.local() {
                         current.notice.retire(observed_at_us)?;
@@ -3845,7 +3591,6 @@ fn observe_provider_output(
         | ProviderOutput::Transcript { .. }
         | ProviderOutput::PersonTranscript { .. }
         | ProviderOutput::Stages { .. }
-        | ProviderOutput::ReminderDeferred { .. }
         | ProviderOutput::InputDiscarded { .. } => {}
         ProviderOutput::LongMakeFinished { .. } => {}
         // About the line still heard, for the detector, taken by the loop.
@@ -3857,13 +3602,8 @@ fn observe_provider_output(
         // Asked again by the loop once the turn is over (#926); a tool's
         // look is taken by the loop too (#941).
         ProviderOutput::Unclear { .. }
-        | ProviderOutput::LookAsked { .. }
-        | ProviderOutput::LookCarried { .. }
-        | ProviderOutput::LookPutBack { .. }
-        | ProviderOutput::LookAtOnce { .. }
         | ProviderOutput::SleepAsked { .. }
         | ProviderOutput::MadeRunNow { .. }
-        | ProviderOutput::ServiceCalled { .. }
         | ProviderOutput::StepCallHeard { .. }
         | ProviderOutput::StopAnswered { .. }
         | ProviderOutput::OwnWordsSaid { .. }
@@ -3896,38 +3636,17 @@ fn observe_provider_output(
                 ),
             }
         }
-        // The second route told the person it broke (#4332): its failure
-        // owes no `turn_lost` on top.
+        // The route told the person about the usage limit (#4332): its
+        // failure owes no `turn_lost` on top.
         ProviderOutput::DownLineSaid { request } => {
             if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
                 current.down_line_said = true;
             }
         }
-        // The make's waiting line was said whole (#7371): thinking until
-        // audio comes again.
-        ProviderOutput::MakeWaiting { request } => {
-            if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
-                current.make_waiting = true;
-            }
-        }
-        // The model left the moment unsaid by its own call (#10683); a
-        // reminder's is offered again, uncounted, at a later moment.
+        // The model left the moment unsaid by its own call (#10683).
         ProviderOutput::StayedQuiet { request } => {
             if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
                 current.stayed_quiet = true;
-                if let Some(reminder) = current.reminder.as_mut() {
-                    reminder.stayed_quiet();
-                }
-            }
-        }
-        ProviderOutput::HoldingAnswer { request, session } => {
-            if let Some(current) = reply.as_ref().filter(|r| r.owner.turn() == *request) {
-                current.cloud.require_output()?;
-                if current.cloud.session != *session {
-                    return Err(io::Error::other(
-                        "holding answer belongs to another session",
-                    ));
-                }
             }
         }
         ProviderOutput::Ended { .. } => cloud.end_output()?,
@@ -4141,16 +3860,9 @@ fn body_phase(
 }
 
 /// The answer has arrived and is about to be spoken: the body's head comes
-/// back to the person before the first word, not during it. While a make
-/// waits on the one run path (`Reply::make_waiting`, #7371), its waiting
-/// line played out, that is only once audio is queued again: the body
-/// thinks meanwhile, as the ring does. Without it, as before.
+/// back to the person before the first word, not during it.
 fn about_to_speak(reply: Option<&Reply>) -> bool {
-    reply.is_some_and(|current| {
-        current.had_audio
-            && current.local_input_ended
-            && (!current.make_waiting || !current.pcm.is_empty())
-    })
+    reply.is_some_and(|current| current.had_audio && current.local_input_ended)
 }
 
 /// Sending is bounded independently of answer delivery. No queued Audio/End
@@ -4194,11 +3906,8 @@ fn flush_provider_input_with(
             | ProviderInput::Onboarding { request, .. }
             | ProviderInput::LampSaid { request, .. }
             | ProviderInput::TurnOpened { request, .. }
-            | ProviderInput::LookHeld { request, .. }
-            | ProviderInput::LookLetGo { request, .. }
             | ProviderInput::WalkUnderWay { request, .. }
             | ProviderInput::LongMakeHeard { request, .. }
-            | ProviderInput::Reminder { request, .. }
             | ProviderInput::Talk { request, .. }
             | ProviderInput::Written { request, .. } => *request,
         };
@@ -4440,11 +4149,7 @@ fn provider_arguments(
 ) -> io::Result<Vec<String>> {
     let mut arguments = source.arguments()?;
     // Before the camera context, which the worker reads as the rest.
-    arguments.extend(crate::sight::arguments_from_environment());
     arguments.extend(crate::thread::arguments_from_environment());
-    arguments.extend(crate::session_fact::arguments_from_environment());
-    arguments.extend(crate::air_told::arguments_from_environment());
-    arguments.extend(crate::health_told::arguments_from_environment());
     arguments.extend(crate::tools::arguments_from_environment());
     arguments.extend(crate::attention::arguments_from_environment());
     arguments.extend(crate::attention::passing_arguments_from_environment());
@@ -4458,7 +4163,6 @@ fn provider_arguments(
     arguments.extend(crate::not_speech::arguments_from_environment());
     arguments.extend(crate::staff_note::arguments_from_environment());
     arguments.extend(crate::spoken_stop::arguments_from_environment());
-    arguments.extend(crate::holding_answer::arguments_from_environment());
     arguments.extend(crate::said_as_heard::arguments_from_environment());
     // The faint floor, for the share of each line's sound over it in the
     // journal (#8776).
@@ -4511,7 +4215,7 @@ fn spawn_rig(
         ProviderSource::Service(_) => second::workers(
             &arguments,
             &second::route_from_environment(lifetime.continuous())?,
-            second::route_flags_from_environment()?,
+            crate::second_provider::worker::RouteFlags::default(),
         )?,
         ProviderSource::Fixture { .. } => second::Workers {
             role: "provider",
@@ -4799,7 +4503,6 @@ fn run_inner(
     cues: &mut Option<CueSink>,
     termination: &Termination,
     controls: &mut Option<HandControls>,
-    reminders: &mut Option<crate::reminders::Reminders>,
 ) -> Result<()> {
     let result = run_cycle(
         source,
@@ -4814,7 +4517,6 @@ fn run_inner(
         cues,
         termination,
         controls,
-        reminders,
     );
     note_unreadable_close(&result, controls);
     released_if_never_listened(result, trace, controls)
@@ -4936,7 +4638,6 @@ fn run_cycle(
     cues: &mut Option<CueSink>,
     termination: &Termination,
     controls: &mut Option<HandControls>,
-    reminders: &mut Option<crate::reminders::Reminders>,
 ) -> Result<()> {
     termination.check()?;
     // The gate shut since the wait opened (`gate_senses`): closed before any
@@ -5089,7 +4790,6 @@ fn run_cycle(
             termination,
             notices,
             controls,
-            reminders,
         )
     })();
     let privacy_mute = result.as_ref().err().is_some_and(|error| {
@@ -5351,7 +5051,6 @@ fn conversation(
         termination,
         notices,
         &mut None,
-        &mut None,
     )
 }
 
@@ -5367,7 +5066,6 @@ fn conversation_with_controls(
     termination: &Termination,
     notices: &FailureNotices,
     controls: &mut Option<HandControls>,
-    reminders: &mut Option<crate::reminders::Reminders>,
 ) -> Result<()> {
     conversation_with_gate(
         rig,
@@ -5380,7 +5078,6 @@ fn conversation_with_controls(
         termination,
         notices,
         controls,
-        reminders,
         PrivacyGate::default(),
         #[cfg(test)]
         None,
@@ -5415,7 +5112,6 @@ fn conversation_with_fixture_privacy(
         termination,
         notices,
         &mut None,
-        &mut None,
         gate,
         Some(host_deadline),
     )
@@ -5436,13 +5132,6 @@ fn said_close(
 
 #[cfg(test)]
 thread_local! {
-    /// A loop test's full look, in place of the environment: the still's
-    /// file. Thread-local, so no other test's loop takes it.
-    static TEST_FULL_LOOK: std::cell::RefCell<Option<std::path::PathBuf>> =
-        const { std::cell::RefCell::new(None) };
-    /// A loop test's eyes, with no eyes' link: each still asked for is
-    /// written at once to `TEST_FULL_LOOK`'s file, with its ask's id.
-    static TEST_EYES_ANSWER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's slow startup prologue (#4332): each stretch between
     /// two of its lease keeps takes this many 2 ms scenario steps.
     static TEST_PROLOGUE_STEPS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
@@ -5454,7 +5143,8 @@ thread_local! {
     static TEST_PASS_HELD_STEPS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// And how many it was held up.
     static TEST_PASS_HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    /// A loop test's `PAI_PRIVACY_RIDES_STALL=on` (#5611), as `TEST_FULL_LOOK`.
+    /// A loop test's `PAI_PRIVACY_RIDES_STALL=on` (#5611), in place of the
+    /// environment.
     static TEST_PRIVACY_RIDES_STALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's stall inside a pass (#5633): at the first time, on the
     /// scenario clock, the pass after its top is held this many
@@ -5463,24 +5153,15 @@ thread_local! {
     /// The same, held after the pass has looked for a gap: only the line's
     /// own check, further down the same pass, can still see it.
     static TEST_STALL_PAST_THE_GAP: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
-    /// A loop test's `PAI_MISHEARD_HUM=on` (#828), as `TEST_FULL_LOOK`.
+    /// A loop test's `PAI_MISHEARD_HUM=on` (#828), in place of the
+    /// environment.
     static TEST_MISHEARD_HUM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `PAI_HOLDING_ANSWER=on`, without changing process-wide flags.
-    static TEST_HOLDING_ANSWER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `PAI_LOOK_OUTLASTS_WORDLESS=on`, as `TEST_HOLDING_ANSWER`.
-    static TEST_LOOK_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `PAI_LOOK_CARRIES_STILL=on`, as `TEST_HOLDING_ANSWER`.
-    static TEST_LOOK_CARRIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `PAI_LOOK_ANSWER_OUTLASTS=on`, as `TEST_HOLDING_ANSWER`.
-    static TEST_LOOK_ANSWER_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's eyes keep a frame (`TEST_FULL_LOOK`) but the look is no
-    /// full look: no still is asked, and a look's turn takes the newest frame.
-    static TEST_LOOK_NOT_FULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's task news, in place of the tasks part, as
-    /// `TEST_FULL_LOOK`: taken by the loop as it starts.
+    /// A loop test's task news, in place of the tasks part: taken by the
+    /// loop as it starts.
     static TEST_TASK_NEWS: std::cell::RefCell<Option<crate::task_news::TaskNews>> =
         const { std::cell::RefCell::new(None) };
-    /// A loop test's `PAI_TASK_NEWS_AT_PAUSE=on` (#560), as `TEST_FULL_LOOK`.
+    /// A loop test's `PAI_TASK_NEWS_AT_PAUSE=on` (#560), in place of the
+    /// environment.
     static TEST_NEWS_AT_PAUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's speech cache for the hold's sleep line (#3748), as
     /// `TEST_TASK_NEWS`.
@@ -5494,9 +5175,6 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
     /// A loop test's `PAI_SKILL_SAY_WAITS=on` (#8773), as `TEST_NEWS_AT_PAUSE`.
     static TEST_SKILL_SAY_WAITS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `PAI_AIR_FACTS=on`, for the Stuffy air skill's line
-    /// told to the provider workers (#8773), as `TEST_NEWS_AT_PAUSE`.
-    static TEST_AIR_FACTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's eyes link, as `TEST_TASK_NEWS`, with its
     /// The camera following the eyes, as on a product lamp (#2233).
     static TEST_EYES: std::cell::RefCell<Option<crate::body_link::EyesLink>> =
@@ -5526,10 +5204,6 @@ thread_local! {
     /// monotonic microseconds, in place of onboarding's own.
     static TEST_SENTENCE_WINDOW: std::cell::Cell<Option<(u64, u64)>> =
         const { std::cell::Cell::new(None) };
-    /// A loop test's reader of the body's pushes on a bus of its own, in
-    /// place of the environment's (`body/hand`).
-    pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
-        const { std::cell::RefCell::new(None) };
     /// A loop test's own bus for what the voice tells, and the phrases its
     /// second route marks.
     pub(super) static TEST_PHRASES: std::cell::RefCell<
@@ -5597,23 +5271,6 @@ fn near_call_words_back(onboarding: Option<&mut crate::onboarding::Onboarding>, 
     }
 }
 
-/// A call's line begun at `began_us` was answered by the second route's
-/// down line (#5563): its try, refused, is given back.
-fn near_provider_slow(onboarding: Option<&mut crate::onboarding::Onboarding>, began_us: u64) {
-    #[cfg(test)]
-    if TEST_NEAR.with(|near| {
-        near.borrow_mut()
-            .as_mut()
-            .map(|flow| flow.provider_slow(began_us))
-            .is_some()
-    }) {
-        return;
-    }
-    if let Some(walk) = onboarding {
-        walk.near_provider_slow(began_us);
-    }
-}
-
 /// A call's line begun at `began_us` ended (#3923): the step waits a moment
 /// for its words before judging its try.
 fn near_call_line_ended(onboarding: Option<&mut crate::onboarding::Onboarding>, began_us: u64) {
@@ -5658,7 +5315,6 @@ fn conversation_with_gate(
     termination: &Termination,
     notices: &FailureNotices,
     controls: &mut Option<HandControls>,
-    reminders: &mut Option<crate::reminders::Reminders>,
     gate: PrivacyGate,
     #[cfg(test)] host_deadline: Option<Instant>,
 ) -> Result<()> {
@@ -5684,7 +5340,6 @@ fn conversation_with_gate(
         termination,
         notices,
         controls,
-        reminders,
         gate,
         #[cfg(test)]
         host_deadline,
@@ -5722,7 +5377,6 @@ fn conversation_with_gate_inner(
     termination: &Termination,
     notices: &FailureNotices,
     controls: &mut Option<HandControls>,
-    reminders: &mut Option<crate::reminders::Reminders>,
     mut gate: PrivacyGate,
     #[cfg(test)] host_deadline: Option<Instant>,
     waking: &mut Option<(u64, u64)>,
@@ -5759,22 +5413,6 @@ fn conversation_with_gate_inner(
     // `--failure-notice-dir`.
     let offline_voice = lifetime.continuous();
     let mut outage = Outage::default();
-    // A due timer or reminder rings from its clip with no link (`PAI_OFFLINE_RINGS`).
-    let offline_rings = lifetime.continuous() && crate::offline_rings::on();
-    let ring_clips = if offline_rings {
-        crate::say::tts_cache::from_environment()
-    } else {
-        None
-    };
-    // Each reminder's own clip, rendered by the Schedule consumer while
-    // the link is up (#8708), read by its id when it rings offline.
-    let own_clips = crate::ring_clips::Clips::at_dir();
-    // The item last found waiting, so the journal says it once and its
-    // clips are not read again each pass (Twelve's P3 1 on #8687).
-    let mut offline_ringer = crate::offline_rings::OfflineRinger::default();
-    // The ring the link's check was last asked for, by its Schedule id and
-    // delivery, so it is asked once (`offline_rings::asks_link_check`).
-    let mut link_check_asked: Option<(u64, u64)> = None;
     // Health distinguishes a service outage from a lost internet connection.
     let mut reach = reach_verdict(pai_bus::Bus::from_environment());
     leases.keep(rig, owner, &mut stalls)?;
@@ -5924,10 +5562,6 @@ fn conversation_with_gate_inner(
     // The model service refusing every
     // turn is said once and held, not failed turn by turn (#4265).
     let refused_hold = model_refusing::switched_on();
-    // For English (#7346): a spoken line is not held for
-    // 429s alone, so the route can do a plain light or volume ask without
-    // the model; its own down line keeps the room's other lines quiet.
-    let limit_local = model_refusing::english_at_limit();
     let mut model_refusing = model_refusing::ModelRefusing::default();
     // With `PAI_CARE_LINE=on` (#7689): words of self-harm heard hold what
     // nobody asked for for 30 minutes, on either route.
@@ -6029,12 +5663,6 @@ fn conversation_with_gate_inner(
     // itself, heard with audio): "Hey Lamp, ..." while task news waits
     // tells it right after (#8783).
     let mut answered_at_us: Option<u64> = None;
-    // The overdue reminder last said to be waiting for someone.
-    let mut overdue_wait = crate::reminders::OverdueWait::default();
-    // The late reminder waiting for a pause in the talk (29e7, 2 Nov).
-    let mut talk_pause = crate::reminders::TalkPause::default();
-    // The reminder the model chose to stay quiet on (#10683).
-    let mut chosen_quiet = crate::reminders::ChosenQuiet::default();
     // The turn last judged a sound and sent on only for the model to judge
     // (`PAI_SHORT_SOUNDS`): until it is answered the lamp does not ponder
     // it, and the room and the provider do not count it as talk.
@@ -6069,11 +5697,8 @@ fn conversation_with_gate_inner(
     // The answer whose words are arriving, and whether any of them has been
     // a word yet.
     let mut answer_words: Option<(u64, bool)> = None;
-    // The chat setting belongs only to the second worker, never a cached
-    // fixture's.
-    let agent_chat = second::route_flags_from_environment()?.chat
-        == Some(crate::second_provider::worker::ChatRoute::Agent);
-    let agent_route = |role: &str| agent_chat && role == "second";
+    // The mind answers on the second worker, never on a cached fixture's.
+    let agent_route = |role: &str| role == "second";
     let mut early_agent_turn = None;
     // The turn whose first answer audio is recorded (`answer_first_audio`),
     // and on the second route the turn whose words have begun: its answer's
@@ -6237,16 +5862,6 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     let skill_say_waits = crate::say::waits_on();
     let mut talk = (says.is_some() && skill_say_waits).then(crate::say::Talk::default);
-    // The Stuffy air skill's own line, said whole, is the air's note told
-    // to the provider workers (#8773): with `PAI_AIR_FACTS=on` and, so that
-    // #8773 changes nothing on a product lamp until it is on,
-    // `PAI_SKILL_SAY_WAITS=on` too ([`tells_air_said`]). When it was, until
-    // each has been sent it.
-    #[cfg(test)]
-    let air_facts = crate::air_told::on() || TEST_AIR_FACTS.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let air_facts = crate::air_told::on();
-    let mut air_said_owed: Option<u64> = None;
     if talk.is_some() {
         eprintln!(
             "pai-voice: a skill's say nobody asked for, under priority {}, waits out a talk and {} s after it (PAI_SKILL_SAY_WAITS)",
@@ -6309,61 +5924,6 @@ fn conversation_with_gate_inner(
     let mut turn_blocks: Vec<u8> = Vec::new();
     let mut loose_blocks: VecDeque<(u64, u8)> = VecDeque::new();
     let mut floor_turn: Option<u64> = None;
-    // Taking a look when asked: the lamp's own "Let me look" is how it asks
-    // for its eyes, and the look is the turn after it. Only where the voice
-    // is given eyes (`sight::looks`), whose `camera/image` the look's
-    // picture is taken from (#10152).
-    #[cfg(test)]
-    let test_look = TEST_FULL_LOOK.with(|still| still.borrow().clone());
-    #[cfg(not(test))]
-    let test_look: Option<std::path::PathBuf> = None;
-    let looks = test_look.is_some() || lifetime.continuous() && crate::sight::looks();
-    // A full look (#836): the eyes link's keeper takes one still from
-    // `camera/image` as the lamp says it will look (`look_topic`), the look
-    // waits for it at most `STILL_WAIT`, and the model is told to say what
-    // it cannot make out.
-    let mut look = match test_look {
-        #[cfg(test)]
-        Some(_) if TEST_LOOK_NOT_FULL.with(std::cell::Cell::get) => crate::sight::Look::new(None),
-        Some(still) => crate::sight::Look::new(Some(still)),
-        None if looks => crate::sight::Look::from_environment(),
-        None => crate::sight::Look::new(None),
-    };
-    let mut answer_opening: Option<(u64, String)> = None;
-    let mut look_wanted: Option<(u64, u64)> = None;
-    // The turn whose look a skill's tool asked for (#941): the eyes are
-    // asked only once its first audio plays or its reply ends, the moment
-    // the lamp would have said it will look, so the head pai-skills sent
-    // down before answering is moving and the eyes wait for it to settle.
-    // With the session that made the call, and whether the second route
-    // was answering when it was made: the look's turn goes to that session
-    // on that route, or the look is dropped.
-    let mut look_held: Option<(u64, u64)> = None;
-    // A look parked by a newer line that began before it went
-    // (`PAI_LOOK_OUTLASTS_WORDLESS`, [`ParkedLook`]).
-    let mut look_parked: Option<ParkedLook> = None;
-    // The look last parked and when it was first parked: one parked again
-    // after it went on keeps that time ([`park_look`]).
-    let mut look_first_parked: Option<(u64, u64)> = None;
-    // The turn whose held look is a skill's search: never parked, since the
-    // route keeps no ask for it and lets its note go as a line begins (the
-    // Reviewer-lead's P2 on #9684).
-    let mut look_search: Option<u64> = None;
-    // The line told the look held as it began (`LookHeld`), and that look:
-    // dropped before the line answers it, the route is told (`LookLetGo`).
-    let mut look_held_told: Option<(u64, u64)> = None;
-    // Every line told a look held (`LookHeld`), with that look and its
-    // session, the last few: a carry (`LookCarried`) is taken from any of
-    // them, though a newer line has the hand by the time it comes (the
-    // independent re-review's P3 on #9756).
-    let mut look_told_lines: VecDeque<(u64, u64, u64)> = VecDeque::new();
-    // The look's own answer turn in hand, and the look it answers
-    // (`PAI_LOOK_ANSWER_OUTLASTS`, [`LookAnswer`]).
-    let mut look_answer: Option<LookAnswer> = None;
-    // The last turn whose model called a linked service (the second route's
-    // `ServiceCalled`; lamp-9adf, 4 Nov 21:45): its "Let me look." was a
-    // look-up, so its words ask the eyes for nothing.
-    let mut service_turn: Option<u64> = None;
     // A sleep the person asked aloud (#3748), asked once its line is heard.
     let mut sleep_owed = SleepOwed::default();
     // The last turn told the provider it began while onboarding was under
@@ -6377,26 +5937,15 @@ fn conversation_with_gate_inner(
     let mut asking = AskAgainState::default();
     // A misheard cut-in can owe a hum (`PAI_MISHEARD_HUM`).
     let mut unclear_hum = UnclearHum::default();
-    // A due reminder's quoted words cannot authorize a later camera turn.
-    // Turn IDs increase within this conversation; fence older late words too.
-    let mut last_reminder_turn: Option<u64> = None;
     // Due things a skill may say (#939, (c)): the reminder or news held for
     // a skill's ask, and since when.
     let news_by_skill = crate::task_news::by_skill();
-    let mut reminder_held: Option<(String, u64)> = None;
     let mut news_held: Option<(String, u64)> = None;
     leases.keep(rig, owner, &mut stalls)?;
     // What the voice is doing, heard and said, for whoever listens on the
     // lamp's bus. Nothing here waits for a listener.
     let mut bus_out = crate::bus_out::BusOut::from_environment();
     leases.keep(rig, owner, &mut stalls)?;
-    // The body's pushes (`body/hand`): one ends a skill's search for the
-    // voice as pai-skills ends it for the body (#2904).
-    let mut hand_in = crate::search_pushed::HandIn::from_environment();
-    #[cfg(test)]
-    if let Some(given) = TEST_HAND_IN.with(|slot| slot.borrow_mut().take()) {
-        hand_in = Some(given);
-    }
     // When each marked phrase plays (`voice/phrase`), and when the last sound
     // the speaker took ends, by its turn.
     #[cfg_attr(not(test), expect(unused_mut))]
@@ -6474,40 +6023,6 @@ fn conversation_with_gate_inner(
         );
     }
     leases.keep(rig, owner, &mut stalls)?;
-    #[cfg(test)]
-    let holding_on = crate::holding_answer::on() || TEST_HOLDING_ANSWER.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let holding_on = crate::holding_answer::on();
-    let mut holding_answer = holding::Continuation::new(holding_on);
-    let look_outlasts = crate::sight::look_outlasts_wordless_on();
-    #[cfg(test)]
-    let look_outlasts = look_outlasts || TEST_LOOK_OUTLASTS.with(std::cell::Cell::get);
-    // `PAI_LOOK_SAYS_AT_ONCE`: the spoken line whose look phrase the second
-    // route said at once, as it tells it (`LookAtOnce`): its look is its
-    // words' until its ask joins it ([`renew_words_look`]); and a line whose
-    // round was refused after the phrase (told taken back), whose later words
-    // ask no look ([`taken_back_look`]).
-    let mut look_at_once: Option<u64> = None;
-    let mut look_taken_back: Option<u64> = None;
-    // `PAI_LOOK_CARRIES_STILL`: only with a look parked, so only with
-    // `PAI_LOOK_OUTLASTS_WORDLESS`.
-    let look_carries = crate::sight::look_carries_still_on();
-    #[cfg(test)]
-    let look_carries = look_carries || TEST_LOOK_CARRIES.with(std::cell::Cell::get);
-    let look_carries = look_carries && look_outlasts;
-    // `PAI_LOOK_ANSWER_OUTLASTS`: a look's answer turn a newer line cuts
-    // before any of it played is parked as a look; only with a look parked,
-    // so only with `PAI_LOOK_OUTLASTS_WORDLESS`, and only with a full look,
-    // whose still it took goes again with it: without one the look's turn
-    // takes the eyes' newest frame, which may no longer be what was asked
-    // about (the Reviewer-lead's P3 on #9896).
-    let look_answer_outlasts = crate::sight::look_answer_outlasts_on();
-    #[cfg(test)]
-    let look_answer_outlasts =
-        look_answer_outlasts || TEST_LOOK_ANSWER_OUTLASTS.with(std::cell::Cell::get);
-    let look_answer_outlasts = answer_outlasts(look_answer_outlasts, look_outlasts, look.full());
-    let mut look_note = look_note::LookNote::default();
-    leases.keep(rig, owner, &mut stalls)?;
     let policy_detector = match rig.turn_taking {
         // Duplex gates the scores this detector sees; its rule is unchanged.
         TurnTaking::V1Baseline | TurnTaking::Duplex => TurnDetector::v1_baseline(),
@@ -6544,7 +6059,7 @@ fn conversation_with_gate_inner(
     // (`PAI_SECOND_EARLY_FINALIZE`): off unless set.
     let mut early_finalize = rig
         .early_finalize
-        .then(early_finalize::EarlyFinalize::from_switches);
+        .then(early_finalize::EarlyFinalize::default);
     // A due end held while the second route's words so far end unfinished
     // (`PAI_SECOND_UNFINISHED_WAIT`): off unless set.
     let unfinished_wait = rig.unfinished_wait;
@@ -7355,90 +6870,6 @@ fn conversation_with_gate_inner(
         if act_gone {
             eprintln!("pai-voice: pai-act is gone: what the lamp is saying ends now");
         }
-        // A push on the body ends a skill's search for the voice too, as
-        // pai-skills ends it for the body (#2904): its held look's picture
-        // never goes to the model, and no note or walk step follows. The
-        // search's turn in hand (the answer to a look's picture, or "Let me
-        // look on the left") is cut as a spoken stop cuts it, and what its
-        // request still sends is fenced, so no answer to the pushed look
-        // plays and no second round speaks (El's P2 on #2990). The second
-        // route holds its further looks itself (`search_pushed`).
-        let mut body_pushed = false;
-        // A search's look sent on for its cut answer is held no longer
-        // (`LookNote::looked` took it as it first went) but is still the
-        // search's, parked or wanted again (`PAI_LOOK_ANSWER_OUTLASTS`):
-        // read before the push ends the search (the re-review's P2 on #9896).
-        let search_parked = look_parked
-            .map(|parked| parked.turn)
-            .filter(|turn| look_note.is_search_turn(*turn));
-        let search_wanted = look_wanted
-            .map(|(turn, _)| turn)
-            .filter(|turn| look_note.is_search_turn(*turn));
-        if let Some(hand) = hand_in.as_mut()
-            && hand.pushed(clock)
-            && let Some((held, its_turn)) =
-                look_note.pushed(reply.as_ref().map(|current| current.owner.turn()))
-        {
-            // The held look, wanted or parked by a newer line
-            // (`PAI_LOOK_OUTLASTS_WORDLESS`): a parked one would be wanted
-            // again once that line ends, so it goes too (the Reviewer-lead's
-            // P2 on #9684); and any of the search's own looks.
-            let (wanted, parked) = pushed_looks(held, look_wanted, look_parked);
-            let (wanted, parked) = (
-                wanted || search_wanted.is_some(),
-                parked || search_parked.is_some(),
-            );
-            if wanted {
-                look_wanted = None;
-            }
-            if parked {
-                look_parked = None;
-            }
-            let dropped = held
-                .filter(|_| wanted || parked)
-                .or(search_parked)
-                .or(search_wanted);
-            if let Some(turn) = dropped {
-                look_held = None;
-                record(
-                    trace,
-                    json!({"kind":"look_dropped","turn":turn,"by":"tool","why":crate::search_pushed::WHY,"at_us":clock}),
-                )?;
-                tell_look_let_go(
-                    &mut look_held_told,
-                    turn,
-                    reply.as_ref(),
-                    &mut provider_queue,
-                    snapshot.microphone_generation(),
-                    trace,
-                    clock,
-                )?;
-            }
-            body_pushed = its_turn;
-            record(
-                trace,
-                json!({"kind":"search_pushed","look_dropped":dropped,"turn_cut":its_turn,"at_us":clock}),
-            )?;
-            eprintln!(
-                "pai-voice: {}: the search ended{}{}",
-                crate::search_pushed::WHY,
-                // A parked look dropped is said as such, so it never ends
-                // in silence in the journal (the Reviewer-lead's P3 on
-                // #9896).
-                if parked {
-                    "; its look parked by a newer line is dropped"
-                } else if dropped.is_some() {
-                    "; its look's picture is dropped"
-                } else {
-                    ""
-                },
-                if its_turn {
-                    "; its turn in hand is cut"
-                } else {
-                    ""
-                }
-            );
-        }
         // A computer ends the turn it opened (`turn: "end"`): only that
         // turn's own window or the conversation that grew from it, cut as
         // the button's stop cuts. Any other is refused.
@@ -7465,7 +6896,6 @@ fn conversation_with_gate_inner(
                 || spoken_stop
                 || spoken_pause
                 || act_gone
-                || body_pushed
                 || control_ended
             {
                 // A gap alone keeps a make's thinking: it is the stall that
@@ -7477,7 +6907,6 @@ fn conversation_with_gate_inner(
                         || spoken_stop
                         || spoken_pause
                         || act_gone
-                        || body_pushed
                         || control_ended),
                 ) {
                     make_held_ended(trace, "stopped")?;
@@ -7560,7 +6989,6 @@ fn conversation_with_gate_inner(
                     && !spoken_stop
                     && !spoken_pause
                     && !act_gone
-                    && !body_pushed
                     && !control_ended
                     && !muted
                 {
@@ -7593,16 +7021,7 @@ fn conversation_with_gate_inner(
                     tell_eyes_no(eyes_link.as_mut(), exit);
                 }
                 submission_draining = admission.draining();
-                look_wanted = None;
-                look_parked = None;
-                // The route lets go a look it carries by the stop or the
-                // mute itself (`stop_through`, `privacy`): nothing to tell.
-                look_held_told = None;
-                look_answer = None;
-                answer_opening = None;
-                holding_answer.clear();
                 care_still.clear();
-                look_note.clear();
                 last_turn_us = monotonic_us();
                 speech_ended = None;
                 ended_turn = None;
@@ -7610,8 +7029,8 @@ fn conversation_with_gate_inner(
                 asked_in_busy_room = None;
                 busy_answer_since = None;
                 use crate::receipt_history::{
-                    ACT_GONE, BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP,
-                    HEAD_STOP, SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
+                    ACT_GONE, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP, HEAD_STOP,
+                    SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
                 };
                 // Only a Stop that cut the lamp's speech: after an idle
                 // Stop, "Lamp?" or "Hi." is taken as always (Second on
@@ -7627,8 +7046,7 @@ fn conversation_with_gate_inner(
                 }
                 // A stop word said over the lamp's speech ends its words too
                 // (`PAI_STOP_WORDS`, the reviewer's optional P3 on #1278).
-                // So does a push that cut the search's turn (#2904).
-                if (spoken_stop || body_pushed) && !muted {
+                if spoken_stop && !muted {
                     lamp_words_ended_us = None;
                 }
                 let reason = if asleep {
@@ -7645,8 +7063,6 @@ fn conversation_with_gate_inner(
                     SPOKEN_PAUSE
                 } else if act_gone {
                     ACT_GONE
-                } else if body_pushed {
-                    BODY_PUSHED
                 } else if control_ended {
                     CONTROL_ENDED
                 } else {
@@ -7671,17 +7087,7 @@ fn conversation_with_gate_inner(
                         "a spoken stop"
                     });
                 }
-                if let Some(mut current) = cancellation.reply {
-                    // The person stopped a reminder's ring (a spoken stop,
-                    // the head or the button): they heard it, so it is held,
-                    // not rung once more 5 s later (Seventh's P3 on #5258).
-                    if (stop || head_stop || spoken_stop)
-                        && !muted
-                        && crate::reminders::ring_stop_ends_it()
-                        && let Some(reminder) = &mut current.reminder
-                    {
-                        reminder.stopped_by_the_person();
-                    }
+                if let Some(current) = cancellation.reply {
                     record_cancelled_reply(
                         current,
                         trace,
@@ -7817,19 +7223,6 @@ fn conversation_with_gate_inner(
             return Err(lost(
                 "service privacy freshness lost before next observation".into(),
             ));
-        }
-        if let Some(reminders) = reminders.as_mut() {
-            reminders.poll(monotonic_us());
-            if reply.as_ref().is_some_and(|current| {
-                current.reminder.is_some() && !reminders.active_valid(current.owner, monotonic_us())
-            }) {
-                cancel_reply(owner, reply, trace, "reminder_authority_lost")?;
-                provider_queue.clear();
-                speaker_pending = None;
-                snapshot = owner.snapshot(now())?;
-                rig.publish(snapshot)?;
-                last_publish = monotonic_us();
-            }
         }
         if permitted && !can_open {
             // A lapse, not a closed switch (that was the mute above): with
@@ -8105,39 +7498,6 @@ fn conversation_with_gate_inner(
                 ProviderOutput::LongMakeFinished { request, key } => {
                     long_make_finish.acknowledge(request, &key, monotonic_us());
                 }
-                ProviderOutput::ReminderDeferred {
-                    request,
-                    session,
-                    reason,
-                } => {
-                    if reply.as_ref().is_some_and(|current| {
-                        current.reminder.is_some()
-                            && current.owner.turn() == request
-                            && current.cloud.session == session
-                    }) {
-                        // Keep the receipt out of Reply's destructor until the
-                        // real owner has been revoked and published. This
-                        // deferral retries only before any PCM; admitted user
-                        // interruption has its separate qualified boundary.
-                        let mut reminder =
-                            reply.as_mut().and_then(|current| current.reminder.take());
-                        cancel_reply(owner, reply, trace, "reminder_deferred")?;
-                        provider_queue.clear();
-                        speaker_pending = None;
-                        snapshot = owner.snapshot(now())?;
-                        rig.publish(snapshot)?;
-                        if let Some(reminder) = &mut reminder {
-                            reminder.deferred_before_audio();
-                        }
-                        last_publish = monotonic_us();
-                    }
-                    record(
-                        trace,
-                        json!({"kind":"reminder_deferred", "at_us":monotonic_us(),
-                        "request":request,"provider_session":session,"reason":reason,
-                        "acknowledged":false}),
-                    )?;
-                }
                 ProviderOutput::Ready { setup_us } => {
                     // A worker begun again runs no make of the old one's.
                     if make_held.gone() {
@@ -8271,11 +7631,11 @@ fn conversation_with_gate_inner(
                 // Put on its turn by `observe_provider_output`.
                 ProviderOutput::NewsAnswered { .. }
                 | ProviderOutput::OwnWordsSaid { .. }
+                | ProviderOutput::DownLineSaid { .. }
                 // Taken by `Phrases::observe`.
                 | ProviderOutput::Marked { .. }
                 | ProviderOutput::PieceOver { .. }
                 | ProviderOutput::Cases { .. }
-                | ProviderOutput::MakeWaiting { .. }
                 | ProviderOutput::StayedQuiet { .. } => {}
                 // `Phrases::observe` takes it too, for `voice/now`.
                 ProviderOutput::Answering { request, of } => {
@@ -8288,29 +7648,11 @@ fn conversation_with_gate_inner(
                         bus.own_line(request, own);
                     }
                 }
-                // Put on its turn by `observe_provider_output` too. A call's
-                // line the slow chat answered with its down line (#5563):
-                // its try is the provider's, never the person's miss.
-                ProviderOutput::DownLineSaid { request } => {
-                    if let Some(&(_, Some((began, _)))) =
-                        step_call_lines.iter().find(|(turn, _)| *turn == request)
-                    {
-                        near_provider_slow(onboarding.as_mut(), began);
-                    }
-                }
-                // The person's stop for a ring their line cut: held, not
-                // rung once more (the Reviewer-lead's P2 on #5351).
-                ProviderOutput::StopAnswered { request } => {
+                ProviderOutput::StopAnswered { .. } => {
                     // A stop the second route answered (over the lamp's
                     // answer, or said to it while a run is under way) ends
                     // the skill run the voice started (#8475).
                     stop_made_run("a stop said to the lamp");
-                    if crate::reminders::ring_stop_ends_it()
-                        && let Some(reminders) = reminders.as_mut()
-                    {
-                        reminders.stop_said(request, monotonic_us());
-                        eprintln!("pai-voice: request {request} was a stop: a ring it cut is held");
-                    }
                 }
                 // The second route's times for the request, recorded with the
                 // end of speech decision's time, for an A/B scored on each
@@ -8384,78 +7726,11 @@ fn conversation_with_gate_inner(
                         trace,
                     )?;
                 }
-                ProviderOutput::LookAsked {
-                    request,
-                    session,
-                    dropped,
-                    search,
-                    ..
-                } => match dropped {
-                    Some(why) if look.full() => {
-                        // Dropped in a search's last look's turn: the
-                        // search's bound, not only the lamp having
-                        // written the turn.
-                        let why = if look_note.took_its_looks(request) {
-                            "the search took its looks"
-                        } else {
-                            why.as_str()
-                        };
-                        record(
-                            trace,
-                            json!({"kind":"look_dropped","turn":request,"by":"tool","why":why,"at_us":monotonic_us()}),
-                        )?;
-                    }
-                    Some(_) => {}
-                    None => {
-                        // `PAI_LOOK_SAYS_AT_ONCE`: the look the route's phrase,
-                        // said at once, asked by its words is the one this
-                        // asks: its wait to begin counts from now, and a still
-                        // asked too long before is asked again.
-                        if look_at_once == Some(request) {
-                            renew_words_look(&mut look_wanted, &mut look, request, monotonic_us());
-                        }
-                        if record_tool_look(
-                            look.full(),
-                            request,
-                            reply.as_ref().map(|current| current.owner.turn()),
-                            last_reminder_turn,
-                            &mut look_wanted,
-                            trace,
-                        )? {
-                            look_held = Some((request, session));
-                            look_search = search.then_some(request);
-                            // A skill's look on the second route is a
-                            // search's: a new one if the person asked it,
-                            // or one going on in its own written turn.
-                            if search {
-                                let heard = reply.as_ref().is_some_and(|current| {
-                                    current.owner.turn() == request && current.input_sequence > 0
-                                });
-                                look_note.asked(request, heard);
-                            }
-                        }
-                    }
-                },
                 ProviderOutput::TurnComplete { request, idle } => {
                     record(
                         trace,
                         json!({"kind":"provider_turn_complete","turn":request,"idle":idle,"at_us":monotonic_us()}),
                     )?;
-                }
-                // Only an explicit tool request can ask for a look on the agent route.
-                ProviderOutput::HoldingAnswer { .. }
-                | ProviderOutput::LookAtOnce { .. }
-                | ProviderOutput::LookCarried { .. }
-                | ProviderOutput::LookPutBack { .. }
-                    if agent_output => {}
-                ProviderOutput::HoldingAnswer { request, session } => {
-                    holding_answer.observed(
-                        request,
-                        session,
-                        rig.provider.boot,
-                        reply.as_ref(),
-                        look_wanted,
-                    );
                 }
                 // A call's line whose words were the lamp's name alone
                 // (#3923): its speech's start goes to the step, which counts
@@ -8478,19 +7753,6 @@ fn conversation_with_gate_inner(
                         Err(why) => row["why"] = json!(why),
                     }
                     record(trace, row)?;
-                }
-                // The model called a linked service for this turn
-                // (lamp-9adf, 4 Nov 21:45): its "Let me look." was it
-                // looking something up, so a look its words asked is
-                // dropped, and its later words ask none.
-                ProviderOutput::ServiceCalled { request } => {
-                    service_called(
-                        &mut service_turn,
-                        &mut look_wanted,
-                        look_held,
-                        request,
-                        trace,
-                    )?;
                 }
                 // A made skill run now by the owner's voice, in the worker's
                 // process: kept here, where the say service reads it (#7363).
@@ -8564,100 +7826,6 @@ fn conversation_with_gate_inner(
                             "pai-voice: request {request}: asked to sleep; once its line has played"
                         );
                     }
-                }
-                // A spoken line carried the still of the look it parked
-                // (`PAI_LOOK_CARRIES_STILL`): that look is answered in the
-                // line's turn and never goes on after it, whatever the line's
-                // answer plays (a stop plays nothing). Only from a line told
-                // that look on its session (`LookHeld`), in hand or not.
-                ProviderOutput::LookCarried {
-                    request,
-                    session,
-                    look: carried,
-                } => {
-                    let current = reply.as_ref().is_some_and(|current| {
-                        current.owner.turn() == request && current.cloud.session == session
-                    });
-                    // Only from a line told that look held on its session:
-                    // in hand or not, since the route lets the look go as it
-                    // tells, and a newer line may have the hand by the time
-                    // the tell comes (the independent re-review's P3 on
-                    // #9756). A line never told it carries nothing.
-                    let told = look_told_lines.iter().any(|&(line, look, of)| {
-                        line == request && look == carried && of == session
-                    });
-                    if look_carries
-                        && told
-                        && (look_parked
-                            .take_if(|parked| parked.turn == carried)
-                            .is_some()
-                            | look_wanted.take_if(|(turn, _)| *turn == carried).is_some())
-                    {
-                        if look_held.is_some_and(|(turn, _)| turn == carried) {
-                            look_held = None;
-                        }
-                        look_held_told.take_if(|(_, look)| *look == carried);
-                        record(
-                            trace,
-                            json!({"kind":"look_carried","turn":carried,"by_turn":request,"in_hand":current,"at_us":monotonic_us()}),
-                        )?;
-                    } else {
-                        // A carry of a look not held now, or from a line never
-                        // told it: nothing changes, and it is said (the
-                        // review's P1 on #9756).
-                        record(
-                            trace,
-                            json!({"kind":"look_carry_unheld","turn":carried,"by_turn":request,"in_hand":current,"told":told,"at_us":monotonic_us()}),
-                        )?;
-                    }
-                }
-                // `PAI_LOOK_SAYS_AT_ONCE`: the route said its look phrase at
-                // once for this line: the look it asks is wanted now, in any
-                // language, not only once its words read as a look in
-                // English; or it took that look back for a refused round.
-                ProviderOutput::LookAtOnce {
-                    request,
-                    taken_back: false,
-                } => {
-                    look_at_once = Some(request);
-                    at_once_look_wanted(
-                        looks,
-                        request,
-                        reply.as_ref().map(|current| current.owner.turn()),
-                        (last_reminder_turn, service_turn, look_taken_back),
-                        &mut look_wanted,
-                        trace,
-                    )?;
-                }
-                ProviderOutput::LookAtOnce {
-                    request,
-                    taken_back: true,
-                } => {
-                    look_taken_back = Some(request);
-                    taken_back_look(&mut look_wanted, look_held, request, trace)?;
-                }
-                // A line that carried the parked look put it back: its answer
-                // played nothing, so the look goes on as its own look turn
-                // once the lines over it end, never dropped for what that
-                // line played (the look run on #9756, 9 Dec). Only from a
-                // line told that look on its session.
-                ProviderOutput::LookPutBack {
-                    request,
-                    session,
-                    look: put_back,
-                } => {
-                    let told = look_told_lines.iter().any(|&(line, look, of)| {
-                        line == request && look == put_back && of == session
-                    });
-                    let held = told
-                        && look_carries
-                        && look_parked.as_mut().is_some_and(|parked| {
-                            parked.turn == put_back && parked.put_back_by(request)
-                        });
-                    record(
-                        trace,
-                        json!({"kind":if held {"look_put_back"} else {"look_put_back_unheld"},"turn":put_back,"by_turn":request,"told":told,"at_us":monotonic_us()}),
-                    )?;
                 }
                 // Onboarding's sentence (#1803): every piece of its words is
                 // gathered in memory and only their count goes to onboarding,
@@ -8914,13 +8082,6 @@ fn conversation_with_gate_inner(
                                 )?;
                             }
                             cancel_reply(owner, reply, trace, "nothing_said")?;
-                            drop_unsaid_look(
-                                &mut look_wanted,
-                                look_held,
-                                turn,
-                                "its answer said nothing",
-                                trace,
-                            )?;
                             speaker_pending = None;
                             provider_queue.clear();
                             snapshot = owner.snapshot(now())?;
@@ -8928,22 +8089,6 @@ fn conversation_with_gate_inner(
                             last_publish = monotonic_us();
                         }
                     }
-                    // A line whose look phrase said at once was taken back
-                    // asks no look by its later words, as one that read a
-                    // linked service asks none (`PAI_LOOK_SAYS_AT_ONCE`).
-                    let no_look_turn = look_taken_back
-                        .filter(|turn| request == Some(*turn))
-                        .or(service_turn);
-                    record_look_intent(
-                        looks && !agent_output,
-                        request,
-                        &text,
-                        last_reminder_turn,
-                        no_look_turn,
-                        &mut answer_opening,
-                        &mut look_wanted,
-                        trace,
-                    )?;
                     // The lamp's moves while it speaks are the brain's to choose
                     // (`pai-act`, ruling 1 of 23 Dec): the voice asks none of its own.
                     // Words heard or said during the care hold are kept
@@ -8993,11 +8138,6 @@ fn conversation_with_gate_inner(
                     session,
                     waiting_for_barrier,
                 } => {
-                    // A line told the parked look before this one has sent
-                    // no put-back by now: what it played counts.
-                    if let Some(parked) = look_parked.as_mut() {
-                        parked.started(request);
-                    }
                     // What is heard from here on is told as this turn's
                     // (#800).
                     if let Some(bus) = bus_out.as_mut() {
@@ -9231,7 +8371,6 @@ fn conversation_with_gate_inner(
                 )?;
             }
             last_capture = Some(frame.read_completed_at_us);
-            holding_answer.observe_capture(&frame);
             session_clock.capture_retained();
             owner.set_capture(
                 now(),
@@ -9695,27 +8834,6 @@ fn conversation_with_gate_inner(
                         rig.publish(snapshot)?;
                         last_publish = monotonic_us();
                     }
-                    // Finish an already qualified reminder before this
-                    // candidate can cancel its receipt. Keep the candidate's
-                    // audio pending while the existing completion path below
-                    // retires the owner and updates admission. The next capture
-                    // frame, including quiet, can then admit its kept prefix.
-                    // Failed, partial or reset delivery keeps the interruption
-                    // path; this check never acknowledges a reminder itself.
-                    if let Some(current) = reply.as_ref()
-                        && current.whole_provider_output(&speaker_pending)
-                        && current
-                            .reminder
-                            .as_ref()
-                            .is_some_and(crate::reminders::Receipt::eligible_for_completion)
-                    {
-                        let completion_authority = owner.snapshot(now())?;
-                        if completion_authority.owner() == Some(current.owner)
-                            && completion_authority.microphone_permission() == Permission::Allowed
-                        {
-                            break;
-                        }
-                    }
                     // In a room busy with other people's talk, what the
                     // lamp has just been asked is not dropped for the next
                     // voice: until its answer begins, or 1.8 s have gone
@@ -9946,8 +9064,7 @@ fn conversation_with_gate_inner(
                         // At its model's usage limit the mind still takes
                         // each line, and the route says so in the owner's
                         // language (`agent_reply::say_the_limit`).
-                        && !((limit_local || agent_route(&rig.provider.role))
-                            && model_refusing.only_rate_limited());
+                        && !model_refusing.only_rate_limited();
                     let Some(provider_session) = cloud.ready_session().filter(|_| {
                         provider_control_empty && !submission_draining && !held_refused
                     }) else {
@@ -9986,7 +9103,6 @@ fn conversation_with_gate_inner(
                             turn_blocks.extend(loose_blocks.drain(..).map(|(_, level)| level));
                             continue;
                         }
-                        let mut interrupted = take_interrupted_reminder(reply);
                         let (state, draining) =
                             accepted_without_cloud(accepted, owner, reply, &mut admission, trace)?;
                         provider_queue.clear();
@@ -9994,11 +9110,6 @@ fn conversation_with_gate_inner(
                         submission_draining = draining;
                         snapshot = state;
                         rig.publish(snapshot)?;
-                        if let Some(receipt) = &mut interrupted {
-                            receipt.interrupted_after_owner_fenced(
-                                reply.as_ref().map(|current| current.owner.turn()),
-                            );
-                        }
                         last_publish = monotonic_us();
                         continue;
                     };
@@ -10073,21 +9184,6 @@ fn conversation_with_gate_inner(
                         )
                     })
                     .flatten();
-                    // `PAI_LOOK_ANSWER_OUTLASTS`: the look's own answer in
-                    // hand, none of it played, is cut by this line.
-                    let answer_cut = match look_answer.as_mut() {
-                        Some(answer)
-                            if look_answer_outlasts && !agent_route(&rig.provider.role) =>
-                        {
-                            answer.cut(
-                                reply
-                                    .as_ref()
-                                    .map(|current| (current.owner.turn(), current.answer_played())),
-                                monotonic_us(),
-                            )
-                        }
-                        _ => AnswerCut::Not,
-                    };
                     snapshot = commit_admitted_input(
                         owner,
                         reply,
@@ -10114,16 +9210,6 @@ fn conversation_with_gate_inner(
                     )?;
                     if let Some(current) = reply.as_mut() {
                         current.setup_input = setup_input;
-                    }
-                    if let Some(line) = reply.as_ref().map(|current| current.owner.turn()) {
-                        park_cut_answer(
-                            answer_cut,
-                            line,
-                            &mut look_parked,
-                            look_wanted,
-                            trace,
-                            monotonic_us(),
-                        )?;
                     }
                     if not_now {
                         onboarding_marked = reply.as_ref().map(|current| current.owner.turn());
@@ -10167,40 +9253,6 @@ fn conversation_with_gate_inner(
                                 request,
                                 privacy_generation: snapshot.microphone_generation(),
                             });
-                        }
-                        // The look still held as this line begins, with the
-                        // id its still was asked with, told the worker right
-                        // after its Start: only that look may go with the
-                        // line (`PAI_LOOK_CARRIES_STILL`). One let go
-                        // before it (a stop, a head touch, a gap, a mute, a
-                        // privacy close, a line that played) is not told.
-                        if let Some((held, still)) = held_look(
-                            look_carries && !agent_route(&rig.provider.role),
-                            look_wanted,
-                            look_parked,
-                            look_search,
-                            &look,
-                        ) {
-                            provider_queue.push_back(ProviderInput::LookHeld {
-                                request,
-                                privacy_generation: snapshot.microphone_generation(),
-                                look: held,
-                                still,
-                            });
-                            look_held_told = Some((request, held));
-                            if let Some(parked) = look_parked.as_mut()
-                                && parked.turn == held
-                            {
-                                parked.told_held(request);
-                            }
-                            look_told_lines.push_back((request, held, current.cloud.session));
-                            if look_told_lines.len() > 4 {
-                                look_told_lines.pop_front();
-                            }
-                            record(
-                                trace,
-                                json!({"kind":"look_held_told","turn":held,"by_turn":request,"at_us":at_us}),
-                            )?;
                         }
                     }
                     line_began = reply
@@ -10438,7 +9490,6 @@ fn conversation_with_gate_inner(
                                 // same, and the rest of the utterance is
                                 // drained, as for any input it cannot take.
                                 let displaced = reply.as_ref().map(|current| current.owner);
-                                let mut interrupted = take_interrupted_reminder(reply);
                                 cancel_reply(owner, reply, trace, "user_interrupted")?;
                                 admission.discard_stream_until_end(monotonic_us())?;
                                 submission_draining = true;
@@ -10456,11 +9507,6 @@ fn conversation_with_gate_inner(
                                 )?;
                                 snapshot = owner.snapshot(now())?;
                                 rig.publish(snapshot)?;
-                                if let Some(receipt) = &mut interrupted {
-                                    receipt.interrupted_after_owner_fenced(
-                                        reply.as_ref().map(|current| current.owner.turn()),
-                                    );
-                                }
                             }
                         }
                         last_publish = monotonic_us();
@@ -10758,13 +9804,6 @@ fn conversation_with_gate_inner(
                                 )?;
                             }
                             cancel_reply(owner, reply, trace, "nothing_said")?;
-                            drop_unsaid_look(
-                                &mut look_wanted,
-                                look_held,
-                                turn,
-                                "its answer said nothing",
-                                trace,
-                            )?;
                             speaker_pending = None;
                             provider_queue.clear();
                             snapshot = owner.snapshot(now())?;
@@ -10834,18 +9873,6 @@ fn conversation_with_gate_inner(
             &mut submission_draining,
             trace,
         )?;
-        if let Some(reminders) = reminders.as_mut()
-            && reply.as_ref().is_some_and(|current| {
-                current.reminder.is_some() && !reminders.active_valid(current.owner, monotonic_us())
-            })
-        {
-            cancel_reply(owner, reply, trace, "reminder_lease_expired")?;
-            provider_queue.clear();
-            speaker_pending = None;
-            snapshot = owner.snapshot(now())?;
-            rig.publish(snapshot)?;
-            last_publish = monotonic_us();
-        }
         // A cut-in's End waits with its commit for its yield's words
         // (`PAI_STOP_WORDS_COMMIT_WAITS`, #5076).
         let turn = reply.as_ref().map(|current| current.owner.turn());
@@ -11051,15 +10078,7 @@ fn conversation_with_gate_inner(
             admission.owner_completed(current.owner, snapshot, monotonic_us())?;
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
-            current.complete_reminder(&speaker_pending, snapshot);
-            let spoken_say = current.answer_say(&speaker_pending, snapshot);
-            // The Stuffy air skill's own line said whole: the air's note
-            // counts as told, so the model is not told for three hours that
-            // it may suggest a window (`PAI_AIR_FACTS` with
-            // `PAI_SKILL_SAY_WAITS`, #8773).
-            if tells_air_said(air_facts, skill_say_waits, spoken_say.as_deref()) {
-                air_said_owed = Some(monotonic_us());
-            }
+            current.answer_say(&speaker_pending, snapshot);
             sleep_owed.turn_ended(current, &speaker_pending, snapshot);
             if onboarding_invitation_turn == Some((current.owner.boot(), turn)) {
                 if let Some(walk) = onboarding.as_mut() {
@@ -11128,7 +10147,6 @@ fn conversation_with_gate_inner(
                 };
                 bus.phrases(phrases.ended(turn, how, monotonic_us()), monotonic_us());
             }
-            holding_answer.settled(turn, played_whole, monotonic_us());
             care_still.settled(turn, played_whole, monotonic_us());
             // Whatever is still queued for the settled turn can never be
             // sent (its input is closed) and would outlive it, as the cancel
@@ -11140,20 +10158,7 @@ fn conversation_with_gate_inner(
                     "pai-voice: request {turn}: {dropped} queued input it could no longer send dropped as it settled"
                 );
             }
-            // A look told held with this line is told nothing more.
-            look_held_told.take_if(|(line, _)| *line == turn);
             *reply = None;
-        }
-        // The provider worker is told the Stuffy air skill's line was said
-        // (#8773); a full socket, next pass.
-        if let Some(at_us) = air_said_owed
-            && tell_air_said(&mut rig.provider, at_us)
-        {
-            air_said_owed = None;
-            eprintln!(
-                "pai-voice: the Stuffy air skill's line was said: the air's note counts as told for three hours (PAI_AIR_FACTS, PAI_SKILL_SAY_WAITS)"
-            );
-            record(trace, json!({"kind":"air_said","at_us":at_us}))?;
         }
         // Terminal priority status can overtake valid PCM/outcomes. Only the
         // ordered Ended closes that stream; a submitted Start may still receive
@@ -11506,245 +10511,6 @@ fn conversation_with_gate_inner(
             last_turn_us = clock;
         }
         last_turn_us = last_turn_us.max(last_speech_us);
-        // A parked look goes on once the lines that parked it ended with
-        // nothing played, and is dropped if one of them played an answer or
-        // they outlast [`crate::sight::PARKED_LOOK_WAITS`].
-        if let Some(parked) = look_parked.as_mut() {
-            match parked.step(
-                reply
-                    .as_ref()
-                    .map(|current| (current.owner.turn(), current.playback.is_some())),
-                clock,
-            ) {
-                Parked::Waits => {}
-                Parked::GoesOn => {
-                    let turn = parked.turn;
-                    look_parked = None;
-                    // A newer look asked while it was parked (a skill's walk
-                    // step) goes, and this one is dropped, said as any
-                    // dropped look is (the Reviewer-lead's P3 on #9684); so
-                    // is a look whose answer was first cut too long ago
-                    // (`PAI_LOOK_ANSWER_OUTLASTS`, the Reviewer-lead's P3
-                    // on #9896). Each in the journal too.
-                    match parked_goes_on(turn, look_wanted.is_some(), look_answer, clock) {
-                        None => {
-                            look_wanted = Some((turn, clock));
-                            // It goes on as a look turn: no line carries it now.
-                            look_held_told.take_if(|(_, look)| *look == turn);
-                            record(
-                                trace,
-                                json!({"kind":"look_resumed","turn":turn,"at_us":clock}),
-                            )?;
-                        }
-                        Some(why) => {
-                            eprintln!("pai-voice: request {turn}'s parked look is dropped: {why}");
-                            let by = if why == ANSWER_CUT_TOO_LONG {
-                                "answer"
-                            } else {
-                                "parked"
-                            };
-                            record(
-                                trace,
-                                json!({"kind":"look_dropped","turn":turn,"by":by,"why":why,"at_us":clock}),
-                            )?;
-                            // Told held with a line that has not answered it
-                            // yet: the route carries it no more (#9756).
-                            tell_look_let_go(
-                                &mut look_held_told,
-                                turn,
-                                reply.as_ref(),
-                                &mut provider_queue,
-                                snapshot.microphone_generation(),
-                                trace,
-                                clock,
-                            )?;
-                        }
-                    }
-                }
-                Parked::Dropped(why) => {
-                    let turn = parked.turn;
-                    look_parked = None;
-                    // Said in the journal too, so a parked look that is
-                    // dropped never ends in silence there.
-                    eprintln!("pai-voice: request {turn}'s parked look is dropped: {why}");
-                    record(
-                        trace,
-                        json!({"kind":"look_dropped","turn":turn,"by":"parked","why":why,"at_us":clock}),
-                    )?;
-                    // Told held with a line that has not answered it yet
-                    // ("did not end in time" after `LookHeld`): the route
-                    // carries it no more (the re-review's P3 on #9756).
-                    tell_look_let_go(
-                        &mut look_held_told,
-                        turn,
-                        reply.as_ref(),
-                        &mut provider_queue,
-                        snapshot.microphone_generation(),
-                        trace,
-                        clock,
-                    )?;
-                }
-            }
-        }
-        // The look the lamp said it would take, as soon as it has finished
-        // saying so. Someone speaking first takes the turn and the look is
-        // dropped; so is one that could not begin within fifteen seconds of being asked for.
-        if let Some((turn, mut asked_us)) = look_wanted {
-            // A tool's look waits for its turn's first audio or its end; the
-            // still's wait counts from the eyes' ask.
-            let by_tool = look_held
-                .filter(|(of, ..)| *of == turn)
-                .map(|(_, session)| session);
-            let asked_again = asking.wanted().is_some_and(|(of, _)| of == turn);
-            // A tool's look goes only to the session that made the call: one
-            // renewed meanwhile never saw it. Worked out before the ask, so
-            // none is made.
-            let gone = by_tool.is_some_and(|session| {
-                unasked_session(&cloud, unasked_paused).is_some_and(|ready| ready != session)
-            });
-            if (by_tool.is_none() || tool_look_due(reply.as_ref(), turn))
-                && !asked_again
-                && !gone
-                && ask_for_still(&mut look, eyes_link.as_mut(), turn, clock, trace)?
-                && by_tool.is_some()
-            {
-                asked_us = clock;
-                look_wanted = Some((turn, asked_us));
-            }
-            let waited = Duration::from_micros(clock.saturating_sub(asked_us));
-            let dropped = |why: &str, trace: &mut SessionState| {
-                record(
-                    trace,
-                    json!({"kind":"look_dropped","turn":turn,"by":if by_tool.is_some() {"tool"} else {"words"},"why":why,"at_us":clock}),
-                )
-            };
-            match reply.as_ref().map(|current| current.owner.turn()) {
-                _ if gone => {
-                    look_wanted = None;
-                    // The tool's look is over: the second route's own "Let
-                    // me take a look." on this turn asks for its own.
-                    look_held = None;
-                    dropped("the session that made the call has gone", trace)?;
-                }
-                Some(current) if current == turn => {}
-                // With PAI_LOOK_OUTLASTS_WORDLESS, parked until that
-                // line's turn shows whether anyone spoke ([`ParkedLook`]).
-                // Not a skill's search: it is dropped, as before.
-                Some(other) if look_outlasts && look_search != Some(turn) => {
-                    look_wanted = None;
-                    let mut parked = park_look(&mut look_first_parked, turn, other, clock);
-                    // Told held with the line that parked it, as it began
-                    // (`PAI_LOOK_CARRIES_STILL`): that line may carry it.
-                    if look_held_told == Some((other, turn)) {
-                        parked.told_held(other);
-                    }
-                    look_parked = Some(parked);
-                    record(
-                        trace,
-                        json!({"kind":"look_parked","turn":turn,"by_turn":other,"by":if by_tool.is_some() {"tool"} else {"words"},"at_us":clock}),
-                    )?;
-                }
-                Some(_) => {
-                    look_wanted = None;
-                    dropped("another turn began first", trace)?;
-                }
-                None if clock.saturating_sub(asked_us)
-                    > crate::sight::LOOK_BEGINS_WITHIN.as_micros() as u64 =>
-                {
-                    look_wanted = None;
-                    dropped("it could not begin in time", trace)?;
-                }
-                // An unclear turn is asked again first: "Sorry?" goes, not
-                // a still for an answer nobody heard.
-                None if asked_again => {
-                    look_wanted = None;
-                    dropped("its turn is asked again", trace)?;
-                }
-                None => {
-                    if look.due(waited)
-                        && provider_queue.is_empty()
-                        && !admission.owns_stream()
-                        && !submission_draining
-                        && snapshot.listening_ready(now())
-                        && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
-                    {
-                        look_wanted = None;
-                        let (note, with_picture) = look.turn();
-                        if look.full() && !with_picture {
-                            eprintln!(
-                                "pai-voice: a full look went without its still: {}",
-                                look.missing(std::time::SystemTime::now())
-                            );
-                        }
-                        if look.full() {
-                            record(
-                                trace,
-                                json!({"kind":"look_full_still","turn":turn,"at_us":clock,
-                                    "after_asked_ms":waited.as_millis() as u64,
-                                    "still":with_picture}),
-                            )?;
-                        }
-                        snapshot = commit_written_turn(
-                            owner,
-                            reply,
-                            &mut provider_queue,
-                            note,
-                            with_picture,
-                            "lamp_looks",
-                            provider_session,
-                            rig.playout_start_now(),
-                            trace,
-                            |state| rig.publish(state),
-                        )?;
-                        // The look's turn names the look it goes on, with
-                        // `PAI_LOOK_OUTLASTS_WORDLESS`: the second route
-                        // takes only that look's parked ask for it (the
-                        // re-review's P3 on #9756).
-                        if look_outlasts
-                            && let Some(ProviderInput::Written { look_of, .. }) = provider_queue
-                                .iter_mut()
-                                .rev()
-                                .find(|input| matches!(input, ProviderInput::Written { .. }))
-                        {
-                            *look_of = Some(turn);
-                        }
-                        last_publish = monotonic_us();
-                        // The look's answer turn a line cut, when this one
-                        // goes again in its place (`PAI_LOOK_ANSWER_OUTLASTS`).
-                        let cut_answer = look_answer
-                            .filter(|answer| {
-                                look_answer_outlasts
-                                    && !agent_route(&rig.provider.role)
-                                    && answer.look == turn
-                            })
-                            .map(|answer| answer.turn);
-                        // The look's own answer turn, kept with the look it
-                        // answers (`PAI_LOOK_ANSWER_OUTLASTS`).
-                        if let Some(current) = reply.as_ref() {
-                            look_answer = Some(LookAnswer::committed(
-                                look_answer,
-                                turn,
-                                current.owner.turn(),
-                            ));
-                        }
-                        // A search's look's turn goes on with it: the
-                        // skill's next look may be taken there. So does one
-                        // going again for its cut answer, in that turn's
-                        // place, or the search's walk would stop there (the
-                        // Reviewer-lead's P2 on #9896).
-                        if by_tool.is_some()
-                            && let Some(current) = reply.as_ref()
-                            && (look_note.looked(turn, current.owner.turn())
-                                || cut_answer.is_some_and(|before| {
-                                    look_note.looked_again(before, current.owner.turn())
-                                }))
-                        {
-                            look_note::mark_search(&mut provider_queue, current.owner.turn());
-                        }
-                    }
-                }
-            }
-        }
         // Asked again, as soon as the unclear turn is over. Someone speaking
         // first takes the turn and it is dropped; so is one not begun within
         // five seconds: a "Sorry?" later than that is about nothing.
@@ -11865,7 +10631,6 @@ fn conversation_with_gate_inner(
                             reply,
                             &mut provider_queue,
                             crate::speak_up::ASK_AGAIN_NOTE,
-                            false,
                             "asked_again",
                             provider_session,
                             rig.playout_start_now(),
@@ -11931,14 +10696,13 @@ fn conversation_with_gate_inner(
                 last_speech_us,
                 last_capture_us: last_capture,
                 session: unasked_session(&cloud, unasked_paused),
-                worker: rig.provider.boot,
                 snapshot: &snapshot,
                 admission: &admission,
                 playback: &playback_mask,
                 speaker_pending: speaker_pending.is_some(),
                 submission_draining,
             };
-            let ready = reply.is_none() && holding::ready(&gates, provider_queue.is_empty(), 0);
+            let ready = reply.is_none() && holding::ready(&gates, provider_queue.is_empty());
             if let Some(session) = gates.session
                 && care_still.take(still_now_us, ready)
             {
@@ -11954,7 +10718,6 @@ fn conversation_with_gate_inner(
                     } else {
                         crate::care_line::STILL_HERE_LIVE
                     },
-                    false,
                     "care_still_here",
                     session,
                     rig.playout_start_now(),
@@ -11963,36 +10726,6 @@ fn conversation_with_gate_inner(
                 )?;
                 last_publish = monotonic_us();
             }
-        }
-        // A holding phrase is not the promised answer. Ask once on the
-        // same connection, after playback and one second of fresh quiet.
-        // The same ownership, capture and speaker gates as a reminder
-        // apply; a new turn or a lost session drops the opportunity.
-        let holding_now_us = monotonic_us();
-        if let Some(started) = holding::start(
-            &mut holding_answer,
-            holding::Gates {
-                at_us: holding_now_us,
-                cycle_started_us: reminder_cycle_started_us,
-                last_speech_us,
-                last_capture_us: last_capture,
-                session: unasked_session(&cloud, unasked_paused),
-                worker: rig.provider.boot,
-                snapshot: &snapshot,
-                admission: &admission,
-                playback: &playback_mask,
-                speaker_pending: speaker_pending.is_some(),
-                submission_draining,
-            },
-            owner,
-            reply,
-            &mut provider_queue,
-            rig.playout_start_now(),
-            trace,
-            |state| rig.publish(state),
-        )? {
-            snapshot = started;
-            last_publish = monotonic_us();
         }
         // "I'm back online." (#830): once the link is back after an outage in
         // which the lamp said it could not reach the internet, when nothing
@@ -12031,6 +10764,9 @@ fn conversation_with_gate_inner(
                 paused || owner.snapshot(now())?.microphone_permission() != Permission::Allowed;
             if muted {
                 ask.answer(crate::typed_line::Outcome::refused("muted"));
+            } else if ask.line.is_none() {
+                // On no `hearing/line`, so no mind heard it and none will answer.
+                ask.answer(crate::typed_line::Outcome::refused("no_voice"));
             } else if reply.is_none()
                 && provider_queue.is_empty()
                 && speaker_pending.is_none()
@@ -12045,13 +10781,16 @@ fn conversation_with_gate_inner(
                     reply,
                     &mut provider_queue,
                     &ask.text,
-                    false,
                     crate::typed_line::BASIS,
                     provider_session,
                     rig.playout_start_now(),
                     trace,
                     |state| rig.publish(state),
                 )?;
+                // The person's own words, answered by the mind under this line.
+                if let Some(ProviderInput::Written { typed, .. }) = provider_queue.back_mut() {
+                    typed.clone_from(&ask.line);
+                }
                 last_publish = monotonic_us();
                 let request = reply.as_ref().map_or(0, |current| current.owner.turn());
                 record(
@@ -12091,7 +10830,6 @@ fn conversation_with_gate_inner(
                 reply,
                 &mut provider_queue,
                 &note,
-                false,
                 "update_give_way",
                 provider_session,
                 rig.playout_start_now(),
@@ -12102,295 +10840,8 @@ fn conversation_with_gate_inner(
             give_way.said();
             record(trace, json!({"kind":"update_give_way_said","at_us":clock}))?;
         }
-        // Finish the camera/name follow-ups owed above before a reminder can
-        // take the next turn. A reminder is not someone speaking first.
-        let reminder_now_us = if reminders.is_some() {
-            monotonic_us()
-        } else {
-            clock
-        };
-        // A reminder due an hour ago or more, or by an unknown amount,
-        // waits for someone at the lamp and is never told to an empty room.
-        // While it waits it holds no skill's ask (the reviewer on #1103).
-        let present = presence
-            .as_ref()
-            .is_some_and(|presence| presence.present(clock));
-        let someone_here = crate::reminders::someone_here(present, said_at_us, clock);
-        // A line heard after a reminder was said is the answer to it: one
-        // said late no longer waits for one (29e7, 2 Nov).
-        if let Some(reminders) = reminders.as_mut() {
-            reminders.heard(said_at_us);
-            // The reminder the model left for later, offered again once
-            // something it chose on changed (#10683).
-            offer_quiet_one_again(
-                &mut chosen_quiet,
-                reminders,
-                (said_at_us, present),
-                |since| {
-                    presence
-                        .as_ref()
-                        .is_some_and(|presence| presence.left_since(since, clock))
-                },
-                reminder_now_us,
-            );
-        }
-        // Every reminder also waits for a pause in the talk, a few minutes
-        // at most: the person mid-conversation is not cut across by it
-        // (one on time, the first pause; a late one or a repeat, a longer one).
-        let overdue_may_begin = reminders
-            .as_ref()
-            .and_then(|reminders| reminders.offer(reminder_now_us))
-            .is_none_or(|offer| {
-                overdue_wait.may_begin(&offer, someone_here)
-                    && talk_pause.may_begin(
-                        &offer,
-                        said_at_us,
-                        (last_speech_us > 0).then_some(last_speech_us),
-                        reminder_now_us,
-                    )
-            });
-        if !overdue_may_begin {
-            reminder_held = None;
-        }
-        // A timer, alarm or reminder that falls due ends a computer's stream
-        // that plays, as a turn of the person's would: it is not made to wait
-        // behind sound that can go on for ten minutes.
-        // Only when the reminder can be said at all: with unasked speech
-        // paused or the cloud away it never begins, and the stream would die
-        // on every pass for nothing.
-        if overdue_may_begin
-            && reminders
-                .as_ref()
-                .is_some_and(|reminders| reminders.offer(reminder_now_us).is_some())
-            && unasked_session(&cloud, unasked_paused).is_some()
-            && end_stream_for(
-                owner,
-                reply,
-                trace,
-                "a reminder is due",
-                crate::receipt_history::STREAM_REMINDER_DUE,
-                |state| rig.publish(state),
-            )?
-        {
-            // As every loop-level cancel: the speaker was revoked first (the
-            // ownerless authority is published), and nothing of the ended
-            // turn stays queued or pending, so the reminder's own gates see
-            // the new authority this pass.
-            provider_queue.clear();
-            speaker_pending = None;
-            snapshot = owner.snapshot(now())?;
-            last_publish = monotonic_us();
-        }
-        if let Some(reminders) = reminders.as_mut()
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && speaker_pending.is_none()
-            && admission.idle_for_reminder()
-            && !submission_draining
-            && snapshot.listening_ready(MonoTime::from_micros(reminder_now_us))
-            && reminder_quiet(
-                reminder_now_us,
-                reminder_cycle_started_us,
-                last_speech_us,
-                last_capture,
-            )
-            && playback_mask.available(reminder_now_us)
-            && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
-            && let Some(offer) = idle_reminder_offer(
-                reminders,
-                reply,
-                look_wanted.or(look_parked.map(|parked| (parked.turn, parked.since_us))),
-                reminder_now_us,
-            )
-            && overdue_may_begin
-            && let Some(ticket) = for_skill(
-                says.as_mut(),
-                crate::say::Source::Schedule,
-                reminders.by_skill(),
-                &reminder_key(&offer),
-                None,
-                &mut reminder_held,
-                reminder_now_us,
-            )
-        {
-            snapshot = commit_reminder_turn(
-                owner,
-                reply,
-                &mut provider_queue,
-                offer,
-                reminders,
-                provider_session,
-                rig.playout_start_now(),
-                trace,
-                |state| rig.publish(state),
-            )?;
-            last_reminder_turn = reply.as_ref().map(|current| current.owner.turn());
-            last_publish = monotonic_us();
-            begun_for(ticket, reply);
-        }
-        // The link ready again: rings rung offline and not told are offered
-        // again, in their words (the Reviewer-lead's P2 on #8800).
-        if offline_rings
-            && cloud.ready_session().is_some()
-            && let Some(reminders) = reminders.as_mut()
-        {
-            reminders.link_ready();
-        }
-        // With no link, a due timer or reminder rings on time from its clip
-        // (`PAI_OFFLINE_RINGS`, #8632): the same gates as above but the
-        // session, and no wait for a skill's ask, whose words need the model.
-        if let Some(reminders) = reminders.as_mut()
-            && crate::offline_rings::rings_offline(
-                offline_rings,
-                cloud.ready_session(),
-                link_down_since,
-                reminder_now_us,
-                unasked_paused,
-            )
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && speaker_pending.is_none()
-            && admission.idle_for_reminder()
-            && !submission_draining
-            && snapshot.listening_ready(MonoTime::from_micros(reminder_now_us))
-            && reminder_quiet(
-                reminder_now_us,
-                reminder_cycle_started_us,
-                last_speech_us,
-                last_capture,
-            )
-            && playback_mask.available(reminder_now_us)
-            && let Some(offer) = idle_reminder_offer(
-                reminders,
-                reply,
-                look_wanted.or(look_parked.map(|parked| (parked.turn, parked.since_us))),
-                reminder_now_us,
-            )
-            && overdue_may_begin
-        {
-            let key = reminder_key(&offer);
-            // Rung offline before and not told (after a restart): sent back
-            // to wait for the link, so later rings go on (the
-            // Reviewer-lead's P2 on #8800).
-            if offer.rung_offline {
-                reminders.wait_for_link(&offer);
-                eprintln!(
-                    "pai-voice: a reminder rung offline already came due again with no link: it waits for the link, later rings go on (PAI_OFFLINE_RINGS)"
-                );
-            }
-            // No session seen yet: nothing read from the disk (Twelve's P3
-            // 1 on #8687). A reminder's own clip, else the generic line.
-            let chosen = if offer.rung_offline {
-                Err(None)
-            } else {
-                offline_ringer.choose(&key, cloud.last_session(), || {
-                    crate::offline_rings::ring_for(&offer, ring_clips.as_deref(), &own_clips)
-                })
-            };
-            match chosen {
-                Ok((session, ring)) => {
-                    let (own, clip) = match ring {
-                        crate::offline_rings::Ring::Own(clip) => (true, clip),
-                        crate::offline_rings::Ring::Generic(clip) => (false, clip),
-                        crate::offline_rings::Ring::Wait(_) => {
-                            unreachable!("a wait is no ring")
-                        }
-                    };
-                    // A reminder rung from the generic line: its words are
-                    // told once the link is back (#8708).
-                    let untold = !own && !offer.timer;
-                    let (timer, late_by_ms, frames) = (offer.timer, offer.late_by_ms, clip.len());
-                    let words = crate::offline_rings::words(
-                        &offer,
-                        own,
-                        ring_clips.as_deref().and_then(|cache| cache.owners()),
-                    );
-                    snapshot = commit_offline_ring(
-                        owner,
-                        reply,
-                        (clip, words),
-                        rig.playout_start_now(),
-                        trace,
-                        |state| rig.publish(state),
-                    )?;
-                    let current = reply
-                        .as_mut()
-                        .ok_or_else(|| io::Error::other("offline ring owner missing"))?;
-                    let mut receipt = reminders.admitted(
-                        offer,
-                        current.owner,
-                        snapshot.microphone_generation(),
-                        session,
-                    );
-                    if untold {
-                        receipt.untold();
-                    }
-                    current.reminder = Some(receipt);
-                    eprintln!(
-                        "pai-voice: a {} came due with no link: rung from {} (PAI_OFFLINE_RINGS)",
-                        if timer { "timer" } else { "reminder" },
-                        if own {
-                            "its own clip, in its words"
-                        } else if untold {
-                            "the generic line; its words are told once the link is back"
-                        } else {
-                            "its clip"
-                        }
-                    );
-                    record(
-                        trace,
-                        json!({"kind":"offline_ring","turn":current.owner.turn(),"timer":timer,
-                            "own_words":own,"untold":untold,
-                            "late_by_ms":late_by_ms,"frames":frames,"provider_session":session,"at_us":reminder_now_us}),
-                    )?;
-                    last_reminder_turn = Some(current.owner.turn());
-                    reminder_held = None;
-                    offline_ringer.rang();
-                    last_publish = monotonic_us();
-                }
-                Err(Some(why)) => {
-                    eprintln!(
-                        "pai-voice: a {} came due with no link and {why}: it waits for the link (PAI_OFFLINE_RINGS)",
-                        if offer.timer { "timer" } else { "reminder" },
-                    );
-                }
-                Err(None) => {}
-            }
-        }
-        // About 10 s before the soonest ring is due, the provider worker is
-        // asked once for its link's check, so a ring due in an outage
-        // nobody spoke in finds the link down and plays from its clip at
-        // the due time (`PAI_OFFLINE_RINGS`, the first builder's call on
-        // #8687). The second route skips it within a minute of the link
-        // found; every other provider takes nothing from it.
-        if offline_rings && let Some(soonest) = reminders.as_ref().and_then(|r| r.upcoming()) {
-            let key = (soonest.id, soonest.delivery);
-            if crate::offline_rings::asks_link_check(
-                offline_rings,
-                Some((&key, soonest.due_at_us)),
-                link_check_asked.as_ref(),
-                reminder_now_us,
-            ) && ask_link_check(&mut rig.provider, key, &mut link_check_asked)?
-            {
-                eprintln!(
-                    "pai-voice: a ring is due within 10 s: the link is checked once (PAI_OFFLINE_RINGS)"
-                );
-                record(
-                    trace,
-                    json!({"kind":"offline_ring_link_check","due_in_us":soonest.due_at_us.saturating_sub(reminder_now_us),
-                        "at_us":reminder_now_us}),
-                )?;
-            }
-        }
-        // A reminder held for its skill, and still offered, is said before
-        // anything else the lamp would say unasked: the say service and the
-        // news wait for it (Fourth on #1038).
-        let reminder_waiting = reminders.as_ref().is_some_and(|reminders| {
-            reminder_waits(&reminder_held, reminders.offer(monotonic_us()).as_ref())
-        });
-        // What another part asked the voice to say (#939): after a due
-        // reminder, before the news, through a reminder's
-        // gates and a quiet since the last turn that its priority sets.
+        // What another part asked the voice to say (#939): before the news,
+        // through the unasked words' gates and a quiet since the last turn that its priority sets.
         let say_now_us = if says.is_some() {
             monotonic_us()
         } else {
@@ -12442,8 +10893,7 @@ fn conversation_with_gate_inner(
             && snapshot.microphone_permission() == Permission::Allowed;
         if let Some(says) = says.as_mut()
             && (last_words_now
-                || (!reminder_waiting
-                    && says
+                || (says
                         .quiet_needed_us()
                         .is_some_and(|quiet| clock.saturating_sub(last_turn_us) >= quiet)
                     && reply.is_none()
@@ -12539,7 +10989,6 @@ fn conversation_with_gate_inner(
                     reply,
                     &mut provider_queue,
                     &turn,
-                    false,
                     "skill_says",
                     provider_session,
                     rig.playout_start_now(),
@@ -12717,8 +11166,7 @@ fn conversation_with_gate_inner(
             // speaker, a line still being admitted and an answer owed
             // (lamp-75c9, 3 Nov 18:45: a room line held back made a turn
             // wait 15 s).
-            } else if !reminder_waiting
-                && admission.idle_for_reminder()
+            } else if admission.idle_for_reminder()
                 && snapshot.listening_ready(MonoTime::from_micros(control_now_us))
                 && playback_mask.available(control_now_us)
                 && !(refused_hold && model_refusing.holds(control_now_us))
@@ -12736,7 +11184,6 @@ fn conversation_with_gate_inner(
                             reply,
                             &mut provider_queue,
                             &crate::say::Words::Text(prompt).turn().unwrap_or_default(),
-                            false,
                             "control_turn_prompt",
                             provider_session,
                             rig.playout_start_now(),
@@ -12791,6 +11238,31 @@ fn conversation_with_gate_inner(
                     );
                 }
             }
+            // What a person asked to be told, now due, ends a computer's
+            // stream that plays, as a turn of theirs would: it isn't made to
+            // wait behind sound that can go on for ten minutes. Only when it
+            // can be said: a talk needs its route, and a paused or muted
+            // lamp says nothing.
+            if says.for_person_next()
+                && !paused
+                && snapshot.microphone_permission() == Permission::Allowed
+                && (!says.talk_next() || unasked_session(&cloud, unasked_paused).is_some())
+                && end_stream_for(
+                    owner,
+                    reply,
+                    trace,
+                    crate::say::FOR_PERSON,
+                    crate::receipt_history::STREAM_FOR_PERSON,
+                    |state| rig.publish(state),
+                )?
+            {
+                // As every loop-level cancel: the speaker was revoked first,
+                // and nothing of the ended turn stays queued or pending.
+                provider_queue.clear();
+                speaker_pending = None;
+                snapshot = owner.snapshot(now())?;
+                last_publish = monotonic_us();
+            }
             let at_us = monotonic_us();
             let now_is = skill_sound_now(
                 SoundGates {
@@ -12816,8 +11288,6 @@ fn conversation_with_gate_inner(
                         last_speech_us,
                         last_capture,
                     ),
-                    reply_owed: look_wanted.is_some() || look_parked.is_some(),
-                    reminder_waiting,
                     since_turn_us: clock.saturating_sub(last_turn_us),
                 },
                 says,
@@ -12971,7 +11441,6 @@ fn conversation_with_gate_inner(
                         reply,
                         &mut provider_queue,
                         &words,
-                        false,
                         match offer.step {
                             pai_msgs::OnboardingStep::Privacy => "onboarding_privacy_invitation",
                             pai_msgs::OnboardingStep::HowYouSound => "onboarding_near_call_prompt",
@@ -13033,7 +11502,6 @@ fn conversation_with_gate_inner(
                     reply,
                     &mut provider_queue,
                     &note,
-                    false,
                     "lamp_leads_setup",
                     provider_session,
                     rig.playout_start_now(),
@@ -13073,7 +11541,6 @@ fn conversation_with_gate_inner(
                     && !paused
                     && playback_mask.available(at_us),
                 listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
-                reply_owed: look_wanted.is_some() || look_parked.is_some(),
                 last_said_us: last_spoke_us,
                 last_hum_us,
             };
@@ -13137,7 +11604,6 @@ fn conversation_with_gate_inner(
                         && !paused
                         && playback_mask.available(at_us),
                     listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
-                    reply_owed: look_wanted.is_some() || look_parked.is_some(),
                     last_said_us: last_spoke_us,
                     last_hum_us,
                 })
@@ -13204,7 +11670,6 @@ fn conversation_with_gate_inner(
                         && !paused
                         && playback_mask.available(at_us),
                     listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
-                    reply_owed: look_wanted.is_some() || look_parked.is_some(),
                     last_said_us: last_spoke_us,
                     last_hum_us: None,
                 },
@@ -13291,7 +11756,6 @@ fn conversation_with_gate_inner(
                         && !paused
                         && playback_mask.available(at_us),
                     listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
-                    reply_owed: look_wanted.is_some() || look_parked.is_some(),
                     last_said_us: last_spoke_us,
                     // Each misheard cut-in can get a hum, independent of taps.
                     last_hum_us: None,
@@ -13380,7 +11844,6 @@ fn conversation_with_gate_inner(
                     reply,
                     &mut provider_queue,
                     &crate::photo_faces::turn(&name, crate::language::at_start()),
-                    false,
                     "photo_face_ask",
                     provider_session,
                     rig.playout_start,
@@ -13414,7 +11877,6 @@ fn conversation_with_gate_inner(
             waits.poll(std::time::Instant::now());
         }
         if let Some(waits) = run_writes.as_mut()
-            && !reminder_waiting
             && crate::task_news::quiet_for_news(
                 true,
                 clock,
@@ -13460,7 +11922,6 @@ fn conversation_with_gate_inner(
                 reply,
                 &mut provider_queue,
                 &say.note(),
-                false,
                 crate::run_write_yes::BASIS,
                 provider_session,
                 rig.playout_start_now(),
@@ -13479,7 +11940,6 @@ fn conversation_with_gate_inner(
         // faces are read only when there is some.
         let long_make_now = (std::time::Instant::now(), crate::app_make::now_unix_ms());
         if let Some(tells) = long_makes.as_mut()
-            && !reminder_waiting
             && tells.has_news(long_make_now.0, long_make_now.1)
             && !room.busy()
             && reply.is_none()
@@ -13516,7 +11976,6 @@ fn conversation_with_gate_inner(
                 reply,
                 &mut provider_queue,
                 &note,
-                false,
                 crate::long_make::BASIS,
                 provider_session,
                 rig.playout_start_now(),
@@ -13635,7 +12094,6 @@ fn conversation_with_gate_inner(
                     ) || news.sign_in_waits();
                     let past = whole || short.is_some();
                     news.held(crate::task_news::Gates {
-                        reminder: reminder_waiting,
                         not_quiet: !pause || (!past && !quiet),
                         nobody: !there,
                         room_busy: !past && room_busy,
@@ -13654,7 +12112,6 @@ fn conversation_with_gate_inner(
         // first in line, never handed on as heard (#8240).
         if let Some(note) = overdue_short.as_ref()
             && let Some(news) = task_news.as_mut()
-            && !reminder_waiting
             && overdue_pause
             && open_for_news(reply, &provider_queue, &admission, submission_draining)
             && snapshot.listening_ready(now())
@@ -13672,7 +12129,6 @@ fn conversation_with_gate_inner(
                 reply,
                 &mut provider_queue,
                 note,
-                false,
                 crate::task_news::BASIS,
                 provider_session,
                 rig.playout_start_now(),
@@ -13684,7 +12140,6 @@ fn conversation_with_gate_inner(
         }
         if let Some(news) = task_news.as_mut()
             && overdue_short.is_none()
-            && !reminder_waiting
             && news.waiting().is_some()
             && overdue_pause
             && {
@@ -13755,7 +12210,6 @@ fn conversation_with_gate_inner(
                 reply,
                 &mut provider_queue,
                 &crate::task_news::note_told(&told),
-                false,
                 crate::task_news::BASIS,
                 provider_session,
                 rig.playout_start_now(),
@@ -14527,9 +12981,6 @@ struct SoundGates<'a> {
     heard_quiet: bool,
     /// The same for [`crate::say::ANSWER_PAUSE_US`].
     heard_pause: bool,
-    /// The head cue's: the lamp said it would look, and owes the answer.
-    reply_owed: bool,
-    reminder_waiting: bool,
     since_turn_us: u64,
 }
 
@@ -14550,8 +13001,6 @@ fn skill_sound_now(gates: SoundGates<'_>, says: &crate::say::Says) -> crate::say
             || !gates.playback_mask.available(gates.at_us),
         listening: line_open || !gates.heard_quiet,
         talked_over: line_open || !gates.heard_pause,
-        reply_owed: gates.reply_owed,
-        reminder_waiting: gates.reminder_waiting,
         since_turn_us: gates.since_turn_us,
         since_sound_us: says
             .last_sound_us()
@@ -14881,13 +13330,12 @@ fn closes_conversation(reason: &str, muted: bool) -> bool {
     !muted && [CONTROL_ENDED, HAND_STOP, SPOKEN_STOP].contains(&reason)
 }
 
-/// A provider input that is the lamp's own words (a written line or a
-/// reminder), not a person's line on its way: only these count as the lamp
+/// A provider input that is the lamp's own words, not a person's line on its way: only these count as the lamp
 /// speaking when a computer's turn is asked.
 fn own_words(input: &ProviderInput) -> bool {
     matches!(
         input,
-        ProviderInput::Written { .. } | ProviderInput::Talk { .. } | ProviderInput::Reminder { .. }
+        ProviderInput::Written { .. } | ProviderInput::Talk { .. }
     )
 }
 
@@ -14953,7 +13401,6 @@ fn play_exact_line(
             reply,
             provider_queue,
             "",
-            false,
             "mind_talk",
             session,
             playout_start,
@@ -15221,7 +13668,7 @@ fn heard_nothing_for(
         .is_some_and(|age| age >= quiet_us)
 }
 
-/// What a due reminder or news waits for (#939, (c)). A skill's `from` ask
+/// What news waits for (#939, (c)). A skill's `from` ask
 /// for what `source` keeps, if one waits, is taken: `Some(Some(ticket))`,
 /// to say it with that ask's ticket, with the switch or without it. With
 /// `by_skill` and no ask yet: `None` to wait, and `Some(None)` once it has
@@ -15270,7 +13717,6 @@ fn for_skill(
         eprintln!(
             "pai-voice: no skill asked for the {} due within {} s: said by the voice",
             match source {
-                crate::say::Source::Schedule => "reminder",
                 crate::say::Source::Tasks => "news",
                 crate::say::Source::Onboarding => "onboarding invitation",
             },
@@ -15281,46 +13727,6 @@ fn for_skill(
     } else {
         None
     }
-}
-
-/// The voice loop's step for a reminder the model left for later (#10683):
-/// takes the model's `stay_quiet` on the reminder's turn
-/// ([`crate::reminders::Reminders::left_for_later`]) into `chosen`, and
-/// tells the consumer to offer it again once
-/// [`crate::reminders::ChosenQuiet::again`] says so. `heard` is when a
-/// person's line was last heard and whether someone is at the lamp, `left`
-/// whether the face there at a moment has stayed gone since.
-pub(crate) fn offer_quiet_one_again(
-    chosen: &mut crate::reminders::ChosenQuiet,
-    reminders: &mut crate::reminders::Reminders,
-    (said_at_us, present): (Option<u64>, bool),
-    left: impl Fn(u64) -> bool,
-    now_us: u64,
-) {
-    if let Some(due_at_us) = reminders.left_for_later() {
-        chosen.chose(now_us, due_at_us);
-    }
-    if chosen.again(said_at_us, present, left, now_us) {
-        reminders.quiet_over();
-    }
-}
-
-/// The key a reminder offer is held by for its skill: its store, item and
-/// delivery.
-fn reminder_key(offer: &crate::reminders::Offer) -> String {
-    format!(
-        "{}/{}/{}",
-        offer.token.key.store_id, offer.token.key.id, offer.token.key.delivery
-    )
-}
-
-/// Whether the reminder held for its skill (`held`, by [`for_skill`]) is the
-/// one still offered: while it is, nothing else unasked is said first. One
-/// no longer offered (said, or let go) holds nothing.
-fn reminder_waits(held: &Option<(String, u64)>, offered: Option<&crate::reminders::Offer>) -> bool {
-    held.as_ref()
-        .zip(offered)
-        .is_some_and(|((key, _), offer)| *key == reminder_key(offer))
 }
 
 /// [`for_skill`] for the news first in line. News waits for its skill from when
@@ -15357,8 +13763,7 @@ fn news_for_skill(
 /// back past that by nobody there or by a talk would otherwise wait 10 s
 /// more, in silence, for an ask that never comes again. So it is told as
 /// soon as it can be, by the voice; within those 10 s, with the skill's
-/// ask, as before. A reminder is held from when it can be said, since
-/// Reminders asks only then (`skills/reminders`, `voice/state` resting).
+/// ask, as before.
 fn hold_from(held: &mut Option<(String, u64)>, key: &str, found_us: Option<u64>) {
     if let Some(found_us) = found_us
         && held.as_ref().is_none_or(|(held_key, _)| held_key != key)
@@ -15394,65 +13799,6 @@ fn begun_for(ticket: Option<crate::say::Ticket>, reply: &mut Option<Reply>) {
             current.say = Some(ticket);
         }
     }
-}
-
-/// A prepared reminder waits behind an existing turn's promised follow-up,
-/// including the gap after its final PCM retires and before the next owner.
-fn idle_reminder_offer(
-    reminders: &crate::reminders::Reminders,
-    reply: &Option<Reply>,
-    look_wanted: Option<(u64, u64)>,
-    now_us: u64,
-) -> Option<crate::reminders::Offer> {
-    if reply.is_some() || look_wanted.is_some() {
-        return None;
-    }
-    reminders.offer(now_us)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn record_look_intent(
-    enabled: bool,
-    request: Option<u64>,
-    text: &str,
-    last_reminder_turn: Option<u64>,
-    service_turn: Option<u64>,
-    answer_opening: &mut Option<(u64, String)>,
-    look_wanted: &mut Option<(u64, u64)>,
-    trace: &mut SessionState,
-) -> Result<()> {
-    // A turn the lamp wrote itself (its own look, a hello, a "Sorry?", a
-    // reminder) takes no still from its words: nobody spoke, so pictures
-    // cannot chain with nobody speaking. The worker's `heard` rule.
-    // Nor does a turn whose model called a linked service
-    // (`service_turn`, lamp-9adf, 4 Nov 21:45): its "Let me look." was a
-    // calendar or a mail box being read, never the room.
-    let Some(turn) = request.filter(|turn| {
-        enabled
-            && last_reminder_turn.is_none_or(|reminder| *turn > reminder)
-            && service_turn != Some(*turn)
-            && own_turn().load(std::sync::atomic::Ordering::Acquire) != *turn
-    }) else {
-        return Ok(());
-    };
-    // Ordinary answer words retain the existing camera-request policy. Stored
-    // reminder text, including a delayed transcript, is never that authority.
-    if answer_opening.as_ref().map(|(of, _)| *of) != Some(turn) {
-        *answer_opening = Some((turn, String::new()));
-    }
-    if let Some((_, opening)) = answer_opening.as_mut()
-        && opening.len() < 64
-    {
-        opening.push_str(text);
-        if look_wanted.map(|(of, _)| of) != Some(turn) && crate::speak_up::asks_to_look(opening) {
-            *look_wanted = Some((turn, monotonic_us()));
-            record(
-                trace,
-                json!({"kind":"look_asked","turn":turn,"at_us":monotonic_us()}),
-            )?;
-        }
-    }
-    Ok(())
 }
 
 /// With the microphone just permitted: the eyes (`pai-eyes`, a process of
@@ -15509,655 +13855,6 @@ fn tell_eyes_no(eyes: Option<&mut crate::body_link::EyesLink>, exit: &str) {
     }
 }
 
-/// A full look's still asked for, once a turn (#836): of the eyes link's
-/// keeper, which takes it from `camera/image` (#10152). Whether it was
-/// asked now.
-fn ask_for_still(
-    look: &mut crate::sight::Look,
-    eyes: Option<&mut crate::body_link::EyesLink>,
-    turn: u64,
-    clock: u64,
-    trace: &mut SessionState,
-) -> Result<bool> {
-    let Some((id, side)) = look.ask(turn) else {
-        return Ok(false);
-    };
-    if let Some(eyes) = eyes {
-        eyes.look_full(id, side);
-    }
-    #[cfg(test)]
-    if TEST_EYES_ANSWER.get()
-        && let Some(path) = TEST_FULL_LOOK.with(|still| still.borrow().clone())
-    {
-        std::fs::write(path, crate::sight::still_of(id))?;
-    }
-    record(
-        trace,
-        json!({"kind":"look_full_asked","turn":turn,"side":side,"at_us":clock}),
-    )?;
-    Ok(true)
-}
-
-/// A look parked by a newer line that began before it went
-/// (`PAI_LOOK_OUTLASTS_WORDLESS`): the look's turn, the newest turn begun
-/// since, when it was parked, and whether any of those turns played.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ParkedLook {
-    pub(crate) turn: u64,
-    by_turn: u64,
-    pub(crate) since_us: u64,
-    played: bool,
-    /// The line told this look held (`LookHeld`, `PAI_LOOK_CARRIES_STILL`),
-    /// which may carry it: what it plays (a wait sound, "my thoughts are
-    /// slow") counts only once it leaves the hand without putting the look
-    /// back (`LookPutBack`) or answering it (`LookCarried`).
-    carrying: Option<u64>,
-    carry_played: bool,
-    /// The line that put this look back (`LookPutBack`): nothing it plays
-    /// after (its "my thoughts are slow") is an answer that drops it.
-    put_back: Option<u64>,
-    /// The line told the look before a newer one was, and what it played:
-    /// kept until its put-back comes, or until the newer line's first output
-    /// from the route (`Started`), by which its put-back would have come;
-    /// then what it played counts (the review's P2 on #9756: a newer line's
-    /// tell wiped an answer the earlier line played without the look).
-    previous: Option<(u64, bool)>,
-}
-
-/// What a parked look does on a step of the loop ([`ParkedLook::step`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Parked {
-    Waits,
-    GoesOn,
-    Dropped(&'static str),
-}
-
-impl ParkedLook {
-    pub(crate) fn new(turn: u64, by_turn: u64, since_us: u64) -> Self {
-        Self {
-            turn,
-            by_turn,
-            since_us,
-            played: false,
-            carrying: None,
-            carry_played: false,
-            put_back: None,
-            previous: None,
-        }
-    }
-
-    /// The line `line` was told this look held: it may carry it. A line told
-    /// it before keeps what it played aside until its put-back or `line`'s
-    /// first output ([`Self::started`]).
-    pub(crate) fn told_held(&mut self, line: u64) {
-        if self.carrying == Some(line) {
-            return;
-        }
-        if let Some(earlier) = self.carrying.take() {
-            // One kept aside already had its chance: what it played counts.
-            if let Some((_, played)) = self.previous.take() {
-                self.played |= played;
-            }
-            self.previous = Some((earlier, std::mem::take(&mut self.carry_played)));
-        }
-        self.carrying = Some(line);
-    }
-
-    /// The route's first output for `line` (`Started`): a line told the look
-    /// before it has sent no put-back by now, so what it played counts.
-    pub(crate) fn started(&mut self, line: u64) {
-        if self.carrying == Some(line)
-            && let Some((_, played)) = self.previous.take()
-        {
-            self.played |= played;
-        }
-    }
-
-    /// The line `line` put this look back (`LookPutBack`): its answer played
-    /// nothing, so what it played never drops the look. False when it is
-    /// not the line told this look held.
-    pub(crate) fn put_back_by(&mut self, line: u64) -> bool {
-        if self.carrying == Some(line) {
-            self.carrying = None;
-            self.carry_played = false;
-        } else if self.previous.is_some_and(|(earlier, _)| earlier == line) {
-            // Put back by a line a newer one has cut: what it played goes.
-            self.previous = None;
-        } else {
-            return false;
-        }
-        self.put_back = Some(line);
-        true
-    }
-
-    /// One step, given the reply in hand (its turn, and whether it plays)
-    /// at `now_us`. A turn begun after the one that parked it waits as that
-    /// one did (room sound often comes in runs); one that plays drops the
-    /// look; with no reply in hand and nothing played, the look goes on.
-    pub(crate) fn step(&mut self, reply: Option<(u64, bool)>, now_us: u64) -> Parked {
-        if let Some((turn, plays)) = reply
-            && turn != self.turn
-        {
-            self.by_turn = self.by_turn.max(turn);
-            // The line that may carry the look: its sound waits for what it
-            // did with the look (the look run on #9756, 9 Dec: "22." played
-            // a wait sound, gave up with nothing said, and put the look back
-            // after the look had been dropped for that sound).
-            if self.carrying == Some(turn) {
-                self.carry_played |= plays;
-            } else if self.put_back != Some(turn) {
-                self.played |= plays;
-            }
-        }
-        // That line has left the hand with neither tell: it answered without
-        // the look, so what it played counts.
-        if let Some(line) = self.carrying
-            && reply.is_none_or(|(turn, _)| turn != line)
-        {
-            self.carrying = None;
-            self.played |= std::mem::take(&mut self.carry_played);
-        }
-        if self.played {
-            return Parked::Dropped("a line begun before it was answered");
-        }
-        if now_us.saturating_sub(self.since_us) > crate::sight::PARKED_LOOK_WAITS.as_micros() as u64
-        {
-            return Parked::Dropped("the lines that parked it did not end in time");
-        }
-        match reply {
-            None => Parked::GoesOn,
-            Some(_) => Parked::Waits,
-        }
-    }
-}
-
-/// The look `turn` parked by the line `by_turn` at `now_us`, its wait
-/// counted from its first park: `first`, the look last parked and when it
-/// was first parked, keeps that time for a look parked before and gone on,
-/// so all its waits together stay within [`crate::sight::PARKED_LOOK_WAITS`]
-/// in a run of wordless lines with gaps between them (the Reviewer-lead's P2
-/// on #9684), and records it for a look parked for the first time.
-pub(crate) fn park_look(
-    first: &mut Option<(u64, u64)>,
-    turn: u64,
-    by_turn: u64,
-    now_us: u64,
-) -> ParkedLook {
-    let since = first
-        .filter(|(of, _)| *of == turn)
-        .map_or(now_us, |(_, since)| since);
-    *first = Some((turn, since));
-    ParkedLook::new(turn, by_turn, since)
-}
-
-/// Why a parked look that would go on is dropped: a newer look was asked
-/// while it was parked, and that one goes ([`ParkedLook`]).
-pub(crate) const PARKED_LOOK_OVERTAKEN: &str = "a newer look was asked while it was parked";
-
-/// A look `turn` the coordinator dropped: when it was told held with a line
-/// (`LookHeld`, `told`), the route is told it is let go (`LookLetGo`), so
-/// that line never carries it after (the re-review's P3 on #9756), and it is
-/// said (`look_let_go_told`). Only into that line's own input while it is
-/// still open, the line the reply in hand and no End queued or sent
-/// (`Reply::takes_marks`): queued for another owner, or none, it could never
-/// be sent and the flush would fail (#7219; the re-review's P2 on #9756).
-/// Otherwise the tell is dropped and said (`look_let_go_untold`): the route
-/// lets that parked ask go itself as the line ends when the line played its
-/// answer, or once it is stale.
-fn tell_look_let_go(
-    told: &mut Option<(u64, u64)>,
-    turn: u64,
-    reply: Option<&Reply>,
-    queue: &mut VecDeque<ProviderInput>,
-    privacy_generation: u64,
-    trace: &mut SessionState,
-    at_us: u64,
-) -> Result<()> {
-    match look_let_go(told, turn, reply, privacy_generation) {
-        None => Ok(()),
-        Some(Ok(input)) => {
-            let (line, look) = match &input {
-                ProviderInput::LookLetGo { request, look, .. } => (*request, *look),
-                _ => unreachable!("look_let_go gives only a LookLetGo"),
-            };
-            queue.push_back(input);
-            record(
-                trace,
-                json!({"kind":"look_let_go_told","turn":look,"by_turn":line,"at_us":at_us}),
-            )
-        }
-        Some(Err((line, look))) => record(
-            trace,
-            json!({"kind":"look_let_go_untold","turn":look,"by_turn":line,"at_us":at_us}),
-        ),
-    }
-}
-
-/// [`tell_look_let_go`]'s decision for the dropped look `turn`: `None` when
-/// it was told held with no line; else that tell is spent, and it is the
-/// input to queue (`Ok`) only while the told line is the reply in hand with
-/// its input still open ([`Reply::takes_marks`]), or the line and look left
-/// untold (`Err`).
-fn look_let_go(
-    told: &mut Option<(u64, u64)>,
-    turn: u64,
-    reply: Option<&Reply>,
-    privacy_generation: u64,
-) -> Option<std::result::Result<ProviderInput, (u64, u64)>> {
-    let (line, look) = told.take_if(|(_, look)| *look == turn)?;
-    if reply.is_some_and(|current| current.owner.turn() == line && current.takes_marks()) {
-        Some(Ok(ProviderInput::LookLetGo {
-            request: line,
-            privacy_generation,
-            look,
-        }))
-    } else {
-        Some(Err((line, look)))
-    }
-}
-
-/// The look held as a line begins, for `PAI_LOOK_CARRIES_STILL` (`carries`):
-/// the one parked, or else the one about to go, and the id its still was
-/// asked with ([`crate::sight::Look::asked_for`]). None with the switch
-/// off, with no look held, with none of its still asked, or for a skill's
-/// search look about to go (`search`), which is never parked and so never
-/// carried (the Reviewer-lead's P2 on #9684): nothing may go with the line
-/// then.
-fn held_look(
-    carries: bool,
-    wanted: Option<(u64, u64)>,
-    parked: Option<ParkedLook>,
-    search: Option<u64>,
-    look: &crate::sight::Look,
-) -> Option<(u64, u64)> {
-    if !carries {
-        return None;
-    }
-    let turn = parked.map(|parked| parked.turn).or(wanted
-        .map(|(turn, _)| turn)
-        .filter(|turn| search != Some(*turn)))?;
-    Some((turn, look.asked_for(turn)?))
-}
-
-/// `PAI_LOOK_ANSWER_OUTLASTS`: the look of turn `look` (the one that said
-/// it would look) and `turn`, the turn the lamp wrote with its still to
-/// answer it, with when a newer line first cut that look's answer, if one
-/// did. Kept until a stop, a mute or a gap, or the next look's answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LookAnswer {
-    pub(crate) look: u64,
-    pub(crate) turn: u64,
-    first_cut_us: Option<u64>,
-}
-
-/// What a line admitted over a look's answer does with it
-/// ([`LookAnswer::cut`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AnswerCut {
-    /// Nothing: the turn it replaces is no look's answer, or some of that
-    /// answer played.
-    Not,
-    /// The look `look`, its answer turn `answer` cut before any of it
-    /// played: parked as a look a newer line began before.
-    Parks { look: u64, answer: u64 },
-    /// As `Parks`, but its answer was first cut longer ago than
-    /// [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`]: dropped.
-    TooLong { look: u64, answer: u64 },
-}
-
-impl LookAnswer {
-    /// The answer turn `turn` committed for the look `look`. One going on
-    /// after its answer was cut keeps when that first was, so a look cut
-    /// over and over is let go in the end.
-    pub(crate) fn committed(previous: Option<Self>, look: u64, turn: u64) -> Self {
-        Self {
-            look,
-            turn,
-            first_cut_us: previous
-                .filter(|previous| previous.look == look)
-                .and_then(|previous| previous.first_cut_us),
-        }
-    }
-
-    /// A line admitted at `now_us` over `reply`, the turn in hand and
-    /// whether any of it played: a cut of this look's answer when that
-    /// turn is its answer and none of it played.
-    pub(crate) fn cut(&mut self, reply: Option<(u64, bool)>, now_us: u64) -> AnswerCut {
-        let Some((turn, played)) = reply else {
-            return AnswerCut::Not;
-        };
-        if turn != self.turn || played {
-            return AnswerCut::Not;
-        }
-        let first = *self.first_cut_us.get_or_insert(now_us);
-        let (look, answer) = (self.look, self.turn);
-        if now_us.saturating_sub(first) > crate::sight::LOOK_ANSWER_OUTLASTS_FOR.as_micros() as u64
-        {
-            AnswerCut::TooLong { look, answer }
-        } else {
-            AnswerCut::Parks { look, answer }
-        }
-    }
-
-    /// Whether this is the answer of the look `look` and was first cut more
-    /// than [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`] before `now_us`: the
-    /// look, parked and about to go on, is dropped instead, so lines of
-    /// room sound that run on never send an old still late (the
-    /// Reviewer-lead's P3 on #9896: first cut at 0 s, cut again at 29.9 s,
-    /// and its turn went at 45 s).
-    pub(crate) fn outlasted(&self, look: u64, now_us: u64) -> bool {
-        self.look == look
-            && self.first_cut_us.is_some_and(|first| {
-                now_us.saturating_sub(first)
-                    > crate::sight::LOOK_ANSWER_OUTLASTS_FOR.as_micros() as u64
-            })
-    }
-}
-
-/// Whether `PAI_LOOK_ANSWER_OUTLASTS` (`on`) is in effect: only with
-/// `PAI_LOOK_OUTLASTS_WORDLESS` (`outlasts`), whose parked look it parks,
-/// and a full look (`full`), whose still goes again with the look's turn.
-/// Without one, that turn takes the eyes' newest frame, which may no longer
-/// show what was asked about (the Reviewer-lead's P3 on #9896).
-pub(crate) fn answer_outlasts(on: bool, outlasts: bool, full: bool) -> bool {
-    on && outlasts && full
-}
-
-/// A look parked by a newer line (`PAI_LOOK_OUTLASTS_WORDLESS`) whose lines
-/// played nothing, at `now_us`: `None` when it goes on, or why it is dropped.
-/// Its answer first cut too long ago (`answer`, `PAI_LOOK_ANSWER_OUTLASTS`),
-/// or a newer look `wanted` meanwhile, drops it.
-pub(crate) fn parked_goes_on(
-    turn: u64,
-    wanted: bool,
-    answer: Option<LookAnswer>,
-    now_us: u64,
-) -> Option<&'static str> {
-    if answer.is_some_and(|answer| answer.outlasted(turn, now_us)) {
-        Some(ANSWER_CUT_TOO_LONG)
-    } else if wanted {
-        Some(PARKED_LOOK_OVERTAKEN)
-    } else {
-        None
-    }
-}
-
-/// Why a look whose answer a line cut is dropped, not parked or sent on: it
-/// was first cut longer ago than [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`].
-pub(crate) const ANSWER_CUT_TOO_LONG: &str = "its answer was cut by lines for too long";
-
-/// Why a look whose answer a line cut is dropped, not parked: a newer look
-/// is wanted or parked, and that one goes.
-pub(crate) const ANSWER_CUT_OVERTAKEN: &str = "a newer look was asked while it was answered";
-
-/// `PAI_LOOK_ANSWER_OUTLASTS`: the line `line`, just admitted, cut a look's
-/// answer turn before any of it played (`cut`). The look is parked as one
-/// that line began before (`PAI_LOOK_OUTLASTS_WORDLESS`, [`ParkedLook`]):
-/// it goes on, answered from the still it took, once that line and any after
-/// it end with nothing played, and is dropped if one plays, as a parked look
-/// is. A newer look wanted or parked goes in its place; a look whose answer
-/// was first cut too long ago is dropped. Each is said in the journal.
-fn park_cut_answer(
-    cut: AnswerCut,
-    line: u64,
-    parked: &mut Option<ParkedLook>,
-    wanted: Option<(u64, u64)>,
-    trace: &mut SessionState,
-    at_us: u64,
-) -> Result<()> {
-    let (look, answer, why) = match cut {
-        AnswerCut::Not => return Ok(()),
-        AnswerCut::TooLong { look, answer } => (look, answer, Some(ANSWER_CUT_TOO_LONG)),
-        AnswerCut::Parks { look, answer } if wanted.is_some() || parked.is_some() => {
-            (look, answer, Some(ANSWER_CUT_OVERTAKEN))
-        }
-        AnswerCut::Parks { look, answer } => (look, answer, None),
-    };
-    if let Some(why) = why {
-        eprintln!(
-            "pai-voice: request {line} began before request {answer}, the answer to request {look}'s look, played: the look is dropped: {why} (PAI_LOOK_ANSWER_OUTLASTS)"
-        );
-        return record(
-            trace,
-            json!({"kind":"look_dropped","turn":look,"by":"answer","why":why,"answer":answer,"by_turn":line,"at_us":at_us}),
-        );
-    }
-    *parked = Some(ParkedLook::new(look, line, at_us));
-    eprintln!(
-        "pai-voice: request {line} began before request {answer}, the answer to request {look}'s look, played: the look is parked, to be answered if that line plays nothing (PAI_LOOK_ANSWER_OUTLASTS)"
-    );
-    record(
-        trace,
-        json!({"kind":"look_answer_parked","turn":look,"answer":answer,"by_turn":line,"at_us":at_us}),
-    )
-}
-
-/// A push on the body (#2904) with the search's held look `held`: whether
-/// it drops the look wanted now, and whether it drops the look parked by a
-/// newer line (`PAI_LOOK_OUTLASTS_WORDLESS`), each only when it is the
-/// held one. A parked look would be wanted again once that line ends, so
-/// a push ends it as it ends a wanted one (the Reviewer-lead's P2 on
-/// #9684).
-fn pushed_looks(
-    held: Option<u64>,
-    wanted: Option<(u64, u64)>,
-    parked: Option<ParkedLook>,
-) -> (bool, bool) {
-    let is_held = |turn: u64| held == Some(turn);
-    (
-        wanted.is_some_and(|(turn, _)| is_held(turn)),
-        parked.is_some_and(|parked| is_held(parked.turn)),
-    )
-}
-
-/// Whether a tool's look for `turn` may ask the eyes now (#941): once the
-/// turn's first audio plays or its reply is over, whichever is first. Not
-/// at the answer: pai-skills has only just sent the head down. Another
-/// turn's reply drops the look, and asks nothing.
-fn tool_look_due(reply: Option<&Reply>, turn: u64) -> bool {
-    reply.is_none_or(|current| current.owner.turn() == turn && current.playback.is_some())
-}
-
-/// A look owed to `turn`, whose answer was cut off unsaid, is dropped and
-/// says so: no still goes for an answer nobody heard.
-fn drop_unsaid_look(
-    look_wanted: &mut Option<(u64, u64)>,
-    look_held: Option<(u64, u64)>,
-    turn: u64,
-    why: &str,
-    trace: &mut SessionState,
-) -> Result<()> {
-    if look_wanted.take_if(|(of, _)| *of == turn).is_some() {
-        let by = if look_held.is_some_and(|(of, ..)| of == turn) {
-            "tool"
-        } else {
-            "words"
-        };
-        record(
-            trace,
-            json!({"kind":"look_dropped","turn":turn,"by":by,"why":why,"at_us":monotonic_us()}),
-        )?;
-    }
-    Ok(())
-}
-
-/// The model called a linked service for `turn` (the second route's
-/// `ServiceCalled`). Seen on lamp-9adf on 4 Nov 21:45: asked "what's on my
-/// calendar tomorrow?", the model opened "Let me look.", called
-/// `service_read`, and once its answer was over the lamp took a picture and
-/// described the room unasked ("I see a laptop screen…"). A line in the
-/// function's description did not stop the model saying it, so the voice
-/// reads it as the look-up it was: a look asked by the turn's words is
-/// dropped and says so, and `record_look_intent` takes none from its later
-/// words. A tool's look for the turn (`look_held`, #941) is the skill's,
-/// never the words', and stands.
-fn service_called(
-    service_turn: &mut Option<u64>,
-    look_wanted: &mut Option<(u64, u64)>,
-    look_held: Option<(u64, u64)>,
-    turn: u64,
-    trace: &mut SessionState,
-) -> Result<()> {
-    *service_turn = Some(turn);
-    if look_held.is_some_and(|(of, ..)| of == turn) {
-        return Ok(());
-    }
-    drop_unsaid_look(
-        look_wanted,
-        look_held,
-        turn,
-        "its turn called a linked service",
-        trace,
-    )
-}
-
-/// `PAI_LOOK_SAYS_AT_ONCE`: a still asked as the phrase was said this long
-/// or more before the look's ask is asked again, so the look turn, which
-/// goes within moments of that ask, still finds it fresh
-/// ([`crate::sight::FULL_FRESH`], 15 s, past which it goes with no picture).
-pub(crate) const AT_ONCE_STILL_AGAIN_AFTER: Duration = Duration::from_secs(10);
-
-/// `PAI_LOOK_SAYS_AT_ONCE` ([`crate::look_at_once`]): the second route said
-/// "Let me look." as a forced round 1 was asked (`LookAtOnce`), and the
-/// coordinator took it as a look its words asked; the look `request` asks now
-/// (its call, or the route's own ask for a round with none) is that same
-/// look, one look taken once, and its wait to begin
-/// ([`crate::sight::LOOK_BEGINS_WITHIN`]) counts from `now_us`, not from the
-/// phrase: a slow round 1 never lets the look go
-/// after the phrase with nothing said (the independent review's P3). A still
-/// asked [`AT_ONCE_STILL_AGAIN_AFTER`] or more before is let go, so the loop
-/// asks a fresh one (the second review's P3: one taken more than 15 s before
-/// the look went with no picture). True when it was that look.
-fn renew_words_look(
-    look_wanted: &mut Option<(u64, u64)>,
-    look: &mut crate::sight::Look,
-    request: u64,
-    now_us: u64,
-) -> bool {
-    let Some((_, asked_us)) = look_wanted.as_mut().filter(|(of, _)| *of == request) else {
-        return false;
-    };
-    let waited = Duration::from_micros(now_us.saturating_sub(*asked_us));
-    let again = waited >= AT_ONCE_STILL_AGAIN_AFTER && look.ask_afresh(request);
-    eprintln!(
-        "pai-voice: request {request}'s look asked by its words is asked now, {} ms on: its wait to begin counts from here{} ({})",
-        waited.as_millis(),
-        if again {
-            ", and its still is asked again"
-        } else {
-            ""
-        },
-        crate::look_at_once::ENVIRONMENT
-    );
-    *asked_us = now_us;
-    true
-}
-
-/// `PAI_LOOK_SAYS_AT_ONCE`: the route said its look phrase at once for the
-/// spoken line `request` (`LookAtOnce`): the look it asks is wanted now, as
-/// [`record_look_intent`] takes one from the lamp's words, whatever language
-/// the phrase is said in (the third review's P3: read from its English words
-/// alone, a phrase in Vietnamese left no look to park for a line that cut in
-/// before the call, and nothing followed it). Only with looks on, for the
-/// turn in hand (`current`), never a reminder's, a linked service's, or one
-/// whose look was taken back (`taken_back`), and once: the phrase's words after
-/// it ask nothing more.
-fn at_once_look_wanted(
-    enabled: bool,
-    request: u64,
-    current: Option<u64>,
-    (last_reminder_turn, service_turn, taken_back): (Option<u64>, Option<u64>, Option<u64>),
-    look_wanted: &mut Option<(u64, u64)>,
-    trace: &mut SessionState,
-) -> Result<()> {
-    if !enabled
-        || current != Some(request)
-        || last_reminder_turn.is_some_and(|reminder| request <= reminder)
-        || service_turn == Some(request)
-        || taken_back == Some(request)
-        || look_wanted.is_some_and(|(of, _)| of == request)
-    {
-        return Ok(());
-    }
-    let now = monotonic_us();
-    *look_wanted = Some((request, now));
-    eprintln!(
-        "pai-voice: request {request}'s look phrase was said at once: its look is wanted now ({})",
-        crate::look_at_once::ENVIRONMENT
-    );
-    record(
-        trace,
-        json!({"kind":"look_asked","turn":request,"at_us":now}),
-    )
-}
-
-/// `PAI_LOOK_SAYS_AT_ONCE`: the route took back the look its phrase, said
-/// at once, asked for `request` (`LookAtOnce` with `taken_back`: its round 1
-/// refused before any look was asked, a usage limit or a 4xx): the look its
-/// words asked is dropped and says so, so no still is sent for it, whether
-/// the turn then fails or ends with a line of the lamp's own (a timer rung
-/// at the limit). A look asked for it by a call (`look_held`) stands.
-fn taken_back_look(
-    look_wanted: &mut Option<(u64, u64)>,
-    look_held: Option<(u64, u64)>,
-    request: u64,
-    trace: &mut SessionState,
-) -> Result<()> {
-    if look_held.is_some_and(|(of, ..)| of == request) {
-        return Ok(());
-    }
-    drop_unsaid_look(
-        look_wanted,
-        look_held,
-        request,
-        "its round was refused before its look was asked",
-        trace,
-    )
-}
-
-/// A skill's tool asked for a look in its answer (#941): the full look is
-/// taken for that turn as if the lamp had said it would look, whatever the
-/// model says. Only with a full look on (`PAI_LOOK_FULL`), only for the
-/// turn in hand, never for a reminder's, and once a turn: the model's own
-/// "Let me take a look." after it asks nothing more. A look call in a turn
-/// whose model also called a linked service stands, as [`service_called`]
-/// keeps a held one: "what's on my calendar, and what's this I'm holding?"
-/// reads the calendar and then looks. `PAI_LOOK_BEFORE_WORDS`'s own look,
-/// asked when the model made no call, is never asked after any call in the
-/// turn: the second route stops it there (#9612's review).
-fn record_tool_look(
-    full: bool,
-    request: u64,
-    current: Option<u64>,
-    last_reminder_turn: Option<u64>,
-    look_wanted: &mut Option<(u64, u64)>,
-    trace: &mut SessionState,
-) -> Result<bool> {
-    if !full || look_wanted.is_some_and(|(of, _)| of == request) {
-        return Ok(false);
-    }
-    let why = if current != Some(request) {
-        Some("its turn is not the one in hand")
-    } else if last_reminder_turn.is_some_and(|reminder| request <= reminder) {
-        Some("a reminder's turn")
-    } else {
-        None
-    };
-    if let Some(why) = why {
-        record(
-            trace,
-            json!({"kind":"look_dropped","turn":request,"by":"tool","why":why,"at_us":monotonic_us()}),
-        )?;
-        return Ok(false);
-    }
-    *look_wanted = Some((request, monotonic_us()));
-    record(
-        trace,
-        json!({"kind":"look_asked","turn":request,"by":"tool","at_us":monotonic_us()}),
-    )?;
-    Ok(true)
-}
-
 /// A service cycle's turn owner. Its turns number from 1 again (a mute, a
 /// head sleep, a privacy switch), so the last cycle's own turn goes with it:
 /// a spoken turn with the same number is not the lamp's.
@@ -16170,97 +13867,6 @@ worker_global! {
     /// The newest turn the lamp wrote itself (`commit_written_turn`), as the
     /// provider worker's `attention::own_request` is for its requests.
     fn own_turn() -> std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-}
-
-/// A turn the lamp begins itself. Nothing was heard: the request is a
-/// written note, started and ended at once, and what comes back is spoken
-/// like any answer. The caller has checked that nothing else owns the lamp.
-#[allow(clippy::too_many_arguments)]
-fn commit_reminder_turn(
-    owner: &mut Controller,
-    reply: &mut Option<Reply>,
-    provider_queue: &mut VecDeque<ProviderInput>,
-    offer: crate::reminders::Offer,
-    reminders: &mut crate::reminders::Reminders,
-    provider_session: u64,
-    playout_start: PlayoutStart,
-    trace: &mut SessionState,
-    publish: impl FnMut(Snapshot) -> io::Result<()>,
-) -> Result<Snapshot> {
-    // Reuse the existing local owner transition. This call only queues input;
-    // replace that unsent item with the reminder-only provider purpose before
-    // any flush can run. Ordinary Written bytes and behavior are unchanged.
-    let snapshot = commit_written_turn(
-        owner,
-        reply,
-        provider_queue,
-        &offer.text,
-        false,
-        "schedule_reminder",
-        provider_session,
-        playout_start,
-        trace,
-        publish,
-    )?;
-    let current = reply
-        .as_mut()
-        .ok_or_else(|| io::Error::other("reminder owner missing"))?;
-    let command = provider_queue
-        .back_mut()
-        .ok_or_else(|| io::Error::other("reminder input missing"))?;
-    *command = ProviderInput::Reminder {
-        request: current.owner.turn(),
-        session: provider_session,
-        privacy_generation: snapshot.microphone_generation(),
-        text: offer.text.clone(),
-        late: offer.late,
-        late_by_ms: offer.late_by_ms,
-        also: offer.also_texts(),
-        again: offer.again,
-        ids: if crate::service_records::reminder_rows::asked() {
-            std::iter::once(offer.token.key.id)
-                .chain(offer.also.iter().map(|joined| joined.token.key.id))
-                .collect()
-        } else {
-            Vec::new()
-        },
-        timer: offer.timer,
-    };
-    current.reminder = Some(reminders.admitted(
-        offer,
-        current.owner,
-        snapshot.microphone_generation(),
-        provider_session,
-    ));
-    Ok(snapshot)
-}
-
-/// A due timer or reminder rung with no link (`PAI_OFFLINE_RINGS`,
-/// #8632): its clip played as a turn of the lamp's own, nothing sent to the
-/// provider. The caller attaches the item's receipt to the turn
-/// (`Reply::reminder`); played whole, the turn's end completes it
-/// ([`Reply::complete_reminder`]).
-fn commit_offline_ring(
-    owner: &mut Controller,
-    reply: &mut Option<Reply>,
-    (clip, words): (Vec<i16>, String),
-    playout_start: PlayoutStart,
-    trace: &mut SessionState,
-    publish: impl FnMut(Snapshot) -> io::Result<()>,
-) -> Result<Snapshot> {
-    let (snapshot, _) = speaker_tone::commit_sound_turn(
-        owner,
-        reply,
-        NoticeDelivery::sound(SpeechOrigin::OfflineRing, clip)
-            .saying(pai_msgs::OwnLine::Reminder, words),
-        "offline_ring",
-        "a timer or reminder due with no link: its clip, nothing sent to the provider",
-        0,
-        playout_start,
-        trace,
-        publish,
-    )?;
-    Ok(snapshot)
 }
 
 /// A turn held as unclear, to be asked again once it is over (#926).
@@ -16457,7 +14063,6 @@ fn start_timed_fixture(
         reply,
         provider_queue,
         FIXTURE_AT_NOTE,
-        false,
         "fixture_at_ms",
         session,
         playout_start,
@@ -16474,43 +14079,12 @@ fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
     (quoted && role != "second").then_some("quoted says need the second route")
 }
 
-/// Whether a say answered `spoken` as the skill `spoken` tells the provider
-/// workers that the air's note is told (`Control::AirSaid`, #8773): the
-/// Stuffy air skill's own line ("maybe open a window"), with `air_facts`
-/// (`PAI_AIR_FACTS=on`) and `skill_say_waits` (`PAI_SKILL_SAY_WAITS=on`)
-/// both, so the model is not told for three hours that it may suggest a
-/// window. `PAI_AIR_FACTS` is on in the product: without the new switch
-/// the note is told as before. Any other skill's say tells nothing.
-fn tells_air_said(air_facts: bool, skill_say_waits: bool, spoken: Option<&str>) -> bool {
-    air_facts && skill_say_waits && spoken == Some(crate::air_told::SKILL)
-}
-
-/// Tells `worker` the Stuffy air skill's line was said whole at `at_us`
-/// (`Control::AirSaid`, #8773), and whether that is done: its control
-/// socket full, not yet, and it is told on a later pass. Any other failure
-/// is journaled and not tried again: a worker that can't be sent to ends
-/// its run by its authority's send, never by this note.
-fn tell_air_said(worker: &mut Worker, at_us: u64) -> bool {
-    match worker.channels.control.send(Control::AirSaid { at_us }) {
-        Ok(()) => true,
-        Err(error) if error.kind() == io::ErrorKind::WouldBlock => false,
-        Err(error) => {
-            eprintln!(
-                "pai-voice: the {} worker was not told the Stuffy air skill's line was said: {error}",
-                worker.role
-            );
-            true
-        }
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn commit_written_turn(
     owner: &mut Controller,
     reply: &mut Option<Reply>,
     provider_queue: &mut VecDeque<ProviderInput>,
     note: &str,
-    look: bool,
     basis: &'static str,
     provider_session: u64,
     playout_start: PlayoutStart,
@@ -16538,13 +14112,10 @@ fn commit_written_turn(
         session: provider_session,
         privacy_generation: snapshot.microphone_generation(),
         text: note.to_owned(),
-        look,
-        search: false,
-        look_of: None,
         quoted: false,
         // A task's news, its short line or the whole (#10162).
         news: basis == crate::task_news::BASIS,
-        typed: basis == crate::typed_line::BASIS,
+        typed: None,
     });
     let current = Reply {
         owner: turn,
@@ -16558,7 +14129,6 @@ fn commit_written_turn(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: None,
         final_chunk: None,
@@ -16567,12 +14137,10 @@ fn commit_written_turn(
         notice: NoticeDelivery::default(),
         media: Default::default(),
         local_only: None,
-        reminder: None,
         say: None,
         news: Vec::new(),
         news_not_heard: None,
         down_line_said: false,
-        make_waiting: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -16744,7 +14312,6 @@ fn commit_admitted_input(
     );
     let replacing = reply.is_some();
     let over_the_lamps_voice = lamps_voice_heard(reply.as_ref());
-    let mut interrupted = take_interrupted_reminder(reply);
     // News none of which played, cut by this line: offered once more, and
     // that cut not counted if the line ends with no words (#10162).
     let cut_news = reply.as_ref().and_then(|current| {
@@ -16837,7 +14404,6 @@ fn commit_admitted_input(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: after_stop,
         final_chunk: None,
@@ -16846,12 +14412,10 @@ fn commit_admitted_input(
         notice: NoticeDelivery::default(),
         media: RequestedMedia::spoken(),
         local_only: None,
-        reminder: None,
         say: None,
         news: Vec::new(),
         news_not_heard: None,
         down_line_said: false,
-        make_waiting: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -16887,11 +14451,6 @@ fn commit_admitted_input(
         publish(snapshot)?;
     }
     *reply = Some(current);
-    // The old owner is revoked, its queues cleared, and the replacement
-    // authority successfully published. Only this known interruption retries.
-    if let Some(receipt) = &mut interrupted {
-        receipt.interrupted_after_owner_fenced(reply.as_ref().map(|current| current.owner.turn()));
-    }
     Ok(snapshot)
 }
 
@@ -16915,7 +14474,6 @@ fn commit_offline_input(
     mut publish: impl FnMut(Snapshot) -> io::Result<()>,
 ) -> Result<Snapshot> {
     let replacing = reply.is_some();
-    let mut interrupted = take_interrupted_reminder(reply);
     cancel_reply(owner, reply, trace, "user_interrupted")?;
     let input = if replacing {
         AdmittedInput::Interruption
@@ -16953,7 +14511,6 @@ fn commit_offline_input(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: None,
         final_chunk: None,
@@ -16962,12 +14519,10 @@ fn commit_offline_input(
         notice: NoticeDelivery::default(),
         media: Default::default(),
         local_only: Some(local),
-        reminder: None,
         say: None,
         news: Vec::new(),
         news_not_heard: None,
         down_line_said: false,
-        make_waiting: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -16983,11 +14538,6 @@ fn commit_offline_input(
         publish(snapshot)?;
     }
     *reply = Some(current);
-    // The old owner is revoked, its queues cleared, and the replacement
-    // authority successfully published. Only this known interruption retries.
-    if let Some(receipt) = &mut interrupted {
-        receipt.interrupted_after_owner_fenced(reply.as_ref().map(|current| current.owner.turn()));
-    }
     Ok(snapshot)
 }
 
@@ -17100,7 +14650,6 @@ fn commit_own_line(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: None,
         final_chunk: None,
@@ -17114,12 +14663,10 @@ fn commit_own_line(
             service: false,
             refused: false,
         }),
-        reminder: None,
         say: None,
         news: Vec::new(),
         news_not_heard: None,
         down_line_said: false,
-        make_waiting: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -17161,7 +14708,6 @@ fn continue_after_early_end(
     trace: &mut SessionState,
     mut publish: impl FnMut(Snapshot) -> io::Result<()>,
 ) -> Result<Snapshot> {
-    let mut interrupted = take_interrupted_reminder(reply);
     cancel_reply(owner, reply, trace, "user_interrupted")?;
     *speaker_pending = None;
     provider_queue.clear();
@@ -17220,7 +14766,6 @@ fn continue_after_early_end(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: None,
         final_chunk: None,
@@ -17229,12 +14774,10 @@ fn continue_after_early_end(
         notice: NoticeDelivery::default(),
         media: RequestedMedia::spoken(),
         local_only: None,
-        reminder: None,
         say: None,
         news: Vec::new(),
         news_not_heard: None,
         down_line_said: false,
-        make_waiting: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -17254,11 +14797,6 @@ fn continue_after_early_end(
         )?;
     }
     *reply = Some(current);
-    // The old owner is revoked, its queues cleared, and the replacement
-    // authority successfully published. Only this known interruption retries.
-    if let Some(receipt) = &mut interrupted {
-        receipt.interrupted_after_owner_fenced(reply.as_ref().map(|current| current.owner.turn()));
-    }
     Ok(snapshot)
 }
 
@@ -17516,16 +15054,6 @@ fn dispatch_speaker_chunk(
         // A computer's exact line is shown speaking, by its own level.
         if origin == SpeechOrigin::ExactLine {
             current.voice_level = crate::ring_face::level_of(&reserved.0);
-        }
-        // An offline ring (#8632): shown speaking, and its first chunk
-        // handed to the speaker is its item's audio, as a model ring's is.
-        if origin == SpeechOrigin::OfflineRing {
-            current.voice_level = crate::ring_face::level_of(&reserved.0);
-            if reserved.2
-                && let Some(reminder) = current.reminder.as_mut()
-            {
-                reminder.audio();
-            }
         }
         reserved
     } else {
@@ -18189,34 +15717,6 @@ fn record_input_rejection(trace: &mut SessionState, rejection: Rejection) -> Res
         json!({"kind":"input_candidate_rejected", "candidate":rejection.candidate,
         "reason":rejection.reason, "at_us":monotonic_us()}),
     )
-}
-
-/// Retain only an otherwise live reminder across a positively admitted
-/// interruption. A known provider failure can still have unretired output;
-/// its normal Reply drop must keep that uncertain attempt held. Taking a
-/// receipt proves no fence: the caller settles it only after cancellation,
-/// queue clearing and successful authority publication, or drops it on error.
-fn take_interrupted_reminder(reply: &mut Option<Reply>) -> Option<crate::reminders::Receipt> {
-    let current = reply.as_mut()?;
-    if matches!(current.cloud.outcome, Some(RequestOutcome::Failed { .. })) {
-        return None;
-    }
-    let mut receipt = current.reminder.take()?;
-    // One reminder cut after most of it played: completed, not said again
-    // (06c1, 5 Nov 17:04).
-    if let Some(cut) = current.mostly_heard_at_cut()
-        && receipt.heard_before_the_cut(cut.playback_sequence, current.handed)
-    {
-        eprintln!(
-            "pai-voice: the reminder was cut after {} of its {} samples had played: counted as said, not offered again",
-            current.handed, cut.whole
-        );
-    } else if current.share_heard_at_cut() {
-        // A real share heard: its retirement counts toward the hold. Less,
-        // an echo's or a cough's cut, is a light one (Heron's P2 on #5509).
-        receipt.share_heard_at_cut();
-    }
-    Some(receipt)
 }
 
 fn cancel_reply(
@@ -18907,14 +16407,11 @@ mod tests {
     mod failure_notice;
     mod fixture_at;
     mod hand_controls;
-    mod holding_answer;
     mod pilot_faults;
     mod playout_continuity;
     mod playout_start;
     mod prologue_leases;
     mod provider_terminal;
-    mod reminder_roundtrip;
-    mod reminders;
     mod requested_audio;
     mod say;
     mod second_route;
@@ -18924,7 +16421,6 @@ mod tests {
     mod speaker_tone;
     mod startup_cues;
     mod termination;
-    mod tool_look;
     mod turn_taking;
     mod wait_leases;
 
@@ -19832,9 +17328,8 @@ mod tests {
                 vec![
                     ("PAI_VOICE_ROUTE", "second"),
                     ("PAI_VOICE_SECOND_CONFIG", "/nonexistent/second.json"),
-                    ("PAI_SECOND_CHAT", "gemini"),
                 ],
-                "PAI_SECOND_CHAT is deepseek, agent or nothing",
+                "PAI_SECOND_AGENT_URL must be bus:voice/say: pai-mind alone answers",
             ),
         ] {
             let output = dir.path.join("session");
@@ -20087,7 +17582,6 @@ mod tests {
                 input_sequence: 1,
                 setup_input: None,
                 had_audio: true,
-                unspoken_lead: 0,
                 voice_level: 0,
                 told_stop: None,
                 final_chunk: None,
@@ -20096,12 +17590,10 @@ mod tests {
                 notice: NoticeDelivery::default(),
                 media: Default::default(),
                 local_only: None,
-                reminder: None,
                 say: None,
                 news: Vec::new(),
                 news_not_heard: None,
                 down_line_said: false,
-                make_waiting: false,
                 stayed_quiet: false,
                 last_provider_audio_at_us: None,
                 start: StartGate::new(0),
@@ -20111,111 +17603,6 @@ mod tests {
             },
             permit,
         )
-    }
-
-    /// The Reviewer-lead's P2 on #9930: a look's holding line ("Still
-    /// looking.", `PAI_LOOK_WAITS_LONGER`) comes unspoken before the look's
-    /// answer, so a line that cuts the look's turn after it alone finds none
-    /// of the answer played, and `PAI_LOOK_ANSWER_OUTLASTS` parks the look.
-    /// Once any of the answer is handed, it has played. Unspoken audio after
-    /// the answer began is the answer's. With no unspoken lead, as before.
-    #[test]
-    fn a_looks_holding_line_alone_is_no_answer_played() {
-        let (_owner, mut reply, _permit) = active_reply();
-        reply.pcm.clear();
-        assert!(!reply.answer_played(), "nothing handed or sounded");
-        reply.append_provider_packet(vec![5; 480], monotonic_us(), false);
-        assert_eq!(reply.unspoken_lead, 480);
-        reply.handed = 480;
-        reply.sounded = true;
-        assert!(!reply.answer_played(), "the holding line alone");
-        reply.append_provider_packet(vec![6; 480], monotonic_us(), true);
-        reply.append_provider_packet(vec![7; 240], monotonic_us(), false);
-        assert_eq!(reply.unspoken_lead, 480, "counted only before the answer");
-        assert!(!reply.answer_played(), "the answer not handed yet");
-        reply.handed = 481;
-        assert!(reply.answer_played(), "some of the answer handed");
-
-        let (_owner, mut plain, _permit) = active_reply();
-        assert!(!plain.answer_played());
-        plain.sounded = true;
-        assert!(plain.answer_played(), "no unspoken lead: sounded is played");
-        plain.sounded = false;
-        plain.handed = 1;
-        assert!(plain.answer_played(), "no unspoken lead: handed is played");
-    }
-
-    /// A reminder's reply with `handed` samples handed to the speaker and
-    /// `left` still queued, its answer ended, cut by a line: the
-    /// settlement its receipt sends.
-    fn cut_reminder(handed: u64, left: usize) -> crate::reminders::ToWorker {
-        let (_owner, mut current, _) = active_reply();
-        let (mut receipt, probe) = crate::reminders::receipt_for_test(current.owner, 1, 1);
-        receipt.audio();
-        current.reminder = Some(receipt);
-        current.handed = handed;
-        current.pcm = vec![7; left].into();
-        current.cloud.outcome = Some(RequestOutcome::Complete);
-        let mut reply = Some(current);
-        let mut interrupted = take_interrupted_reminder(&mut reply).unwrap();
-        // The cut-in's successor is admitted and published, then:
-        interrupted.interrupted_after_owner_fenced(Some(2));
-        drop(interrupted);
-        probe.settlement().unwrap()
-    }
-
-    /// 06c1, 5 Nov 17:04 (build 10343): "Time to drink some water." (req
-    /// 256) was cut by a wordless cut-in (req 257) after 4 of its 5 words,
-    /// 1950 ms of it, and said again (req 258). Cut after most of it
-    /// played, it is completed, never retired to be said again.
-    #[test]
-    fn a_reminder_cut_after_most_of_it_played_counts_as_said() {
-        // 1950 ms played of about 2250 ms at 16 kHz.
-        let settlement = cut_reminder(31_200, 4_800);
-        let crate::reminders::ToWorker::Complete { proof, .. } = settlement else {
-            panic!("cut after most of it played, it must count as said: {settlement:?}");
-        };
-        assert_eq!(proof.final_frame, 31_200);
-        assert!(proof.retired_generations > 0 && proof.playback_sequence > 0);
-    }
-
-    /// Cut with half of it played or more, it is retired as heard in part,
-    /// counting toward the hold, so its one more offer is said as a repeat.
-    #[test]
-    fn a_reminder_cut_halfway_is_retired_as_heard_in_part() {
-        let settlement = cut_reminder(18_000, 18_000);
-        assert!(
-            matches!(
-                settlement,
-                crate::reminders::ToWorker::Retire {
-                    heard_some: true,
-                    light_cut: false,
-                    ..
-                }
-            ),
-            "{settlement:?}"
-        );
-    }
-
-    /// Heron's P2 on #5509: a cut a few frames in (the lamp's own echo, a
-    /// cough's tail) is a light one, never counted toward the hold: under
-    /// half of it played, or too little to tell from the speaker's buffer.
-    #[test]
-    fn a_reminder_cut_early_is_a_light_cut() {
-        for (handed, left) in [(2_400, 33_600), (8_000, 28_000), (480, 0)] {
-            let settlement = cut_reminder(handed, left);
-            assert!(
-                matches!(
-                    settlement,
-                    crate::reminders::ToWorker::Retire {
-                        heard_some: false,
-                        light_cut: true,
-                        ..
-                    }
-                ),
-                "{handed} of {left}: {settlement:?}"
-            );
-        }
     }
 
     fn provider_audio(sequence: u64, samples: Vec<i16>) -> ProviderOutput {
@@ -20264,159 +17651,6 @@ mod tests {
         (ring, told["mood"].as_str().unwrap().to_owned())
     }
 
-    /// lamp-c0a4, 16 Nov (#7371): with the make's one run path its waiting
-    /// line ("This takes about a minute. I'm on it.") was followed by about
-    /// 80 s of an open turn, and ring and body showed speaking throughout:
-    /// the line's generation never completed, so its playback never
-    /// retired, and the body took audio once heard for audio to come. With
-    /// the one path's `GenerationComplete` and `MakeWaiting` after the
-    /// line's audio, its last block retires, and ring and body think
-    /// through the quiet until the answer's audio comes; with neither (the
-    /// switch off), all of it shows speaking, as before.
-    #[test]
-    fn a_one_path_makes_wait_shows_thinking_between_its_waiting_line_and_the_answer() {
-        use crate::ring_wire::RingPhase::{Speaking, Waiting};
-        let run = |one_path: bool| {
-            let dir = SessionDirectory::create().unwrap();
-            let at = dir.path.join("body.sock");
-            let socket = std::os::unix::net::UnixDatagram::bind(&at).unwrap();
-            let mut body = crate::body_link::BodyLink::to(at).unwrap();
-            let (mut owner, current, _) = active_reply();
-            let turn = current.owner;
-            let mut reply = Some(current);
-            let mut cloud = CloudAvailability::default();
-            cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
-            let mut seen = Vec::new();
-            // The waiting line's audio, in play.
-            seen.push(shown(
-                &mut owner,
-                &reply,
-                &mut MakeHeld::default(),
-                (&mut body, &socket),
-                1_000_000,
-            ));
-            if one_path {
-                for event in [
-                    ProviderOutput::GenerationComplete {
-                        request: turn.turn(),
-                    },
-                    ProviderOutput::MakeWaiting {
-                        request: turn.turn(),
-                    },
-                ] {
-                    observe_provider_output(&mut cloud, &mut reply, &event).unwrap();
-                }
-            }
-            // The speaker takes what it is given; a final block retires.
-            let current = reply.as_mut().unwrap();
-            let mut sequence = 40;
-            let mut waiting_token = None;
-            while let Some((_, last)) = current.next_speaker_chunk() {
-                sequence += 1;
-                if last {
-                    current.final_chunk = Some(sequence);
-                    let token = current.retire_playback(sequence, 240).unwrap();
-                    owner.playback_ended(now(), token).unwrap();
-                    waiting_token = Some(token);
-                }
-            }
-            // The quiet while the make goes on.
-            for second in 2..=3 {
-                seen.push(shown(
-                    &mut owner,
-                    &reply,
-                    &mut MakeHeld::default(),
-                    (&mut body, &socket),
-                    second * 1_000_000,
-                ));
-            }
-            // The make's answer comes.
-            reply
-                .as_mut()
-                .unwrap()
-                .append_provider_packet(vec![22; 480], monotonic_us(), true);
-            seen.push(shown(
-                &mut owner,
-                &reply,
-                &mut MakeHeld::default(),
-                (&mut body, &socket),
-                4_000_000,
-            ));
-            // The answer is its own generation: it plays to its end under a
-            // new playback, and then the turn settles (Thirteen on #7395).
-            for event in [
-                ProviderOutput::GenerationComplete {
-                    request: turn.turn(),
-                },
-                ProviderOutput::TurnComplete {
-                    request: turn.turn(),
-                    idle: true,
-                },
-            ] {
-                observe_provider_output(&mut cloud, &mut reply, &event).unwrap();
-            }
-            let current = reply.as_mut().unwrap();
-            // Off the one path the waiting line never retired: the answer
-            // continues its playback.
-            let answer_token = match current.playback {
-                Some(token) => token,
-                None => {
-                    let permit = owner.issue_output(now(), current.plan, 100_000).unwrap();
-                    owner.playback_started(now(), permit).unwrap()
-                }
-            };
-            current.playback = Some(answer_token);
-            assert_eq!(waiting_token.is_some(), one_path);
-            assert_ne!(Some(answer_token), waiting_token);
-            seen.push(shown(
-                &mut owner,
-                &reply,
-                &mut MakeHeld::default(),
-                (&mut body, &socket),
-                5_000_000,
-            ));
-            let current = reply.as_mut().unwrap();
-            let mut played = 0;
-            while let Some((samples, last)) = current.next_speaker_chunk() {
-                played += samples.len();
-                sequence += 1;
-                if last {
-                    current.final_chunk = Some(sequence);
-                    let token = current.retire_playback(sequence, 240).unwrap();
-                    assert_eq!(token, answer_token);
-                    owner.playback_ended(now(), token).unwrap();
-                }
-            }
-            assert!(played >= 480, "the whole answer was handed to the speaker");
-            assert!(
-                reply.as_ref().unwrap().settled(&None),
-                "the turn settles after its answer"
-            );
-            seen
-        };
-        let phases = |seen: Vec<(Option<crate::ring_wire::RingPhase>, String)>| {
-            seen.into_iter()
-                .map(|(ring, mood)| (ring.unwrap(), mood))
-                .collect::<Vec<_>>()
-        };
-        let speaking = || (Speaking, "speaking".to_owned());
-        let thinking = || (Waiting, "thinking".to_owned());
-        assert_eq!(
-            phases(run(true)),
-            [
-                speaking(),
-                thinking(),
-                thinking(),
-                (Waiting, "speaking".into()),
-                speaking()
-            ]
-        );
-        assert_eq!(
-            phases(run(false)),
-            [speaking(), speaking(), speaking(), speaking(), speaking()]
-        );
-    }
-
     /// #7418, extending the test above: on lamp-c0a4 a microphone stall
     /// during a make's wait cut its turn, and the lamp slumped to rest
     /// until the make's line came back through the say service. With the
@@ -20427,7 +17661,7 @@ mod tests {
     /// (`second_route.rs`).
     #[test]
     fn a_make_cut_by_a_gap_keeps_thinking_with_no_turn_until_its_line() {
-        use crate::ring_wire::RingPhase::{Listening, Speaking, Waiting};
+        use crate::ring_wire::RingPhase::{Listening, Speaking};
         #[derive(Clone, Copy, Debug)]
         enum Then {
             GapThenSay,
@@ -20460,9 +17694,6 @@ mod tests {
                 ProviderOutput::GenerationComplete {
                     request: turn.turn(),
                 },
-                ProviderOutput::MakeWaiting {
-                    request: turn.turn(),
-                },
                 ProviderOutput::MakesUnderWay {
                     count: 1,
                     within_ms: within / 1_000,
@@ -20480,14 +17711,6 @@ mod tests {
                     owner.playback_ended(now(), token).unwrap();
                 }
             }
-            // Thinking within its turn.
-            seen.push(shown(
-                &mut owner,
-                &reply,
-                &mut held,
-                (&mut body, &socket),
-                2_000_000,
-            ));
             // The microphone stalls: a gap cuts the turn, and the make is
             // still thought on.
             assert!(!held.cut(true));
@@ -20577,29 +17800,23 @@ mod tests {
             seen
         };
         let speaking = || (Some(Speaking), "speaking".to_owned());
-        let thinking = || (Some(Waiting), "thinking".to_owned());
         let cut_thinking = || (None, "thinking".to_owned());
         let resting = || (None, "resting".to_owned());
         assert_eq!(
             run(Then::GapThenSay),
             [
                 speaking(),
-                thinking(),
                 cut_thinking(),
                 cut_thinking(),
                 speaking(),
                 resting()
             ]
         );
-        assert_eq!(
-            run(Then::Bound),
-            [speaking(), thinking(), cut_thinking(), resting()]
-        );
+        assert_eq!(run(Then::Bound), [speaking(), cut_thinking(), resting()]);
         assert_eq!(
             run(Then::Spoken),
             [
                 speaking(),
-                thinking(),
                 cut_thinking(),
                 (Some(Listening), "listening".to_owned())
             ]
@@ -21900,7 +19117,6 @@ mod tests {
             input_sequence: 1,
             setup_input: None,
             had_audio: true,
-            unspoken_lead: 0,
             voice_level: 0,
             told_stop: None,
             final_chunk: None,
@@ -21909,12 +19125,10 @@ mod tests {
             notice: NoticeDelivery::default(),
             media: Default::default(),
             local_only: None,
-            reminder: None,
             say: None,
             news: Vec::new(),
             news_not_heard: None,
             down_line_said: false,
-            make_waiting: false,
             stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
@@ -22255,7 +19469,6 @@ mod tests {
             input_sequence: 1,
             setup_input: None,
             had_audio: true,
-            unspoken_lead: 0,
             voice_level: 0,
             told_stop: None,
             final_chunk: None,
@@ -22264,12 +19477,10 @@ mod tests {
             notice: NoticeDelivery::default(),
             media: Default::default(),
             local_only: None,
-            reminder: None,
             say: None,
             news: Vec::new(),
             news_not_heard: None,
             down_line_said: false,
-            make_waiting: false,
             stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
@@ -22528,12 +19739,9 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             text: "Say only this: Hi.".into(),
-            look: false,
-            search: false,
             quoted: false,
             news: false,
-            look_of: None,
-            typed: false,
+            typed: None,
         }]);
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());
@@ -22544,53 +19752,6 @@ mod tests {
         reply = None;
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());
-    }
-
-    /// The re-review's P2 on #9756: a dropped look's tell (`LookLetGo`) is
-    /// queued only into its told line's open input. For a line no longer in
-    /// hand, none in hand, or its input ended, it is left untold, so the next
-    /// flush never fails ("provider input lost its owner", "stale
-    /// ownership"; #7219). A look told with no line tells nothing.
-    #[test]
-    fn a_dropped_look_is_told_only_into_its_lines_open_input() {
-        let (_owner, mut reply) = current_input();
-        let line = reply.as_ref().unwrap().owner.turn();
-        let mut cloud = CloudAvailability::default();
-        cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
-        // Told with another look: nothing.
-        let mut told = Some((line, 7));
-        assert!(look_let_go(&mut told, 8, reply.as_ref(), 1).is_none());
-        assert_eq!(told, Some((line, 7)));
-        // In hand, its input open: queued, and sent after its Start.
-        let input = look_let_go(&mut told, 7, reply.as_ref(), 1)
-            .unwrap()
-            .unwrap();
-        assert!(told.is_none());
-        let mut queue = VecDeque::from([start_command(&reply), input]);
-        flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
-        assert!(queue.is_empty());
-        // Its input ended (End queued or sent): untold.
-        reply.as_mut().unwrap().local_input_ended = true;
-        let mut told = Some((line, 7));
-        assert_eq!(
-            look_let_go(&mut told, 7, reply.as_ref(), 1)
-                .unwrap()
-                .unwrap_err(),
-            (line, 7)
-        );
-        // Another line in hand, or none: untold, and the flush stays clean.
-        reply.as_mut().unwrap().local_input_ended = false;
-        let mut told = Some((line + 1, 7));
-        assert!(
-            look_let_go(&mut told, 7, reply.as_ref(), 1)
-                .unwrap()
-                .is_err()
-        );
-        let mut told = Some((line, 7));
-        assert!(look_let_go(&mut told, 7, None, 1).unwrap().is_err());
-        let mut queue = VecDeque::new();
-        let mut gone = None;
-        flush_provider_input_with(&cloud, &mut gone, &mut queue, |_| Ok(())).unwrap();
     }
 
     /// The same for a turn that never went out (a local-only turn, #830,

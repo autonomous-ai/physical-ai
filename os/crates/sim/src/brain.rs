@@ -1,32 +1,28 @@
 //! Brain v3's first loop on the virtual lamp (`--brain`, `docs/brain-v3-mvp.md`, `docs/brain-v3-try.md`): `pai-mind` beside
 //! the lamp, and the voice's hand-over pointed at it.
 //!
-//! - `pai-mind` takes a heard line and answers it. Both voices hand it over on the bus, by `mind/hear` and `mind/words`: the
-//!   real one (`PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=bus:mind/hear`), and the stand-in.
+//! - `pai-mind` answers each line `pai-mind` settles as said to the lamp, and has its words said by `voice/say`, a piece at a time.
+//!   The real voice takes them so (`PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=bus:voice/say`), and the stand-in.
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
 //!   `pai-posture` (#11807). Each part takes its own action from the stream's step: there is no choice between them.
 //!
-//! With the real voice (`--real-voice=second`, on the team's relay key or the developer's own keys) the voice hands each final line to `pai-mind`. With no
-//! key, the stand-in voice does the same ([`hand_over`]), in a process of its own that the parts' table names as `pai-voice`, the
-//! one caller the mind takes; so `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-call` settles
-//! as called reaches the mind and its answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
-use pai_bus::{Bus, service::Client};
+//! With the real voice (`--real-voice=second` on the team's relay key or the developer's own keys) the voice hears the lines and says the answers. With no
+//! key, the stand-in's lines are said by [`hear_lines`], in a process of its own that the parts' table names as `pai-voice`: so
+//! `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-mind` settles as called is answered by the mind, spoken on
+//! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
+use pai_bus::Bus;
 use pai_msgs::{
-    AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, FacedLooks, Faces, HearingLine,
-    HearingTurn, LineBy, LineSource, LineWas, MicrophonePrivacy, MindHearReply, MindHearRequest,
-    MindWordsReply, MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice,
-    VoiceNow, VoicePhrase, VoiceState, WordMark,
+    CallKind, CallVerdict, Called, FacedLooks, Faces, HearingLine, HearingTurn, LineBy, LineSource,
+    MicrophonePrivacy, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice, VoicePhrase,
+    VoiceState, WordMark,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     io::{self, BufRead, BufReader, Write},
     net::SocketAddr,
     os::unix::{fs::DirBuilderExt, net::UnixStream},
     path::{Path, PathBuf},
-    sync::{
-        Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 
@@ -36,8 +32,8 @@ pub const FLAG: &str = "--brain";
 pub const CHAT_ENVIRONMENT: &str = "PAI_SECOND_CHAT";
 /// Where the voice's local agent is (pai-voice's `PAI_SECOND_AGENT_URL`).
 pub const AGENT_URL_ENVIRONMENT: &str = "PAI_SECOND_AGENT_URL";
-/// `pai-mind` on the lamp's own bus, as pai-voice names it (`second_config::MIND_ON_THE_BUS`).
-pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
+/// The mind's answers on the lamp's own bus, as pai-voice names them (`second_config::TALKS_ON_THE_BUS`).
+pub const TALKS_ON_THE_BUS: &str = "bus:voice/say";
 pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
@@ -53,7 +49,6 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-attention",
     "pai-gate",
     "pai-mind",
-    "pai-call",
     "pai-body",
     "pai-light",
     "pai-memory",
@@ -62,8 +57,6 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     // The action layer: without the scene's clock it takes every scene message as another boot's, expired, and hears
     // nothing (Stop's find, 23 Dec); its claims stay on the host's.
     "pai-act",
-    // What the person did after an act: on the host's clock it takes every scene message as another boot's, and never says a note.
-    "pai-learn",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -72,13 +65,6 @@ pub const SKILLS_PROGRAM: &str = "pai-skills";
 pub const VOICE_SECOND_CONFIG: &str = "PAI_VOICE_SECOND_CONFIG";
 /// The scripted model the mind is given with no voice key, unless `--mind-script FILE` names another.
 const DEFAULT_SCRIPT: &str = include_str!("../../model-standin/scripts/desk.json");
-/// How long the stand-in voice waits for the mind's whole answer (the design's "never past three" is the first word's bound;
-/// this one only stops a stuck mind from holding the hand-over).
-const ANSWER_WAIT: Duration = Duration::from_secs(20);
-/// How long the mind has for one ask: it holds an ask for words half a second ([`MindWordsRequest::HOLD_MS`]), with room for a
-/// loaded computer, and inside the 3 s after which it takes a silent caller for gone.
-const MIND_REPLIES_WITHIN: Duration = Duration::from_secs(2);
-
 /// Whether `--brain` was given.
 pub fn wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == FLAG)
@@ -163,12 +149,15 @@ pub fn on_scene_clock(name: &str, args: &mut Vec<String>, clock: Option<&Path>) 
     }
 }
 
-/// The voice's settings for the hand-over to the mind, over its route's own chat: the line goes to `pai-mind`, and speech to
+/// The voice's settings for the hand-over to the mind, over its route's own chat: `pai-mind` answers, and speech to
 /// text and text to speech stay the route's.
 pub fn voice_environment() -> Vec<(String, String)> {
     vec![
         (CHAT_ENVIRONMENT.to_owned(), "agent".to_owned()),
-        (AGENT_URL_ENVIRONMENT.to_owned(), MIND_ON_THE_BUS.to_owned()),
+        (
+            AGENT_URL_ENVIRONMENT.to_owned(),
+            TALKS_ON_THE_BUS.to_owned(),
+        ),
     ]
 }
 
@@ -184,7 +173,11 @@ pub struct Part {
     pub name: &'static str,
     pub program: PathBuf,
     pub args: Vec<String>,
+    pub env: &'static [(&'static str, &'static str)],
 }
+
+/// `pai-mind`'s switches, as its product unit has them.
+pub const MIND_ENVIRONMENT: &[(&str, &str)] = &[("PAI_PRIVATE_ROOM", "on")];
 
 /// `pai-mind` on the lamp's bus, listening on `mind`, its model from `second_config` (the second route's settings file), as
 /// its product unit starts it, with the tools of the lamp in `dir`, when its binary is in `bin`; else nothing and the line that says so.
@@ -193,6 +186,7 @@ pub fn parts(
     bus_root: &Path,
     mind: SocketAddr,
     second_config: &Path,
+    models: Option<&Path>,
     dir: &Path,
 ) -> (Vec<Part>, Vec<String>) {
     let program = bin.join(MIND_PROGRAM);
@@ -204,7 +198,7 @@ pub fn parts(
             )],
         );
     }
-    let args = words(&[
+    let mut args = words(&[
         "--bus-root",
         &bus_root.display().to_string(),
         "--listen",
@@ -215,11 +209,15 @@ pub fn parts(
         "--skills-dir",
         &dir.join("skills-tools").display().to_string(),
     ]);
+    if let Some(models) = models {
+        args.extend(words(&["--models", &models.display().to_string()]));
+    }
     (
         vec![Part {
             name: MIND_PROGRAM,
             program,
             args,
+            env: MIND_ENVIRONMENT,
         }],
         Vec::new(),
     )
@@ -246,17 +244,23 @@ pub struct Model {
     /// The scripted model's name and base, when it is the stand-in: the stream is given both on its command line, over the
     /// robot's line in its door, so it asks the stand-in and never the relay.
     pub scripted: Option<(String, String)>,
+    /// The mind's alone: the door (`--models`) that sends its question, whom a line was said to, to a scripted model of its
+    /// own ([`DEFAULT_ASKED_SCRIPT`]). None with a real voice: it asks the stream's real model, on the relay key.
+    pub asked: Option<PathBuf>,
     _standin: Option<pai_model_standin::Standin>,
+    _asked: Option<pai_model_standin::Standin>,
 }
 
 /// The mind's model. With a real voice, the voice's own second-route settings (`voice_second_config`: the relay's chat or the
 /// developer's own DeepSeek, and the voice's private copy of the key), so the mind asks what the voice would have asked. With none, the scripted model on a free
-/// loopback port (`script`, else the stand-in's desk script), with its token in `DIR/brain/model.token` (0600), every request
+/// loopback port (`script`, else the stand-in's desk script), and beside it the one asked whom a line was said to (`asked`,
+/// else [`DEFAULT_ASKED_SCRIPT`]), with its token in `DIR/brain/model.token` (0600), every request
 /// in `DIR/brain/model.asked.jsonl`, and a settings file for it in `DIR/brain/second.json`.
 pub fn model(
     dir: &Path,
     voice_second_config: Option<&Path>,
     script: Option<&Path>,
+    asked: Option<&Path>,
     clock: Option<&Path>,
 ) -> io::Result<Model> {
     if let Some(path) = voice_second_config {
@@ -264,10 +268,47 @@ pub fn model(
             second_config: path.to_owned(),
             told: "the voice's own fast model, on the voice's key".to_owned(),
             scripted: None,
+            asked: None,
             _standin: None,
+            _asked: None,
         });
     }
-    scripted(dir, ScriptedFiles::MIND, script, DEFAULT_SCRIPT, clock)
+    let mut model = scripted(dir, ScriptedFiles::MIND, script, DEFAULT_SCRIPT, clock)?;
+    let folder = dir.join("brain");
+    let script = match asked {
+        Some(path) => pai_model_standin::Script::read(path),
+        None => pai_model_standin::Script::parse(DEFAULT_ASKED_SCRIPT),
+    }
+    .map_err(io::Error::other)?;
+    let name = script.model.clone();
+    let record = folder.join("asked.asked.jsonl");
+    let _ = std::fs::remove_file(&record);
+    // The mind has one key for both, as on a lamp.
+    let standin = pai_model_standin::Standin::start_at(
+        script,
+        SocketAddr::from(([127, 0, 0, 1], 0)),
+        std::fs::read_to_string(folder.join(ScriptedFiles::MIND.token))?,
+        Some(record),
+    )?;
+    if let Some(clock) = clock {
+        standin.follow_clock(clock.to_owned())?;
+    }
+    let door = format!("{THOUGHT_PROGRAM} {name} {}\n", standin.base_url());
+    model.asked = Some(write_private(&folder.join("asked.models"), &door)?);
+    model._asked = Some(standin);
+    Ok(model)
+}
+
+/// Whom a line was said to, on the virtual lamp: the lines of the scenes that are for the lamp with no name in them, and
+/// everything else for somebody else. It tells nothing of what the real model says.
+const DEFAULT_ASKED_SCRIPT: &str = include_str!("../../model-standin/scripts/asked.json");
+
+/// `--asked-script FILE`: the script of the model asked whom a line was said to.
+pub fn asked_script(args: &[String]) -> Option<PathBuf> {
+    args.iter()
+        .position(|arg| arg == "--asked-script")
+        .and_then(|at| args.get(at + 1))
+        .map(PathBuf::from)
 }
 
 /// The files of one scripted model in `DIR/brain`: its token, its requests and the settings file its program is given.
@@ -343,7 +384,9 @@ fn scripted(
             record.display()
         ),
         scripted,
+        asked: None,
         _standin: Some(standin),
+        _asked: None,
     })
 }
 
@@ -436,6 +479,7 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
             "--models",
             &models.display().to_string(),
         ]),
+        env: &[],
     })
 }
 
@@ -471,238 +515,139 @@ fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|word| (*word).to_owned()).collect()
 }
 
-/// The stand-in voice's hand-over, for a lamp with no voice key: each finished line heard on `voice/heard` (`pai-sim hear TEXT
-/// DIR`, the page's phrase, a scene's `say` when `bus` is on the scene's clock) goes to the mind as the real voice sends it, and the
-/// mind's answer is said on the lamp's say socket, which the stand-in voice speaks. As the real voice does around a reply, the
-/// answer's words are told on `voice/said` with a request number as they begin, and the reply on `voice/line` (`source: reply`,
-/// that request, `cut` when it was not spoken to its end) once it is said: `pai-world` ends the voice's act from those. One line at
-/// a time, in order. Runs until the bus goes. `bus` carries the topics; `asks` is the same bus on the host's clock, where every ask
-/// stays, on a scene too: the mind drops one stamped on another clock unseen.
-pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
-    let mut heard = bus.subscribe_typed(Speech::TOPICS[0], "sim_mind_hand_over", Speech::TYPE)?;
-    let mut said = bus.publisher_declared(Speech::TOPICS[1], &Speech::declaration(), "voice")?;
-    let mut lines = bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")?;
-    // Their `at_us` is the bus's own monotonic time (the scene's, on a scene's clock), so the header says whose clock it is.
-    said.stamp_monotonic_clock();
-    lines.stamp_monotonic_clock();
-    let mut phrases =
-        bus.publisher_declared(VoicePhrase::TOPIC, &VoicePhrase::declaration(), "voice")?;
-    phrases.stamp_monotonic_clock();
+/// The stand-in voice's hearing, for a lamp with no voice key: each finished line heard on `voice/heard` (`pai-sim hear TEXT DIR`,
+/// the page's phrase, a scene's `say` when `bus` is on the scene's clock) is said on `hearing/turn` and `hearing/line` as the real
+/// voice says it, for `pai-mind` to judge and `pai-mind` to answer. A stop or a pause judged over the lamp's words cuts them. Runs
+/// until the bus goes.
+pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
+    let mut heard = bus.subscribe_typed(Speech::TOPICS[0], "sim_hear_lines", Speech::TYPE)?;
     let mut hearing =
         bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")?;
     hearing.stamp_monotonic_clock();
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")?;
     turns.stamp_monotonic_clock();
-    let mut voice_now =
-        bus.publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")?;
-    voice_now.stamp_monotonic_clock();
-    let answering = Mutex::new(None);
-    let mut told_now: Option<VoiceNow> = None;
     // The line said last, still open on `hearing/turn`, and since when.
     let mut open_turn: Option<(HearingTurn, Instant)> = None;
     // A line that has begun and whose words haven't come (a scene's `speak`).
     let mut begun: Option<HearingTurn> = None;
-    let mut speaks =
-        bus.subscribe_typed(VoiceState::TOPIC, "sim_mind_hand_over", VoiceState::TYPE)?;
+    let mut speaks = bus.subscribe_typed(VoiceState::TOPIC, "sim_hear_lines", VoiceState::TYPE)?;
     let mut leases = bus.subscribe_typed(
         MicrophonePrivacy::TOPIC,
-        "sim_mind_hand_over",
+        "sim_hear_lines",
         MicrophonePrivacy::TYPE,
     )?;
     let mut verdicts =
-        bus.subscribe_typed(CallVerdict::TOPIC, "sim_mind_hand_over", CallVerdict::TYPE)?;
-    let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_mind_hand_over", Faces::TYPE)?;
+        bus.subscribe_typed(CallVerdict::TOPIC, "sim_hear_lines", CallVerdict::TYPE)?;
+    let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_hear_lines", Faces::TYPE)?;
     // When someone was turned to the lamp, for a line's `faced`, as the real voice reads it.
     let mut faced = FacedLooks::default();
     let mut speaking = false;
-    // The lines said and not yet settled by `pai-call`.
-    let mut unsettled: Vec<HearingLine> = Vec::new();
     // As the real voice: with the privacy slide closed nothing is heard, so a line said then is on no topic and answered by nobody.
     let mut shut = false;
-    std::thread::scope(|scope| {
-        let (hand, handed) = std::sync::mpsc::channel::<(u64, HearingLine, LineWas)>();
-        // The newest line handed over or stop heard: it ends the answer still on its way.
-        let newest = std::sync::Arc::new(AtomicU64::new(0));
-        let handed_over = std::sync::Arc::clone(&newest);
-        let answering = &answering;
-        scope.spawn(move || {
-            answer_lines(
-                bus,
-                asks,
-                say_socket,
-                (&handed, &handed_over, answering),
-                &mut said,
-                &mut lines,
-                &mut phrases,
-            )
-        });
-        loop {
-            // Looked at more often while a line waits for its verdict, so the wait costs the answer little.
-            let look = if unsettled.is_empty() {
-                TURN_OPEN
-            } else {
-                SETTLE_LOOK
+    loop {
+        let message = heard.recv(TURN_OPEN)?;
+        let now_us = bus.now().monotonic_us;
+        // A line's words come whole, so its turn is open just long enough for a reader of the newest turn alone.
+        if let Some((turn, _)) =
+            open_turn.take_if(|(_, since)| message.is_some() || since.elapsed() >= TURN_OPEN)
+        {
+            let ended = HearingTurn {
+                state: TurnState::Ended,
+                since_us: now_us.max(1),
+                ..turn
             };
-            let message = heard.recv(look)?;
-            let now_us = bus.now().monotonic_us;
-            tell_answering(answering, &mut told_now, &mut voice_now, now_us);
-            // A line's words come whole, so its turn is open just long enough for a reader of the newest turn alone.
-            if let Some((turn, _)) =
-                open_turn.take_if(|(_, since)| message.is_some() || since.elapsed() >= TURN_OPEN)
-            {
-                let ended = HearingTurn {
-                    state: TurnState::Ended,
-                    since_us: now_us.max(1),
-                    ..turn
-                };
-                turns.publish_json(now_us, &ended)?;
+            turns.publish_json(now_us, &ended)?;
+        }
+        // Said again for as long as they speak, as the real voice says it ([`HearingTurn::EVERY`]).
+        if let Some(turn) = &begun {
+            turns.publish_json(now_us, turn)?;
+        }
+        while let Some(look) = looks.recv(Duration::ZERO)? {
+            if let Ok(faces) = look.parse::<Faces>() {
+                faced.look(&faces, now_us);
             }
-            // Said again for as long as they speak, as the real voice says it ([`HearingTurn::EVERY`]).
-            if let Some(turn) = &begun {
-                turns.publish_json(now_us, turn)?;
+        }
+        while let Some(state) = speaks.recv(Duration::ZERO)? {
+            if let Ok(state) = state.parse::<VoiceState>() {
+                speaking = state.state == Voice::Speaking;
             }
-            while let Some(look) = looks.recv(Duration::ZERO)? {
-                if let Ok(faces) = look.parse::<Faces>() {
-                    faced.look(&faces, now_us);
-                }
+        }
+        while let Some(lease) = leases.recv(Duration::ZERO)? {
+            if let Ok(lease) = lease.parse::<MicrophonePrivacy>() {
+                shut = !lease.permitted || lease.physical_muted == Some(true);
             }
-            while let Some(state) = speaks.recv(Duration::ZERO)? {
-                if let Ok(state) = state.parse::<VoiceState>() {
-                    speaking = state.state == Voice::Speaking;
-                }
-            }
-            while let Some(lease) = leases.recv(Duration::ZERO)? {
-                if let Ok(lease) = lease.parse::<MicrophonePrivacy>() {
-                    shut = !lease.permitted || lease.physical_muted == Some(true);
-                }
-            }
-            while let Some(verdict) = verdicts.recv(Duration::ZERO)? {
-                let Ok(verdict) = verdict.parse::<CallVerdict>() else {
-                    continue;
-                };
-                if !verdict.settled {
-                    // An answer not yet begun is ended by a stop too.
-                    if verdict.kind == Some(CallKind::Stop) {
-                        newest.fetch_add(1, Ordering::Release);
-                    }
-                    cut_as_judged(&verdict, speaking, now_us, say_socket);
-                    continue;
-                }
-                let Some(at) = unsettled.iter().position(|line| line.line == verdict.line) else {
-                    continue;
-                };
-                let line = HearingLine {
-                    called: verdict.called,
-                    ..unsettled.remove(at)
-                };
-                if is_the_minds(&verdict) {
-                    let n = newest.fetch_add(1, Ordering::Release) + 1;
-                    if hand.send((n, line, LineWas::from(&verdict))).is_err() {
-                        return Err(io::Error::other("the hand-over's answers stopped"));
-                    }
-                }
-            }
-            let Some(message) = message else {
+        }
+        while let Some(verdict) = verdicts.recv(Duration::ZERO)? {
+            let Ok(verdict) = verdict.parse::<CallVerdict>() else {
                 continue;
             };
-            let Ok(line) = message.parse::<Speech>() else {
-                continue;
-            };
-            if shut {
-                begun = None;
-                continue;
-            }
-            if !line.finished && begun.is_none() {
-                let turn = HearingTurn {
-                    line: own_id(),
-                    state: TurnState::Speaking,
-                    since_us: now_us.max(1),
-                    request: None,
-                    words: None,
-                };
-                turns.publish_json(now_us, &turn)?;
-                begun = Some(turn);
-            }
-            if !line.finished || line.text.trim().is_empty() {
-                continue;
-            }
-            // Said at once, whatever the mind is still answering: every line heard reaches the stream. Whether it was for
-            // the lamp is `pai-call`'s to say, once it has read the words.
-            let unjudged = Called {
-                open: false,
-                why: None,
-            };
-            // One that had begun keeps its id and its beginning.
-            let (id, start_us) = match begun.take() {
-                Some(turn) => (turn.line, turn.since_us),
-                None => (own_id(), now_us),
-            };
-            // What the eyes saw covers the whole line, from its beginning.
-            let faced = faced.during(start_us, now_us);
-            let line = heard_line(id, &line.text, unjudged, faced, start_us);
-            if let Err(why) = line.check() {
-                // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
-                let bytes = line.words.as_deref().unwrap_or_default().len();
-                eprintln!("pai-sim: a heard line of {bytes} bytes is passed over ({why})");
-                continue;
-            }
-            // Its turn before its words, under the same id, so `pai-call` judges it.
+            cut_as_judged(&verdict, speaking, now_us, say_socket);
+        }
+        let Some(message) = message else {
+            continue;
+        };
+        let Ok(line) = message.parse::<Speech>() else {
+            continue;
+        };
+        if shut {
+            begun = None;
+            continue;
+        }
+        if !line.finished && begun.is_none() {
             let turn = HearingTurn {
-                line: line.line.clone(),
+                line: own_id(),
                 state: TurnState::Speaking,
-                since_us: line.start_us.max(1),
+                since_us: now_us.max(1),
                 request: None,
                 words: None,
             };
             turns.publish_json(now_us, &turn)?;
-            open_turn = Some((turn, Instant::now()));
-            hearing.publish_json(now_us, &line)?;
-            unsettled.push(line);
+            begun = Some(turn);
         }
-    })
+        if !line.finished || line.text.trim().is_empty() {
+            continue;
+        }
+        // Every line heard reaches the stream. Whether it was for
+        // the lamp is `pai-mind`'s to say, once it has read the words.
+        let unjudged = Called {
+            open: false,
+            why: None,
+        };
+        // One that had begun keeps its id and its beginning.
+        let (id, start_us) = match begun.take() {
+            Some(turn) => (turn.line, turn.since_us),
+            None => (own_id(), now_us),
+        };
+        // What the eyes saw covers the whole line, from its beginning.
+        let faced = faced.during(start_us, now_us);
+        let line = heard_line(id, &line.text, unjudged, faced, start_us);
+        if let Err(why) = line.check() {
+            // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
+            let bytes = line.words.as_deref().unwrap_or_default().len();
+            eprintln!("pai-sim: a heard line of {bytes} bytes is passed over ({why})");
+            continue;
+        }
+        // Its turn before its words, under the same id, so `pai-mind` judges it.
+        let turn = HearingTurn {
+            line: line.line.clone(),
+            state: TurnState::Speaking,
+            since_us: line.start_us.max(1),
+            request: None,
+            words: None,
+        };
+        turns.publish_json(now_us, &turn)?;
+        open_turn = Some((turn, Instant::now()));
+        hearing.publish_json(now_us, &line)?;
+    }
 }
 
-/// Tells which line is being answered, on a change and once a second, as the real voice does (`voice/now`).
-fn tell_answering(
-    answering: &Mutex<Option<String>>,
-    told: &mut Option<VoiceNow>,
-    voice_now: &mut pai_bus::Publisher,
-    now_us: u64,
-) {
-    let answers = answering
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    if told.as_ref().is_some_and(|last| {
-        last.answers == answers && now_us.saturating_sub(last.at_us) < 1_000_000
-    }) {
-        return;
-    }
-    let now = VoiceNow {
-        answers,
-        at_us: now_us,
-    };
-    if let Err(error) = voice_now.publish_json(now_us, &now) {
-        eprintln!("pai-sim: the line answered was not told ({error})");
-    }
-    *told = Some(now);
-}
-
-/// How long a line's turn stays open, and how often the bus is looked at with nothing to wait for.
+/// How long a line's turn stays open, and how often the bus is looked at.
 const TURN_OPEN: Duration = Duration::from_millis(100);
-/// How often it is looked at while a line waits for its settled verdict.
-const SETTLE_LOOK: Duration = Duration::from_millis(10);
-
-/// Whether a settled `verdict` hands its line to the mind: a called one, but for one the stream took, which the mind starts on by itself.
-fn is_the_minds(verdict: &CallVerdict) -> bool {
-    verdict.called.open && verdict.called.why != Some(CalledWhy::ForMe)
-}
-
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).
 const PAUSE_FRESH_US: u64 = 1_000_000;
 
-/// A pause or a stop `pai-call` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
+/// A pause or a stop `pai-mind` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
 /// the stop from `act/request`): nothing is said back.
 fn cut_as_judged(verdict: &CallVerdict, speaking: bool, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
@@ -761,118 +706,18 @@ pub fn heard_line(
         sound: None,
         opened: Some(OpenedBy::Person),
         care: false,
+        harm: false,
+        cut_answer: false,
     }
 }
 
-/// The lines handed over, each with what `pai-call` settled of it, the newest one's number, and which line is answered now.
-type Handed<'a> = (
-    &'a std::sync::mpsc::Receiver<(u64, HearingLine, LineWas)>,
-    &'a AtomicU64,
-    &'a Mutex<Option<String>>,
-);
-
-/// Asks the mind each line handed over, one at a time and in order, and says its answers. Each line goes with how much was heard of the answer cut last, as the real voice hands it over.
-fn answer_lines(
-    bus: &Bus,
-    asks: &Bus,
-    say_socket: &Path,
-    (handed, newest, answering): Handed<'_>,
-    said: &mut pai_bus::Publisher,
-    lines: &mut pai_bus::Publisher,
-    phrases: &mut pai_bus::Publisher,
-) {
-    let answers = |of| *answering.lock().unwrap_or_else(PoisonError::into_inner) = of;
-    let mut request: u64 = 0;
-    let mut cut: Option<CutHeard> = None;
-    // How much of it was heard, if a person cut it.
-    let mut tell = |of: &str, words: &str, marks: &[WordMark]| -> Option<u32> {
-        request += 1;
-        let spoken = |on_begun: &mut dyn FnMut()| match say(say_socket, words, on_begun) {
-            Ok(outcome) => outcome == "spoken",
-            Err(error) => {
-                eprintln!("pai-sim: the voice's answer was not said ({error})");
-                false
-            }
-        };
-        let answer = Said {
-            of,
-            words,
-            marks,
-            request,
-            ask: None,
-        };
-        let told = Told {
-            bus,
-            said: &mut *said,
-            lines: &mut |at_us, line| {
-                let _ = lines.publish_json(at_us, line);
-            },
-            phrases: &mut *phrases,
-        };
-        let (whole, heard) = say_answer(told, &answer, spoken);
-        (!whole).then_some(heard)
-    };
-    for (n, line, was) in handed {
-        // As in the real voice, a newer line or a stop takes the place of an answer not yet begun: none of it is said.
-        let newer = || newest.load(Ordering::Acquire) > n;
-        let asked = Instant::now();
-        let words = line.words.as_deref().unwrap_or_default();
-        let request = MindHearRequest {
-            line: line.line.clone(),
-            words: words.to_owned(),
-            who: None,
-            face: None,
-            called: line.called,
-            start_us: line.start_us.max(1),
-            cut: cut.clone(),
-            earlier: Vec::new(),
-            care: false,
-            was: Some(was),
-            early: false,
-        };
-        answers(Some(line.line.clone()));
-        match ask_mind_unless(asks, &request, &newer) {
-            Ok(_) if newer() => {
-                eprintln!(
-                    "pai-sim: a newer line or a stop came before the answer began: it is not said"
-                );
-            }
-            Ok(answer) if answer.words.trim().is_empty() => {
-                eprintln!(
-                    "pai-sim: the mind answered with no words in {} ms (first piece at {} ms)",
-                    asked.elapsed().as_millis(),
-                    answer.first_ms.unwrap_or(0)
-                );
-            }
-            Ok(answer) => {
-                eprintln!(
-                    "pai-sim: the mind answered {} characters, its first piece at {} ms, whole at {} ms",
-                    answer.words.chars().count(),
-                    answer.first_ms.unwrap_or(0),
-                    asked.elapsed().as_millis()
-                );
-                let marks = marks_of_trimmed(&answer);
-                if let Some(heard) = tell(&line.line, answer.words.trim(), &marks) {
-                    cut = Some(CutHeard {
-                        line: line.line.clone(),
-                        heard,
-                        unheard: false,
-                    });
-                }
-            }
-            Err(error) => eprintln!(
-                "pai-sim: the mind did not answer ({error}){}",
-                refused_hint(&error)
-            ),
-        }
-        answers(None);
-    }
-}
-
-/// An answer about to be said: the line it is of, its words, trimmed, its marks in them, its request number, and the ask that
+/// An answer about to be said: what it is of, its words, trimmed, its marks in them, its request number, and the ask that
 /// says it, for a talk on `voice/say`.
 pub(crate) struct Said<'a> {
+    /// The line it answers, or a remark's own name.
     pub of: &'a str,
+    /// It answers no line.
+    pub remark: bool,
     pub words: &'a str,
     pub marks: &'a [WordMark],
     pub request: u64,
@@ -903,6 +748,7 @@ pub(crate) fn say_answer(
     } = told;
     let &Said {
         of,
+        remark,
         words,
         marks,
         request,
@@ -933,6 +779,7 @@ pub(crate) fn say_answer(
     let now_us = bus.now().monotonic_us;
     let line = SaidLine {
         ask: ask.map(str::to_owned),
+        answers: (!remark).then(|| of.to_owned()),
         ..reply_line(of, words, request, !spoken)
     };
     lines(now_us, &line);
@@ -1039,117 +886,33 @@ pub fn reply_line(of: &str, words: &str, request: u64, cut: bool) -> SaidLine {
     }
 }
 
-/// The mind's answer: its words, the phrases of them a move or a light goes with, and when its first piece came.
+/// The mind's answer: its words, and the phrases of them a move or a light goes with.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answer {
     pub words: String,
     pub marks: Vec<WordMark>,
-    pub first_ms: Option<u128>,
 }
 
-/// What a refusal of the hand-over most often means: `pai-mind` takes a line only from `pai-voice`, and a build of `pai-bus`
-/// without `sim-paths` can't name this process so from the parts' table (`docs/bus.md`, "On a developer's machine"), so on
-/// Linux it refuses every line as `not allowed` (sim-2 on #12167, 21 Dec). Empty for any other error.
-fn refused_hint(error: &io::Error) -> &'static str {
-    if error.to_string().contains("not allowed") {
-        ": pai-mind takes a line only from pai-voice, and names this process so only when built with \
-         `--features pai-bus/sim-paths,pai-sim/sim-paths` (docs/brain-v3-acceptance.md, \"How a scene is run\")"
-    } else {
-        ""
-    }
-}
+/// The program that says the stand-in voice's lines, a pai-sim of its own: `pai-sim hear-lines BUS SAY [CLOCK]`.
+pub const HEAR_LINES: &str = "hear-lines";
 
-/// The program that hands the stand-in voice's lines over, a pai-sim of its own: `pai-sim mind-hand-over BUS SAY [CLOCK]`.
-pub const HAND_OVER: &str = "mind-hand-over";
-
-/// [`hand_over`] as a process of its own, on the lamp's bus at `bus_root`, and on a scene's clock when it is given one. The mind
-/// takes a line only from pai-voice, so it goes in the parts' table as that part (units.rs) before it asks for anything. pai-sim's
-/// own process can't: it has one name there, its pai-tasks stand-in's.
-pub fn run_hand_over(
+/// [`hear_lines`] as a process of its own, on the lamp's bus at `bus_root`, and on a scene's clock when it is given one. Who reads
+/// a person's words takes them only from pai-voice, so it goes in the parts' table as that part (units.rs) before it says anything.
+/// pai-sim's own process can't: it has one name there, its pai-tasks stand-in's.
+pub fn run_hear_lines(
     bus_root: &Path,
     say_socket: &Path,
     scene_clock: Option<&Path>,
 ) -> io::Result<()> {
     crate::units::started_outside(bus_root, std::process::id(), "pai-voice")?;
-    let asks = Bus::new(bus_root)?;
     let bus = match scene_clock {
         Some(clock) => crate::scene::Clock::attach(clock)?.bus(bus_root)?,
-        None => asks.clone(),
+        None => Bus::new(bus_root)?,
     };
-    hand_over(&bus, &asks, say_socket)
+    hear_lines(&bus, say_socket)
 }
 
-/// One line to the mind as the voice hands it over (pai-voice's `mind_ask.rs`): taken by `mind/hear`, then its answer's words
-/// asked for by `mind/words`, again after each reply, until it ends. `asks` is on the host's clock; the line's `start_us` is on
-/// the topics' (the scene's, on a scene), and its `line` is its id on `hearing/line`.
-pub fn ask_mind(asks: &Bus, request: &MindHearRequest) -> io::Result<Answer> {
-    ask_mind_unless(asks, request, &|| false)
-}
-
-/// [`ask_mind`], given up as soon as `newer` says a newer line came: the mind is told to stop, and what it wrote by then comes back.
-fn ask_mind_unless(
-    asks: &Bus,
-    request: &MindHearRequest,
-    newer: &dyn Fn() -> bool,
-) -> io::Result<Answer> {
-    let started = Instant::now();
-    let client = |service, stem| Client::new_private(asks, service, stem, "voice");
-    let mut hear = client(MindHearRequest::SERVICE, MindHearRequest::STEM)?;
-    let mut more = client(MindWordsRequest::SERVICE, MindWordsRequest::STEM)?;
-    request
-        .check()
-        .map_err(|why| io::Error::other(why.to_string()))?;
-    let taken: MindHearReply = asked(&mut hear, serde_json::to_value(request)?)?;
-    if !taken.accepted {
-        return Err(io::Error::other(format!(
-            "it did not take the line: {}",
-            taken.why.as_deref().unwrap_or("no reason given")
-        )));
-    }
-    let mut answer = Answer::default();
-    let mut from = 0;
-    loop {
-        // One given up on is told to stop, so the mind is not left writing it.
-        let late = started.elapsed() > ANSWER_WAIT;
-        let stop = late || newer();
-        let ask = MindWordsRequest {
-            line: request.line.clone(),
-            from,
-            stop,
-        };
-        let reply: MindWordsReply = asked(&mut more, serde_json::to_value(&ask)?)?;
-        if stop && !late {
-            return Ok(answer);
-        }
-        if late {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "its answer did not end",
-            ));
-        }
-        from += u32::try_from(reply.words.len()).unwrap_or(u32::MAX);
-        answer.marks.extend(reply.marks);
-        for piece in reply.words.iter().filter(|piece| !piece.is_empty()) {
-            answer.first_ms.get_or_insert(started.elapsed().as_millis());
-            answer.words.push_str(piece);
-        }
-        match reply.ended {
-            None => {}
-            // What it wrote before it broke off is said, as the real voice has said it by then.
-            Some(end) if end != AnswerEnd::Whole && answer.words.trim().is_empty() => {
-                return Err(io::Error::other("its answer ended with no words"));
-            }
-            Some(_) => return Ok(answer),
-        }
-    }
-}
-
-fn asked<T: serde::de::DeserializeOwned>(client: &mut Client, ask: Value) -> io::Result<T> {
-    let reply = client.call(&own_id(), &ask, MIND_REPLIES_WITHIN)?;
-    serde_json::from_value(reply).map_err(io::Error::other)
-}
-
-/// An id no other ask has, after a restart too: the bus answers one made again with the old one's reply.
+/// An id no other line has, after a restart too.
 fn own_id() -> String {
     static MADE: AtomicU64 = AtomicU64::new(0);
     let ms = std::time::SystemTime::now()
@@ -1159,31 +922,11 @@ fn own_id() -> String {
     format!("sim-voice-{ms:x}.{:x}-{made}", std::process::id())
 }
 
-/// Says `text` on the lamp's say socket, as a skill asks the voice, and waits for its outcome (`spoken`, `dropped` ...): the
-/// voice answers `{"event":"begun"}` as the sound begins (`on_begun` is called then, once) and `{"outcome":...}` at its end.
-fn say(socket: &Path, text: &str, on_begun: &mut dyn FnMut()) -> io::Result<String> {
-    let mut stream = UnixStream::connect(socket)?;
-    writeln!(stream, "{}", json!({"text": text, "skill": "mind"}))?;
-    stream.set_read_timeout(Some(Duration::from_secs(60)))?;
-    let mut begun = false;
-    for line in BufReader::new(stream).lines() {
-        let said: Value = serde_json::from_str(line?.trim()).unwrap_or(Value::Null);
-        if said["event"] == "begun" && !begun {
-            begun = true;
-            on_begun();
-        }
-        if let Some(outcome) = said["outcome"].as_str() {
-            return Ok(outcome.to_owned());
-        }
-    }
-    Err(io::Error::other(
-        "the voice closed before the line's outcome",
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::{CalledWhy, RobotOutcome, Went};
+    use serde_json::Value;
     use std::{io::Read, net::TcpStream};
 
     fn args(list: &[&str]) -> Vec<String> {
@@ -1206,7 +949,6 @@ mod tests {
         let answer = Answer {
             words: " Ha! Okay.".to_owned(),
             marks: vec![mark("m1", 1), mark("m2", 5)],
-            first_ms: None,
         };
         let marks = marks_of_trimmed(&answer);
         assert_eq!(marks, [mark("m1", 0), mark("m2", 4)]);
@@ -1399,19 +1141,6 @@ mod tests {
                 "pai-sim-scene"
             ]
         );
-        let mut learn = words(&["--bus-root", "/b"]);
-        on_scene_clock("pai-learn", &mut learn, Some(clock));
-        assert_eq!(
-            learn,
-            [
-                "--bus-root",
-                "/b",
-                "--clock-file",
-                "/l/scene-clock",
-                "--boot-id",
-                "pai-sim-scene"
-            ]
-        );
         let mut real_time = words(&["--bus-root", "/b"]);
         on_scene_clock("pai-world", &mut real_time, None);
         assert_eq!(real_time, ["--bus-root", "/b"]);
@@ -1457,7 +1186,6 @@ mod tests {
             ("pai-attention", include_str!("../../attention/src/main.rs")),
             ("pai-gate", include_str!("../../gate/src/main.rs")),
             ("pai-mind", include_str!("../../mind/src/main.rs")),
-            ("pai-call", include_str!("../../call/src/main.rs")),
             ("pai-body", include_str!("../../body/src/bin/pai-body.rs")),
             ("pai-light", include_str!("../../light/src/main.rs")),
             ("pai-memory", include_str!("../../memory/src/main.rs")),
@@ -1467,7 +1195,6 @@ mod tests {
                 include_str!("../../expression/src/main.rs"),
             ),
             ("pai-act", include_str!("../../act/src/main.rs")),
-            ("pai-learn", include_str!("../../learn/src/main.rs")),
         ];
         // In any order: each part's change adds its own line to both.
         let mut checked = sources.map(|(name, _)| name);
@@ -1487,47 +1214,22 @@ mod tests {
         }
     }
 
-    /// The hand-over on a scene's clock: it takes a line said on that clock, asks the mind as the voice does, says the answer, and
-    /// tells it as the real voice does: `voice/said` with a request as it begins, then the reply on `voice/line` with the same
-    /// request, not cut, each stamped on the scene's clock.
+    /// On a scene's clock (`pai-sim scene-clock`), what the stand-in hears is said as the real voice says it, stamped on that clock.
     #[test]
-    fn on_a_scene_clock_the_hand_over_tells_the_reply_as_the_voice_does() {
+    fn on_a_scene_clock_a_heard_line_is_said_as_the_voice_says_it() {
         let dir = crate::test_root().join(format!("lsh-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let clock = crate::scene::make_clock(&dir).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
         let say = dir.join("say.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&say).unwrap();
-        let sayer = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            let mut asked = String::new();
-            BufReader::new(stream.try_clone().unwrap())
-                .read_line(&mut asked)
-                .unwrap();
-            let mut stream = stream;
-            writeln!(stream, "{}", json!({"event": "begun", "at_us": 1, "id": 1})).unwrap();
-            std::thread::sleep(Duration::from_millis(200));
-            writeln!(stream, "{}", json!({"outcome": "spoken"})).unwrap();
-            asked
-        });
-        // The mind takes its asks on the host's clock, on a scene too.
-        let asks = Bus::new(dir.join("bus")).unwrap();
-        let asked_of_mind = mind_once(&asks, true, &["I'm ", "folded."], AnswerEnd::Whole);
         let scene_us = bus.now().monotonic_us;
         let mut hearing = bus
             .subscribe_typed(HearingLine::TOPIC, "test_hearing", HearingLine::TYPE)
             .unwrap();
-        let mut said = bus
-            .subscribe_typed(Speech::TOPICS[1], "test_said", Speech::TYPE)
-            .unwrap();
-        let mut lines = bus
-            .subscribe_typed(SaidLine::TOPIC, "test_line", SaidLine::TYPE)
-            .unwrap();
-        called_by(&bus, by_name);
         {
-            let (bus, say) = (bus.clone(), say.clone());
-            std::thread::spawn(move || hand_over(&bus, &asks, &say));
+            let bus = bus.clone();
+            std::thread::spawn(move || hear_lines(&bus, &say));
         }
         let mut heard = bus
             .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
@@ -1538,40 +1240,16 @@ mod tests {
             locale: None,
             request: None,
         };
-        // Said once, when the hand-over listens: said again, it is a newer line, which takes the first one's place.
         let up_by = Instant::now() + Duration::from_secs(5);
         while bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty() {
-            assert!(Instant::now() < up_by, "the hand-over never came up");
+            assert!(Instant::now() < up_by, "the hearing never came up");
             std::thread::sleep(Duration::from_millis(10));
         }
         heard.publish_json(bus.now().monotonic_us, &line).unwrap();
-        let begun = said
-            .recv(Duration::from_secs(10))
-            .unwrap()
-            .expect("voice/said");
-        assert_eq!(begun.header.clock.as_deref(), Some(crate::scene::BOOT_ID));
-        let begun: Speech = begun.parse().unwrap();
-        assert_eq!(begun.text, "I'm folded.");
-        assert_eq!(begun.request, Some(1));
-        let reply = lines
-            .recv(Duration::from_secs(5))
-            .unwrap()
-            .expect("voice/line");
-        assert_eq!(reply.header.clock.as_deref(), Some(crate::scene::BOOT_ID));
-        let reply: SaidLine = reply.parse().unwrap();
-        assert_eq!(reply.source, LineSource::Reply);
-        assert_eq!(reply.request, Some(1));
-        assert!(!reply.cut);
-        let asked = asked_of_mind.join().unwrap();
-        assert_eq!(asked.words, "Hey Lamp, are you standing?");
-        assert_eq!(asked.called.why, Some(CalledWhy::Name));
-        assert_eq!(asked.start_us, scene_us, "the scene's time, which stands");
-        // The same line, under the same id, was on `hearing/line` with its words; and one said while the mind is not there to
-        // answer, called by nobody, is said all the same.
         let told = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
         assert_eq!(told.header.clock.as_deref(), Some(crate::scene::BOOT_ID));
         let told: HearingLine = told.parse().unwrap();
-        assert_eq!(told.line, asked.line);
+        assert_eq!(told.start_us, scene_us, "the scene's time, which stands");
         assert_eq!(told.words.as_deref(), Some("Hey Lamp, are you standing?"));
         assert!(told.r#final && told.check().is_ok());
         assert!(!told.called.open, "nobody has judged it yet");
@@ -1589,7 +1267,7 @@ mod tests {
         heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
         let until = Instant::now() + Duration::from_secs(2);
         let told = loop {
-            assert!(Instant::now() < until, "not said while the mind was asked");
+            assert!(Instant::now() < until, "not said");
             if let Some(message) = hearing.recv(Duration::from_millis(100)).unwrap() {
                 let told: HearingLine = message.parse().unwrap();
                 if told.words.as_deref() == Some("pass me the salt") {
@@ -1598,6 +1276,28 @@ mod tests {
             }
         };
         assert!(!told.called.open);
+        // A line that begins before its words is open under its id until they come, and keeps it.
+        let begins = Speech {
+            text: String::new(),
+            finished: false,
+            ..aside.clone()
+        };
+        heard.publish_json(bus.now().monotonic_us, &begins).unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        let open = loop {
+            assert!(Instant::now() < until, "no turn");
+            let turn = bus.latest(HearingTurn::TOPIC).unwrap().unwrap();
+            let turn = turn.parse::<HearingTurn>().unwrap();
+            if turn.line != told.line && turn.state == TurnState::Speaking {
+                break turn;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(hearing.recv(Duration::from_millis(300)).unwrap().is_none());
+        heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
+        let told = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+        let told: HearingLine = told.parse().unwrap();
+        assert_eq!((told.line, told.start_us), (open.line, open.since_us));
         // With the privacy slide closed nothing is heard: the line is on no topic of the stream's.
         let mut privacy = bus
             .publisher_declared(
@@ -1629,17 +1329,10 @@ mod tests {
             hearing.recv(Duration::from_millis(600)).unwrap().is_none(),
             "heard with the slide closed"
         );
-        let asked: Value = serde_json::from_str(sayer.join().unwrap().trim()).unwrap();
-        assert_eq!(asked["text"], "I'm folded.");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    const WINDOW: Called = Called {
-        open: true,
-        why: Some(CalledWhy::Window),
-    };
-
-    /// `pai-call` as these tests need it: each line's verdict, `judge`d from its words. A stop or a pause is said first, and
+    /// `pai-mind` as these tests need it: each line's verdict, `judge`d from its words. A stop or a pause is said first, and
     /// the settled verdict after it.
     fn called_by(bus: &Bus, judge: fn(&str) -> (Option<CalledWhy>, Option<CallKind>)) {
         let mut lines = bus
@@ -1688,42 +1381,6 @@ mod tests {
         });
     }
 
-    /// Called by the lamp's name, whatever is asked.
-    fn by_name(words: &str) -> (Option<CalledWhy>, Option<CallKind>) {
-        let named = words.starts_with("Hey Lamp");
-        (
-            named.then_some(CalledWhy::Name),
-            named.then_some(CallKind::Start),
-        )
-    }
-
-    /// Only a line settled as called goes to the mind, and not one the stream took, which the mind starts on by itself.
-    #[test]
-    fn the_settled_verdict_says_which_lines_the_mind_is_handed() {
-        let verdict = |why: Option<CalledWhy>, kind| CallVerdict {
-            line: "l-1".into(),
-            called: Called {
-                open: why.is_some(),
-                why,
-            },
-            score: None,
-            waited_ms: 0,
-            at_us: 1,
-            kind,
-            unsure: false,
-            settled: true,
-            over: Vec::new(),
-            stop_sound: false,
-            ended_us: None,
-        };
-        for why in [CalledWhy::Name, CalledWhy::Window, CalledWhy::Touch] {
-            assert!(is_the_minds(&verdict(Some(why), None)), "{why:?}");
-        }
-        assert!(!is_the_minds(&verdict(Some(CalledWhy::ForMe), None)));
-        assert!(!is_the_minds(&verdict(None, Some(CallKind::Stop))));
-        assert!(!is_the_minds(&verdict(None, None)));
-    }
-
     #[test]
     fn what_was_heard_is_whole_sentences_with_no_spaces_counted() {
         let text = "One two. Three four! Five";
@@ -1733,316 +1390,104 @@ mod tests {
         assert_eq!(heard_of(text, 1_000_000 + 20 * 70_000), 17);
     }
 
-    /// "Hey Lamp, stop." over the stand-in voice's answer: the answer is cut at once, nothing more is said, and the mind is
-    /// never asked it.
+    /// `pai-mind`'s stop or pause over the stand-in voice's answer cuts it at once, and its talk's end says how much of it was heard.
+    /// The line's turn ends under the line's own id, by which `pai-mind` judges it.
     #[test]
-    fn a_stop_over_the_answer_cuts_it_and_the_mind_is_not_asked() {
-        let dir = crate::test_root().join(format!("lsk-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let bus = Bus::new(dir.join("bus")).unwrap();
-        let socket = dir.join("say.sock");
-        let mut said = bus
-            .subscribe_typed(Speech::TOPICS[1], "test_said", Speech::TYPE)
-            .unwrap();
-        let mut lines = bus
-            .subscribe_typed(SaidLine::TOPIC, "test_line", SaidLine::TYPE)
-            .unwrap();
-        // 200 characters: 15 s of the silent voice. One ask is all this mind takes.
-        const LONG: &str = "Lamps began as shells and stones filled with oil, then clay, then bronze, then glass with wicks \
-             and chimneys, then gas mantles in the streets, then the bulb, then the tube, and now small bright chips.";
-        let asked_of_mind = mind_once(&bus, true, &[LONG], AnswerEnd::Whole);
-        {
-            let (bus, socket) = (bus.clone(), socket.clone());
-            std::thread::spawn(move || crate::voice::serve_say(&socket, &bus, false));
-        }
-        let up_by = Instant::now() + Duration::from_secs(5);
-        while !socket.exists() {
-            assert!(Instant::now() < up_by, "no say socket");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        called_by(&bus, |words| match words {
-            "Hey Lamp, stop." => (None, Some(CallKind::Stop)),
-            _ => by_name(words),
-        });
-        {
-            let (bus, socket) = (bus.clone(), socket.clone());
-            std::thread::spawn(move || hand_over(&bus, &bus, &socket));
-        }
-        let mut heard = bus
-            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
-            .unwrap();
-        while bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty() {
-            assert!(Instant::now() < up_by, "the hand-over never listened");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let mut hear = |text: &str| {
-            let line = Speech {
-                text: text.into(),
-                finished: true,
-                locale: None,
-                request: None,
-            };
-            heard.publish_json(bus.now().monotonic_us, &line).unwrap();
-        };
-        hear("Hey Lamp, tell me about the history of lamps.");
-        let begun = said
-            .recv(Duration::from_secs(5))
-            .unwrap()
-            .expect("voice/said");
-        assert_eq!(begun.parse::<Speech>().unwrap().text, LONG);
-        std::thread::sleep(Duration::from_millis(300));
-        let stopped = Instant::now();
-        hear("Hey Lamp, stop.");
-        let mut reply = || {
-            let line = lines
-                .recv(Duration::from_secs(5))
-                .unwrap()
-                .expect("voice/line");
-            line.parse::<SaidLine>().unwrap()
-        };
-        let cut = reply();
-        assert!(cut.cut && cut.text == LONG, "{cut:?}");
-        // At once here, by `pai-call`'s verdict; 15 s if it weren't cut. A busy machine's slow bus writes
-        // took 2 s of it (23 Dec).
-        assert!(
-            stopped.elapsed() < Duration::from_secs(5),
-            "{:?}",
-            stopped.elapsed()
-        );
-        let more = said.recv(Duration::from_millis(500)).unwrap();
-        assert!(more.is_none(), "nothing is said after a stop");
-        let asked = asked_of_mind.join().unwrap();
-        assert_eq!(asked.words, "Hey Lamp, tell me about the history of lamps.");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// "Hey Lamp, stop." before the answer began: the mind is told to stop, that answer is never said, and the newer line is
-    /// answered (sim-2 on #12593: under load the old answer was spoken after the stop).
-    #[test]
-    fn a_newer_line_before_the_answer_begins_takes_its_place() {
-        use pai_bus::service::{Caller, Server, Writer};
-        let dir = crate::test_root().join(format!("nl-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let bus = Bus::new(dir.join("bus")).unwrap();
-        let socket = dir.join("say.sock");
-        let mut said = bus
-            .subscribe_typed(Speech::TOPICS[1], "test_said", Speech::TYPE)
-            .unwrap();
-        let serve = |service: &str, stem: &str| {
-            let caller = Caller {
-                pid: 1,
-                uid: 0,
-                unit: Some("pai-voice.service".into()),
-            };
-            let from = [Writer::new("pai-voice.service", "root")];
-            Server::bind_private_for_test(&bus, service, stem, "mind", &from, caller).unwrap()
-        };
-        let mut takes = serve(MindHearRequest::SERVICE, MindHearRequest::STEM);
-        let mut gives = serve(MindWordsRequest::SERVICE, MindWordsRequest::STEM);
-        let (asked_for, first_asked) = std::sync::mpsc::channel();
-        // A mind still writing its first answer until it is told to stop, then one that answers at once.
-        let mind = std::thread::spawn(move || {
-            let within = Duration::from_secs(10);
-            let mut stopped = Vec::new();
-            for n in 0..2 {
-                let request = takes.recv(within).unwrap().expect("a line");
-                let taken = json!({"accepted": true});
-                takes.reply(request, Ok(taken)).unwrap();
-                loop {
-                    let request = gives.recv(within).unwrap().expect("an ask for its words");
-                    let ask: MindWordsRequest =
-                        serde_json::from_value(request.body.clone()).unwrap();
-                    let _ = asked_for.send(());
-                    let ended = match n {
-                        0 => ask.stop.then_some(AnswerEnd::Cut),
-                        _ => Some(AnswerEnd::Whole),
-                    };
-                    let words = match (n, ask.from) {
-                        (0, 0) => vec!["Lamps began as shells.".to_owned()],
-                        (0, _) => Vec::new(),
-                        _ => vec!["All right.".to_owned()],
-                    };
-                    std::thread::sleep(Duration::from_millis(20));
-                    let over = ended.is_some();
-                    let reply = serde_json::to_value(MindWordsReply {
-                        words,
-                        marks: Vec::new(),
-                        ended,
-                        why: None,
-                        back_at: None,
-                    })
-                    .unwrap();
-                    gives.reply(request, Ok(reply)).unwrap();
-                    if over {
-                        stopped.push(ask.stop);
-                        break;
-                    }
-                }
-            }
-            stopped
-        });
-        {
-            let (bus, socket) = (bus.clone(), socket.clone());
-            std::thread::spawn(move || crate::voice::serve_say(&socket, &bus, false));
-        }
-        called_by(&bus, by_name);
-        {
-            let (bus, socket) = (bus.clone(), socket.clone());
-            std::thread::spawn(move || hand_over(&bus, &bus, &socket));
-        }
-        let mut heard = bus
-            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
-            .unwrap();
-        let up_by = Instant::now() + Duration::from_secs(5);
-        while !socket.exists() || bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty() {
-            assert!(
-                Instant::now() < up_by,
-                "the voice and the hand-over never came up"
-            );
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let mut hear = |text: &str| {
-            let line = Speech {
-                text: text.into(),
-                finished: true,
-                locale: None,
-                request: None,
-            };
-            heard.publish_json(bus.now().monotonic_us, &line).unwrap();
-        };
-        hear("Hey Lamp, tell me about the history of lamps.");
-        first_asked.recv_timeout(Duration::from_secs(5)).unwrap();
-        hear("Hey Lamp, stop.");
-        let begun = said
-            .recv(Duration::from_secs(5))
-            .unwrap()
-            .expect("voice/said");
-        assert_eq!(begun.parse::<Speech>().unwrap().text, "All right.");
-        assert_eq!(mind.join().unwrap(), [true, false]);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// `pai-call`'s pause cuts the stand-in voice's answer at once with nothing said back, and the next line goes to the mind with
-    /// how much of it was heard.
-    #[test]
-    fn a_pause_cuts_the_answer_and_the_next_line_says_what_was_heard() {
-        let dir = crate::test_root().join(format!("lwk-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let bus = Bus::new(dir.join("bus")).unwrap();
-        let socket = dir.join("say.sock");
-        let mut said = bus
-            .subscribe_typed(Speech::TOPICS[1], "test_said", Speech::TYPE)
-            .unwrap();
-        let mut lines = bus
-            .subscribe_typed(SaidLine::TOPIC, "test_line", SaidLine::TYPE)
-            .unwrap();
-        let mut hearing = bus
-            .subscribe_typed(HearingLine::TOPIC, "test_hearing", HearingLine::TYPE)
-            .unwrap();
-        let mut turns = bus
-            .subscribe_typed(HearingTurn::TOPIC, "test_turn", HearingTurn::TYPE)
-            .unwrap();
-        // Read as it comes: a turn is good for half a second, and a busy machine's test comes later.
-        let ended = std::thread::spawn(move || {
-            loop {
-                let turn = turns.recv(Duration::from_secs(30)).unwrap().unwrap();
-                let turn = turn.parse::<HearingTurn>().unwrap();
-                if turn.state == TurnState::Ended {
-                    return turn.line;
-                }
-            }
-        });
+    fn a_stop_or_a_pause_cuts_the_answer_and_its_end_says_what_was_heard() {
         const LONG: &str =
             "Lamps began as shells and stones. They were filled with oil. Then came the bulb.";
-        let asked_of_mind = mind_once(&bus, true, &[LONG], AnswerEnd::Whole);
-        {
-            let (bus, socket) = (bus.clone(), socket.clone());
-            std::thread::spawn(move || crate::voice::serve_say(&socket, &bus, false));
-        }
-        let up_by = Instant::now() + Duration::from_secs(5);
-        // Its file is there a moment before it takes a connection.
-        while UnixStream::connect(&socket).is_err() {
-            assert!(Instant::now() < up_by, "no say socket");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        called_by(&bus, |words| match words {
-            "wait" => (None, Some(CallKind::Pause)),
-            "go on" => (Some(CalledWhy::Window), None),
-            _ => by_name(words),
-        });
-        {
-            let (bus, socket) = (bus.clone(), socket.clone());
-            std::thread::spawn(move || hand_over(&bus, &bus, &socket));
-        }
-        let mut heard = bus
-            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
-            .unwrap();
-        while bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty() {
-            assert!(Instant::now() < up_by, "the hand-over never listened");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let mut hear = |text: &str| {
-            let line = Speech {
-                text: text.into(),
-                finished: !text.is_empty(),
-                locale: None,
-                request: None,
-            };
-            heard.publish_json(bus.now().monotonic_us, &line).unwrap();
-        };
-        // The line begins half a second before its words: it is open under its id until they come.
-        let began = bus.now().monotonic_us;
-        hear("");
-        let open = loop {
-            if let Some(turn) = bus.latest(HearingTurn::TOPIC).unwrap() {
-                break turn.parse::<HearingTurn>().unwrap();
+        std::thread::scope(|scope| {
+            for (words, name) in [("Hey Lamp, stop.", "lsk"), ("wait", "lwk")] {
+                scope.spawn(move || {
+                    let dir = crate::test_root().join(format!("{name}-{}", std::process::id()));
+                    let _ = std::fs::remove_dir_all(&dir);
+                    std::fs::create_dir_all(&dir).unwrap();
+                    let bus = Bus::new(dir.join("bus")).unwrap();
+                    let socket = dir.join("say.sock");
+                    let mut said = bus
+                        .subscribe_typed(Speech::TOPICS[1], "test_said", Speech::TYPE)
+                        .unwrap();
+                    let mut outcomes = bus
+                        .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
+                        .unwrap();
+                    let mut hearing = bus
+                        .subscribe_typed(HearingLine::TOPIC, "test_hearing", HearingLine::TYPE)
+                        .unwrap();
+                    let mut turns = bus
+                        .subscribe_typed(HearingTurn::TOPIC, "test_turn", HearingTurn::TYPE)
+                        .unwrap();
+                    // Read as it comes: a turn is good for half a second, and a busy machine's test comes later.
+                    let ended = std::thread::spawn(move || {
+                        loop {
+                            let turn = turns.recv(Duration::from_secs(30)).unwrap().unwrap();
+                            let turn = turn.parse::<HearingTurn>().unwrap();
+                            if turn.state == TurnState::Ended {
+                                return turn.line;
+                            }
+                        }
+                    });
+                    {
+                        let (bus, socket) = (bus.clone(), socket.clone());
+                        std::thread::spawn(move || crate::voice::serve_say(&socket, &bus, false));
+                    }
+                    called_by(&bus, |words| match words {
+                        "wait" => (None, Some(CallKind::Pause)),
+                        _ => (None, Some(CallKind::Stop)),
+                    });
+                    {
+                        let (bus, socket) = (bus.clone(), socket.clone());
+                        std::thread::spawn(move || hear_lines(&bus, &socket));
+                    }
+                    let mut heard = bus
+                        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+                        .unwrap();
+                    let up_by = Instant::now() + Duration::from_secs(10);
+                    // Its file is there a moment before it takes a connection.
+                    while UnixStream::connect(&socket).is_err()
+                        || bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty()
+                    {
+                        assert!(Instant::now() < up_by, "the voice never came up");
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    let mut mind = pai_bus::action::Client::new_private(
+                        &bus,
+                        "voice/say",
+                        "pai_msgs/Say",
+                        "mind",
+                    )
+                    .unwrap();
+                    let talk = json!({"talk": "d-1", "n": 1, "text": LONG, "ended": "whole",
+                        "answers_line": "h-1", "cause": "d-1"});
+                    let goal = loop {
+                        match mind.goal("d-1-s1", &talk, Duration::from_secs(3)) {
+                            Ok(goal) => break goal,
+                            Err(error) => assert!(Instant::now() < up_by, "{error}"),
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                    };
+                    goal.unwrap();
+                    let begun = said.recv(Duration::from_secs(30)).unwrap().unwrap();
+                    assert_eq!(begun.parse::<Speech>().unwrap().text, LONG);
+                    // Once its second sentence is under way.
+                    std::thread::sleep(Duration::from_millis(1_000 + 70 * 40));
+                    let line = Speech {
+                        text: words.into(),
+                        finished: true,
+                        locale: None,
+                        request: None,
+                    };
+                    heard.publish_json(bus.now().monotonic_us, &line).unwrap();
+                    let told = outcomes.recv(Duration::from_secs(10)).unwrap().unwrap();
+                    let told = told.parse::<RobotOutcome>().unwrap();
+                    // "Lamps began as shells and stones." has 28 characters, spaces left out.
+                    assert_eq!((told.outcome, told.heard), (Went::Cut, Some(28)), "{words}");
+                    let line = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+                    let line = line.parse::<HearingLine>().unwrap().line;
+                    assert_eq!(ended.join().unwrap(), line);
+                    let _ = std::fs::remove_dir_all(&dir);
+                });
             }
-            assert!(Instant::now() < up_by + Duration::from_secs(5), "no turn");
-            std::thread::sleep(Duration::from_millis(5));
-        };
-        assert_eq!(open.state, TurnState::Speaking);
-        assert!(open.since_us >= began);
-        assert!(hearing.recv(Duration::from_millis(500)).unwrap().is_none());
-        hear("Hey Lamp, tell me about the history of lamps.");
-        let begun = said
-            .recv(Duration::from_secs(30))
-            .unwrap()
-            .expect("voice/said");
-        assert_eq!(begun.parse::<Speech>().unwrap().text, LONG);
-        // `pai-call` judges a line by its turn, which ends under the line's own id.
-        let line = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
-        let line = line.parse::<HearingLine>().unwrap();
-        assert_eq!(line.start_us, open.since_us, "from when it began");
-        let line = line.line;
-        assert_eq!(line, open.line, "one line, one id");
-        assert_eq!(ended.join().unwrap(), line);
-        let first = asked_of_mind.join().unwrap();
-        assert_eq!((first.line, first.cut), (line.clone(), None));
-        // Once its second sentence is under way.
-        std::thread::sleep(Duration::from_millis(1_000 + 70 * 40));
-        hear("wait");
-        let cut = lines.recv(Duration::from_secs(10)).unwrap().unwrap();
-        let cut = cut.parse::<SaidLine>().unwrap();
-        assert!(cut.cut && cut.text == LONG, "{cut:?}");
-        let back = said.recv(Duration::from_millis(500)).unwrap();
-        assert!(back.is_none(), "nothing said back");
-        let asked_of_mind = mind_once(&bus, true, &["Then came the bulb."], AnswerEnd::Whole);
-        hear("go on");
-        let next = asked_of_mind.join().unwrap();
-        assert_eq!(next.words, "go on");
-        // "Lamps began as shells and stones." has 28 characters, spaces left out.
-        assert_eq!(
-            next.cut,
-            Some(CutHeard {
-                line,
-                heard: 28,
-                unheard: false
-            })
-        );
-        let _ = std::fs::remove_dir_all(&dir);
+        });
     }
 
     #[test]
@@ -2060,10 +1505,10 @@ mod tests {
             .filter(|(n, _)| n == AGENT_URL_ENVIRONMENT)
             .collect();
         assert_eq!(url.len(), 1);
-        assert_eq!(url[0].1, MIND_ON_THE_BUS);
+        assert_eq!(url[0].1, TALKS_ON_THE_BUS);
         // The very word the voice takes for it.
         let voice = include_str!("../../voice/src/second_config.rs");
-        let taken = format!("pub const MIND_ON_THE_BUS: &str = \"{MIND_ON_THE_BUS}\";");
+        let taken = format!("pub const TALKS_ON_THE_BUS: &str = \"{TALKS_ON_THE_BUS}\";");
         assert!(voice.contains(&taken));
         assert!(
             set.iter()
@@ -2076,7 +1521,7 @@ mod tests {
         let dir = folder("parts");
         let address: SocketAddr = "127.0.0.1:18454".parse().unwrap();
         let config = dir.join("second.json");
-        let (parts, missing) = parts(&dir, &dir.join("bus"), address, &config, &dir);
+        let (parts, missing) = parts(&dir, &dir.join("bus"), address, &config, None, &dir);
         assert!(parts.is_empty());
         assert_eq!(missing.len(), 1);
         assert!(missing[0].contains("no pai-mind beside pai-sim"));
@@ -2084,7 +1529,7 @@ mod tests {
         assert!(refused.contains(MIND_PROGRAM) && !refused.contains('\n'));
         std::fs::write(dir.join(MIND_PROGRAM), "#!/bin/sh\n").unwrap();
         assert_eq!(mind_for_real_voice(&dir), Ok(()));
-        let (parts, missing) = super::parts(&dir, &dir.join("bus"), address, &config, &dir);
+        let (parts, missing) = super::parts(&dir, &dir.join("bus"), address, &config, None, &dir);
         assert!(missing.is_empty());
         let bus = dir.join("bus").display().to_string();
         let config = config.display().to_string();
@@ -2115,7 +1560,7 @@ mod tests {
         ];
         let path = voice_second_config(&set).unwrap();
         let dir = folder("voice-model");
-        let model = model(&dir, Some(&path), None, None).unwrap();
+        let model = model(&dir, Some(&path), None, None, None).unwrap();
         assert_eq!(model.second_config, Path::new("/k/second.json"));
         assert!(!dir.join("brain").exists(), "no stand-in, no files");
         assert!(voice_second_config(&set[..1]).is_none());
@@ -2125,7 +1570,7 @@ mod tests {
     #[test]
     fn with_no_key_the_mind_is_given_the_scripted_model_on_loopback_and_its_token_privately() {
         let dir = folder("scripted-model");
-        let model = model(&dir, None, None, None).unwrap();
+        let model = model(&dir, None, None, None, None).unwrap();
         assert_eq!(model.second_config, dir.join("brain/second.json"));
         let settings: Value =
             serde_json::from_slice(&std::fs::read(&model.second_config).unwrap()).unwrap();
@@ -2193,158 +1638,5 @@ mod tests {
             Some(PathBuf::from("/s.json"))
         );
         assert_eq!(script(&args(&["--brain"])), None);
-    }
-
-    /// A bus's folder, short enough for its sockets' names.
-    fn short_folder(name: &str) -> PathBuf {
-        let dir = crate::test_root().join(format!("lsm-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    /// A mind's `not allowed` tells how to build so the line is taken; any other error says nothing more.
-    #[test]
-    fn a_refused_hand_over_says_how_to_build_for_the_virtual_lamp() {
-        assert!(refused_hint(&io::Error::other("not allowed")).contains("pai-bus/sim-paths"));
-        assert_eq!(refused_hint(&io::Error::other("timed out")), "");
-    }
-
-    fn to_the_mind(line: &str, words: &str, start_us: u64) -> MindHearRequest {
-        MindHearRequest {
-            line: line.into(),
-            words: words.into(),
-            who: None,
-            face: None,
-            called: WINDOW,
-            start_us,
-            cut: None,
-            earlier: Vec::new(),
-            care: false,
-            was: None,
-            early: false,
-        }
-    }
-
-    /// A stand-in mind on `bus`, as pai-mind serves the voice: it takes one line, or is busy, then gives `pieces` one an ask, the
-    /// last with `ended`. It gives back the line it was asked.
-    fn mind_once(
-        bus: &Bus,
-        takes: bool,
-        pieces: &'static [&'static str],
-        ended: AnswerEnd,
-    ) -> std::thread::JoinHandle<MindHearRequest> {
-        use pai_bus::service::{Caller, Server, Writer};
-        let serve = |service: &str, stem: &str| {
-            Server::bind_private_for_test(
-                bus,
-                service,
-                stem,
-                "mind",
-                // The product's caller is `pai-voice.service`; `root` is a user every test machine has.
-                &[Writer::new("pai-voice.service", "root")],
-                Caller {
-                    pid: 1,
-                    uid: 0,
-                    unit: Some("pai-voice.service".into()),
-                },
-            )
-            .unwrap()
-        };
-        let mut hear = serve(MindHearRequest::SERVICE, MindHearRequest::STEM);
-        let mut words = serve(MindWordsRequest::SERVICE, MindWordsRequest::STEM);
-        std::thread::spawn(move || {
-            let within = Duration::from_secs(20);
-            let request = hear.recv(within).unwrap().expect("a line");
-            let line: MindHearRequest = serde_json::from_value(request.body.clone()).unwrap();
-            line.check().unwrap();
-            let reply = MindHearReply {
-                accepted: takes,
-                why: (!takes).then(|| MindHearReply::BUSY.to_owned()),
-            };
-            hear.reply(request, Ok(serde_json::to_value(reply).unwrap()))
-                .unwrap();
-            if !takes {
-                return line;
-            }
-            let mut given = 0;
-            loop {
-                let request = words.recv(within).unwrap().expect("an ask for its words");
-                let ask: MindWordsRequest = serde_json::from_value(request.body.clone()).unwrap();
-                assert_eq!(
-                    (ask.line.as_str(), ask.from as usize, ask.stop),
-                    (line.line.as_str(), given, false)
-                );
-                let piece: Vec<String> = pieces
-                    .iter()
-                    .skip(given)
-                    .take(1)
-                    .map(|p| (*p).to_owned())
-                    .collect();
-                given += piece.len();
-                let last = given == pieces.len();
-                let reply = MindWordsReply {
-                    words: piece,
-                    marks: Vec::new(),
-                    ended: last.then_some(ended),
-                    why: None,
-                    back_at: None,
-                };
-                words
-                    .reply(request, Ok(serde_json::to_value(reply).unwrap()))
-                    .unwrap();
-                if last {
-                    return line;
-                }
-            }
-        })
-    }
-
-    #[test]
-    fn a_line_goes_to_the_mind_by_mind_hear_and_its_words_come_by_mind_words() {
-        let dir = short_folder("ask");
-        let bus = Bus::new(&dir).unwrap();
-        let mind = mind_once(&bus, true, &["I'm ", "folded."], AnswerEnd::Whole);
-        let answer = ask_mind(&bus, &to_the_mind("l-1", "are you standing?", 7)).unwrap();
-        assert_eq!(answer.words, "I'm folded.");
-        assert!(answer.first_ms.is_some());
-        let asked = mind.join().unwrap();
-        assert_eq!(
-            (asked.words.as_str(), asked.start_us),
-            ("are you standing?", 7)
-        );
-        assert_eq!(
-            asked.called,
-            Called {
-                open: true,
-                why: Some(CalledWhy::Window)
-            }
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// Nothing said by choice is an answer; a busy mind, or one that failed before a word, is an error.
-    #[test]
-    fn a_mind_that_refuses_or_fails_is_an_error_not_an_empty_answer() {
-        for (takes, pieces, ended, expected) in [
-            (true, &[][..], AnswerEnd::Whole, Ok("")),
-            (true, &[][..], AnswerEnd::Failed, Err("no words")),
-            (true, &["Half an"][..], AnswerEnd::Failed, Ok("Half an")),
-            (false, &[][..], AnswerEnd::Whole, Err("busy")),
-        ] {
-            let dir = short_folder("refuse");
-            let bus = Bus::new(&dir).unwrap();
-            let mind = mind_once(&bus, takes, pieces, ended);
-            match (
-                ask_mind(&bus, &to_the_mind(&own_id(), "hello", 1)),
-                expected,
-            ) {
-                (Ok(answer), Ok(words)) => assert_eq!(answer.words, words),
-                (Err(error), Err(why)) => assert!(error.to_string().contains(why), "{error}"),
-                (other, _) => panic!("{takes} {pieces:?} {ended:?}: {other:?}"),
-            }
-            mind.join().unwrap();
-            let _ = std::fs::remove_dir_all(&dir);
-        }
     }
 }

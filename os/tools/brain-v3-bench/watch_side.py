@@ -5,7 +5,7 @@ as counts and kinds only.
 Run on the lamp by live_watch.py, as root, with this file on stdin:
     sudo -n python3 -I - count PAI_BUS SECONDS
 
-It taps `thought/step`, `robot/outcome` and `mood/state` for SECONDS with `pai-bus tap`, follows
+It taps `thought/step` and `robot/outcome` for SECONDS with `pai-bus tap`, follows
 `pai-thought`'s journal through the same window as it is written (the lamp's journal is capped and can
 turn over in under an hour), and prints one JSON object. Nothing is written on the
 lamp. The record's answers and the actions' `what` stay in memory and are never printed, except the
@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 
-TOPICS = ("thought/step", "robot/outcome", "mood/state")
+TOPICS = ("thought/step", "robot/outcome")
 STEP = re.compile(r"pai-thought: step (\S+): (\w+), (\d+) actions, (\d+) ms")
 REFUSED = re.compile(r"pai-thought: step \S+: refused: ")
 FAILED = re.compile(r"pai-thought: step \S+: failed: ")
@@ -28,7 +28,7 @@ CUT = re.compile(r"pai-thought: step \S+: cut by ")
 UNPUBLISHED = re.compile(r"pai-thought: step \S+: not published: ")
 CLOSED = {"body": {"nod", "glance", "lean", "look", "turn away"}, "light": {"warm", "dim", "lift", "settle"}}
 CODE = re.compile(r"[a-z0-9_:.-]{1,40}")
-KINDS = ("body", "light", "skill", "talk", "task", "note", "intention")
+KINDS = ("body", "light", "skill", "talk", "task", "note", "intention", "timer", "search")
 
 # What would look robotic to someone at the desk (the PM's 03:05), as numbers to flag.
 UNASKED_TALKS_PER_HOUR = 3  # the lamp's own remarks: rest is the default
@@ -53,25 +53,9 @@ def closed_word(kind, what):
     return w if w in CLOSED.get(kind, ()) else None
 
 
-def asleep_share(moods, end):
-    """The share of time asleep, by time, not by message: `mood/state` may be said only when it
-    changes. Each state holds until the next, and the last until `end`. None with no state seen."""
-    seen = [(t, bool(m.get("asleep"))) for t, m in moods if isinstance(m, dict) and "asleep" in m]
-    if not seen:
-        return None
-    seen.sort(key=lambda x: x[0])
-    marks = [t for t, _ in seen[1:]] + [max(end, seen[-1][0])]
-    total = marks[-1] - seen[0][0]
-    if total <= 0:
-        return 1.0 if seen[-1][1] else 0.0
-    asleep = sum(b - t for (t, a), b in zip(seen, marks) if a)
-    return round(asleep / total, 2)
-
-
-def count(steps, outcomes, moods, journal, seconds, end=None):
-    """The window's numbers. steps: [(t, payload)]; outcomes: [(t, payload)]; moods: [(t, payload)];
-    journal: pai-thought's lines; seconds: the window's length; end: when the window ended, on the
-    same clock as the times (default: the last time seen)."""
+def count(steps, outcomes, journal, seconds):
+    """The window's numbers. steps: [(t, payload)]; outcomes: [(t, payload)];
+    journal: pai-thought's lines; seconds: the window's length."""
     hours, minutes = seconds / 3600.0, seconds / 60.0
     out = {"seconds": seconds, "steps": len(steps)}
     causes = {}
@@ -118,9 +102,6 @@ def count(steps, outcomes, moods, journal, seconds, end=None):
             names[n] = names.get(n, 0) + 1
     out["body_moves"] = dict(sorted(names.items(), key=lambda kv: (-kv[1], kv[0])))
     out["body_busiest_minute"] = max((sum(1 for u in moved if t <= u < t + 60) for t in moved), default=0)
-    if end is None:
-        end = max([t for t, _ in moods] or [0])
-    out["asleep_share"] = asleep_share(moods, end)
     took = [int(m.group(4)) for line in journal if (m := STEP.search(line))]
     out["step_ms"] = {"n": len(took), "p50": int(statistics.median(took)) if took else None,
                       "p90": int(sorted(took)[int(0.9 * (len(took) - 1))]) if took else None,
@@ -209,7 +190,7 @@ def main(argv):
     jproc.terminate()
     jproc.wait()
     jreader.join(timeout=5)
-    out = count(got["thought/step"], got["robot/outcome"], got["mood/state"], journal, seconds, end=time.time())
+    out = count(got["thought/step"], got["robot/outcome"], journal, seconds)
     out["start_unix"] = start
     print(json.dumps(out))
     return 0

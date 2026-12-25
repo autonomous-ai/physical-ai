@@ -5,7 +5,7 @@
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
     Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
-    MoodState, PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
+    PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
     WorldEventKind, WorldState,
 };
 use std::io::Read;
@@ -211,6 +211,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 sound: None,
                 opened: None,
                 care: false,
+                harm: false,
+                cut_answer: false,
             },
         )
         .unwrap();
@@ -398,6 +400,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             sound: None,
             opened: None,
             care: false,
+            harm: false,
+            cut_answer: false,
         };
         lines.publish_json(now, &said).unwrap();
     };
@@ -526,13 +530,6 @@ fn nonstop_steps_back_to_back() {
             "body",
         )
         .unwrap();
-    let mut notes = bus
-        .publisher_declared(
-            pai_msgs::LearnNote::TOPIC,
-            &pai_msgs::LearnNote::declaration(),
-            "learn",
-        )
-        .unwrap();
     let mut said = bus
         .publisher_declared(
             pai_msgs::SaidLine::TOPIC,
@@ -547,7 +544,7 @@ fn nonstop_steps_back_to_back() {
             WorldState::SOURCE,
         )
         .unwrap();
-    // Muted, with the slide unknown: thinking goes on, as the one sleep rule has it.
+    // Muted, with the slide unknown: thinking goes on.
     let picture = serde_json::json!({"people_in_view": 1, "muted": true, "privacy": "unknown"});
     // Said again and again, as pai-world says it: a kept state that runs out.
     let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -583,15 +580,23 @@ fn nonstop_steps_back_to_back() {
     }
     stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
     saying.join().unwrap();
-    // Each step's one act, the record's glance, went to `pai-act` on `act/request`.
+    // What the step feels, then its one act, the record's glance, went to `pai-act` on `act/request`.
     let deadline = Instant::now() + Duration::from_secs(5);
-    let act = loop {
+    let mut next_act = || loop {
         if let Some(message) = acts.recv(Duration::from_millis(50)).unwrap() {
             assert_eq!(message.header.source, "thought");
             break message.parse::<pai_msgs::ActRequest>().unwrap();
         }
         assert!(Instant::now() < deadline, "no act/request");
     };
+    let feels = next_act();
+    assert_eq!(
+        feels.id,
+        format!("{}-feel", feels.cause.as_deref().unwrap())
+    );
+    assert_eq!(feels.action.kind, pai_msgs::ActionKind::Feel);
+    let act = next_act();
+    assert_eq!(act.cause, feels.cause);
     assert_eq!(act.id, format!("{}-0", act.cause.as_deref().unwrap()));
     assert_eq!(act.from, pai_msgs::ActFrom::Thought);
     assert_eq!(act.action.kind, pai_msgs::ActionKind::Body);
@@ -621,21 +626,6 @@ fn nonstop_steps_back_to_back() {
         assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));
     }
-    // What he did just after that look is told by the act it followed.
-    let note = serde_json::json!({"after": "a-1", "what": "cut_in", "within_ms": 800});
-    notes.publish_json(monotonic_us(), &note).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !standin.asked().iter().any(|asked| {
-        asked.body["messages"]
-            .to_string()
-            .contains("they: cut in, 0.8 s after")
-    }) {
-        assert!(
-            Instant::now() < deadline,
-            "what he did after its act never told"
-        );
-        thread::sleep(Duration::from_millis(50));
-    }
     // Five more within a second or so: no 5 s clock between them.
     assert!(
         began.elapsed() < Duration::from_secs(3),
@@ -653,64 +643,93 @@ fn nonstop_steps_back_to_back() {
     );
 }
 
-/// Sleep is parked (the product owner's, 23 Dec 2026): in the program itself, with no model and no
-/// network, on a scene's clock, hours of nobody leave it awake.
+/// Contract 0.180, in the program itself: what a step asks to know goes to no part, no step waits
+/// for it, and a later step is told what came. Here `pai-search` isn't there, so it is told that.
+/// The words are in no journal.
 #[test]
-fn hours_with_nobody_leave_it_awake() {
-    let root = root("ths");
+fn what_it_asks_to_know_is_told_to_a_later_step() {
+    let root = root("thk");
+    let bus = Bus::new(root.path()).unwrap();
     let files = tempfile::tempdir().unwrap();
-    let clock = files.path().join("scene-clock");
-    let set = |us: u64| {
-        let next = files.path().join("next");
-        std::fs::write(&next, format!("{us} {}", 1_766_500_000_000 + us / 1_000)).unwrap();
-        std::fs::rename(next, &clock).unwrap();
-    };
-    const START: u64 = 100_000_000;
-    set(START);
-    let reading = pai_mind::clock::Reading::attach(&clock).unwrap();
-    let (wall, monotonic) = (reading.clone(), reading);
-    let bus = Bus::new(root.path())
-        .unwrap()
-        .clocks(move || wall.now().1, move || monotonic.now().0)
-        .boot_id(Some("scene"));
+    let asks = format!("{RECORD}- search: small blue bird\n");
+    let script = pai_model_standin::Script::parse(
+        &serde_json::json!({
+            "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": asks}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    private(
+        &settings,
+        &serde_json::json!({
+            "llm_base_url": standin.base_url(),
+            "llm_model": "the-voices-own",
+            "llm_credential_file": key,
+        })
+        .to_string(),
+    );
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut acts = bus
+        .subscribe_typed(
+            pai_msgs::ActRequest::TOPIC,
+            "test_acts",
+            pai_msgs::ActRequest::TYPE,
+        )
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
     let mut program = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
-            .args(["--boot-id", "scene", "--bus-root"])
+            .arg("--bus-root")
             .arg(root.path())
-            .arg("--clock-file")
-            .arg(&clock)
+            .arg("--second-config")
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap(),
     );
-    // The newest state said at `now` or after, in the scene's time.
-    let mut said = |now: u64| {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Some(message) = bus.latest(MoodState::TOPIC).unwrap()
-                && let Some(state) = MoodState::fresh_in(&message, now)
-                && state.stamp.at_us >= now
-            {
-                return state;
-            }
-            if let Some(status) = program.0.try_wait().unwrap() {
-                panic!("pai-thought ended, {status}: {}", program.stderr());
-            }
-            assert!(Instant::now() < deadline, "no mood/state at {now}");
-            thread::sleep(Duration::from_millis(10));
-        }
+    let picture = serde_json::json!({"people_in_view": 1, "muted": false, "privacy": "open"});
+    let told = |words: &str| {
+        (standin.asked().iter()).any(|asked| asked.body["messages"].to_string().contains(words))
     };
-    let hour = 3_600 * 1_000_000;
-    // Past the parked rule's 15 minutes, and a night on.
-    for now in [START, START + hour / 4 + 1_000_000, START + 9 * hour] {
-        set(now);
-        let state = said(now);
-        assert!(!state.asleep, "at {now}");
-        assert!(state.awake > 0.0, "at {now}");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !told("you looked up \\\"small blue bird\\\" on the web: it can't be asked now") {
+        assert!(Instant::now() < deadline, "never told: {}", {
+            let _ = program.0.kill();
+            program.stderr()
+        });
+        world.publish_json(monotonic_us(), &picture).unwrap();
+        let _ = steps.recv(Duration::from_millis(50)).unwrap();
     }
+    while let Some(message) = acts.recv(Duration::ZERO).unwrap() {
+        let act = message.parse::<pai_msgs::ActRequest>().unwrap();
+        assert_ne!(act.action.kind, pai_msgs::ActionKind::Search);
+    }
+    let _ = program.0.kill();
+    let stderr = program.stderr();
+    assert!(
+        stderr.contains("it looked something up on the web: it can't be asked now"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("small blue bird"), "{stderr}");
 }
 
 /// Contract 0.115: `pai-skills` starts after the stream, then a skill is added. The opening takes

@@ -4,8 +4,8 @@
 use crate::choice_standin;
 use pai_bus::Bus;
 use pai_msgs::{
-    BodyGesture, Faces, GestureState, Hand, Light, LightPattern, LightRequest, PatternKind,
-    Priority, SkillEvent, SkillStage, Speech, VoiceState,
+    ActAskReply, BodyGesture, Faces, GestureState, Hand, Light, LightPattern, LightRequest,
+    PatternKind, Priority, SkillEvent, SkillStage, Speech, VoiceState,
 };
 use pai_skills::{
     Admission, BODY_STEP_US, CLIP_GAP_US, Call, Engine, Permissions, SkillKind, clip_us, load,
@@ -246,18 +246,18 @@ fn the_loader_refuses_what_it_cannot_do() {
         (
             "say = { note = \"They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.\", expires = \"60s\" }",
             "say = { from = \"calendar\" }",
-            "say.from is \"schedule\" or \"tasks\", not \"calendar\"",
+            "say.from is \"tasks\", not \"calendar\"",
         ),
         (
             "say = { note = \"They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.\", expires = \"60s\" }",
-            "say = { from = \"schedule\", note = \"x\" }",
+            "say = { from = \"tasks\", note = \"x\" }",
             "a say table has from and nothing else",
         ),
         // A say that is neither, told in plain words (Fourth on #1033).
         (
             "say = { note = \"They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.\", expires = \"60s\" }",
             "say = 5",
-            "say is a note in words, or { from = \"schedule\" } or { from = \"tasks\" }",
+            "say is a note in words, or { from = \"tasks\" }",
         ),
         (
             "[ask]",
@@ -533,7 +533,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "pose",
             "posture",
             "prepare-unplug",
-            "reminders",
             "room-humidity",
             "room-temperature",
             "seen-celebrate",
@@ -725,9 +724,9 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
         ),
         // A look at a face reads the faces, whatever starts the skill.
         (
-            "reminders",
-            "topics = [\"schedule/due\", \"humans/faces/tracked\", \"voice/state\"]",
-            "topics = [\"schedule/due\", \"voice/state\"]",
+            "seen-drink",
+            "\"expression/state\", \"humans/faces/tracked\"]",
+            "\"expression/state\"]",
             "not permitted: a look at a face reads humans/faces/tracked",
         ),
         // What was heard is a person's words: [again] needs them declared.
@@ -811,6 +810,12 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\"]",
             "\"voice/state\", \"robot/did\"]",
             "[permissions] topics: robot/did is never a skill's to read",
+        ),
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"voice/care\"]",
+            "[permissions] topics: voice/care is never a skill's to read",
         ),
         // What the lamp remembers about a person: no list names each of them.
         (
@@ -1265,13 +1270,13 @@ fn in_format_2_look_is_presence_alone_and_camera_the_only_picture() {
     );
 }
 
-/// A skill that has the voice say the person's reminder or the news of
-/// their work reads those words, so it declares their topic: a skill
-/// started by the air could otherwise say the person's reminders at its own
+/// A skill that has the voice say the news of the person's work reads those
+/// words, so it declares their topic: a skill
+/// started by the air could otherwise say the person's news at its own
 /// moment (the reviewer on #1698, 08:39). It reads them through the voice,
 /// so the program does not listen to the topic for it.
 #[test]
-fn a_say_of_the_persons_reminder_or_task_news_reads_its_topic() {
+fn a_say_of_the_persons_task_news_reads_its_topic() {
     let dir = tempfile::tempdir().unwrap();
     let toml = |topics: &str, from: &str| {
         format!(
@@ -1281,31 +1286,28 @@ fn a_say_of_the_persons_reminder_or_task_news_reads_its_topic() {
              [[do]]\nsay = {{ from = \"{from}\" }}\n"
         )
     };
-    for (from, topic) in [("schedule", "schedule/due"), ("tasks", "tasks/status")] {
-        let skill = skill_with(
-            &dir.path().join(from),
-            "stuffy-says",
-            &toml("\"air/state\"", from),
-        );
-        let error = load(&skill).unwrap_err();
-        assert_eq!(
-            error,
-            format!(
-                "not permitted: a say from {from} reads {topic}, and {topic} is not in [permissions] topics"
-            )
-        );
-        let skill = skill_with(
-            &dir.path().join(format!("{from}-declared")),
-            "stuffy-says",
-            &toml(&format!("\"air/state\", \"{topic}\""), from),
-        );
-        let engine = Engine::new(vec![load(&skill).unwrap()]);
-        assert_eq!(engine.topics(), ["air/state"]);
-    }
-    // Reminders and Task news say those words, and declare them.
-    for name in ["reminders", "task-news"] {
-        load(&skills_root().join(name)).unwrap();
-    }
+    let (from, topic) = ("tasks", "tasks/status");
+    let skill = skill_with(
+        &dir.path().join(from),
+        "stuffy-says",
+        &toml("\"air/state\"", from),
+    );
+    let error = load(&skill).unwrap_err();
+    assert_eq!(
+        error,
+        format!(
+            "not permitted: a say from {from} reads {topic}, and {topic} is not in [permissions] topics"
+        )
+    );
+    let skill = skill_with(
+        &dir.path().join(format!("{from}-declared")),
+        "stuffy-says",
+        &toml(&format!("\"air/state\", \"{topic}\""), from),
+    );
+    let engine = Engine::new(vec![load(&skill).unwrap()]);
+    assert_eq!(engine.topics(), ["air/state"]);
+    // Task news says those words, and declares them.
+    load(&skills_root().join("task-news")).unwrap();
 }
 
 /// A function the model calls is one skill's. The reviewer's probe on
@@ -2471,8 +2473,8 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     );
 }
 
-/// A skill whose words the voice keeps (#939, (c)): the reminder due.
-const FROM_SCHEDULE: &str = r#"
+/// A skill whose words the voice keeps (#939, (c)): the news of handed-over work.
+const FROM_TASKS: &str = r#"
 [trigger]
 topic = "humans/faces/tracked"
 when = "appears"
@@ -2480,16 +2482,16 @@ when = "appears"
 policy = "hello"
 [[do]]
 light = { colour = "warm" }
-say = { from = "schedule" }
+say = { from = "tasks" }
 "#;
 
-/// #939, (c): `say = { from = "schedule" }` asks the voice for what it
-/// keeps, at a reminder's priority, with no words of the skill's own; the
+/// #939, (c): `say = { from = "tasks" }` asks the voice for what it
+/// keeps, at news' priority, with no words of the skill's own; the
 /// light comes with its `begun` and is given back, as for a note.
 #[test]
 fn a_say_from_the_voices_own_asks_for_it_by_source_and_moves_with_it() {
     let seen = the_program_with(
-        FROM_SCHEDULE,
+        FROM_TASKS,
         true,
         &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#],
         3,
@@ -2498,9 +2500,7 @@ fn a_say_from_the_voices_own_asks_for_it_by_source_and_moves_with_it() {
     );
     assert_eq!(
         seen.asked.as_deref(),
-        Some(
-            "{\"expires_in_ms\":30000,\"from\":\"schedule\",\"priority\":8,\"skill\":\"hello\"}\n"
-        )
+        Some("{\"expires_in_ms\":30000,\"from\":\"tasks\",\"priority\":5,\"skill\":\"hello\"}\n")
     );
     let done = &seen.events[3].why;
     assert!(done.contains("light warm: done"), "{done}");
@@ -4494,7 +4494,7 @@ fn a_tool_needs_no_trigger_and_a_look_needs_a_tool() {
         (
             TUTOR.replace(
                 "say = \"Tutor: a hint or a question, never the answer.\"",
-                "say = { from = \"schedule\" }",
+                "say = { from = \"tasks\" }",
             ),
             "say.from, in a skill with a tool",
         ),
@@ -7573,10 +7573,9 @@ fn each_item_of_a_list_comes_or_turns_and_a_restart_or_reload_is_not_news() {
     );
 }
 
-/// #1237: an item's `from = "tasks"` ask names its task, and a
-/// `from = "schedule"` ask never does, since the voice refuses `task` on it.
+/// #1237: an item's `from = "tasks"` ask names its task.
 #[test]
-fn an_items_tasks_ask_names_its_task_and_a_schedule_ask_does_not() {
+fn an_items_tasks_ask_names_its_task() {
     let dir = tempfile::tempdir().unwrap();
     let says = |from: &str| {
         let skill = load(&skill_with(
@@ -7603,10 +7602,6 @@ fn an_items_tasks_ask_names_its_task_and_a_schedule_ask_does_not() {
     assert_eq!(
         says("tasks"),
         [("say", serde_json::json!({ "from": "tasks", "task": 7 }))]
-    );
-    assert_eq!(
-        says("schedule"),
-        [("say", serde_json::json!({ "from": "schedule" }))]
     );
 }
 
@@ -8264,8 +8259,10 @@ struct ToolProgram {
     tools: PathBuf,
     clock: Clock,
     mood: UnixDatagram,
-    /// Each call to the actions part, in order.
+    /// Each call to the actions part, and each act asked of `pai-act`, in order.
     lights: mpsc::Receiver<String>,
+    /// `act/ask` is served while this is held.
+    _acts: Arc<()>,
     voice: pai_bus::Publisher,
     /// The voice's `voice/heard` publisher: one voice boot until
     /// [`ToolProgram::restart_voice`].
@@ -8347,6 +8344,47 @@ impl ToolProgram {
         let bus = Bus::new(root.join("bus")).unwrap();
         let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
         let (called, lights) = mpsc::channel();
+        // A light the person keeps is asked of `pai-act`, which has it made
+        // and shown before it answers.
+        let mut acts = pai_bus::service::Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            "act",
+            &[pai_bus::Writer::new("pai-skills.service", "root")],
+            pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-skills.service".into()),
+            },
+        )
+        .unwrap();
+        let serving = Arc::new(());
+        let served = Arc::downgrade(&serving);
+        let (kept, showing) = (called.clone(), bus.clone());
+        std::thread::spawn(move || {
+            let mut shown = showing
+                .publisher_declared("light/state", &Light::declaration(), "ring")
+                .unwrap();
+            while served.strong_count() > 0 {
+                let Ok(Some(call)) = acts.recv(Duration::from_millis(100)) else {
+                    continue;
+                };
+                let args = call.body["action"]["args"].clone();
+                if let Some(colour) = args["to"].as_str().filter(|to| Light::is_colour(to)) {
+                    shown
+                        .publish_json(1, &Light::new(true, colour, 3).unwrap())
+                        .unwrap();
+                }
+                // Kept before it is answered: a call answered was seen.
+                let _ = kept.send(serde_json::json!({ "args": args }).to_string());
+                let given = ActAskReply {
+                    turn: "given".into(),
+                    ..ActAskReply::default()
+                };
+                acts.reply(call, Ok(serde_json::json!(given))).unwrap();
+            }
+        });
         let shown = bus.clone();
         std::thread::spawn(move || {
             let mut shown = shown
@@ -8425,6 +8463,7 @@ impl ToolProgram {
             clock,
             mood,
             lights,
+            _acts: serving,
             voice,
             heard: std::sync::Mutex::new(None),
             _running: running,
@@ -8484,7 +8523,9 @@ impl ToolProgram {
     fn colours_within(&self, least: usize, within: Duration) -> Vec<String> {
         let colour = |line: String| {
             let call: serde_json::Value = serde_json::from_str(&line).ok()?;
-            call["args"]["colour"].as_str().map(str::to_owned)
+            let args = &call["args"];
+            let to = args["to"].as_str().filter(|to| Light::is_colour(to));
+            to.or(args["colour"].as_str()).map(str::to_owned)
         };
         let deadline = Instant::now() + within;
         let mut colours = Vec::new();
@@ -15706,49 +15747,28 @@ fn a_history_from_before_its_words_says_the_built_in_ones_for_one_release() {
     );
 }
 
-/// #940's next move: Task news' and Reminders' words are their own
-/// `[news.words]` and `[reminder.words]`, which the voice reads from the
-/// installed file. pai-skills holds them to the voice's own check: a copy
-/// from before them still loads (the voice says its built-in words, for
-/// one release), a line with a slot not its own is refused, and so is the
-/// table in a skill whose say is not from its source.
+/// #940's next move: Task news' words are its own `[news.words]`, which the
+/// voice reads from the installed file. pai-skills holds them to the voice's
+/// own check: a copy from before them still loads (the voice says its
+/// built-in words, for one release), a line with a slot not its own is
+/// refused, and so is the table in a skill whose say is not from its source.
 #[test]
-fn news_and_reminder_words_are_checked_as_the_voice_reads_them() {
+fn news_words_are_checked_as_the_voice_reads_them() {
     let dir = tempfile::tempdir().unwrap();
-    for (name, toml, section, line, broken, from) in [
-        (
-            "task-news",
-            include_str!("../../../../../skills/task-news/skill.toml"),
-            "news",
-            "two = \"two\"",
-            "two = \"{who}\"",
-            "say = { from = \"tasks\" }",
-        ),
-        (
-            "reminders",
-            include_str!("../../../../../skills/reminders/skill.toml"),
-            "reminder",
-            "day = \"about {count} day\"",
-            "day = \"about one day\"",
-            "say = { from = \"schedule\" }",
-        ),
-    ] {
-        load(&skill_with(&dir.path().join("own"), name, toml)).unwrap();
-        let older = &toml[..toml.find("\n# What it says (#940)").unwrap()];
-        load(&skill_with(&dir.path().join("older"), name, older)).unwrap();
-        let bad = toml.replace(line, broken);
-        assert_ne!(bad, toml);
-        let why = load(&skill_with(&dir.path().join("bad"), name, &bad)).unwrap_err();
-        assert!(why.contains(&format!("[{section}.words] ")), "{why}");
-        // The same words in a skill whose say is a note of its own.
-        let noted = toml.replace(from, "say = \"Tell them.\"");
-        assert_ne!(noted, toml);
-        let why = load(&skill_with(&dir.path().join("noted"), name, &noted)).unwrap_err();
-        assert!(
-            why.contains(&format!("[{section}] is the words of a say")),
-            "{why}"
-        );
-    }
+    let name = "task-news";
+    let toml = include_str!("../../../../../skills/task-news/skill.toml");
+    load(&skill_with(&dir.path().join("own"), name, toml)).unwrap();
+    let older = &toml[..toml.find("\n# What it says (#940)").unwrap()];
+    load(&skill_with(&dir.path().join("older"), name, older)).unwrap();
+    let bad = toml.replace("two = \"two\"", "two = \"{who}\"");
+    assert_ne!(bad, toml);
+    let why = load(&skill_with(&dir.path().join("bad"), name, &bad)).unwrap_err();
+    assert!(why.contains("[news.words] "), "{why}");
+    // The same words in a skill whose say is a note of its own.
+    let noted = toml.replace("say = { from = \"tasks\" }", "say = \"Tell them.\"");
+    assert_ne!(noted, toml);
+    let why = load(&skill_with(&dir.path().join("noted"), name, &noted)).unwrap_err();
+    assert!(why.contains("[news] is the words of a say"), "{why}");
 }
 
 #[test]
@@ -16647,12 +16667,47 @@ fn resting_a_budget_queue_and_a_while_without_a_wait_say_why_not_run() {
     );
 }
 
-// The core skill offers a chance to Voice; a Schedule count is not a delivery
-// receipt. These tests keep that trigger boundary separate from the runner's
-// existing requirement that Voice begin the say before the body moves.
-mod reminder_pending {
+// `when = "changes"` on Schedule's queue, as a skill that watches it would
+// have it: one chance for each change of what is waiting, none for a renewal.
+mod queue_changes {
     use super::*;
     use pai_msgs::{ClockStamp, ScheduleDue, ScheduleNotice};
+
+    const WATCHES_THE_QUEUE: &str = r#"
+[permissions]
+topics = ["schedule/due", "humans/faces/tracked", "voice/state"]
+speak = true
+body = true
+[trigger]
+topic = "schedule/due"
+field = "pending"
+above = 0.5
+when = "changes"
+changes = ["store_id", "pending", "oldest.id", "oldest.delivery"]
+[[while]]
+topic = "schedule/due"
+field = "ready"
+equals = true
+[[while]]
+topic = "schedule/due"
+field = "enabled"
+equals = true
+[[while]]
+topic = "voice/state"
+field = "state"
+equals = "resting"
+[ask]
+policy = "moment"
+[[do]]
+body = { look_at = "face" }
+say = "Something is waiting."
+"#;
+
+    /// A skill that watches Schedule's queue.
+    fn watches() -> pai_skills::Skill {
+        let dir = tempfile::tempdir().unwrap();
+        load(&skill_with(dir.path(), "queue-watch", WATCHES_THE_QUEUE)).unwrap()
+    }
 
     fn report(pending: u32, ready: bool, enabled: bool) -> ScheduleDue {
         ScheduleDue {
@@ -16740,14 +16795,14 @@ mod reminder_pending {
                     "body.gaze",
                     serde_json::json!({"look_at":"face","x":0.0,"y":-0.25,"size":0.25}),
                 ),
-                ("say", serde_json::json!({"from":"schedule"})),
+                ("say", serde_json::json!({"note":"Something is waiting."})),
             ]
         );
     }
 
     #[test]
-    fn unchanged_held_reminder_has_one_chance_across_sixty_heartbeats() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn an_unchanged_queue_has_one_chance_across_sixty_heartbeats() {
+        let mut engine = Engine::new(vec![watches()]);
         let mut chances = Vec::new();
         // This bus metadata can remain positive for a held occurrence. Its
         // unchanged heartbeats are not sixty new delivery opportunities.
@@ -16758,8 +16813,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_can_request_again_after_talk_with_pending_still_positive() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn it_is_offered_again_after_talk_with_pending_still_positive() {
+        let mut engine = Engine::new(vec![watches()]);
         assert!(heartbeat(&mut engine, 0, 0, true, true, "resting").is_empty());
         one_chance(heartbeat(&mut engine, 1, 1, true, true, "resting"));
 
@@ -16775,10 +16830,7 @@ mod reminder_pending {
             assert!(heartbeat(&mut engine, second, 1, true, true, voice).is_empty());
         }
 
-        // An older held occurrence can keep this same oldest/count positive
-        // when a later one becomes due. Held state and actual offers are not
-        // on this bus: only Voice's durable consumer may choose a delivery.
-        // The skill must offer another chance without requiring pending=0.
+        // Another chance is offered without requiring pending=0.
         one_chance(heartbeat(&mut engine, 31, 1, true, true, "resting"));
         assert!(heartbeat(&mut engine, 32, 1, true, true, "resting").is_empty());
         one_chance(heartbeat(&mut engine, 33, 2, true, true, "resting"));
@@ -16787,8 +16839,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_keep_readiness_and_enablement_gates_on_repeated_chances() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn it_keeps_readiness_and_enablement_gates_on_repeated_chances() {
+        let mut engine = Engine::new(vec![watches()]);
         assert!(heartbeat(&mut engine, 0, 0, true, true, "resting").is_empty());
         assert!(heartbeat(&mut engine, 1, 1, false, true, "resting").is_empty());
         one_chance(heartbeat(&mut engine, 2, 1, true, true, "resting"));
@@ -16800,8 +16852,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_coalesce_queue_changes_and_ignore_renewal_metadata() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn it_coalesces_queue_changes_and_ignores_renewal_metadata() {
+        let mut engine = Engine::new(vec![watches()]);
         let mut due = report(1, true, true);
         one_chance(heartbeat_due(&mut engine, 0, due.clone(), "resting"));
         due.oldest.as_mut().unwrap().id = 9_007_199_254_740_992;
@@ -16834,8 +16886,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_notice_a_brief_talk_between_schedule_heartbeats() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn it_notices_a_brief_talk_between_schedule_heartbeats() {
+        let mut engine = Engine::new(vec![watches()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         for (at_us, state) in [(100_000, "listening"), (200_000, "resting")] {
             assert!(
@@ -16854,9 +16906,9 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_rearm_after_source_or_condition_expiry() {
+    fn it_rearms_after_source_or_condition_expiry() {
         for tick in [false, true] {
-            let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+            let mut engine = Engine::new(vec![watches()]);
             one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
             // Keep Schedule fresh while the resting observation expires.
             for second in 1..3 {
@@ -16890,8 +16942,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_keep_the_change_snapshot_across_unchanged_reload() {
-        let skill = || load(&skills_root().join("reminders")).unwrap();
+    fn it_keeps_the_change_snapshot_across_unchanged_reload() {
+        let skill = || watches();
         let mut engine = Engine::new(vec![skill()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         for second in 1..60 {
@@ -16906,8 +16958,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn invalid_selected_values_do_not_replace_or_rearm_a_reminder_snapshot() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn invalid_selected_values_do_not_replace_or_rearm_a_snapshot() {
+        let mut engine = Engine::new(vec![watches()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         let original = serde_json::to_value(report(1, true, true)).unwrap();
         let mut absent = original.clone();
@@ -16938,14 +16990,14 @@ mod reminder_pending {
     }
 
     #[test]
-    fn invalid_selected_trigger_values_do_not_rearm_a_reminder_snapshot() {
+    fn invalid_selected_trigger_values_do_not_rearm_a_snapshot() {
         for (label, replacement) in [
             ("missing", None),
             ("object", Some(serde_json::json!({"invalid": true}))),
             ("array", Some(serde_json::json!([1]))),
             ("oversized", Some(serde_json::json!("p".repeat(257)))),
         ] {
-            let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+            let mut engine = Engine::new(vec![watches()]);
             one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
             let mut malformed = serde_json::to_value(report(1, true, true)).unwrap();
             if let Some(value) = replacement {
@@ -16973,7 +17025,7 @@ mod reminder_pending {
 
     #[test]
     fn a_valid_empty_schedule_rearms_after_an_invalid_selected_trigger_value() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+        let mut engine = Engine::new(vec![watches()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         let mut malformed = serde_json::to_value(report(1, true, true)).unwrap();
         malformed.as_object_mut().unwrap().remove("pending");
@@ -16997,7 +17049,7 @@ mod reminder_pending {
 
     #[test]
     fn a_talk_rearms_even_while_a_selected_trigger_value_is_invalid() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+        let mut engine = Engine::new(vec![watches()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         let mut malformed = serde_json::to_value(report(1, true, true)).unwrap();
         malformed["pending"] = serde_json::json!({"invalid": true});
@@ -17175,9 +17227,9 @@ light = {{ colour = "warm" }}
         for mode in ["present", "appears"] {
             changes_with_while_path(dir.path(), "count", "air/indoor", "count", mode).unwrap();
         }
-        // The product's ready/enabled guards share its trigger topic but
+        // The queue's ready/enabled guards share its trigger topic but
         // are independent of the selected pending/identity fields.
-        load(&skills_root().join("reminders")).unwrap();
+        watches();
     }
 
     #[test]
@@ -17247,7 +17299,7 @@ light = { colour = "warm" }
             (pai_skills::When::Appears, 1),
             (pai_skills::When::Present, 3),
         ] {
-            let mut skill = load(&skills_root().join("reminders")).unwrap();
+            let mut skill = watches();
             skill.triggers[0].when = mode;
             skill.triggers[0].changes.clear();
             let mut engine = Engine::new(vec![skill]);
@@ -17311,10 +17363,10 @@ light = { colour = "warm" }
     }
 
     #[test]
-    fn a_schedule_ask_only_moves_when_voice_begins_it() {
+    fn a_source_ask_only_moves_when_voice_begins_it() {
         // The executable fixture triggers on faces so it can isolate the
-        // runner's source-say handshake from Schedule and delivery policy.
-        let skill = FROM_SCHEDULE.replace(
+        // runner's source-say handshake from Tasks and delivery policy.
+        let skill = FROM_TASKS.replace(
             "light = { colour = \"warm\" }",
             "body = { look_at = \"face\" }\nlight = { colour = \"warm\" }",
         );
@@ -17324,8 +17376,8 @@ light = { colour = "warm" }
         assert_eq!((expired.looked, expired.lights.len()), (None, 0));
         let ask: serde_json::Value =
             serde_json::from_str(expired.asked.as_deref().unwrap()).unwrap();
-        assert_eq!(ask["from"], "schedule");
-        assert_eq!(ask["priority"], 8);
+        assert_eq!(ask["from"], "tasks");
+        assert_eq!(ask["priority"], 5);
         assert!(ask.get("note").is_none());
 
         let begun = the_program_with(
@@ -17346,11 +17398,10 @@ light = { colour = "warm" }
     }
 
     #[test]
-    fn repeated_schedule_chances_keep_one_waiting_runner_and_no_look() {
-        // A held-only Schedule can leave a wildcard ask waiting until Voice
-        // expires it. Repeated trigger chances while that run waits must not
+    fn repeated_chances_keep_one_waiting_runner_and_no_look() {
+        // An ask can wait until Voice expires it. Repeated trigger chances while that run waits must not
         // queue more executions or move the body without a begun response.
-        let skill = FROM_SCHEDULE
+        let skill = FROM_TASKS
             .replace("when = \"appears\"", "when = \"present\"")
             .replace(
                 "light = { colour = \"warm\" }",

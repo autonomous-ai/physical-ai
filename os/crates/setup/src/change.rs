@@ -509,9 +509,9 @@ pub struct Done {
     /// The speaker's pin must be run again: the Loudness boost's drop-in
     /// was written or removed.
     pub restart_speaker: bool,
-    /// The owner's language must be published again on the bus
-    /// (`setup/language`, #10709's A41): a language was set.
-    pub publish_language: bool,
+    /// What setup keeps on the bus must be published again: a language
+    /// (`setup/language`, #10709's A41) or a time zone (`setup/zone`) was set.
+    pub publish: bool,
     /// The journal's line: what changed, never a name.
     pub said: String,
 }
@@ -551,7 +551,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!(
                     "the person's name was changed ({} characters)",
                     name.chars().count()
@@ -567,7 +567,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: "the person's name was removed".into(),
             })
         }
@@ -580,7 +580,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!(
                     "the lamp's name in the app was changed ({} characters)",
                     name.chars().count()
@@ -598,7 +598,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: true,
                 // A zone is no one's name: said, as setup's own line says it.
                 said: format!("the time zone is now {zone}"),
             })
@@ -616,7 +616,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: "the owner's place was set".into(),
             })
         }
@@ -631,7 +631,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: true,
+                publish: true,
                 said: format!("the language is now {code}"),
             })
         }
@@ -649,7 +649,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: changed,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!(
                     "developer access is {}{}",
                     if *on { "on" } else { "off" },
@@ -683,7 +683,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: changed,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!(
                     "the local agent is {}{}",
                     if *on { "on" } else { "off" },
@@ -705,7 +705,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: *on && changed,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!(
                     "the dev monitor is {}{}",
                     if *on { "on" } else { "off" },
@@ -722,7 +722,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!(
                     "Auto update is {}{}",
                     if *on { "on" } else { "off" },
@@ -746,7 +746,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: changed,
-                publish_language: false,
+                publish: false,
                 said: format!(
                     "Loudness boost is {}{}",
                     if *on { "on" } else { "off" },
@@ -764,7 +764,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!(
                     "quiet hours are {}{}",
                     window.map_or_else(|| "off".to_owned(), |window| format!("{window} local")),
@@ -782,7 +782,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 // A voice's name is no one's: said, as the language is.
                 said: format!(
                     "the chosen voice is now {}",
@@ -831,7 +831,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: match text {
                     Some(text) => format!(
                         "the character's words were set ({} characters)",
@@ -863,7 +863,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!("the character's movement level was set to {level}"),
             })
         }
@@ -892,7 +892,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said,
             };
             // A tap made against another revision (a retry of one already
@@ -940,7 +940,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!(
                     "the {words} yes is {} from the app{}",
                     if *yes { "on" } else { "off" },
@@ -996,7 +996,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!(
                     "the seen activity yes is {} from the app's desk noticing{}",
                     if *yes { "on" } else { "off" },
@@ -1028,7 +1028,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: format!("the privacy light is now {}", kept.name()),
             })
         }
@@ -1039,7 +1039,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             restart_control: false,
             restart_peek: false,
             restart_speaker: false,
-            publish_language: false,
+            publish: false,
             said: "the privacy light was read".into(),
         }),
         Change::OwnerPlace(None) => {
@@ -1051,7 +1051,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish_language: false,
+                publish: false,
                 said: "the owner's place was cleared".into(),
             })
         }
@@ -1873,7 +1873,7 @@ pub fn close_before_answer(
         restart_control: false,
         restart_peek: false,
         restart_speaker: false,
-        publish_language: false,
+        publish: false,
         said,
     };
     Some((json!({ "done": data }), Some(done)))
