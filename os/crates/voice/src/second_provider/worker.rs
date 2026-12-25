@@ -2000,7 +2000,14 @@ pub fn serve(
             "pai-voice second: words of self-harm are answered with care and the care line for region {} in {language} (PAI_CARE_LINE)",
             care.region().as_deref().unwrap_or("not known")
         );
-        engine = engine.caring(Some(std::sync::Arc::new(care)));
+        let care = std::sync::Arc::new(care);
+        // `pai-mind`'s model has the line's words, and is told when the voice says them.
+        if let Some(root) = files.bus_root.as_deref()
+            && let Err(error) = pai_bus::Bus::new(root).and_then(|bus| care.tell_on(&bus))
+        {
+            eprintln!("pai-voice second: the care line is not told on the bus: {error}");
+        }
+        engine = engine.caring(Some(care));
     }
     // Whether a line's words so far end unfinished, told to the
     // coordinator, which holds its end a little longer then (#3026).

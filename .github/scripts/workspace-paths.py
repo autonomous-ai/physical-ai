@@ -81,8 +81,7 @@ def rewrite(path, line):
                 return OLD
             if path.as_posix().endswith("/audio/tests/it/notice.rs") and left.endswith("../../../"):
                 return OLD
-            if (right.startswith('/"') and
-                    ("USER_AGENT" in left or path.as_posix().endswith("/weather-skill/src/lib.rs"))):
+            if right.startswith('/"') and "USER_AGENT" in left:
                 return OLD
             if left.endswith(('replace("/', 'sub("/')) and right.startswith('/"'):
                 return OLD

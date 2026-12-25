@@ -383,7 +383,8 @@ async fn a_line_is_journalled_with_what_was_said_to_it() {
     assert!(stage.asked().is_empty(), "no actor is asked for it");
 }
 
-/// A care turn, as the voice says, is answered and not journalled; the line after it is.
+/// A care turn, as the voice says, is answered as the safety read has it ([`care`]) and not
+/// journalled; the line after it is journalled.
 #[tokio::test]
 async fn a_care_turn_is_answered_and_not_journalled() {
     let model = Scripted::new(vec![
@@ -397,7 +398,7 @@ async fn a_care_turn_is_answered_and_not_journalled() {
         recall_wait: Duration::ZERO,
     };
     let mind = Mind::new(
-        model,
+        model.clone(),
         Arc::new(senses),
         Arc::new(Kept::default()),
         stage.clone(),
@@ -409,6 +410,11 @@ async fn a_care_turn_is_answered_and_not_journalled() {
     let (decision, _) = hear(&mind, care).await;
     assert!(decision.said);
     hear(&mind, line("l-2", "How cold is it?")).await;
+    let asked = model.asked();
+    // Each line is told how to answer such words; the voice's own check can miss some.
+    for ask in &asked {
+        assert!(ask.system.contains("stay with them"), "{}", ask.system);
+    }
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while stage.journalled.lock().unwrap().is_empty() {
         assert!(std::time::Instant::now() < deadline, "never journalled");
@@ -1549,6 +1555,61 @@ fn the_settings_name_the_voices_fast_model() {
     ] {
         assert!(!allowed_url(url), "{url}");
     }
+}
+
+/// The voice's line with a place to turn reaches the talker, the newest one, from the voice's unit
+/// alone (`VoiceCare::WRITERS`, contract 0.186), named here as the kernel names it on a lamp.
+#[test]
+fn on_the_bus_the_mind_keeps_the_voices_newest_care_line() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let as_voice = Arc::new(AtomicBool::new(true));
+    let naming = Arc::clone(&as_voice);
+    let told = bus
+        .subscribe_from_naming(
+            pai_msgs::VoiceCare::TOPIC,
+            "mind_care",
+            pai_msgs::VoiceCare::TYPE,
+            pai_msgs::VoiceCare::WRITERS,
+            Box::new(move |_| {
+                let unit = if naming.load(Ordering::Acquire) {
+                    "pai-voice.service"
+                } else {
+                    "pai-skills.service"
+                };
+                Some(pai_bus::caller::Caller {
+                    pid: std::process::id(),
+                    uid: 0,
+                    unit: Some(unit.to_owned()),
+                })
+            }),
+        )
+        .unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone()).with_care(told);
+    assert_eq!(senses.care(), None, "before the voice has said it");
+    let declared = pai_msgs::VoiceCare::declaration();
+    let mut out = bus
+        .publisher_declared(pai_msgs::VoiceCare::TOPIC, &declared, "voice")
+        .unwrap();
+    let mut care = pai_msgs::VoiceCare {
+        line: "You can call or text 988, any time.".into(),
+        follows: false,
+        said: false,
+        at_us: 1,
+    };
+    for follows in [false, true] {
+        care.follows = follows;
+        out.publish_json(pai_bus::monotonic_us(), &care).unwrap();
+        assert_eq!(senses.care(), Some(care.clone()));
+    }
+    as_voice.store(false, Ordering::Release);
+    let other = pai_msgs::VoiceCare {
+        line: "Another line.".into(),
+        ..care.clone()
+    };
+    out.publish_json(pai_bus::monotonic_us(), &other).unwrap();
+    assert_eq!(senses.care(), Some(care), "from the voice alone");
 }
 
 /// A step published as an event (kept nowhere) still reaches the talker: the mind subscribes
