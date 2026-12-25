@@ -1052,7 +1052,7 @@ impl Mind {
                 }),
             );
             decision.acts.extend(acts);
-            self.look_again(&ids, again, &calls);
+            self.look_again(&ids, again, &calls, "");
             return self.quiet(reply, kept, decision).await;
         }
         let within = by.saturating_duration_since(Instant::now());
@@ -1153,7 +1153,7 @@ impl Mind {
             // the yes to what these words asked.
             whole = false;
         }
-        self.look_again(&ids, again, &calls);
+        self.look_again(&ids, again, &calls, &sent);
         if whole && let Some(mark) = &feeling {
             self.ask_feeling(id, id, mark);
         }
