@@ -107,6 +107,7 @@ mod tests {
             ended: ended.then_some(pai_msgs::AnswerEnd::Whole),
             why: None,
             back_at: None,
+            withheld: None,
         }
     }
 
