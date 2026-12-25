@@ -127,10 +127,11 @@ impl Acting {
             .any(|&(_, since_us)| now_us.saturating_sub(since_us) <= RUN_MOST_US)
     }
 
-    /// Whether a skill moves the lamp, as a dance does. Its breath moves it too,
-    /// for much of the day, and there is nothing in it to stop.
+    /// Whether it moves by what somebody or something set going, as in a dance, be it a skill's or an
+    /// act of `pai-act`'s. Its breath moves it too, for much of the day, and there is nothing in it to
+    /// stop.
     pub fn performs(&self, now_us: u64) -> bool {
-        self.moves(now_us) == Some(true) && self.runs(now_us)
+        self.moves(now_us) == Some(true) && self.set_going(now_us)
     }
 }
 
@@ -202,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn it_performs_only_while_a_skill_moves_it() {
+    fn it_performs_only_while_what_was_set_going_moves_it() {
         let mut acting = Acting::new();
         acting.posture(&posture(true), S);
         assert!(!acting.performs(S), "it breathes");
@@ -215,6 +216,39 @@ mod tests {
         acting.posture(&posture(true), 7 * S);
         acting.skill(&event("dance", SkillStage::Done, "moved"), 7 * S);
         assert!(!acting.performs(7 * S));
+    }
+
+    /// `pai-act` plays a dance with no word on `skills/events`: four of 40 stops over a dance and a
+    /// light show scored 0.878 to 0.900 and were missed (#12964, 26 Dec).
+    #[test]
+    fn it_performs_while_an_act_somebody_asked_for_moves_it() {
+        let act = |from, what: &str| {
+            let now = ActHeld {
+                id: "a-1".into(),
+                from,
+                asked_by: None,
+                cause: None,
+                what: Some(what.into()),
+                since_us: 1,
+            };
+            ActNow {
+                head: ActQueue {
+                    now: Some(now),
+                    waiting: Vec::new(),
+                },
+                ..ActNow::default()
+            }
+        };
+        let mut acting = Acting::new();
+        acting.act(&act(ActFrom::Talk, "dance_529"), S);
+        assert!(!acting.performs(S), "nothing says it moves");
+        acting.posture(&posture(true), S);
+        assert!(acting.performs(S));
+        acting.posture(&posture(false), 2 * S);
+        assert!(!acting.performs(2 * S), "of light alone, or still in it");
+        acting.posture(&posture(true), 3 * S);
+        acting.act(&ActNow::default(), 3 * S);
+        assert!(!acting.performs(3 * S), "it is over, and it breathes");
     }
 
     fn body(ask: Option<&str>, reflex: Option<&str>, other: bool) -> BodyNow {
