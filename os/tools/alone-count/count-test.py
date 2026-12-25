@@ -77,6 +77,10 @@ class Count(unittest.TestCase):
                         *[row("light/show", t, lit if 21 <= t < 24 else {}) for t in range(0, 26)])
         self.assertEqual((one["felt"], one["moved"], one["lit"], one["seen"]), (3, 1, 1, 2))
 
+    def test_the_time_it_slept_is_told_apart_from_the_time_it_thought(self):
+        said = [row("mind/state", t, {"thinking": True} if t < 60 else {"thinking": False, "why": "asleep"}) for t in range(0, 181)]
+        self.assertEqual(dict(self.hour(*said)["thinking"]), {"thinking": 60.0, "asleep": 120.0})
+
     def test_the_hours_are_apart_by_the_rooms_clock_and_no_word_is_printed(self):
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder, "a.jsonl")

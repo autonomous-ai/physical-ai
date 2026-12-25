@@ -19,7 +19,7 @@ import statistics
 import sys
 
 TOPICS = ("act/request", "act/turns", "robot/outcome", "body/joint_states", "body/posture", "light/drawn", "light/show",
-          "expression/state", "room/presence", "voice/state", "thought/step")
+          "expression/state", "room/presence", "voice/state", "thought/step", "mind/state")
 RECORD = f"pai-bus record DIR {' '.join(TOPICS)} --seconds 3600 --max-mb 200"
 PEOPLE = ("app", "computer")        # asks of a person or a person's program, whatever `asked_by` says
 ARM = (1, 2)                        # the shoulder and the elbow, of base, shoulder, elbow, roll, pitch
@@ -155,6 +155,7 @@ def hour(rows, band):
         "stand": lasting(by["body/posture"], lambda said: said.get("stand")),
         "someone": lasting(by["room/presence"], lambda said: bool(said.get("someone_now")))[True],
         "talk": sum(s for state, s in lasting(by["voice/state"], lambda said: said.get("state")).items() if state != "resting"),
+        "thinking": lasting(by["mind/state"], lambda said: "thinking" if said.get("thinking") else said.get("why") or "not told why"),
         "steps": len(by["thought/step"]), "missing": [t for t in TOPICS if not by[t]],
     }
 
@@ -185,6 +186,8 @@ def table(hours, offset, band):
         out.append(f"- Felt: {names(one['kinds'])}.")
         stand = ", ".join(f"{name} {s / 60:.0f}" for name, s in one["stand"].most_common()) or "not told"
         out.append(f"- Minutes: {stand}; the arm went {one['breath']:.1f} degrees in a middle ten seconds; somebody seen {one['someone'] / 60:.0f}; in a talk {one['talk'] / 60:.0f}. The ring changed or moved in {one['ring']} seconds of it; the thinking took {one['steps']} steps; people asked {one['people']} acts.")
+        mind = ", ".join(f"{name} {s / 60:.0f}" for name, s in one["thinking"].most_common()) or "not told"
+        out.append(f"- Its thinking, minutes: {mind}.")
         if one["missing"]:
             out.append(f"- Not in the recording: {', '.join(one['missing'])}.")
     return out
