@@ -79,6 +79,6 @@ JSON over UDP broadcast, port 7756, in the frames `lamp-brain-lite` uses, so the
 - **A plan far ahead.** Every "stop" said in the room counts while a plan waits. Plans are 9 s ahead today; before a mind can ask for `in_ms`, settle that one far ahead doesn't make every "stop" until then count.
 - **`pai-lamps` gone in the middle of a plan** leaves it agreed for `pai-call`, and for `pai-act`, which still starts it.
 - **A dance a person here asked for,** as on the lamp that invites, is not cut by a call by name, nor by a move from the person's own app: both are asked as `conversation`, and the body holds that dance as `person`. A stop ends it. It is so for any move a person asked for, with other lamps or not. On an invited lamp both take the agreed move's place, by naming it in `instead`; the app's is by reading, not tried.
-- **How a body plays one recording isn't compared:** its energy level and variation, its speed limits, smoothing and tuning, nor anything about a move with no recording.
+- **How a body plays one recording isn't compared:** its energy level and variation, its speed limits, smoothing and tuning, nor anything about a move with no recording. `peek` and `tilt` take each side in turn on each lamp, so two lamps with the same version can still go to opposite sides.
 - **Who said yes too late** goes to the journal alone. The mind that invited isn't told; a `lamps/late` topic is a possible later addition.
 - **No lamp can prove who it is.** That needs keys, and the owners' yes to pairing.
