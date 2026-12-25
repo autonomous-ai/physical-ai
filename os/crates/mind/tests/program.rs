@@ -5,6 +5,7 @@
 //! runs inside a systemd service (CI's) is refused, as it should be.
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Declaration, Kind};
+use pai_msgs::{CallVerdict, HearingLine, ThoughtStep};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
@@ -365,6 +366,145 @@ fn the_requests_for_the_call_count() {
     write_requests(cases, "CALL_ASKS");
 }
 
+/// Not a check: writes to `$SEE_ASKS` both requests the running `pai-mind` sends its model when it
+/// calls `see`: the one with the question, and the one with the picture, for which the eyes give
+/// [`NO_PICTURE`] here. A pair for each number of people in view of
+/// `os/tools/see-count/questions.json`, with a stream that has seen nothing yet and with one that saw
+/// something 20 s ago: within a pair, only the clock and the question's words differ.
+#[test]
+#[ignore = "writes the requests os/tools/see-count sends"]
+fn the_requests_for_the_see_count() {
+    let cases = include_str!("../../../tools/see-count/questions.json");
+    let cases: Vec<serde_json::Value> = serde_json::from_str(cases).unwrap();
+    let mut each = std::collections::BTreeMap::new();
+    for case in &cases {
+        each.entry(case["people"].as_u64().unwrap()).or_insert(case);
+    }
+    let mut out = std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(std::env::var("SEE_ASKS").expect("a new file"))
+        .unwrap();
+    // A program's note, which is offered no `see`.
+    let note = serde_json::json!({"words": "Hey Lamp, what colour is my mug?", "over": [],
+        "stop_sound": false});
+    let first = request_for(&note)["body"].clone();
+    let offered = first["tools"].as_array().unwrap();
+    assert!((offered.iter()).all(|tool| tool["function"]["name"] != "see"));
+    let row = serde_json::json!({"people": 0, "stream": "note", "first": first});
+    writeln!(out, "{row}").unwrap();
+    for saw in [None, Some("A quiet room. Nobody moves.")] {
+        for case in each.values() {
+            writeln!(out, "{}", requests_with_a_picture(case, saw)).unwrap();
+        }
+    }
+}
+
+/// What the eyes' stand-in gives as its picture: the count puts the question's own in its place.
+const NO_PICTURE: &[u8] = b"the picture";
+
+fn requests_with_a_picture(case: &serde_json::Value, saw: Option<&str>) -> serde_json::Value {
+    use pai_bus::service::{Caller, Server};
+    use pai_msgs::camera_glimpse::{SERVICE, TYPE};
+    let root = tempfile::Builder::new()
+        .prefix("pme")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    // Off Linux no kernel names the mind: the eyes here are told who asks.
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-test.service".into()),
+    };
+    let callers = [pai_bus::Writer::new("pai-test.service", "root")];
+    let mut eyes =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "eyes", &callers, caller).unwrap();
+    let mut world = bus
+        .publisher_declared(
+            "world/state",
+            &Declaration::new("pai_msgs/WorldState", 1, Kind::Latest),
+            "world",
+        )
+        .unwrap();
+    let (_mind, standin, _) = mind_beside(
+        root.path(),
+        r#"{"model": "lamp-mind", "turns": [
+            {"first_ms": 10, "say": "", "calls": [{"name": "see", "arguments": {}}]},
+            {"role": "tool", "again": true, "first_ms": 10, "say": "There."}]}"#,
+    );
+    // As `pai-voice` says a line: `mind/hear` has programs' notes alone. Each says the lamp's name,
+    // so the judge asks no model whom it was said to.
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut steps = bus
+        .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), "thought")
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let reads = |topic: &str, who: &str| {
+        let readers = bus.subscribers(topic).unwrap();
+        (readers.iter()).any(|one| one.socket.starts_with(&format!("{who}.")))
+    };
+    while !(reads(HearingLine::TOPIC, "mind")
+        && reads(HearingLine::TOPIC, pai_mind::call::SUBSCRIBER)
+        && reads(CallVerdict::TOPIC, "mind_answers")
+        && reads(ThoughtStep::TOPIC, "mind"))
+    {
+        assert!(Instant::now() < deadline, "the mind never listened");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let now = pai_bus::monotonic_us();
+    let faces = case["people"].as_u64().unwrap();
+    let people: Vec<_> = (1..=faces)
+        .map(|n| {
+            serde_json::json!({"track": format!("f{n}"), "ids": [format!("f{n}")], "known": false,
+                "near": n == 1, "facing": false, "speaking": false, "here_s": 60})
+        })
+        .collect();
+    let view = serde_json::json!({"people_in_view": faces, "known_in_view": 0, "facing_lamp": 0,
+        "someone_talking": false, "talking_to": "unknown", "voices_recent": 1,
+        "conversation_open": true, "window_left_ms": 8_000, "tasks_running": 0,
+        "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+        "at_ms": now / 1_000, "seq": 1, "people": people,
+        "here": {"someone": true, "since_us": now.saturating_sub(60_000_000)},
+        "signals": {"camera": true},
+        "self": {"posture": {"stand": "standing", "share": 100}}});
+    world.publish_json(now, &view).unwrap();
+    if let Some(saw) = saw {
+        let step = serde_json::json!({"id": "t-7f3a.12", "at_us": now - 2_000_000, "cause": "clock",
+            "last_saw": {"at_us": now - 20_000_000, "what": saw},
+            "answers": {"seeing": "", "listening": "", "people": "", "mood": "Calm, small.",
+                "awareness": "", "thought": "", "habits": "", "selection": "", "learning": ""},
+            "actions": []});
+        steps.publish_json(now, &step).unwrap();
+    }
+    let line = serde_json::json!({"line": "line-7", "final": true, "words": case["ask"],
+        "called": {"open": true, "why": "name"}, "who": null, "opened": "person",
+        "start_us": now - 1_500_000});
+    lines.publish_json(now, &line).unwrap();
+    while standin.asked().len() < 2 {
+        assert!(Instant::now() < deadline, "no second request for {case}");
+        if let Some(asked) = eyes.recv(Duration::from_millis(50)).unwrap() {
+            assert_eq!(asked.body, serde_json::json!({"longest": 640}));
+            let given = serde_json::json!({"width": 640, "height": 480,
+                "at_us": pai_bus::monotonic_us(), "at_unix_ms": 1});
+            eyes.reply_attached(asked, Ok(given), Some(NO_PICTURE))
+                .unwrap();
+        }
+    }
+    let asked = standin.asked();
+    let (first, second) = (&asked[0].body, &asked[1].body);
+    // What the count is of: `see` was offered, and its picture came back.
+    let offered = first["tools"].as_array().unwrap();
+    assert!((offered.iter()).any(|tool| tool["function"]["name"] == "see"));
+    assert!(second.to_string().contains("data:image/jpeg;base64,"));
+    let told = first["messages"][0]["content"].as_str().unwrap();
+    assert!(saw.is_none_or(|saw| told.contains(saw)));
+    serde_json::json!({"people": case["people"], "stream": if saw.is_some() { "saw" } else { "nothing" },
+        "first": first, "second": second})
+}
+
 /// Adds the first request for each of `cases` to the file the variable `to` names.
 fn write_requests(cases: &str, to: &str) {
     use std::os::unix::fs::OpenOptionsExt;
@@ -391,20 +531,16 @@ fn write_requests(cases: &str, to: &str) {
     }
 }
 
-fn request_for(case: &serde_json::Value) -> serde_json::Value {
-    let root = tempfile::Builder::new()
-        .prefix("pms")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let bus = Bus::new(root.path().join("bus")).unwrap();
-    let script = pai_model_standin::Script::parse(
-        r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 10, "say": "[quiet]"}]}"#,
-    )
-    .unwrap();
+/// A `pai-mind` of its own on `bus`, whose model answers by `script`: it, the model, and its door.
+fn mind_beside(
+    root: &std::path::Path,
+    script: &str,
+) -> (Running, pai_model_standin::Standin, SocketAddr) {
+    let script = pai_model_standin::Script::parse(script).unwrap();
     let token = pai_model_standin::fresh_token().unwrap();
     let at = SocketAddr::from(([127, 0, 0, 1], 0));
     let standin = pai_model_standin::Standin::start_at(script, at, token.clone(), None).unwrap();
-    let (key, settings) = (root.path().join("token"), root.path().join("second.json"));
+    let (key, settings) = (root.join("token"), root.join("second.json"));
     std::fs::write(&key, &token).unwrap();
     // As on a lamp, whose talk has the model's thinking off.
     let reached = serde_json::json!({"llm_base_url": standin.base_url(),
@@ -422,7 +558,7 @@ fn request_for(case: &serde_json::Value) -> serde_json::Value {
         Command::new(env!("CARGO_BIN_EXE_pai-mind"))
             .env_clear()
             .arg("--bus-root")
-            .arg(root.path().join("bus"))
+            .arg(root.join("bus"))
             .args(["--listen", &listen.to_string(), "--second-config"])
             .arg(&settings)
             .stdin(Stdio::null())
@@ -433,6 +569,19 @@ fn request_for(case: &serde_json::Value) -> serde_json::Value {
     );
     wait_for_the_door(listen, &mut mind.0);
     drop(starting);
+    (mind, standin, listen)
+}
+
+fn request_for(case: &serde_json::Value) -> serde_json::Value {
+    let root = tempfile::Builder::new()
+        .prefix("pms")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let (_mind, standin, _) = mind_beside(
+        root.path(),
+        r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 10, "say": "[quiet]"}]}"#,
+    );
     let before = standin.asked().len();
     let now = pai_bus::monotonic_us();
     let ask = serde_json::json!({"line": "line-7", "words": case["words"], "who": null,
