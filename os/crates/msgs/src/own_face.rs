@@ -95,6 +95,7 @@ mod tests {
         assert!(!ask("skill", Some("l-1"), FORGET_FACE, json!({})));
         // A forget names nobody: it is for whoever said it.
         assert!(!ask("talk", Some("l-1"), FORGET_FACE, named()));
-        assert!(!ask("talk", Some("l-1"), REMEMBER_FACE, json!({})));
+        // They may not have said their name yet: that is for the lamp to ask, not for a model to fill in.
+        assert!(ask("talk", Some("l-1"), REMEMBER_FACE, json!({})));
     }
 }

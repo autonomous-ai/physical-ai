@@ -5917,6 +5917,7 @@ fn every_setting_fits_an_act() {
         // These are taken with a value they have alone: each of them.
         let all = if name == acts::REMEMBER_FACE {
             vec![
+                json!({}),
                 json!({"name": "Anna Lee"}),
                 json!({"name": "Anna", "spelled": true}),
                 json!({"name": "Anna", "new_name": true, "spelled": true}),

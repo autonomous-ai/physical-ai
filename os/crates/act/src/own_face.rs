@@ -27,6 +27,9 @@ const NOT_LIKE_THEM: &str = "You cannot keep this face under that name. Do not s
      anyone by it. Ask them for another name they would like to be known by. The lamp's owner can remove an old face in \
      the app.";
 
+/// A face is kept under the name its person says, never under one a model fills in.
+const NO_NAME: &str = "They haven't told you their name. Ask for it, then call this again with it.";
+
 /// Nobody can tell who said the line.
 const WHO_ASKED: &str = "cant_tell_who_asked";
 
@@ -44,9 +47,12 @@ pub(crate) fn call(
     }
     match name {
         REMEMBER_FACE => {
+            let Some(called) = args["name"].as_str().filter(|name| !name.trim().is_empty()) else {
+                return failed("no_name", Some(NO_NAME));
+            };
             // Two questions, and a yes to each of its own.
             let spelled = args["spelled"] == true;
-            let ask = json!({"remember": args["name"], "one_face": true,
+            let ask = json!({"remember": called, "one_face": true,
                 "replace": args["new_name"] == true, "apart": spelled});
             match asked(bus, eyes, id, &ask, LOOKS_WITHIN) {
                 Ok(answer) => remembered(&answer, spelled),
@@ -352,6 +358,21 @@ mod tests {
         let both = json!({"name": "Bram", "new_name": true, "spelled": true});
         assert!(remember("s-3", both).accepted);
         played.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Without a name of theirs the eyes are asked nothing, and the lamp is told to ask for it.
+    #[test]
+    fn a_face_is_kept_under_no_name_until_they_say_theirs() {
+        let (bus, root) = a_bus("no-name");
+        let mut client = None;
+        for args in [json!({}), json!({"name": " "})] {
+            let told = call(&bus, &mut client, "s-1", REMEMBER_FACE, &args, None);
+            assert_eq!((told.accepted, told.why.as_str()), (false, "no_name"));
+            assert_eq!(told.ends, Some(Went::Failed));
+            assert_eq!(told.result, Some(json!({"error": NO_NAME})));
+        }
+        assert!(client.is_none(), "the eyes were asked");
         let _ = std::fs::remove_dir_all(&root);
     }
 
