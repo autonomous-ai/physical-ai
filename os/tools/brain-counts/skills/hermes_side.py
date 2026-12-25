@@ -203,10 +203,15 @@ class Body:
         return f"ws://127.0.0.1:{self.bridge._server.socket.getsockname()[1]}"
 
 
-# How much of a skill's description its index tells: 60 characters unless told. The pinned 0.22.2 has no setting for it yet
-# (skills.index_desc_limit came later), only this constant, so it is set as the program starts; the clone stays as it is.
+# How much of a skill's description its index tells: 60 characters unless told. From 0.23.4 on that is Hermes's own setting,
+# skills.index_desc_limit; the pinned 0.22.2 has only this constant, so it is set as the program starts, the clone left as it is.
 INDEX = int(os.environ.get("INDEX", "1024"))
-LAUNCH = f"import runpy, sys; import agent.skill_utils as u; u.SKILL_PROMPT_DESC_LIMIT = {INDEX}; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+LAUNCH = f"""import runpy, sys
+import agent.skill_utils as u
+if not hasattr(u, "get_skill_desc_limit"):
+    u.SKILL_PROMPT_DESC_LIMIT = {INDEX}
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")"""
 
 
 class Hermes:

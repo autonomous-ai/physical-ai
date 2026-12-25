@@ -43,7 +43,7 @@ python3.12 sip.py                           # the thinking's route, at most 10 a
 - **The robot's acts** come to Hermes through the SDK's `mcp_server.py` with actions allowed, over the SDK's own test bridge.
 - **Hermes's index** holds the product's 50 skills and one of Hermes's own that stays; its other bundled ones are switched
   off (`.no-bundled-skills`). `INDEX` is how much of a description it tells: 1024 here, so all are whole. The pinned 0.22.2 has
-  60 fixed in its code and no `skills.index_desc_limit` yet, so the launcher sets that constant. `INDEX=60` is as the pin is.
+  60 fixed in its code, so the launcher sets that constant; from 0.23.4 on it is Hermes's own `skills.index_desc_limit`. `INDEX=60` is as the pin is.
 - `K` picks scenes by a pattern (`K="find"`; `K=lines` is the 40 lines), `SIDES` the ways, `RUNS` and `LINE_RUNS` how often,
   `SHOW` the scenes printed whole.
 - `told.json` is the product's own words, made by `told_make.py` from the commit it names.
