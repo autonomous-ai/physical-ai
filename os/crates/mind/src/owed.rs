@@ -15,6 +15,7 @@
 //! - A line said to the lamp after one said late is told to `pai-schedule`, which has it answered.
 //! - While the lamp is muted or its slide shut (`gate/senses`) it isn't asked, and stays due.
 //! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
+//!   So it is while the voice's own service is away (`voice/link`): those are rendered already.
 use crate::acts::SCHEDULE_CALL;
 use crate::held::split;
 use crate::{Mind, clock};
@@ -180,9 +181,11 @@ fn kept(world: &Value, begins: &str) -> Vec<RobotOutcome> {
 impl Mind {
     /// How to word the talk `id`, if it is the one that is due.
     pub(crate) fn owed_wording(&self, id: &str) -> Option<Wording> {
+        let away = self.senses.voice_away();
         let owed = self.owed.lock().ok()?;
         let owed = owed.as_ref().filter(|owed| owed.request.id == id)?;
-        if owed.plain {
+        // The model's words need the voice's service; the plain ones are rendered already.
+        if owed.plain || away {
             return Some(Wording::Plain(plain(&owed.item)));
         }
         if let Some(written) = &owed.written {
@@ -371,6 +374,8 @@ mod tests {
     struct Room {
         world: Mutex<Value>,
         shut: AtomicBool,
+        /// The voice's service can't be reached.
+        away: AtomicBool,
         asked: Mutex<Vec<ActRequest>>,
         /// What `pai-schedule` was told.
         told: Mutex<Vec<Value>>,
@@ -392,6 +397,9 @@ mod tests {
         }
         fn open(&self) -> bool {
             !self.0.shut.load(Ordering::SeqCst)
+        }
+        fn voice_away(&self) -> bool {
+            self.0.away.load(Ordering::SeqCst)
         }
         fn doing(&self) -> Option<(String, f32)> {
             Some(("on_a_call".into(), 1.0))
@@ -692,6 +700,24 @@ mod tests {
             assert_eq!(room.said.lock().unwrap()[..], ["Time to call Ana."; 2]);
             assert_eq!(model.asked().len(), asked, "{why}");
         }
+    }
+
+    /// Written just before the link went, its words can't be said: the plain ones are, which the
+    /// voice has rendered already.
+    #[tokio::test]
+    async fn with_the_voices_service_away_it_is_said_in_plain_words() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        room.away.store(true, Ordering::SeqCst);
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+        mind.due(&one(1));
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &next).await.said);
+        let said = room.said.lock().unwrap().last().unwrap().clone();
+        assert_eq!(said, format!("{} call Ana", pai_msgs::RING_REMINDER_DUE));
+        assert_eq!(model.asked().len(), 1);
     }
 
     /// Only the quiet it was asked for says that they have had it: a nod with no words doesn't, and
