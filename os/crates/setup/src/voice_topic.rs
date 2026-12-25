@@ -2,19 +2,21 @@
 //! ([`crate::language_topic`]), and by the keys helper after each change of a person's own voice.
 use crate::keys::{Service, Store};
 use pai_bus::Bus;
-use pai_msgs::{SetupVoice, chosen_voice};
+use pai_msgs::{SetupVoice, chosen_voice, own_voice};
 use std::io::{self, Read};
 use std::path::Path;
 
 /// The most bytes read of the chosen voice's file: one name.
 const MOST_BYTES: u64 = 256;
 
-/// The voice, as the voice itself picks it at its start: a person's own, else the one kept beside the
+/// The voice, as the voice itself picks it at its start: a person's own where that service speaks the lamp's language, else the one kept beside the
 /// `language` file, else the language's. `own` is the folder of their own keys.
 pub fn read(language: &Path, own: &Path) -> SetupVoice {
     let store = Store(own.to_owned());
+    let code = crate::language_topic::read(language).language;
     if let Some(service) = Service::VOICES
         .into_iter()
+        .filter(|service| own_voice::speaks(service.id(), code.as_deref()))
         .find(|service| store.has(*service))
     {
         return SetupVoice {
@@ -36,10 +38,8 @@ pub fn read(language: &Path, own: &Path) -> SetupVoice {
         .and_then(|file| file.take(MOST_BYTES).read_to_string(&mut kept))
         .ok()
         .and_then(|_| chosen_voice::fit_voice(&kept).ok().flatten());
-    let name = chosen.unwrap_or_else(|| {
-        let code = crate::language_topic::read(language).language;
-        chosen_voice::of_language(code.as_deref().unwrap_or("en")).to_owned()
-    });
+    let name = chosen
+        .unwrap_or_else(|| chosen_voice::of_language(code.as_deref().unwrap_or("en")).to_owned());
     SetupVoice {
         voice: Some(name),
         own: None,
@@ -90,7 +90,13 @@ mod tests {
         fs::write(own.join(Service::HeyGen.key_file()), "made-up").unwrap();
         fs::write(own.join(Service::HeyGen.voice_file().unwrap()), "abc123\n").unwrap();
         assert_eq!(said(), (None, some("HeyGen")));
+        // Gradium has no Vietnamese, so there the voice speaks in the lamp's own.
         fs::remove_file(own.join(Service::HeyGen.key_file())).unwrap();
+        fs::write(own.join(Service::Gradium.key_file()), "made-up").unwrap();
+        assert_eq!(said(), (some("Brian"), None));
+        fs::write(&language, "en\n").unwrap();
+        assert_eq!(said(), (None, some("Gradium")));
+        fs::write(&language, "vi\n").unwrap();
         fs::write(root.join("voice"), "Nobody\n").unwrap();
         assert_eq!(said(), (some("Ngan"), None));
         let _ = fs::remove_dir_all(&root);
