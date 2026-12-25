@@ -2,7 +2,7 @@
 
 Your robot can do real jobs beside you: check on the team's coding agent, notice stale air in a
 long meeting, read a recipe aloud, look at the onion in the pan. This page shows you three
-rooms in Mirror, each with moments you can play, and how to make your own program pass them.
+rooms in the viewer, each with moments you can play, and how to make your own program pass them.
 
 You need the PhysicalAI SDK installed and the SDK simulator running, as in [Your first moment](your-first-moment.md).
 
@@ -12,7 +12,7 @@ You need the PhysicalAI SDK installed and the SDK simulator running, as in [Your
 pai env open dj-club
 ```
 
-In Mirror, click the room name at the top, then pick a room:
+In the viewer, click the room name at the top, then pick a room:
 
 | Room | Moments | What your robot does |
 | --- | --- | --- |

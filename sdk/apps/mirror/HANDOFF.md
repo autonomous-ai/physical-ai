@@ -1,21 +1,21 @@
-# Mirror (the lamp's own viewer): handoff, 2 Dec 2026
+# Robot viewer handoff, 2 Dec 2026
 
-Mirror is the page `pai-bridge` serves at `http://<lamp>:8765/` (contract: `~/lamp-tools/lamp-sdk/DESIGN.md`, point 3).
-A developer opens it in any browser on the lamp's network, installs nothing, and sees the lamp live. The product
-owner named it Mirror: page title "Mirror", header "Mirror · <lamp address>", package `lamp-mirror`. It lives in
+The viewer is the page `pai-bridge` serves at `http://<lamp>:8765/` (contract: `~/lamp-tools/lamp-sdk/DESIGN.md`, point 3).
+A developer opens it in any browser on the lamp's network, installs nothing, and sees the lamp live. The browser
+tab shows "Robot viewer · <robot name>". The package `lamp-mirror` lives in
 `sdk/apps/mirror/` with the rest of the kit (moved from `os/crates/bridge/viewer/` on 2 Dec), and the bridge
 embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working on a real lamp: the 3D pose at
 12 Hz with its light, the camera, the mic list, 118 topics, publish and call, no console errors.
 
 ## What it shows
 
-- **Header:** "Mirror · host:port", connected, connecting or "disconnected, retrying in N s" (it reconnects by
+- **Header:** "Robot viewer · <robot name>", connected, connecting or "disconnected, retrying in N s" (it reconnects by
   itself, 0.5 s doubling to 5 s). The default
   address is the page's own host and port. A lamp's bridge takes a page's WebSocket only from its own page (opened at
   its own address or name and port) and from pages on this computer (loopback; its origin check, #9502), so the
   address is editable two ways (`src/address.ts`): on a page served by a lamp, another lamp's address and Enter
-  open that lamp's own Mirror (`http://<lamp>:8765/`, the bridge's port when none is typed), and a `?lamp=` naming
-  another lamp is not tried: the header says "refused", why, and links that lamp's own Mirror. On a page from this
+  open that lamp's own viewer (`http://<lamp>:8765/`, the bridge's port when none is typed), and a `?lamp=` naming
+  another lamp is not tried: the header says "refused", why, and links that lamp's own viewer. On a page from this
   computer (`localhost`, `127.x`, `::1`: the dev server, a tunnel, a fake bridge), Enter reads the lamp here with
   `?lamp=`, as before. A lamp that turns a connection down anyway (a page opened by a name the lamp doesn't know, or
   at a forwarded port) is said in the header, "refused, trying again in 30 s", with why, not retried in silence: a
@@ -51,10 +51,10 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
   tab with the camera open, 4.96 KiB/s closed. Text and pictures are drawn at most 5 times a second, each time the
   newest that came.
 - **Camera:** `camera/jpeg`, its rate, size and capture age, read only while its pane is open (Close and Open in its
-  title, remembered in the browser). The simulated lamp's test card (`pai sim`, `pai-sim run DIR --kit`) carries the JPEG comment "simulated camera"; Mirror reads it (`src/card.ts`) and says under the pane to use the webcam in the lamp's page. A picture is dimmed when it was captured more than 2 s
+  title, remembered in the browser). The simulated lamp's test card (`pai sim`, `pai-sim run DIR --kit`) carries the JPEG comment "simulated camera"; the viewer reads it (`src/card.ts`) and says under the pane to use the webcam in the lamp's page. A picture is dimmed when it was captured more than 2 s
   ago or nothing came for 2 s. The age is by the lamp's own clock (`src/fresh.ts`): the lamp's time now is this
   computer's time less the least difference, over the last minute, between a message's arrival and the sending time
-  the bridge puts in its frame (every topic Mirror reads but camera/jpeg, whose frame time is the capture time). A capture time
+  the bridge puts in its frame (every topic the viewer reads but camera/jpeg, whose frame time is the capture time). A capture time
   that is missing or not a time says "no capture time"; one ahead of the lamp's clock says so; before any message,
   this computer's clock is used and the note says so.
 - **Sound:** Listen plays a sound topic (default `mic1/audio`) through WebAudio at the header's rate and channels,
@@ -95,11 +95,11 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
   refuses: "<service> is not advertised now: nothing was called".
 - **A lamp model that cannot be loaded** is said in the lamp's note in red, and stays said while the joints go on.
 
-## Topics, fields and what Mirror sends (for the bridge's builder)
+## Topics, fields and what the viewer sends (for the bridge's builder)
 
 The types below are named as the bridge's crate names them, `pai_msgs/`. A client that sends `X-PAI-Names: robot`
 sees `pai_msgs/`; for one release the bridge's default WebSocket names are still the older `lamp_msgs/`, and a
-browser cannot send that header, so Mirror takes both.
+browser cannot send that header, so the viewer takes both.
 
 - `body/joint_states` (`pai_msgs/JointState`): `name` and `position` only. Names `base_yaw`, `shoulder`, `elbow`,
   `head_roll`, `head_pitch` (looked up by name, any order); `position` in radians from each servo's middle (count
@@ -111,7 +111,7 @@ browser cannot send that header, so Mirror takes both.
 - `light/drawn` and `light/state` (both `pai_msgs/Light`): `on`, `colour` (ten names, RGB from `Light::TINTS`),
   `level` 1 to 5. `light/drawn` is the voice's ring saying what it drew at rest, when it changes and once a second,
   each lasting 3 s (`crates/voice/src/ring_light.rs` `DRAWN_TOPIC`, `drew`); with a computer's pixels it names the
-  nearest colour and level (`crates/msgs` `LightRequest.pixels`), which is what Mirror draws.
+  nearest colour and level (`crates/msgs` `LightRequest.pixels`), which is what the viewer draws.
 - `mic1/audio`, `mic2/audio` (`pai_msgs/Audio`, json+pcm): `{"audio": {sample_rate, channels, sample_format:
   "S16LE", sequence}, "pcm_b64": "..."}` as DESIGN.md says. A topic counts as sound when its `schemaName` is
   `pai_msgs/Audio` (or `lamp_msgs/Audio`, the default's name) or its name ends in `audio`, `sleep_audio` or `play`.
@@ -151,7 +151,7 @@ imported from `../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`), a
   `--without-service voice/say` leaves a service out; `--refuse-subscribe air/state` refuses the first two subscribes
   to a topic as pai-bridge refuses a feed it cannot open ("air/state: …"), and an unknown channel's with "there is no
   channel N". As pai-bridge does since first/kit-origin, it takes a browser's WebSocket only from its own address or
-  this machine's loopback, at any port (403 otherwise): Mirror's tests load the page from one fake and reach others on
+  this machine's loopback, at any port (403 otherwise): the viewer's tests load the page from one fake and reach others on
   127.0.0.1, never from another origin; `--own-origin-only` takes its own page's alone, to show a refusal, and
   `--hold-page S`, for its first S seconds, refuses browsers' WebSockets and never answers a page request. It
   serves `dist/`, so build first.
@@ -166,8 +166,8 @@ imported from `../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`), a
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
   Twenty-three tests, all passing on 3 Dec. `tests/switch.spec.ts` (#9502): served by lamp-a.localhost (the browser
   reaches it on loopback, but it is no loopback name to the bridge, as a lamp's address is not), a typed
-  lamp-b.localhost opens that lamp's own Mirror, connected; `?lamp=lamp-b…` on lamp A's page says refused and why,
-  links B's Mirror and opens no WebSocket; from 127.0.0.1, `?lamp=` reads another fake, and one with
+  lamp-b.localhost opens that lamp's own viewer, connected; `?lamp=lamp-b…` on lamp A's page says refused and why,
+  links B's viewer and opens no WebSocket; from 127.0.0.1, `?lamp=` reads another fake, and one with
   `--own-origin-only` is said to have turned the page down; and one whose page never answers (`--hold-page 8`)
   is tried again and again, each look at its page aborted, never said to have refused, and connected once it is
   back (on 7c32160db2 it was tried once). `tests/bandwidth.spec.ts`: what one tab reads at a lamp's rates (above:
@@ -183,7 +183,7 @@ imported from `../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`), a
   chosen and read through a bridge restart, stays chosen and "not advertised" (mic1 not read) when the bridge comes
   back without it, and plays again when it is back (the old selection code fails this); a purple glow published
   on `light/drawn` over a warm `light/state` turns the ring and the chip purple and stays while it is said once a
-  second (the state said every half second meanwhile), and 3 s after it is last said the ring is warm again (Mirror
+  second (the state said every half second meanwhile), and 3 s after it is last said the ring is warm again (the viewer
   reading `light/state` only fails this); a null, an empty and a wrong drawn light leave the warm light current; the
   bridge gone, the warm light is said not to be current, and is current again when it is back; a drawn light alone,
   never said again, turns "not current" with no message; and a code reader's batch on the integration (cae700cf),
@@ -210,15 +210,15 @@ imported from `../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`), a
    `dev/fake_bridge.py`; keep it in step with the bridge when either changes.
 2. **On a real lamp, still to check:** that the drawn lamp's joint signs and zero match the real lamp's posture
    side by side (lamp-school's convention), Listen's sound against the mic's real rate and the 150 ms lead, and the
-   page's frame rate. Mirror subscribes on demand since #9490 (only what the page shows, above): Tests measured it on
+   page's frame rate. The viewer subscribes on demand since #9490 (only what the page shows, above): Tests measured it on
    a real lamp in headless Chromium at 15.16 KiB/s a tab with the camera open and 4.96 KiB/s with it closed.
 3. **Browsers:** only Chrome (headless, via Playwright) was run; try Safari and Firefox.
-4. Mirror uses Lamp School’s public `hold`, `setPlace`, `shot` and `drawn`. The optional room view
+4. The viewer uses Lamp School’s public `hold`, `setPlace`, `shot` and `drawn`. The optional room view
    supplies the renderer settings and layout. The simulator drives the player over `sim/scene`
    and `sim/stage`. The page never launches a skill or evaluates a script.
 5. `motion.ts` pulls lamp-school's `clips.json` (about 40 KB) into the bundle through `stage.ts`; an alias to a stub
    would drop it if size gets tight.
 6. Possible additions: the ring per pixel when a computer draws pixels (`light/drawn` names only the nearest colour,
-   which Mirror shows; the pixels themselves are on `light/request`), the ring's own patterns (breathe, candle,
+   which the viewer shows; the pixels themselves are on `light/request`), the ring's own patterns (breathe, candle,
    pulse), a
    ghost of `commanded` beside `position`, Foxglove layouts (later, as the owner said).

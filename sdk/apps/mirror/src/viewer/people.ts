@@ -106,7 +106,7 @@ export class People {
       const listed = appearance === this.looks.get(person.id) ? this.cast.get(person.id) : undefined;
       const look = listed ?? bodyOf(person.id, appearance, new Set([...this.figures.values()].flatMap(f => f.file ? [f.file] : [])));
       const [source, character] = await Promise.all([this.loading, characterModel(look.file).catch(error => {
-        console.warn(`Could not load ${look.file}: Mirror's person stands in`, error);
+        console.warn(`Could not load ${look.file}: using the viewer's default character`, error);
         return undefined;
       })]);
       if (this.gone || room !== this.room || !this.loads.has(person.id)) return;
@@ -127,7 +127,7 @@ export class People {
             rig.update();
           };
         } catch (error) {
-          console.warn(`Could not pose ${look.file}: Mirror's person stands in`, error);
+          console.warn(`Could not pose ${look.file}: using the viewer's default character`, error);
         }
       }
       const materials: Figure['materials'] = [];

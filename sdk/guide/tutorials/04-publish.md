@@ -2,7 +2,7 @@
 
 ## Background
 
-Your program can publish its own topics, for other programs and Mirror to read.
+Your program can publish its own topics, for other programs and the viewer to read.
 Use your own prefix, never a robot's sensor topics. (On the SDK simulator only, [A reflex](05-reflex.md) publishes
 `room/presence` to stand in for the missing sensor.)
 

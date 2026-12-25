@@ -20,8 +20,8 @@ the card or turning off its device stops those subscriptions.
 **How it works** lets you search by program, topic, service or action.
 It groups the bridge declarations by name prefix. The bridge
 doesn't report its subscriber graph. Connections to other programs are
-examples from the profile, with Mirror as the default destination. A pulse
-means Mirror received a message. The map shares existing subscriptions and
+examples from the profile, with the viewer as the default destination. A pulse
+means the viewer received a message. The map shares existing subscriptions and
 adds only the readings in `watch` while visible. Open a Topics row to read it.
 
 For another model, add its profile ID to `descriptions.json`. List the

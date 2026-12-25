@@ -9,7 +9,7 @@ import './clip.css';
 type Job = { key: string; controller: AbortController; promise: Promise<Blob>; blob?: Blob; progress: number };
 
 const TAG = '#LampHackathon';
-const SILENT = 'No sound in this clip: no voice or microphone stream reached Mirror while it recorded.';
+const SILENT = 'No sound in this clip: no voice or microphone stream reached the viewer while it recorded.';
 const clock = (us: number) => {
   const s = Math.max(0, Math.round(us / 1e6));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
