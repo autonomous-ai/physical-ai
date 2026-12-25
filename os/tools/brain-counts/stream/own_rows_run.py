@@ -13,6 +13,7 @@ EMPTY, PERSON: the two pictures (alone_built.py's by default). At night they mus
 FACES=0       leaves out who faces the lamp and who is near, which pai-thought tells (`people`, `facing_lamp`): the rows' counts up to
     04:03 on 26 Dec were made so, and one who walks past was told just as one who comes to the lamp
 PASSER=picss/passer.jpg   the picture while nobody in view is near or faces the lamp; PERSON's when it isn't given
+FACES=words   tells it in a sentence as well, beside how long somebody has been there: not in the product
 BEFORE=1      also tells for how long nobody was there before somebody came (core-loop-m2, 26 Dec): not in the product yet
 FAKE=nothing | hello | dance | fits   a stand-in that always does that, without a key: what the judge says of each (`fits`: the
     first thing of the row's own `must`, once, when it happens)
@@ -126,6 +127,10 @@ def moment(row, n, seeing, own, body, spoke):
     if os.environ.get("BEFORE") and any("arrived" in row["then"].get(k, []) for k in range(n + 1)):
         before = f"; before that nobody for {long(next((ago for ago, x in reversed(row['was']) if x == 'left'), row['nobody']))}"
     text += f"Someone has been here with you for {long(stay)}{before}.\n" if stay is not None else ""
+    if os.environ.get("FACES") == "words" and picture["people"]:
+        many, turned = len(picture["people"]), picture["facing_lamp"]
+        text += ("The one you see " + ("is" if turned else "isn't") + " turned to you.\n" if many == 1
+                 else f"Of the {many} you see, {turned or 'nobody'} {'are' if turned > 1 else 'is'} turned to you.\n")
     if not here and since(row, n) >= AWAY_S:
         text += f"You see no face now. The last one you saw was {long(since(row, n))} ago."
         text += (f" Someone last spoke here {long(now - spoke['them'])} ago." if spoke["them"] is not None else "") + "\n"
