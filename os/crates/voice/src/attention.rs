@@ -811,24 +811,6 @@ pub(crate) fn opens_with_one(heard: &str) -> bool {
 /// called. Elsewhere they are names as before.
 const STAND_INS_WITH_A_SIGN: &[&str] = &["wang", "lung"];
 
-/// Whether `heard` opens, past any greeting, with a word on
-/// [`STAND_INS_WITH_A_SIGN`] set off by a comma: the worker then reads
-/// whether only one person is at the lamp, as for [`NAMES_ALSO_WORDS`].
-pub(crate) fn opens_with_a_name_needing_a_sign(heard: &str) -> bool {
-    if crate::call_name::robot().is_some() {
-        return false;
-    }
-    heard
-        .split_whitespace()
-        .find(|word| !is_greeting(word.trim_end_matches(',')))
-        .and_then(|word| word.strip_suffix(','))
-        .is_some_and(|word| {
-            STAND_INS_WITH_A_SIGN
-                .iter()
-                .any(|name| word.eq_ignore_ascii_case(name))
-        })
-}
-
 /// With `PAI_ONE_AS_LAMP=on`, a line that follows one held as said to
 /// someone it calls by name is no reply to that someone when it mostly
 /// repeats it: at least this share of the held line's words (in tenths)
@@ -6496,7 +6478,6 @@ mod tests {
         // lamp's name; without it, or in a busy room, a person's.
         for name in ["Wang", "Lung"] {
             let asked = format!("{name}, what did I ask you a minute ago?");
-            assert!(opens_with_a_name_needing_a_sign(&asked), "{asked}");
             let after = |room: Room, one_person: bool| {
                 judged_run(
                     true,
