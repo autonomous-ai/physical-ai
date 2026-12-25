@@ -7,7 +7,7 @@
 //! `light/state` to say the ring took it, at most [`CONFIRM_WAIT`], and the
 //! program's loop goes on meanwhile. One ask at a time: the next is worked out
 //! from the light this one left.
-use crate::{SOURCE, SceneClock, asks::Outcomes, jobs, jobs::Job};
+use crate::{SOURCE, SceneClock, asks::Outcomes, jobs, jobs::Job, requests::PREVIEW};
 use pai_bus::{
     Bus, Message, Publisher, Subscriber, Writer,
     service::{GUESSES_SAME_USER_CALLERS, Request, Server},
@@ -170,6 +170,11 @@ impl Calls {
             return false;
         }
         let args = &request.body["args"];
+        if !args[jobs::WHOLE].is_null() && request.body["claim"]["source"] != PREVIEW {
+            let failed = Outcome::Failed(jobs::NO_SUCH.into());
+            self.answer(request, &failed, now_us, now_us);
+            return false;
+        }
         let job = jobs::job(args, self.shown(), self.covered());
         if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
             && let Some(seconds) = asked.seconds

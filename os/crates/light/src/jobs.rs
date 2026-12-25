@@ -27,7 +27,7 @@ pub enum Job {
 
 const UNREAD: &str = "I could not tell what my light is showing.";
 const OFF: &str = "My light is off. The faint glow that is left shows I am still listening.";
-const NO_SUCH: &str = "That is not something my light can do.";
+pub const NO_SUCH: &str = "That is not something my light can do.";
 /// What a pattern the light is too low for, or off for, is answered.
 pub const NO_PATTERN: &str = "My light would have to be on, and brighter, to move like that.";
 /// The tool's name.
@@ -87,11 +87,14 @@ pub struct Asked {
 pub const MOST_SECONDS: u64 = 24 * 60 * 60;
 const PATTERNS: [&str; 3] = ["breathe", "candle", "pulse"];
 
-/// What `args` ask for: `to`, the one word it is to be, or a whole light (`{on, colour, level}`,
-/// which no model is told of), `seconds` for a light that ends by itself,
-/// and with it a `pattern`. None for anything else, or anything more.
+/// What `args` ask for: `to`, the one word it is to be, `seconds` for a light that ends by itself,
+/// and with it a `pattern`; or `light` alone, a light whole that stays ([`whole`]). None for anything
+/// else, or anything more.
 pub fn asked(args: &Value) -> Option<Asked> {
     let args = args.as_object()?;
+    if let Some(light) = args.get(WHOLE).filter(|_| args.len() == 1) {
+        return whole(light);
+    }
     let known = |name: &String| ["to", "seconds", "pattern"].contains(&name.as_str());
     if !args.keys().all(known) {
         return None;
@@ -107,24 +110,31 @@ pub fn asked(args: &Value) -> Option<Asked> {
     if pattern.is_some() && seconds.is_none() {
         return None;
     }
-    let whole = match args.get("to")? {
-        Value::Object(light) => {
-            let light: Light = serde_json::from_value(Value::Object(light.clone())).ok()?;
-            light.check().ok()?;
-            Some(light)
-        }
-        _ => None,
-    };
-    let to = match &whole {
-        Some(light) if light.on => light.colour.clone(),
-        Some(_) => "off".to_owned(),
-        None => to(args)?,
-    };
     Some(Asked {
-        to,
-        whole,
+        to: to(args)?,
+        whole: None,
         seconds,
         pattern,
+    })
+}
+
+/// The argument for a light whole. The app's alone ([`crate::Calls`]), and no model is told of it.
+pub const WHOLE: &str = "light";
+
+/// A light whole, `{on, colour, level}`, if there is such a light.
+fn whole(light: &Value) -> Option<Asked> {
+    let light: Light = serde_json::from_value(light.clone()).ok()?;
+    light.check().ok()?;
+    let to = if light.on {
+        light.colour.as_str()
+    } else {
+        "off"
+    };
+    Some(Asked {
+        to: to.to_owned(),
+        whole: Some(light),
+        seconds: None,
+        pattern: None,
     })
 }
 

@@ -6542,7 +6542,7 @@ Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 | `at_us` | integer | µs | — |
 | `cause` | string (may be absent) | — | What it is for: the step's id, or a reflex's own cause; none for an act with no cause to name (the PM's 10:46 on #12464). |
 | `asked_by` | string (may be absent) | — | The line in which a person asked for this act, or the touch or the app's ask that did. |
-| `from` | one of `thought`, `attention`, `expression`, `talk`, `app`, `skill`, `gate`, `agent` | — | — |
+| `from` | string, see [`ActFrom`](#type-actfrom) | — | — |
 | `action` | object, see [`StepAction`](#type-stepaction) | — | The act, as a step's record gives it. |
 | `when` | object, see [`ActWhen`](#type-actwhen) (may be absent) | — | When it goes: as the voice begins this phrase (`voice/phrase`), for a move or a light the talker marks in its words. |
 | `drawn` | object, see [`DrawnMove`](#type-drawnmove) (may be absent) | — | A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it. |
@@ -6619,7 +6619,7 @@ Fields of `ActTurn` (`crates/msgs/src/brain_act.rs`):
 |---|---|---|---|
 | `id` | string | — | The request's id. |
 | `cause` | string (may be absent) | — | — |
-| `from` | one of `thought`, `attention`, `expression`, `talk`, `app`, `skill`, `gate`, `agent` | — | — |
+| `from` | string, see [`ActFrom`](#type-actfrom) | — | — |
 | `kind` | string, see [`ActionKind`](#type-actionkind) | — | — |
 | `turn` | string | — | One of `ActTurn::TURNS`: `given` (sent to its part), `follows` (waits for the move before it), `waits` (a talk waiting for its line's verdict, or a person's ask waiting for its device), or `passed`… |
 | `why` | string (may be absent) | — | Why it was passed over, one of `ActTurn::WHYS`. |
@@ -7767,6 +7767,24 @@ Example values (made up from the type, not from a lamp):
 
 Types the fields above point to, with their own fields.
 
+<a id="type-actfrom"></a>
+
+### `ActFrom`
+
+Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks (the design's row 19, the PM's 09:39 and 10:05 on #12464).
+
+| Value | Meaning |
+|---|---|
+| `thought` | The stream's step (`pai-thought`). |
+| `attention` | Turning to someone (`pai-attention`). |
+| `expression` | The body's own feeling and breath (`pai-expression`). |
+| `talk` | The talker's words (`pai-talk`). |
+| `app` | A person's own app: what they tap is theirs, as what they say is (`pai-cloud`). |
+| `computer` | A program on a paired computer (`pai-control`). |
+| `skill` | A step of a skill's run, its `cause` the run's id (stage 1, seam 1). |
+| `gate` | A person's stop, from the reflexes (`pai-gate`). |
+| `agent` | An agent, or a script it runs, doing the work `ActRequest::task` (0.188). |
+
 <a id="type-actheld"></a>
 
 ### `ActHeld`
@@ -7776,7 +7794,7 @@ One act that holds a device, or waits for it.
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `id` | string | — | The request's own id. |
-| `from` | one of `thought`, `attention`, `expression`, `talk`, `app`, `skill`, `gate`, `agent` | — | — |
+| `from` | string, see [`ActFrom`](#type-actfrom) | — | — |
 | `asked_by` | string (may be absent) | — | The line, touch or app's ask in which a person asked for it; none is the lamp's own idea. |
 | `cause` | string (may be absent) | — | — |
 | `what` | string (may be absent) | — | The move's or the skill's name. |

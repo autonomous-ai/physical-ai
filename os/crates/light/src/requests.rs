@@ -42,11 +42,11 @@ pub const MOST_SOURCES: usize = 16;
 /// cue a new pairing shows.
 pub const SDK: &str = "control:";
 
-/// The one system service of the lamp's a request may name a paired
-/// computer from ([`SDK`]), as the kernel names its sender: pai-control's. A
-/// request that names one from another of the lamp's services ([`PART`]) is
+/// The two system services of the lamp's a request may name a paired
+/// computer from ([`SDK`]), as the kernel names its sender: pai-control's, and
+/// pai-act's, which checks who asks it. A request that names one from another of the lamp's services ([`PART`]) is
 /// refused ([`sent_by_its_own`]).
-pub const SDK_UNIT: &str = "pai-control.service";
+pub const SDK_UNITS: [&str; 2] = ["pai-control.service", "pai-act.service"];
 
 /// How every service of the lamp's own is named: its parts
 /// (`pai-skills.service`) and an installed app's (`pai-app@….service`).
@@ -54,7 +54,7 @@ pub const PART: &str = "pai-";
 
 /// Whether `request` may stand as the source it names, sent by `unit`: the
 /// system service the kernel named as its sender (`pai_bus::caller`). Only
-/// pai-control's may name a paired computer ([`SDK`]), which stands over the
+/// pai-control's and pai-act's may name a paired computer ([`SDK`]), which stands over the
 /// lamp's own lights ([`standing`]), so a part or an app that calls itself
 /// `control:…` from its own service is refused. With no service named (not
 /// Linux, a person's own shell, or a sender already gone when it is read,
@@ -63,7 +63,7 @@ pub const PART: &str = "pai-";
 /// taken as it names itself, as every request was before.
 pub fn sent_by_its_own(request: &LightRequest, unit: Option<&str>) -> bool {
     !request.claim.source.starts_with(SDK)
-        || unit.is_none_or(|unit| unit == SDK_UNIT || !unit.starts_with(PART))
+        || unit.is_none_or(|unit| SDK_UNITS.contains(&unit) || !unit.starts_with(PART))
 }
 
 /// The person's own preview from the app while they drag its colour
@@ -690,14 +690,15 @@ mod tests {
     }
 
     #[test]
-    fn only_pai_controls_service_may_name_a_paired_computer() {
+    fn only_pai_control_and_pai_act_may_name_a_paired_computer() {
         let from =
             |source: &str, unit| sent_by_its_own(&request(source, Priority::Skill, S, "red"), unit);
-        assert!(from("control:c_1", Some(SDK_UNIT)));
-        assert!(from("control:pairing", Some(SDK_UNIT)));
+        for unit in SDK_UNITS {
+            assert!(from("control:c_1", Some(unit)));
+            assert!(from("control:pairing", Some(unit)));
+        }
         for unit in [
             "pai-skills.service",
-            "pai-act.service",
             "pai-expression.service",
             "pai-cloud.service",
             "pai-bridge.service",
@@ -717,9 +718,9 @@ mod tests {
             Some("actions.runner.org-lamp.arm64-1.service")
         ));
         assert!(from("control:c_1", Some("ssh.service")));
-        // pai-control's own may name another source; that one stands by its
+        // Theirs may name another source; that one stands by its
         // priority alone.
-        assert!(from("skill:glow", Some(SDK_UNIT)));
+        assert!(from("skill:glow", Some(SDK_UNITS[0])));
     }
 
     #[test]

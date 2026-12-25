@@ -48,9 +48,10 @@ was from the voice), with the SDK placed in it:
    | 1 | `skill` |
    | 0 | `idle` |
 
-   Only pai-control may name a paired computer: a request whose source
+   Only pai-control and pai-act, which checks who asks it, may name a
+   paired computer: a request whose source
    begins `control:` is taken from no service of the lamp's but
-   `pai-control.service`, as the kernel names its sender
+   `pai-control.service` and `pai-act.service`, as the kernel names its sender
    (`requests::sent_by_its_own`). One from any other `pai-*` service, a part
    or an installed app (`pai-app@….service`), is refused, `dropped`, why
    `refused`, and counted as `not_theirs` in pai-light's diagnostic, so a
@@ -155,6 +156,8 @@ claim}`, and answers its asker with what comes back
   it). On and off keep the colour and the level, a colour or a level switches
   the light on, a step is one level or one shade and stops at the ends. Anything
   else is refused. It stays as the person's own light.
+- **Whole:** the app's Light row sets colour and level at once, `{light: {on, colour, level}}`,
+  from the app alone, and it stays.
 - **For a while:** with `seconds` (1 to a day) it is a light that ends by itself,
   and the person's own is there again after it. `pattern` (`breathe`, `candle`,
   `pulse`) goes with it. It is answered as it begins. Its time counts from when

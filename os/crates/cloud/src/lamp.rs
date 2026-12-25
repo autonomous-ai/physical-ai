@@ -869,7 +869,7 @@ impl Lamp for Real {
     /// still shown, as any light of the person's does.
     fn set_light(&mut self, light: &Light) -> Result<Light, String> {
         self.ring.previewing = None;
-        let args = json!({ "to": light });
+        let args = json!({ "light": light });
         self.act(&actions_call_id(), ActionKind::Call, "light", args)?;
         Ok(light.clone())
     }
@@ -878,11 +878,12 @@ impl Lamp for Real {
     fn preview_light(&mut self, light: &Light) -> Result<(), String> {
         let going = (self.ring.previewing.take()).filter(|(_, at)| at.elapsed() < PREVIEW_HOLDS);
         let id = going.map_or_else(actions_call_id, |(id, _)| id);
-        let (what, args) = if light.on {
-            (light.colour.as_str(), json!({ "level": light.level }))
+        let what = if light.on {
+            light.colour.as_str()
         } else {
-            ("off", json!({}))
+            "off"
         };
+        let args = json!({"level": light.level, "lasts_ms": PREVIEW_HOLDS.as_millis() as u64});
         self.act(&id, ActionKind::Light, what, args)?;
         self.ring.previewing = Some((id, Instant::now()));
         Ok(())
@@ -1819,9 +1820,10 @@ mod tests {
             let action = &asked[n].action;
             (action.kind, action.what.as_str(), json!(action.args))
         };
-        assert_eq!(of(0), (ActionKind::Light, "pink", json!({"level": 1})));
-        assert_eq!(of(1), (ActionKind::Light, "off", json!({})));
-        assert_eq!(of(2), (ActionKind::Call, "light", json!({ "to": blue })));
+        let lapses = json!({"level": 1, "lasts_ms": 10_000});
+        assert_eq!(of(0), (ActionKind::Light, "pink", lapses.clone()));
+        assert_eq!(of(1), (ActionKind::Light, "off", lapses));
+        assert_eq!(of(2), (ActionKind::Call, "light", json!({ "light": blue })));
         assert_eq!(asked[0].id, asked[1].id, "one drag");
         assert_ne!(asked[1].id, asked[3].id, "a new one after a save");
         let _ = std::fs::remove_dir_all(root);

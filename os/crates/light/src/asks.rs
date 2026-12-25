@@ -34,7 +34,7 @@ pub struct Counts {
     /// A message that could not be sent.
     pub unsaid: u64,
     /// A request that named a paired computer from another of the lamp's
-    /// services than pai-control's ([`sent_by_its_own`]), refused.
+    /// services than pai-control's or pai-act's ([`sent_by_its_own`]), refused.
     pub not_theirs: u64,
 }
 
