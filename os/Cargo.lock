@@ -3274,9 +3274,11 @@ name = "pai-hear"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "hound",
  "log",
  "pai-msgs",
  "pai-turn-end-wire",
+ "reqwest",
  "rustls",
  "serde",
  "serde_json",

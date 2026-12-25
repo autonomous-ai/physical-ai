@@ -3,7 +3,10 @@
 //!
 //! It is opened before a line needs it and kept while nobody speaks. When it breaks, that is said once
 //! ([`Said::Gone`]) and the line's sound is read whole by another way: nothing here waits or tries again.
-use crate::words::{self, Heard};
+use crate::{
+    net,
+    words::{self, Heard},
+};
 use futures_util::{SinkExt, StreamExt};
 use std::{io, sync::Arc, time::Duration};
 use tokio::{sync::mpsc, time::timeout};
@@ -38,37 +41,25 @@ pub struct Service {
 
 impl Service {
     fn uri(&self) -> io::Result<Uri> {
-        let refused = || io::Error::other("speech to text: not a secure address");
-        let mut uri = format!(
-            "{}?model=nova-3-general&encoding=linear16&sample_rate=16000&channels=1&language={}&smart_format=true&interim_results=true&endpointing=300&vad_events=true",
-            self.address,
-            escaped(&self.language)
-        );
-        for term in &self.terms {
-            uri.push_str("&keyterm=");
-            uri.push_str(&escaped(term));
-        }
-        let uri: Uri = uri.parse().map_err(|_| refused())?;
-        let here = matches!(uri.host(), Some("127.0.0.1" | "[::1]"));
-        match uri.scheme_str() {
-            Some("wss") => Ok(uri),
-            Some("ws") if here => Ok(uri),
-            _ => Err(refused()),
-        }
+        let asked = [
+            ("model", "nova-3-general"),
+            ("encoding", "linear16"),
+            ("sample_rate", "16000"),
+            ("channels", "1"),
+            ("language", self.language.as_str()),
+            ("smart_format", "true"),
+            ("interim_results", "true"),
+            ("endpointing", "300"),
+            ("vad_events", "true"),
+        ];
+        let terms = self.terms.iter().map(|term| ("keyterm", term.as_str()));
+        net::address(
+            &self.address,
+            &net::query(asked.into_iter().chain(terms)),
+            "wss",
+            "ws",
+        )
     }
-}
-
-/// `text` as a query's value: letters and digits stay, every other byte is written as `%XX`.
-fn escaped(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
 }
 
 /// What comes back.
@@ -100,7 +91,7 @@ impl Stream {
         let limits = WebSocketConfig::default()
             .max_message_size(Some(MAX_MESSAGE))
             .max_frame_size(Some(MAX_MESSAGE));
-        let secure = Connector::Rustls(Arc::new(tls()?));
+        let secure = Connector::Rustls(Arc::new(net::tls()?));
         let opening = connect_async_tls_with_config(request, Some(limits), true, Some(secure));
         let (socket, _) = (timeout(CONNECT, opening).await)
             .map_err(|_| io::Error::other("speech to text: no connection in time"))?
@@ -149,18 +140,6 @@ fn told(error: tungstenite::Error) -> io::Error {
         tungstenite::Error::Io(error) => format!("speech to text: {}", error.kind()),
         _ => "speech to text: no connection".to_owned(),
     })
-}
-
-fn tls() -> io::Result<rustls::ClientConfig> {
-    let roots = rustls::RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-    };
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    Ok(rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(io::Error::other)?
-        .with_root_certificates(roots)
-        .with_no_client_auth())
 }
 
 /// Carries sound out and results in until either side ends; why it ended.
@@ -303,28 +282,5 @@ mod tests {
             .unwrap()
             .to_string();
         assert_eq!(error, "speech to text: connection refused");
-    }
-
-    #[test]
-    fn sound_goes_only_where_it_is_safe() {
-        for (address, taken) in [
-            ("wss://example.com/v1/ws", true),
-            ("ws://127.0.0.1:4000/ws", true),
-            ("ws://[::1]:4000/ws", true),
-            ("ws://example.com/ws", false),
-            ("ws://127.0.0.1.example.com/ws", false),
-            ("ws://127.0.0.1@example.com/ws", false),
-            ("https://example.com/ws", false),
-            ("", false),
-        ] {
-            let uri = service(address.into()).uri();
-            assert_eq!(uri.is_ok(), taken, "{address}");
-        }
-    }
-
-    #[test]
-    fn a_term_can_not_add_to_the_query() {
-        assert_eq!(escaped("Hey Lamp&model=x"), "Hey%20Lamp%26model%3Dx");
-        assert_eq!(escaped("Đèn"), "%C4%90%C3%A8n");
     }
 }
