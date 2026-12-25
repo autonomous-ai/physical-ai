@@ -542,7 +542,7 @@ pub struct Own {
     /// Who said one of theirs.
     pub by: Sayer,
     pub text: String,
-    /// Cut short: `text` is what was written, not all of what was said.
+    /// Cut short: `text` is what was heard of it, once the voice has told how much that was.
     pub cut: bool,
     /// `text` is told as it is, not as words said: a call that wasn't done, or words whose end
     /// nobody told.

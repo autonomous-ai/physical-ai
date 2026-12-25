@@ -2992,7 +2992,7 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
 /// one question four times, 23 Dec), and a forget in memory lets them go.
 #[test]
 fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
-    use pai_msgs::{MemoryForgot, SaidLine};
+    use pai_msgs::{MemoryForgot, RobotOutcome, SaidLine};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
@@ -3014,8 +3014,31 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
         "\n\nWhat was said in the last 10 minutes, oldest first:\n\
          - 2 min ago, you said: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
     );
+    // Of a talk cut short, what was heard of it, whichever of the two the voice tells first.
+    let mut ends = bus
+        .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
+        .unwrap();
+    let mut talk = |ask: &str| {
+        let line = json!({"text": "One day. Then a whale came.", "by": "lamp", "source": "reply",
+            "cut": true, "ask": ask});
+        voice.publish_json(crate::clock::now_us(), &line).unwrap();
+    };
+    let mut end = |ask: &str| {
+        let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say",
+            "outcome": "cut", "why": "cancelled", "by": "pai-act", "at_us": 1, "took_ms": 900,
+            "heard": 7});
+        ends.publish_json(crate::clock::now_us(), &end).unwrap();
+    };
+    talk("d-1-s1");
+    assert!(senses.own_lines()[2].text.ends_with("whale came."));
+    end("d-1-s1");
+    end("d-1-p2-s1");
+    assert_eq!(senses.own_lines()[2].text, "One day.");
+    talk("d-1-p2-s1");
+    assert_eq!(senses.own_lines()[3].text, "One day.");
     for n in 0..20 {
-        say(&format!("line {n}"), false, 0);
+        let line = json!({"text": format!("line {n}"), "by": "lamp", "source": "reply"});
+        voice.publish_json(crate::clock::now_us(), &line).unwrap();
     }
     let kept = senses.own_lines();
     assert_eq!((kept.len(), kept[11].text.as_str()), (OWN_MOST, "line 19"));

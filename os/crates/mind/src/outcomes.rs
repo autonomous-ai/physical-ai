@@ -155,7 +155,7 @@ impl Said {
 /// pai-tasks among them (the run of an agent task), pai-light (how a light asked for went, contract
 /// 0.28), and the two that end its words. A writer left out has its outcomes refused by the bus
 /// here, unseen.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(any(not(target_os = "linux"), test), allow(dead_code))]
 const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-body.service", "pai"),
     pai_bus::Writer::new("pai-actions.service", "pai"),
@@ -186,14 +186,14 @@ fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
 }
 
 /// `robot/outcome`'s reader: on Linux it takes an outcome only from one of the actors.
-#[cfg(target_os = "linux")]
-fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+#[cfg(all(target_os = "linux", not(test)))]
+pub(crate) fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_from(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE, ACTORS)
 }
 
-/// Off Linux no sender is named, so a writer list would take nothing.
-#[cfg(not(target_os = "linux"))]
-fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+/// Off Linux, and in a test, no sender is named, so a writer list would take nothing.
+#[cfg(any(not(target_os = "linux"), test))]
+pub(crate) fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)
 }
 

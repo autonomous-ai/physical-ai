@@ -249,6 +249,9 @@ pub struct Fresh {
     /// The lines the lamp itself said (`voice/line`'s words), each with when, and whether it was
     /// cut short: told in every moment while there is room, never a change.
     pub said: Vec<Said>,
+    /// Of each talk that was cut short, its ask and how many of its characters were heard, spaces left
+    /// out (`robot/outcome`).
+    pub cut: Vec<(String, u32)>,
     /// The lamp's acts and what came of each (`robot/outcome`): told in every moment while there is
     /// room, never a change.
     pub did: Vec<Did>,
@@ -289,8 +292,11 @@ pub struct Heard {
 pub struct Said {
     pub at_us: u64,
     pub text: String,
-    /// Cut short (talked over, stopped): `text` is what was written, not all of what was said.
+    /// Cut short (talked over, stopped): `text` is what was heard of it, once that is told
+    /// ([`Fresh::cut`]).
     pub cut: bool,
+    /// The ask it was said for, as its end names it.
+    pub ask: Option<String>,
     /// Whether they were the lamp's own, and not ones a skill or a computer had it say.
     pub own: bool,
 }
@@ -304,6 +310,7 @@ impl Said {
             at_us,
             text: line.text.trim().to_owned(),
             cut: line.cut,
+            ask: line.ask.clone(),
             own: match line.by {
                 pai_msgs::LineBy::Lamp => true,
                 pai_msgs::LineBy::Skill => by_mind,
@@ -947,6 +954,9 @@ pub struct Stream {
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
     /// All that has happened, each thing once, in the order it came to the stream.
     past: std::collections::VecDeque<Happening>,
+    /// The newest talks cut short, by their ask, and how much of each was heard ([`Fresh::cut`]): told
+    /// before the talk's line or after it.
+    cut: std::collections::VecDeque<(String, u32)>,
     /// Of `events`, those a line heard says itself ([`Fresh::once`]).
     once: Vec<String>,
     /// The words of each act its own steps asked for, by the ask's id, for what came of it.
@@ -1083,6 +1093,7 @@ impl Stream {
             pending: false,
             failures: 0,
             past: std::collections::VecDeque::new(),
+            cut: std::collections::VecDeque::new(),
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
@@ -1938,6 +1949,18 @@ impl Stream {
         for said in std::mem::take(&mut fresh.said) {
             self.spoke_us = self.spoke_us.max(Some(said.at_us));
             self.happens(now_us, said.at_us, What::Said(said));
+        }
+        self.cut.extend(std::mem::take(&mut fresh.cut));
+        while self.cut.len() > pai_mind::LINES_KEPT {
+            self.cut.pop_front();
+        }
+        for past in &mut self.past {
+            if let What::Said(said) = &mut past.what
+                && let Some((_, heard)) =
+                    (self.cut.iter()).find(|(of, _)| said.ask.as_ref() == Some(of))
+            {
+                said.text = pai_mind::held::split(&said.text, *heard).0.to_owned();
+            }
         }
         if fresh.care {
             self.withheld = Some(Withheld::Care);

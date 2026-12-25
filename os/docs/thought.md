@@ -148,7 +148,8 @@ with all its fields, isn't told twice.
 - **A forget** clears the whole list. A wake keeps the lamp's own lines and its acts, without the words
   its steps wrote.
 
-**The lamp's own lines** (`stream::Said`) say whether they were cut short. They come from
+**The lamp's own lines** (`stream::Said`) say whether they were cut short, and then hold what was heard, as the
+voice counts it (`heard` on `robot/outcome`): the words after that were not said. They come from
 `voice/line`, the voice's one message for each line it plays,
 the lamp's own words and never a person's, so the stream knows what it already said and doesn't
 say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A

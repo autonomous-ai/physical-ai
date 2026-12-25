@@ -771,6 +771,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
             at_us: 4_050_000,
             text: "How was your trip?".into(),
             cut: false,
+            ask: None,
             own: true,
         }],
         did: vec![
@@ -1123,6 +1124,7 @@ async fn the_page_of_the_day_ends_neither_who_spoke_last_nor_what_is_withheld() 
             at_us: 1,
             text: "I'm here with you".into(),
             cut: false,
+            ask: None,
             own: true,
         }],
         ..Fresh::default()
@@ -2415,6 +2417,44 @@ fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
     }
 }
 
+/// Of a talk cut short the stream is told what was heard of it, whether the voice tells its end before
+/// its line or after: a story that made room for the tea has its rest said, and told, after that.
+#[tokio::test]
+async fn of_a_talk_cut_short_what_was_heard_is_told() {
+    use crate::stream::Said;
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let said = |at_us: u64, text: &str, ask: &str| Said {
+        at_us,
+        text: text.into(),
+        cut: true,
+        ask: Some(ask.into()),
+        own: true,
+    };
+    // The end of the second is told before its line, that of the first after it.
+    let end = Fresh {
+        cut: vec![("d-1-p2-s1".into(), 15)],
+        ..Fresh::default()
+    };
+    stream.poll(150_000_000, &awake(), end);
+    let lines = Fresh {
+        said: vec![
+            said(91_000_000, "One day. Then a whale came.", "d-1-s1"),
+            said(99_000_000, "Then a whale came. It sang.", "d-1-p2-s1"),
+        ],
+        cut: vec![("d-1-s1".into(), 7)],
+        ..Fresh::default()
+    };
+    stream.poll(151_000_000, &awake(), lines);
+    until_said(&mut stream, 640_000_000, &awake()).await;
+    until_said(&mut stream, 641_000_000, &awake()).await;
+    let words = all_told(&stream, &model);
+    for told in ["One day.", "Then a whale came."] {
+        let told = format!("you said: \"{told}\" (cut short)");
+        assert_eq!(words.matches(&told).count(), 1, "{words}");
+    }
+}
+
 /// What the lamp itself said is told in every moment, with how long ago, so the stream doesn't say
 /// it again (the PM's 11:53 on #12464): only room lets the oldest go, never its age. It starts no
 /// step; a forget lets it go.
@@ -2427,6 +2467,7 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
         at_us,
         text: text.into(),
         cut,
+        ask: None,
         own: true,
     };
     // Said two minutes and a minute ago, the newest cut short; the first step tells both.
@@ -2834,6 +2875,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
             at_us: 4_000_000,
             text: "Is it nearly done?".into(),
             cut: false,
+            ask: None,
             own: true,
         }],
         ..Fresh::default()
@@ -2976,6 +3018,7 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
             at_us: 15_000_000,
             text: "Hi!".into(),
             cut: false,
+            ask: None,
             own: true,
         }],
         ..Fresh::default()
@@ -3072,6 +3115,7 @@ async fn what_people_did_after_its_acts_follows_them_in_order() {
             at_us: 13_000_000,
             text: "Rain all day, and wind in the evening".into(),
             cut: true,
+            ask: None,
             own: true,
         }],
         ..worded(14_000_000, "Stop, I know.")
@@ -3836,6 +3880,7 @@ async fn the_lamp_is_told_it_spoke_last() {
             at_us,
             text: "Is it nearly done?".into(),
             cut: false,
+            ask: None,
             own: true,
         }],
         ..Fresh::default()
@@ -5103,6 +5148,7 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
             at_us: 11_000_000,
             text: "I'm here with you".into(),
             cut: false,
+            ask: None,
             own: true,
         }],
         ..Fresh::default()

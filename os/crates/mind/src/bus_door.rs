@@ -374,6 +374,10 @@ fn keep<T: Send + Sync + 'static>(
 /// told, its words, and whether it was cut.
 struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
+    /// How each talk ended (`robot/outcome`), and of the newest [`crate::LINES_KEPT`] cut short, the
+    /// ask and how much of it was heard: told before the talk's line or after it.
+    ends: Option<pai_bus::Subscriber>,
+    cut: VecDeque<(String, u32)>,
     /// Every line a person said, handed to the mind or not.
     heard: Option<pai_bus::Subscriber>,
     /// The newest [`crate::LINES_KEPT`] of those with words, and when each was told.
@@ -417,6 +421,10 @@ impl SaidLately {
                 bus.subscribe_typed(SaidLine::TOPIC, "mind", SaidLine::TYPE)
                     .ok()
             }),
+            ends: crate::outcomes::subscribe(bus)
+                .map_err(|error| eprintln!("pai-mind: how much was heard is not known: {error}"))
+                .ok(),
+            cut: VecDeque::new(),
             heard: forgets.as_ref().zip(forgets_one.as_ref()).and_then(|_| {
                 bus.subscribe_typed(HearingLine::TOPIC, "mind", HearingLine::TYPE)
                     .ok()
@@ -436,6 +444,8 @@ impl SaidLately {
     fn take_in(&mut self) {
         let Self {
             lines,
+            ends,
+            cut,
             heard,
             heard_kept,
             wordless,
@@ -446,6 +456,14 @@ impl SaidLately {
             forgot_us,
             began_us: _,
         } = self;
+        while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
+            let end = message.parse::<pai_msgs::RobotOutcome>().ok();
+            if let Some(end) = end.filter(|end| end.check().is_ok())
+                && let Some(heard) = end.heard_when_cut()
+            {
+                cut.push_back((end.ask, heard));
+            }
+        }
         // The lines heard first, so an answer finds the one it is for.
         if let Some(heard) = heard {
             while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
@@ -480,6 +498,16 @@ impl SaidLately {
                         of: line.answers.iter().chain(&line.ask).cloned().collect(),
                     });
                 }
+            }
+        }
+        // Of a talk cut short, what was heard of it: the words after that were never said, and the
+        // talk that made room says them again after it.
+        while cut.len() > crate::LINES_KEPT {
+            cut.pop_front();
+        }
+        for line in kept.iter_mut() {
+            if let Some((_, heard)) = cut.iter().find(|(ask, _)| line.of.contains(ask)) {
+                line.text = crate::held::split(&line.text, *heard).0.to_owned();
             }
         }
         // Read after the lines, so a line is never kept past a forget that came after it.
