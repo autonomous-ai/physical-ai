@@ -6,13 +6,15 @@ Two scenes of STEPS (30) moments, 3 s apart, with nothing new in them but one sh
 new thing brought a new thought, and then the old one came back word for word, 11 of 11: Pipeline, c8068533702):
   alone   somebody left ten minutes ago; the desk is empty (EMPTY, a picture)
   busy    somebody has been typing for 25 minutes (PERSON): here a lamp that does much is wrong too
-Four sides (SIDES):
+Five sides (SIDES):
   old     as the lamp is told today: the newest record stands whole, as the last thing it answered
   fact    the same, and the moment says how long it has chosen to do nothing
   rest    no quiet step leaves a record, the newest nor an older one: the moment says how long nothing came and it did
           nothing, with its notes. What it made of something that happened stays as it was then, and no quiet step after
           it writes over it, as `keep` does today
   both    rest, with the fact beside it
+  told    no record of its own comes back at all: what came and what it did are told as lines, oldest first, in the
+          moment's own message, and its last step's notes with them (Mood 2, after `rest` copied its acts instead, c8070099843)
 Kept as Conversation::keep does it: a step with nothing new that does what the entry before did takes that entry's place;
 another act begins one. An act of its own is told in the next moment as begun and over.
 OPDIR (next): the opening, with acts.txt, from first/next ebec64fc3a. RUNS (1), ATONCE (1), OUT. 2 x 4 x 30 x RUNS asks.
@@ -87,12 +89,27 @@ def told(entry):
     return at + ":" + ("".join(f"\n  - {x}" for x in entry["came"]) or " nothing new.")
 
 
+def past(history):
+    """The day so far as lines, with no record: what came, what it did and how often, then its last step's notes."""
+    text = "Your time so far, oldest first:\n"
+    for entry in history:
+        times = f", {entry['times']} times" if entry["times"] > 1 else ""
+        lines = [x for x in entry["came"] if not x.startswith("your act: ")]
+        lines += [f"your {kind}: {what} (did){times}" for kind, what in entry["acts"]]
+        to = f"From {entry['from']} to {entry['to']}" if entry["from"] != entry["to"] else f"At {entry['from']}"
+        text += to + ":" + ("".join(f"\n  - {x}" for x in lines) or " nothing new, and you did nothing.") + "\n"
+    notes = field(history[-1]["raw"], "my notes")
+    return text + (f'Your notes from your last step: "{notes}"\n' if notes else "") + "\n"
+
+
 def quiet(entry):
     return not entry["came"] and not entry["acts"]
 
 
 def messages(side, history, now, picture):
     out, before = [{"role": "system", "content": opening()}], ""
+    if side == "told":
+        history, before = [], past(history)
     for entry in history:
         if side in ("rest", "both") and quiet(entry):
             # The quiet it is still in is told in the moment; an older one goes before what ended it.
@@ -138,6 +155,8 @@ def run(job):
         except Exception as error:
             return {"side": side, "scene": scene, "run": r, "failed": type(error).__name__, "steps": steps}
         acts = ACT.findall(raw.split("actions:")[-1])
+        if os.environ.get("SHOW") and n in (0, 12, STEPS - 1):
+            print(f"##### {side}, {scene}, step {n}\n" + messages(side, history, now, picture)[-1]["content"][0]["text"])
         steps.append({"raw": raw, "thought": field(raw, "thought"), "acts": acts, "moment": now})
         seeing = field(raw, "seeing") or seeing
         news = [SOUND] if n == SOUND_AT else []
