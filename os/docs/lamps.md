@@ -35,7 +35,7 @@ A step's or an ask's `what` holds at most 480 bytes, so a text with many accente
 
 1. A lamp invites: a move, a light, or one of each. The message has a code, the start time, and what it is.
 2. Each other lamp checks what it can know: it has those acts, the network has set both clocks and they agree within 0.2 s, and there is time left. Its mind is told the invitation, and whether it could join.
-3. Its mind joins or declines. A lamp whose mind says nothing stays out.
+3. Its mind joins or declines. A lamp whose mind says nothing stays out, and the one who invited isn't told so.
 4. A second before the start the one who invited closes it and tells each lamp who is in. From then on each has the plan on `lamps/plan`.
 5. At the start time each lamp's `pai-act` begins its own acts, by its own clock.
 
