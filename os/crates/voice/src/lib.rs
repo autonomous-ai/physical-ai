@@ -158,7 +158,6 @@ pub use pai_ring_loop::{
 pub use termination::{exits_clean, is_sigterm_stop};
 pub mod act_sounds;
 pub mod head_cue;
-pub mod name_bright;
 pub mod name_or_follow_up;
 pub mod not_speech;
 pub mod ring_clips;
