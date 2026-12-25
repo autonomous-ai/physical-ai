@@ -1515,7 +1515,6 @@ fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
     request
 }
 
-/// `act/ask`'s refusal, with its short code.
 /// The developer kit's bridge as the kernel names it.
 const KIT: &str = "pai-bridge.service";
 
@@ -1537,6 +1536,7 @@ fn the_kit_may(request: &ActRequest) -> bool {
         && request.said_us.is_none()
 }
 
+/// `act/ask`'s refusal, with its short code.
 fn refused(why: &str) -> ActAskReply {
     ActAskReply {
         turn: "refused".into(),
