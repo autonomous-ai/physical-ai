@@ -21,7 +21,8 @@
 //!    the line was ([`Attention::line_settled`]).
 //! 3. **speaking**: a face whose mouth the eyes judge speaking.
 //! 4. **facing**: a face looking at the lamp (`looking`, else `facing`).
-//! 5. **arrived**: the newest face to come into view.
+//! 5. **arrived**: the newest face to come into view, of those the world says are near
+//!    (`world/state`'s `people`). Passers-by far off take no focus by being new.
 //!
 //! **It holds.** The focus moves to another face only for a reason higher in
 //! that order than the focused face has now, or when the focused face has
@@ -353,15 +354,17 @@ pub struct Attention {
     here: Option<bool>,
     /// Someone came to an empty desk, and no turn has been asked since.
     came: bool,
-    /// Who has been in view since somebody came, by their track: one of them
+    /// Who has been near since somebody came, by their track: one of them
     /// back in view hasn't come again ([`Self::ask`]).
     stay: HashSet<String>,
-    /// Those of them who came with somebody else in view, and have not been
+    /// Those of them who came near beside somebody else, and have not been
     /// turned to for it.
     arrivals: HashSet<String>,
     /// Whose each face in the newest look is, by the eyes' id for it: their
     /// track in `world/state`'s `people`, and since when they have been here.
     whose: HashMap<String, (String, u64)>,
+    /// Those of them the world says are near enough to sit at the desk.
+    near: HashSet<String>,
     /// How many turns have been asked since it started, for each ask's id.
     asks: u64,
     /// Where the newest person's head must be ([`head_of`]), and when it
@@ -415,6 +418,17 @@ impl Attention {
                 person.ids.iter().map(move |id| (id.clone(), whose.clone()))
             })
             .collect();
+        self.near = (people.iter().filter(|person| person.near))
+            .map(|person| person.track.clone())
+            .collect();
+        // Somebody new at the desk beside somebody who sits there. A face far off is nobody who came:
+        // an office has hundreds of them in half an hour, each with an id of its own.
+        let beside = !self.near.is_disjoint(&self.stay);
+        for track in &self.near {
+            if self.stay.insert(track.clone()) && beside {
+                self.arrivals.insert(track.clone());
+            }
+        }
     }
 
     /// The track `id` is known by: the world's, or the id where it says none.
@@ -431,9 +445,6 @@ impl Attention {
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
         self.looked_us = Some(at_us);
         self.looked_age_ms = None;
-        // Somebody here already, in view until now or in this very look: looks can be a second apart.
-        let others = self.in_view(at_us).next().is_some()
-            || (faces.faces.iter()).any(|face| self.stay.contains(&self.track_of(&face.id)));
         for face in &faces.faces {
             if face.id.is_empty() {
                 continue;
@@ -454,12 +465,6 @@ impl Attention {
                 {
                     held.track.clone_from(&track);
                 }
-                if self.stay.remove(old) {
-                    self.stay.insert(track.clone());
-                }
-                if self.arrivals.remove(old) {
-                    self.arrivals.insert(track.clone());
-                }
                 if let Some((asked, _)) = self.asked.as_mut().filter(|(asked, _)| asked == old) {
                     asked.clone_from(&track);
                 }
@@ -471,9 +476,6 @@ impl Attention {
                 if let Some(speaker) = self.speaker.as_mut().filter(|who| who.track == *old) {
                     speaker.track.clone_from(&track);
                 }
-            }
-            if self.stay.insert(track.clone()) && others {
-                self.arrivals.insert(track.clone());
             }
             let seen = Seen::of(face, first.unwrap_or(at_us), at_us);
             self.seen.insert(track, seen);
@@ -751,6 +753,7 @@ impl Attention {
         };
         let newest = self
             .in_view(now_us)
+            .filter(|(id, _)| self.whose.is_empty() || self.near.contains(*id))
             .max_by(|(a_id, a), (b_id, b)| a.first_us.cmp(&b.first_us).then(b_id.cmp(a_id)))
             .is_some_and(|(id, _)| id == track);
         if called {

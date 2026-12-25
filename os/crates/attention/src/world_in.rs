@@ -373,7 +373,9 @@ mod tests {
     /// Two people at the desk, neither looking at the lamp. One reads, their
     /// face is lost, and the eyes find it under another id: the world says it is
     /// the same person's, so nobody has come and the head isn't turned. Somebody
-    /// it says is new, beside them, has (Reviewer 5 on #12831).
+    /// it says is new and near, beside them, has (Reviewer 5 on #12831). The faces
+    /// that pass far behind them, each new, haven't: 407 in half an hour of the test
+    /// lamp's office, 24 Dec.
     #[test]
     fn one_of_two_who_looks_up_again_has_not_come_and_a_third_person_has() {
         let (mut attention, mut world) = (Attention::new(), WorldIn::default());
@@ -395,9 +397,8 @@ mod tests {
                 faces
                     .iter()
                     .map(|(_, ids, _, since_us)| {
-                        json!({ "track": ids[0], "ids": ids, "known": false, "near": true,
-                                "facing": false, "speaking": false,
-                                "here_s": (now_us - since_us) / S })
+                        json!({ "track": ids[0], "ids": ids, "known": false,
+                                "near": !ids[0].starts_with("far"), "facing": false, "speaking": false, "here_s": (now_us - since_us) / S })
                     })
                     .collect(),
             )
@@ -425,6 +426,13 @@ mod tests {
                 let (asked, _) = asks(true, &[back, stays], at);
                 assert!(!asked, "{gone_s}: back, not come");
             }
+        }
+        let passers: Vec<_> = (0..20).map(|n| format!("far{n}")).collect();
+        for far in &passers {
+            at += S / 2;
+            let ids = [far.as_str()];
+            let (asked, track) = asks(true, &[stays, (ids[0], &ids, 0.9, at)], at);
+            assert_eq!((asked, track.as_deref()), (false, Some("f2")), "{far}");
         }
         let third = ("f5", &["f5"][..], 0.5, at + S);
         let (asked, track) = asks(true, &[stays, third], at + S);

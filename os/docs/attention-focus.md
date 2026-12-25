@@ -55,7 +55,8 @@ The focus goes to the face with the best reason, in this order:
    it takes nobody, and only a moving mouth does.
 3. **`speaking`**: a face whose mouth the eyes judge speaking.
 4. **`facing`**: a face looking at the lamp.
-5. **`arrived`**: the newest face to come into view.
+5. **`arrived`**: the newest face to come into view, of those `people` says are
+   `near`. Passers-by far off take no focus by being new.
 
 Of two faces with the same reason, the larger wins.
 
@@ -210,7 +211,9 @@ newest waits: `pai-act` lets go an older turn to someone that has not begun
   is not met again each time they look up. The same beside somebody else: the
   world keeps their `track` when the eyes find the face under another id.
 - **Someone new beside those who are here, once** (`why: "arrived"`): a track
-  not in view since somebody came, as another face is in view.
+  that `people` says is `near` for the first time since somebody came, beside
+  another who was near before. A face far off is nobody who came: the test
+  lamp's office had 407 new ones beside others in half an hour (24 Dec).
 - **Never for `facing` alone:** someone simply sitting there is no turn, so a
   nod while they talk still plays.
 - **Not again** while the same person is held for the same reason. Someone who
