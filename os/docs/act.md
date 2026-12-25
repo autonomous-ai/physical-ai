@@ -116,8 +116,7 @@ before that.
   Its light holds as long as it says, up to a claim's 30 s, and asked again under
   the same id it is renewed, or changed, with nothing cut; the asker ends it with a
   `withdraw`. `off` keeps the `level` it says.
-- **`body/move` says who asks** (`from`), and `lively` for a skill's move nobody
-  asked for just now.
+- **`body/move` says who asks** (`from`).
 - **A computer's newer move takes the place of its last,** and never another
   computer's: that one is passed over as `busy`.
 

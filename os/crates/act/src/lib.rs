@@ -1815,15 +1815,11 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             said_us,
             instead,
             from,
-            lively,
         } => {
             // A move holds its claim long enough to play whole from a fold.
             let mut asked = json!({"id": id, "cause": cause,
                 "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name,
                 "asked_at_us": asked_at_us, "from": from});
-            if lively {
-                asked["lively"] = Value::from(true);
-            }
             if let Some(said_us) = said_us {
                 asked["said_us"] = Value::from(said_us);
             }

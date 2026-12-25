@@ -1472,7 +1472,6 @@ mod person_tests {
             instead: None,
             level: None,
             from: None,
-            lively: false,
         };
         let taken = |unit: &str, ask: &BodyMoveRequest| {
             let (moves, mut sent) = (Loaded::default(), Sent::default());

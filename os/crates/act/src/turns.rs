@@ -145,10 +145,6 @@ pub enum Ask {
         instead: Option<Option<String>>,
         /// Who asks: a program's move is judged otherwise by the body than the lamp's own.
         from: ActFrom,
-        /// A skill's, that nobody asked for just now ([`BodyMoveRequest::lively`]).
-        ///
-        /// [`BodyMoveRequest::lively`]: pai_msgs::BodyMoveRequest::lively
-        lively: bool,
     },
     /// `back`: the light given back to what the ring shows by itself (its
     /// claim asked again, already lapsed, with no id). `pattern` and
@@ -1298,6 +1294,7 @@ impl Turns {
                 self.held.insert(
                     Device::Head,
                     Turn {
+                        source: request.source().map(str::to_owned),
                         act: act_of(&request, now_us),
                         rank: rank(request.from),
                         asked: by_a_person(&request),
@@ -1345,7 +1342,6 @@ impl Turns {
         let priority = claim_of(request);
         let what = action.what.trim();
         let whose = request.source().map(str::to_owned);
-        let lively = whose.is_some() && action.args.get("lively") == Some(&Value::Bool(true));
         match action.kind {
             ActionKind::Body if request.drawn.is_some() => Some(Ask::Move {
                 id,
@@ -1358,7 +1354,6 @@ impl Turns {
                 said_us: line_us,
                 instead: None,
                 from: request.from,
-                lively,
             }),
             ActionKind::Body => {
                 let word = body_word(what)?;
@@ -1382,7 +1377,6 @@ impl Turns {
                     said_us: line_us,
                     instead: None,
                     from: request.from,
-                    lively,
                 })
             }
             ActionKind::Light => {
@@ -1865,7 +1859,6 @@ mod tests {
                 said_us: None,
                 instead: Some(None),
                 from: ActFrom::Skill,
-                lively: false,
             }
         );
         // The head is its own until it ends.
@@ -1875,7 +1868,7 @@ mod tests {
     }
 
     /// What a program says of its own act goes on with it, and what a mind writes of the kind is
-    /// read by nobody: a skill's own idea is `lively`, its light holds as long as a claim may, `off`
+    /// read by nobody: a skill's light holds as long as a claim may, `off`
     /// keeps the brightness it says, and a light asked by name goes under its asker's name.
     #[test]
     fn a_programs_own_words_of_its_act_go_with_it() {
@@ -1887,23 +1880,6 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         };
-        let args = json!({"source": "skill:tea", "lively": true});
-        assert!(matches!(
-            asked("skill", "body", "nod", args.clone()),
-            Ask::Move {
-                lively: true,
-                from: ActFrom::Skill,
-                ..
-            }
-        ));
-        assert!(matches!(
-            asked("thought", "body", "nod", args),
-            Ask::Move {
-                lively: false,
-                from: ActFrom::Thought,
-                ..
-            }
-        ));
         let args = json!({"source": "skill:tea", "level": 5, "lasts_ms": 15_000});
         let Ask::Light {
             light,

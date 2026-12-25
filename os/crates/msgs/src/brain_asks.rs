@@ -696,10 +696,6 @@ pub struct BodyMoveRequest {
     /// caller the kernel names, so the body takes it from `pai-act` alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<crate::ActFrom>,
-    /// A skill's move that nobody asked for just now: the body plays it only when the lamp has the
-    /// energy, as `body/request`'s `lively` says (contract 0.194).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub lively: bool,
 }
 
 /// A field that is there, null or not: absent stays `None` by its `default`.
