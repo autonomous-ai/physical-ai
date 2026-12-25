@@ -1951,9 +1951,9 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
   `person` (`body::STOP_DROPPED`).
 - **No shift at rest for 3 s** after it (`GateStop::HOLDS`), as `pai-gate` holds the lamp's own acts
   that long. After that, the shifts start again.
-- **What it ended comes to rest where it is,** as a pause does, and stands so while the gate holds the motors
-  (`Asked::held_still`). Only then the lamp eases back to its pose. It went home at once until 26 Dec: 5 to 23 degrees of
-  moving, between one and three seconds after the word.
+- **What it ended comes to rest where it is,** as a pause does, and stands so for those 3 s (`Asked::just_stopped`). Only
+  then the lamp eases back to its pose, also when `gate/hold` goes on, as it does until somebody speaks to the lamp or
+  touches it. It went home at once until 26 Dec: 5 to 23 degrees of moving, between one and three seconds after the word.
 - **It stays alive:** its breath goes on, and the face is still followed. A stop is not a freeze.
 
 Each stop's `id` is acted on once. A body without the bus takes none and plays as before. On a virtual

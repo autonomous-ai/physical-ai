@@ -418,8 +418,9 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
   `person` (`body::STOP_DROPPED`).
 - **Không có cử động lúc nghỉ trong 3 s** sau đó (`GateStop::HOLDS`), vì `pai-gate` giữ các hành
   động của chính đèn trong khoảng ấy. Hết 3 s, các cử động lúc nghỉ chạy lại.
-- **Động tác bị dừng đứng lại ngay tại chỗ,** êm như khi tạm dừng, và giữ nguyên như thế khi gate còn giữ các động cơ
-  (`Asked::held_still`). Sau đó đèn mới từ từ về tư thế của nó. Trước ngày 26/12 nó về ngay: còn chuyển động 5 đến 23 độ
+- **Động tác bị dừng đứng lại ngay tại chỗ,** êm như khi tạm dừng, và giữ nguyên như thế trong 3 s ấy
+  (`Asked::just_stopped`). Sau đó đèn mới từ từ về tư thế của nó, kể cả khi `gate/hold` còn kéo dài: nó kéo dài cho tới khi
+  có người nói với đèn hoặc chạm vào đèn. Trước ngày 26/12 nó về ngay: còn chuyển động 5 đến 23 độ
   trong khoảng một đến ba giây sau lệnh dừng.
 - **Đèn vẫn sống:** hơi thở vẫn tiếp tục. Khi lệnh giữ sau khi dừng hết
   (xem dưới), đèn lại nhìn theo khuôn mặt.

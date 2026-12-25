@@ -1232,12 +1232,17 @@ pub struct Asked {
     /// `crate::stop_in`): whatever plays ends now, eased out, said
     /// [`STOPPED`], whoever asked it, the body's own moves and a person's
     /// asks too, and one still waiting goes, said [`STOP_DROPPED`]. Only
-    /// safety's play on. What it ends stands still where it is while the gate
-    /// holds the motors (`Asked::held_still`). Then the head eases back to its
-    /// pose, where the lamp stays alive: it breathes, and its eyes still follow.
+    /// safety's play on. What it ends stands still where it is for the stop's
+    /// own hold ([`Self::just_stopped`]). Then the head eases back to its pose,
+    /// where the lamp stays alive: it breathes, and its eyes still follow.
     /// One asked after it plays on (contract 0.122,
     /// `crate::claims::ended_by_stop`). When the person asked it.
     pub stopped: Option<u64>,
+    /// A person's stop was taken less than `GateStop::HOLDS` ago
+    /// (`stop_in::Stops::holding`). The gate holds on after it
+    /// ([`Self::held_still`]) until the lamp is spoken to or touched, for
+    /// hours if need be: what stands still for that long goes by this one.
+    pub just_stopped: bool,
     /// The gate holds the motors for now (`gate/hold`'s `move` or `all`,
     /// `crate::gate_hold_in`): the lamp heard what may be a stop, and is
     /// still until the words say. A move of its own ([`its_own`]) that
@@ -1334,6 +1339,7 @@ impl Asked {
         quiet: false,
         heard: false,
         stopped: None,
+        just_stopped: false,
         held_still: false,
         maybe_stop: false,
         program: false,
@@ -1379,6 +1385,7 @@ impl Asked {
         quiet: false,
         heard: false,
         stopped: None,
+        just_stopped: false,
         held_still: false,
         maybe_stop: false,
         program: false,
@@ -6357,6 +6364,7 @@ pub(crate) fn run_looking(
         quiet: false,
         heard: false,
         stopped: None,
+        just_stopped: false,
         held_still: false,
         maybe_stop: false,
         program: false,
@@ -8156,8 +8164,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Such a gesture's ease back: steps since it ended, its offsets then and
     // how far they moved in the step before, counts a step.
     let mut easing_out: Option<EaseOut> = None;
-    // A move a person stopped stands still where it is while the gate holds the motors (`Asked::held_still`), and eases out
-    // after: whether the ease out under way is of one, and since when it stands, from where and how fast.
+    // A move a person stopped stands still where it is for the stop's own hold (`Asked::just_stopped`), and eases out after:
+    // whether the ease out under way is of one, and since when it stands, from where and how fast.
     let mut told_to_stop = false;
     let mut halted: Option<(Duration, [f32; 5], [f32; 5])> = None;
     let mut gesture_moved = [0.0f32; 5];
@@ -11267,13 +11275,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         let before = gesture_now;
         told_to_stop &= playing.is_none() && easing_out.is_some();
-        halted = halted.filter(|_| told_to_stop && asked_now.held_still);
+        halted = halted.filter(|_| told_to_stop && asked_now.just_stopped);
         match easing_out.as_mut().filter(|_| playing.is_none()) {
             // Its clock stands still while no read comes, as a gesture's does: nothing moves unseen, and
             // it goes on from where the lamp is.
             Some(_) if blind => {}
-            // Told to stop, it stops: it comes to rest as a pause does, and goes home once the gate lets go.
-            Some(ease) if told_to_stop && asked_now.held_still => {
+            // Told to stop, it stops: it comes to rest as a pause does, and goes home a little later.
+            Some(ease) if told_to_stop && asked_now.just_stopped => {
                 let (at, from, speed) = *halted.get_or_insert((now, gesture_now, gesture_moved));
                 gesture_now = held_at(now.saturating_sub(at), from, speed).0;
                 *ease = (0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT);
