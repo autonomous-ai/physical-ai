@@ -1026,6 +1026,7 @@ impl Act {
                 fade_ms,
                 lasts_us,
                 back,
+                owed,
                 priority,
             } => {
                 let mood = from == pai_msgs::ActFrom::Expression;
@@ -1038,6 +1039,7 @@ impl Act {
                         priority,
                         light: light.clone(),
                         asked_us: self.turns.asked_us(&id),
+                        owed,
                         until_us: pai_ipc::monotonic_us().saturating_add(lasts_us),
                     };
                     lit(&mut self.lit, asked, back);
@@ -1325,6 +1327,7 @@ impl Act {
             }
             if let Some(task) = replied.task {
                 self.turns.work_started(&id, task);
+                self.end_stopped_works(now_us);
             }
             if let Some(talk) = talk {
                 // No answer is not a no: the talk may still be said, so its end isn't known.
@@ -1384,13 +1387,36 @@ impl Act {
         // the app's, a computer's and the mood's are other askers' claims, and
         // a stop leaves them (Peter-actor's 18:56 on #12464).
         let over = still_lit(&mut self.lit, stop.said(), pai_ipc::monotonic_us());
+        for light in &over {
+            self.turns.stop_work_of(&light.ask);
+        }
         self.give_back(&stop.id, over);
         if let Some(playing) = self.playing.take() {
             if self.turns.has_head(&playing.request.id) {
                 self.playing = Some(playing);
             } else {
+                self.turns.stop_work_of(&playing.request.id);
                 self.act_over(playing, Went::Cut, "stopped", now_us);
             }
+        }
+        self.end_stopped_works(now_us);
+    }
+
+    /// The works a person's stop ended are ended in their agents too: refused act by act, an agent
+    /// went on for 8 to 13 s and told its work as done.
+    fn end_stopped_works(&mut self, now_us: u64) {
+        for task in self.turns.stopped_works() {
+            self.parts.send(turns::Ask::Task {
+                id: format!("stop-{task}-{now_us}"),
+                line: self.stopped.clone(),
+                work: String::new(),
+                start: None,
+                skill: None,
+                on: None,
+                stop: Some(turns::Which::Task(task)),
+                person: None,
+                priority: Priority::Person,
+            });
         }
     }
 
@@ -1568,6 +1594,8 @@ struct Lit {
     light: serde_json::Map<String, Value>,
     /// When a person asked for it, when that is known.
     asked_us: Option<u64>,
+    /// It is owed ([`ActRequest::owed`]).
+    owed: bool,
     until_us: u64,
 }
 
@@ -1582,11 +1610,13 @@ fn lit(lit: &mut Vec<Lit>, asked: Lit, back: bool) {
 
 /// The lights whose claim still holds at `now_us`, each to be given back and none of them kept. One
 /// a person is known to have asked for no earlier than the stop at `said_us` stays, and so do the
-/// app's and a computer's, which are theirs to take back.
+/// app's, a computer's and one that is owed, which are theirs to take back.
 fn still_lit(lit: &mut Vec<Lit>, said_us: u64, now_us: u64) -> Vec<Lit> {
     use pai_msgs::ActFrom::{App, Computer};
     let since = |kept: &Lit| {
-        matches!(kept.from, App | Computer) || kept.asked_us.is_some_and(|asked| asked >= said_us)
+        kept.owed
+            || matches!(kept.from, App | Computer)
+            || kept.asked_us.is_some_and(|asked| asked >= said_us)
     };
     let (stay, over): (Vec<_>, Vec<_>) = std::mem::take(lit).into_iter().partition(since);
     *lit = stay;
@@ -3776,6 +3806,7 @@ mod tests {
             priority,
             light: light.clone(),
             asked_us: None,
+            owed: false,
             until_us: 300,
         };
         let newest = Lit {
@@ -3988,6 +4019,92 @@ mod tests {
         let light = ring.recv(Duration::from_secs(1)).unwrap().unwrap();
         let light: pai_msgs::LightRequest = light.parse().unwrap();
         assert_eq!(light.drawn, Some(drawn));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A light that is owed, as a watch's sign is, stays through a person's stop, is renewed after it,
+    /// and is taken new while the gate holds everything or the lamp sleeps. Only its asker ends it. Any
+    /// other light of the same skill's ends at the stop and is held after it.
+    #[test]
+    fn a_light_that_is_owed_stays_through_a_stop_and_a_hold() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-owed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let (topic, kind) = (pai_msgs::LightRequest::TOPIC, pai_msgs::LightRequest::TYPE);
+        let mut ring = bus.subscribe_typed(topic, "ring", kind).unwrap();
+        let gate = |scope: Option<&str>| turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: scope.map(str::to_owned).into_iter().collect(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let asked = |id: &str, source: &str, owed: bool, at_us: u64| -> ActRequest {
+            let mut args = json!({"level": 1, "source": source, "lasts_ms": 15_000});
+            if owed {
+                args[ActRequest::OWED] = json!(true);
+            }
+            let request: ActRequest = serde_json::from_value(json!({"id": id, "at_us": at_us,
+                "from": "skill", "action": {"kind": "light", "what": "blue", "args": args}}))
+            .unwrap();
+            request.check().unwrap();
+            request
+        };
+        let mut ask = |act: &mut Act, request: &ActRequest, scope: Option<&str>| {
+            let taken = act.turns.request(request, &gate(scope), &|_| None, 1);
+            let why = match &taken {
+                turns::Taken::Passed(why) => Some(*why),
+                _ => None,
+            };
+            act.taken(request, taken, 1);
+            let sent = ring.recv(Duration::ZERO).unwrap().is_some();
+            assert_eq!(sent, why.is_none(), "{}", request.id);
+            why
+        };
+        assert_eq!(
+            ask(&mut act, &asked("g1", "skill:guard", true, 5), None),
+            None
+        );
+        assert_eq!(
+            ask(&mut act, &asked("t1", "skill:tea", false, 5), None),
+            None
+        );
+        // A person's stop.
+        let now = pai_ipc::monotonic_us();
+        act.turns.stop(now, now);
+        let over = still_lit(&mut act.lit, now, now);
+        let over: Vec<_> = over.iter().map(|lit| lit.ask.as_str()).collect();
+        assert_eq!(over, ["t1"]);
+        // After it the gate holds all; asleep, all that is the lamp's own.
+        for (n, scope) in ["all", "own"].into_iter().enumerate() {
+            let renewed = asked("g1", "skill:guard", true, now + 9);
+            assert_eq!(ask(&mut act, &renewed, Some(scope)), None);
+            // Asked before the stop, and come after it.
+            let new = asked(&format!("g{}", n + 2), "skill:watch", true, 5);
+            assert_eq!(ask(&mut act, &new, Some(scope)), None);
+            let light = asked(&format!("t{}", n + 2), "skill:tea", false, now + 9);
+            assert_eq!(ask(&mut act, &light, Some(scope)), Some("held"));
+        }
+        let back: ActRequest =
+            serde_json::from_value(json!({"id": "w", "at_us": now, "from": "skill",
+            "action": {"kind": "withdraw", "what": "g1", "args": {"source": "skill:guard"}}}))
+            .unwrap();
+        assert_eq!(act.withdraw(&back, 2), Ok(false));
+        assert!(act.lit.iter().all(|lit| lit.ask != "g1"));
+        // Nobody but a skill, for a light in its own name, says it is one.
+        for (from, kind, owed) in [
+            ("thought", "light", json!(true)),
+            ("skill", "body", json!(true)),
+            ("skill", "light", json!(false)),
+        ] {
+            let said: ActRequest = serde_json::from_value(json!({"id": "x", "at_us": 1, "from": from,
+                "action": {"kind": kind, "what": "nod", "args": {"source": "skill:tea", "owed": owed}}}))
+            .unwrap();
+            assert!(said.check().is_err(), "{from} {kind} {owed}");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

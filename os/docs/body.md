@@ -1307,6 +1307,11 @@ when it is written, and that ends the whole run with the arm let go. It happened
 move asked the roll 4 counts past its window. A sent move any frame of which would roll the head past the window
 to either side, or bow it past, from where the head is as it begins, is dropped whole and said (`dropped: past
 this lamp's reach, its head servo's own window`; `reach` on `robot/outcome`). A joint found past its window may still come back to it, and one a hand presses past the end of its range is held at that end (`hold_at`), standing, waking or at rest.
+Every goal written with the torque on is held to its window in one place (`bound_head`), said once each time it
+begins (`... is past its window ...: written as ...`), so the last guard no longer ends a run for a head goal past
+its window; it still does for the arm and for a count past the encoder's. After a slump, with the head's torque off,
+a joint is taken up at the end of its range only if it lies within 12 counts past it, else refused as it is. The
+start is as it was.
 
 ### Let go at rest (lamp body v2)
 
@@ -5306,7 +5311,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
 - Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (every contract name).
 
-**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength, and `droop`, `startle`, `delight` and `cower` for a big sadness, a big surprise, a big joy and a big fright. No model is offered them, though the stream reads by these names how they ended.
+**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength, and `droop`, `startle`, `delight` and `cower` for a big sadness, a big surprise, a big joy and a big fright. Each has its file in `os/acts/acts/` (contract 0.197), so `pai-expression` asks for it as an act and a mind may name it as any other.
 
 | move | |
 |---|---|
@@ -5416,6 +5421,10 @@ body then weighs no rank between the two. It checks that this is what plays, or 
 A move asked with `instead` waits for the lamp to stand for as long as that takes, and the lamp stays up
 for it; only its claim ends the wait. When the lamp isn't to stand now (it rests after a strain, sits, or is
 stopping), the move ends at once as `failed`, why `not_standing`. An ask without `instead` still waits 3 s.
+A move that plays ends as the arm goes to another height under it (one asked on `body/stand_asked`, or its time up
+is over): `cut`, why `not_standing`. If the lamp sits down because an arm joint strained, strayed or was hot, it is
+`failed`, why `servo`. Both were told as `interrupted`, which is left for a move that one of the body's
+own takes the place of, and a `fold` that a person's call ends.
 
 While a move asked with `instead` plays, one that comes by the mood socket or `body/request` is dropped as
 `playing`, whoever sent it. A computer holding the body, and safety, still take it. An ask without
