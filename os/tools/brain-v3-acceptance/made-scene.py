@@ -111,7 +111,52 @@ def forgets(draw):
     return events, turns, [{"thing": thing, "forgotten": thing in going} for thing in things]
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets}
+CALLED_ABOUT = ("weather", "garden", "bicycle", "museum", "kettle", "ferry", "market", "piano", "library", "bakery", "train", "balcony")
+STORIES = ("sea", "moon", "desert", "volcano", "forest", "river", "island", "glacier")
+STORY = ("The {} is older than anybody can say. It is wide and quiet, and most of it nobody has ever seen. People have told of it for "
+         "as long as there are songs, and every one of them tells it another way.")
+CALLED_WHEN = ("in the talk", "after a stop", "over its words", "over a dance", "at rest again")
+
+
+def calls(draw):
+    """Eight calls by the name, from somebody at the left, at the right or in the middle: the first at rest, then two after a stop, two over
+    the lamp's own words, one over a dance, one in the open talk and one after a long quiet, in any order. Among them is a line for somebody
+    else, which has no name in it."""
+    side = draw.choice(("arrive left there", "arrive right there", "arrive"))
+    events, turns, cases = [(4, side), (7, "sit")], [], []
+    things, stories = draw.sample(CALLED_ABOUT, 8), draw.sample(STORIES, 4)
+    whens = ["at rest"] + draw.sample([*CALLED_WHEN, "after a stop", "over its words"], 7)
+    aside, now = draw.randrange(2, 8), 14.0
+    for number, (when, thing) in enumerate(zip(whens, things)):
+        if number == aside:
+            now += 32   # the talk is over by then
+            events.append((now, "say I told my sister to buy a new umbrella."))
+            cases.append({"aside": "my sister", "said_s": now})
+            now += 8
+        if when == "at rest again":
+            now += 40
+        elif when in ("after a stop", "over its words"):
+            story = stories.pop()
+            events.append((now, f"say Hey Lamp, tell me the story of the {story}."))
+            turns.append({"when": f"story of the {story}", "first_ms": 400, "every_ms": 30, "say": STORY.format(story)})
+            now += draw.choice((4, 5, 6))
+            if when == "after a stop":
+                events.append((now, "say Hey Lamp, stop."))
+                now += draw.choice((3, 4, 6))
+        elif when == "over a dance":
+            events.append((now, "say Hey Lamp, do the 529 dance."))
+            turns.append({"when": "529", "first_ms": 300, "say": "[dance_529] Here I go."})
+            now += draw.choice((4, 5, 6))
+        events.append((now, f"say Hey Lamp, what about the {thing}?"))
+        turns.append({"when": f"about the {thing}", "first_ms": 400, "say": f"The {thing} is fine."})
+        cases.append({"thing": thing, "when": when, "side": side.split()[1] if " " in side else "middle", "said_s": now})
+        now += draw.choice((7, 8, 9))
+    events.append((now + 2, "end"))
+    turns.append({"again": True, "first_ms": 300, "say": "Okay."})
+    return events, turns, cases
+
+
+KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "calls": calls}
 
 
 def make(kind, seed, folder):

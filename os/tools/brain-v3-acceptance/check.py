@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-forgets",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-forgets", "made-calls",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4652,6 +4652,55 @@ def scene_made_forgets(messages, report, args, requests):
             by = sorted({str(json.loads(row).get("by")) for row in rows if row.startswith("{") and row.rstrip().endswith("}")})
             wrong.append(f"{len(rows)} row(s) of the day's record have it" + (f", by {' and '.join(by)}" if by else ""))
         one_case(report, thing, wrong, f"forgotten {(gone.at_us - line.at_us) / 1e6:.1f} s after the asking, everywhere")
+
+
+# A call's turn: asked this soon after the lamp heard its name, and on them this soon; before either, a name's first sign may have asked it.
+CALL_ASKED_WITHIN_US, CALL_ON_THEM_WITHIN_US, CALL_SIGN_BEFORE_US = 1_000_000, 3_000_000, 1_500_000
+ON_THEM = 0.05   # of the picture's width between their face's middle and its own: about seven degrees
+
+
+def scene_made_calls(messages, report, args, requests):
+    """Each call by the name is one turn to them, made: asked for within a second of the name, and their face in the middle of the picture
+    within three. A line for somebody else is no call. By receipt: a scene's clock steps too coarsely for this."""
+    looks = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention" and act_kind(m) == "body"]
+    called = [m for m in looks if ((m.payload.get("action") or {}).get("args") or {}).get("why") == "called"]
+    ends = {m.payload.get("ask"): m for m in on(messages, "robot/outcome")}
+    names, faces, after = on(messages, "name/heard"), on(messages, "humans/faces/tracked"), []
+    middle = lambda m: min((abs((f["xmin"] + f["xmax"]) / 2 - 0.5) for f in m.payload.get("faces") or []), default=1.0)
+    for number, case in enumerate(the_cases(report, args), 1):
+        words = case.get("aside") or f"about the {case['thing']}"
+        heard = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        name = f"call-{number}-{case.get('when', 'aside').replace(' ', '-')}"
+        if heard is None:
+            if "thing" in case:
+                one_case(report, name, ["the line was never heard"], "")
+            continue
+        began = next((m.recv_us for m in names if abs(m.recv_us - heard.recv_us) <= CALL_SIGN_BEFORE_US), heard.recv_us)
+        its = [m for m in called if began - CALL_SIGN_BEFORE_US <= m.recv_us <= began + CALL_ON_THEM_WITHIN_US]
+        if "aside" in case:
+            report.check(not its, "aside", "a line for somebody else is no call" if not its else f"a line for somebody else was turned to as a call, {len(its)} time(s)")
+            continue
+        wrong = []
+        if len(its) != 1:
+            wrong.append(f"{len(its)} turns asked for the call")
+        if its:
+            asked = (its[0].recv_us - began) / 1e6
+            if asked * 1e6 > CALL_ASKED_WITHIN_US:
+                wrong.append(f"its turn asked only after {asked:.1f} s")
+            end = ends.get(its[-1].payload.get("id"))
+            if not end or end.payload.get("outcome") != "did":
+                wrong.append(f"its turn ended {end.payload.get('outcome')} ({end.payload.get('why')})" if end else "its turn never ended")
+            seen = next((m for m in faces if its[0].recv_us <= m.recv_us <= began + CALL_ON_THEM_WITHIN_US and middle(m) <= ON_THEM), None)
+            if seen is None:
+                near = min((middle(m) for m in faces if its[0].recv_us <= m.recv_us <= began + CALL_ON_THEM_WITHIN_US), default=1.0)
+                wrong.append(f"not on them within 3 s, {near:.2f} of the picture off at best")
+            else:
+                after.append((asked, (seen.recv_us - began) / 1e6))
+        one_case(report, name, wrong, f"{case['side']}: asked after {after[-1][0]:.2f} s, on them after {after[-1][1]:.2f} s" if after else "")
+    for what, column in (("asked-after", 0), ("on-them-after", 1)):
+        if after:
+            times = sorted(row[column] for row in after)
+            report.say("INFO", what, f"middle {times[len(times) // 2]:.2f} s, longest {times[-1]:.2f} s")
 
 
 def scene_power_gone(messages, report, args, requests):
