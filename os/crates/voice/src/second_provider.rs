@@ -890,6 +890,9 @@ struct Shared {
     /// Who makes the prints that tell the asker's voice from another in the
     /// line ([`Engine::telling_the_asker_gone`]).
     voices: Option<AskersPrints>,
+    /// The newest line another voice went on in after its asker had finished,
+    /// or that only went on from it. 0: none.
+    others_line: AtomicU64,
     asked: Option<Asked>,
 
     /// `PAI_SIMPLE_CALL` ([`Engine::taking_simple_calls`]).
@@ -1663,6 +1666,8 @@ struct Marks {
     /// All its sound went first in the line after it, whose words hold its
     /// own ([`Engine::hear_out`]).
     in_the_next: AtomicBool,
+    /// It goes on from [`Shared::others_line`]: that voice's, not its asker's.
+    others_go_on: bool,
     /// How long its sound began before its usual start by a soft start's
     /// lead (`Start`'s `soft_lead_us`, #4226): only while its window begins
     /// with its own first sound, and 0 once it is dated from sound carried
@@ -1795,6 +1800,7 @@ impl Engine {
                 settled: None,
                 pauses: None,
                 voices: None,
+                others_line: AtomicU64::new(0),
                 asked: None,
                 simple_call: false,
                 says_the_limit: false,
@@ -2491,6 +2497,17 @@ impl Engine {
                         .filter(|(of, _)| *of == kept.request)
                         .map(|(_, words)| words.trim())
                 };
+                // The asker of the line before had finished, and the other voice
+                // talks on: this one is that voice's.
+                let others_go_on = self.kept.as_ref().is_some_and(|kept| {
+                    let since = kept.ended.map(|end| now.saturating_duration_since(end));
+                    kept.session == session
+                        && kept.request == self.shared.others_line.load(Ordering::Acquire)
+                        && (continues || since.is_some_and(|since| since <= CARRY_AFTER_END))
+                });
+                if others_go_on {
+                    self.shared.others_line.store(request, Ordering::Release);
+                }
                 let carried = self.kept.take().filter(|kept| {
                     let since = kept.ended.map(|end| now.saturating_duration_since(end));
                     // Only the name cut off on its own: a piece that came
@@ -2554,6 +2571,7 @@ impl Engine {
                     ended: AtomicBool::new(false),
                     words_back: Mutex::default(),
                     in_the_next: AtomicBool::new(false),
+                    others_go_on,
                     soft_lead_us: AtomicU64::new(soft_lead_us),
                 });
                 let said = Arc::new(Mutex::new((0, 0)));
@@ -3696,6 +3714,8 @@ async fn spoken(
     // An answer waits to be said, or was cut by this sound.
     let mut answer_waits = false;
     let mut told_ready = None;
+    // The answer is said over the voice that talks on, never told twice.
+    let mut said_over_it = false;
     let ahead = async {
         if kept_round::cut_in_part(&shared, request).is_none() {
             shared.services.answer_waits().await;
@@ -3735,6 +3755,25 @@ async fn spoken(
                 })
                 .await;
         }
+        // Its words are another voice's, who talked on as the asker had
+        // finished: the answer waits for none of them.
+        if answer_waits
+            && marks.others_go_on
+            && !said_over_it
+            && !asker.as_ref().is_some_and(|asker| asker.voice.is_called())
+        {
+            said_over_it = true;
+            eprintln!(
+                "pai-voice second: request {request}: the other voice goes on, and the answer to its asker waits: the sound ends"
+            );
+            shared
+                .emit(ProviderOutput::AnswerReady {
+                    request,
+                    ready: true,
+                    listened_us: u64::MAX,
+                })
+                .await;
+        }
         tokio::select! {
             () = &mut ahead, if !answer_waits => answer_waits = true,
             // Not one whose start is no longer kept: Nova would miss it.
@@ -3756,13 +3795,13 @@ async fn spoken(
                     match finished {
                         pai_msgs::Finished::Yes => {
                             asker.finished = asker.asked.take().map(|(_, words)| words);
+                            shared.others_line.store(request, Ordering::Release);
                             shared.emit(ProviderOutput::AskerFinished { request }).await;
                         }
-                        pai_msgs::Finished::No => {
-                            if let Some(said) = asker.voice.not_all() {
-                                asker.read(&*shared.services, request, said);
-                            }
-                        }
+                        pai_msgs::Finished::No => match asker.voice.not_all() {
+                            Some(said) => asker.read(&*shared.services, request, said),
+                            None => asker.not_all = true,
+                        },
                         // As without this: the line ends once it is quiet.
                         pai_msgs::Finished::NotKnown => {}
                     }
@@ -3787,6 +3826,7 @@ async fn spoken(
                     if crate::care_line::said_harm(&words) {
                         // Answered at once: nobody is asked whether that is all.
                         asker.finished = Some(words);
+                        shared.others_line.store(request, Ordering::Release);
                         shared.emit(ProviderOutput::AskerFinished { request }).await;
                     } else if let Some(so_far) = &shared.so_far {
                         // The quiet the line may be in now isn't theirs to be asked of.
@@ -3799,6 +3839,7 @@ async fn spoken(
                             pause.words_told(true);
                         }
                         asker.asked = Some((until_us, words));
+                        asker.not_all = false;
                     }
                 }
             }
@@ -3889,12 +3930,26 @@ async fn spoken(
                         if let Some(began_us) = crate::asker_gone::last_name() {
                             asker.voice.called(began_us);
                         }
+                        // Somebody calls the lamp in it: it is theirs from here.
+                        if marks.others_go_on && asker.voice.is_called() {
+                            let _ = shared.others_line.compare_exchange(
+                                request,
+                                0,
+                                Ordering::AcqRel,
+                                Ordering::Acquire,
+                            );
+                        }
                         match asker.voice.look() {
                             Some(crate::asker_gone::Voice::Gone(said)) => {
                                 asker.read(&*shared.services, request, said);
                             }
                             // Said again: the other voice's own pauses end the asking.
                             Some(crate::asker_gone::Voice::StillGone) => {
+                                if let Some((until_us, _)) = asker.without_the_others_words()
+                                    && pause.begins(until_us, true)
+                                {
+                                    pause.words_told(true);
+                                }
                                 if let (Some(so_far), Some((until_us, words))) = (&shared.so_far, &asker.asked) {
                                     so_far(request, words, Some(*until_us));
                                 }
@@ -4556,6 +4611,8 @@ struct LineAsker {
     reads: Option<(u64, BoxFuture<'static, net::Result<String>>)>,
     /// Their words, as asked of the mind, and the pause they are asked as.
     asked: Option<(u64, String)>,
+    /// Whether these weren't all, as the mind answered.
+    not_all: bool,
     /// Their words, once they have finished.
     finished: Option<String>,
 }
@@ -4566,6 +4623,7 @@ impl LineAsker {
             voice: crate::asker_gone::AskerGone::new(prints),
             reads: None,
             asked: None,
+            not_all: false,
             finished: None,
         }
     }
@@ -4578,6 +4636,21 @@ impl LineAsker {
             sound.len() * 1_000 / pai_audio::CAPTURE_RATE as usize
         );
         self.reads = Some((said.until_us, services.read_whole(request, sound)));
+    }
+
+    /// The mind says they had more to say, their voice is gone since, and what
+    /// was read as theirs has words after the end of a sentence: those are the
+    /// other one's. The rest, to be asked of in its place, once.
+    fn without_the_others_words(&mut self) -> Option<(u64, String)> {
+        let (until_us, words) = self.asked.as_ref()?;
+        if !self.not_all || !self.voice.is_gone_since() {
+            return None;
+        }
+        let words = crate::asker_gone::whole_sentences(words)?.to_owned();
+        // The same moment, told apart: a pause is asked of once.
+        self.asked = Some((until_us + 1, words));
+        self.not_all = false;
+        self.asked.clone()
     }
 
     /// Whether `until_us` is when their voice went, not a pause of the line's.

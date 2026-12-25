@@ -103,6 +103,41 @@ fn the_asker_is_gone_though_the_radio_talks_on() {
     }
 }
 
+/// Their sound ends in the first piece of the other's; only one that begins
+/// after all of that has nothing of theirs.
+#[test]
+fn a_whole_piece_later_they_are_gone_since() {
+    let mut line = Line::new();
+    line.says(RADIO, 4_000);
+    assert!(!line.of.is_called());
+    line.of.called(line.at_us);
+    line.says(ASKER, 3_000);
+    assert!(line.of.is_called() && !line.of.is_gone_since());
+    line.says(RADIO, 1_500);
+    assert!(line.of.is_gone() && !line.of.is_gone_since());
+    line.says(RADIO, 1_500);
+    assert!(line.of.is_gone_since());
+    line.says(ASKER, 1_500);
+    assert!(!line.of.is_gone_since());
+}
+
+#[test]
+fn what_follows_the_last_sentence_is_told_apart() {
+    for (words, whole) in [
+        ("What time is it? for a", Some("What time is it?")),
+        (
+            "I'm cold. Turn it up! the oil",
+            Some("I'm cold. Turn it up!"),
+        ),
+        ("Turn it to 3.5 degrees", None),
+        ("What time is it? ", None),
+        ("What time is it", None),
+        ("", None),
+    ] {
+        assert_eq!(whole_sentences(words), whole, "{words}");
+    }
+}
+
 /// Whoever calls was talking before the name too, to somebody else: all of it is
 /// one voice, and nobody is gone.
 #[test]

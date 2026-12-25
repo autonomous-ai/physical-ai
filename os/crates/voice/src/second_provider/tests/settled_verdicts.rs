@@ -1048,6 +1048,55 @@ async fn a_pause_in_an_open_line_is_always_answered() {
 /// the radio's.
 #[tokio::test(start_paused = true)]
 async fn a_line_ends_with_its_askers_words_though_a_radio_talks_on() {
+    let (finished_after_us, told, whole) =
+        over_a_radio(9_981, ["Hey Lamp, what time", "Hey Lamp, what time is it?"]).await;
+    assert!(finished_after_us <= 1_500_000, "{finished_after_us}");
+    let words: Vec<&str> = told.iter().map(|(words, _)| words.as_str()).collect();
+    assert_eq!(words, ["Hey Lamp, what time", "Hey Lamp, what time is it?"]);
+    assert!(
+        told[0].1.abs_diff(OVER_US) <= 500_000 && told[0].1 < told[1].1,
+        "{told:?}"
+    );
+    assert_eq!(whole, "Hey Lamp, what time is it?");
+}
+
+/// What the radio said over the end of their question was read with it, so the
+/// mind takes neither for whole. Once a whole piece since is the radio's alone,
+/// it is asked of the words up to the end of their sentence, and the line is
+/// those.
+#[tokio::test(start_paused = true)]
+async fn the_radios_words_after_the_question_are_not_the_askers() {
+    let (finished_after_us, told, whole) = over_a_radio(
+        9_982,
+        [
+            "Hey Lamp, what time is it? for a",
+            "Hey Lamp, what time is it? for a third day",
+        ],
+    )
+    .await;
+    assert!(finished_after_us <= 3_500_000, "{finished_after_us}");
+    let mut words: Vec<&str> = told.iter().map(|(words, _)| words.as_str()).collect();
+    words.dedup();
+    assert_eq!(
+        words,
+        [
+            "Hey Lamp, what time is it? for a",
+            "Hey Lamp, what time is it? for a third day",
+            "Hey Lamp, what time is it?",
+        ]
+    );
+    assert_eq!(whole, "Hey Lamp, what time is it?");
+}
+
+/// When their voice went, in [`over_a_radio`].
+const OVER_US: u64 = 7_000_000;
+
+/// 4 s of a radio, 2 s of somebody who asks the lamp over it, and the radio
+/// again; `alone` is what speech to text hears in their sound alone. How long
+/// after their last word the line ended, what the mind was asked, and the
+/// line's words. The radio's next line then ends as soon as the answer waits,
+/// unless somebody calls the lamp in it.
+async fn over_a_radio(request: u64, alone: [&str; 2]) -> (u64, Vec<(String, u64)>, String) {
     /// A sample is its voice's number, and a print tells how much of each it has.
     struct Made(VecDeque<(u64, Result<Vec<f32>, String>)>);
     impl crate::same_voice::Printer for Made {
@@ -1061,15 +1110,14 @@ async fn a_line_ends_with_its_askers_words_though_a_radio_talks_on() {
         }
     }
     let _thread = thread_held();
-    let request = 9_981;
     let line = format!("radio-line-{request}");
     crate::hearing::opened_as(request, &line);
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
                 Ok("the oil price fell hey lamp what time is it for a third day".to_owned()),
-                Ok("Hey Lamp, what time".to_owned()),
-                Ok("Hey Lamp, what time is it?".to_owned()),
+                Ok(alone[0].to_owned()),
+                Ok(alone[1].to_owned()),
             ]
             .into(),
         ),
@@ -1096,8 +1144,7 @@ async fn a_line_ends_with_its_askers_words_though_a_radio_talks_on() {
     engine.submit(start(request));
     let block_us =
         pai_audio::CAPTURE_SAMPLES as u64 * 1_000_000 / u64::from(pai_audio::CAPTURE_RATE);
-    // 4 s of the radio, 2 s of theirs, and the radio again.
-    let (from_us, called_us, over_us) = (1_000_000, 5_000_000, 7_000_000);
+    let (from_us, called_us, over_us) = (1_000_000, 5_000_000, OVER_US);
     let mut finished_at = None;
     for sequence in 1..=1_400 {
         let at_us = from_us + sequence * block_us;
@@ -1132,16 +1179,6 @@ async fn a_line_ends_with_its_askers_words_though_a_radio_talks_on() {
         }
     }
     let finished_at = finished_at.expect("the line ends");
-    assert!(finished_at - over_us <= 1_500_000, "{finished_at}");
-    {
-        let told = told.lock().unwrap();
-        let words: Vec<&str> = told.iter().map(|(words, _)| words.as_str()).collect();
-        assert_eq!(words, ["Hey Lamp, what time", "Hey Lamp, what time is it?"]);
-        assert!(
-            told[0].1.abs_diff(over_us) <= 500_000 && told[0].1 < told[1].1,
-            "{told:?}"
-        );
-    }
     // Over: their words are the line's, and speech to text is asked for no more.
     engine.submit(end(request));
     let whole = loop {
@@ -1152,5 +1189,43 @@ async fn a_line_ends_with_its_askers_words_though_a_radio_talks_on() {
             break text;
         }
     };
-    assert_eq!(whole, "Hey Lamp, what time is it?");
+    // The radio talks on, and that is the next line; the one after is somebody
+    // who calls the lamp in the middle of it.
+    for (next, called) in [(request + 10, false), (request + 20, true)] {
+        engine.submit(start(next));
+        let mut ended = false;
+        for sequence in 1..=100 {
+            let at_us = 40_000_000 + next * 1_000_000 + sequence * block_us;
+            if called && sequence == 60 {
+                crate::asker_gone::name_began(at_us - 200_000);
+            }
+            if sequence == 80 {
+                script.answer_ready.notify_one();
+            }
+            engine.submit(ProviderInput::Audio {
+                request: next,
+                privacy_generation: 1,
+                sequence,
+                read_completed_at_us: at_us,
+                samples: vec![1; pai_audio::CAPTURE_SAMPLES],
+            });
+            tokio::time::sleep(Duration::from_micros(block_us)).await;
+            while let Ok(event) = tokio::time::timeout(Duration::ZERO, engine.next()).await {
+                if let ProviderOutput::AnswerReady {
+                    ready, listened_us, ..
+                } = event
+                {
+                    assert!(
+                        ready && listened_us == u64::MAX && sequence >= 80,
+                        "{event:?}"
+                    );
+                    assert!(!std::mem::replace(&mut ended, true), "once");
+                }
+            }
+        }
+        assert_eq!(ended, !called, "a call in it: {called}");
+        engine.submit(end(next));
+    }
+    let told = told.lock().unwrap().clone();
+    (finished_at - over_us, told, whole)
 }

@@ -73,6 +73,16 @@ pub struct Said {
     pub until_us: u64,
 }
 
+/// `words` up to the last end of a sentence in them, when more follow it. With
+/// their voice gone, what follows may be what the other one said over their end.
+pub fn whole_sentences(words: &str) -> Option<&str> {
+    let words = words.trim_end();
+    words
+        .match_indices(char::is_whitespace)
+        .map(|(at, _)| &words[..at])
+        .rfind(|before| before.ends_with(['.', '?', '!', '…']))
+}
+
 /// What the newest piece of the line tells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Voice {
@@ -136,6 +146,8 @@ pub struct AskerGone<P> {
     reached: usize,
     /// Where the first piece of the other one's begins, since they are gone.
     gone: Option<usize>,
+    /// Where the newest of these begins.
+    still: usize,
     /// Asked as far as that piece's end.
     whole_piece: bool,
 }
@@ -155,6 +167,7 @@ impl<P: Printer> AskerGone<P> {
             newest: None,
             reached: 0,
             gone: None,
+            still: 0,
             whole_piece: false,
         }
     }
@@ -204,6 +217,17 @@ impl<P: Printer> AskerGone<P> {
     /// Whether the asker's voice is gone, as far as is known.
     pub fn is_gone(&self) -> bool {
         self.gone.is_some()
+    }
+
+    /// Whether the lamp's name was said in this line.
+    pub fn is_called(&self) -> bool {
+        self.called.is_some()
+    }
+
+    /// Whether they are gone, and a whole piece with none of the sound that was
+    /// read as theirs ([`Self::not_all`]) is another's too.
+    pub fn is_gone_since(&self) -> bool {
+        self.gone.is_some_and(|gone| self.still >= gone + PIECE)
     }
 
     /// Takes the print that has come, if one has, and asks for the next. Never
@@ -278,6 +302,7 @@ impl<P: Printer> AskerGone<P> {
         if other <= between {
             // Nobody else for sure: theirs, or while they are gone still not.
             if self.gone.is_some() && asker < other {
+                self.still = at;
                 return Some(Voice::StillGone);
             }
             if let Some(sure) = self.newest.replace(print) {
@@ -286,6 +311,7 @@ impl<P: Printer> AskerGone<P> {
             return self.gone.take().map(|_| Voice::Back);
         }
         self.newest = None;
+        self.still = at;
         if self.gone.is_some() {
             return Some(Voice::StillGone);
         }

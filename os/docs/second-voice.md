@@ -1163,10 +1163,15 @@ order is kept. A written turn is the same from the chat on.
      them, or like the piece, the asker's voice is gone. It is a comparison and has no bar.
   3. The sound from the name to there is read alone, so none of the radio's words are in it, and `pai-mind` is
      asked of these words as at a pause, with the time their voice went as `until_us`. After a "no" it is
-     asked once more with the rest of that piece.
+     asked once more with the rest of that piece. A "no" to that too, and a whole piece since that has none
+     of that sound and is the other voice's: words after the last end of a sentence are then taken for that
+     voice's, and it is asked of the rest (`whole_sentences`).
   4. **`yes`**: the line ends with the next block (`basis: "asker_gone"`,
      `ProviderOutput::AskerFinished`), and its words are the asker's alone. **`no`** or **`not_known`**:
      it stays open, and ends as it did before. Words of self-harm wait for nobody.
+  5. The voice talks on, and that is the next line. Nobody called the lamp in it, so the answer to the
+     asker waits for none of it: once the answer is there, that line ends (`ProviderOutput::AnswerReady`),
+     and what comes until the answer begins opens the one after. Called in it, the lamp waits as for anybody.
 
   It can't be told, and the line ends as before (when that voice stops, or at the longest a line may be):
   without the lamp's name, when the other voice wasn't in the same line for a piece's length before the
