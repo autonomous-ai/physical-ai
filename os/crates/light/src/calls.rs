@@ -43,6 +43,8 @@ pub struct Lit {
     pub light: Light,
     pub pattern: Option<LightPattern>,
     pub seconds: u64,
+    /// When a person asked for it, when that is known: a stop asked no later leaves it.
+    pub said_us: Option<u64>,
 }
 
 /// One ask, its answer waiting for the ring.
@@ -213,6 +215,7 @@ impl Calls {
             light,
             pattern: pattern.flatten(),
             seconds,
+            said_us: request.body["said_us"].as_u64(),
         });
         self.reply(request, line);
     }

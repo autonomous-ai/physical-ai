@@ -161,7 +161,9 @@ claim}`, and answers its asker with what comes back
   the ring first shows it, since the talk's own face is drawn over it (a talk
   that begins after that still covers a part of it), and one
   not shown within a claim's 30 s is dropped. `pai-light` renews its claim, a
-  newer one takes its place, and the person's own light ends it.
+  newer one takes its place, and the person's own light ends it. So does a
+  person's stop (`act/request` from `pai-gate`, read here itself) said after
+  they asked for it (`said_us`, which `pai-act` sends along): `cut`, `stopped`.
 - **Without `seconds` it is refused to the thinking** (`not_theirs`, by
   `pai-act`): the light that stays is a person's.
 - **The answer has the light now** (`result.light`: `{on, colour, level}`),

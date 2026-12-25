@@ -211,6 +211,8 @@ pub enum Ask {
         name: String,
         args: Map<String, Value>,
         priority: Priority,
+        /// As a skill's: a stop asked no later leaves a light that ends by itself.
+        said_us: Option<u64>,
     },
     /// Ends the move `of`, which its asker took back.
     End { id: String, of: String },
@@ -1325,6 +1327,7 @@ impl Turns {
                 name: what.to_owned(),
                 args: action.args.clone().into_iter().collect(),
                 priority,
+                said_us: line_us,
             }),
             ActionKind::Talk
             | ActionKind::Skill

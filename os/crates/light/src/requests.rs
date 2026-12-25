@@ -303,14 +303,27 @@ impl Requests {
     pub fn stopped(&mut self, now_us: u64, mut tell: impl FnMut(End)) {
         self.ends(now_us, &mut tell);
         for mut held in std::mem::take(&mut self.held) {
-            let went = if held.reached {
-                Went::Cut
-            } else {
-                Went::Dropped
-            };
-            self.say(&mut held, went, Some("stopped"), None);
+            self.cut_short(&mut held);
         }
         self.ends.drain(..).for_each(tell);
+    }
+
+    /// The ask `id` is stopped: its light goes, and its end is told with the next.
+    pub fn stop(&mut self, id: &str) {
+        let is = |held: &Held| held.request.id.as_deref() == Some(id);
+        if let Some(at) = self.held.iter().position(is) {
+            let mut held = self.held.swap_remove(at);
+            self.cut_short(&mut held);
+        }
+    }
+
+    fn cut_short(&mut self, held: &mut Held) {
+        let went = if held.reached {
+            Went::Cut
+        } else {
+            Went::Dropped
+        };
+        self.say(held, went, Some("stopped"), None);
     }
 
     /// An ask whose light lapsed or was given back.

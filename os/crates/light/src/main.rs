@@ -19,7 +19,7 @@ const HEALTH_NAME: &str = "light";
 const USAGE: &str = "usage: pai-light [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --clock-file  with --boot-id: the virtual lamp's scene clock, which robot/outcome\n\
-                alone follows; every claim on a light stays on the host's";
+                and a stop alone follow; every claim on a light stays on the host's";
 /// It looks at least this often with nothing asked: a value the bus only
 /// keeps wakes nobody.
 const LOOK_AT_LEAST: Duration = Duration::from_millis(250);
@@ -77,8 +77,8 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
         let now_us = monotonic_us();
         let rest = asks.rest(now_us).min(calls.rest(now_us)).min(LOOK_AT_LEAST);
         let rest = u16::try_from(rest.as_micros().div_ceil(1_000)).unwrap_or(u16::MAX);
-        let [commands, asked, reached] = asks.sockets();
-        let mut sockets = [commands, asked, reached, calls.socket()]
+        let [commands, asked, reached, stops] = asks.sockets();
+        let mut sockets = [commands, asked, reached, stops, calls.socket()]
             .map(|socket| PollFd::new(socket, PollFlags::POLLIN));
         let _ = poll(&mut sockets, PollTimeout::from(rest));
     }

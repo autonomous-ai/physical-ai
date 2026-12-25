@@ -67,7 +67,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-skills`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
 | `call/verdict` | kept | `pai-act`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world` |
