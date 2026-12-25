@@ -125,15 +125,22 @@ enum Told {
     },
 }
 
-/// `line` and the room as it was said, by `now_us`. None with no words, or no world view.
-fn heard_in_the_room(bus: &Bus, line: &HearingLine, now_us: u64) -> Option<Heard> {
+/// `line` and the room as it was said, by `now_us`, and how near its start came to the lamp's name.
+/// None with no words, or no world view.
+fn heard_in_the_room(
+    bus: &Bus,
+    line: &HearingLine,
+    now_us: u64,
+    nearly: Option<f32>,
+) -> Option<Heard> {
     let world = bus
         .latest(WorldState::TOPIC)
         .ok()
         .flatten()
         .filter(|message| !message.expired)
         .and_then(|message| message.parse::<WorldView>().ok());
-    Heard::of(line, now_us, &world?)
+    let heard = Heard::of(line, now_us, &world?)?;
+    Some(Heard { nearly, ..heard })
 }
 
 /// How a line nothing called is asked about: the model, and the runtime its answers come on.
@@ -156,8 +163,9 @@ impl Asking {
         now_us: u64,
         told: &mpsc::Sender<Told>,
         talk: Option<Line>,
+        nearly: Option<f32>,
     ) -> bool {
-        let Some(heard) = heard_in_the_room(bus, line, now_us) else {
+        let Some(heard) = heard_in_the_room(bus, line, now_us, nearly) else {
             return false;
         };
         let until_us = line.until_us;
@@ -222,8 +230,9 @@ impl Asking {
         pause: &AtAPause,
         now_us: u64,
         told: &mpsc::Sender<Told>,
+        nearly: Option<f32>,
     ) -> bool {
-        let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
+        let Some(heard) = heard_in_the_room(bus, &pause.line, now_us, nearly) else {
             return false;
         };
         let (model, told) = (Arc::clone(&self.model), told.clone());
@@ -517,11 +526,13 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
         let verdicts = call.take(now_us);
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&pause.line, pause.until_us);
+            let nearly = call.nearly_named(&line.line);
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
-            if pause.to_whom && !asks(&|asking| asking.ask(bus, line, now_us, &told, None)) {
+            if pause.to_whom && !asks(&|asking| asking.ask(bus, line, now_us, &told, None, nearly))
+            {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
             }
-            let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told));
+            let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told, nearly));
             // The voice waits for what is said of a pause. A model that gave no answer the last time
             // is asked all the same, and what it says still counts.
             if !asked || !in_reach {
@@ -537,9 +548,10 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             let talk = line
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
-            let asked = asking
-                .zip(line)
-                .filter(|(asking, line)| asking.ask(bus, line, now_us, &told, talk.clone()));
+            let nearly = call.nearly_named(&id);
+            let asked = asking.zip(line).filter(|(asking, line)| {
+                asking.ask(bus, line, now_us, &told, talk.clone(), nearly)
+            });
             if let Some((asking, _)) = asked {
                 if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {
                     mind.begin(talk, &asking.runtime);
