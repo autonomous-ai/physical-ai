@@ -140,6 +140,9 @@ pub struct View {
     /// The work there is, from `tasks/progress`; none while nobody says. Of it only a skill's name
     /// is told, and its own words of what it asked for itself: a person's stay on the lamp.
     pub works: Option<pai_msgs::TasksProgress>,
+    /// What has the voice or waits for it, by the ids of the asks, and when `act/now` said so. None
+    /// while it isn't heard.
+    pub voice: Option<(u64, Vec<String>)>,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
@@ -210,6 +213,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         picture: picture(state),
         now: Now::of(state),
         works: None,
+        voice: None,
         time: String::new(),
         due: Vec::new(),
         kept: Vec::new(),
@@ -858,6 +862,14 @@ struct Starting {
     at_us: u64,
 }
 
+/// Something a step asked its voice to say, until it is said or let go.
+#[derive(Clone, Debug)]
+struct Saying {
+    ask: String,
+    what: String,
+    at_us: u64,
+}
+
 /// An act as the stream keeps it.
 #[derive(Clone, Debug)]
 struct Act {
@@ -921,6 +933,11 @@ pub struct Stream {
     asked: std::collections::VecDeque<(String, String)>,
     /// The skills its own steps asked for, of which nothing has been said yet.
     starting: Vec<Starting>,
+    /// What its steps asked its voice to say that isn't said yet ([`Stream::not_said_yet`]).
+    saying: Vec<Saying>,
+    /// What the last step wished to say and was left out, as the talk answers that line: told to the
+    /// next step alone, as an answer is soon over.
+    left: Vec<(u64, String)>,
     /// The `note`s its own published steps wrote, with when, oldest first.
     notes: std::collections::VecDeque<(u64, String)>,
     /// When the last whole step ended: a moment with nothing new says how long ago.
@@ -1062,6 +1079,8 @@ impl Stream {
             once: Vec::new(),
             asked: std::collections::VecDeque::new(),
             starting: Vec::new(),
+            saying: Vec::new(),
+            left: Vec::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -1202,6 +1221,8 @@ impl Stream {
         });
         self.asked.clear();
         self.starting.clear();
+        self.saying.clear();
+        self.left.clear();
         for past in &mut self.past {
             if let What::Act(act) = &mut past.what {
                 act.asked = None;
@@ -1260,6 +1281,8 @@ impl Stream {
         self.past.clear();
         self.spoke_us = None;
         self.asked.clear();
+        self.saying.clear();
+        self.left.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
         self.withheld = None;
@@ -1470,6 +1493,16 @@ impl Stream {
             true => String::new(),
             false => format!("Work of yours under way: {}.\n", going.join("; ")),
         }
+    }
+
+    /// What it asked its voice to say and isn't said to its end yet. The clock's next step begins before
+    /// the ask is out: with nothing told of it, it asked the same question in three steps in a row, and
+    /// two were heard (Pipeline's record, #12831 c8066171459).
+    /// Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2, c8066931281). Of this moment
+    /// alone: what became of it is told when it is known.
+    fn not_said_yet(&self) -> impl Iterator<Item = (u64, String)> {
+        let told = |say: &Saying| format!("your talk: {} (asked, not said yet)", quoted(&say.what));
+        self.saying.iter().map(move |say| (say.at_us, told(say)))
     }
 
     /// What came to the stream after `after_us` (all of it for none) and by `by_us`, each thing once,
@@ -1694,7 +1727,14 @@ impl Stream {
             }
         }
         let since = self.conversation.until_us();
-        let happened = self.happened(since, now_us);
+        let mut happened = self.happened(since, now_us);
+        happened.extend(self.not_said_yet());
+        happened.extend(self.left.iter().map(|(at_us, what)| {
+            let what = quoted(what);
+            let told = format!("your talk: {what} (not said, your voice answers them)");
+            (*at_us, told)
+        }));
+        happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {
             text.push_str(match since {
                 Some(_) => "What has happened since, oldest first:\n",
@@ -1880,12 +1920,21 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
+        // `pai-act` has had the ask and no longer names it: it was said, or let go. Not heard, nobody
+        // knows, and nothing is told.
+        match &view.voice {
+            Some((said_us, held)) => {
+                (self.saying).retain(|say| *said_us <= say.at_us || held.contains(&say.ask));
+            }
+            None => self.saying.clear(),
+        }
         for began in self.begun(view, now_us) {
             self.keep_act(now_us, began);
         }
         for did in std::mem::take(&mut fresh.did) {
             // One that never began, or began and ended between two looks.
             self.starting.retain(|start| start.ask != did.ask);
+            self.saying.retain(|say| say.ask != did.ask);
             self.keep_act(now_us, did);
         }
         for found in std::mem::take(&mut fresh.found) {
@@ -2054,12 +2103,16 @@ impl Stream {
                     // The lines judged, what answers them is left out before the rest is packaged:
                     // the step's move and light would go with its talk.
                     let mut theirs = Vec::new();
+                    self.left.clear();
                     let record = record.map(|record| {
                         let called = |line: &str| {
                             let mut lines = self.called.iter();
                             lines.any(|(id, called)| id == line && called.open)
                         };
-                        let (record, left_out) = its_own(record, said.as_ref(), called);
+                        let (record, left_out, talks) = its_own(record, said.as_ref(), called);
+                        // Taken out with nothing said of it, it was asked again in 22 of 24 steps;
+                        // told "your voice is answering him now", in 5 (core-loop-m2, #12831 c8066931281).
+                        self.left = talks.into_iter().map(|what| (now_us, what)).collect();
                         if !left_out.is_empty() {
                             out.push(Out::TheTalkers(running.id, left_out.len()));
                         }
@@ -2192,6 +2245,13 @@ impl Stream {
                                     self.starting.push(Starting {
                                         ask: ask.clone(),
                                         skill: skill.to_owned(),
+                                        at_us: now_us,
+                                    });
+                                }
+                                if action.kind == ActionKind::Talk && step.check().is_ok() {
+                                    self.saying.push(Saying {
+                                        ask: ask.clone(),
+                                        what: action.what.clone(),
                                         at_us: now_us,
                                     });
                                 }
@@ -2518,9 +2578,9 @@ fn its_own(
     mut record: record::Record,
     said: Option<&Listened>,
     called: impl Fn(&str) -> bool,
-) -> (record::Record, Vec<usize>) {
+) -> (record::Record, Vec<usize>, Vec<String>) {
     let for_me = matches!(said, Some(Listened::ForMe(_)));
-    let mut theirs = Vec::new();
+    let (mut theirs, mut talks) = (Vec::new(), Vec::new());
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
         let written = lines.next();
@@ -2528,12 +2588,13 @@ fn its_own(
         let own = line.is_none_or(|line| !for_me && !called(&line));
         if !own {
             theirs.extend(written);
+            talks.extend((action.kind == record::Kind::Talk).then(|| action.what.clone()));
         }
         own
     });
     // Its places are the old ones, and what they marked has been settled here.
     record.asked.clear();
-    (record, theirs)
+    (record, theirs, talks)
 }
 
 /// What a line's field says of whoever said it, turned to the lamp as they did.

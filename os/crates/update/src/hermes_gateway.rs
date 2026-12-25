@@ -50,6 +50,19 @@
 //! shown whole and read-write, as to OpenClaw's gateway: only a skill's run
 //! of its own (`PAI_NS_NET=run`, never set here) is narrowed.
 //!
+//! **Its tools' pictures stay in memory.** Hermes writes each picture a tool
+//! gives it, the robot's camera's among them, to a file
+//! (`cache_image_from_bytes`). The unit mounts a memory disk of its own at
+//! [`PICTURES_DIR`] (root's `ExecStartPre=-+`, its size bounded, so a runaway
+//! agent never fills `/run`), and [`NS`] binds it over [`PICTURES_KEPT_IN`],
+//! emptied first of what an earlier build left on the disk. pai-tasks sees
+//! the same files there and deletes a work's own at its end. The folder is
+//! made at boot (`pai.conf`), so pai-bridge, which hides it, finds it
+//! there, and with no such disk (a unit of an earlier build) the pictures
+//! are in it all the same. Without the folder [`NS`] mounts a disk only the
+//! gateway sees, and the journal says so: no picture reaches the lamp's
+//! disk in any case.
+//!
 //! **Non-interactive approvals.** pai-tasks keeps Hermes's
 //! `approvals.mode` `manual` (`pai_tasks::hermes_config::APPROVALS`): on
 //! the Runs API a dangerous command raises `approval.request`, which
@@ -127,6 +140,12 @@ pub const KEY: &str = "/var/lib/pai-hermes-gateway/api-key";
 /// pai-tasks' skill-start socket folder, shown read-only in [`NS`]: the
 /// same folder as OpenClaw's gateway's.
 pub const START_SOCKET_DIR: &str = openclaw_install::START_SOCKET_DIR;
+/// The memory disk the unit makes for the pictures Hermes's tools give it:
+/// `lampos`'s, 0700, kept past a stop, gone at a reboot.
+pub const PICTURES_DIR: &str = "/run/pai-hermes-pictures";
+/// Where Hermes writes them (`get_hermes_dir("cache/images",
+/// "image_cache")`, v0.22.2: this one whenever it is there).
+pub const PICTURES_KEPT_IN: &str = "/var/lib/pai-hermes/.hermes/image_cache";
 /// The skill-start launcher: the same file as OpenClaw's, kept by
 /// OpenClaw's one-shot with the one run path on.
 pub const SKILL_START: &str = openclaw_install::SKILL_START;
@@ -172,7 +191,18 @@ const PUSHED_ALWAYS: &str = "if [ -d \"$P\" ]; then mkdir -m 0700";
 
 /// What [`ns_text`] changes in Hermes's namespace script, in order, each
 /// found exactly once whatever the switches (a test holds it).
-pub const NS_EDITS: [(&str, &str); 9] = [
+pub const NS_EDITS: [(&str, &str); 10] = [
+    (
+        "mount --bind \"$H\" \"$S/h\" || fail \"no $H\"\n",
+        "mount --bind \"$H\" \"$S/h\" || fail \"no $H\"\n\
+         # The pictures its tools give it, in memory: on the unit's own memory disk (pai-tasks deletes a work's there), or\n\
+         # on one only the gateway sees. What an earlier build left on the disk goes; a link there is not followed.\n\
+         [ ! -L /tmp/.lampos-ns/h/.hermes ] && rm -rf /tmp/.lampos-ns/h/.hermes/image_cache || fail \"its old pictures not deleted\"\n\
+         J=/tmp/.lampos-ns/h/.hermes/image_cache\n\
+         mkdir -p \"$J\" || fail \"no folder for its pictures\"\n\
+         if [ -d /run/pai-hermes-pictures ] && [ -w /run/pai-hermes-pictures ]; then mount --bind /run/pai-hermes-pictures \"$J\"; else echo \"hermes-ns: no /run/pai-hermes-pictures: the pictures its tools give it stay in memory until it stops, whatever is forgotten\" >&2; mount -t tmpfs -o size=64m,mode=0700,nosuid,nodev,noexec none \"$J\"; fi || fail \"its pictures not in memory\"\n\
+         unset J\n",
+    ),
     (
         "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; lampOS/docs/install.md,\n",
         "# lampOS: Hermes's API gateway (pai-hermes-gateway.service, Hermes direct). It reads the forwarder token and its key\n\
@@ -304,6 +334,9 @@ StateDirectoryMode=0700
 RuntimeDirectory=pai-skill-start
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
+# The pictures its tools give it: a memory disk of their own, bounded, which hermes-gateway-ns shows it in place of its
+# folder on the disk. Kept past a stop: pai-tasks deletes each work's there. Without it (-) the gateway makes its own.
+ExecStartPre=-+/bin/sh -c 'I=/run/pai-hermes-pictures; findmnt -n -M \"$$I\" >/dev/null || { mkdir -p \"$$I\" && mount -t tmpfs -o size=64m,mode=0700,uid=$$(id -u pai),gid=$$(id -g pai),nosuid,nodev,noexec none \"$$I\"; }'
 ExecStartPre=/bin/sh -c 'K=/var/lib/pai-hermes-gateway/api-key; [ -f \"$$K\" ] && [ ! -L \"$$K\" ] && [ -s \"$$K\" ] || { umask 077 && rm -f -- \"$$K\" && od -An -N32 -tx1 /dev/urandom | tr -dc 0-9a-f > \"$$K.new\" && mv -f -- \"$$K.new\" \"$$K\"; }'
 ExecStart=/usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/pai/hermes-gateway-ns gateway run --external-supervisor
 ExecStartPost=/bin/sh -c 'i=0; until /usr/bin/curl -fs -o /dev/null -m 2 http://127.0.0.1:8642/health; do i=$$((i + 1)); [ \"$$i\" -lt 150 ] || exit 1; sleep 1; done'

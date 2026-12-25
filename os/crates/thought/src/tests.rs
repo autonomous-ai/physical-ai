@@ -1423,6 +1423,30 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
     }
 }
 
+/// What was left to the talker is told to the next step, once, with why: its record comes back
+/// without it, and with nothing said of it the model wishes it again.
+#[tokio::test]
+async fn what_was_left_to_the_talker_is_told_once_with_why() {
+    let turns = [
+        "listening: for me: he asks the time\nactions:\n- body: nod\n- talk: tell him the time\n",
+        RECORD,
+        RECORD,
+    ];
+    let model = Scripted::new(turns.map(|said| Turn::says(&[said])).to_vec());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), heard("what time is it?"));
+    for at in 2..=3 {
+        until_said(&mut stream, at * 1_000_000, &awake()).await;
+    }
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let asked = model.asked();
+    let why = "  - 0 s ago, your talk: tell him the time (not said, your voice answers them)\n";
+    assert!(asked[1].words.contains(why), "{}", asked[1].words);
+    // The moment after says nothing of it, nor does the history.
+    let after = json!(asked[2].messages[1..]).to_string();
+    assert!(!after.contains("tell him the time"), "{after}");
+}
+
 /// The stream's history shows none of what was left to the talker: the model writes again what it
 /// sees it wrote (core-loop-m2's count on #12831, 24 Dec).
 #[tokio::test]
@@ -1438,8 +1462,10 @@ async fn what_was_left_to_the_talker_is_not_in_the_streams_history() {
     until_said(&mut stream, 2, &awake()).await;
     stream.poll(10_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 10_000_001, &awake()).await;
-    // All but the opening, whose examples have a talk.
-    let told = json!(model.asked()[1].messages[1..]).to_string();
+    // All but the opening, whose examples have a talk, and the moment itself, which says why.
+    let asked = model.asked();
+    let (_moment, history) = asked[1].messages[1..].split_last().unwrap();
+    let told = json!(history).to_string();
     assert!(told.contains("- body: nod"), "{told}");
     assert!(!told.contains("tell him the time"), "{told}");
 }
@@ -5038,4 +5064,57 @@ async fn what_was_looked_up_is_told_in_the_next_step_and_stays() {
     until_said(&mut stream, 6_000_000, &awake()).await;
     let newest = model.asked().last().unwrap().words.clone();
     assert!(!newest.contains("looked up"), "{newest}");
+}
+
+/// What it asked its voice to say is told from the very next moment on, until it is said or let go:
+/// not told of it, it asked the same thing three times over (the test lamp, 25 Dec 18:59).
+#[tokio::test]
+async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
+    let own = "seeing: a desk\nlistening: nothing\nactions:\n- talk: ask what the \"thud\" was";
+    let told_as = |ago: &str| {
+        format!("  - {ago}, your talk: ask what the 'thud' was (asked, not said yet)\n")
+    };
+    let voice = |said_us: u64, held: &[&str]| View {
+        voice: Some((said_us, held.iter().map(|id| (*id).to_owned()).collect())),
+        ..awake()
+    };
+    let expired = crate::stream::Did {
+        at_us: 6_000_000,
+        ask: "1-0".into(),
+        what: "say".into(),
+        went: "dropped, expired, your ask".into(),
+    };
+    // Said: `pai-act` has had it and names it no more. Or let go, and told with why.
+    for did in [vec![], vec![expired]] {
+        let turns = [own, RECORD, RECORD, RECORD].map(|said| Turn::says(&[said]));
+        let model = Scripted::new(turns.to_vec());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(1_000_000, &awake(), Fresh::default());
+        let mut told = Vec::new();
+        let last = if did.is_empty() {
+            voice(6_000_000, &["l-9"])
+        } else {
+            voice(5_900_000, &["1-0"])
+        };
+        for (at_us, view, did) in [
+            // The ask isn't out yet, so nobody names it.
+            (2_000_000, voice(1_900_000, &[]), vec![]),
+            (5_000_000, voice(4_900_000, &["l-9", "1-0"]), vec![]),
+            (6_000_000, last, did.clone()),
+        ] {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let fresh = Fresh {
+                did,
+                ..Fresh::default()
+            };
+            stream.poll(at_us, &view, fresh);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            told.push(model.asked().last().unwrap().words.clone());
+        }
+        assert!(told[0].contains(&told_as("0 s ago")), "{}", told[0]);
+        assert!(told[1].contains(&told_as("3 s ago")), "{}", told[1]);
+        assert!(!told[2].contains("not said yet"), "{}", told[2]);
+        let why = "talk ask what the 'thud' was (dropped, expired, your ask)";
+        assert_eq!(told[2].contains(why), !did.is_empty(), "{}", told[2]);
+    }
 }

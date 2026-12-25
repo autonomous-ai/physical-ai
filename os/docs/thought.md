@@ -183,7 +183,7 @@ that is still why: once the lamp has been the other way since, nobody is named. 
 the line ends `, because a hand left you there`. A stand from 95% up is told as 100%, as the reading wavers. While it sits at rest, `You have sat the same way for 12 min.`
 (`Now::sits`, from `world/state`'s `signals.sits_since_us`, contract 0.148), so that it can think of sitting another way (`shift`). And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
-for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own
+for and still waiting for its turn: dance (a person asked for it, for 4 s); look_up (your own
 idea, for 2 s).`, so it isn't asked again.
 **A skill under way** is told after that, for as long as it is (`Stream::under_way`, from
 `tasks/progress`, contract 0.217): `Work of yours under way: be a storm (act-it-out, your own idea, for 12 s);
@@ -195,6 +195,12 @@ began, in 1 of 20 (#12831 c8064839297). That it began is told once,
 where the acts' ends are: `your act: task be a storm (began, act-it-out, your ask)`; one that never began, there too,
 with why, also when `pai-tasks` lost it in a restart (`since_us` is after the ask). With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
 #12831 c8063165055).
+**What it asked its voice to say** is told among what has happened, in its own words, until it is said or let go
+(`Stream::not_said_yet`): `3 s ago, your talk: ask what the noise was (asked, not said yet)`. It is said once
+`pai-act` names it no more in `act/now`'s `voice`, and let go once its end is told, with why. The clock's next step begins
+before the ask is out, so without this it asked the same question in three steps in a row, and two were heard (Pipeline's
+record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,
+c8066931281). While `act/now` isn't heard nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
 The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
@@ -393,7 +399,9 @@ the step says that line was for the lamp, or `pai-mind` called it, they are left
 talker`). The stream's history keeps
 the step without them (`record::without`), as the model writes again what it sees it wrote: with the
 old answers still there it repeated them as remarks of its own in 6 of 9 runs, though none was sent
-(core-loop-m2, 24 Dec). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
+(core-loop-m2, 24 Dec). The next step alone is told of a talk left out so, and why: `0 s ago, your talk: tell him the
+time (not said, your voice answers them)`. With nothing said of it, it wished it again in 22 of 24 steps,
+and told "your voice is answering him now" in 5 (core-loop-m2, #12831 c8066931281). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
 idea, and answer nobody.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:

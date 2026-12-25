@@ -33,6 +33,8 @@ pub struct Setting {
     pub owner: SettingOwner,
     /// The words it takes.
     pub words: &'static [&'static str],
+    /// The words it has that only the person may set, by their own tap in the app.
+    pub in_app: &'static [&'static str],
     /// It takes a whole number from 0 to 100 too.
     pub level: bool,
     /// The model's line on it.
@@ -88,6 +90,7 @@ pub const SETTINGS: [Setting; 7] = [
         name: VOLUME,
         owner: SettingOwner::Volume,
         words: &["louder", "quieter", "mute", "unmute"],
+        in_app: &[],
         level: true,
         about: "how loud you speak: a step for \"speak up\" or \"turn yourself down\". \"Softer\" \
                 alone, and turning the light up or down, are your light",
@@ -96,14 +99,17 @@ pub const SETTINGS: [Setting; 7] = [
         name: REPORTS,
         owner: SettingOwner::Cloud,
         words: &["off"],
+        in_app: &["on"],
         level: false,
-        about: "the health and crash reports you send to Autonomous: stopped, and what was \
-                waiting is deleted. They are turned on in the app alone",
+        about: "whether you send health and crash reports to Autonomous: \"off\" stops them, and what \
+                was waiting is deleted. \"on\", for \"send them again\", is the person's own tap in \
+                the app, and you are told so",
     },
     Setting {
         name: WATCHING_DESK,
         owner: SettingOwner::Voice,
         words: &["on", "off"],
+        in_app: &[],
         level: false,
         about: "whether you look at the people here: \"off\" for \"stop looking at me\" or \"stop \
                 watching\", and you see no more pictures of the room until someone asks for \"on\". \
@@ -113,6 +119,7 @@ pub const SETTINGS: [Setting; 7] = [
         name: LANGUAGE,
         owner: SettingOwner::Voice,
         words: &CODES,
+        in_app: &[],
         level: false,
         about: "the language you speak from now on, only when asked for that. To say one thing in \
                 another language, just say it",
@@ -121,6 +128,7 @@ pub const SETTINGS: [Setting; 7] = [
         name: VOICE,
         owner: SettingOwner::Voice,
         words: &VOICES,
+        in_app: &[],
         level: false,
         about: "which of your voices you speak in from now on, never how loud or how fast. Asked \
                 for another voice and no name, offer two or three of these first",
@@ -129,6 +137,7 @@ pub const SETTINGS: [Setting; 7] = [
         name: WORK_GOES_TO,
         owner: SettingOwner::Tasks,
         words: &[ROBOT],
+        in_app: &[],
         level: false,
         about: "who does the work they hand over from now on, when they name nobody: \"robot\" for \
                 yourself, or a computer of theirs. Read your status first for which there are",
@@ -137,6 +146,7 @@ pub const SETTINGS: [Setting; 7] = [
         name: TELL_OTHERS,
         owner: SettingOwner::Eyes,
         words: &["yes", "no"],
+        in_app: &[],
         level: false,
         about: "whether you may tell others that the person asking came by: \"no\" for \"don't tell \
                 anyone I was here\". It is theirs alone, never for somebody else",
@@ -176,6 +186,16 @@ impl Setting {
         }
     }
 
+    /// Whether `args` (`{name, value}`) name a value that only the person may set, in the app.
+    pub fn is_in_the_app(args: &Value) -> bool {
+        let (name, value) = (args["name"].as_str(), args["value"].as_str());
+        SETTINGS.iter().any(|setting| {
+            Some(setting.name) == name
+                && (setting.in_app.iter())
+                    .any(|word| value.is_some_and(|value| word.eq_ignore_ascii_case(value)))
+        })
+    }
+
     /// Every value it takes, as the model is told them.
     fn takes(&self) -> String {
         let mut words: Vec<String> = match self.name {
@@ -183,7 +203,9 @@ impl Setting {
                 .iter()
                 .map(|(code, language)| format!("{code} ({language})"))
                 .collect(),
-            _ => self.words.iter().map(|word| (*word).to_owned()).collect(),
+            _ => (self.words.iter().chain(self.in_app))
+                .map(|word| (*word).to_owned())
+                .collect(),
         };
         if self.level {
             words.push("0 to 100".to_owned());
@@ -390,6 +412,17 @@ mod tests {
             ("sleep", json!("on")),
         ] {
             assert_eq!(asked(name, value.clone()), None, "{name} {value}");
+        }
+        // Asked for all the same, it is told whose it is ([`Setting::is_in_the_app`]).
+        for (name, value, in_app) in [
+            ("usage_reports", json!("on"), true),
+            ("usage_reports", json!("off"), false),
+            ("usage_reports", json!("maybe"), false),
+            ("usage_reports", json!(1), false),
+            ("watching_desk", json!("on"), false),
+        ] {
+            let args = json!({"name": name, "value": value});
+            assert_eq!(Setting::is_in_the_app(&args), in_app, "{args}");
         }
         let more = json!({"name": "volume", "value": "louder", "by": "3"});
         assert_eq!(Setting::asked(&more), None);

@@ -26,6 +26,14 @@ pub const START_TASK: &str = "start_agent_task";
 /// Starts a skill the agent does by its page (contracts 0.200 and 0.217), on the asking alone: it does
 /// only what the lamp itself may do, so R12's yes is for the open work of [`START_TASK`].
 pub const START_SKILL: &str = "start_skill";
+/// What the talk is told of a skill it has just started. With "ok" alone it played its own version
+/// beside the agent (the PM's test on the lamp, 25 Dec 17:21 to 17:48).
+pub const SKILL_BEGUN: &str = "Your agent is doing it now, as you. You are told when it is over, \
+                               with what you have to say then.";
+/// Who has the body and the light meanwhile, as `pai-act` keeps it: a field of its own, which halves
+/// the acts the talk marks beside its agent (core-loop-m2's count, 25 Dec).
+pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now is lost, and a \
+                             light of yours hides its own";
 /// The prepared work started, on the person's yes, by `tasks/run`.
 pub const CONFIRM_TASK: &str = "confirm_agent_task";
 /// Work under way stopped, when the person asks.

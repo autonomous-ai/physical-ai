@@ -13824,6 +13824,66 @@ fn a_base_found_far_from_home_is_taken_hold_of_where_it_lies_only_with_limp() {
     );
 }
 
+/// It runs from there only until it stands: with the head clear of it the base comes home, at any
+/// height, and the fold after that ends there. Taken for good, a lamp turned by a hand (or whose servos
+/// lost their power) folded 105 degrees away each time until its next start.
+#[test]
+fn a_base_found_far_from_home_is_home_again_once_the_lamp_has_stood() {
+    let ms = Duration::from_millis;
+    let up = [1_772, 2_047, 2_044, 2_641, 2_579];
+    let far = HOME[2] - 1_205;
+    // The last is asked to fold for unplugging with its base half way home.
+    for (share, stands_s, unplug) in [(1.0, 30, false), (0.3, 80, false), (0.3, 35, true)] {
+        let (mut lamp, mut clock) = folded(ms((stands_s + 25) * 1_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        (lamp.servos[YAW].position, lamp.servos[YAW].goal) = (f32::from(far), far);
+        let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+        let mut seen = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                give_way: Some(GiveWay::Return),
+                limp: true,
+                ..waking()
+            },
+            Some(HOME),
+            Some(Standing::new([2_050, 2_047], up, 100, 6, 200, [950, 950]).unwrap()),
+            None,
+            || Some((Mood::Reading, 60)),
+            move || Asked {
+                stand_share: Some(share),
+                asleep: !unplug && asked_at.get() >= ms(stands_s * 1_000),
+                unplug: unplug && asked_at.get() >= ms(stands_s * 1_000),
+                ..Asked::default()
+            },
+            |glimpse| seen.push((seen_at.get(), glimpse.stand, glimpse.goals[2])),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        // Taken hold of where it lies, and brought home with no jump.
+        assert!(seen[0].2.abs_diff(far) <= 5, "{:?}", seen[0]);
+        let highest = seen.iter().map(|(_, stand, _)| *stand).fold(0.0, f32::max);
+        assert!((highest - share).abs() < 0.02, "{highest}");
+        let stood = seen.iter().rfind(|(_, stand, _)| *stand >= share - 0.001);
+        let away = stood.unwrap().2.abs_diff(HOME[2]);
+        assert!(
+            if unplug {
+                (300..900).contains(&away)
+            } else {
+                away <= 80
+            },
+            "{stood:?}"
+        );
+        let last = seen.last().unwrap();
+        assert!(last.1 <= 0.01 && last.2.abs_diff(HOME[2]) <= 5, "{last:?}");
+        let jump = seen.windows(2).map(|two| two[0].2.abs_diff(two[1].2)).max();
+        assert!(jump.unwrap() <= 25, "{share}: {jump:?}");
+        // A fold for unplugging is no new home of the run.
+        assert!(unplug || report.home.unwrap()[2] == HOME[2]);
+    }
+}
+
 /// A restart with the roll far off (a run that ended mid-move, #9092) keeps
 /// `--home`'s roll as the frame: with `--limp on` the roll is brought home,
 /// never taken as the new home, as the base still is.

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::fake::{self, Fake};
-use super::{ApprovalRequest, Config, Decision, PICTURES, Session, fence_policy};
+use super::{ApprovalRequest, Config, Decision, Session, fence_policy};
 use crate::{AgentSession, DROPPED, Error, Outcome, Phase, RunId, Turn, TurnKind};
 
 const SECOND: Duration = Duration::from_secs(1);
@@ -20,7 +20,7 @@ fn config(f: &Fake) -> Config {
         url: f.url(),
         key_path: f.key_path(),
         state_path: Some(f.state_path()),
-        home: f.home(),
+        pictures: vec![f.pictures()],
         call_timeout: 2 * SECOND,
         stream_idle: 2 * SECOND,
         settle: 2 * SECOND,
@@ -372,7 +372,7 @@ fn a_runs_pictures_go_with_its_session_and_no_other_file_does() {
     let mut s = ready(&f);
     let run = s.send(&turn("t1", "x")).unwrap();
     following(&f, &run, 1);
-    let folder = f.home().join(PICTURES[0]);
+    let folder = f.pictures();
     std::fs::create_dir_all(&folder).unwrap();
     let file = |name: &str| {
         let place = folder.join(name);
@@ -382,7 +382,7 @@ fn a_runs_pictures_go_with_its_session_and_no_other_file_does() {
     let own = [file("img_0123456789ab.jpg"), file("img_ba9876543210.png")];
     let others = file("img_ffffffffffff.jpg");
     let not_a_picture = file("img_notes.txt");
-    let outside = f.home().join("config.yaml");
+    let outside = folder.parent().unwrap().join("config.yaml");
     std::fs::write(&outside, "x: 1").unwrap();
     let said = |path: &std::path::Path| {
         json!({"role": "tool", "content":
@@ -394,7 +394,7 @@ fn a_runs_pictures_go_with_its_session_and_no_other_file_does() {
             said(&own[0]),
             said(&own[1]),
             said(&not_a_picture),
-            json!({"role": "assistant", "content": "MEDIA:img_/../../config.yaml"}),
+            json!({"role": "assistant", "content": "MEDIA:img_/../config.yaml"}),
         ],
     );
     f.push(&run.0, "run.completed", json!({"output": "ok"}));

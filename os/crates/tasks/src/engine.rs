@@ -4362,6 +4362,9 @@ fn task_metadata(task: &Task) -> Value {
     if task.no_news {
         metadata["no_news"] = true.into();
     }
+    if let Some(skill) = &task.skill {
+        metadata["skill"] = skill.as_str().into();
+    }
     // Waiting for the lamp's one session (#7246): its place, 1 the next,
     // so the voice can say the earlier task is being finished.
     if task.dispatch.state == DispatchState::Queued

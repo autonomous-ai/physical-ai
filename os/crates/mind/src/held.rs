@@ -523,6 +523,9 @@ pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>) -> String {
     if line.is_some_and(|line| line.faced) {
         known.push("somebody was turned to you as it came".to_owned());
     }
+    if line.is_some_and(|line| line.words_unknown) {
+        known.push("your hearing failed on it, so there may have been words in it".to_owned());
+    }
     if was.is_some_and(|was| was.stop_sound) {
         known.push("it sounded as if it might be a stop".to_owned());
     }
@@ -641,6 +644,11 @@ moving too, which makes a sound of its own. "
             "Of that sound you know: nothing in it went on like speech. "
         );
         assert_eq!(sound(Some(&line(serde_json::json!({}))), None), "");
+        let failed = line(serde_json::json!({"words_unknown": true}));
+        assert_eq!(
+            sound(Some(&failed), None),
+            "Of that sound you know: your hearing failed on it, so there may have been words in it. "
+        );
         assert_eq!(sound(None, None), "");
     }
 

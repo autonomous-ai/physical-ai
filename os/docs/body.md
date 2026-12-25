@@ -4752,8 +4752,11 @@ degrees), but the cut itself dropped them with the rest. The body handles contac
 - **Found far off at start.** A base further from home than waking
   brings back (400), as a hand may leave it after a slump, is taken hold
   of where it lies and the lamp runs from there, its home moved by as
-  much, as V1 took hold where the joints lay; never the head's pitch,
-  which carries the head, nor its roll: a roll found up to half a turn off
+  much, as V1 took hold where the joints lay. As the lamp stands and
+  its head is clear of the base, its home comes back to `--home`'s at the
+  wake's speed (at once at full height, where the base is the stand's
+  already), so the next fold ends there. This is never so of the head's pitch,
+  which carries the head, nor of its roll: a roll found up to half a turn off
   is woken home slowly like any joint, so that its degrees keep counting
   from `--home` (#9092). Without `--limp on` it is refused as
   before (on lamp-52e6 the base 545 counts off was refused at every

@@ -7525,6 +7525,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
     }
     let mut home_found = home_of(standing, stand);
+    // The base's own home, while it runs from where a hand left it, and the
+    // part of a count its home has come back beyond `home`.
+    let mut base_home: Option<(u16, f32)> = None;
     for (index, joint) in COMMANDED.iter().enumerate() {
         let apart = (f32::from(found_pose[index]) - home_found[index]).abs();
         // Found part of the way up, the head is wherever that way put it.
@@ -7546,7 +7549,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if may_wake && apart > f32::from(allowed.max(wake_reach)) {
             // `--limp on`: a base that a hand left far off, as after the lamp
             // slumped, is taken hold of where it lies, as V1 did, and it
-            // runs from there: its home moved there. Only the base: never
+            // runs from there: its home moved there, and it comes back
+            // as the lamp stands (`base_home`). Only the base: never
             // the head's pitch, which carries the head, and never the roll,
             // which is brought home like any joint found off, from up to
             // half a turn (#9092), so that every client's degrees keep
@@ -7558,7 +7562,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             if limits.limp && index != 0 {
                 let moved = i32::from(home[index]) + i32::from(found_pose[index])
                     - home_found[index].round() as i32;
+                let own = home[index];
                 home[index] = moved.clamp(0, 4_095) as u16;
+                base_home = Some((own, 0.0));
                 home_found[index] = f32::from(found_pose[index]);
                 report.home = Some(home);
                 continue;
@@ -8788,6 +8794,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // the base rested 60 counts toward the person and the proof,
             // which reads the configured home, never came (#1699).
             if let Some(configured) = unplug_home {
+                base_home = None;
                 if home != configured {
                     home = configured;
                     home_now = home_with(home, standing, stand);
@@ -9517,11 +9524,32 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     (from + (to - from) * lift).round() as u16
                 });
             }
+            // A base that ran from where a hand left it comes home once the head is
+            // clear of it, as slowly as waking brings a joint home, so that the lamp
+            // folds there. Standing whole, it is where the stand has it already.
+            let base_comes = base_home.is_some() && head_share(stand) > 0.0;
+            if base_comes && let Some((own, part)) = &mut base_home {
+                let at = f32::from(home[2]) + *part;
+                let way = f32::from(*own) - at;
+                let most = limits.wake_speed() * step;
+                let at = at
+                    + if stand >= 1.0 {
+                        way
+                    } else {
+                        way.clamp(-most, most)
+                    };
+                home[2] = at.round() as u16;
+                *part = at - at.round();
+                if home[2] == *own {
+                    base_home = None;
+                }
+                report.home = Some(home);
+            }
             let next = home_with(home, standing, stand);
             carried = std::array::from_fn(|index| next[index] - home_now[index]);
             home_now = next;
             (low, high) = bounds(home_now, stand, limits.stand_roll);
-            if stand_velocity != 0.0 || wanted != stand {
+            if stand_velocity != 0.0 || wanted != stand || base_comes {
                 // On its way up or down nothing of the head is left resting
                 // where it was: it has to come along.
                 resting_steps = 0;

@@ -1419,7 +1419,8 @@ impl Act {
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
                 );
                 self.record.did(&outcome, now_us);
-                self.step_over(&outcome.ask, &outcome.outcome, outcome.why.as_deref());
+                let by = outcome.by.clone().map(|by| (by, outcome.by_ask.clone()));
+                self.step_over(&outcome.ask, outcome.outcome, outcome.why.as_deref(), by);
                 self.pieces.over(&outcome.ask);
                 self.moves.over(&outcome.ask);
                 self.talks.ended(&outcome);
@@ -1453,7 +1454,7 @@ impl Act {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
-                self.step_over(&id, &Went::Dropped, Some(&replied.why));
+                self.step_over(&id, Went::Dropped, Some(&replied.why), None);
             }
             if let Some(talk) = talk {
                 // No answer is not a no: the talk may still be said, so its end isn't known.

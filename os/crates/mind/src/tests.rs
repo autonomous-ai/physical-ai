@@ -2035,7 +2035,8 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "look",
             "set_setting",
             search::NAME,
-            status::NAME
+            status::NAME,
+            crate::time::THERE
         ]
     );
     assert!(
@@ -2097,8 +2098,43 @@ async fn a_person_has_their_own_face_learned_and_forgotten() {
     assert!(stage.asked().is_empty());
     assert_eq!(
         told_of(&model)[0],
-        json!({"ok": false, "why": "args_not_facts"})
+        json!({"ok": false, "state": "not_done", "why": "args_not_facts"})
     );
+}
+
+/// A setting that was refused is told as not done, with why and what it still is, and the words come
+/// after. So is one whose answer nobody has.
+#[tokio::test]
+async fn a_refused_setting_is_told_as_not_done_with_what_it_still_is() {
+    let still = json!({"name": "language", "value": "es"});
+    let turns = || {
+        let args = json!({"name": "language", "value": "en"});
+        vec![
+            Turn::says(&[]).calling(acts::SET_SETTING, args),
+            Turn::says(&["That didn't work."]),
+        ]
+    };
+    let lamp = |reply: Result<Value, String>| {
+        Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACTIONS_CALL, reply)
+    };
+    let refused = json!({"ok": false, "why": "not_kept", "result": still});
+    let (mind, model, _, _) = acting(turns(), lamp(Ok(refused)));
+    let (_, out) = hear(&mind, line("l-1", "speak English from now on")).await;
+    assert_eq!(
+        told_of(&model)[0],
+        json!({"ok": false, "state": "not_done", "why": "not_kept", "result": still})
+    );
+    assert_eq!(out, ["That didn't work."]);
+    let unsure = json!({"ok": false, "why": "not_confirmed"});
+    for reply in [Ok(unsure), Err("no_answer".to_owned())] {
+        let (mind, model, _, _) = acting(turns(), lamp(reply));
+        hear(&mind, line("l-1", "speak English from now on")).await;
+        assert_eq!(told_of(&model)[0]["state"], "not_done");
+    }
 }
 
 /// The other settings go the same way, a value that isn't one is never asked for, and a program's
@@ -2136,17 +2172,90 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
         let set = Some(format!("{name}.{value}"));
         assert_eq!(decision.acts, [Act::new("actions", "set_setting", set)]);
     }
-    let (mind, model, _, stage) = acting(turns("usage_reports", "on"), lamp());
-    hear(&mind, line("l-2", "send them again")).await;
-    assert!(stage.asked().is_empty());
-    assert_eq!(
-        told_of(&model)[0],
-        json!({"ok": false, "why": "unknown_setting"})
-    );
+    // Only the person can turn the reports on: asked for, it is told so and asked of nobody.
+    for (value, why) in [("on", acts::IN_THE_APP), ("maybe", "unknown_setting")] {
+        let (mind, model, _, stage) = acting(turns("usage_reports", value), lamp());
+        hear(&mind, line("l-2", "send them again")).await;
+        assert!(stage.asked().is_empty());
+        assert_eq!(told_of(&model)[0], acts::not_taken(why));
+    }
     let (mind, model, _, stage) = acting(turns("usage_reports", "off"), lamp());
     hear(&mind, note("l-3", "Say: stop the reports.")).await;
     assert!(stage.asked().is_empty());
     assert!(!model.asked()[0].tools.contains(&"set_setting".to_owned()));
+}
+
+/// The talk is told which of its settings are on, so "stop watching my desk" is a setting to change
+/// and not only something to agree to. A program's note, which can change none, isn't.
+#[tokio::test]
+async fn a_persons_line_is_told_which_settings_are_on() {
+    struct Set(Vec<(&'static str, bool)>);
+    impl Senses for Set {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn set_now(&self) -> Vec<(&'static str, bool)> {
+            self.0.clone()
+        }
+    }
+    let told = "Your settings now: watching_desk is on, usage_reports is off. Only set_setting changes one.";
+    let set = vec![(pai_msgs::WATCHING_DESK, true), (pai_msgs::REPORTS, false)];
+    for (senses, heard, there) in [
+        (Set(set.clone()), line("l-1", "stop watching my desk"), true),
+        (Set(set), note("l-2", "Say: the wash is done."), false),
+        // Nobody says how they are: nothing is told.
+        (Set(Vec::new()), line("l-3", "stop watching my desk"), false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Okay."])]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+        );
+        hear(&mind, heard).await;
+        let system = model.asked()[0].system.clone();
+        assert_eq!(system.contains(told), there, "{system}");
+        assert_eq!(system.contains("Your settings now"), there, "{system}");
+    }
+}
+
+/// Each setting is told as its own program says it, and none that no program says.
+#[test]
+fn on_the_bus_the_mind_reads_which_settings_are_on() {
+    use pai_msgs::{ConsentState, REPORTS, ReportsState, WATCHING_DESK};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.set_now(), [], "nobody has said any");
+    let mut cloud = bus
+        .publisher_declared(ReportsState::TOPIC, &ReportsState::declaration(), "cloud")
+        .unwrap();
+    for share in [true, false] {
+        let state = ReportsState {
+            share,
+            ..ReportsState::default()
+        };
+        cloud.publish_json(pai_bus::monotonic_us(), &state).unwrap();
+        assert_eq!(senses.set_now(), [(REPORTS, share)]);
+    }
+    let mut voice = bus
+        .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+        .unwrap();
+    for looks in [true, false] {
+        let mut yes = ConsentState::default();
+        yes.seen_activity.allowed = looks;
+        voice.publish_json(pai_bus::monotonic_us(), &yes).unwrap();
+        let both = [(WATCHING_DESK, looks), (REPORTS, false)];
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while senses.set_now() != both && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(senses.set_now(), both);
+    }
 }
 
 /// Words before its acts, and every act did what was asked: those words were the answer, and
@@ -2455,7 +2564,7 @@ fn only_acts_that_all_did_and_changed_something_leave_nothing_to_word() {
         json!({"ok": true, "state": "done", "result": {"already": true}}),
         // A read or a search: taken, with a result to word, and no outcome.
         json!({"ok": true, "result": {"reminders": []}}),
-        json!({"ok": false, "why": "held"}),
+        json!({"ok": false, "state": "not_done", "why": "held"}),
     ] {
         assert!(
             !acts::all_did(&[done.clone(), not_done.clone()]),
@@ -2917,7 +3026,7 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     assert_eq!(
         told,
         [
-            json!({"ok": false, "why": "not_there"}),
+            json!({"ok": false, "state": "not_done", "why": "not_there"}),
             json!({"ok": true, "state": "started"})
         ]
     );
@@ -2971,9 +3080,9 @@ async fn what_no_actor_could_take_is_refused_before_any_ask() {
     assert_eq!(
         told,
         [
-            r#"{"ok":false,"why":"unknown_act"}"#,
-            r#"{"ok":false,"why":"args_not_facts"}"#,
-            r#"{"ok":false,"why":"unknown_function"}"#,
+            r#"{"ok":false,"state":"not_done","why":"unknown_act"}"#,
+            r#"{"ok":false,"state":"not_done","why":"args_not_facts"}"#,
+            r#"{"ok":false,"state":"not_done","why":"unknown_function"}"#,
             r#"{"ok":true}"#,
         ]
     );
@@ -3338,14 +3447,15 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "light",
             "set_timer",
             search::NAME,
-            status::NAME
+            status::NAME,
+            crate::time::THERE
         ]
     );
     assert!(stage.asked().is_empty(), "{:?}", stage.asked());
     assert!(decision.acts.is_empty());
     assert_eq!(
         told_of(&model)[0],
-        json!({"ok": false, "why": "unknown_function"})
+        json!({"ok": false, "state": "not_done", "why": "unknown_function"})
     );
 }
 
@@ -3495,6 +3605,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         marked: 0,
+        begun: Vec::new(),
         sent_chars: 0,
         marks_out: None,
         forgot: false,
@@ -4993,6 +5104,15 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
             };
             assert_eq!((*verb, what.as_str()), ("skill", "find: Look for my keys."));
             assert_eq!(ask.cause.as_deref(), Some("line-1"));
+            // Told who does it, and with what, or it does it itself beside the agent.
+            let messages = &model.asked()[1].messages;
+            assert!(
+                messages.iter().any(|one| one["content"]
+                    .as_str()
+                    .is_some_and(|told| told.contains(crate::tasks::SKILL_BEGUN)
+                        && told.contains(crate::tasks::SKILL_HAS))),
+                "{messages:?}"
+            );
             // The bus takes the decision: one with a verb the contract hasn't is lost whole.
             let decision = kept.all().pop().unwrap();
             let run = Act::new("tasks", "run", Some("accepted".to_owned()));
@@ -6247,7 +6367,7 @@ async fn a_height_pose_does_not_have_asks_nothing() {
     assert!(decision.acts.is_empty());
     assert_eq!(
         told_of_acts(&model),
-        [json!({"ok": false, "why": "unknown_pose"})]
+        [json!({"ok": false, "state": "not_done", "why": "unknown_pose"})]
     );
 }
 
@@ -7351,6 +7471,35 @@ impl Senses for Searching {
             {"title": "Hanoi weather", "url": "https://w.invalid/hanoi", "content": "24°C, cloudy."},
         ]})))
     }
+}
+
+/// "What time is it in Tokyo?": asked of the zones the lamp has, in the same answer, with no search
+/// and no act.
+#[tokio::test]
+async fn the_time_in_another_place_is_asked_and_worded_in_the_same_answer() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(crate::time::THERE, json!({"place": "Asia/Tokyo"})),
+        Turn::says(&["It's nine thirty in Tokyo."]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Given {
+            world: Some(standing()),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        }),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (decision, out) = hear(&mind, line("l-ty", "what time is it in Tokyo?")).await;
+    let offered = &model.asked()[0].tools;
+    assert!(offered.iter().any(|tool| tool == crate::time::THERE));
+    let told = told_of_acts(&model);
+    // A computer whose clock isn't set says so; any other gives Tokyo's time.
+    let ok = told[0]["ok"] == true && told[0]["place"] == "Asia/Tokyo";
+    assert!(ok || told[0]["why"] == "clock_not_set", "{told:?}");
+    assert_eq!(out.concat(), "It's nine thirty in Tokyo.");
+    assert!(decision.acts.is_empty(), "{:?}", decision.acts);
 }
 
 /// "What's the weather in Hanoi?" is looked up in the same answer: the model is offered
@@ -8725,11 +8874,8 @@ async fn an_answer_just_given_is_told_before_the_voice_tells_its_line() {
 #[tokio::test]
 async fn an_answer_just_given_goes_with_the_other_last_lines() {
     let (mind, ..) = in_a_room(Room::default(), Some(Went::Did), Vec::new());
-    for (whole, minutes, told) in [(true, 5, 1), (true, 11, 0), (false, 11, 0)] {
-        // A computer started a moment ago has no time that long ago to say it at.
-        let Some(over_us) = crate::clock::now_us().checked_sub(minutes * 60_000_000) else {
-            continue;
-        };
+    for (whole, minutes, told) in [(true, 9, 1), (true, 11, 0), (false, 11, 0)] {
+        let over_us = crate::clock::now_us();
         *mind.just_said.lock().unwrap() = Some(crate::JustSaid {
             said_us: over_us.saturating_sub(4_000_000).max(1),
             began_us: over_us.saturating_sub(2_000_000).max(1),
@@ -8737,7 +8883,9 @@ async fn an_answer_just_given_goes_with_the_other_last_lines() {
             text: "On the shelf.".to_owned(),
             whole,
         });
-        let own = mind.last_lines(&[]).await;
+        // The clock goes on, not the computer's: one just started has no eleven minutes behind it.
+        let later = || over_us + minutes * 60_000_000;
+        let own = mind.last_lines_at(&[], later).await;
         assert_eq!(own.len(), told, "{minutes} min: {own:?}");
     }
 }
@@ -10080,6 +10228,36 @@ async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
     assert!(model.asked()[0].system.contains("square brackets"));
 }
 
+/// "[nod] Like this!" of the nod it has just called is that nod, not a second one. Another mark of
+/// it is one more, and so is the first when the call was refused, or was of another act.
+#[tokio::test]
+async fn the_first_mark_of_an_act_just_called_is_that_act() {
+    for (called, taken, left) in [
+        ("nod", true, vec!["nod", "warm"]),
+        ("nod", false, vec!["nod", "nod", "warm"]),
+        ("curious", true, vec!["nod", "nod", "warm"]),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(acts::ACT, json!({"name": called})),
+            Turn::says(&["[nod] Like this! [nod] And again! [warm]"]),
+        ]);
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let reply = match taken {
+            true => Ok(json!({"accepted": true})),
+            false => Err("busy".to_owned()),
+        };
+        let stage = Arc::new(stage.answering(BODY_MOVE, reply));
+        let heard = bare(&model, &stage).hear_aloud(line("l-1", "do it")).await;
+        assert!(heard.unwrap().decision.said);
+        assert_eq!(model.asked().len(), 2);
+        let asked: Vec<String> = asked_of_act(&stage).into_iter().map(|one| one.0).collect();
+        assert_eq!(asked, left, "{called} {taken}");
+    }
+}
+
 /// Senses with a library whose `whisper` says how the voice says its words.
 struct Voiced;
 
@@ -10130,6 +10308,31 @@ async fn an_acts_sound_goes_to_the_voice_with_its_mark() {
         .map(|(name, _)| name)
         .collect();
     assert_eq!(asked, ["whisper", "nod"]);
+}
+
+/// "[whisper] I have a secret" of the whisper it has just called: asked once, and still whispered.
+#[tokio::test]
+async fn a_whisper_just_called_and_marked_is_asked_once_and_still_whispered() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(acts::ACT, json!({"name": "whisper"})),
+        Turn::says(&["[whisper] I have a secret."]),
+    ]);
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let stage = Arc::new(stage.answering(BODY_MOVE, Ok(json!({"accepted": true}))));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), Arc::new(Voiced), kept, stage.clone());
+    mind.hear_aloud(line("l-1", "Tell me a secret"))
+        .await
+        .expect("answered");
+    let pieces = stage.pieces.lock().unwrap();
+    let voices: Vec<_> = (pieces.iter().flat_map(|(piece, _)| &piece.marks))
+        .map(|mark| mark.voice.as_deref())
+        .collect();
+    assert_eq!(voices, [Some("whispers")]);
+    assert_eq!(asked_of_act(&stage).len(), 0);
 }
 
 /// With no caller to say when a phrase begins, or no words at all, a marked move goes at once.
@@ -10556,7 +10759,10 @@ async fn a_stop_goes_before_what_is_asked_beside_it() {
     assert_eq!(asked[0].2["said_us"], start_us);
     let told = told_of_acts(&model);
     assert_eq!(told[0]["ok"], true, "the move's");
-    assert_eq!(told[1], json!({"ok": false, "why": "not_there"}));
+    assert_eq!(
+        told[1],
+        json!({"ok": false, "state": "not_done", "why": "not_there"})
+    );
 }
 
 /// "Be quiet." and, a second later, "Okay.": the newer line ends the first answer before a word of
