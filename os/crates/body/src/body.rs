@@ -8056,6 +8056,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut face_look_waits = false;
     // The look at a thing the head was last sent on.
     let mut thing_looked: Option<u32> = None;
+    // Since when it has been awake, for looks at a thing.
+    let mut awake_from: Option<Duration> = None;
     let mut look = [0.0f32; 2];
     // The gaze's look on the last step: a change wakes the head.
     let mut gaze_look_was = [0.0f32; 2];
@@ -11562,9 +11564,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
                 let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);
-                if !awake_now {
-                    thing_looked = None;
-                } else if asked_now.seen.is_some() {
+                if awake_now {
+                    awake_from.get_or_insert(now);
+                } else {
+                    (thing_looked, awake_from) = (None, None);
+                }
+                if awake_now && asked_now.seen.is_some() {
                     gaze.still_at_thing(asked_now.thing.is_some(), now_us);
                     if asked_now.thing.is_none() {
                         thing_looked = None;
@@ -11573,8 +11578,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // A thing the stream attends to: turned to once, from where the
                 // head pointed as its picture was taken, however often it is
                 // said. One in a picture older than the poses kept isn't.
+                // Nor is one the stream turned to while the lamp rested: that
+                // look belonged to then, and whoever wakes the lamp would see
+                // it turn to the thing and not to them.
                 if awake_now
                     && let (Some(thing), Some(lens)) = (asked_now.thing, looking)
+                    && thing
+                        .named
+                        .zip(awake_from)
+                        .is_none_or(|(ago, from)| now.saturating_sub(ago) >= from)
                     && thing_looked != Some(thing.look)
                     && let Some(there) = poses.place(
                         Seen {
