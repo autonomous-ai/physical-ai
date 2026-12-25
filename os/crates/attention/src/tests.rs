@@ -220,9 +220,9 @@ fn a_lapsed_call_is_not_said_as_called_but_as_the_reason_it_has_now() {
     look(&mut attention, T0, vec![caller(), other()]);
     attention.name_heard(T0);
     assert_eq!(focus(&mut attention, T0), on("caller", Why::Called));
-    // The call lapses, and nobody speaks or looks. Some face in view is
-    // always the newest, so the focused face either has a reason now or
-    // gives the focus up: it is never said for a reason it no longer has.
+    // The call lapses, and nobody speaks or looks. The focused face either has
+    // a reason now, here the newest to come, or gives the focus up: it is never
+    // said for a reason it no longer has.
     let t = T0 + CALLED_US + S;
     look(&mut attention, t, vec![caller(), other()]);
     assert_eq!(focus(&mut attention, t), on("caller", Why::Arrived));

@@ -62,10 +62,11 @@ Of two faces with the same reason, the larger wins.
 
 **It holds.** The focus moves to another face only when that face has a better
 reason than the focused face has now, or when the focused face has been out
-of view for 1 s. Some face in view is always the newest, so the focused face
-either has a reason now or gives the focus up: `why` is always the reason it
-has now, never one that has lapsed (a call 15 s old with no conversation is
-said as what the face is now). Each face is known by whose it is: the `track` of the one
+of view for 1 s. The focused face either has a reason now or gives the focus up:
+`why` is always the reason it has now, never one that has lapsed (a call 15 s old
+with no conversation is said as what the face is now). One far off who neither
+looks nor speaks has none, so nobody is the focus then; while the lamp speaks,
+they are held until it is done. Each face is known by whose it is: the `track` of the one
 of `people` whose `ids` have it, and since when they have been here. Where the world
 lists none, a face that follows an earlier one (`follows`, the eyes' refound face) keeps
 that one's focus and call.

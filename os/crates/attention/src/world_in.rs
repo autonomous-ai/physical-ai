@@ -370,6 +370,58 @@ mod tests {
         assert!(asks(Some(true), true, T0 + 81 * S));
     }
 
+    /// Somebody too far off to be at the desk, who neither looks at the lamp nor
+    /// speaks, calls it, and calls again 20 s later: the head turns each time, by
+    /// the name as it is said and by the line it calls in. In between they are
+    /// nobody's focus: a call that is over is no reason (Reviewer 5 on #12831).
+    #[test]
+    fn somebody_far_off_who_calls_a_second_time_is_turned_to_again() {
+        for rising in [true, false] {
+            let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+            let mut asks = |call: Option<u64>, now_us: u64| {
+                let mut faces = someone(now_us);
+                faces["faces"][0]["looking"] = json!(false);
+                let mut signals = json!({ "faces": faces });
+                if let Some(at_us) = call {
+                    let line = format!("l{at_us}");
+                    if rising {
+                        signals["name"] =
+                            json!({ "began_us": at_us - 100_000, "at_us": at_us, "sure": false });
+                        signals["turn"] =
+                            json!({ "line": line, "state": "speaking", "since_us": at_us });
+                    } else {
+                        signals["verdict"] = json!({
+                            "line": line, "called": { "open": true, "why": "name" },
+                            "waited_ms": 0, "at_us": at_us, "kind": "start", "settled": true });
+                    }
+                }
+                let mut view = picture(signals);
+                view.here = Some(pai_msgs::WorldHere {
+                    someone: true,
+                    since_us: 1,
+                });
+                view.people = serde_json::from_value(json!([{
+                    "track": "a", "ids": ["a"], "known": false, "near": false,
+                    "facing": false, "speaking": false, "here_s": 1 }]))
+                .unwrap();
+                world.feed(&mut attention, &view, now_us);
+                let asked = attention.ask(now_us, "boot").is_some();
+                (asked, attention.focus(now_us).why)
+            };
+            let called = Some(crate::Why::Called);
+            assert_eq!(asks(None, T0), (false, None));
+            assert_eq!(asks(Some(T0 + S), T0 + S), (true, called), "{rising}");
+            for second in 2..=16 {
+                assert!(!asks(None, T0 + second * S).0, "{rising} {second}");
+            }
+            for second in 17..=20 {
+                assert_eq!(asks(None, T0 + second * S), (false, None), "{rising}");
+            }
+            let again = T0 + 21 * S;
+            assert_eq!(asks(Some(again), again), (true, called), "{rising}");
+        }
+    }
+
     /// Two people at the desk, neither looking at the lamp. One reads, their
     /// face is lost, and the eyes find it under another id: the world says it is
     /// the same person's, so nobody has come and the head isn't turned. Somebody
@@ -397,8 +449,10 @@ mod tests {
                 faces
                     .iter()
                     .map(|(_, ids, _, since_us)| {
-                        json!({ "track": ids[0], "ids": ids, "known": false,
-                                "near": !ids[0].starts_with("far"), "facing": false, "speaking": false, "here_s": (now_us - since_us) / S })
+                        let near = !ids[0].starts_with("far");
+                        json!({ "track": ids[0], "ids": ids, "known": false, "near": near,
+                                "facing": false, "speaking": false,
+                                "here_s": (now_us - since_us) / S })
                     })
                     .collect(),
             )

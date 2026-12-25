@@ -794,7 +794,8 @@ impl Attention {
         });
         self.held = match (current, best) {
             // The focused face is still in view: it keeps the focus unless
-            // another face has a better reason than it has now, and while
+            // another face has a better reason than it has now, or it has none
+            // itself (somebody far off who neither looks nor speaks), and while
             // the lamp speaks, unless that reason is a call.
             (Some((held, now_why)), best) => {
                 let kept_why = now_why.unwrap_or(held.why);
@@ -814,6 +815,7 @@ impl Attention {
                             since_us: now_us,
                         })
                     }
+                    _ if now_why.is_none() && (!self.lamp_speaks || lapsed_call) => None,
                     _ => Some(Held {
                         why: kept_why,
                         ..held
@@ -967,7 +969,14 @@ impl Attention {
     pub fn ask(&mut self, now_us: u64, boot: &str) -> Option<ActRequest> {
         self.settle(now_us);
         let Some(held) = &self.held else {
-            self.asked = None;
+            if self.in_view(now_us).next().is_none() {
+                self.asked = None;
+            } else if let Some((_, why)) = &mut self.asked
+                && *why == Why::Called
+            {
+                // Their call is over, and they are still there: the next one asks again.
+                *why = Why::Arrived;
+            }
             if self.here != Some(true) {
                 self.nobody_here();
             }
