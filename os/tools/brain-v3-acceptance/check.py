@@ -5180,7 +5180,8 @@ def scene_made_wishes(messages, report, args, requests):
             wrong += [] if ends == [True] else [f"'{words}' ended {ends or 'nowhere'}"]
         # The asks that answer one of his questions: those with tools, not the ones for a yes or no.
         asks = [r for r in requests or [] if r.get("body", r).get("tools") and any(asked_last(r, "user", one.lower()) for one in case["questions"])]
-        holds = lambda r: any(wish in part for t in texts(r) for part in t.split("\n") if part.startswith("- ("))
+        # In the list by its number, or beside his line: "(they asked you for this before, and it still holds: …)".
+        holds = lambda r: any(wish in part for t in texts(r) for part in t.split("\n") if part.startswith("- (") or "it still holds:" in part)
         until = back.at_us if back else float("inf")
         held, after = [r for r in asks if line.at_us < request_us(r) < until], [r for r in asks if request_us(r) > until]
         if not held or not all(map(holds, held)):
