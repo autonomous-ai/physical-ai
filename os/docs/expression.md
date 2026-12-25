@@ -215,7 +215,9 @@ drawn whole in the ask (`from: expression`, `what: glance_at_sound`,
 `src/startle.rs`), so it gets its turn as every move does, and what the lamp
 did says `move.glance_at_sound`. It isn't a file of the acts' library: a
 script's start would make it later still. With the head at another's move it is
-passed over as `busy`: a glance answers a sound now or not at all.
+passed over as `busy`: a glance answers a sound now or not at all. It is
+for the lamp as it is (`as_it_is`): folded, or on its way down, the lamp stays
+so and the glance is `dropped`, `not_standing`.
 pai-skills only checks the file (the
 `startle` core grant, [skills.md](skills.md)). A
 `SuddenSound` marked short (a knock, a clap, something dropped) asks for the

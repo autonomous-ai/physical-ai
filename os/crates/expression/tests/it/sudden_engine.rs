@@ -202,6 +202,7 @@ fn a_short_sudden_sound_asks_for_one_glance_whole_and_named() {
     assert!(drawn.frames.iter().all(|frame| frame[0] <= 0), "only up");
     assert_eq!((drawn.frames[0], drawn.frames[32]), ([0; 5], [0; 5]));
     assert_eq!((drawn.frames.len(), drawn.step_ms), (33, 50));
+    assert!(drawn.as_it_is, "a knock never stands a folded lamp up");
 }
 
 #[test]
