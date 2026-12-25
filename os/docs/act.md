@@ -76,6 +76,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   stop, also when the act is asked after it and however long ago the work was. Nothing here says which
   work is "acting now": the time of the line decides, as for every other act. The work itself is
   `pai-tasks`' to end.
+- An act for work that `pai-act` didn't start, or no longer knows after a restart, is refused as
+  `unknown_work`: nobody could tell whether a stop has ended it.
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
   way and its light end, what waits leaves its queue, and nothing asked for it later gets a turn. Any
   other `what` is an act of the same work.
