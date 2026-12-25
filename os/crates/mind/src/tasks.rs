@@ -22,6 +22,8 @@ use std::time::{Duration, Instant};
 
 /// Long work offered to the lamp's agent: prepared by pai-tasks, read back, not started.
 pub const START_TASK: &str = "start_agent_task";
+/// Offers a skill the agent does by its page (contract 0.200): started as other work is, on a yes.
+pub const START_SKILL: &str = "start_skill";
 /// The prepared work started, on the person's yes, by `tasks/run`.
 pub const CONFIRM_TASK: &str = "confirm_agent_task";
 /// Work under way stopped, when the person asks.
@@ -128,6 +130,49 @@ pub fn tools(waiting: bool) -> Vec<Value> {
     tools
 }
 
+/// A skill the lamp's agent does by its page (contract 0.200), as `skills/brief` lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Paged {
+    pub skill: String,
+    pub does: String,
+}
+
+/// The skills of a `skills/brief` answer with `all` that are started as work.
+pub fn paged(reply: &Value) -> Vec<Paged> {
+    let listed: Vec<pai_msgs::SkillListed> =
+        serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
+    (listed.into_iter().filter(|listed| listed.page))
+        .map(|listed| Paged {
+            skill: listed.skill,
+            does: listed.does,
+        })
+        .collect()
+}
+
+/// [`START_SKILL`], over the skills there are; none with none.
+pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
+    let names: Vec<&str> = pages.iter().map(|page| page.skill.as_str()).collect();
+    let lines: Vec<String> = (pages.iter())
+        .map(|page| format!("- {}: {}", page.skill, page.does))
+        .collect();
+    (!pages.is_empty()).then(|| {
+        function(
+            START_SKILL,
+            &format!(
+                "Prepare a skill that takes you a while, when the person asks for what it does. It \
+                 does not start it: say in a few words what you will do and ask if you should. The \
+                 skills:\n{}",
+                lines.join("\n")
+            ),
+            json!({"type": "object", "properties": {
+                "skill": {"type": "string", "enum": names},
+                "task": {"type": "string",
+                    "description": "What they asked for, whole, in their words."}},
+                "required": ["skill", "task"]}),
+        )
+    })
+}
+
 /// One ask about work: its id, its cause (the line it answers, or the lamp's own act it goes
 /// with), and today's claim: at a person's priority, they asked for it.
 #[derive(Debug, Clone, PartialEq)]
@@ -144,6 +189,9 @@ pub struct TaskAsk {
 pub struct Prepared {
     pub offer: String,
     pub target: String,
+    /// A skill the agent does by its page, and what the person asked for, in their words: held
+    /// here, as `pai-act` is asked for it once, on the yes.
+    pub skill: Option<(String, String)>,
 }
 
 /// Why work was not started, or may not have been.
@@ -339,23 +387,29 @@ impl Tasks for ActTasks {
                     .and_then(|result| result["target"].as_str())
                     .ok_or_else(|| "no_answer".to_owned())?
                     .to_owned(),
+                skill: None,
             }),
             _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
         }
     }
 
     fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), NotRun> {
-        let args = json!({ActRequest::START: prepared.offer});
-        let reply = self
-            .ask(
-                ask,
-                json!({"action": {"kind": "task", "what": "start", "args": args}}),
-            )
-            .map_err(|why| NotRun {
-                // Nobody there, or not let in: nothing was asked. With no answer it may have been.
-                waits: why != "no_answer",
-                why,
-            })?;
+        let request = match &prepared.skill {
+            Some((skill, task)) => {
+                let mut args = by(ask);
+                args["skill"] = json!(skill);
+                json!({"action": {"kind": "task", "what": "work", "args": args}, "work": task})
+            }
+            None => {
+                let args = json!({ActRequest::START: prepared.offer});
+                json!({"action": {"kind": "task", "what": "start", "args": args}})
+            }
+        };
+        let reply = self.ask(ask, request).map_err(|why| NotRun {
+            // Nobody there, or not let in: nothing was asked. With no answer it may have been.
+            waits: why != "no_answer",
+            why,
+        })?;
         match reply.turn.as_str() {
             "given" => Ok(()),
             _ => Err(NotRun {

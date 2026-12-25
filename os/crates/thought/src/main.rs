@@ -233,6 +233,11 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 fn skills_told(reply: &Value) -> Option<String> {
     let mut lines = Vec::new();
     for listed in reply["skills"].as_array()? {
+        // An agent does it by its page (contract 0.200): `skills/run` refuses it, and the thinking
+        // has no way to start it yet.
+        if listed["page"] == true {
+            continue;
+        }
         let (Some(skill), Some(does)) = (listed["skill"].as_str(), listed["does"].as_str()) else {
             continue;
         };
@@ -1374,6 +1379,7 @@ mod tests {
         let reply = serde_json::json!({"brief": null, "skills": [
             {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
             {"skill": "dance", "does": "Dances to the music."},
+            {"skill": "find", "does": "Looks for a thing.", "page": true},
             {"skill": "pose", "does": "Changes the height.", "takes": [
                 {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
                 {"name": "slowly", "about": "Whether to take its time."}

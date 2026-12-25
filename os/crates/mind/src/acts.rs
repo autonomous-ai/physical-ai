@@ -283,7 +283,10 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 || matches!(name, crate::search::NAME | crate::status::NAME)
                 || matches!(
                     name,
-                    crate::tasks::START_TASK | crate::tasks::CONFIRM_TASK | crate::tasks::STOP_TASK
+                    crate::tasks::START_TASK
+                        | crate::tasks::START_SKILL
+                        | crate::tasks::CONFIRM_TASK
+                        | crate::tasks::STOP_TASK
                 )
                 || name == ACT
                 || taken.iter().any(|other| other["function"]["name"] == name);

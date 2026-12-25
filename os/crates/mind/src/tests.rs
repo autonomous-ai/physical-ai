@@ -4796,7 +4796,11 @@ impl Tasks for Handed {
         Ok(prepared(6 + asks.len()))
     }
     fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), NotRun> {
-        let kept = ("run", ask.clone(), prepared.offer.clone());
+        let named = match &prepared.skill {
+            Some((skill, task)) => format!("{skill}: {task}"),
+            None => prepared.offer.clone(),
+        };
+        let kept = ("run", ask.clone(), named);
         self.asks.lock().unwrap().push(kept);
         std::thread::sleep(self.run_wait);
         self.answer.clone().map_err(|why| NotRun {
@@ -4817,6 +4821,64 @@ impl Tasks for Handed {
                     {"task": 9, "asked_by": "somebody"}]),
                 ),
             }),
+        }
+    }
+}
+
+/// A skill the agent does by its page (contract 0.200) is offered as they ask for it and started,
+/// with their words, on their yes in a later line (R12). With no such skill there is no such function.
+#[tokio::test]
+async fn a_skill_that_is_a_page_starts_on_the_persons_yes() {
+    struct Paged(bool);
+    impl Senses for Paged {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn paged(&self) -> Vec<crate::tasks::Paged> {
+            let reply = json!({"skills": [
+                {"skill": "find", "does": "Looks for a thing in the room.", "page": true},
+                {"skill": "posture", "does": "Says which part to ease."}]});
+            if self.0 {
+                crate::tasks::paged(&reply)
+            } else {
+                Vec::new()
+            }
+        }
+    }
+    use crate::tasks::START_SKILL;
+    for there in [true, false] {
+        let handed = Handed::answering(Ok(()));
+        let words = "Look for my keys.";
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_SKILL, json!({"skill": "find", "task": words})),
+            Turn::says(&["I'll look around for your keys. Shall I?"]),
+            Turn::says(&[]).calling(CONFIRM_TASK, json!({})),
+            Turn::says(&["I'm on it."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Paged(there)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        hear(&mind, line("line-1", words)).await;
+        assert_eq!(
+            model.asked()[0].tools.contains(&START_SKILL.to_owned()),
+            there
+        );
+        assert!(handed.asks().is_empty(), "nothing before the yes");
+        if there {
+            hear(&mind, line("line-2", "Yes, please.")).await;
+            let asks = handed.asks();
+            let [(verb, ask, what)] = asks.as_slice() else {
+                panic!("{asks:?}")
+            };
+            assert_eq!((*verb, what.as_str()), ("run", "find: Look for my keys."));
+            assert_eq!(ask.cause.as_deref(), Some("line-2"));
         }
     }
 }
@@ -5019,6 +5081,7 @@ fn prepared(offer: impl ToString) -> Prepared {
     Prepared {
         offer: offer.to_string(),
         target: "office".into(),
+        skill: None,
     }
 }
 
