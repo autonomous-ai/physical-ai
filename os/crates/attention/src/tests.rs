@@ -1018,6 +1018,29 @@ fn a_caller_lost_and_found_is_not_turned_to_again_for_the_same_call() {
     assert_eq!(again.as_deref(), Some("called"));
 }
 
+/// A turn for a call names the call's line, also when the caller is found only once it is over and
+/// they say another: `pai-act` then knows whether what plays is its answer. The name's first sign
+/// has no line yet.
+#[test]
+fn a_turn_for_a_call_names_the_line_that_called() {
+    let look_asked = |attention: &mut Attention, at| {
+        let args = attention.ask(at, "0f3c-boot").unwrap().action.args;
+        (args["why"].clone(), args.get("line").cloned())
+    };
+    let mut attention = Attention::new();
+    attention.conversation(true);
+    attention.line_called("dance", T0);
+    assert!(attention.ask(T0, "0f3c-boot").is_none(), "nobody in view");
+    look(&mut attention, T0 + S, vec![looking(face("f1", 0.3, 0.3))]);
+    let asked = look_asked(&mut attention, T0 + S);
+    assert_eq!(asked, (json!("called"), Some(json!("dance"))));
+
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![looking(face("f1", 0.3, 0.3))]);
+    attention.name_rising(400, T0);
+    assert_eq!(look_asked(&mut attention, T0), (json!("called"), None));
+}
+
 /// Someone who only faces the lamp is the focus, but no turn: sitting there
 /// is no reason to hold the head against the stream's moves.
 #[test]
