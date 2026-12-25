@@ -12,9 +12,9 @@
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::Bus;
 use pai_msgs::{
-    CallKind, CallVerdict, Called, FacedLooks, Faces, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice, VoicePhrase,
-    VoiceState, WordMark,
+    CallKind, CallVerdict, Called, FacedLooks, Faces, HeardSound, HearingLine, HearingTurn, LineBy,
+    LineSource, MicrophonePrivacy, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice,
+    VoicePhrase, VoiceState, WordMark,
 };
 use serde_json::json;
 use std::{
@@ -551,7 +551,42 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 words: None,
             };
             turns.publish_json(now_us, &turn)?;
+            // Whoever begins over the lamp's words cuts them before any word is known, as in the real voice.
+            if speaking && let Err(error) = stop_saying(say_socket) {
+                eprintln!("pai-sim: a cut did not reach the voice ({error})");
+            }
             begun = Some(turn);
+        }
+        // The sound is over and no word came of it (a scene's `sound`): `pai-mind` asks what to say now if it cut an answer.
+        if line.finished
+            && line.text.trim().is_empty()
+            && let Some(turn) = begun.take()
+        {
+            let for_ms = now_us.saturating_sub(turn.since_us) / 1_000;
+            let seen = faced.during(turn.since_us, now_us);
+            let nobody = Called {
+                open: false,
+                why: None,
+            };
+            let sound = HearingLine {
+                words: None,
+                sound: Some(HeardSound {
+                    for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
+                    over_room_db: None,
+                    heard_by: None,
+                    early: false,
+                }),
+                ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
+            };
+            let ended = HearingTurn {
+                state: TurnState::Ended,
+                since_us: now_us.max(1),
+                words: Some(false),
+                ..turn
+            };
+            hearing.publish_json(now_us, &sound)?;
+            turns.publish_json(now_us, &ended)?;
+            continue;
         }
         if !line.finished || line.text.trim().is_empty() {
             continue;
@@ -608,15 +643,15 @@ fn cut_as_judged(verdict: &CallVerdict, speaking: bool, now_us: u64, say_socket:
     }
 }
 
-/// How many characters of `text`, spaces left out, were heard in whole sentences once it was said for `said_us`, at the pace a
-/// line with no speech engine is said (`voice.rs`: 1 s, then 70 ms a character).
+/// How many characters of `text`, spaces left out, were heard, to the last word said whole, once it was said for `said_us`,
+/// at the pace a line with no speech engine is said (`voice.rs`: 1 s, then 70 ms a character).
 fn heard_of(text: &str, said_us: u64) -> u32 {
     let said = usize::try_from(said_us.saturating_sub(1_000_000) / 70_000).unwrap_or(usize::MAX);
     let (mut heard, mut whole) = (0, 0);
     let mut after = text.chars().skip(1);
     for c in text.chars().take(said) {
         heard += u32::from(!c.is_whitespace());
-        if after.next().is_none_or(char::is_whitespace) && matches!(c, '.' | '!' | '?') {
+        if after.next().is_none_or(char::is_whitespace) {
             whole = heard;
         }
     }
@@ -1343,10 +1378,10 @@ mod tests {
     }
 
     #[test]
-    fn what_was_heard_is_whole_sentences_with_no_spaces_counted() {
+    fn what_was_heard_goes_to_the_last_whole_word_with_no_spaces_counted() {
         let text = "One two. Three four! Five";
         assert_eq!(heard_of(text, 0), 0);
-        assert_eq!(heard_of(text, 1_000_000 + 7 * 70_000), 0);
+        assert_eq!(heard_of(text, 1_000_000 + 7 * 70_000), 3);
         assert_eq!(heard_of(text, 1_000_000 + 9 * 70_000), 7);
         assert_eq!(heard_of(text, 1_000_000 + 20 * 70_000), 17);
     }
@@ -1440,8 +1475,18 @@ mod tests {
                     heard.publish_json(bus.now().monotonic_us, &line).unwrap();
                     let told = outcomes.recv(Duration::from_secs(10)).unwrap().unwrap();
                     let told = told.parse::<RobotOutcome>().unwrap();
-                    // "Lamps began as shells and stones." has 28 characters, spaces left out.
-                    assert_eq!((told.outcome, told.heard), (Went::Cut, Some(28)), "{words}");
+                    // "Lamps began as shells and stones." has 28 characters, spaces left out, and some of the next sentence was said.
+                    let was_heard = told.heard.expect("what was heard");
+                    let whole_words = LONG.split(' ').scan(0, |all, word| {
+                        *all += word.chars().count();
+                        Some(*all)
+                    });
+                    let mut ends = whole_words.filter_map(|end| u32::try_from(end).ok());
+                    assert_eq!(told.outcome, Went::Cut, "{words}");
+                    assert!(
+                        was_heard > 28 && ends.any(|end| end == was_heard),
+                        "{words}: {was_heard}"
+                    );
                     let line = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
                     let line = line.parse::<HearingLine>().unwrap().line;
                     assert_eq!(ended.join().unwrap(), line);

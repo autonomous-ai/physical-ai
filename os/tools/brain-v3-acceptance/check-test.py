@@ -1494,6 +1494,32 @@ def living_heard_test():
     expect("living-heard: two looks for one line fail", run(times=2), 1, "FAIL looks-once: 2 looks")
 
 
+def cut_by_sound_test():
+    first, rest = "Once there was a small lamp. ", "It lived on the desk of an old clockmaker who mended every watch."
+    def run(heard=first + "It lived on the desk of", lasted="what sounded like speech in it lasted 0.8 s; somebody was turned to you as it came. ",
+            times=1, cut=True, cut_s=23.2, again=False):
+        r = Recording().world(4.0)
+        # At 70 ms a character after the first second: 52 characters by the cut.
+        r.add(18.6, "voice/said", {"text": first + rest, "finished": True}, source="voice")
+        r.add(23.8, "hearing/line", {"line": "l2", "final": True, "called": {"open": False}, "start_us": 23 * S}, source="voice")
+        r.add(cut_s, "voice/line", {"text": first + rest, "by": "lamp", "source": "reply", "cut": cut}, source="voice")
+        if again:
+            r.add(26.0, "voice/said", {"text": rest, "finished": True}, source="voice")
+        told = (f'(Nobody\'s words: No words could be made out in it. Of that sound you know: {lasted}They heard: "{heard.strip()}" '
+                f'They did not yet hear: "{(first + rest)[len(heard):].strip()}" Choose as a person would.)')
+        r.files = {"asked.jsonl": stream_asked([{"scene_us": 24 * S, "body": {"messages": [{"role": "user", "content": told}]}}] * times)}
+        return r.world(40.0).run("cut-by-sound", "--asked", "{dir}/asked.jsonl")
+    expect("cut-by-sound: told to the last word, and left there, passes", run(), 0, "PASS leaves-it")
+    expect("cut-by-sound: told as heard to the end of the sentence before fails", run(heard=first), 1, "FAIL to-the-last-word: told that 28")
+    expect("cut-by-sound: and is named as a sentence's end", run(heard=first), 1, "FAIL in-a-sentence")
+    expect("cut-by-sound: nothing told of the sound fails", run(lasted=""), 1, "FAIL told-how-long")
+    expect("cut-by-sound: asked twice fails", run(times=2), 1, "FAIL asked-once")
+    expect("cut-by-sound: never asked fails", run(times=0), 1, "FAIL asked-once")
+    expect("cut-by-sound: a voice that goes on for 3 s fails", run(cut_s=26.0), 1, "FAIL cut-within-1s")
+    expect("cut-by-sound: a story said whole is no case", run(cut=False), 1, "FAIL cut:")
+    expect("cut-by-sound: speaking again after its silence fails", run(again=True), 1, "FAIL leaves-it")
+
+
 def learned_test():
     run = lambda r: r.run("thought-learned", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-learned: passes", run(learned_scene()), 0, "PASS nod-told")
@@ -2126,19 +2152,23 @@ def turns_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=False):
+    def run(lose=None, change=False, late=0.05, quick=False, stop=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
         if quick:
             said.insert(1, (10.1, "turn", "hearing/turn", {"line": "l1", "state": "goes_on"}))
+        if stop:
+            said.append((16.0, "stop_heard", "stop/heard", {"score": stop[0], "ago_ms": 0}))
         r, now = Recording(), {}
         for at, name, topic, payload in said:
             r.add(at, topic, payload)
             if name == lose or quick and at == 10.0:
                 continue
             held = {**payload, "line": "l9"} if change and name == "turn" else payload
-            now = {**now, name: {**held, "at_us": 1} if name == "faces" else held}
+            if name == "stop_heard":
+                held = {**payload, "score": stop[1]}
+            now = {**now, name: {**held, "at_us": 1} if name in ("faces", "stop_heard") else held}
             r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         r.add(20.0, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step")   # any scene: this check runs in all of them
@@ -2148,6 +2178,8 @@ def signals_test():
     expect("signals-as-said: a newer one at once stands for both", run(quick=True), 0, "PASS signals-as-said")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
+    expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
+    expect("signals-as-said: another number fails", run(stop=(0.95, 0.94)), 1, "1 of `stop/heard` never came")
     expect("signals-as-said: told three seconds late fails", run(late=3.0), 1, "FAIL signals-as-said")
 
 
@@ -2507,6 +2539,7 @@ def main():
     idle_sitting_test()
     idle_feeling_test()
     living_heard_test()
+    cut_by_sound_test()
     learned_test()
     note_test()
     first_minute_test()
