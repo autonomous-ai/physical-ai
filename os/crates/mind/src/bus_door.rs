@@ -1039,6 +1039,7 @@ impl Senses for BusSenses {
                 face: None,
                 text: line.text.clone(),
                 cut: line.cut,
+                as_is: false,
             })
             .collect()
     }
