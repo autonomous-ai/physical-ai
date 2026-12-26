@@ -494,9 +494,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // faq's knowledge says which agent and model it runs on are read with the talk's `status`. Text only.
         // welcome-back, watch-you-leave, music-sway, head-pat and head-pat-wiggle are out: the thinking says
         // hello, looks after somebody, sways and answers a hand by its own acts (contract 0.326).
+        // What a skill says holds no old trigger's condition any more; `did_ms` tells when it was last done.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "fc79c6338471a64e322967b537a3d2ec503e4ab2f192228bb793fb0599ebfa66",
+            "2776c7ddcf3f9f18aed101965be1f873c7b70c6022456a039693329e9d04c67e",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -711,11 +712,11 @@ const EDITED: &[(&str, &str, &str)] = &[
          # The bus, for services/linked alone.\n\
          ReadWritePaths=-/run/pai-bus\n",
     ),
-    // The voice has no `PAI_DESK_TIME` any more (contract 0.170); a comment only.
+    // `PAI_DESK_TIME` is out: the mind knows the sitting from `world/state` (contract 0.170, 0.326).
     (
         "product/pai-skills.service",
-        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\n",
-        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694).\n",
+        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\nEnvironment=PAI_DESK_TIME=on\n",
+        "",
     ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.

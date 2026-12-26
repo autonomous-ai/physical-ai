@@ -7,7 +7,7 @@ version = "1.1.0"
 # What it may read and use, and nothing more.
 [permissions]
 speak = true
-topics = ["humans/faces/tracked", "room/activity"]
+topics = ["humans/faces/tracked"]
 body = true
 
 # The wellbeing skills' one function (#1685): it stops the one that came last, or with all, every one.
@@ -27,4 +27,4 @@ body = { gesture = "stretching" }
 # A warm glow with the stretch waits for the light to be given back after it
 # (the third's arbitration and leases, #940): until then a light step would
 # change the person's own light for good.
-say = "{sitting} They have been sitting a while. In one short, playful line, suggest a quick stretch, as the lamp stretches too."
+say = "In one short, playful line, suggest a quick stretch, as the lamp stretches too."

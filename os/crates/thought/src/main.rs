@@ -1237,6 +1237,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             eyes_were_open = eyes_open;
             let wall_ms = pai_mind::clock::wall_ms();
+            (view.closed, view.wall_ms) = (!eyes_open, wall_ms);
             match glimpses.taken() {
                 Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct, large)) if view.awake && eyes_open => {
                     let frame = stream::Frame { at_us: now, jpeg, changed_pct, large };

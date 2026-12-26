@@ -8,7 +8,7 @@ version = "1.1.0"
 # What it may read and use, and nothing more.
 [permissions]
 speak = true
-topics = ["humans/faces/tracked", "room/activity"]
+topics = ["humans/faces/tracked"]
 body = true
 light = true
 
@@ -33,4 +33,4 @@ about = "they say they already had a drink (water, tea, anything), not a questio
 [[do]]
 body = { look_at = "face" }
 light = { colour = "blue", level = 2, for = "6s", pattern = { kind = "breathe", period = "6s" } }
-say = "{sitting} They have sat at the desk for about half an hour. Suggest a sip of water in one short, warm line, the way a friend would: no lecture, nothing about health."
+say = "Suggest a sip of water in one short, warm line, the way a friend would: no lecture, nothing about health."

@@ -28,6 +28,8 @@ pub struct Skill {
     pub steps: Vec<String>,
     /// An agent does it by its page, so `pai-tasks` starts it.
     pub page: bool,
+    /// When it last did what it is for, by the wall clock.
+    pub did_ms: Option<u64>,
 }
 
 /// The skills the lamp may start by itself: those that are on and say when they are for (`when`), but
@@ -48,6 +50,7 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
                 does: listed.does,
                 steps: listed.on,
                 page: listed.page,
+                did_ms: listed.did_ms,
             })
         })
         .collect()
@@ -55,9 +58,9 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
 
 /// What the model is told before the moment: the skills, each with how long ago it was `last` done, then
 /// `page`, what memory gives of the day.
-pub fn opening(skills: &[Skill], last: impl Fn(&str) -> Option<String>, page: &str) -> String {
+pub fn opening(skills: &[Skill], last: impl Fn(&Skill) -> Option<String>, page: &str) -> String {
     let list: Vec<String> = (skills.iter())
-        .map(|skill| match last(&skill.name) {
+        .map(|skill| match last(skill) {
             Some(ago) => format!("- {}: {} You last did it {ago}.", skill.name, skill.when),
             None => format!("- {}: {}", skill.name, skill.when),
         })
@@ -214,7 +217,7 @@ mod tests {
         assert_eq!(names, ["sip-of-water", "posture", "morning-mail"]);
         assert_eq!(skills[1].steps, ["neck", "trunk"]);
         assert!(skills[2].page && !skills[0].page);
-        let last = |name: &str| (name == "sip-of-water").then(|| "17 min ago".to_owned());
+        let last = |skill: &Skill| (skill.name == "sip-of-water").then(|| "17 min ago".to_owned());
         let told = opening(&skills, last, "What they asked of you:\n1. No water.");
         assert!(told.contains(
             "\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"

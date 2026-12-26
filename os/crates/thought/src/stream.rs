@@ -333,6 +333,10 @@ const DUE_NOW: &str =
 pub struct View {
     /// Awake ([`awake`]): only then does the stream step or keep what arrives.
     pub awake: bool,
+    /// Its eyes and ears are shut, by the slide or the mute.
+    pub closed: bool,
+    /// The wall clock, which `pai-skills` says by when a skill was last done.
+    pub wall_ms: u64,
     pub people: u8,
     /// Somebody in view is turned to the lamp.
     pub faced: bool,
@@ -1473,7 +1477,7 @@ pub struct Stream {
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
     skills: (Vec<crate::fits::Skill>, String),
-    /// When it last did each of the skills it picked, by name: told beside the skill's own sentence.
+    /// When it last started each skill an agent does by its page: `pai-skills` knows the others' (`did_ms`).
     did_skill: std::collections::HashMap<String, u64>,
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
     /// record may not have, the newest forget it knows of, and its rows there.
@@ -1987,9 +1991,6 @@ impl Stream {
                 _ => None,
             });
         if let Some(picked) = picked {
-            if did.went.starts_with("did") {
-                self.did_skill.insert(picked.did.what.clone(), did.at_us);
-            }
             picked.did = did;
             return;
         }
@@ -2617,7 +2618,7 @@ impl Stream {
     /// Asks whether one of the skills fits ([`crate::fits`]), once something [changed](Self::changed)
     /// or happened since it was last asked. One question at a time.
     fn fits(&mut self, now_us: u64, view: &View) {
-        if self.fitting.is_some() || self.skills.0.is_empty() {
+        if view.closed || self.fitting.is_some() || self.skills.0.is_empty() {
             return;
         }
         let mut fits = self.changed(view, now_us);
@@ -2663,9 +2664,10 @@ impl Stream {
         }
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
-        let last = |name: &str| {
-            let at_us = self.did_skill.get(name)?;
-            Some(ago(now_us.saturating_sub(*at_us)))
+        let last = |skill: &crate::fits::Skill| {
+            let here = (self.did_skill.get(&skill.name)).map(|at_us| now_us.saturating_sub(*at_us));
+            let kept = (skill.did_ms).and_then(|at_ms| view.wall_ms.checked_sub(at_ms));
+            here.or(kept.map(|ms| ms * 1_000)).map(ago)
         };
         let told = crate::fits::opening(skills, last, page);
         let n = self.fitted.1;

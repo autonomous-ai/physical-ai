@@ -3406,8 +3406,7 @@ mod tests {
         assert!(!read.recall(now, ROOM).unwrap().contains("Tell them"));
     }
 
-    /// #7694: a wellbeing nudge's note, with the sitting pai-skills put
-    /// first in it (`PAI_DESK_TIME=on`, `pai_skills::SITTING_SLOT`), is
+    /// #7694: a wellbeing nudge's note, with the sitting first in it, is
     /// kept whole with its answer, so the follow-up "how long have I been
     /// at my desk?" has the minutes the nudge was about.
     #[test]

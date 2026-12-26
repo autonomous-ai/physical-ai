@@ -97,32 +97,7 @@ file, within 2 s; a yes taken back lets go at once of what the skill held
 on the topic (its `[[while]]` clocks begin again, a run held until such a
 trigger ends is ended). No shipped skill has the yes (test
 `humans_doing_more_reaches_a_skill_only_with_the_owners_seen_more_yes`).
-**The desk-noticing yes covers the four seen reactions** (the owner's
-call, 23 Nov on #7668: "make the desk-noticing yes toggle covers these 4
-too", as the first builder ruled on 18 Nov): `seen-drink`, `seen-eat`,
-`seen-tired` and `seen-celebrate` (`pai_skills::SEEN_PRODUCT`), each
-loaded as core and not pushed, hear the topic as if their names were in
-`seen_more` while the owner's desk-noticing yes stands, taken from
-`consent/state` as pai-seen takes it (`pai_msgs::ConsentState`'s
-`seen_activity`, from `pai-setup-settings.service` run as root alone, subscriber
-`skills_consent`; none heard, run out or a no is off), asked at every turn
-of the main loop (`Engine::set_desk_noticing`). So a writer that says
-nothing for over 3 s ends their hearing until its next message,
-within a second of its start. The consent folder is never
-read here; pai-cloud's skills list takes the same yes on the topic for the
-app (subscriber `cloud_consent`, #10709, [cloud.md](cloud.md)). pai-seen says
-the topic only once the on line that names tiredness, desk work and
-celebrating has begun for that yes ([seen.md](seen.md)), so nothing
-reaches them before the person heard it. The yes taken back, or a forget
-(which removes the file), takes it away at once, as a `seen_more` yes
-taken back does. Each keeps its own off and the shared `seen_remarks`
-stop, which stops only the spoken remarks and names `stop_looking_at_my_desk`
-for the looking itself; a "stop looking at my desk" sent to it as a snooze
-or off is that stop instead (#8404, [onboarding.md](onboarding.md), "Taken
-back by voice"). Any other skill, an installable or pushed one of those names
-included, still needs its own `seen_more` yes; nothing new is written or
-leaves the lamp (tests `the_desk_noticing_yes_covers_the_four_with_no_seen_more_line`,
-`a_skill_not_among_the_four_still_needs_its_own_seen_more_yes`).
+A skill of any name needs its own `seen_more` yes.
 `humans/doing`'s three timers are always said, counted from the desk
 arrival when nothing was seen, so `[[while]] topic = "humans/doing" field =
 "drank_s_ago" above = 1799 unknown = "holds_stale"` holds for someone the
@@ -981,47 +956,10 @@ The product unit passes `--zone system`, the zone setup saved (#820), across
 summer time (#1384). Install puts Stuffy air on a home lamp;
 lamp-4ace's folder doesn't have it.
 lamp-4ace's folder carries `pai-skills.service`, and its voice unit has the
-say service on. Welcome back is the lamp's only hello on an arrival: the
-voice's own (`speak_up.rs`, Arrival, `PAI_SPEAK_FIRST`) was removed (#2825),
-so no lamp can greet one arrival twice, and a test fails if the voice grows
-one again ([speaking-first.md](speaking-first.md#one-hello-from-the-skill-2825)).
-While someone is at the lamp, its note is told after it a known face's name
-and, for someone Mood calls `regular` or `close`, to greet them one beat
-warmer (`person::at_the_lamp`), by its `who = true` permission, which no
-other skill has, so Guard mode and Who was here never name anyone; the
-voice refuses `who` on anything but a note; the typed name is
-in the model's instruction. The note is also told, last, the part of the
-day from the lamp's own time (none at night or when the time is not known)
-and to say only a hello and the name, with no weather, day, time, question
-or offer (`local_time::hello_told`; the first builder, 30 Oct, on the
-launch testers' findings, after a hello said "Evening" at 15:42). A say table's `question = true` (#5207: with a note, only in a skill given `who`, or the skill is refused) asks the voice for the one question its note asks in place of "no question" ([speaking-first.md](speaking-first.md)): Welcome back uses a plain hello at every hour; tests `a_says_question_needs_a_note_and_who`, `a_hellos_question_goes_to_the_voice_beside_who`. The voice's one hello an hour for someone
-`close` (#1670) was not carried: `pai-skills` has no cooldown by
-familiarity, and the 20 minutes hold for everyone.
-
-Welcome back carries the voice's old Arrival rules as data: a face at least 0.14 of the
-picture's height (`near`), there three seconds (`for`), after five minutes
-with nobody near. Where Arrival counted the time since anything was said to the
-lamp or by it, Welcome back has two conditions on `voice/state` (#1140):
-nothing heard or said for 5 s (resting), and the lamp itself not speaking for
-30 s (`not_equals = "speaking"`). Its quiet was Arrival's 30 s until lamp-06c1
-showed that in an office the voice is seldom resting 30 s at the moment
-someone sits down (its own talk passes in 1 to 4 s every 5 to 60 s), so nobody
-arriving was greeted; but a hello right after the lamp spoke would greet
-someone it has just talked with, so its own speech still counts 30 s. The
-chance waits up to a minute while the person stays (`wait = "60s"`, with a 3 s
-`gap` for a look down) and is taken once both hold. Arrival forgave a face
-lost for under 20 s before it counts an absence; Welcome back counts the
-absence from the last near face, which comes to the same for an arrival after
-five minutes.
-
-**Morning arrivals** use the same greeting as other arrivals. Welcome back
-no longer waits for a morning sound or claims a daily greeting.
-
-**The choice says when.** The hello is raised as a `moment` on
-`skills/impulses`, and `pai-choice` decides when it is said (below, "Brain
-v3: impulses"). The old Policy gate, which held every hello asked within 15 s
-of anything heard or said, went with `pai-policy` (#11999), and so did the
-ask switch that skipped it.
+say service on. The hello to somebody who comes back, a look after somebody
+who goes, a sway to music, a glance at a laugh and what it says to a hand on
+its head are no skills: the thinking does them by its own acts, light and
+words ([0.326](contract/0.326.md)), so none of them can come twice.
 
 What is not done, and why:
 
@@ -1212,7 +1150,7 @@ had 2 drinks this sitting; …" (`pai_skills::Count`, `note_count`).
   the check above. Any other note is said as written, braces and all, as
   before slots: a lone `}`, `{a short break}`, two slots, `{{`, or a field
   the triggers do not give. A plain `say = "…"` and exact words (`text`)
-  keep their braces too, but for a plain note's `{sitting}` (below). So a skill already on a lamp, made by voice, from
+  keep their braces too. So a skill already on a lamp, made by voice, from
   the Store or pushed, never stops loading for a brace. A new skill is held
   to the slot at make, pack and install (`Skill::made_refuses`): a note
   whose braces are no slot is refused ("any other brace is said as
@@ -1227,36 +1165,6 @@ had 2 drinks this sitting; …" (`pai_skills::Count`, `note_count`).
 
 Tests (`crates/skills/src/lib.rs`):
 `a_note_says_one_number_from_the_reading_that_fired_it`.
-
-### The current sitting in a wellbeing note (#7694)
-
-A plain `say = "…"` note may hold `{sitting}` (`pai_skills::SITTING_SLOT`):
-with `PAI_DESK_TIME=on` in `pai-skills`, it is filled with the person's
-current sitting at the desk from `room/activity`'s `sitting_s`, the value the
-nudge's own `[[while]]` waits on: "(Measured: at the desk 47 minutes, since
-14:12. Tell it only if asked, rounded.)". So the voice's follow-up to the
-nudge ("how long have I been here?") agrees with it instead of guessing; the
-voice's thread keeps a written note with its answer (its first 300 bytes, so
-the slot goes first). The mind knows the sitting from `world/state`
-([0.170](contract/0.170.md)), with no switch.
-
-- **Who has it.** Any skill whose plain note holds `{sitting}`: a skill opts
-  in by writing it, with no list of skills in the code. It is filled only for
-  a core skill whose `[permissions] topics` name `room/activity`, from that
-  topic's newest value that still lasts with a sitting under way; in any other
-  skill it is dropped. No default skill uses this slot. The optional water,
-  stretch and eye reminders cannot fill it. The voice can still read desk time.
-- **What it says.** The whole minutes, and with the local clock known
-  (`Engine::clock`), the clock time the sitting began; never the eyes' state
-  label, and only the current sitting, which the eyes begin again when
-  someone else sits down.
-- **Unchanged without it.** Switch off, no fresh value, away, or a skill not
-  given `room/activity`: the slot is dropped with the space after it, and the
-  note is the same note as before (every recorded case of the three skills
-  replays as before, the switch off).
-
-Tests (`crates/skills/src/lib.rs`):
-`a_wellbeing_note_says_the_sitting_only_with_the_switch`.
 
 ### Four additions to V2
 
@@ -2766,31 +2674,26 @@ says so.
 
 | Skill | Kind | Why |
 |---|---|---|
-| Welcome back, Prepare-to-unplug (`prepare-unplug`) | core | What every lamp does. Each costs nothing until its moment, and each is in the product's install (#1667) |
+| Prepare-to-unplug (`prepare-unplug`) | core | What every lamp does. It costs nothing until its moment (#1667) |
 | Light out when you leave (#1677) | core | The light goes out while nobody is there. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own. Installed disabled until its lamp check ([presence.md](presence.md)) |
 | Not feeling well (#1681) | core | A failed part shown as a creature a little unwell: one sleepy droop and two pale, slow breaths. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
 | Smoky air (#1684) | core | **Held until measured.** The air at the desk suddenly smoky (PM2.5 up 100 µg/m³ within 3 minutes, to 150 or more, held 30 s): one exact line, a small lift and an amber breath, once a spell, at any hour. Dusty air (#1684), its sibling, is available separately. Neither is a smoke alarm, which only the docs say (here and [air.md](air.md)): their lines, their `SKILL.md` descriptions and what the model is told to answer never say fire, alarm or smoke alarm; Smoky air's line begins "The air reads like smoke". Neither declares a `[stop]`, so a passing "stop" cannot snooze the smoke line (#1837's P3). Smoky air is installed disabled (`install::PRODUCT_SKILLS_OFF`) until the four real traces (kettle steam, toast, a candle blown out, a match) are recorded on a lamp with an air sensor and its numbers are decided from the replays; its cases are written by a script, and those four are placeholders, to be replaced by the real recording (#1684). Its thresholds are provisional until then. For a trial, see [air.md](air.md), "Smoky air and Dusty air on a trial lamp" |
 | Stretch break, Stuffy air | installable | Optional reminders after a long sitting or prolonged high CO₂ |
 | Dusty air (#1684, #9608) | installable | The thinking picks a moment for a short line about fine dust based on the sensor’s word and who is there. |
 | Room temperature, Room humidity (#9608) | core | One short line in the voice's own words that the air has turned warm or cool, humid or dry: the pick names which step. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own. **Installed off** (`install::PRODUCT_SKILLS_OFF`): the sensor reads the lamp's own heat |
-| Feelings (#3691) | core | What the lamp felt, shown as a creature would: `world/state`'s `self.mood.felt` (glad, lively, low; [mood.md](mood.md)) as a small head move of its own and a step of light from the person's, never brighter. Installed disabled (`install::PRODUCT_SKILLS_OFF`) until its lamp check, and it does nothing without a fresh `world/state` |
 | Light scenes, Point the light (`point-light`) | core | Asked for by a person, never on their own (#1679): a scene's light, kept, with the head over the desk for reading and focus; the head over the desk and turned toward what the model's look saw there ("light my book"; its line says it puts the light on a thing the person names on the desk, and the second route's `take_a_look` says that is point_light's, #8175). Both come with the product since #5744 (`light_scene`, `point_light`, reached through `use_skill`, `PAI_USE_SKILL=on`) |
 | How to use the lamp (`faq`, #5790) | core | Asked by a person, never on its own: "how do I...", "what can you do?", "what are your skills?" (named in its `when` since #10682: told only "what it can do", the model answered "what can you actually do?" itself), "where do I link my calendar?", "help", "how do reminders work?"; not for their own reminders or timers, which are `list_reminders`' (#8181). Its tool `lamp_help`, reached through `use_skill`, with `topic` (`abilities`, the default, `connectors`, `controls`, `light`, `reminders`, `nudges`, `guard_mode`, `skills`, `updates`, `unplug`, `memory`, `setup`, `agent`: what an agent is here, never a linked account, where the app changes it, and, read from the lamp's own settings at answer time, which agent and text model it uses now (#8729), `about`: who made the lamp and that it's sold at autonomous.ai/lamp, no price), is told one section of its product knowledge (`knowledge.md`, the `knowledge` key above) and answers from it in one to three sentences. It only tells: it reads no topic and asks nothing of the light or the body. In the product's install since #5790 (below, "Core skill: how to use the lamp") |
 | Pose (#4135) | core | Asked for by a person, never on its own: "get lower", "sit down", "back to normal". Its tool `set_pose` (`normal`, `lower`, `sit`) asks the body's stand at 100, 60 or 30 percent of its own through a `stand` step at once, kept until the next ask or power-up. It says no line of its own: the talker's answer is the only one, so the stand never waits on speech (the PM's 18:56 on #12464). Asked taller than its usual height, the model says so ("This is as tall as I stand.") and calls nothing. Comes with the product since #4135, its stand moving the body only with the asked stand in pai-body, which the product's unit sets since lamp-52e6's run of 29 Oct |
 | Move (#10552) | core | Asked for by a person, never on its own: "turn to the left", "look up", "look at me", "nod", "shake your head". Its tool `move_lamp` (`left`, `right`, `up`, `down`, `centre`, `nod`, `shake`) is built only from what skills already send the body: its own move files for a turn of the base (`turn-left`, `turn-right`, 120 counts) or a look of the head (`head-up`, `head-down`, 100 counts of pitch), each held about 2 s and back where it began; the body's `nod` and `headshake` clips; and, for `centre`, a look at the face (nothing moves with nobody in view). A body that has stopped, gone quiet, is let go asking for a hand or does not stand this run refuses the call aloud, `centre` too (`CANNOT_MOVE`, `body_down`; test `a_look_at_the_face_is_refused_aloud_while_the_body_is_down`); a hand on the lamp is not read there, and the body drops the move under it. Its lamp row, each command in English and Vietnamese on a real lamp, is still owed |
 | Act it out | core | "Be a cat waking up", "act out a storm at sea" (#12831). A page alone ([0.200](contract/0.200.md)): the agent chooses the moves and the light by `SKILL.md`, plays them with the robot's own tools and says one line. No camera |
 | Startle (#2822) | core | A creature glances at a sudden sound, a bang or something dropped, then lets it go. Its move is this skill's own file (`[startle]`), which `pai-expression serve` reads once when it starts ([expression.md](expression.md), "The startle: a glance at a sudden sound") |
-| Watch you leave (#1669 (e)) | core | A pet watches you go: a small base turn toward the side the sitter left by, held about 2 s, then back; on in the product since #2834, with the eyes' `PAI_ACTIVITY=place` ([creature.md](creature.md), "You leave") |
-| Music sway (#1669) | core | Once, a slight sway when music has played a while, never while the lamp speaks or listens, at night, or more than twice an hour. On `ears/classes`, which the product's ears say with the YAMNet released with the update (#6232); on in the product since #5770 ([creature.md](creature.md), "Music") |
 | Company lean (`company-lean`), Company look (`company-look`) | core | The lamp's own want for company (Brain v3), never asked for and never on a trigger: Mood raises each on `mood/impulses` ([mood.md](mood.md), "The lamp's own impulse for company") and the choice starts it by name on `skills/run` at an opening. The lean is the body's speaking lean (45 and 60 counts), in over 1.5 s, held 1.5 s and back; the look is a look at the face, refused with no face in view. No words, no light, `core = ["own_move"]` |
 | Look for things | installable | "Where are my keys?" (#1685). A page alone ([0.200](contract/0.200.md)): the agent looks by `SKILL.md`, one place at a time, and goes by the picture each look gives it. A person asked, so it may look everywhere it can turn to. Its camera waits for its owner's yes. Not in the product's install: not yet tried on a lamp |
 | Guard mode (#1685) | installable | Turned on by voice while the person is out; texts them about visits to the desk ([guard-mode.md](guard-mode.md)). From the Skills Store, never the product's install (`NOT_PRODUCT_SKILLS`); its texts reach the phone only with `PAI_SKILL_MESSAGES=on` (or `PAI_MESSAGES=on`) in `pai-cloud`, which the product's unit sets since #5752 ([messages.md](messages.md), "Unasked texts") |
 | A sip of water, Rest your eyes, Stand up, Wind down (#1685) | installable | The wellbeing nudges beyond Stretch break, each with one short line the voice words. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own. One `wellbeing_nudges` stops the one that came last, or all |
-| Head pat, Head pat wiggle (#3997, #4133) | core (since 29 Oct) | A pet on the head, the pads taking turns (`controls/pet`, said by pai-controls): a small wiggle of the base 2 s after every pet, and a short line at most once in 10 s, the design owner's choice at the lamp. #4133's design owner's yes after the lamp check on lamp-06c1 (#3997, 29 Oct) |
 | A comfort break (#3504) | installable | One tactful line that it is a good moment for a short break; it names no place and no reason. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
 | A meal check (#3504) | installable | One open question at lunchtime or dinnertime, whether they have eaten: two steps, `lunch` and `dinner`, and the pick names which. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
 | Quiet focus (`quiet-focus`) | installable | One small, warm word as somebody looks up after a long, quiet focus, never a lecture or a break. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
-| The seen reactions (#6543): Seen a drink (`seen-drink`), eating (`seen-eat`), tired (`seen-tired`) and celebrating (`seen-celebrate`) | core (#7668, the owner's call at c6957458843), on, in `install::PRODUCT_SKILLS`: installed on every lamp at its next round; quiet in the product since 30 Nov, with `PAI_SEEN_MORE_DOINGS` off there (the owner and the boss: the reactions made the lamp chatty, false eat/yawn readings while talking); silent without the owner's desk-noticing yes, which covers them (the owner's call, 23 Nov on #7668), with no `seen_more` line of their own | V1's wellbeing reactions to what it saw, one skill a kind so each has its own off. The owner's call on #7401 (19 Nov): each one seen is one reaction, with the first builder's rulings for the switch-on (#7401, 19:05 and 19:10). Each reads `humans/doing_more` (the `seen_more` use, given by the owner's desk-noticing yes, `PAI_SEEN_MORE_DOINGS=on`) and reacts when its count rises by one: `drank_seen`, `ate_seen`, `yawn_seen` or `stretch_seen` (Seen tired, two triggers, `yawn` and `stretch`, each with its own line through `do.on`, so a yawn is told as a yawn and a stretch as a stretch and never one for the other, #8123: on lamp-06c1 a yawn was told as "Big stretch"; tiredness pai-seen counted only from the two together raises neither, so it says nothing) or `celebrate_seen` (`rise = { by = 1, within = "45s" }`, one of pai-seen's 30 s values and a margin, `rearm = "leaves"` on a drink, tired and celebrating, one rise, one reaction, and `{ still }` on eating, below; a sitting's count beginning again at 0 is nothing). pai-seen counts one move caught by two clips in a row once (seen.md). Each turns to the face and says one line the voice words, at most twenty words, of what was seen only: no advice, no count, no diagnosis, nothing about health, body or looks, no camera; Seen tired's line never speaks of sleep. **The per-kind rest, by the owner's calls on #7668:** Seen eating has one remark a meal (`rearm = { still = "30m" }`, no cooldown, 01:5x): a meal ends after 30 minutes with no eating seen, and eating seen after that is a new one (test `a_meal_has_one_remark_and_eating_again_past_half_an_hour_is_a_new_one`). Seen a drink is not said again within 15 minutes of its last line heard (`cooldown = "15m"`, the owner, 02:1x, the first builder's yes 02:14; test `sips_for_half_an_hour_have_three_lines_fifteen_minutes_apart`), and Seen tired and Seen celebrating not within 20 (`cooldown = "20m"`; Seen tired's for each of its triggers, so a stretch may follow a yawn sooner; test `a_yawn_and_a_stretch_are_each_told_as_what_was_seen`). Since #9053 each of them also waits the wellbeing lines' hour (`[apart]`, below), the same kind's included (the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062), so these rests show only out of it (`seen_kinds` in `seen.rs`); out of it another kind may come sooner, and a line never heard gives back what it spent, its cooldown or its meal (`trigger.cooldown`, `trigger.rearm`, above). Held while the lamp talks or listens (`[[while]]` `voice/state` `resting`, no `for`) and while it sleeps (Expression's `asleep` false); a rise held mid-turn is kept 3 minutes from when it was seen (`wait = "3m"`) and said once the voice rests, else dropped. Counted from the sighting, a remark is never more than 3 minutes stale; it still never comes during a turn: one still open at 3 min drops it (the first builder's ruling, 00:14 on #7668; test `a_rise_kept_past_three_minutes_is_dropped_never_said_after_the_turn`). No quiet hours (the owner, 20 Nov 13:1x on #7668: someone may work late or wake early): a remark at night is said as normal (each folder's `at-night-too`; test `a_remark_at_night_is_said_as_normal`). Never with the privacy slide closed (`[[while]]` `voice/privacy` `permitted` true, `drops_kept = true`): closing it drops a kept rise at once. No `most_a_day`, `[budget]`, `[quiet]` or `[rest]`. **Nothing they see leaves the lamp through them:** each may read its five topics, speak and turn (no service, write, message, camera, history or search), and every call is a turn to the face or a line (`nothing_the_reactions_see_leaves_the_lamp_through_them`); what leaves the lamp is pai-seen's own, unchanged by the switch-on, and the clip rate stays a burst a minute. One `[stop]` function, `seen_remarks`, shared by its `[stop] group = "seen-remarks"`, with each reaction's name as its `[stop] kind` (#10682), so "stop commenting when you see me celebrate" stops Seen celebrating alone (test `the_seen_remarks_stop_says_what_they_are_and_stops_one_kind`); a line never heard is not the one that came last. Whose: pai-seen has no stranger check ([seen.md](seen.md), "No stranger check"): its gate opens for any face at the desk, a guest beside the owner included, so a sighting may be a guest's and a remark may be said with a guest in view; the four have no rule on who else is in view (no `faces_at_most`), and no owner rule of their own until `humans/familiar` says the owner. Not expressed: a "say nothing" outcome (a note is always worded), a count in the words (a note has no slot). Cases in each folder's `tests/`; the four together, the rest, a rise mid-turn, a late rise dropped, the slide, a remark at night and a line never heard: `crates/skills/tests/it/seen.rs` |
 | Sit back (#3694) | core (since #5208) | One short, kind line to somebody leaned in toward the desk a long while. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
 | Posture (#6543) | core | One short, kind line about how somebody has sat, from the cloud model's reading (`humans/posture`, `PAI_SEEN_POSTURE`): five steps, `neck`, `trunk`, `upper_arm`, `lower_arm` and `general`, and the pick names which. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
 | Who was here | installable | "Was anyone here while I was out?" (#1685): the owner's call, 19 Oct: an installable skill. The model is told the lamp's record of the room from `room/presence` (#1721), times only, never a picture or who. The skill comes from the Store. The product already provides `PAI_PRESENCE=on` and `PAI_USE_SKILL=on` (test `the_product_runs_who_was_heres_reads_with_times_only`) |
@@ -11012,7 +10915,7 @@ This supersedes the impulses below in the program. A skill keeps its **how** (it
 - **What picks it is the skill's own sentence.** `pai-thought` asks its model whether one of the skills fits the moment, beside its steps and whenever what it is told of the moment has changed: how long they have sat, when they last drank, what they said, who came ([thought.md](thought.md#does-a-skill-fit-this-moment)). It is given each skill's description, so a description says when the skill is right and what for. A pick comes as any other ask, on `skills/run`.
 - **Three keep their own clock**, because nobody's moment decides them (`impulses::keeps_own_clock`): Smoky air (a warning, which the gate never holds), a reminder the person set (said when Schedule says it's due, in its own words, `gate/hold` weighing it at its start, once for each delivery Schedule offers: `impulses::said_again`), and the lamp's own night sleep (asked of nobody).
 - **`skills/run` runs any skill by name** but Reminders (refused `gone`). `args.on` names which of its steps for a skill with several, by its trigger's name, or by the step's own in a skill without triggers; an unknown name is refused `not_runnable`. A skill's own cooldowns, `[stop]` caps and `while`s refuse nothing asked. One read of a linked service (the morning's calendar) runs on the lamp's own pick alone, and says nothing until its own check has seen the owner there, alone; a write never does (`needs_owner`). A light held `until = "ends"` has no trigger to end it in such a run, so the skill is refused; Stuffy air's and Wind down's ends with their line, Not feeling well's after two breaths. Light out's (`until = "someone"`) is `pai-light`'s once it is asked. The run is remembered as the last that came of the skills that share its `[stop]`, so "not today" is about it.
-- **`skills/brief {skill: "", all: true}`** gives the stream's list for its opening: each skill on and not turned off (Reminders left out), what it does in one line (its description, else its brief, at most 300 bytes), for an installed skill when it is for (`when`: `SKILL.md`'s own `when`, else what it does and then its trigger in words, `moment.rs`; [0.326](contract/0.326.md)), for one with several steps, their names, and what it takes in `args` (`takes`: its `[choice]` and `[flag]`, never a search's `found`; contract 0.118) (`pai_msgs::SkillListed`). `pai-thought.service` (root) may ask it, as `pai-mind.service` does. A skill that needs the camera and has no yes for it says `camera_waits: true` ([0.206](contract/0.206.md)). One whose moment nobody picks has no `when`: it keeps its own clock, only a person's word starts it (a function and no trigger), it has nothing to start, or it is a small act of the lamp's own, which the thinking's step does by itself.
+- **`skills/brief {skill: "", all: true}`** gives the stream's list for its opening: each skill on and not turned off (Reminders left out), what it does in one line (its description, else its brief, at most 300 bytes), for an installed skill when it is for (`when`: `SKILL.md`'s own `when`, else what it does and then its trigger in words, `moment.rs`; [0.326](contract/0.326.md)), for one with several steps, their names, and what it takes in `args` (`takes`: its `[choice]` and `[flag]`, never a search's `found`; contract 0.118) (`pai_msgs::SkillListed`). `pai-thought.service` (root) may ask it, as `pai-mind.service` does. A skill that needs the camera and has no yes for it says `camera_waits: true` ([0.206](contract/0.206.md)). `did_ms` is when it last did what it is for, whoever asked for it, by the wall clock: one with words did once they were said. It is kept in `--state-dir`'s `last_did.json` (`last_did.rs`), so a restart forgets nothing. One whose moment nobody picks has no `when`: it keeps its own clock, only a person's word starts it (a function and no trigger), it has nothing to start, or it is a small act of the lamp's own, which the thinking's step does by itself.
 - A test's runner without the program's impulse side runs every run as before.
 
 Tests: `cargo test -p pai-skills --test it impulses::` (`a_skill_runs_only_when_asked_and_its_step_by_name`, `a_due_reminder_is_said_when_due_and_raises_no_impulse`, the list) and `--bin pai-skills a_direct_acts_own_trigger_starts_nothing_once_the_stream_picks_when`.

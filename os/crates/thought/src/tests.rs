@@ -3013,6 +3013,7 @@ fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Ski
         does: when.into(),
         steps: steps.iter().map(|&step| step.into()).collect(),
         page,
+        did_ms: None,
     }
 }
 
@@ -3306,36 +3307,45 @@ async fn who_else_is_there_and_what_is_linked_is_told_to_the_skill_question() {
     }
 }
 
-/// Beside a skill's own sentence stands how long ago the lamp did it, once `pai-act` has said that it
-/// was done: one that was dropped was never done.
+/// Beside a skill's own sentence stands how long ago it was done, as `pai-skills` keeps it, whoever
+/// asked for it and whichever program started since. A clock set back tells none.
 #[tokio::test]
 async fn a_skill_is_told_with_how_long_ago_it_was_done() {
-    for (went, told_so) in [("did", true), ("dropped, in need", false)] {
-        let water = skill("sip-of-water", "A hint to drink.", &[], false);
-        let (model, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water]);
-        let fit = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
-        assert!(!model.asked()[0].contains("You last did it"));
-        let done = Fresh {
-            did: vec![crate::stream::Did {
-                at_us: 61_000_000,
-                ask: fit[0].ask(),
-                what: "run".into(),
-                went: went.into(),
-            }],
-            ..Fresh::default()
-        };
-        // Somebody came, which asks it anew.
-        let world = json!({"people": [{"track": "t2"}]});
+    for (did_ms, told_so) in [
+        (Some(880_000), true),
+        (Some(2_000_000), false),
+        (None, false),
+    ] {
+        let mut water = skill("sip-of-water", "A hint to drink.", &[], false);
+        water.did_ms = did_ms;
+        let (model, mut stream) = Picks::stream(&["none"], &[water]);
         let view = View {
-            now: pai_mind::now::Now::of(&world),
-            world,
+            wall_ms: 1_000_000,
             ..awake()
         };
-        picked(&mut stream, 181_000_000, &view, done).await;
+        picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
         let told = model.asked().pop().unwrap();
         let ago = "- sip-of-water: A hint to drink. You last did it 2 min ago.\n";
         assert_eq!(told.contains(ago), told_so, "{told}");
+        assert_eq!(told.contains("You last did"), told_so, "{told}");
     }
+}
+
+/// While the slide is shut or the lamp is muted it knows nothing of the moment and nobody would hear a
+/// hint: none is picked, so none is lost and none is made up for (#9053). Open again, the moment is
+/// weighed anew, as it is then.
+#[tokio::test]
+async fn no_skill_is_picked_while_the_senses_are_shut() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&["none"], &[water]);
+    let shut = View {
+        closed: true,
+        ..awake()
+    };
+    picked(&mut stream, 60_000_000, &shut, Fresh::default()).await;
+    assert!(model.asked().is_empty());
+    picked(&mut stream, 120_000_000, &awake(), Fresh::default()).await;
+    assert_eq!(model.asked().len(), 1);
 }
 
 /// That somebody is in need is told to the skill question as it is to a step, with none of the words

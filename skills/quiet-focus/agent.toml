@@ -6,4 +6,4 @@ task = { task = "One short, warm line of a few words, the way a friend would, th
 
 [[do]]
 body = { look_at = "face" }
-say = "They have just looked up after being quietly focused on their work for a good while. In one short, warm line of a few words, the way a friend would, say you noticed and it's nicely done. Only that: ask nothing of them and suggest nothing to do, and say nothing about their body or looks, the time, or health."
+say = "In one short, warm line of a few words, the way a friend would, say you noticed how quietly focused they worked and that it's nicely done. Only that: ask nothing of them and suggest nothing to do, and say nothing about their body or looks, the time, or health."

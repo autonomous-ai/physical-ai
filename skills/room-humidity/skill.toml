@@ -10,8 +10,8 @@ speak = true
 
 [[do]]
 on = "humid"
-say = { note = "The air at the desk has turned humid. Say so in one short, casual sentence, with at most one practical suggestion; no numbers, units or sensor names.", expires = "10m" }
+say = { note = "The air at the desk is humid. Say so in one short, casual sentence, with at most one practical suggestion; no numbers, units or sensor names.", expires = "10m" }
 
 [[do]]
 on = "dry"
-say = { note = "The air at the desk has turned dry. Say so in one short, casual sentence, with at most one practical suggestion; no numbers, units or sensor names.", expires = "10m" }
+say = { note = "The air at the desk is dry. Say so in one short, casual sentence, with at most one practical suggestion; no numbers, units or sensor names.", expires = "10m" }

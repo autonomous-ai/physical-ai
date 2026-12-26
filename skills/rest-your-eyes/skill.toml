@@ -7,7 +7,6 @@ version = "1.1.0"
 # What it may read and use, and nothing more.
 [permissions]
 speak = true
-topics = ["room/activity"]
 body = true
 light = true
 
@@ -24,4 +23,4 @@ when = "When asked to snooze a wellbeing nudge (a break for now or today), turn 
 [[do]]
 body = { gesture = "curious" }      # a small tilt (3 s), as if something across the room caught its eye
 light = { dim = 1 }                 # a shade softer while it tilts, then as it was
-say = "{sitting} They have looked at the screen for a long while. In one short, light line, suggest resting their eyes for a moment, perhaps looking at something far away."
+say = "In one short, light line, suggest resting their eyes for a moment, perhaps looking at something far away."

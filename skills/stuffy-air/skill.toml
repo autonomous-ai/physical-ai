@@ -13,4 +13,4 @@ body = true
 [[do]]
 body = { gesture = "sleepy" }          # a slow droop
 light = { dim = 1 }                    # a shade dimmer, given back when the line ends
-say = { note = "The air at the desk has turned stuffy. Say so in one short, casual sentence, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names.", expires = "10m" }
+say = { note = "The air at the desk is stuffy. Say so in one short, casual sentence, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names.", expires = "10m" }

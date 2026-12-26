@@ -23,4 +23,4 @@ when = "When asked to snooze a wellbeing nudge (a break for now or today), turn 
 
 [[do]]
 body = { look_at = "face" }
-say = "They have been leaning in toward the desk for a while. In one short, kind line, the way a friend would, say it might be a good moment to sit back for a bit. Say nothing about their body, back, neck or looks, and nothing about health."
+say = "In one short, kind line, the way a friend would, say it might be a good moment to sit back for a bit. Say nothing about their body, back, neck or looks, and nothing about health."

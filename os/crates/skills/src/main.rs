@@ -964,17 +964,19 @@ fn did_begun(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
     });
 }
 
-/// `skill`'s run ended with `last` as the engine's words on it.
-fn did_ended(skill: &str, last: &str) {
+/// `skill`'s run ended with `last` as the engine's words on it: whether it did what it is for.
+fn did_ended(skill: &str, last: &str) -> bool {
     DID.with(|did| {
         let mut did = did.borrow_mut();
         if !did.on {
-            return;
+            return false;
         }
         let at = clock::stamp_us();
         let told = did.teller.ended(skill, last, at);
+        let did_it = pai_skills::did::did_it(&told);
         did_told(told);
-    });
+        did_it
+    })
 }
 
 /// A run's own end, from its thread: where how it went is known, so told
@@ -983,15 +985,22 @@ fn did_ended(skill: &str, last: &str) {
 /// A run in `hiding` (#1671, [`Runner::hides_moves`]) is told whole to
 /// `robot/did` and the journal, which stay on the lamp, and said
 /// [`pai_skills::HIDDEN_DONE`] on `skills/events`, which leaves it.
-fn publish_finished(out: &mut Publisher, mut event: SkillEvent, hiding: &RefCell<HashSet<String>>) {
+/// Whether it did what its skill is for ([`pai_skills::did::did_it`]).
+fn publish_finished(
+    out: &mut Publisher,
+    mut event: SkillEvent,
+    hiding: &RefCell<HashSet<String>>,
+) -> bool {
+    let mut did_it = false;
     if event.stage == SkillStage::Done {
-        did_ended(&event.skill, &event.why);
+        did_it = did_ended(&event.skill, &event.why);
         if hiding.borrow_mut().remove(&event.skill) {
             eprintln!("pai-skills: skill:{}: done: {}", event.skill, event.why);
             event.why = pai_skills::HIDDEN_DONE.into();
         }
     }
     publish(out, event);
+    did_it
 }
 
 /// The skills that read what stays on the lamp (#1671,
@@ -1454,20 +1463,6 @@ fn serve(
     // The character's energy level, read as the body reads it (#6893): a
     // `lively` trigger's cooldown and rearm follow it.
     let mut energy = Some(pai_body::energy_in::EnergyIn::on(bus.clone()));
-    // A wellbeing note says the current sitting, only with PAI_DESK_TIME=on
-    // (#7694: the voice's follow-up knows what the nudge was about).
-    if watch::switched_on(
-        pai_env::var(pai_skills::DESK_TIME_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        eprintln!(
-            "pai-skills: a note's {} says the current sitting ({})",
-            pai_skills::SITTING_SLOT,
-            pai_skills::DESK_TIME_ENVIRONMENT
-        );
-        engine = engine.telling_the_sitting();
-    }
     // A made skill's read told once that its service isn't linked (#5288's
     // fallback): kept in the state folder, so a restart never tells it
     // again. Nowhere to keep it, nothing is told.
@@ -1572,6 +1567,9 @@ fn serve(
             "pai-skills: {} not served: {error}",
             pai_skills::catalog::SKILLS_CATALOG
         );
+    }
+    if let Some(state) = &options.state {
+        engine = engine.with_last_did(pai_skills::last_did::LastDid::in_folder(state));
     }
     if let Some(path) = &options.daily_state {
         match pai_skills::daily::Journal::open(path) {
@@ -1729,8 +1727,11 @@ fn serve(
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
             // Told on `robot/outcome` there: its dids aren't told again.
             RUN_TOLD.with(|flag| flag.set(ended));
-            publish_finished(&mut out, event, &runner.hiding);
+            let did_it = publish_finished(&mut out, event, &runner.hiding);
             RUN_TOLD.with(|flag| flag.set(false));
+            if did_it && let Err(error) = engine.did(&skill, clock::wall_ms()) {
+                eprintln!("pai-skills: when {skill} was last done isn't kept: {error}");
+            }
             // A write waiting for the owner's yes made nothing: what its
             // start spent is given back (#6066, lamp-9adf 12 Nov).
             if unwritten && engine.unwritten(&skill) {
@@ -3109,6 +3110,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             when,
             asked: skill.tool.is_some(),
             page: skill.page,
+            did_ms: engine.did_ms(&skill.name),
             schedule: skill
                 .schedule
                 .clone()

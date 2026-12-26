@@ -4652,9 +4652,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   sight and camera facts, and
   `PAI_MEMORY_RULES`, which reaches Gemini's worker only (`process.rs`).
 - **How long the person at the desk has sat there:** the mind knows it from
-  `world/state` ([0.170](contract/0.170.md)) and answers at any time. With
-  `PAI_DESK_TIME=on` in `pai-skills`, a core skill's note may hold
-  `{sitting}` ([skills.md](skills.md)).
+  `world/state` ([0.170](contract/0.170.md)) and answers at any time.
 - **`voice/link`** is this route's link, Ready from its
   start. As a standby it stays Ready: an outage shows only as failed turns.
   As the only voice it goes down and back with the network (below, "The
