@@ -3091,7 +3091,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
                 .is_none()
                 .then(|| engine.turned(&skill.name, now_us)),
-            by_itself: pai_skills::impulses::keeps_own_clock(&skill.name),
+            unpicked: skill.unpicked(),
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.

@@ -638,6 +638,8 @@ pub struct Fit {
     pub step: Option<String>,
     pub withheld: Option<Withheld>,
     pub forgot_us: u64,
+    /// When it was asked: what came after it the pick doesn't know of, a stop above all.
+    pub asked_us: u64,
 }
 
 impl Fit {
@@ -646,11 +648,11 @@ impl Fit {
     }
 
     /// The act that runs it, asked of `pai-act` as a step's own is; none for one an agent does.
-    pub fn act_request(&self, at_us: u64) -> Option<pai_msgs::ActRequest> {
+    pub fn act_request(&self) -> Option<pai_msgs::ActRequest> {
         let on = self.step.iter().map(|step| ("on".to_owned(), json!(step)));
         (!self.skill.page).then(|| pai_msgs::ActRequest {
             id: self.ask(),
-            at_us,
+            at_us: self.asked_us,
             cause: Some(self.id.clone()),
             from: pai_msgs::ActFrom::Thought,
             action: record::Action {
@@ -673,10 +675,10 @@ impl Fit {
     }
 
     /// The work that does it, asked of `pai-tasks`, for one an agent does by its page.
-    pub fn skill_request(&self, at_us: u64) -> Option<pai_msgs::TasksRequest> {
+    pub fn skill_request(&self) -> Option<pai_msgs::TasksRequest> {
         self.skill.page.then(|| pai_msgs::TasksRequest {
             id: self.ask(),
-            at_us,
+            at_us: self.asked_us,
             from: pai_msgs::ActFrom::Thought,
             skill: self.skill.name.clone(),
             words: self.skill.does.clone(),
@@ -1132,6 +1134,8 @@ pub struct Stream {
     attended: std::collections::VecDeque<(String, u64)>,
     /// Where the thing it attends to is, being asked ([`Self::find`]).
     finding: Option<crate::find::Finding>,
+    /// The model asked whether a skill fits: its own, thinking first ([`Self::picking_with`]).
+    picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
     skills: (Vec<crate::fits::Skill>, String),
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
@@ -1195,6 +1199,7 @@ pub struct Stream {
 struct Asking {
     fitting: crate::fits::Fitting,
     began: Instant,
+    asked_us: u64,
     withheld: Option<Withheld>,
     forgot_us: u64,
     about: Option<About>,
@@ -1245,6 +1250,7 @@ fn told(items: &[(u64, String)], now_us: u64) -> String {
 impl Stream {
     pub fn new(model: Arc<dyn Model>, opening: String) -> Self {
         Self {
+            picks: Arc::clone(&model),
             model,
             conversation: Conversation::new(opening),
             running: None,
@@ -2063,6 +2069,12 @@ impl Stream {
         }
     }
 
+    /// With `model` asked whether a skill fits the moment.
+    pub fn picking_with(mut self, model: Arc<dyn Model>) -> Self {
+        self.picks = model;
+        self
+    }
+
     /// The skills it may pick ([`crate::fits::skills`]), and what memory gives of the day, told beside
     /// them: a wish of the person's ("don't tell me how to sit") is in it.
     pub fn may_pick(&mut self, skills: &[crate::fits::Skill], page: Option<&str>) {
@@ -2174,7 +2186,7 @@ impl Stream {
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
         let n = self.fitted.1;
-        let (fitting, ask) = crate::fits::Fitting::ask(&self.model, skills, page, text, n);
+        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, skills, page, text, n);
         let forgot_us = view.forgot_us();
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&self.fit_id(n));
@@ -2195,6 +2207,7 @@ impl Stream {
         self.fitting = Some(Asking {
             fitting,
             began: Instant::now(),
+            asked_us: now_us,
             withheld: self.withheld,
             forgot_us,
             about,
@@ -2209,7 +2222,7 @@ impl Stream {
     /// own from now on, so that neither a step nor the next question asks for it again.
     fn fit_found(&mut self, now_us: u64) -> Option<Out> {
         let asking = self.fitting.as_mut()?;
-        let (picked, said) = match asking.fitting.taken(&self.model, &self.skills.0) {
+        let (picked, said) = match asking.fitting.taken(&self.picks, &self.skills.0) {
             crate::fits::Fits::Waits => return None,
             crate::fits::Fits::Asks(ask) => {
                 if let Some(about) = &asking.about {
@@ -2235,12 +2248,21 @@ impl Stream {
                 Err(why) => Some(Out::FitUnknown(why)),
             };
         };
+        // Somebody has spoken since: "stop", or "no more of that". It is asked anew with their words, as
+        // they are a change, and this answer, given without them, is nobody's.
+        let spoke = |past: &Happening| {
+            matches!(past.what, What::Heard(_)) && past.came_us > asking.asked_us
+        };
+        if self.past.iter().any(spoke) {
+            return None;
+        }
         let fit = Fit {
             id: self.fit_id(asking.fitting.n),
             skill,
             step,
             withheld: asking.withheld,
             forgot_us: asking.forgot_us,
+            asked_us: asking.asked_us,
         };
         let step = fit
             .step

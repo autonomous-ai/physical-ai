@@ -639,9 +639,13 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("runtime: {error}"))?;
     let mut chat: Option<ChatModel> = None;
     let mut asked_model = String::new();
+    // The one asked whether a skill fits the moment: it thinks first, as nobody waits for it.
+    let mut picks: Option<Arc<dyn Model>> = None;
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
             let (line, from) = door_line(&args)?;
+            let first = route::thinking_first(path, None, &line);
+            picks = Some(Arc::new(first.map_err(|error| error.to_string())?));
             let (made, path) = route::chat(path, None, &line).map_err(|error| error.to_string())?;
             eprintln!(
                 "pai-thought: the stream's model is {} on {path} ({from})",
@@ -832,6 +836,9 @@ fn run(args: Args) -> Result<(), String> {
         let mut stream = Stream::new(Arc::clone(&model), opening)
             .marked(&run)
             .showing(args.pictures);
+        if let Some(picks) = &picks {
+            stream = stream.picking_with(Arc::clone(picks));
+        }
         // The lamp's zone, followed as setup changes it (`/etc/localtime`), so each moment says
         // the time. No zone, no time told: the stream thinks on without it.
         let zone = match pai_local_time::LocalTime::zone("system") {
@@ -1283,10 +1290,10 @@ fn run(args: Args) -> Result<(), String> {
                             fit.skill.name,
                             (fit.step.iter()).map(|step| format!(", {step},")).collect::<String>()
                         );
-                        if let Some(act) = fit.act_request(now) {
+                        if let Some(act) = fit.act_request() {
                             ask_act(&mut acts, now, &act);
                         }
-                        if let Some(start) = fit.skill_request(now) {
+                        if let Some(start) = fit.skill_request() {
                             not_sent.extend(ask_start(&mut starts, now, start));
                         }
                     }

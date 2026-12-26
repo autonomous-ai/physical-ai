@@ -53,6 +53,9 @@ fn of(trigger: &Trigger) -> String {
     if trigger.once_per_day {
         text.push_str(", once a day");
     }
+    if trigger.cooldown_us > 0 {
+        text.push_str(&format!(", at most once in {}", span(trigger.cooldown_us)));
+    }
     text
 }
 
@@ -167,11 +170,15 @@ mod tests {
         let of = |name: &str| said(&crate::load_with(&guide.join(name), false).unwrap());
         assert_eq!(
             of("back-at-desk").as_deref(),
-            Some("When somebody comes to the desk after 5 min or more away")
+            Some(
+                "When somebody comes to the desk after 5 min or more away, at most once in 30 min"
+            )
         );
         assert_eq!(
             of("goodnight").as_deref(),
-            Some("When somebody gets up and leaves the desk between 22:30 and 03:00")
+            Some(
+                "When somebody gets up and leaves the desk between 22:30 and 03:00, at most once in 1 h"
+            )
         );
         // One somebody asks for has no moment of its own.
         assert_eq!(of("pep-talk"), None);

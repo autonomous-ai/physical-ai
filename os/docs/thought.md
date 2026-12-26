@@ -725,15 +725,26 @@ blue?". It has said so far: "Blue light scatters"`. What to do about it is the m
 
 Which skill runs by itself, and when, is one question (contract 0.326), a short one of its own beside the steps (`fits.rs`, `deploy/robots/lamp/thought/fits.md`), so no step waits for it.
 
-- **What it is given:** each skill's own sentence on what it is for, the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, that somebody has just left the desk and after how long, how the air feels and since when, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that starts by itself (`by_itself`, the smoke warning) or still waits for its owner's yes to the camera (`camera_waits`).
+- **What it is given:** each skill's own sentence on what it is for, the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, that somebody has just left the desk and after how long, how the air feels and since when, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one whose moment nobody picks (`unpicked`: the smoke warning starts itself, and eleven others only when a person asks) or still waits for its owner's yes to the camera (`camera_waits`).
 - **When it is asked:** when something about the people, the room or a routine has changed since the last time, one question at a time (`Stream::changed`). How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. The time of day, how long ago it last saw a face, and the lamp's own doing (its body, its moves, its own light) are told, but they are no change: the body's share alone moved in nearly every step, and each asked again. There is no clock behind it, no pause after a skill and no count of a day.
+- **How it is asked:** the same model as the steps, but it thinks a little before it answers (`reasoning_effort: "low"`, `route::thinking_first`), as nobody waits for it. In the count that took 1.4 s in the middle; an answer that takes more than 10 s is let go.
+- **What takes a pick back:** something said while the question was out. The answer was given without those words, so it is nobody's, and the question is asked anew with them. The pick carries the time it was asked at, so a stop by a hand holds it too.
 - **A skill with several kinds** (`posture`: the neck, the trunk, the arm) is asked about once more, which one (`fits-step.md`).
 - **What becomes of a pick:** it goes the way a step's own does, on `act/request` to `pai-act`, or on `tasks/request` for a skill that an agent does by its page. Its cause is the question's id, `<step>-fits`. From then on it is told as "picked for this moment, under way", and then with what became of it, so neither the next question nor a step asks for it again.
 - **What lets it go:** sleep, a forget, a fresh start.
 
 Its asks and answers are in the day's record with the cause `skills`. In the journal: `pai-thought: ID: the skill NAME fits this moment`.
 
-As one line of the step's long opening, the skills were hardly ever picked at their moment. Asked by itself, over 17 half days (2,533 questions), it started 58, 9 of them wrong (#12964 c8083112932). Those moments were told in plainer words than the lamp's own. In the lamp's own words it named an installed skill at its moment in 7 of 24 (26 Dec), so this is not good enough yet. Without a fact it can't choose well: "have you eaten" needs when they last ate, which the world tells.
+Counted on Qwen in the lamp's own words, 26 Dec, sixteen moments (six with a skill whose moment it is), each skill's own sentence being the key:
+
+| Way | The right skill at its moment | Moments with a wrong one |
+|---|---:|---:|
+| all skills on the list, no thinking | 1 of 24 | 0 of 64 |
+| without those only a person's word starts | 8 of 24 | 1 of 64 |
+| and asked "has the moment one of them is for just come?" | 13 of 24 | 2 of 64 |
+| **and it thinks first (as built)** | **16 of 18** | **4 of 48** |
+
+Without a fact it can't choose well: "have you eaten" needs when they last ate, which the world tells.
 
 ## `thought/step`
 

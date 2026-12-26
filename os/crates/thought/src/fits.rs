@@ -2,9 +2,8 @@
 //! the stream's model, beside the steps, so no step waits for it. It is given each skill's own sentence
 //! on what it is for, the day so far and the facts of now, and answers with a name or none. Asked when
 //! those facts have changed, never by a clock: how long somebody has sat is one of them, in whole
-//! minutes. As a line in the step's own long opening the skills were hardly ever picked at their moment,
-//! and asked by itself 9 of 58 picks in 17 half days were wrong (Builder 3's count, #12964
-//! c8083112932).
+//! minutes. The model thinks a little before it answers ([`pai_mind::route::thinking_first`]): told in
+//! the lamp's own words it named the right one in 16 of 18 moments so, and in 13 of 24 without.
 use crate::stream::{Call, STEP_WITHIN};
 use pai_mind::model::{Ask, Model};
 use serde_json::json;
@@ -29,14 +28,16 @@ pub struct Skill {
     pub page: bool,
 }
 
-/// The skills the lamp may start by itself: those that are on, but one that starts itself (a warning)
-/// and one that would be refused, as its owner hasn't said yes to the camera it needs.
+/// The skills the lamp may start by itself: those that are on, but one whose moment nobody picks
+/// (`unpicked`: eleven of the lamp's only a person's word starts, and with them on the list the right
+/// one was named in 1 of 24 moments, without them in 8) and one that would be refused, as its owner
+/// hasn't said yes to the camera it needs.
 pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
     let listed = reply["skills"].as_array().into_iter().flatten();
     listed
         .filter_map(|listed| serde_json::from_value(listed.clone()).ok())
         .filter(|listed: &pai_msgs::SkillListed| {
-            !listed.by_itself
+            !listed.unpicked
                 && !listed.camera_waits
                 && matches!(listed.turned, None | Some(pai_msgs::SkillTurn::On))
         })
@@ -196,7 +197,7 @@ mod tests {
             {"skill": "posture", "does": "Says which part to ease.", "turned": "on", "on": ["neck", "trunk"]},
             {"skill": "stand-up", "does": "Get up.", "turned": "off"},
             {"skill": "sit-back", "does": "Sit back.", "turned": "off_until_tomorrow"},
-            {"skill": "smoky-air", "does": "Warns of smoke.", "turned": "on", "by_itself": true},
+            {"skill": "smoky-air", "does": "Warns of smoke.", "turned": "on", "unpicked": true},
             {"skill": "seen-drink", "does": "They drank.", "turned": "on", "camera_waits": true},
             {"skill": "act-it-out", "does": "Acts it out.", "turned": "on", "page": true},
             {"skill": "startle", "does": "It starts."},
