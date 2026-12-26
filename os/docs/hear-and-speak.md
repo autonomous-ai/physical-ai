@@ -202,45 +202,58 @@ its topic goes.
 ## When the old voice may go
 
 Every row needs a head that is on the lamp. Then `pai-voice` is deleted, not before (the PM, 26 Dec 2026, #12964). "In" is
-the first build that has it. The state of 26 December, 10:20; what isn't here and turns out to be missing gets a row.
+the first build that has it. The state of 26 December, 11:35; what isn't here and turns out to be missing gets a row.
 
 | What | Head | In | Who |
 |---|---|---|---|
-| Skills that fit the moment: water, stretching, the morning's agenda | none yet | no | Builder 3 |
-| What was set for a time: "every weekday at half past eight" | none yet | no | Builder 3 |
-| "Make me a skill that …"; skills typed or uploaded in the app | `customize/skill-pages` `111848623a` | no | Customize |
+| Skills that fit the moment: water, stretching, the morning's agenda | `third/skills-by-the-moment` `0f8b726338` | no | Builder 3 |
+| What was set for a time: "every weekday at half past eight" | `playground-rooms/schedule-due` `e14d1d1fef`, on HOLD | no | Rooms 16 |
+| "Make me a skill that …"; skills typed or uploaded in the app | `customize/skill-pages` `62caede552` | no | Customize |
 | A skill's own words, like "movie time"; a program's phrase, its live line | `third/program-phrases` `f5a7ff37db` | 6-b | Builder 3 |
 | Any skill on or off, by voice | `third/turn-skills` `ea3608221e` | 6-b | Builder 3 |
-| Mail and calendar; "send it" | none yet | no | Builder 2b |
-| "Go to sleep"; mute from the button, the head, the app or a computer | `quiet-2/sleep-on-5-f` `ba1279595a` | no | Quiet 2 |
-| The night's work on its memory | `b2/night-in-learn` `7bb5020c90` | no | Builder #2 |
-| "Forget everything about me" | `stage/forget-me` `ab42d026a9` | no | Stage |
+| Mail and calendar: reading them; "send it", "put it in my calendar" | `second/agent-asks` `8816a19bb9`; the writing: none pushed | no | Builder 2b |
+| "Go to sleep"; mute from the button, the head, the app or a computer; the slide puts it to sleep and wakes it | `quiet-2/slide-is-sleep` `6e68778049` over `quiet-2/gate-owns-it` | no | Quiet 2 |
+| The night's work on its memory | `b2/night-in-learn-6` `f073be44f8` | no | Builder #2 |
+| "Forget everything about me" | `stage/forget-me` `080ec3e4be` | no | Stage |
 | The town set in the app | `13d56335e1` | 6-a | Look-up |
 | Who the owner of a new lamp is | none known here | no | Welcome |
 | The yeses to camera and memory, and the settings | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
 | A hand on its head stops its talk | `hearing-dec-22/three-on-4m` `69c7133eb5` | no | Hearing |
 | Its own words are no name and no "stop" | `hearing-dec-22/speak-starts` `525b5125bc` | no | Hearing |
-| Drawing the ring, its two warnings (turning off, the pinhole), offline | `light/answers-a-press` `33236a5d69` | no | Light |
-| Its head and lights know that it listens or thinks | `light/it-thinks` `c16378c8a3` | no | Light |
-| What it says when something fails; `robot/online` | `brain-loop/never-silent` `09a5e354aa` | no | Brain Loop |
+| Drawing the ring, the eye that opens at a start, its two warnings, offline | `light/in-the-product` `62fa52780e` | no | Light |
+| Its head and lights know that it listens or thinks | `light/on-trial-2` `dad6aa227b` | no | Light |
+| What it says when something fails; `robot/online` | `brain-loop/never-silent-trial` `a89e9f07a2` | no | Brain Loop |
 | What it needs when its body is stuck | none yet | no | Arena |
-| What other programs have it say: setup, a computer, a skill | `mirror/say-door` `fd6f279ae2` | no | Mirror PM |
-| The same for the camera's promise, the app's trial of a voice, `pai-body`'s "I need a rest" | none yet | no | Hearing |
+| What other programs have it say: setup, a computer, a skill | `mirror/one-door-6` `1d92c8a3f7` | no | Mirror PM |
+| The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line, its own words are told to the mind (0.321) | `hearing-dec-22/their-lines-through-act` | no | Hearing, Bus |
 | "Speak Spanish", "use another voice": hearing in that language | `radio/hears-the-set-language` `670455030e` | no | Radio |
 | "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sounds-of-touch` `d5746e551f` | no | Touch; as acts, a new head comes |
-| "Shall I remember you?" | `welcome/photo-question` `96b6417a12` | no | Welcome |
-| "I'm updating" | `tests-9674/updates-by-act-6a` `994079e89b` | no | tests-9674 |
-| An update waits for the end of a talk | `world/update-waits-for-the-talk` `77447add0f` | no | World, and Hearing in the swap |
-| A paired computer's turn (`turn.start`) | `hear-2/a-computer-opens-a-line` `031525fadd` | no | Hear 2 |
-| A person's own key for speech to text | `hear-2/a-key-of-their-own` `2c209a2497` | no | Hear 2 |
-| The nearest server | `bench-m2/near-server` `53ffc5b465` | no | Bench M2; `pai-hear` and `pai-speak` still to come |
-| The self-test of the loudspeaker (`pai-selftest` → `pai-sound`) | none yet | no | Echo |
-| The end-of-turn model's own place; the three programs and `pai-stop` in the product; the move from the old system | none yet | no | Hearing |
+| "Shall I remember you?" | `welcome/photo-question-3` `6428ce3070` | no | Welcome |
+| "I'm updating" | `tests-9674/updates-by-act-6a` `6187c0c8cf` | no | tests-9674 |
+| An update waits for the end of a talk | `world/update-waits-for-the-talk` `3984ec33a4` | no | World, and Hearing in the swap |
+| A paired computer's turn (`turn.start`) | `hear-2/own-key-over-6` `408401f7ae`; `pai-control`'s half with Mirror PM | no | Hear 2, Mirror PM |
+| A person's own key for speech to text | `hear-2/own-key-over-6` `408401f7ae` | no | Hear 2 |
+| The nearest server, in all three programs | `bench-m2/near-with-own-key` `ec38eb5b6e` | no | Bench M2 |
+| The self-test of the loudspeaker (`pai-selftest` → `pai-sound`) | `echo/speaker-check-in-sound` `d03ff5da1c` | no | Echo |
+| The end-of-turn model's own place; the three programs and `pai-stop` in the product; the move from the old system | `hearing-dec-22/three-in-the-product` | last | Hearing |
 | A `pai-speak` that dies in mid-sentence | `hearing-dec-22/speak-starts` `525b5125bc` | no | Hearing |
-| "Stop" with no mind there | `fourth/stop-at-the-gate` `49ce2640f9` | no | Builder 4 |
+| "Stop" with no mind there; "wait" | `fourth/stop-over-6b` `e54cf02755` | no | Builder 4 |
 | No program is given up on, and a missing one is told | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
 | Its own voice begins no line; the volume's folder | `hearing-dec-22/not-known-is-nobody` `468522361e` | no | Hearing |
 | Every word whole; is there a person in the sound | `hear-2/three-on-6` `ed9c3631f6` | no | Hear 2, Sounds |
+| A line is one voice's words: the radio beside somebody, a second person | `hear-2/whose-voice` `c9a815aed1`, `radio/heard-beside-2` `20368996c5` | no | Hear 2, Radio |
+| Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/a-talk-stays-open-6`, being built | no | World |
+| What people's own programs read: `voice/heard`, `voice/said`, `voice/mute`, `room/state`, the camera's picture | `blue/bridge-joined` `3532199b77` | no | the laptop team |
+| What people's own programs have it say | none yet | no | the laptop team |
+| What somebody writes to it in the app, with a picture (`chat/in`, `attachments/arrived`, `devices/answer`), and its answer there (`chat/out`, `devices/ask`) | none in any branch | no | Builder 2b |
+| Its account was signed out (`account/state`) | none in any branch | no | nobody yet |
+| "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | none in any branch | no | nobody yet; Builder #2? |
+| The body keeps still for somebody after words of self-harm (`voice/care`'s `still`) | none in any branch | no | Brain Loop |
+| How long its answers take, in the reports (`voice/turn_time`) | none in any branch | no | nobody yet |
+
+**How the last rows were found:** `os/tools/no-orphans/orphans.py`, run on this branch without the old voice's crate. 32 names then
+have no reader or no writer. Most are in the rows above, or go with the old voice because their readers have another
+source; the last five are facts that nobody would carry on.
 
 Not coming back on purpose: the daily count of what it cost, the fixed first walk through what it can do, the desk's height and
 the water bottle, talks saved to the account, and the old checks of finished words.
