@@ -14,13 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: mended, run: 51990373930, ref: f52e8d83eafd65f4a5dc06c70c15181ccf5b42a1}
+          - {name: three, run: 51996189062, ref: 77b4f335687a2982f4d0fd5fbbee84872797e624}
         scenes:
-          - answer-noise who-set-up photo-cut
-          - thought-hey first-hey seam-one-judge reminder
-          - forget-everything photo-question
-          - thought-gave-way see-unwatched reminder-asked
-          - new-lamp new-lamp-restarted asked-while-writing
+          - asked-while-writing thought-gave-way answer-noise
+          - seam-wish-left thought-welcome seam-same-ask
+          - cut-by-sound cut-then-go-on story-due go-on-after-wait
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
