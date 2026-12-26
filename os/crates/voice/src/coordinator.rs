@@ -6186,9 +6186,9 @@ fn conversation_with_gate_inner(
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
         }
-        // The owner's Update now (#7517): a reply of the lamp's own being
-        // spoken ends, so it says it is updating before lamp-update restarts
-        // it. A person's line under way is answered with those words instead.
+        // Auto update (#8769), with its lines on: a reply of the lamp's own
+        // being spoken ends, so it says it is updating before lamp-update
+        // restarts it. The owner's Update now is the talk's to tell.
         if give_way.owed(true)
             && !paused
             && privacy_state == PrivacyState::Allowed
@@ -9285,10 +9285,9 @@ fn conversation_with_gate_inner(
                 back_owed_since = None;
             }
         }
-        // The owner's Update now (#7517): once a round, to someone near, the
-        // lamp says it is updating, in the owner's words, before lamp-update
-        // restarts it. Nobody near: nothing. Auto update (#8769): by day to
-        // the room, and once its round has switched, the done line by day.
+        // Auto update (#8769), with its lines on: once a round the lamp says
+        // it is updating before lamp-update restarts it, by day to the room;
+        // and once its round has switched, the done line by day.
         let give_way_near = give_way.near(
             reply.is_some() || admission.owns_stream(),
             Some(last_speech_us.max(said_at_us.unwrap_or(0))).filter(|at| *at > 0),

@@ -77,6 +77,11 @@
 //!   on. The stand-in voice says none meanwhile ([`Clock::says_the_mute`]), so
 //!   the topic keeps one writer, and `pai-gate` takes it as the voice's. A
 //!   `say` while muted is heard by nobody
+//! - `update now`, `update auto`, `update over`: the updater's word on `update/status`, which no
+//!   other program of the virtual lamp says. Somebody pressed Update now, or the lamp updates by
+//!   itself, and the updater gives the lamp its moment; and the round is over. For Update now it asks
+//!   the action layer for the talk that says so, as the updater does (`ActRequest::of_update`), and
+//!   takes it back at the end. Nothing is updated, and nothing starts again
 //! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
 //!   player only leaves the word beside the clock ([`Clock::slide`]); the
 //!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
@@ -104,10 +109,10 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer};
 use pai_eyes::known_now::{KnownNow, Of, Waiters};
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
-    Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, JointLimits, JointState,
-    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
-    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
-    SuddenSound, VoiceMute,
+    ActRequest, Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, JointLimits,
+    JointState, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy,
+    SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
+    StopHeard, SuddenSound, UpdateRound, UpdateStatus, VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -413,6 +418,8 @@ pub enum Act {
     Slide(Slide),
     /// The voice muted (true), as a long press of the button does it, or open again.
     Mute(bool),
+    /// The updater gives the lamp its moment, asked for so (`UpdateRound::asked`), or is over.
+    Update(Option<&'static str>),
     /// The base's button pressed for a moment, which is a stop.
     Press,
     /// One of the lamp's programs killed and started again, as after a fault of its own.
@@ -551,6 +558,9 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             }
             ("slide", "open") => Act::Slide(Slide::Open),
             ("slide", "closed") => Act::Slide(Slide::Closed),
+            ("update", "now") => Act::Update(Some(UpdateRound::ASKED_NOW)),
+            ("update", "auto") => Act::Update(Some(UpdateRound::ASKED_AUTO)),
+            ("update", "over") => Act::Update(None),
             ("mute", "") => Act::Mute(true),
             ("unmute", "") => Act::Mute(false),
             ("press", "") => Act::Press,
@@ -759,6 +769,10 @@ struct Out {
     camera: Option<Camera>,
     /// `voice/mute`, made at the first `mute` or `unmute`.
     mute: Option<Publisher>,
+    /// `update/status` and `act/request`, made at the first `update`.
+    update: Option<(Publisher, Publisher)>,
+    /// The updater's talk asked for and not taken back yet, with its round.
+    telling: Option<(u64, ActRequest)>,
 }
 
 impl Out {
@@ -802,6 +816,8 @@ impl Out {
             ))?,
             body: None,
             mute: None,
+            update: None,
+            telling: None,
             ears: stamped(bus.publisher_declared(
                 SoundClasses::TOPIC,
                 &SoundClasses::declaration(),
@@ -1415,6 +1431,30 @@ pub fn play_with(
                     }
                     muted = Some(*on);
                 }
+                Act::Update(asked) => {
+                    if out.update.is_none() {
+                        let says = |topic, declaration| {
+                            stamped(bus.publisher_declared(topic, &declaration, "update"))
+                        };
+                        out.update = Some((
+                            says(UpdateStatus::TOPIC, UpdateStatus::declaration())?,
+                            says(ActRequest::TOPIC, ActRequest::declaration())?,
+                        ));
+                    }
+                    if let Some((update, asks)) = out.update.as_mut() {
+                        let round = now_us / 1_000;
+                        update.publish_json(now_us, &updater(*asked, round))?;
+                        if let Some((round, talk)) = out.telling.take() {
+                            let over = ActRequest::of_update_over(&talk, round, now_us);
+                            asks.publish_json(now_us, &over)?;
+                        }
+                        if *asked == Some(UpdateRound::ASKED_NOW) {
+                            let talk = ActRequest::of_update(round, now_us);
+                            asks.publish_json(now_us, &talk)?;
+                            out.telling = Some((round, talk));
+                        }
+                    }
+                }
                 Act::LampStands(up) => {
                     if out.body.is_none() {
                         out.body = Some(body_publishers(bus)?);
@@ -1757,6 +1797,17 @@ fn sets_a_reminder(events: &[Event]) -> bool {
         .any(|event| matches!(event.act, Act::Remind(..)))
 }
 
+/// What the updater says of a round begun at `began` that gives the lamp its moment, `asked` for so;
+/// with none, of no round.
+fn updater(asked: Option<&str>, began: u64) -> Value {
+    let round = asked.map(|asked| {
+        json!({"started_at_unix_ms": began, "step_started_at_unix_ms": began, "asked": asked,
+            "waiting": UpdateRound::WAITING_GIVE_WAY})
+    });
+    let now = if round.is_some() { "switching" } else { "idle" };
+    json!({"running": null, "now": now, "last": null, "round": round})
+}
+
 /// Whether the scene mutes (`mute`, `unmute`): it says the mute as the voice does.
 fn mutes(events: &[Event]) -> bool {
     events.iter().any(|event| matches!(event.act, Act::Mute(_)))
@@ -1817,6 +1868,17 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         for writer in StopHeard::WRITERS {
             crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
         }
+    }
+    // The updater's asks are taken from its unit alone.
+    if events
+        .iter()
+        .any(|event| matches!(event.act, Act::Update(_)))
+    {
+        crate::units::standing_in_too(
+            &fs::canonicalize(&root)?,
+            ActRequest::UPDATER.unit,
+            ActRequest::UPDATER.user,
+        )?;
     }
     // The stream takes the camera's permission from the voice alone, and a picture from the eyes alone.
     let sees = uses_the_camera(&events);
@@ -2051,6 +2113,48 @@ mod tests {
             ]
         );
         assert_eq!(lines, ["thanks"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `update` says what the updater does: a round that gives the lamp its moment, by whose ask, and
+    /// over; and it asks for the talk of an Update now, and takes it back.
+    #[test]
+    fn an_update_in_a_scene_is_the_updaters_own_word() {
+        let dir = folder("update");
+        let events =
+            parse("0:01 update now\n0:02 update over\n0:03 update auto\n0:04 end\n").unwrap();
+        assert!(parse("0:01 update soon\n").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut says = bus
+            .subscribe_typed(UpdateStatus::TOPIC, "scene_test", UpdateStatus::TYPE)
+            .unwrap();
+        let mut asks = bus
+            .subscribe_typed(ActRequest::TOPIC, "scene_test", ActRequest::TYPE)
+            .unwrap();
+        let (mut told, mut asked) = (Vec::new(), Vec::new());
+        play_with(&events, &clock, &bus, &Options::default(), |_| {
+            while let Some(ask) = asks.recv(Duration::ZERO).unwrap() {
+                let ask: ActRequest = ask.parse().unwrap();
+                ask.check().unwrap();
+                asked.push(ask);
+            }
+            while let Some(said) = says.recv(Duration::ZERO).unwrap() {
+                let now: UpdateStatus = said.parse().unwrap();
+                let round = now.round.as_ref();
+                assert!(round.is_none_or(|round| round.giving_way() && now.now == "switching"));
+                told.push(round.map(|round| (round.asked_now(), round.asked_auto())));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(told, [Some((true, false)), None, Some((false, true))]);
+        let [talk, over] = &asked[..] else {
+            panic!("one talk and its end: {asked:?}");
+        };
+        assert_eq!(talk.action.kind, pai_msgs::ActionKind::Talk);
+        assert_eq!(over.action.kind, pai_msgs::ActionKind::Withdraw);
+        assert_eq!(over.action.what, talk.id);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -22,8 +22,9 @@ pub fn rank(from: ActFrom) -> u8 {
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
-        // A skill's step, an agent's or a computer's, as the brain's own acts and the run itself.
-        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent | ActFrom::Computer => 5,
+        // A skill's step, an agent's or a computer's, as the brain's own acts and the run itself. So
+        // is what a part of the lamp has to say: an answer goes before it.
+        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent | ActFrom::Computer | ActFrom::Part => 5,
         ActFrom::Expression => 6,
     }
 }
