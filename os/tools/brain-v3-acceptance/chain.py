@@ -702,7 +702,10 @@ def cases_of(bus, lines, start_us, hands=None):
     contacts = set()
     for m in bus.of["controls/touch"]:
         contact = (m.body.get("session_id"), m.body.get("contact_id"))
-        if m.body.get("name") == "head" and m.body.get("enabled") and contact not in contacts and m.at_us < bus.end_us - 5 * S:
+        # One while it speaks is flow 11's. A muted lamp is to do nothing at one.
+        speaks, muted = ([b.body for b in bus.on(topic, 0, m.at_us)][-1:] or [{}] for topic in ("voice/state", "voice/mute"))
+        free = speaks[0].get("state") != "speaking" and not muted[0].get("muted")
+        if m.body.get("name") == "head" and m.body.get("enabled") and contact not in contacts and free and m.at_us < bus.end_us - 5 * S:
             cases[2].append({"touch": m, "from": m.at_us, "id": f"touch at {(m.at_us - start_us) / S:.0f} s"})
         contacts.add(contact)
     works, going = {}, []

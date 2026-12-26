@@ -289,6 +289,7 @@ SCENES = {
     "made-settings-more": dict(made="settings-more", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-wishes": dict(made="wishes", at="10:00", speed=1, run=LOOP),
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
+    "made-touches": dict(made="touches", at="10:00", speed=1, run=LOOP),
     "made-stops": dict(made="stops", at="10:00", speed=1, run=LOOP),
     "made-forgets": dict(made="forgets", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "made-forgets-more": dict(made="forgets-more", at="10:00", speed=1, record=True, pages=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),

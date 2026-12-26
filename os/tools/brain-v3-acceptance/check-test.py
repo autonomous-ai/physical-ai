@@ -3029,6 +3029,40 @@ def made_reminders_test():
     expect("made-reminders: a wrong time left is bad", run(left="5 min 0 s"), 1, "CASE bad how long is left: told 300 s left of 240")
 
 
+def made_touches_test():
+    def run(how="speaking", quiet=20.3, again=None, asks=True, does=True, muted=True, told=True):
+        r = Recording().world(4.0)
+        if how in ("speaking", "twice"):
+            r.add(13.0, "voice/state", {"state": "speaking"})
+        if how == "muted":
+            r.add(19.0, "voice/mute", {"muted": muted})
+        hands = [20.0, 20.1] if how == "twice" else [20.0]
+        for contact, at_s in enumerate(hands if told else [], 1):
+            r.add(at_s, "controls/touch", {"contact_id": contact, "source": "head", "gesture": "touch"})
+        if how in ("speaking", "twice"):
+            r.add(quiet, "voice/state", {"state": "resting"})
+        elif asks:
+            r.add(20.4, "act/request", {"id": "h1", "from": "expression", "action": {"kind": "light"}})
+            if does:
+                r.add(20.5, "act/progress", {"id": "h1", "kind": "light", "status": "started"})
+        if again:
+            r.add(again, "voice/state", {"state": "speaking"})
+        r.files = {"cases.json": json.dumps({"cases": [{"how": how}]})}
+        return r.world(40.0).run("made-touches", "--cases", "{dir}/cases.json")
+    for how in ("speaking", "twice"):
+        expect(f"made-touches: {how}, quiet at once passes", run(how), 0, f"CASE ok touch-1: {how}: quiet after 0.3 s")
+    for how in ("rest", "nobody"):
+        expect(f"made-touches: {how}, answered passes", run(how), 0, f"CASE ok touch-1: {how}")
+        expect(f"made-touches: {how}, no answer is bad", run(how, asks=False), 1, "nothing was asked for within a second")
+    expect("made-touches: an answer never done is bad", run("rest", does=False), 1, "rest: what was asked for was never done")
+    expect("made-touches: quiet late is bad", run(quiet=22.0), 1, "CASE bad touch-1: speaking: quiet only after 2.0 s")
+    expect("made-touches: speaking again is bad", run(again=24.0), 1, "CASE bad touch-1: speaking: spoke again before anybody did")
+    expect("made-touches: muted, nothing done passes", run("muted", asks=False), 0, "CASE ok touch-1: muted")
+    expect("made-touches: muted, an answer is bad", run("muted"), 1, "CASE bad touch-1: muted: it answered, muted")
+    expect("made-touches: a mute that ends is bad", run("muted", asks=False, muted=False), 1, "it wasn't muted all through")
+    expect("made-touches: a hand not told shows nothing", run(told=False), 1, "0 hands told")
+
+
 def made_stops_test():
     def run(how="word", quiet=20.3, again=None, speaking=True, on_at=27.5, heard=True):
         r = Recording().world(4.0)
@@ -4060,6 +4094,7 @@ def main():
     made_wishes_test()
     made_new_lamp_test()
     made_stops_test()
+    made_touches_test()
     made_forgets_test()
     made_arrivals_test()
     made_returns_test()
