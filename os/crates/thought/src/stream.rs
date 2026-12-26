@@ -2835,13 +2835,23 @@ impl Stream {
         }
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
-        let last = |skill: &crate::fits::Skill| {
+        let since_us = |skill: &crate::fits::Skill| {
             let here = (self.did_skill.get(&skill.name)).map(|at_us| now_us.saturating_sub(*at_us));
             let kept = (skill.did_ms.zip(view.wall_ms))
                 .and_then(|(at_ms, now_ms)| now_ms.checked_sub(at_ms));
-            here.or(kept.map(|ms| ms * 1_000)).map(ago)
+            here.or(kept.map(|ms| ms * 1_000))
         };
-        let told = crate::fits::opening(skills, last, page);
+        let told = crate::fits::opening(skills, |skill| since_us(skill).map(ago), page);
+        // With each skill's own time alone it had to work out which came last, and thought for long.
+        let last = (skills.iter())
+            .filter_map(|skill| Some((since_us(skill)?, &skill.name)))
+            .min();
+        if let Some((us, name)) = last {
+            text.push_str(&format!(
+                "The last of these you did was {name}, {}.\n",
+                ago(us)
+            ));
+        }
         let n = self.fitted.1;
         let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, n);
         let forgot_us = view.forgot_us();

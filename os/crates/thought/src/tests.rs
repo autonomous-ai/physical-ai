@@ -3396,7 +3396,9 @@ async fn a_skill_is_told_with_how_long_ago_it_was_done() {
     ] {
         let mut water = skill("sip-of-water", "A hint to drink.", &[], false);
         water.did_ms = did_ms;
-        let (model, mut stream) = Picks::stream(&["none"], &[water]);
+        let mut plan = skill("tomorrows-plan", "Their next day.", &[], false);
+        plan.did_ms = Some(100_000);
+        let (model, mut stream) = Picks::stream(&["none"], &[plan, water]);
         let view = View {
             wall_ms: Some(1_000_000),
             ..awake()
@@ -3405,7 +3407,13 @@ async fn a_skill_is_told_with_how_long_ago_it_was_done() {
         let told = model.asked().pop().unwrap();
         let ago = "- sip-of-water: A hint to drink. You last did it 2 min ago.\n";
         assert_eq!(told.contains(ago), told_so, "{told}");
-        assert_eq!(told.contains("You last did"), told_so, "{told}");
+        // Which of them came last is told with the moment.
+        let last = match told_so {
+            true => "\nThe last of these you did was sip-of-water, 2 min ago.\n",
+            false => "\nThe last of these you did was tomorrows-plan, 15 min ago.\n",
+        };
+        assert!(told.contains(last), "{told}");
+        assert_eq!(told.matches("The last of these").count(), 1, "{told}");
     }
 }
 
