@@ -1043,7 +1043,7 @@ of each, and its kind and period as a declaration, are in
 
 | Topic | What it carries | Kind | Published by | How often |
 |---|---|---|---|---|
-| `mic2/over_voice` | The same 20 ms of microphone 2 as on `mic2/audio`, with a person over the lamp's voice kept, and more of that voice: for `pai-stop`, and for `pai-hear`, which reads the sound around such a word | stream | The voice, with `mic2/audio` | 50 a second |
+| `mic2/over_voice` | The same 20 ms of microphone 2 as on `mic2/audio`, with a person over the lamp's voice kept, and more of that voice: for `pai-stop`, and for `pai-hear`, which reads from it what is said over that voice. It is told just before the block of `mic2/audio` it goes with | stream | The voice, with `mic2/audio` | 50 a second |
 | `speaker/play` | The lamp's own sound, to be played, and "drop the rest" (0.252) | stream | `pai-speak`, not built yet | 50 a second while it speaks |
 | `speaker/played` | What of it was heard, and when, and how it ended (0.252) | stream | `pai-sound`, not built yet | 50 a second while it speaks |
 | `mic1/audio` | Sound, 20 ms at a time (16 kHz, one channel), as `json+pcm`: the plain microphone in the base. Read by `pai-hear` ([pai-hear.md](pai-hear.md)) | stream | The ears, with `PAI_BUS_AUDIO=on` in their unit and the senses open ([ears.md](ears.md)) | 50 a second |

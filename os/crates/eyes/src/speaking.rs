@@ -20,6 +20,7 @@
 //! less than [`LEAST_EYES_PX`] apart, turned more than [`MOST_TURN_DEG`]
 //! ([`STEADY_MOST_TURN_DEG`] for a meshed window with the switch),
 //! too new, or with jittering marks is `unknown`, never `no`.
+use crate::own_speech::Heard;
 use pai_msgs::{Speaking, SpeakingFrom, SpeakingState};
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
@@ -94,10 +95,10 @@ pub const LIPS_LEAST_OPEN: usize = 2;
 /// look's must reach to be fit.
 pub const LIPS_EYES_SHARE: f32 = 0.8;
 /// With `PAI_EYES_SPEAKING=on` too, `on` reads a face speaking only while
-/// the voice hears a line (`hearing/line`, from its first words until
-/// [`crate::mesh::AFTER_LINE_US`] after it is finished; the eyes are told by
-/// [`Mouths::set_line_heard`]): with no line heard, a `yes` is `no`
-/// ([`Reason::NotHeard`]). While one is heard, the mesh window is `yes` when
+/// the eyes hear somebody speak, a line ([`crate::own_speech`],
+/// [`Mouths::set_heard`]): with none heard, a `yes` is `no`
+/// ([`Reason::NotHeard`]), and while they aren't listening a moving mouth is
+/// not known ([`Reason::NoEars`]). While one is heard, the mesh window is `yes` when
 /// the look-to-look score says so or the lips opened and shut ([`lips`]).
 /// A face that moves its mouth
 /// in a quiet room (chewing, a smile, reading under its breath) is never
@@ -115,9 +116,7 @@ pub const HEARD_ENVIRONMENT: &str = "PAI_EYES_SPEAKING_HEARD";
 /// `on` exactly, with [`HEARD_ENVIRONMENT`] (development, the live attention
 /// check, #9157): the climb's best rule so far, HEARD_SPAN exact with the
 /// Light-ASD running-mean veto, live. While its line is open
-/// ([`Mouths::set_span`], `mesh::Heard::span`: the voice's own line by its
-/// speech marks, joined with the eyes' own spans with
-/// `PAI_EYES_SPEECH_OWN`), the one face
+/// ([`Mouths::set_heard`], the eyes' own speech spans), the one face
 /// near enough to be at the lamp ([`Mouths::set_alone`]) is read speaking
 /// (`from: heard`); with two or more, [`HEARD_ENVIRONMENT`]'s reading; with
 /// no line open, `no`. A `yes` is `no` when that face's Light-ASD reads since
@@ -419,8 +418,8 @@ pub struct Mouths {
     steady: bool,
     /// [`HEARD_ENVIRONMENT`].
     heard: bool,
-    /// [`Mouths::set_line_heard`]: whether the voice hears a line at this look.
-    line_heard: bool,
+    /// [`Mouths::set_heard`]: what the eyes heard at this look.
+    hears: Heard,
     /// [`Mouths::set_alone`]: the one face near enough to be someone at the
     /// lamp at this look, if exactly one is.
     alone: Option<u32>,
@@ -440,8 +439,6 @@ pub struct Mouths {
     /// its last look judged on reads, with its id and how many times the
     /// verdicts had been cleared then ([`crate::asd::Verdicts::cleared`]).
     judged: Option<(u32, crate::asd::Evidence, u64)>,
-    /// [`Mouths::set_span`]: when the voice's line open at this look began.
-    span_began: Option<u64>,
     /// [`Mouths::set_head_moved`].
     head_moved: bool,
     /// [`Mouths::set_head_moved`]: the head as read at this look's frame and
@@ -486,14 +483,17 @@ pub enum Reason {
     FewSteadyPairs,
     Mesh,
     Corners,
-    /// With `PAI_EYES_SPEAKING_HEARD`: the window read `yes`, but the voice
+    /// With `PAI_EYES_SPEAKING_HEARD`: the window read `yes`, but the eyes
     /// heard no line ([`HEARD_ENVIRONMENT`]), so it is `no`.
     NotHeard,
+    /// The window read `yes`, but the eyes weren't listening
+    /// ([`Heard::NotListening`]), so it is not known.
+    NoEars,
     /// With `PAI_EYES_SPEAKING_ASD`: while a line is heard, Light-ASD's
     /// verdict for this face's last second decides ([`crate::asd`]).
     Asd,
     /// With `PAI_EYES_SPEAKING_SPAN`: the one face near enough to be at the
-    /// lamp while the voice's line is open is read `yes` ([`SPAN_ENVIRONMENT`]).
+    /// lamp while a line is open is read `yes` ([`SPAN_ENVIRONMENT`]).
     Span,
     /// With `PAI_EYES_SPEAKING_SPAN`: a `yes` the face's Light-ASD reads since
     /// the line began vetoed ([`SPAN_ASD_VETO`]).
@@ -583,34 +583,18 @@ impl Mouths {
         }
     }
 
-    /// [`HEARD_ENVIRONMENT`] off: the eyes could not read `hearing/line`, so
-    /// the read is as without it.
-    pub fn drop_heard(&mut self) {
-        self.heard = false;
-        self.span = false;
+    /// [`HEARD_ENVIRONMENT`]: what the eyes' own ears heard as this look was
+    /// taken ([`crate::own_speech::Shared::heard_at_look`]). Read only with
+    /// the switch on. While they weren't listening a mouth that moves may be
+    /// chewing or may be speaking, so it is not known which; a still one is
+    /// `no` all the same.
+    pub fn set_heard(&mut self, heard: Heard) {
+        self.hears = heard;
     }
 
-    /// [`SPAN_ENVIRONMENT`] off: its line can't be read (`voice/activity`), so
-    /// [`HEARD_ENVIRONMENT`]'s reading stands, never `no` for want of a line.
-    pub fn drop_span(&mut self) {
-        self.span = false;
-    }
-
-    /// [`HEARD_ENVIRONMENT`]: whether the voice hears a line at this look
-    /// (`mesh::Heard::speech`). Read only with the switch on.
-    pub fn set_line_heard(&mut self, heard: bool) {
-        self.line_heard = heard;
-    }
-
-    /// [`SPAN_ENVIRONMENT`]: when the voice's line open at this look began, if
-    /// one is (`mesh::Heard::span`).
-    pub fn set_span(&mut self, began: Option<u64>) {
-        self.span_began = began;
-    }
-
-    /// When the voice heard at this look began, if one is ([`Mouths::set_span`]).
+    /// When the voice heard at this look began, if one is ([`Mouths::set_heard`]).
     pub fn voice_began(&self) -> Option<u64> {
-        self.span_began
+        self.hears.line()
     }
 
     /// The id of the one face near enough to be someone at the lamp at this
@@ -709,7 +693,18 @@ impl Mouths {
             None => scratch.insert(blank_diagnostic(turn_deg, open, None)),
         };
         let speaking = self.judge_window(id, marks, turn_deg, open, now_us, Some(&mut *detail));
-        // With SPAN (and HEARD): the voice's line by its speech marks, the one
+        if self.heard && self.hears == Heard::NotListening {
+            if speaking.state != SpeakingState::Yes {
+                return speaking;
+            }
+            detail.reason = Reason::NoEars;
+            return Speaking {
+                state: SpeakingState::Unknown,
+                from: None,
+                ..speaking
+            };
+        }
+        // With SPAN (and HEARD): the line by the eyes' own ears, the one
         // near face, and Light-ASD's running mean as a veto, before any other;
         // with Light-ASD asked and no read to veto by, as without SPAN.
         if self.span && self.heard {
@@ -723,7 +718,7 @@ impl Mouths {
         // With ASD (and HEARD), while a line is heard Light-ASD's verdict for
         // this face's last read decides, when it has one that stands.
         if self.heard
-            && self.line_heard
+            && self.hears.line().is_some()
             && let Some(verdict) = self.asd.as_ref().and_then(|asd| asd.of(id, now_us))
         {
             detail.reason = Reason::Asd;
@@ -738,9 +733,9 @@ impl Mouths {
                 lips: None,
             };
         }
-        // With HEARD, a face is read speaking only while the voice hears a
+        // With HEARD, a face is read speaking only while the eyes hear a
         // line: with none heard, a `yes` is `no`, whichever read gave it.
-        if self.heard && !self.line_heard && speaking.state == SpeakingState::Yes {
+        if self.heard && self.hears.line().is_none() && speaking.state == SpeakingState::Yes {
             detail.reason = Reason::NotHeard;
             return Speaking {
                 state: SpeakingState::No,
@@ -769,7 +764,7 @@ impl Mouths {
         now_us: u64,
         detail: &mut MouthDiagnostic,
     ) -> Speaking {
-        let Some(began) = self.span_began else {
+        let Some(began) = self.hears.line() else {
             detail.reason = Reason::NotHeard;
             return Speaking {
                 state: SpeakingState::No,
@@ -781,12 +776,6 @@ impl Mouths {
             Speaking {
                 state: SpeakingState::Yes,
                 from: Some(SpeakingFrom::Heard),
-                ..window
-            }
-        } else if !self.line_heard && window.state == SpeakingState::Yes {
-            detail.reason = Reason::NotHeard;
-            Speaking {
-                state: SpeakingState::No,
                 ..window
             }
         } else {
@@ -987,10 +976,10 @@ impl Mouths {
             if let Some(detail) = diagnostic.as_deref_mut() {
                 detail.reason = Reason::Mesh;
             }
-            // With HEARD, while the voice hears a line, the lips opening and
+            // With HEARD, while a line is heard, the lips opening and
             // shutting is `yes` on its own; otherwise the look-to-look score
             // below decides, as it does with the switch off.
-            let inside = self.heard && self.line_heard;
+            let inside = self.heard && self.hears.line().is_some();
             if inside && let Some((SpeakingState::Yes, score)) = lips(&looks, self.steady) {
                 return Speaking {
                     state: SpeakingState::Yes,
@@ -2661,7 +2650,7 @@ mod lips_tests {
             .enumerate()
             .map(|(at, &(eyes, turn, open, moved))| {
                 mouths.set_head_moved(Some(moved), 0);
-                mouths.set_line_heard(lips);
+                mouths.set_heard(Heard::listening(lips.then_some(0)));
                 let (said, detail) = mouths.judge_with_diagnostics(
                     1,
                     &marks(eyes),
@@ -2850,7 +2839,7 @@ mod lips_tests {
                 .enumerate()
                 .map(|(at, &(eyes, turn, open, moved))| {
                     mouths.set_head_moved(Some(moved), 0);
-                    mouths.set_line_heard(line);
+                    mouths.set_heard(Heard::listening(line.then_some(0)));
                     mouths
                         .judge(1, &marks(eyes), Some(turn), Some(open), at as u64 * 250_000)
                         .state
@@ -2934,7 +2923,7 @@ mod lips_tests {
 #[cfg(test)]
 mod heard_tests {
     //! `PAI_EYES_SPEAKING_HEARD` (#9157): a face is read speaking only while
-    //! the voice hears a line, and while one is, by the score or the lips.
+    //! the eyes hear a line, and while one is, by the score or the lips.
     use super::*;
 
     fn marks(eyes: f32) -> [(f32, f32); 5] {
@@ -2949,7 +2938,7 @@ mod heard_tests {
 
     /// Every verdict over meshed looks 250 ms apart, the head still, a face
     /// turned 5 degrees with its eyes 20 px apart: each look's `mouth_open`
-    /// and whether the voice heard a line at it.
+    /// and whether a line was heard at it.
     fn each(heard: bool, looks: &[(f32, bool)]) -> Vec<(SpeakingState, Reason)> {
         let mut mouths = Mouths {
             steady: true,
@@ -2961,7 +2950,7 @@ mod heard_tests {
             .enumerate()
             .map(|(at, &(open, line))| {
                 mouths.set_head_moved(Some(false), 0);
-                mouths.set_line_heard(line);
+                mouths.set_heard(Heard::listening(line.then_some(0)));
                 let (said, detail) = mouths.judge_with_diagnostics(
                     1,
                     &marks(20.0),
@@ -3002,6 +2991,37 @@ mod heard_tests {
                 said[4..].iter().all(|state| *state == SpeakingState::Yes),
                 "{line}: {said:?}"
             );
+        }
+    }
+
+    #[test]
+    fn eyes_that_cannot_hear_say_a_moving_mouth_is_not_known() {
+        let talking = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035];
+        for span in [false, true] {
+            for (opens, wanted) in [
+                (talking.as_slice(), (SpeakingState::Unknown, Reason::NoEars)),
+                (&[0.003], (SpeakingState::No, Reason::Mesh)),
+            ] {
+                let mut mouths = Mouths::heard_for_tests(span);
+                let mut said = None;
+                for look in 0..16u64 {
+                    let at_us = look * 250_000;
+                    mouths.set_head_moved(Some(false), 0);
+                    mouths.set_heard(Heard::NotListening);
+                    mouths.set_alone(Some(1), None);
+                    let open = opens[look as usize % opens.len()];
+                    let (speaking, why) = mouths.judge_with_diagnostics(
+                        1,
+                        &marks(20.0),
+                        Some(5.0),
+                        Some(open),
+                        at_us,
+                    );
+                    assert_ne!(speaking.state, SpeakingState::Yes, "{look}");
+                    said = Some((speaking.state, why.reason));
+                }
+                assert_eq!(said, Some(wanted), "span {span}");
+            }
         }
     }
 
@@ -3106,8 +3126,7 @@ mod span_tests {
         (0..8u64)
             .map(|look| {
                 mouths.set_head_moved(Some(false), 0);
-                mouths.set_line_heard(began.is_some());
-                mouths.set_span(began);
+                mouths.set_heard(Heard::listening(began));
                 mouths.set_alone(alone, None);
                 let (said, detail) = mouths.judge_with_diagnostics(
                     1,
@@ -3140,8 +3159,7 @@ mod span_tests {
         (0..8u64)
             .map(|look| {
                 mouths.set_head_moved(Some(false), 0);
-                mouths.set_line_heard(began.is_some());
-                mouths.set_span(began);
+                mouths.set_heard(Heard::listening(began));
                 mouths.set_alone(Some(1), None);
                 let (said, detail) = mouths.judge_with_diagnostics(
                     1,
@@ -3215,8 +3233,7 @@ mod span_tests {
         };
         mouths.set_asd(verdicts);
         mouths.set_head_moved(Some(false), 0);
-        mouths.set_line_heard(true);
-        mouths.set_span(Some(minute));
+        mouths.set_heard(Heard::listening(Some(minute)));
         mouths.set_alone(Some(1), None);
         let (said, detail) = mouths.judge_with_diagnostics(
             1,
@@ -3403,8 +3420,7 @@ mod span_tests {
             verdicts.record(1, 1_000_000, &[-5.0; 25]);
             let look = |mouths: &mut Mouths, id, was, at_us| {
                 mouths.set_head_moved(Some(false), 0);
-                mouths.set_line_heard(true);
-                mouths.set_span(Some(1));
+                mouths.set_heard(Heard::listening(Some(1)));
                 mouths.set_alone(Some(id), was);
                 let face = marks(20.0);
                 mouths.judge(id, &face, Some(5.0), Some(0.004), at_us).state
@@ -3441,8 +3457,7 @@ mod span_tests {
         now_us: u64,
     ) -> (SpeakingState, Reason) {
         mouths.set_head_moved(Some(false), 0);
-        mouths.set_line_heard(true);
-        mouths.set_span(Some(began));
+        mouths.set_heard(Heard::listening(Some(began)));
         mouths.set_alone(alone, None);
         let (said, detail) =
             mouths.judge_with_diagnostics(id, &marks(20.0), Some(5.0), Some(open), now_us);
@@ -3764,7 +3779,7 @@ mod asd_tests {
             .enumerate()
             .map(|(at, &open)| {
                 mouths.set_head_moved(Some(false), 0);
-                mouths.set_line_heard(line);
+                mouths.set_heard(Heard::listening(line.then_some(0)));
                 mouths.set_alone(Some(1), None);
                 let (said, detail) = mouths.judge_with_diagnostics(
                     1,

@@ -168,6 +168,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ActLibrary::TOPIC,
     HearingLine::TOPIC,
     HearingLine::BESIDE,
+    HearingHeard::TOPIC,
     HearingWord::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
@@ -558,7 +559,7 @@ impl Audio {
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
     /// Microphone 2 at the same moment as `mic2/audio`, cleaned so that a person who speaks while
     /// the lamp does is kept, and more of the lamp's own voice with them. For who listens for one
-    /// word it knows; who asks whether anybody speaks at all reads `mic2/audio`.
+    /// word it knows, or reads what is said; who asks whether anybody speaks at all reads `mic2/audio`.
     pub const OVER_VOICE_TOPIC: &str = "mic2/over_voice";
     /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
@@ -4015,6 +4016,7 @@ mod tests {
                 super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
                 super::HearingLine::BESIDE,
+                super::HearingHeard::TOPIC,
                 super::HearingWord::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,

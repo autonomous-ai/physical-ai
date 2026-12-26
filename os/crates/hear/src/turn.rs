@@ -18,7 +18,7 @@ pub const BLOCK: usize = 160;
 pub const BLOCK_US: u64 = 10_000;
 
 /// Kept from before a line, in blocks.
-const LEAD: usize = 30;
+pub(crate) const LEAD: usize = 30;
 /// Speech blocks that begin a line.
 const BEGINS: u32 = 6;
 /// A block scored this is speech; scored [`SURE`], surely so.

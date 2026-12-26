@@ -262,16 +262,21 @@ pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 5] = [
+pub const NOT_OFFERED: [&str; 9] = [
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
-    // The lamp's own parts ask these four of each other: whether a person speaks in a sound, the next
-    // line for a paired computer, what people said on days that are over, and the lamp's words before
-    // they are said.
+    // Between the lamp's own parts: whether a person speaks in a sound, up to where the hearing has
+    // decided and the line that is open, the next line for a paired computer, what people said on days
+    // that are over, where the lamp's own services are asked, the lamp's words before they are said, the
+    // words of a piece of work, and whose voice a sound is.
     "ears/somebody",
+    "hearing/heard",
     "hearing/open",
     "memory/night",
+    "relay/near",
     "speak/say",
+    "tasks/read",
+    "voices/whose",
 ];
 
 /// Topics released programs know that nothing on this lamp says any more, each with its type and
@@ -307,7 +312,7 @@ pub const GONE: [(&str, &str, &str); 24] = [
     (
         "attention/addressed",
         "pai_msgs/Addressed",
-        "read talking_to in world/state (lamp, each_other or unknown) to know whom the last words were for",
+        "read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown",
     ),
     (
         "brain/events",
@@ -400,17 +405,31 @@ pub fn gone(topic: &str) -> String {
     format!("{topic} is no longer sent: {instead}.")
 }
 
+/// Whether `end` is what the bus tells of a service, after its name.
+fn of_an_ask(end: &str) -> bool {
+    matches!(end, "/request" | "/reply" | "/done")
+}
+
+/// Whether `end` is what the bus tells of an action, after its name.
+fn of_an_action(end: &str) -> bool {
+    matches!(end, "/feedback" | "/result" | "/status")
+        || (end.strip_prefix("/goal"))
+            .or_else(|| end.strip_prefix("/cancel"))
+            .is_some_and(of_an_ask)
+}
+
 /// Whether `topic` is what the bus tells of a service or an action of the lamp's.
 fn of_a_service(topic: &str) -> bool {
-    let ask = |end: &str| matches!(end, "/request" | "/reply" | "/done");
     let ends = |name: &&str| topic.strip_prefix(*name);
-    SERVICES.iter().filter_map(ends).any(ask)
-        || ACTIONS.iter().filter_map(ends).any(|end| {
-            matches!(end, "/feedback" | "/result" | "/status")
-                || (end.strip_prefix("/goal"))
-                    .or_else(|| end.strip_prefix("/cancel"))
-                    .is_some_and(ask)
-        })
+    SERVICES.iter().filter_map(ends).any(of_an_ask)
+        || ACTIONS.iter().filter_map(ends).any(of_an_action)
+}
+
+/// Whether `topic` is one of [`NOT_OFFERED`], or what the bus tells of a service or an action that is.
+pub fn not_offered(topic: &str) -> bool {
+    (NOT_OFFERED.iter())
+        .filter_map(|name| topic.strip_prefix(name))
+        .any(|end| end.is_empty() || of_an_ask(end) || of_an_action(end))
 }
 
 /// Whether `topic` is on a list of those programs are offered.
@@ -422,7 +441,7 @@ fn is_offered(topic: &str) -> bool {
 /// publishes on it, or made it.
 pub fn why_not(topic: &str, type_name: &str, a_clients: bool) -> Option<String> {
     let offered = is_offered(topic) && !never_offered(topic);
-    let looked_at = NOT_OFFERED.contains(&topic) || never_offered(topic);
+    let looked_at = not_offered(topic) || never_offered(topic);
     // What says no type on the virtual lamp is a stand-in somebody runs there by hand.
     let by_hand = pai_bus::sim_units::SIM_PATHS && type_name == UNDECLARED;
     let a_programs = type_name == CLIENT_TYPE || (type_name == UNDECLARED && a_clients) || by_hand;

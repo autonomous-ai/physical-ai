@@ -2656,6 +2656,8 @@ fn own_remark(request: &ActRequest) -> bool {
 /// remark, a greeting, a skill's words or its light. Not an answer or what goes with its phrases, nor what a
 /// person asked for or set for a time, an app's tap, the light that is owed, or a warning of a part's. A
 /// computer's program lights the lamp and lets it go dark as ever: somebody chose it, and a light says nothing.
+/// What the thinking has to say goes to `pai-mind`, which words it: a danger is said, and by its words alone is
+/// it known for one (`Mind::fits_beside_somebody_in_need`).
 fn unasked(request: &ActRequest) -> bool {
     let lights = match request.action.kind {
         ActionKind::Light => true,
@@ -2671,7 +2673,8 @@ fn unasked(request: &ActRequest) -> bool {
         );
     // Each asker by its name, so that a new one can't go by unweighed.
     let by_itself = match request.from {
-        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent => shows,
+        ActFrom::Thought => shows && request.action.kind != ActionKind::Talk,
+        ActFrom::Skill | ActFrom::Agent => shows,
         ActFrom::Computer | ActFrom::Program => shows && !lights,
         ActFrom::Talk => shows && request.phrase().is_none(),
         ActFrom::Attention | ActFrom::Expression | ActFrom::App | ActFrom::Gate | ActFrom::Part => {
@@ -2862,7 +2865,7 @@ mod tests {
         };
         let own = |from: &str, kind: &str, what: &str| req("a-1", "a", from, kind, what);
         for unasked in [
-            own("thought", "talk", "ask about the box"),
+            own("thought", "body", "stand"),
             own("thought", "act", "happy_wiggle"),
             own("thought", "light", "blue"),
             own("thought", "skill", "dance"),
@@ -2911,6 +2914,8 @@ mod tests {
             own("computer", "call", "settle"),
             own("gate", "body", "stop"),
             own("thought", "note", "today: he was sad"),
+            // It may be of a danger: whoever words it knows.
+            own("thought", "talk", "tell them that the pan is on fire"),
         ] {
             assert_eq!(held(&goes, &in_need), None, "{goes:?}");
         }
