@@ -44,7 +44,7 @@
 | `room/state` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
-| `voice/state` | – | `pai-act`, `pai-voice` |
+| `voice/state` | – | `pai-voice` |
 | `world/state` | kept | `pai-world` |
 
 From the hardware: the servos' own readings.
@@ -74,7 +74,7 @@ To the hardware: the servos.
 
 | It asks | Answered by |
 |---|---|
-| `speak/say` | `pai-act` |
+| `speak/say` | – |
 | `voice/say` (the design's; not seen in the code) | `pai-voice` |
 
 ## Its code and tests

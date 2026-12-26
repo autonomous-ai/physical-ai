@@ -84,7 +84,7 @@
 | `voice/mute` | – | – |
 | `voice/privacy` | – | – |
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-act` |
+| `voice/state` | – | – |
 
 From the hardware: microphone 2.
 
@@ -99,7 +99,7 @@ From the hardware: microphone 2.
 | `consent/state` | – | `pai-mind`, `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
 | `hearing/line` | event | `pai-act`, `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
-| `hearing/turn` | kept | `pai-act`, `pai-body`, `pai-mind`, `pai-world` |
+| `hearing/turn` | kept | `pai-body`, `pai-mind`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `memory/rules` | – | `pai-skills` |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
@@ -150,7 +150,7 @@ To the hardware: the speaker.
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |
-| `search/ask` | `pai-search` |
+| `search/ask` (the design's; not seen in the code) | `pai-search` |
 | `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
 | `voice/talk` | – |

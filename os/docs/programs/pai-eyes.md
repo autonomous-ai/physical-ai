@@ -40,7 +40,7 @@ one picture for one ask, is.
 | `voice/activity` | – | `pai-voice` |
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
-| `voice/state` | – | `pai-act`, `pai-voice` |
+| `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
 
 From the hardware: the camera.

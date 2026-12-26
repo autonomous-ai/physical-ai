@@ -31,7 +31,6 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
-| `hearing/turn` | kept | `pai-voice` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
 | `mind/decision` | event | `pai-mind` |
@@ -42,7 +41,6 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `room/presence` | – | `pai-eyes` |
 | `setup/language` | – | `pai-setup` |
 | `setup/voice` | – | `pai-setup` |
-| `speaker/played` | – | – |
 | `tasks/progress` | kept | `pai-tasks` |
 | `voice/line` | – | `pai-voice` |
 | `voice/now` | – | `pai-speak`, `pai-voice` |
@@ -63,19 +61,12 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `policy/decisions` | event | no program |
 | `reports/request` | – | `pai-cloud` |
 | `robot/outcome` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
-| `speaker/play` | – | no program |
-| `voice/line` | – | `pai-control`, `pai-mind`, `pai-name`, `pai-peek`, `pai-stop`, `pai-thought`, `pai-world` |
-| `voice/now` | – | `pai-mind` |
-| `voice/phrase` | event | no program |
-| `voice/saying` | event | `pai-name`, `pai-stop` |
-| `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-voice`, `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
 | `act/ask` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills` |
-| `speak/say` | `pai-body`, `pai-cloud`, `pai-seen` |
 
 | It asks | Answered by |
 |---|---|
@@ -100,7 +91,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 - **On a lamp:** `os/deploy/product/pai-act.service`
 - **Tests:** beside the code and in `os/crates/act/tests/full_log.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-act`
-- **Scenes that check a topic it writes:** `act-added`, `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-from-then-on`, `asked-while-writing`, `company-answered`, `company-unanswered`, `cut-by-sound`, `cut-then-go-on`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `reminder-asked`, `repeat-focus`, `repeat-long`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-need-focus`, `seam-offer-yes`, `seam-one-giver`, `seam-record`, `seam-same-ask`, `seam-stand-fold`, `seam-stop-waits`, `seam-wish-left`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-said`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `words-of-harm`
+- **Scenes that check a topic it writes:** `act-added`, `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-giver`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 
