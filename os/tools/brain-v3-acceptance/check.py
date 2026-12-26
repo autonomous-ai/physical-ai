@@ -56,7 +56,7 @@ SCENES += ("come-back", "made-returns")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
-SCENES += ("made-touches", "made-slide", "made-company")
+SCENES += ("made-jobs", "made-touches", "made-slide", "made-company")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5233,6 +5233,124 @@ def never_begun_again(messages, case):
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.
 TIMER_TOLD_WITHIN_US = 10_000_000
+
+
+def scene_made_jobs(messages, report, args, requests):
+    """One play, even for the pair. Judge what was heard, handed over and said, independently."""
+    case, = the_cases(report, args)
+    name = f"{case['kind']} | {case['number']}"
+    orders, fault = case["orders"], case["fault"]
+    wrong = []
+    decisions = [m for m in on(messages, "mind/decision") if any(v == "run" for v, _ in task_acts(m))]
+    outcomes = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"
+                and (m.payload.get("what") or "").partition(".")[0] == "run"]
+    progress = [(m, w) for m in on(messages, "tasks/progress") for w in m.payload.get("tasks", [])]
+    if not progress:
+        progress = [(m, w) for m in on(messages, "world/state")
+                    for w in (m.payload.get("self") or {}).get("tasks") or []]
+    said = lines_of_its_own(messages)
+    spans = speaking_spans(messages)
+    normal = lambda text: " ".join(text.lower().strip(" .!?").split())
+    lines = lambda text: [m for m in said if normal(m.payload["text"]) == normal(text)]
+    report.say("INFO", "jobs", f"{name} {fault} acts {[(m.n, task_acts(m)) for m in decisions]} "
+               f"runs {[(m.n, m.payload.get('ask'), m.payload.get('outcome')) for m in outcomes]} "
+               f"said {[(m.n, m.payload['text'], bool(m.payload.get('cut'))) for m in said]}")
+    run_count = 0 if fault else len(orders)
+    if len(decisions) != len(orders):
+        wrong.append(f"{len(decisions)} task decisions for {len(orders)} asks")
+    if len(outcomes) != run_count and not fault:
+        wrong.append(f"{len(outcomes)} outcomes for {run_count} jobs")
+    if len({w.get("id") for _, w in progress}) != run_count:
+        wrong.append("wrong number of distinct jobs on the bus")
+    if fault:
+        if any(m.payload.get("outcome") == "did" for m in outcomes) or progress:
+            wrong.append("started despite unavailable target")
+        if any(("run", "accepted") in task_acts(m) for m in decisions):
+            wrong.append("accepted despite unavailable target")
+    if len(orders) == 2:
+        grouped = Counter(m.n for m, w in progress if w.get("status") == "started")
+        if max(grouped.values(), default=0) < 2:
+            wrong.append("jobs never working together")
+    for order in orders:
+        goal, label = order["goal"], order["name"]
+        asks = [m for m in heard_lines(messages) if goal in normal(m.payload["text"])]
+        if len(asks) != 1:
+            wrong.append(f"{label} heard {len(asks)} times")
+            continue
+        ask = asks[0]
+        if fault:
+            if not decisions or decisions[0].n < ask.n:
+                wrong.append("no refusal on the asking")
+            no = lines("I couldn't start that job.")
+            if len(no) != 1 or no[0].n <= ask.n or no[0].payload.get("cut") or len(said) != 1:
+                wrong.append("failure not told honestly once")
+            continue
+        matching = [(m, w) for m, w in progress if w.get("goal") == goal and w["status"] == "started"]
+        if not matching:
+            wrong.append(f"{label} never started")
+            continue
+        first, work = matching[0]
+        if first.n <= ask.n:
+            wrong.append(f"{label} started before asked")
+        ran = [m for m in decisions if m.n > ask.n and ("run", "accepted") in task_acts(m)
+               and m.payload.get("cause_id") == work.get("cause")]
+        if len(ran) != 1:
+            wrong.append(f"{label} not accepted on its line")
+        ack = lines(order["ack"])
+        if len(ack) != 1 or ack[0].n <= ask.n or ack[0].payload.get("cut"):
+            wrong.append(f"{label} missing or repeated acknowledgement")
+        if case["stop"]:
+            stops = [m for m in heard_lines(messages) if "stop that task" in normal(m.payload["text"])]
+            if len(stops) != 1 or stops[0].n <= first.n:
+                wrong.append("no stop heard during the job")
+                continue
+            stop = stops[0]
+            accepted = [m for m in on(messages, "mind/decision") if m.n > stop.n and ("stop", "accepted") in task_acts(m)]
+            if len(accepted) != 1:
+                wrong.append("stop not accepted once")
+            if len(outcomes) != 1 or outcomes[0].n <= stop.n or outcomes[0].payload.get("outcome") != "cut":
+                wrong.append("job not cut on request")
+            told = lines("I stopped it.")
+            if len(told) != 1 or told[0].n <= stop.n or told[0].payload.get("cut"):
+                wrong.append("stop not told once")
+            continue
+        ends = [m for m in outcomes if m.payload.get("cause") == work.get("cause") and
+                m.payload.get("outcome") == "did" and m.n > first.n]
+        if len(ends) != 1:
+            wrong.append(f"{label} lacks its own success")
+            continue
+        end = ends[0]
+        if case["lasts"] == 3600 and end.at_us - ask.at_us < 3600_000_000:
+            wrong.append("ended before an hour elapsed")
+        if ack and ack[0].n >= end.n:
+            wrong.append(f"{label} acknowledged after it ended")
+        told = lines(order["end"])
+        if len(told) != 1:
+            wrong.append(f"{label} told {len(told)} times")
+            continue
+        line = told[0]
+        # For a spoken reply, voice/said is the beginning and voice/line is the end.
+        # Match both words and request. An exact line is recorded when it starts.
+        began = [m for m in on(messages, "voice/said") if normal(m.payload.get("text") or "") == normal(order["end"])]
+        if line.payload.get("source") == "reply":
+            if len(began) != 1:
+                wrong.append(f"{label} began {len(began)} times")
+            elif began[0].n > line.n or began[0].payload.get("request") != line.payload.get("request"):
+                wrong.append(f"{label} mismatched speech")
+        start = began[0] if began else line
+        if start.n <= end.n or line.payload.get("cut"):
+            wrong.append(f"{label} early or cut")
+        if any(start.at_us < b and a <= line.at_us for a, b in spans):
+            wrong.append(f"{label} talked over them")
+        # As for timers, allow ten seconds from the first quiet moment.
+        free = next((b for a, b in spans if a <= end.at_us < b), end.at_us)
+        if line.at_us > free + TIMER_TOLD_WITHIN_US:
+            wrong.append(f"{label} late")
+    if not fault and len(said) != 2 * run_count:
+        wrong.append(f"{len(said)} spoken lines for {run_count} jobs")
+    if lines("The job is done.") or (not fault and lines("I couldn't start that job.")):
+        wrong.append("extra or contradictory result")
+    one_case(report, name, wrong, "refusal heard once" if fault else "started, acknowledged and told once each")
 
 
 def scene_made_timers(messages, report, args, requests):
