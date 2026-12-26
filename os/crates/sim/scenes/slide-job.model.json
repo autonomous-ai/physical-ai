@@ -1,0 +1,10 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "what's the time", "say": "Just after ten."},
+    {"when": "has a word for them", "say": "Your notes are tidy."},
+    {"when": "tidy my notes", "calls": [{"name": "start_agent_task", "arguments": {"task": "tidy my notes"}}]},
+    {"role": "tool", "say": "My agent's on it."},
+    {"again": true, "say": "Okay."}
+  ]
+}
