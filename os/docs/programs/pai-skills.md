@@ -24,7 +24,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
-| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-voice` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
@@ -50,7 +50,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `mind/decision` | event | `pai-mind` |
 | `ring/unplug_state` | – | – |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |

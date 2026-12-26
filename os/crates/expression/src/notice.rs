@@ -62,8 +62,8 @@
 //! it nor are cut by it.
 use crate::glow;
 use pai_msgs::{
-    ActRequest, CalledWhy, Faces, Light, LightPattern, PatternKind, TurnState, WorldEventKind,
-    WorldHappened, WorldView,
+    ActRequest, CallKind, CalledWhy, Faces, Light, LightPattern, PatternKind, TurnState,
+    WorldEventKind, WorldHappened, WorldView,
 };
 
 /// How sure `pai-name` is, in percent, when the light lifts at a word like the lamp's name: a person
@@ -113,8 +113,12 @@ pub struct Said {
     pub call: Option<String>,
     /// When its name was last heard, or something that may be it, from the first sign on.
     pub name: Option<u64>,
+    /// Whether the newest line is over, and nobody has said yet whom it was for ([`unjudged`]).
+    pub unjudged: bool,
     /// Whether the newest line is over and may well have been for somebody else ([`to_others`]).
     pub to_others: bool,
+    /// The line judged last, when it was for the lamp and wants an answer ([`for_it`]).
+    pub for_it: Option<String>,
     /// The light that shows, whoever asked for it, under any sign of its own.
     pub light: Option<Light>,
 }
@@ -124,7 +128,9 @@ impl Said {
         Self {
             line: line_for_it(view).map(str::to_owned),
             call: call(view).map(str::to_owned),
+            unjudged: unjudged(view),
             to_others: to_others(view),
+            for_it: for_it(view).map(str::to_owned),
             light: (view.lamp.as_ref())
                 .and_then(|lamp| lamp.light.as_ref())
                 .map(|shows| shows.light.clone()),
@@ -160,12 +166,25 @@ fn last_to_others(view: &WorldView) -> bool {
 /// people go on talking to each other, as far as anyone knows. Its verdict settles it either way:
 /// what the lamp thinks of after that is no line of theirs.
 fn to_others(view: &WorldView) -> bool {
+    unjudged(view) && last_to_others(view)
+}
+
+/// Whether the newest line is over and has no verdict yet.
+fn unjudged(view: &WorldView) -> bool {
     let signals = view.signals.as_ref();
     let over = signals.and_then(|now| now.turn.as_ref());
     let judged = signals.and_then(|now| now.verdict.as_ref());
     over.is_some_and(|turn| {
         turn.state == TurnState::Ended && judged.is_none_or(|verdict| verdict.line != turn.line)
-    }) && last_to_others(view)
+    })
+}
+
+/// The line judged last, when the lamp owes it an answer: what `pai-speak` thinks of, by the same
+/// word of `pai-mind`'s. It may come after the line's end.
+fn for_it(view: &WorldView) -> Option<&str> {
+    let verdict = view.signals.as_ref()?.verdict.as_ref()?;
+    let quiet = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
+    (verdict.called.open && !quiet && !verdict.line.is_empty()).then_some(verdict.line.as_str())
 }
 
 /// The line the one attended to says now, when it may be for the lamp: it is
@@ -296,7 +315,7 @@ pub struct Notice {
     signed: Option<Option<u64>>,
     /// The line that calls it, answered.
     called: Option<String>,
-    /// The newest line that was the lamp's, or may be: what it thinks of.
+    /// The newest line judged to be for the lamp: what it thinks of.
     line: Option<String>,
     /// What the ring was last asked for a call.
     named: Option<ActRequest>,
@@ -354,15 +373,22 @@ fn point(clock_id: &str, now_us: u64) -> ActRequest {
 impl Notice {
     /// That it thinks, for as long as it does: asked as it begins, in the place of the lift for the
     /// line that is over, and asked on. True with the ask that begins it. It doesn't begin at a line
-    /// that may well have been for somebody else; one that goes round already goes on.
+    /// that may well have been for somebody else; one that goes round already goes on. It says which
+    /// line as soon as that is known: none while the newest is over and not judged, as it may be that one.
     pub fn thinks(
         &mut self,
         now_us: u64,
         clock_id: &str,
         thinks: bool,
-        to_others: bool,
+        said: Option<&Said>,
         may: May,
     ) -> Option<(bool, ActRequest)> {
+        if let Some(line) = said.and_then(|said| said.for_it.as_ref()) {
+            self.line = Some(line.clone());
+        }
+        let to_others = said.is_some_and(|said| said.to_others);
+        let unjudged = said.is_some_and(|said| said.unjudged);
+        let line = self.line.as_deref().filter(|_| !unjudged);
         if !(thinks && may.answer && (self.thinking.is_some() || !to_others)) {
             self.thinking = None;
             return None;
@@ -370,15 +396,18 @@ impl Notice {
         let Some(ask) = &mut self.thinking else {
             self.named = None;
             let mut point = point(clock_id, now_us);
-            for_line(&mut point, self.line.as_deref());
+            for_line(&mut point, line);
             let ask = self.thinking.insert(point);
             return Some((true, ask.clone()));
         };
         let lifted = (self.named.as_ref()).is_some_and(|lift| now_us < lift.at_us + LOOK_US);
-        if lifted || now_us < ask.at_us + LOOK_US / 2 {
+        let named = ask.action.args.get("line").and_then(|line| line.as_str());
+        let news = line.is_some() && line != named;
+        if lifted || !news && now_us < ask.at_us + LOOK_US / 2 {
             return None;
         }
         ask.at_us = now_us;
+        for_line(ask, line);
         Some((false, ask.clone()))
     }
 
@@ -398,9 +427,6 @@ impl Notice {
             .filter(|sign| newest.is_some_and(|last| last != Some(*sign)));
         let line = said.call.as_deref();
         let its = line.or(said.line.as_deref());
-        if let Some(its) = its {
-            self.line = Some(its.to_owned());
-        }
         let calls = line.filter(|line| self.called.as_deref() != Some(*line));
         self.called = line.map(str::to_owned);
         // What it thinks of is a line that is over.
@@ -849,12 +875,13 @@ mod tests {
         };
         let mut talk = line_said("l-1");
         talk.call = talk.line.clone();
+        talk.for_it = talk.line.clone();
         let mut notice = Notice::default();
         let person = white(2);
         assert!(!named(&mut notice, (0, S), &talk, &person).is_empty());
         let mut asks = Vec::new();
         for now in (S..6 * S).step_by(20_000) {
-            asks.extend(notice.thinks(now, "boot", now < 5 * S, false, held));
+            asks.extend(notice.thinks(now, "boot", now < 5 * S, Some(&talk), held));
             // Its line may be named for a while yet.
             assert!(
                 named(&mut notice, (now, now + 1), &talk, &person).is_empty(),
@@ -888,7 +915,7 @@ mod tests {
             } else {
                 signed(2 * S)
             };
-            let points = notice.thinks(now, "boot", true, false, all(true));
+            let points = notice.thinks(now, "boot", true, Some(&said), all(true));
             lit.extend(points.map(|(_, ask)| (now, ask.id)));
             let lifts = named(&mut notice, (now, now + 1), &said, &person);
             lit.extend(lifts.into_iter().map(|(at, _, ask)| (at, ask.id)));
@@ -944,6 +971,18 @@ mod tests {
             assert!(!calls(true, true, Some("window"), state), "to each other");
         }
         assert!(!calls(true, false, Some("name"), "ended"));
+        // Which it thinks of, once that is judged: over or not, by its name, a hand or its words.
+        for state in ["speaking", "ended"] {
+            for (why, of) in [
+                (None, None),
+                (Some("name"), Some("now")),
+                (Some("for_me"), Some("now")),
+            ] {
+                let said = said(false, true, why, state);
+                assert_eq!(said.for_it.as_deref(), of, "{why:?} {state}");
+                assert_eq!(said.unjudged, state == "ended" && why.is_none());
+            }
+        }
         // What it may think of: any line but one that follows a line to somebody else, till it is judged.
         for (others, why, state, to_others) in [
             (true, None, "ended", true),
@@ -966,7 +1005,11 @@ mod tests {
     fn no_point_begins_at_a_line_to_somebody_else() {
         let mut notice = Notice::default();
         let mut thinks = |now: u64, thinks: bool, to_others: bool| {
-            (notice.thinks(now, "boot", thinks, to_others, all(true))).map(|(begins, _)| begins)
+            let said = Said {
+                to_others,
+                ..Said::default()
+            };
+            (notice.thinks(now, "boot", thinks, Some(&said), all(true))).map(|(begins, _)| begins)
         };
         assert_eq!(thinks(S, true, true), None);
         assert_eq!(
@@ -977,6 +1020,62 @@ mod tests {
         assert_eq!(thinks(3 * S, true, true), Some(false), "it is still owed");
         assert_eq!(thinks(4 * S, false, true), None);
         assert_eq!(thinks(5 * S, true, true), None);
+    }
+
+    /// The point says which line it goes round for, by the verdict: also when that comes after the
+    /// line's end, and never the line before, which was answered or was for somebody else.
+    #[test]
+    fn the_point_names_the_line_it_goes_round_for() {
+        let judged = |line: Option<&str>, unjudged: bool| Said {
+            for_it: line.map(str::to_owned),
+            unjudged,
+            ..Said::default()
+        };
+        let mut notice = Notice::default();
+        let mut thinks = |now: u64, thinks: bool, said: &Said| {
+            let ask = notice.thinks(now, "boot", thinks, Some(said), all(true));
+            ask.map(|(begins, ask)| {
+                let line = ask.action.args.get("line").cloned();
+                (begins, line.map(|line| line.as_str().unwrap().to_owned()))
+            })
+        };
+        let of = |line: &str| Some(line.to_owned());
+        assert_eq!(
+            thinks(S, true, &judged(of("l-1").as_deref(), false)),
+            Some((true, of("l-1")))
+        );
+        assert_eq!(
+            thinks(2 * S, false, &judged(Some("l-1"), false)),
+            None,
+            "answered"
+        );
+        // The next was said to somebody in the room, and it says nothing to it: l-2, "not for me".
+        assert_eq!(thinks(3 * S, false, &judged(None, false)), None);
+        // `voice/state` may be here before the world tells of the verdict: no name, sooner than a wrong one.
+        let before = judged(Some("l-1"), true);
+        assert_eq!(thinks(4 * S, true, &before), Some((true, None)));
+        assert_eq!(thinks(4 * S + 20_000, true, &before), None);
+        let after = judged(Some("l-3"), false);
+        assert_eq!(
+            thinks(4 * S + 40_000, true, &after),
+            Some((false, of("l-3"))),
+            "at once"
+        );
+        assert_eq!(thinks(4 * S + 60_000, true, &after), None);
+        // Two people talk on while it thinks: it is still the line it owes an answer.
+        assert_eq!(
+            thinks(5 * S, true, &judged(None, true)),
+            Some((false, of("l-3")))
+        );
+        assert_eq!(
+            thinks(6 * S, true, &judged(None, false)),
+            Some((false, of("l-3")))
+        );
+        // Another for it, before the first is answered.
+        assert_eq!(
+            thinks(6 * S + 20_000, true, &judged(Some("l-4"), false)),
+            Some((false, of("l-4")))
+        );
     }
 
     /// The gate holds the lamp's own light, as after a stop: a call is answered, by its name and in

@@ -106,17 +106,25 @@ class Robot:
         One that is left out, as while the robot answers somebody, never ends the act.
 
         Write the words out in the call: the robot reads them from the file and has them made ahead."""
+        return self._sounding({"what": words}, beside)
+
+    def sound(self, name: str, *, beside: asyncio.Task[None] | None = None) -> asyncio.Task[End]:
+        """One of the robot's own sounds with no words: ``"hm"``, a soft "hm?", or ``"breath"``, a long breath
+        out. As with ``say``, ``beside`` a move or now, and one that is left out never ends the act."""
+        return self._sounding({"what": name, "args": {"sound": name}}, beside)
+
+    def _sounding(self, what: dict[str, Any], beside: asyncio.Task[None] | None) -> asyncio.Task[End]:
         before = self._voice if beside is None else None
-        sound = asyncio.create_task(self._said(before, str(next(self._ids)), words, beside))
+        sound = asyncio.create_task(self._said(before, str(next(self._ids)), what, beside))
         self._voice = sound
         self._sounds.append(sound)
         return sound
 
-    async def _said(self, before: asyncio.Task[End] | None, ident: str, words: str, beside: Any) -> End:
+    async def _said(self, before: asyncio.Task[End] | None, ident: str, what: dict[str, Any], beside: Any) -> End:
         if before is not None:
             await asyncio.shield(before)
         going = self._going[ident] = asyncio.get_running_loop().create_future()
-        ask = {"id": ident, "action": {"kind": "talk", "what": words}}
+        ask = {"id": ident, "action": {"kind": "talk"} | what}
         self._send(ask if beside is None else ask | {"with": beside.get_name()})
         return await going
 

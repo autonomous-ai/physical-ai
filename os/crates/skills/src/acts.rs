@@ -79,7 +79,7 @@ impl Acts {
         // One whose call failed is closed: the next ask opens a new one.
         // An ask made again under its id is a call of its own: the service answers a repeated call id
         // from what it kept, and `pai-act` never hears it.
-        let call_id = pai_ipc::actions_call::call_id("skill");
+        let call_id = pai_ipc::call_id::call_id("skill");
         let reply = client.call(&call_id, &body, limit)?;
         open().push(client);
         let reply: ActAskReply = serde_json::from_value(reply)
@@ -142,7 +142,7 @@ pub fn line(
 
 /// The setting `name` as a step of `run` asks it. Whose wish it is `pai-act` knows by the run.
 fn step(run: Option<&str>, name: &str, args: Value, at_us: u64) -> ActRequest {
-    let id = pai_ipc::actions_call::call_id("skill");
+    let id = pai_ipc::call_id::call_id("skill");
     act(ActionKind::Call, id, run, name, args, at_us)
 }
 

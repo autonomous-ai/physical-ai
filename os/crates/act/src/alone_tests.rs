@@ -3,10 +3,7 @@
 //! gate's word from a test.
 use crate::Act;
 use pai_bus::{Bus, action::Server, caller::Caller, monotonic_us};
-use pai_msgs::{
-    ActRequest, CallVerdict, GateHold, GateSenses, HearingLine, HearingTurn, MindDecision,
-    NameHeard, SpeakerPlay, SpeakerPlayed, VoiceMute, trouble,
-};
+use pai_msgs::{GateHold, GateSenses, HearingLine, NameHeard, SpeakerPlay, SpeakerPlayed, trouble};
 use pai_speak::{
     keep::{Keep, parts},
     serve::{Doors, NAME, SAY, Serve},
@@ -65,19 +62,9 @@ fn speak(bus: &Bus, at: String, kept: &Path) -> Serve {
         unit: Some("pai-act.service".into()),
     };
     let allowed = [pai_bus::Writer::new("pai-act.service", "root")];
-    let typed = |topic, of| bus.subscribe_typed(topic, NAME, of).unwrap();
-    let doors = Doors {
-        goals: Server::bind_private_for_test(bus, SAY, "pai_msgs/Say", NAME, &allowed, caller)
-            .unwrap(),
-        played: typed(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
-        stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
-        hold: typed(GateHold::TOPIC, GateHold::TYPE),
-        senses: typed(GateSenses::TOPIC, GateSenses::TYPE),
-        mute: typed(VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
-        turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
-        verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
-        decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
-    };
+    let goals =
+        Server::bind_private_for_test(bus, SAY, "pai_msgs/Say", NAME, &allowed, caller).unwrap();
+    let doors = Doors::for_a_test(bus, goals).unwrap();
     let voices = move || {
         vec![Setting {
             provider: Provider::ElevenLabs,

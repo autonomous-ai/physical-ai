@@ -89,6 +89,9 @@ const NAMES_A_LINE: [(&str, &str); 3] = [
     ("hear2/turn", "line"),
     (WorldEvent::TOPIC, "ref"),
 ];
+/// The fields by which an act names what it came of. One that names a line belongs to it, so what
+/// becomes of an act whose line the bridge never heard is not told.
+const OF_A_LINE: [&str; 3] = ["asked_by", "by_ask", "cause"];
 /// Who says what of the room is seen in `world/state` and `world/events`.
 const WORLD: &str = "lamp_world";
 /// How long after somebody spoke they still talk, and a voice was there lately, as `pai-world` has it.
@@ -119,6 +122,11 @@ fn request(id: &str) -> u64 {
 /// the old voice; should the form change, the notes are not told.
 fn is_note(id: &str) -> bool {
     id.starts_with("voice-") && !id.contains("-line-")
+}
+
+/// Whether `id` is a line's of `hearing/line`.
+fn is_line(id: &str) -> bool {
+    id.contains("-line-") || id.starts_with("typed-")
 }
 
 /// What `hearing/line` adds to `voice/heard`: a line that is over, its second
@@ -403,6 +411,7 @@ impl Marks {
                 self.grown.has(id)
                     || self.untold(id) && !NAMES_A_LINE.contains(&(topic, field.as_str()))
                     || field == "answers" && self.unheard(id)
+                    || OF_A_LINE.contains(&field.as_str()) && is_line(id) && self.unheard(id)
             })
         })
     }
@@ -1132,6 +1141,7 @@ mod tests {
         let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
         let mut marks = marks.lock().unwrap();
         marks.known.add("l1");
+        marks.known.add("19b7-line-5");
         marks.marked.add("l1");
         marks.grown.add("t1-1");
         let mut told = |topic: &str, message: Value| {
@@ -1159,6 +1169,17 @@ mod tests {
             ),
             Some(json!({"all": ["t2-1"], "n": 1}))
         );
+        // An act belongs to its line, also one from before the bridge started; what no line asked for
+        // is told.
+        for field in OF_A_LINE {
+            for unheard in ["19b7-line-4", "typed-7-1"] {
+                assert_eq!(told("act/progress", json!({field: unheard})), None);
+            }
+            for other in ["touch-3000000", "d4-1", "19b7-line-5"] {
+                let act = json!({field: other});
+                assert_eq!(told("act/progress", act.clone()), Some(act), "{other}");
+            }
+        }
         // A marked line's own id in a list.
         let lines = json!({"of": ["l1", "l2"], "n": 1});
         assert_eq!(told("a/b", lines), Some(json!({"of": ["l2"], "n": 1})));

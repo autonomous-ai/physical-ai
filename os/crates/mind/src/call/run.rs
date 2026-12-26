@@ -1022,9 +1022,9 @@ pub fn serve(
                 if verdict.settled { "settled: " } else { "" },
                 verdict.waited_ms
             );
-            // The reason stays as it was on the wire. Only the talker needs to
-            // know which address the judge confirmed. A superseded pause has
-            // no say, nor does a no or a stop.
+            // Only a word the model was asked about can be rewritten.
+            // A clear greeting needs no correction, even when its name
+            // was confirmed on the wire.
             if verdict.settled
                 && matches!(
                     verdict.called.why,

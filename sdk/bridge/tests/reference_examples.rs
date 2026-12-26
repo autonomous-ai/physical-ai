@@ -60,7 +60,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::HandTrack>(&mut failed, "topics.md humans/hands/tracked", r#"{"x": 0.5, "y": 0.5, "size": 0.5, "open": true, "confidence": 0.5}"#);
     check::<pai_msgs::HandsWanted>(&mut failed, "topics.md humans/hands/wanted", r#"{"wanted": true}"#);
     check::<pai_msgs::HumanPosture>(&mut failed, "topics.md humans/posture", r#"{"window_s": 1, "bad_share": 0.5, "region": "neck"}"#);
-    check::<pai_msgs::RoomActivity>(&mut failed, "topics.md room/activity", r#"{"state": "away", "for_s": 1, "sitting_s": 1, "baseline": true, "yawns": 1}"#);
+    check::<pai_msgs::RoomActivity>(&mut failed, "topics.md room/activity", r#"{"state": "away", "for_s": 1, "sitting_s": 1, "baseline": true, "yawns": 1, "left_by": "left"}"#);
     check::<pai_msgs::RoomPresence>(&mut failed, "topics.md room/presence", r#"{"someone": true, "someone_now": true, "nobody_s": 1, "by": "face"}"#);
     check::<pai_msgs::RoomState>(&mut failed, "topics.md room/state", r#"{"state": "unknown", "another_voice": true}"#);
     check::<pai_msgs::StoodUp>(&mut failed, "topics.md room/stood_up", r#"{"sitting_s": 1, "side": "left"}"#);
@@ -179,7 +179,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::ConsentState>(&mut failed, "topics.md consent/state", r#"{"face_expressions": {"allowed": true, "by": "app", "at_unix_s": 1765880000}, "room_sounds": {"allowed": false, "no": true, "by": "voice", "at_unix_s": 1765880000}, "seen_activity": {"allowed": true, "by": "default", "gone": true}}"#);
     check::<pai_msgs::GateAskStopReply>(&mut failed, "topics.md gate/ask_stop/reply", r#"{"said": true}"#);
     check::<pai_msgs::GateAskStopRequest>(&mut failed, "topics.md gate/ask_stop/request", r#"{"line": "example", "said_us": 1}"#);
-    check::<pai_msgs::GateHold>(&mut failed, "topics.md gate/hold", r#"{"scopes": ["example"], "why": "example", "word_us": 1}"#);
+    check::<pai_msgs::GateHold>(&mut failed, "topics.md gate/hold", r#"{"scopes": ["example"], "why": "example", "word_us": 1, "told_to_wait": {"line": "example", "since_us": 1}}"#);
     check::<pai_msgs::GateMuteReply>(&mut failed, "topics.md gate/mute/reply", r#"{"muted": true, "kept": true}"#);
     check::<pai_msgs::GateMuteRequest>(&mut failed, "topics.md gate/mute/request", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "by": "button"}"#);
     check::<pai_msgs::VoiceMute>(&mut failed, "topics.md gate/muted", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "control": true, "hears_name": true}"#);

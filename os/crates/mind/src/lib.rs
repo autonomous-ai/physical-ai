@@ -902,6 +902,11 @@ pub trait Senses: Send + Sync + 'static {
     fn status(&self, _of: &str) -> Value {
         status::none(status::why::AWAY)
     }
+    /// The agent on the robot that its longer work goes to (`tasks/engines`): none by default, or
+    /// before one was read.
+    fn agent(&self) -> Option<String> {
+        None
+    }
     /// Which accounts are linked, asked for the person's line `line` ([`status::ACCOUNTS`]): away by
     /// default. Blocking, as [`Senses::status`].
     fn accounts(&self, _line: &str) -> Value {
@@ -1229,11 +1234,17 @@ my desk. Is it raining?\"\n\
 /// for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
-    let words = now::Now::of(world).words(now_us);
-    // Only the talk is told these two. The thinking shares Now::words, never this addition.
+    let mut now = now::Now::of(world);
+    if world["touch"]["source"].is_string() {
+        // The talk is told more of the touch below.
+        now.unseen = now.unseen.and_then(|_| not_seen(world));
+    }
+    let words = now.words(now_us);
+    // Only the talk is told these three. The thinking shares Now::words, never this addition.
     let words: String = words
         .lines()
         .chain(now::head(world, now_us).as_deref())
+        .chain(now::touched(world).as_deref())
         .chain(feeling(world, now_us).as_deref())
         .map(|line| format!("\n{line}"))
         .collect();
@@ -1256,6 +1267,16 @@ fn whereabouts(world: &Value) -> Option<String> {
 /// closed, or a person out of its sight, looks the same. `None` with a face in view, or with
 /// nothing known.
 pub fn unseen(world: &Value) -> Option<String> {
+    let mut text = not_seen(world)?;
+    if let Some(touch) = world["touch"]["ms_ago"].as_u64() {
+        let touch = ago(Duration::from_millis(touch));
+        text.push_str(&format!(" Someone last touched you {touch}."));
+    }
+    Some(text)
+}
+
+/// The same without the touch.
+fn not_seen(world: &Value) -> Option<String> {
     let in_view = match world["people_in_view"].as_u64() {
         Some(faces) => faces > 0,
         None => world["here"]["someone"] != false,
@@ -1278,9 +1299,6 @@ pub fn unseen(world: &Value) -> Option<String> {
     if let Some(spoke) = past(&world["heard"]["spoke_ms_ago"]) {
         text.push_str(&format!(" Someone last spoke here {spoke}."));
     }
-    if let Some(touch) = past(&world["touch"]["ms_ago"]) {
-        text.push_str(&format!(" Someone last touched you {touch}."));
-    }
     Some(text)
 }
 
@@ -1290,7 +1308,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 26] = [
+const NOT_TOLD: [&str; 28] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1307,6 +1325,8 @@ const NOT_TOLD: [&str; 26] = [
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",
     "/self/sign_in",
+    // For the programs: with it out no model of the lamp's account answers.
+    "/self/signed_out_since_us",
     "/here/since_us",
     "/here/nobody_since_us",
     "/here/heard_us",
@@ -1322,6 +1342,8 @@ const NOT_TOLD: [&str; 26] = [
     "/self/health",
     // Told in words ([`whereabouts`]).
     "/zone",
+    // Told in words ([`now::touched`]).
+    "/touch",
     // Told in words ([`now::Now::eyes`]): told bare, 14,000 s was read as "fourteen seconds ago".
     "/seen/light",
 ];
@@ -1331,6 +1353,9 @@ const NOT_TOLD: [&str; 26] = [
 /// line to its person.
 fn told_world(world: &Value) -> Value {
     let mut told = world.clone();
+    if let Some(fields) = told.as_object_mut() {
+        now::air_for_model(fields);
+    }
     for path in NOT_TOLD {
         if let Some((parent, name)) = path.rsplit_once('/')
             && let Some(Value::Object(fields)) = told.pointer_mut(parent)
@@ -1442,6 +1467,7 @@ pub const SEES_NOTHING: &str =
 /// What the thinking is aware of, as `world/state` has it (`signals.mind`, contract 0.162), and what it
 /// saw: the camera's pictures go to the stream alone, so its words for them are the talker's eyes
 /// ("what's on my desk?" was answered "Let me look", and nothing came: the main test lamp, 23 Dec).
+/// So are its words for how the people there looked: "I'm fine" from somebody who has been crying (0.353).
 /// The held feeling comes separately from the world. Each part with how long before `now_us` it was so, never "now": a picture 40 s old was told
 /// as what it sees now (seam 4, 24 Dec). None before it noticed anything, and nothing from before
 /// `forgot_us`, when memory last forgot.
@@ -1450,7 +1476,8 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
     let kept = |notice: &&pai_msgs::MindNotice| notice.forgot_us.unwrap_or(0) >= forgot_us;
     let aware = mind.aware.as_ref().filter(kept);
     let saw = mind.saw.as_ref().filter(kept);
-    if aware.is_none() && saw.is_none() {
+    let people = mind.people.as_ref().filter(kept);
+    if aware.is_none() && saw.is_none() && people.is_none() {
         return None;
     }
     let sees = saw.map_or(SEES_NOTHING.to_owned(), |saw| {
@@ -1460,10 +1487,16 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
             saw.what.trim()
         )
     });
-    Some(match aware {
-        Some(aware) => format!("{}: {}\n{sees}", since(aware.at_us), aware.what.trim()),
-        None => sees,
-    })
+    let aware = aware.map(|aware| format!("{}: {}", since(aware.at_us), aware.what.trim()));
+    let people = people.map(|people| {
+        let how = people.what.trim();
+        format!(
+            "How the people there looked to you {}: {how}",
+            since(people.at_us)
+        )
+    });
+    let told: Vec<String> = aware.into_iter().chain(people).chain([sees]).collect();
+    Some(told.join("\n"))
 }
 
 /// What the thinking last said of itself, in the world view; none before `pai-world` has it.
@@ -2836,8 +2869,11 @@ impl Mind {
                 results.push(acts::not_taken(why));
                 continue;
             }
-            self.held
-                .acted(cause, &call.id, format!("{} {}", call.name, call.args));
+            self.held.acted(
+                cause,
+                (call.id.as_str(), answer.ask_id(at)),
+                format!("{} {}", call.name, call.args),
+            );
             if call.name == acts::GO_TO_SLEEP {
                 // Only an answer said here is known to be over.
                 if !self.speaking_aloud() {
@@ -3655,11 +3691,18 @@ impl Mind {
             return status::none(status::why::UNKNOWN);
         };
         let (senses, asked_in) = (self.senses.clone(), line.line.clone());
+        let model = self.model.clone();
         // Nobody asked in a program's note, so there is nobody to tell of their accounts.
         let nobodys = line.is_note();
         let read = tokio::task::spawn_blocking(move || match of {
             status::ACCOUNTS if nobodys => status::none(status::why::NOT_THEIRS),
             status::ACCOUNTS => senses.accounts(&asked_in),
+            status::SETTINGS => status::runs_on(
+                senses.status(of),
+                &model.name(),
+                model.by_their_key(),
+                senses.agent(),
+            ),
             _ => senses.status(of),
         });
         let answer = read

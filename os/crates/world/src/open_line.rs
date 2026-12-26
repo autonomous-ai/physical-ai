@@ -96,6 +96,11 @@ impl OpenLines {
         self.0.iter().any(|line| line.ended && !whole(&line.line))
     }
 
+    /// Whether the line somebody says now is one of a talk with the lamp.
+    pub fn said_in_a_talk(&self, now_us: u64) -> bool {
+        (self.0.iter()).any(|line| line.is_talk() && line.being_said(now_us))
+    }
+
     /// Whether one of them keeps the talk open: while it is said, and from its end until it is judged.
     pub fn keep_the_talk(&self, now_us: u64) -> bool {
         (self.0.iter()).any(|line| line.is_talk() && (line.ended || line.being_said(now_us)))

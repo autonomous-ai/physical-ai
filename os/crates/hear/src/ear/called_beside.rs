@@ -91,16 +91,16 @@ impl Ear {
     /// Asks whose voice called, by the first of their words, and from then on whose the newest sound is. Not of sound the
     /// lamp itself is in.
     fn asks_who_speaks(&mut self) {
-        const PIECE: usize = WhoseVoice::ASKED_SAMPLES;
+        let length = WhoseVoice::ASKED_SAMPLES;
         let sound = self.turn.sound();
         let (of, from) = if self.voices.asked {
-            (Of::Now, sound.len().saturating_sub(PIECE))
+            (Of::Now, sound.len().saturating_sub(length))
         } else {
             (Of::Caller, self.voices.from)
         };
         // Nothing of the first piece is in the newest.
-        let after = of == Of::Caller || from >= self.voices.from.saturating_add(PIECE);
-        let piece = sound.get(from..).and_then(|sound| sound.get(..PIECE));
+        let after = of == Of::Caller || from >= self.voices.from.saturating_add(length);
+        let piece = sound.get(from..).and_then(|sound| sound.get(..length));
         let from_us = self.began_us + (from as u64).saturating_mul(1_000) / 16;
         let alone = !self.plain.lamp_sounded_since(from_us);
         if let Some(piece) = piece.filter(|_| after && alone)

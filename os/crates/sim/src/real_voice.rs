@@ -611,7 +611,7 @@ pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
 /// A test below reads the unit and fails when one of these differs from it.
 const TASKS_SWITCHES: &[(&str, &str)] = &[("PAI_TASKS_AFTER_NEWS", "on")];
 
-/// Whether `pai-sim run` was told the real pai-skills, pai-actions and pai-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
+/// Whether `pai-sim run` was told the real pai-skills and pai-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
 /// passes it when it starts them, so an image without them does not): the voice's skills and schedule switches are set only then.
 pub fn services_outside(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--services-outside")
@@ -626,7 +626,7 @@ pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
             "PAI_SKILLS_DIR".to_owned(),
             dir.join("skills-tools").display().to_string(),
         ),
-        // The lamp's executive (pai-actions): the voice's own light functions (`set_light`) are read from its folder (`DIR/actions`).
+        // The voice offers its volume and the timers where this is set, as the product unit sets it; nothing is in the folder.
         (
             "PAI_ACTIONS_DIR".to_owned(),
             dir.join("actions").display().to_string(),

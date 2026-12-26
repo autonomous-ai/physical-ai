@@ -1,11 +1,12 @@
 //! `world/state`'s `happened` (#12831): what happened, each once and in order, with the words.
 //! It is put together here and judged nowhere. The entries are in memory alone; a forget takes out
 //! what was said before it.
+use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     Actor, CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
-    HappenedSaid, HearingLine, LineSource, MindDecision, OwnLine, PersonSlot, RobotOutcome,
-    SaidLine, Went, WorldEventKind, WorldHappened, WorldPicture,
+    HappenedSaid, HearingLine, LineSource, MindDecision, OwnLine, RobotOutcome, SaidLine, Went,
+    WorldEventKind, WorldHappened, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -115,11 +116,12 @@ impl List {
         });
     }
 
-    /// A line that is over, and who said it when that is known. The voice says one again when
-    /// `pai-call` comes back: it was said once.
+    /// A line that is over, and who said it when that is known, or that nobody in view did (`unseen`). The
+    /// voice says one again when `pai-call` comes back: it was said once.
     pub(crate) fn heard(
         &mut self,
         line: &HearingLine,
+        unseen: bool,
         face_n: Option<u64>,
         person: Option<String>,
         at_us: u64,
@@ -135,6 +137,7 @@ impl List {
             who: line.who,
             face: line.face.clone(),
             person,
+            unseen,
             faced: line.faced,
             called: known.called,
             opened: line.opened,
@@ -159,11 +162,12 @@ impl List {
         (self.lines.iter()).any(|known| known.id == line && known.heard_us.is_some())
     }
 
-    /// Who said `line` is known only now: its own entry says so, when it said nobody.
+    /// Who said `line` is known only now, or that nobody in view did: its own entry says so, when it named
+    /// nobody.
     pub(crate) fn said_by(
         &mut self,
         line: &str,
-        (face, who): (&str, Option<PersonSlot>),
+        by: &SaidBy,
         face_n: Option<u64>,
         person: Option<String>,
     ) {
@@ -177,8 +181,11 @@ impl List {
         if let Some(entry) = entry
             && let Some(heard) = &mut entry.heard
         {
-            (heard.face, heard.who, heard.person) = (Some(face.to_owned()), who, person);
-            entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
+            heard.unseen = *by == SaidBy::Unseen;
+            if let SaidBy::Face { face, who, .. } = by {
+                (heard.face, heard.who, heard.person) = (Some(face.clone()), *who, person);
+                entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
+            }
         }
     }
 

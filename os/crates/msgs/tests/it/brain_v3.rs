@@ -792,6 +792,22 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     settled["settled"] = json!(true);
     let settled: CallVerdict = contract(settled, &["called", "waited_ms", "at_us"]);
     assert!(settled.settled && !read.settled);
+    assert!(!read.name_confirmed);
+    assert!(
+        serde_json::to_value(&read)
+            .unwrap()
+            .get("name_confirmed")
+            .is_none()
+    );
+    let mut named = settled.clone();
+    named.name_confirmed = true;
+    assert_eq!(named.check(), Ok(()));
+    assert!(serde_json::to_value(&named).unwrap()["name_confirmed"] == true);
+    named.settled = false;
+    assert!(named.check().is_err());
+    named.settled = true;
+    named.called.why = Some(CalledWhy::Typed);
+    assert!(named.check().is_err());
     let computers = CallVerdict {
         called: Called {
             open: true,
@@ -3270,6 +3286,7 @@ fn an_act_of_the_library_has_a_digest() {
         voice: None,
         voice_only: false,
         says: Vec::new(),
+        reflex: false,
     };
     let good = act(&"0a".repeat(32));
     assert_eq!(good.check(), Ok(()));
@@ -3297,6 +3314,17 @@ fn an_act_of_the_library_has_a_digest() {
         assert!(says(bad).check().is_err(), "{bad:?}");
     }
     assert!(serde_json::to_value(&good).unwrap().get("says").is_none());
+    // A reflex is the lamp's own: no agent and no computer is offered it.
+    let hm = pai_msgs::NamedAct {
+        name: "hm".into(),
+        reflex: true,
+        ..good.clone()
+    };
+    let library = pai_msgs::ActLibrary {
+        acts: vec![good, hm],
+    };
+    assert_eq!(library.moves().collect::<Vec<_>>(), ["nod"]);
+    assert!(!library.has_move("hm"));
 }
 
 /// The lamp's own notes alone come by it: a person's line is on `hearing/line` (contract 0.153).
