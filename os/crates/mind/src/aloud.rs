@@ -1577,7 +1577,7 @@ impl Mind {
     }
 
     /// How the words asked as `ask` went, once it is told. None when that was lost: `by`, once it is
-    /// known, has passed, and the voice no longer answers `line` (`voice/now`). Words that wait
+    /// known, has passed, and the voice has no answer to `line` (`voice/now`). Words that wait
     /// behind a long remark, or are said slowly, are never taken for over.
     async fn over(
         &self,
@@ -1626,13 +1626,13 @@ impl Mind {
         });
     }
 
-    /// Whether the voice says it is answering `line` now.
+    /// Whether the voice says it has the answer to `line` now.
     async fn answers_still(&self, line: Option<&str>) -> bool {
         let Some(line) = line.map(str::to_owned) else {
             return false;
         };
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.answering_now() == Some(line))
+        tokio::task::spawn_blocking(move || senses.voice_has(&line))
             .await
             .unwrap_or(false)
     }

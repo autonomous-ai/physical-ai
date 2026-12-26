@@ -1425,6 +1425,7 @@ pub fn begins(bus: &Bus) -> io::Result<()> {
     let nobody = pai_msgs::VoiceNow {
         answers: None,
         at_us: pai_ipc::monotonic_us(),
+        owed: false,
     };
     say_now(&*now_on(bus)?, &nobody);
     Ok(())
@@ -1795,6 +1796,7 @@ impl BusOut {
         let now = pai_msgs::VoiceNow {
             answers,
             at_us: now_us,
+            owed: false,
         };
         say_now(&self.now, &now);
         self.last_now = Some(now);

@@ -978,10 +978,16 @@ pub trait Senses: Send + Sync + 'static {
     fn voice_verdict(&self, _request: u64) -> Option<pai_msgs::TurnVerdict> {
         None
     }
-    /// The line the voice is answering now (`voice/now`): none by default, while it answers nobody,
+    /// The line the voice is answering now, or owes an answer (`voice/now`): none by default, while it answers nobody,
     /// or once the voice is gone.
     fn answering_now(&self) -> Option<String> {
         None
+    }
+    /// Whether the voice has the answer to `line`, and it isn't over: no longer than the voice says so.
+    /// One that is only owed (`voice/now`'s `owed`) is not there: the voice waits for the mind's word on
+    /// it, so the mind may not wait for the voice's.
+    fn voice_has(&self, line: &str) -> bool {
+        self.answering_now().as_deref() == Some(line)
     }
     /// The asks that have the voice's turn or wait for it, by `pai-act`'s word (`act/now`): none by
     /// default, or once it is gone.

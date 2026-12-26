@@ -10370,7 +10370,12 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     let mut beside = |answers: &str, now: &ActHeld, waiting: &[&ActHeld]| {
         let at_us = bus.now().monotonic_us;
         let answers = Some(answers.to_owned());
-        (voice.publish_json(at_us, &VoiceNow { answers, at_us })).unwrap();
+        let said = VoiceNow {
+            answers,
+            at_us,
+            owed: false,
+        };
+        voice.publish_json(at_us, &said).unwrap();
         let voice = ActQueue {
             now: Some(now.clone()),
             waiting: waiting.iter().map(|&held| held.clone()).collect(),
@@ -10388,6 +10393,33 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     assert!(beside("h-1.2-3", &tea, &[]), "it is being told");
     let owed = held("h-1.2-9", Some("h-1.2-9"));
     assert!(!beside("h-1.2-9", &owed, &[]));
+}
+
+/// A line that is only owed an answer isn't one the voice has: the voice lets go of it by the mind's word,
+/// so the mind, whose words were lost on their way, may not wait for the voice's (Reviewer 5 on #12992).
+#[test]
+fn an_answer_that_is_owed_isnt_with_the_voice() {
+    use pai_msgs::VoiceNow;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert!(!senses.voice_has("h-1.2-3"));
+    let mut voice = bus
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")
+        .unwrap();
+    for owed in [true, false] {
+        let at_us = bus.now().monotonic_us;
+        let answers = Some("h-1.2-3".to_owned());
+        let now = VoiceNow {
+            answers,
+            at_us,
+            owed,
+        };
+        voice.publish_json(at_us, &now).unwrap();
+        assert_eq!(senses.answering_now().as_deref(), Some("h-1.2-3"));
+        assert_eq!(senses.voice_has("h-1.2-3"), !owed);
+        assert!(!senses.voice_has("h-1.2-4"));
+    }
 }
 
 /// The voice tells each piece of its sound as it plays, good for a fifth of a second, and nobody asks

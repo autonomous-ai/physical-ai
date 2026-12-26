@@ -189,6 +189,10 @@ pub struct VoiceNow {
     pub answers: Option<String>,
     /// When it was so, on the host's monotonic clock.
     pub at_us: u64,
+    /// The voice has none of that answer yet (contract 0.386): somebody waits for it, and whether it
+    /// comes only the mind knows. Absent once the voice has it, and from a writer that doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub owed: bool,
 }
 
 impl VoiceNow {
@@ -274,12 +278,16 @@ mod tests {
         let nobody = VoiceNow {
             answers: None,
             at_us: 9,
+            owed: false,
         };
         assert_eq!(nobody.check(), Ok(()));
         assert_eq!(
             serde_json::to_value(&nobody).unwrap(),
             json!({"answers": null, "at_us": 9})
         );
+        let owed: VoiceNow =
+            serde_json::from_value(json!({"answers": "line-7", "at_us": 5, "owed": true})).unwrap();
+        assert!(owed.owed && !answers.owed);
         let bad = VoiceNow {
             answers: Some("a line".into()),
             ..nobody

@@ -79,6 +79,16 @@ struct Saying {
     ended_by: Option<(&'static str, Option<String>)>,
 }
 
+/// A line said to the lamp whose answer nobody has heard yet.
+#[derive(Debug)]
+struct Owed {
+    line: String,
+    /// Whether it is known for good that it was said to the lamp.
+    settled: bool,
+    /// When the line ended, once that is known.
+    ended_us: Option<u64>,
+}
+
 #[derive(Debug, Default)]
 pub struct Desk {
     /// The first sounds, or begins to; the others wait.
@@ -93,7 +103,7 @@ pub struct Desk {
     /// No mind is there to say to whom a line was said.
     nobody_judges: bool,
     /// The newest line said to the lamp whose answer nobody has heard yet, and whether that is for good.
-    owed: Option<(String, bool)>,
+    owed: Option<Owed>,
     tell: Vec<Tell>,
 }
 
@@ -224,7 +234,7 @@ impl Desk {
         let still_said = |line: &str| self.talks.as_ref().is_some_and(|turn| turn.line == line);
         let silent = (self.asks.first()).is_none_or(|saying| self.quiet(saying));
         match &self.owed {
-            Some((line, _)) if silent && still_said(line) => Voice::Listening,
+            Some(Owed { line, .. }) if silent && still_said(line) => Voice::Listening,
             _ if self.speaks() => Voice::Speaking,
             Some(_) => Voice::Thinking,
             None => Voice::Resting,
@@ -232,7 +242,7 @@ impl Desk {
     }
 
     fn no_longer_owed(&mut self, answered: impl Fn(&str) -> bool) {
-        self.owed.take_if(|(line, _)| answered(line));
+        self.owed.take_if(|owed| answered(&owed.line));
     }
 
     /// What the mind made of a line: one it says nothing to gets no answer, and none is owed once its
@@ -267,7 +277,7 @@ impl Desk {
             (self.talks, self.newest) = (None, None);
             self.unsettled.clear();
             // Nobody will say of a line only half heard whom it was for.
-            self.owed.take_if(|(_, settled)| !*settled);
+            self.owed.take_if(|owed| !owed.settled);
             return;
         };
         if turn.state != TurnState::Ended {
@@ -294,7 +304,7 @@ impl Desk {
         if verdict.again.is_none() {
             let quiet = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
             if verdict.called.open && !quiet && !verdict.line.is_empty() {
-                self.owed = Some((verdict.line.clone(), verdict.settled));
+                self.owes(verdict);
             } else {
                 self.no_longer_owed(|line| line == verdict.line);
             }
@@ -303,6 +313,27 @@ impl Desk {
             return;
         }
         self.settled(&verdict.line, verdict.called.open);
+    }
+
+    /// The answer to that line is owed. Each line is settled by itself, so one said earlier may be settled
+    /// later: it doesn't take the place of a newer one, whose answer is the one the mind gives.
+    fn owes(&mut self, verdict: &CallVerdict) {
+        let newer = |owed: &Owed| {
+            let after = owed
+                .ended_us
+                .zip(verdict.ended_us)
+                .is_some_and(|(its, now)| its > now);
+            // The newest line, which isn't over yet or was just said, is newer than any other.
+            let newest = !owed.settled && self.newest.as_ref() == Some(&owed.line);
+            owed.line != verdict.line && (after || newest)
+        };
+        if !self.owed.as_ref().is_some_and(newer) {
+            self.owed = Some(Owed {
+                line: verdict.line.clone(),
+                settled: verdict.settled,
+                ended_us: verdict.ended_us,
+            });
+        }
     }
 
     /// Whether a mind is there to say it.
@@ -386,15 +417,13 @@ impl Desk {
 
     /// The person's line it answers, or owes an answer: from when it is settled that the line was said to
     /// the lamp until that answer is over, or it is known that none comes (contract 0.120). What it said
-    /// only once the answer was asked let a remark of the lamp's own come between the two.
-    pub fn answers(&self) -> Option<&str> {
-        let lines = self
-            .asks
-            .iter()
-            .filter_map(|saying| saying.ask.line.as_ref());
-        let owed = self.owed.as_ref().filter(|(_, settled)| *settled);
-        (lines.filter_map(|line| line.answers.as_deref()).next())
-            .or(owed.map(|(line, _)| line.as_str()))
+    /// only once the answer was asked let a remark of the lamp's own come between the two. And whether
+    /// that answer is only owed: none of it is here yet.
+    pub fn answers(&self) -> Option<(&str, bool)> {
+        let asked = (self.asks.iter()).filter_map(|saying| saying.ask.line.as_ref());
+        let asked = asked.filter_map(|line| line.answers.as_deref()).next();
+        let owed = self.owed.as_ref().filter(|owed| owed.settled);
+        (asked.map(|line| (line, false))).or(owed.map(|owed| (owed.line.as_str(), true)))
     }
 
     /// The ask that sounds.
@@ -422,7 +451,7 @@ impl Desk {
                 at_us: played.start_us,
             });
             self.owed
-                .take_if(|(line, _)| saying.ask.lines().any(|one| one == line));
+                .take_if(|owed| saying.ask.lines().any(|one| one == owed.line));
         }
         for (mark, at_us) in phrases {
             self.tell.push(Tell::Phrase {
