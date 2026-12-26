@@ -670,58 +670,6 @@ fn the_developer_setting_writes_or_removes_lamp_controls_drop_in() {
     );
 }
 
-/// The owner's dev monitor (`monitor.set`, #5883): on writes pai-peek's
-/// drop-in, 0644, and asks for pai-peek's restart only when it changed;
-/// anything but one boolean is refused; the product's path is the one the
-/// reset forgets.
-#[test]
-fn the_dev_monitor_writes_lamp_peeks_drop_in_and_the_reset_forgets_it() {
-    let root = Root::new();
-    let config = root.config();
-    let dropin = &config.monitor_dropin;
-    let (reply, done) = answer(r#"{"monitor": false}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"on": false}}));
-    let done = done.unwrap();
-    assert!(!done.restart_peek && !done.restart_control);
-    assert_eq!(done.said, "the dev monitor is off already");
-    let (reply, done) = answer(r#"{"monitor": true}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"on": true}}));
-    assert!(done.unwrap().restart_peek);
-    assert_eq!(
-        fs::read_to_string(dropin).unwrap(),
-        change::MONITOR_DROPIN_TEXT
-    );
-    assert_eq!(mode(dropin), 0o644);
-    assert_eq!(fs::read_dir(dropin.parent().unwrap()).unwrap().count(), 1);
-    // On again: nothing changed, nothing to restart.
-    let (_, done) = answer(r#"{"monitor": true}"#, &config, true);
-    assert!(!done.unwrap().restart_peek);
-    for line in [r#"{"monitor": "on"}"#, r#"{"monitor": null}"#] {
-        let (reply, done) = answer(line, &config, true);
-        assert_eq!(
-            reply,
-            json!({"refused": "monitor must be true or false"}),
-            "{line}"
-        );
-        assert!(done.is_none());
-    }
-    let own: Config =
-        serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
-    assert_eq!(
-        own.monitor_dropin,
-        std::path::Path::new("/etc/systemd/system/pai-peek.service.d/monitor.conf")
-    );
-    let plan: Value =
-        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
-    assert!(
-        plan["wipe"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|w| w == change::MONITOR_DROPIN)
-    );
-}
-
 /// The owner's Loudness boost (`speaker_boost`): on writes the speaker
 /// unit's drop-in, exactly its text, 0644, and asks for the pins to run
 /// again only when it changed; off removes it and asks the same; anything
@@ -745,7 +693,6 @@ fn the_loudness_boost_writes_the_speakers_drop_in_and_the_reset_forgets_it() {
         done.restart_speaker
             && !done.restart_voice
             && !done.restart_control
-            && !done.restart_peek
             && !done.restart_schedule
     );
     assert_eq!(done.said, "Loudness boost is on");
@@ -810,12 +757,7 @@ fn auto_update_off_writes_lamp_updates_mark_and_on_and_the_reset_remove_it() {
     assert_eq!(reply, json!({"done": {"on": false}}));
     let done = done.unwrap();
     assert_eq!(done.said, "Auto update is off");
-    assert!(
-        !done.restart_voice
-            && !done.restart_control
-            && !done.restart_peek
-            && !done.restart_schedule
-    );
+    assert!(!done.restart_voice && !done.restart_control && !done.restart_schedule);
     assert_eq!(fs::read_to_string(mark).unwrap(), "off\n");
     assert_eq!(mode(mark), 0o644);
     let (_, done) = answer(r#"{"auto_update": false}"#, &config, true);
@@ -872,12 +814,7 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
     );
     let done = done.unwrap();
     assert_eq!(done.said, "quiet hours are 23:30 to 06:15 local");
-    assert!(
-        !done.restart_voice
-            && !done.restart_control
-            && !done.restart_peek
-            && !done.restart_schedule
-    );
+    assert!(!done.restart_voice && !done.restart_control && !done.restart_schedule);
     assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
     assert_eq!(mode(file), 0o644);
     assert_eq!(
@@ -1414,10 +1351,11 @@ fn a_reply_to_a_caller_gone_is_not_taken_and_not_an_error() {
     assert_eq!(taken, b"{\"done\":{\"language\":\"es\"}}\n");
 }
 
-/// "Forget everything about me" (contract 0.297): the mind has the town cleared, and can neither set
-/// it nor change anything else.
+/// "Forget everything about me" (contract 0.297): the mind has the town cleared and the kept logs
+/// removed, and can neither set a town nor change anything else.
 #[test]
-fn the_mind_may_only_clear_the_town() {
+fn the_mind_may_only_have_the_town_and_the_kept_logs_gone() {
+    assert!(change::mind_asker_may("{\"kept_logs\": null}\n"));
     let clear = "{\"owner_place\": null}\n";
     assert!(change::mind_asker_may(clear));
     let root = Root::new();
@@ -1432,6 +1370,8 @@ fn the_mind_may_only_clear_the_town() {
         r#"{"person_name":"","owner_place":null}"#,
         r#"{"display_name":""}"#,
         r#"{"language":"fr"}"#,
+        r#"{"kept_logs":"x"}"#,
+        r#"{"kept_logs":null,"owner_place":null}"#,
         r#"{"shutdown":"lamp"}"#,
         r#"["person_name",""]"#,
         "",
@@ -2526,12 +2466,7 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
         let (reply, done) = answer(&format!(r#"{{"privacy_light": "{look}"}}"#), &config, true);
         assert_eq!(reply, json!({"done": {"look": look}}), "{look}");
         let done = done.unwrap();
-        assert!(
-            !done.restart_voice
-                && !done.restart_schedule
-                && !done.restart_control
-                && !done.restart_peek
-        );
+        assert!(!done.restart_voice && !done.restart_schedule && !done.restart_control);
         assert_eq!(done.said, format!("the privacy light is now {look}"));
         assert_eq!(
             fs::read_to_string(&path).unwrap(),

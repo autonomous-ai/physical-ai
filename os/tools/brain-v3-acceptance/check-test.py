@@ -568,29 +568,25 @@ def ask(at_s, text, messages=2):
                                                 + [{"role": "user", "content": text}]}}
 
 
-def note_scene(about_arg=True):
-    """A person arrives at 5 s; the stream's step keeps a note of the day and one about the owner."""
+def note_scene(what=check.DAY_NOTE, about=None):
+    """The day note is the only action left after the retired personal note is refused."""
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "track": 1, "at_us": int(5 * S)})
-    about = {"about": "owner"} if about_arg else {}
+    notes = [{"kind": "note", "what": what, "args": {}}] if what else []
+    if about is not None:
+        notes.append({"kind": "note", "what": check.RETIRED_NOTE, "args": about})
     r.add(5.5, "thought/step", {"id": "s2", "at_us": int(5.5 * S), "cause": "change", "answers": ANSWERS,
-                                "actions": [{"kind": "note", "what": "he came back at ten", "args": {}},
-                                            {"kind": "note", "what": "he takes tea without sugar", "args": about}]})
+                                "actions": notes})
     r.world(25.0)
     return r
 
 
-def note_pages(folder, day_lines=("- 10:00 he came back at ten",), owner_lines=("- 2026-12-23 he takes tea without sugar",)):
-    """Memory's pages folder as the run leaves it: today's page and the owner's."""
+def note_pages(folder, day_lines=("- 10:00 " + check.DAY_NOTE,)):
+    """The fresh scene's pages. No owner's page is needed."""
     today = datetime.date.today().isoformat()
-    for sub in ("days", "people"):
-        os.makedirs(os.path.join(folder, sub), exist_ok=True)
-    if day_lines is not None:
-        with open(os.path.join(folder, "days", f"{today}.md"), "w") as out:
-            out.write(f"# {today}\n\n" + "".join(line + "\n" for line in day_lines))
-    if owner_lines is not None:
-        with open(os.path.join(folder, "people", "owner.md"), "w") as out:
-            out.write("# owner\n\n" + "".join(line + "\n" for line in owner_lines))
+    os.makedirs(os.path.join(folder, "days"), exist_ok=True)
+    with open(os.path.join(folder, "days", f"{today}.md"), "w") as out:
+        out.write(f"# {today}\n\n" + "".join(line + "\n" for line in day_lines))
     return folder
 
 
@@ -614,17 +610,24 @@ def note_test():
     with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: a note of the day missing from today's page fails",
                run(note_scene(), note_pages(folder, day_lines=())), 1, "FAIL note-on-todays-page")
-    with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: no owner's page fails", run(note_scene(), note_pages(folder, owner_lines=None)), 1,
-               "FAIL about-on-owners-page")
-    with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: the note about the owner on today's page too fails",
-               run(note_scene(), note_pages(folder, day_lines=("- 10:00 he came back at ten",
-                                                               "- 10:00 he takes tea without sugar"))), 1,
-               "FAIL about-not-on-todays-page")
-    with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: a note with no about fails", run(note_scene(about_arg=False), note_pages(folder)), 1,
-               "FAIL notes-typed")
+    for target in ({"about": "owner"}, {}):
+        expect(f"thought-note: personal action with {target} fails", run(note_scene(about=target)), 1,
+               "FAIL only-day-note")
+    expect("thought-note: wrong surviving note fails", run(note_scene(check.RETIRED_NOTE)), 1, "FAIL only-day-note")
+    expect("thought-note: dropping both notes fails", run(note_scene(None)), 1, "FAIL only-day-note")
+    for page in ("days/" + datetime.date.today().isoformat() + ".md", "people/owner.md", "learned/p-example.md",
+                 "learned.md"):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(note_pages(folder), page)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "a") as out:
+                out.write(f"- 10:00 {check.RETIRED_NOTE}\n")
+            expect(f"thought-note: personal note on {page} fails", run(note_scene(), folder), 1,
+                   "FAIL personal-note-refused")
+    with open(os.path.join(HERE, "../../crates/sim/scenes/thought-note.thought.json"), encoding="utf-8") as source:
+        actions = json.load(source)["turns"][0]["say"].splitlines()
+        for line in ("- note: today: " + check.DAY_NOTE, "- note: about them: " + check.RETIRED_NOTE):
+            expect("thought-note: the script still asks for " + line, (0, str(line in actions)), 0, "True")
     with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: an opening without yesterday's page fails", run(note_scene(), note_pages(folder),
                                                                                asked=(plain,)), 1,

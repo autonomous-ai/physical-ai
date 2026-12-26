@@ -76,10 +76,10 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
 | `skills/changed` | kept | `pai-mind`, `pai-thought` |
-| `skills/events` | – | `pai-mind`, `pai-peek`, `pai-stop` |
+| `skills/events` | – | `pai-mind`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
 | `skills/impulses` | kept | `pai-mind`, `pai-world` |
-| `skills/tasks` | – | `pai-peek` |
+| `skills/tasks` | – | no program |
 | `skills/tools` | – | `pai-voice` |
 
 ## Asks

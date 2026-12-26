@@ -56,5 +56,9 @@ jpeg-encoder = "=0.7.1"
 # A test's eyes on the bus for `eyes/who` (`pai_ipc::eyes_who::fake_eyes`).
 pai-ipc = { path = "../../os/crates/ipc", features = ["test-seam"] }
 
+# The real `pai-world` in a play of a line and its answer (`tests/bridge.rs`): what a part makes of
+# them by itself, no stand-in says.
+pai-world = { path = "../../os/crates/world" }
+
 [lints]
 workspace = true

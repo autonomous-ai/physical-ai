@@ -13,3 +13,7 @@ voice/mute	reader	none: every program reads gate/muted; it goes out with the old
 robot/outcome	reader	Bus: no program reads it since 0.336; it goes once the tools that read recordings have moved to act/progress (#12964)
 room/state	reader	World: since 0.290 only the old voice reads its own word; it goes out with the old voice (#12964)
 actions/done	reader	Bus: only pai-world's guessed ends read it, gone since 0.336; the topic and what tells it go next (#12964)
+skills/tasks	reader	Bus: only pai-peek read it, which went on 26 December; a skill's own work is on tasks/progress too (#12964)
+tasks/step	publisher	the laptop team: said for pai-peek's monitor mode alone, which went; task.progress has steps by it, and their answer says whether it goes too (#12964)
+voice/decision	reader	nobody: only pai-peek read it; it goes with the old voice (#12964)
+voice/exchange	reader	nobody: only pai-peek read it; it goes with the old voice (#12964)

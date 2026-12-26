@@ -63,8 +63,6 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
         status: None,
         reads: None,
         set_up: None,
-        watched: vec![],
-        prompts: BTreeMap::new(),
         sign_in: Default::default(),
     });
     (bridge, current)

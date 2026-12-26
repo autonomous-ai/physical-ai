@@ -146,9 +146,6 @@ pub struct Real {
     /// `PAI_PRIVACY_LIGHT=on` on a lamp with a slide (#8696,
     /// `crate::privacy_light`).
     pub privacy_light: Option<crate::privacy_light::Place>,
-    /// The owner's dev monitor (#5883,
-    /// `crate::monitor`).
-    pub monitor: Option<crate::monitor::Place>,
     /// The owner's desk and Hydrate bottles through the cloud, with
     /// `PAI_DEVICES=on` (#7470, `crate::devices`).
     pub devices: Option<crate::devices::Link>,
@@ -452,7 +449,6 @@ pub(crate) fn bare(places: Places, bus: Option<Bus>, build: &str) -> Real {
         consent: None,
         desk_noticing: None,
         privacy_light: None,
-        monitor: None,
         devices: None,
         apps: None,
         upload: None,
@@ -1087,10 +1083,6 @@ impl Lamp for Real {
         self.privacy_light.clone()
     }
 
-    fn monitor(&self) -> Option<crate::monitor::Place> {
-        self.monitor.clone()
-    }
-
     fn apps(&self) -> Option<std::sync::Arc<crate::apps::Apps>> {
         self.apps.clone()
     }
@@ -1437,7 +1429,6 @@ mod tests {
             consent: None,
             desk_noticing: None,
             privacy_light: None,
-            monitor: None,
             devices: None,
             apps: None,
             upload: None,
@@ -1592,7 +1583,6 @@ mod tests {
             consent: None,
             desk_noticing: None,
             privacy_light: None,
-            monitor: None,
             devices: None,
             apps: None,
             upload: None,
@@ -1685,7 +1675,6 @@ mod tests {
             consent: None,
             desk_noticing: None,
             privacy_light: None,
-            monitor: None,
             devices: None,
             apps: None,
             upload: None,
@@ -1813,7 +1802,6 @@ mod tests {
             consent: None,
             desk_noticing: None,
             privacy_light: None,
-            monitor: None,
             devices: None,
             apps: None,
             upload: None,

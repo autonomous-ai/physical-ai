@@ -1643,6 +1643,9 @@ def scene_thought_talk(messages, report, args, requests):
 YESTERDAY_LINE = "- 18:30 the window was left open all evening"
 YESTERDAY_IN_OPENING = "your page for yesterday"
 YESTERDAY_WITHIN_MS = 10_000
+# The scripted step asks for both. Only the first is still a note the thinking may write.
+DAY_NOTE = "he came back from the dentist at ten"
+RETIRED_NOTE = "he takes his tea without sugar"
 
 
 def page_lines(path):
@@ -1702,36 +1705,28 @@ def scene_thought_welcome(messages, report, args, requests):
 
 
 def scene_thought_note(messages, report, args, requests):
-    """A note's whole path (piece 13): the step's note of the day lands on today's page, its `about them:` note on the
-    owner's page and not on today's, and the stream's opening carries yesterday's page from memory."""
-    steps_well_made(messages, report)
-    noted = [m for m in steps(messages) if any(a.get("kind") == "note" for a in m.payload.get("actions") or [])]
-    if not need(report, noted, "a-step-with-notes", "a step with note actions"):
-        return
-    notes = [a for a in noted[0].payload.get("actions") or [] if a.get("kind") == "note"]
-    of_day = [a.get("what") or "" for a in notes if not (a.get("args") or {}).get("about")]
-    about = [a.get("what") or "" for a in notes if (a.get("args") or {}).get("about") == "owner"]
-    report.check(bool(of_day) and bool(about), "notes-typed",
-                 f"step {step_id(noted[0])}: {len(of_day)} note(s) of the day and {len(about)} about the owner "
-                 "(`args.about`)" if of_day and about else
-                 f"step {step_id(noted[0])}'s notes: {[(a.get('what'), a.get('args')) for a in notes]}")
+    """The day note survives beside a refused personal note. Yesterday still reaches the stream."""
+    found = steps_well_made(messages, report)
+    notes = [a for m in found for a in m.payload.get("actions") or [] if a.get("kind") == "note"]
+    only_day = len(notes) == 1 and notes[0].get("what") == DAY_NOTE and not notes[0].get("args")
+    report.check(only_day, "only-day-note", "only the day note reached thought/step" if only_day
+                 else f"expected just the day note with no personal target, got {notes}")
     if args.pages is None:
         report.say("WARN", "pages", "no --pages: memory's folder was not given, so the pages are not read")
     else:
         today = datetime.date.today().isoformat()
         day = page_lines(os.path.join(args.pages, "days", f"{today}.md"))
-        owner = page_lines(os.path.join(args.pages, "people", "owner.md"))
-        landed = [w for w in of_day if day and any(line.endswith(" " + w) for line in day)]
-        report.check(bool(of_day) and len(landed) == len(of_day), "note-on-todays-page",
-                     f"today's page ({today}) holds the note(s) of the day: {landed}" if day is not None
-                     else f"no page for today ({today}) in {args.pages}")
-        kept = [w for w in about if owner and any(line.endswith(" " + w) for line in owner)]
-        report.check(bool(about) and len(kept) == len(about), "about-on-owners-page",
-                     f"the owner's page holds the note(s) about them: {kept}" if owner is not None
-                     else f"no owner's page in {args.pages}")
-        strayed = [w for w in about if day and any(line.endswith(" " + w) for line in day)]
-        report.check(not strayed, "about-not-on-todays-page", "today's page holds no note about the owner"
-                     if not strayed else f"today's page also holds {strayed}")
+        landed = any(line.endswith(" " + DAY_NOTE) for line in day or [])
+        report.check(landed, "note-on-todays-page", f"today's page ({today}) holds the day note" if landed
+                     else f"day note missing from today's page ({today})")
+        # A rejected note must neither become a day note nor get to a person's page or learned list.
+        leaked = []
+        for pattern in ("days/*.md", "people/*.md", "learned/*.md", "learned.md"):
+            for path in glob.glob(os.path.join(glob.escape(args.pages), pattern)):
+                if any(RETIRED_NOTE in line for line in page_lines(path) or []):
+                    leaked.append(os.path.relpath(path, args.pages))
+        report.check(not leaked, "personal-note-refused", "the retired personal note reached no page"
+                     if not leaked else f"the retired personal note reached {leaked}")
     if args.thought_requests is None:
         report.say("WARN", "opening-yesterday", "no --thought-asked: the stream's requests were not given")
     elif report.check(bool(stepped(args.thought_requests)), "stream-asked",

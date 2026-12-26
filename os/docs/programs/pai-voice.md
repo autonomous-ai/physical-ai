@@ -106,11 +106,11 @@ From the hardware: microphone 2.
 | `voice/activity` | – | `pai-eyes` |
 | `voice/camera_permit` | – | no program |
 | `voice/care` | – | `pai-body`, `pai-mind` |
-| `voice/decision` | – | `pai-peek` |
-| `voice/exchange` | – | `pai-peek` |
-| `voice/heard` | – | `pai-peek`, `pai-skills` |
+| `voice/decision` | – | no program |
+| `voice/exchange` | – | no program |
+| `voice/heard` | – | `pai-skills` |
 | `voice/level` (not yet) | kept | not yet: `pai-light` |
-| `voice/line` | – | `pai-act`, `pai-body`, `pai-mind`, `pai-name`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-thought`, `pai-world` |
+| `voice/line` | – | `pai-act`, `pai-body`, `pai-mind`, `pai-name`, `pai-setup`, `pai-stop`, `pai-thought`, `pai-world` |
 | `voice/link` | – | `pai-mind` |
 | `voice/mute` | – | no program |
 | `voice/now` | – | `pai-act`, `pai-mind`, `pai-world` |
@@ -118,13 +118,13 @@ From the hardware: microphone 2.
 | `voice/playout` | – | `pai-expression`, `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
 | `voice/privacy` | – | `pai-seen` |
 | `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
-| `voice/said` | – | `pai-name`, `pai-peek`, `pai-stop` |
+| `voice/said` | – | `pai-name`, `pai-stop` |
 | `voice/sentence` | event | `pai-mind`, `pai-name`, `pai-stop` |
 | `voice/sound` | – | `pai-expression` |
-| `voice/state` | – | `pai-body`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
+| `voice/state` | – | `pai-body`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |
 | `voice/timing` | – | `pai-expression` |
-| `voice/turn` | – | `pai-mind`, `pai-peek` |
+| `voice/turn` | – | `pai-mind` |
 | `voice/turn_record` | – | `pai-control` |
 | `voice/turn_time` | – | `pai-cloud` |
 
