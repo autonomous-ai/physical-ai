@@ -476,7 +476,12 @@ mod tests {
         // Another in her place, with her passing id, isn't kept under her name.
         let another = ask(&mut recognition, &root, &said, 2.9);
         assert!(another.contains(r#""error":"not_them""#), "{another}");
-        let kept = ask(&mut recognition, &root, &said, 0.37);
+        // Four seconds of the other person's close-ups have pushed
+        // Ada's line out of the last 16 reads. She speaks again.
+        let began_us = pai_ipc::monotonic_us();
+        let _ = ask(&mut recognition, &root, r#"{"who":true}"#, 0.37);
+        let again = remember(began_us, pai_ipc::monotonic_us());
+        let kept = ask(&mut recognition, &root, &again, 0.37);
         assert!(kept.contains(r#""remembered":"Ada""#), "{kept}");
         let theirs = pai_msgs::known::person_id("Ada");
         let forget = format!(r#"{{"theirs":"{theirs}","do":"forget"}}"#);
