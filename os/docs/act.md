@@ -87,7 +87,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - **It reads:**
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
-    `pai-expression` (pai), and the talker (`pai-mind`, pai);
+    `pai-expression` (pai), the talker (`pai-mind`, pai), and the updater
+    (`lamp-update`, root);
   - `gate/senses` and `gate/hold`, and the stops on `act/request`, from `pai-gate` alone, and `body/lease`
     and `body/now`, from `pai-body` alone: what holds the lamp, the head's
     lease, and the body's own look to someone who called, count only from their
@@ -106,7 +107,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 ## `act/request`
 
 ```
-{id, at_us, cause, asked_by?, from: thought|attention|expression|talk|skill|agent, action: {kind, what, answers?, args?}, when?, drawn?, work?, task?}
+{id, at_us, cause, asked_by?, from: thought|attention|expression|talk|skill|agent|part, action: {kind, what, answers?, args?}, when?, drawn?, work?, task?}
 ```
 
 - The type is `pai_msgs::ActRequest`, beside the stream's step (`action` is a
@@ -120,6 +121,13 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   in `what`. Waiting, it leaves its queue and ends `dropped`, `withdrawn`; a move
   under way is ended by the body. A talk or a run under way can't be yet
   (`not_carried`), nor a light or a timer already set (`over`).
+- A part of the lamp that has something to say (`from: part`, named in
+  `args.source`: `part:update`) asks for a talk
+  and for nothing else, and the talker finds the words. The updater does, as a
+  person's Update now is about to start the lamp again
+  (`ActRequest::of_update`), and waits for its end on `robot/outcome`. It
+  waits for an answer to end, in its order with what a person asked for, a newer
+  remark doesn't take its place, and a mute holds it.
 - A skill's step (`from: skill`) names its run as `cause`: the id of the ask
   that started it. It ranks as whoever asked for the run, which `pai-act` knows
   and the step can't say. A run keeps its own beat: its next move goes as it is
@@ -251,7 +259,7 @@ before that.
   that waits. After the talk's end, a stop, or a first one passed over, each is
   refused `cut`: stop writing. A `withdraw` of the first one's id stops the talk for as long as the voice has it, though
   its turn here ran out meanwhile (a turn is held for ten seconds after the last words came, and a story is longer): so the mind makes room, at the end
-  of a sentence, for what a person asked to be told that waits here, and asks the rest after it (contract 0.275). A piece the
+  of a sentence, for what a person asked to be told that waits here, or a part of the lamp has to say (`from: "part"`, 0.322), and asks the rest after it (contract 0.275). A piece the
   voice doesn't answer for in time is given up, and the whole talk is taken back from
   the voice with it: it may have the piece, and would wait for the rest. A first piece
   it had after all is `taken_back`, and the voice tells its end. One it does not give back is `no_answer`.

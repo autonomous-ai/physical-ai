@@ -801,6 +801,9 @@ pub enum ActFrom {
     Gate,
     /// An agent, or a script it runs, doing the work [`ActRequest::task`] (0.188).
     Agent,
+    /// A part of the lamp that has something to say: the updater, as a person's Update now is about to
+    /// start the lamp again (`lamp-update`). A talk, and no other act.
+    Part,
 }
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
@@ -921,6 +924,54 @@ pub struct PoseAsked<'a> {
 }
 
 impl ActRequest {
+    /// What the talk is to say as a person's Update now is about to start the lamp again.
+    const UPDATES: &str = "that you are being updated now and will be back by yourself soon. You fall \
+        silent in a few seconds, so it has to be over by then. It is the update they need to hear of, \
+        or they wonder what happened to you. With nobody here there is nobody to tell";
+
+    /// The updater's ask as the update a person's app asked for, `round`, is about to start the lamp
+    /// again: a talk, whose words the talker finds. They asked for the update and not to be told of it,
+    /// so nobody's line is its cause, and a mute holds it.
+    pub fn of_update(round: u64, at_us: u64) -> Self {
+        Self::by_update(
+            format!("update-{round}-1"),
+            round,
+            at_us,
+            ActionKind::Talk,
+            Self::UPDATES,
+        )
+    }
+
+    /// The updater takes back `asked` ([`Self::of_update`]), whose words came too late.
+    pub fn of_update_over(asked: &Self, round: u64, at_us: u64) -> Self {
+        let id = format!("update-{round}-2");
+        Self::by_update(id, round, at_us, ActionKind::Withdraw, &asked.id)
+    }
+
+    fn by_update(id: String, round: u64, at_us: u64, kind: ActionKind, what: &str) -> Self {
+        Self {
+            id,
+            at_us,
+            cause: Some(format!("update-{round}")),
+            asked_by: None,
+            from: ActFrom::Part,
+            action: StepAction {
+                kind,
+                what: what.to_owned(),
+                answers: None,
+                args: BTreeMap::from([(Self::SOURCE.to_owned(), "part:update".into())]),
+            },
+            when: None,
+            forgot_us: None,
+            drawn: None,
+            work: None,
+            piece: None,
+            said_us: None,
+            caller: None,
+            task: None,
+        }
+    }
+
     /// The phrase it goes with, if it goes with one.
     pub fn phrase(&self) -> Option<&ActPhrase> {
         match &self.when {
@@ -988,7 +1039,11 @@ impl ActRequest {
         pai_bus::Writer::new("pai-gate.service", "pai"),
         // The ring's lift for someone, the light of a feeling, and a medium or big one's gesture.
         pai_bus::Writer::new("pai-expression.service", "pai"),
+        // A person pressed Update now: the talk that says so ([`Self::of_update`]).
+        Self::UPDATER,
     ];
+    /// The updater's unit.
+    pub const UPDATER: pai_bus::Writer = pai_bus::Writer::new("lamp-update.service", "root");
 
     /// The `cause` of a feeling's light. It shows for as long as the feeling is
     /// felt, renewed under its id, and is no act of its own: its end is told to
@@ -1167,6 +1222,16 @@ impl ActRequest {
         }
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
+        }
+        let talks = matches!(self.action.kind, ActionKind::Talk | ActionKind::Withdraw);
+        if self.from == ActFrom::Part && !talks {
+            return invalid("a part has something to say, and asks for no other act".into());
+        }
+        let part = self.action.args.get(Self::SOURCE);
+        let part = part.and_then(serde_json::Value::as_str);
+        let named = part.and_then(|part| part.strip_prefix("part:"));
+        if self.from == ActFrom::Part && named.is_none_or(str::is_empty) {
+            return invalid("a part says which it is, `part:…`".into());
         }
         let agent = self.from == ActFrom::Agent;
         if agent != self.task.is_some_and(|task| task > 0) || agent != self.task.is_some() {
