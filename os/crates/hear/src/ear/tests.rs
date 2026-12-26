@@ -1,8 +1,8 @@
 //! The loop on a real bus, with services of its own on loopback.
 use super::*;
 use futures_util::{SinkExt, StreamExt};
-use pai_bus::Declaration;
-use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, ReadAgain, TurnState};
+use pai_bus::{Declaration, caller::Caller, service::Server};
+use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, ReadAgain, Somebody, TurnState};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{path::PathBuf, sync::Arc, thread};
 use tokio::{
@@ -668,4 +668,78 @@ fn a_line_out_of_the_quiet_is_read_from_the_plain_microphone() {
     room.hears(700, false);
     let over = room.over();
     assert_eq!(over.words.as_deref(), Some("words"), "of both");
+}
+
+/// The ears are asked of each line's sound. What they say goes with its words, at the pause and at its end; without
+/// them the line goes without, and no later.
+#[test]
+fn how_sure_the_ears_are_of_a_person_goes_with_the_line() {
+    let mut room = Room::new("somebody");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    room.senses(true);
+    let paused = |room: &mut Room| loop {
+        let line = room.line().expect("the words at the pause");
+        if line.until_us.is_some() {
+            return line;
+        }
+    };
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    assert_eq!(paused(&mut room).person_sure, None);
+    room.hears(1_000, false);
+    let over = room.over();
+    assert!(
+        over.words.is_some() && over.person_sure.is_none(),
+        "{over:?}"
+    );
+
+    let service = (Somebody::SERVICE, Somebody::TYPE);
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let ears = Server::bind_private_for_test(&bus, service.0, service.1, "test", allowed, caller);
+    let mut ears = ears.unwrap();
+    let (asks, asked) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        // Until the test is over.
+        while let Ok(request) = ears.recv(Duration::from_millis(20)) {
+            let Some(mut request) = request else { continue };
+            let sound = request.attachment(1 << 20).unwrap().unwrap();
+            let sure = serde_json::json!({"sure": 0.047});
+            ears.reply(request, Ok(sure)).unwrap();
+            if asks.send(samples_of(&sound)).is_err() {
+                return;
+            }
+        }
+    });
+    // At each pause it is asked of all of the line's own sound: so much of it is loud.
+    let asked_of = |loud: usize| {
+        while asked
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .iter()
+            .filter(|one| **one != 0)
+            .count()
+            != loud
+        {}
+        thread::sleep(Duration::from_millis(100));
+    };
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    // Speech to text is as fast as the ears here, so the first pause can be without.
+    let first = paused(&mut room);
+    asked_of(16_000);
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    let second = paused(&mut room);
+    assert_eq!((&second.line, second.person_sure), (&first.line, Some(5)));
+    asked_of(32_000);
+    room.hears(1_000, false);
+    let over = room.over();
+    assert!(over.words.is_some(), "it drops nothing");
+    assert_eq!(over.person_sure, Some(5));
 }

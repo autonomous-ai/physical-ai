@@ -133,6 +133,15 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 beside them it wrote "Hey Lamp" right in 1 of 11 calls as a lamp heard them, without them in 7, and the acts' own words
 came out nearly as well (the PM's count, 26 Dec).
 
+**Does a person speak in it?** The detector that begins a line hears the lamp's own motors as speech now and then, and
+speech to text makes words of them. `pai-ears` has a sound model that knows a person from a motor, so at each pause
+`pai-hear` hands it the line's own sound (`ears/somebody`, contract 0.291). What it answers goes with the line as
+`person_sure`, 0 to 100, at the pause and on the final line, and the mind tells it to the model that judges whom the
+line was for. `pai-hear` compares it with nothing and drops nothing. No words wait for it: a line whose answer isn't
+there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
+line: 52 lines of a person 95 or more, 15 lines of the motors 37 or less. The lamp's own voice is a voice too, and isn't
+told apart by this.
+
 **The sound after a mute.** The live connection is cut, and what still waited to go out is thrown away, in the program and
 in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but
 what the system had already taken of that one request may still go out.
@@ -156,7 +165,8 @@ what the system had already taken of that one request may still go out.
    line with what it is saying and drops it. `pai-hear` drops nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
 
 3. **The motors in the head** sound like speech in `mic2/audio` at times: 48 moves in 16 minutes with nobody there opened 15
-   lines. They are the lamp's own sound, as its voice is, so whoever cleans `mic2/audio` would have to say `own` of them too.
+   lines. They are the lamp's own sound, as its voice is, so whoever cleans `mic2/audio` would have to say `own` of them too. Until then
+   `person_sure` (above) tells the mind that hardly a person spoke; the line is there all the same.
 
 ## The comparison
 
