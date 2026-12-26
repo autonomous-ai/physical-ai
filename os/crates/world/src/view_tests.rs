@@ -5945,3 +5945,36 @@ fn a_call_or_a_hand_with_nobody_in_the_picture_is_a_sign_of_somebody() {
         assert_eq!(here.nobody_since_us, Some(T0 + 500 * S), "hand: {hand}");
     }
 }
+
+#[test]
+fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Air,
+        "air",
+        T0,
+        json!({"pm2_5": 92.5, "dust": "a_bit_dusty", "humidity": 40.0,
+            "temperature": 34.5, "co2_ppm": 530, "feel": "fresh"}),
+    );
+    let air = run.world.view(T0 + S, false).air.unwrap();
+    assert_eq!(
+        serde_json::to_value(air).unwrap(),
+        json!({
+            "pm2_5_ug_m3":92.5, "dust":"a_bit_dusty", "co2_ppm":530, "feel":"fresh",
+            "inside_warm_lamp_base_celsius":34.5, "inside_warm_lamp_base_humidity_percent":40.0
+        })
+    );
+    // A partial reading replaces the whole previous one. A missing judgement stays missing.
+    run.feed(
+        Input::Air,
+        "air",
+        T0 + 5 * S,
+        json!({"feel":"unknown", "pm2_5":70.0}),
+    );
+    let air = run.world.view(T0 + 6 * S, false).air.unwrap();
+    assert_eq!(
+        serde_json::to_value(air).unwrap(),
+        json!({"feel":"unknown", "pm2_5_ug_m3":70.0})
+    );
+    assert!(run.world.view(T0 + 21 * S, false).air.is_none());
+}

@@ -34,6 +34,29 @@ impl AirFeel {
     }
 }
 
+/// What stands out about the fine dust alone (the bands in `docs/air.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AirDust {
+    NotElevated,
+    ABitDusty,
+}
+
+impl AirDust {
+    /// Upper edge of the ordinary PM2.5 band in `docs/air.md`, in µg/m³.
+    const DUSTY_ABOVE: f32 = 35.0;
+
+    pub fn of_pm2_5(ug_m3: Option<f32>) -> Option<Self> {
+        ug_m3.map(|pm| {
+            if pm > Self::DUSTY_ABOVE {
+                Self::ABitDusty
+            } else {
+                Self::NotElevated
+            }
+        })
+    }
+}
+
 /// What the air sensor read last (`air/state`). Each value is absent while
 /// the sensor says it does not know it yet (just after it starts).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -56,6 +79,9 @@ pub struct AirState {
     /// How stuffy the air feels based on carbon dioxide alone, or `unknown` before the
     /// first reading.
     pub feel: AirFeel,
+    /// Fine dust alone. Absent on an older publisher or while the sensor is warming up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dust: Option<AirDust>,
 }
 
 impl AirState {
@@ -87,6 +113,9 @@ impl AirState {
         {
             return Err(Invalid(format!("temperature is {t}: from -40 to 125")));
         }
+        if self.dust.is_some() && self.dust != AirDust::of_pm2_5(self.pm2_5) {
+            return Err(Invalid("dust does not follow pm2_5".into()));
+        }
         if self.feel != AirFeel::of_co2(self.co2_ppm) {
             return Err(Invalid("feel does not follow co2_ppm".into()));
         }
@@ -109,11 +138,17 @@ mod tests {
             temperature: Some(33.0),
             co2_ppm: Some(1_931),
             feel: AirFeel::Stuffy,
+            dust: Some(AirDust::ABitDusty),
         };
         let text = serde_json::to_string(&air).unwrap();
         assert!(text.contains("\"feel\":\"stuffy\""), "{text}");
         assert_eq!(serde_json::from_str::<AirState>(&text).unwrap(), air);
         assert_eq!(air.check(), Ok(()));
+        let wrong_dust = AirState {
+            dust: Some(AirDust::NotElevated),
+            ..air
+        };
+        assert!(wrong_dust.check().is_err());
         let wrong = AirState {
             feel: AirFeel::Fresh,
             ..air

@@ -6174,3 +6174,16 @@ fn the_view_says_whether_somebody_is_turned_to_the_lamp() {
     assert!(!faced(0) && faced(1));
     assert!(!crate::stream::view(Some(&json!({})), Some(true)).nobody_here);
 }
+
+#[test]
+fn air_in_the_picture_separates_dust_from_stuffiness() {
+    let world =
+        json!({"air":{"feel":"fresh","co2_ppm":530,"pm2_5_ug_m3":92.5,"dust":"a_bit_dusty"}});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(
+        told["air"],
+        json!({
+            "stuffiness_from_co2":"fresh","co2_ppm":530,"pm2_5_ug_m3":92.5,"dust":"a_bit_dusty"
+        })
+    );
+}

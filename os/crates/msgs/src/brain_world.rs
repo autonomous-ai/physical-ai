@@ -360,11 +360,31 @@ pub struct WorldTouch {
 }
 
 /// The air, as `air/state` last said it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldAir {
     pub feel: AirFeel,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub co2_ppm: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pm2_5_ug_m3: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dust: Option<crate::AirDust>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_warm_lamp_base_celsius: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_warm_lamp_base_humidity_percent: Option<f32>,
+}
+
+impl WorldAir {
+    /// Keep `feel` on the wire for existing readers. Both models need to know that
+    /// it describes stuffiness alone, even when there is a lot of dust.
+    pub fn for_model(air: Option<&mut serde_json::Value>) {
+        if let Some(serde_json::Value::Object(fields)) = air
+            && let Some(feel) = fields.remove("feel")
+        {
+            fields.insert("stuffiness_from_co2".into(), feel);
+        }
+    }
 }
 
 /// A hold in force, as `gate/hold` and the actors say it.

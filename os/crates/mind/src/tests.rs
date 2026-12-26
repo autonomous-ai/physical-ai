@@ -15758,3 +15758,16 @@ async fn words_of_harm_on_a_line_read_again_are_answered_once() {
     stop.store(true, Ordering::SeqCst);
     serving.join().unwrap().unwrap();
 }
+
+#[test]
+fn air_in_the_talk_separates_dust_from_stuffiness() {
+    let world =
+        json!({"air":{"feel":"fresh","co2_ppm":530,"pm2_5_ug_m3":92.5,"dust":"a_bit_dusty"}});
+    assert_eq!(
+        told_world(&world)["air"],
+        json!({
+            "stuffiness_from_co2":"fresh","co2_ppm":530,"pm2_5_ug_m3":92.5,"dust":"a_bit_dusty"
+        })
+    );
+    assert_eq!(world["air"]["feel"], "fresh");
+}

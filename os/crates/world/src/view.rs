@@ -1535,6 +1535,10 @@ impl World {
             .map(|(_, air)| WorldAir {
                 feel: air.feel,
                 co2_ppm: air.co2_ppm,
+                pm2_5_ug_m3: air.pm2_5,
+                dust: air.dust,
+                inside_warm_lamp_base_celsius: air.temperature,
+                inside_warm_lamp_base_humidity_percent: air.humidity,
             });
         let turn = grown
             .turn
