@@ -1749,7 +1749,8 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
   a recording that throws it further back would tip: at 30% of the stand 7 of V1's 28 would, `laugh`
   by 25.5 mm. It plays with as much of its arm as stays inside 22 mm all along its way, its head
   and base whole (`cog::arm_share`), and the journal says the share. One that would tip with its arm
-  left still is refused, as is a move sent from outside or a look, which is never changed.
+  left still is refused. A recording that was sent, as an act sends V1's (`drawn.path: "straight"`), is one too.
+  A move that somebody drew, or a look, is never changed: it plays as it is or is refused.
   The fastest joint of 13 of the first 21 clips as cut reaches the
   servo's 1,000 counts a second (#8183's count, not made again for `listening`, `scared` and
   `thinking`; level 1: headshake alone). The ten clips not cut

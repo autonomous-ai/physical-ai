@@ -37,7 +37,7 @@ One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking
 - **On a lamp:** `os/deploy/product/pai-attention.service`
 - **Tests:** beside the code and in `os/crates/attention/tests/full_log.rs`, `os/crates/attention/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-attention`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-arrival`, `first-arrival-awake`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `mind-quiet-talk`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-arrival`, `first-arrival-awake`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `mind-quiet-talk`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

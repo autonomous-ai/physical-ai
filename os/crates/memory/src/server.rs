@@ -761,7 +761,8 @@ impl Server {
     }
 
     /// The pages forget with the store: every page for everyone, a person's own page for one person.
-    fn pages_forget(&self, forgot: Option<&protocol::Forgot>, log: &mut dyn FnMut(&str)) {
+    /// Whether they did.
+    fn pages_forget(&self, forgot: Option<&protocol::Forgot>, log: &mut dyn FnMut(&str)) -> bool {
         if let (Some(forgot), Some(pages)) = (forgot, self.pages.as_ref()) {
             let gone = match forgot {
                 protocol::Forgot::Every => pages.forget_all(),
@@ -769,8 +770,10 @@ impl Server {
             };
             if gone.is_err() {
                 log("a forget could not reach the pages");
+                return false;
             }
         }
+        true
     }
 
     /// What was forgotten is told: a person or everyone (`memory/forgot`), or `one` thing, also one

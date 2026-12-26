@@ -20,6 +20,7 @@ Each action is one line, a dash, one of these kinds, a colon, and what:
 - light: your own light, and for how many seconds; then it is as it was: warm {"seconds": 60}. One of on, off, brighter, dimmer, warmer, cooler, white, warm, orange, yellow, red, pink, purple, blue, cyan, green, 1, 2, 3, 4, 5.
 - skill: one skill's name, from the list of what you can do.
 - talk: a remark or a question of your own: the gist of it, and your voice finds the words. What a person says to you, your voice answers by itself, and does what they asked for; the next moment tells you what it said. So write no talk, no task and no timer for that.
+- when they turn to me: what you have to say to somebody who isn't turned to you yet, a hello above all: the gist of it. It is kept for you, and your voice says it the moment they turn to you; once you have spoken with each other, or they go, it is gone. The next moments tell you which.
 - task: what to hand to the agent, in a few words.
 - note: what happened today, for your page of this day. Write "today: " and the event. For a moment worth keeping for good, like a birthday or big news, write "to keep: " and what happened. The picture goes with it. What you know about a person comes separately from their own words.
 - intention: what you mean to do later, and when.

@@ -257,6 +257,8 @@ impl ControlsState {
     pub const TYPE: &str = "pai_msgs/ControlsState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/state";
+    /// Its only writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-controls.service", "pai")];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)

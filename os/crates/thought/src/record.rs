@@ -83,9 +83,14 @@ pub fn kind(name: &str) -> Option<Kind> {
         "move" => Some(Kind::Act),
         "look" => Some(Kind::Body),
         "web search" => Some(Kind::Search),
+        name if WHEN_THEY_TURN.contains(&name) => Some(Kind::Talk),
         _ => serde_json::from_value(Value::String(name.to_owned())).ok(),
     }
 }
+
+/// How the opening asks for a talk that waits until somebody turns to the lamp
+/// (`- when they turn to me: say hello`), and the short of it.
+const WHEN_THEY_TURN: [&str; 2] = ["when they turn to me", "when they turn"];
 
 /// A kind by the name the model writes.
 pub fn name(kind: Kind) -> String {
@@ -160,6 +165,9 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         None => (rest, Default::default()),
     };
     let what = cut(what);
+    if WHEN_THEY_TURN.contains(&label) {
+        args.insert(Action::WHEN.to_owned(), Value::from(Action::TURNED));
+    }
     // Only pai-learn makes profiles. Drop the retired spelling and the typed target alike,
     // leaving any other actions in the step intact.
     let what = if kind != Kind::Note {
@@ -467,7 +475,11 @@ pub(crate) fn offered_work(act: &Action) -> bool {
 /// the person's yes comes to the talker. A step with a task and no talk asks it with one.
 pub fn packaged(record: Record, left: bool) -> Record {
     let place = |is: &dyn Fn(&Action) -> bool| record.actions.iter().position(is);
-    let (talks, task) = (place(&|act| act.kind == Kind::Talk), place(&offered_work));
+    let (talks, task) = (
+        // One that waits says nothing now: what the step does now is no part of it.
+        place(&|act| act.kind == Kind::Talk && !act.waits_for_a_turn()),
+        place(&offered_work),
+    );
     let Some(at) = talks.or(task) else {
         return record;
     };
