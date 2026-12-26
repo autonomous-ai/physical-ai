@@ -13301,9 +13301,10 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
 }
 
 /// Two people talk to each other, or one is on the phone, and the thinking chose a remark before anybody
-/// knew that the line wasn't for the lamp. Once it is worded the model is asked, by itself, whether a good
-/// guest would say it now: a no leaves it unsaid and taken, its nod with it; a yes says it, and so does no
-/// answer, whether the model failed or hangs. What it asks after is the room as it is by then. With nobody
+/// knew that the line wasn't for the lamp. Once it is worded the model is asked two things, by
+/// themselves and side by side: whether their talk goes on, and whether this can't wait. One that goes on
+/// and words that can wait leave it unsaid and taken, its nod with it. Anything else says it, and so does
+/// no answer, whether the model failed or hangs. What it asks after is the room as it is by then. With nobody
 /// talking, or the last line said to it, nobody is asked, nor for the answer to a line or for what somebody
 /// asked to be told.
 #[tokio::test]
@@ -13312,26 +13313,73 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
     let word = |word: &str| Turn::says(&[word]);
     let remark = "What kind of soup is it?";
     let none = |end| word("").ending(end);
+    let known = |goes_on: &str, cant_wait: &str| [word(goes_on), word(cant_wait)];
+    let hangs = || none(crate::model::End::Hang);
+    let failed = || none(crate::model::End::Failed);
     for (what, open, asked, answers, said) in [
-        ("a talk, and a no", Some(false), word("no"), false, false),
-        ("a talk, and a yes", Some(false), word("Yes."), false, true),
         (
-            "a talk, and it failed",
+            "a talk, and it can wait",
             Some(false),
-            none(crate::model::End::Failed),
+            known("yes", "no"),
+            false,
+            false,
+        ),
+        (
+            "a talk, and it can't wait",
+            Some(false),
+            known("Yes.", "Yes."),
             false,
             true,
         ),
         (
-            "a talk, and it hangs",
+            "a talk that is over",
             Some(false),
-            none(crate::model::End::Hang),
+            known("no", "no"),
             false,
             true,
         ),
-        ("a line to the lamp", Some(true), word("no"), false, true),
-        ("a line nobody has judged", None, word("no"), false, true),
-        ("an answer to a line", Some(false), word("no"), true, true),
+        (
+            "a talk, and one failed",
+            Some(false),
+            [failed(), word("no")],
+            false,
+            true,
+        ),
+        (
+            "a talk, and one hangs",
+            Some(false),
+            [word("yes"), hangs()],
+            false,
+            true,
+        ),
+        (
+            "a talk, and both hang",
+            Some(false),
+            [hangs(), hangs()],
+            false,
+            true,
+        ),
+        (
+            "a line to the lamp",
+            Some(true),
+            known("yes", "no"),
+            false,
+            true,
+        ),
+        (
+            "a line nobody has judged",
+            None,
+            known("yes", "no"),
+            false,
+            true,
+        ),
+        (
+            "an answer to a line",
+            Some(false),
+            known("yes", "no"),
+            true,
+            true,
+        ),
     ] {
         let now_us = crate::clock::now_us();
         let heard = |ago_s: u64, line: &str, words: &str, open: Option<bool>| {
@@ -13343,7 +13391,8 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             json!({"kind": "heard", "n": 100 - ago_s, "at_us": at_us, "since_us": at_us,
                 "ref": line, "heard": heard})
         };
-        let turns = vec![Turn::says(&["[nod] What kind of soup is it?"]), asked];
+        let mut turns = vec![Turn::says(&["[nod] What kind of soup is it?"])];
+        turns.extend(asked);
         let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.world.lock().unwrap() = Some(json!({"happened": {"n": 100, "entries": [
             heard(6, "h-1.2-3", "What shall we eat tonight?", open),
@@ -13374,14 +13423,18 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         let asks = model.asked();
         if what.starts_with("a talk") {
-            assert_eq!(asks.len(), 2, "{what}");
-            let told = &asks[1].words;
-            assert!(
-                told.contains("nobody knows to whom: \"What shall we eat tonight?\"")
-                    && told.contains(", on the phone: \"Maybe the soup from yesterday.\"")
-                    && told.ends_with(&format!("The lamp is about to say: \"{remark}\"")),
-                "{told}"
-            );
+            assert_eq!(asks.len(), 3, "{what}");
+            for told in [&asks[1].words, &asks[2].words] {
+                assert!(
+                    told.contains("nobody knows to whom: \"What shall we eat tonight?\"")
+                        && told.contains(", on the phone: \"Maybe the soup from yesterday.\""),
+                    "{told}"
+                );
+            }
+            // Whether their talk goes on is asked of what they said alone.
+            let means = format!("The lamp means to say: \"{remark}\"");
+            assert!(!asks[1].words.contains(remark), "{what}");
+            assert!(asks[2].words.ends_with(&means), "{what}");
         } else {
             assert_eq!(asks.len(), 1, "{what}");
         }
