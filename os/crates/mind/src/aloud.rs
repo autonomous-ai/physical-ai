@@ -115,7 +115,8 @@ pub fn serve(
         if verdict.settled && ours(&verdict).is_none() {
             mind.drop_begun(&verdict.line, "not_called");
             // Whoever follows a line by its id hears what became of this one too (contract 0.349).
-            if verdict.called.open && !verdict.line.is_empty() {
+            // Told again for the line's second reading, it was told.
+            if verdict.called.open && verdict.again.is_none() && !verdict.line.is_empty() {
                 let pause = verdict.kind == Some(CallKind::Pause);
                 mind.decides_nothing(
                     &verdict.line,

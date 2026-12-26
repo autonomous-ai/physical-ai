@@ -11210,6 +11210,9 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    let mut again = quiet("h-2", "stop");
+    again["again"] = json!("had");
+    call.publish_json(crate::clock::now_us(), &again).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     stop.store(true, Ordering::SeqCst);
     serving.join().unwrap().unwrap();
