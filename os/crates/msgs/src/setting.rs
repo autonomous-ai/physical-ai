@@ -85,7 +85,12 @@ const fn firsts<const N: usize>(of: &[(&'static str, &'static str)]) -> [&'stati
 const CODES: [&str; LANGUAGES.len()] = firsts(&LANGUAGES);
 const VOICES: [&str; ELEVENLABS_VOICES.len()] = firsts(ELEVENLABS_VOICES);
 
-pub const SETTINGS: [Setting; 7] = [
+/// Pace of synthesized answers. Kept beside the language, independent of the voice.
+pub const SPEECH_SPEED: &str = "speech_speed";
+pub const SPEECH_SPEED_FILE: &str = "speech-speed";
+pub const SPEECH_SPEEDS: [&str; 3] = ["slow", "normal", "fast"];
+
+pub const SETTINGS: [Setting; 8] = [
     Setting {
         name: VOLUME,
         owner: SettingOwner::Volume,
@@ -123,6 +128,14 @@ pub const SETTINGS: [Setting; 7] = [
         level: false,
         about: "the language you speak from now on, only when asked for that. To say one thing in \
                 another language, just say it",
+    },
+    Setting {
+        name: SPEECH_SPEED,
+        owner: SettingOwner::Voice,
+        words: &SPEECH_SPEEDS,
+        in_app: &[],
+        level: false,
+        about: "how fast you speak. For slower or faster speech set this before answering. Your words alone cannot change the pace",
     },
     Setting {
         name: VOICE,
@@ -371,6 +384,14 @@ mod tests {
             ("language", json!("es"), SettingOwner::Voice, "es"),
             ("language", json!("Spanish"), SettingOwner::Voice, "es"),
             ("voice", json!("brian"), SettingOwner::Voice, "Brian"),
+            ("speech_speed", json!("slow"), SettingOwner::Voice, "slow"),
+            (
+                "speech_speed",
+                json!("normal"),
+                SettingOwner::Voice,
+                "normal",
+            ),
+            ("speech_speed", json!("fast"), SettingOwner::Voice, "fast"),
             ("work_goes_to", json!("robot"), SettingOwner::Tasks, "robot"),
             (
                 "tell_others_i_was_here",
@@ -404,6 +425,8 @@ mod tests {
             ("watching_desk", json!("40")),
             ("language", json!("Klingon")),
             ("voice", json!("a woman's")),
+            ("speech_speed", json!(100)),
+            ("speech_speed", json!("louder")),
             // A computer is never named by its own name, which status doesn't tell.
             ("work_goes_to", json!("Ana's Mac")),
             ("work_goes_to", json!("claude on robot")),
