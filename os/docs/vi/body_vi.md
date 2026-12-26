@@ -423,6 +423,7 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
   (`Asked::just_stopped`). Sau đó đèn mới từ từ về tư thế của nó, kể cả khi `gate/hold` còn kéo dài: nó kéo dài cho tới khi
   có người nói với đèn hoặc chạm vào đèn. Trước ngày 26/12 nó về ngay: còn chuyển động 5 đến 23 độ
   trong khoảng một đến ba giây sau lệnh dừng.
+  Nếu trong lúc ấy có người nhờ đèn làm một động tác, đèn thôi đứng yên, về tư thế của nó rồi làm động tác đó.
 - **Đèn vẫn sống:** hơi thở vẫn tiếp tục. Khi lệnh giữ sau khi dừng hết
   (xem dưới), đèn lại nhìn theo khuôn mặt.
   Dừng không có nghĩa là đứng đơ.

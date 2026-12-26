@@ -11274,7 +11274,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let before = gesture_now;
-        told_to_stop &= playing.is_none() && easing_out.is_some();
+        // What waits now was asked for after the stop, which dropped what waited before it, and it isn't the lamp's
+        // own, which the gate's hold refuses: it ends the standing.
+        told_to_stop &= playing.is_none() && easing_out.is_some() && pending.is_none();
         halted = halted.filter(|_| told_to_stop && asked_now.just_stopped);
         match easing_out.as_mut().filter(|_| playing.is_none()) {
             // Its clock stands still while no read comes, as a gesture's does: nothing moves unseen, and
