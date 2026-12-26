@@ -254,6 +254,28 @@ fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     assert!(!shut.conversation_open, "{shut:?}");
 }
 
+/// Without the old voice, `pai-sound` tells what was heard of the lamp: that is when it last sounded. The end of an ask
+/// that nobody heard more of is no sound.
+#[test]
+fn what_was_heard_of_its_sound_is_when_it_last_sounded() {
+    let mut world = World::new();
+    world.voice_state(&state(Voice::Resting), T0);
+    let mut played = |samples: u64, ended: Option<&str>, at_us: u64| {
+        let value: SpeakerPlayed = serde_json::from_value(serde_json::json!({
+            "of": "a-1", "from": 480, "to": 480 + samples, "start_us": at_us - 20_000 * samples / 480,
+            "end_us": at_us, "level": 0.4, "ended": ended,
+        }))
+        .unwrap();
+        value.check().unwrap();
+        world.played(&value, at_us);
+        world.voice_state(&state(Voice::Resting), at_us);
+        let now = world.snapshot(at_us + S, false);
+        now.lamp_last_spoke_ms_ago
+    };
+    assert_eq!(played(480, None, T0 + S), Some(1_000));
+    assert_eq!(played(0, Some("dropped"), T0 + 3 * S), Some(3_000));
+}
+
 #[test]
 fn a_reminder_said_opens_the_window_for_a_reply() {
     let mut world = World::new();

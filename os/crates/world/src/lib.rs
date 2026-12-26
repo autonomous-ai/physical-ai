@@ -39,8 +39,8 @@ pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 use pai_msgs::{
     AgentState, Faces, FacesAged, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy,
     OwnVoiceEvidence, Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState,
-    SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute,
-    VoicePlayout, VoiceState, VoiceTurn, WorldState,
+    SoundClasses, SpeakerPlayed, Speech, SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice,
+    VoiceMute, VoicePlayout, VoiceState, VoiceTurn, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -305,6 +305,13 @@ impl World {
     /// The lamp's sound playing: its words last at least this long.
     pub fn playout(&mut self, _playout: &VoicePlayout, at_us: u64) {
         self.words_end(at_us, None);
+    }
+
+    /// The same without the old voice: what was heard of the lamp's sound. An end tells of none.
+    pub fn played(&mut self, played: &SpeakerPlayed, at_us: u64) {
+        if played.to > played.from {
+            self.words_end(at_us, None);
+        }
     }
 
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {

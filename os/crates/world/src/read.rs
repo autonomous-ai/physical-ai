@@ -12,8 +12,9 @@ use pai_msgs::{
     FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
     Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
     RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting,
-    SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    SetupZone, SoundClasses, SpeakerPlayed, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn,
+    TaskStatus, TasksProgress, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -67,6 +68,7 @@ pub enum Input {
     Said,
     Line,
     Playout,
+    Played,
     Turn,
     Mute,
     Privacy,
@@ -148,7 +150,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 63] = [
+    pub const ALL: [Input; 64] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -172,6 +174,7 @@ impl Input {
         Input::Said,
         Input::Line,
         Input::Playout,
+        Input::Played,
         Input::Turn,
         Input::Mute,
         Input::Privacy,
@@ -231,6 +234,7 @@ impl Input {
             Input::Progress if cfg!(target_os = "linux") => Some(ActProgress::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
+            Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
             _ => None,
         }
@@ -299,6 +303,7 @@ impl Input {
             Input::Said => (Speech::TOPICS[1], Speech::TYPE),
             Input::Line => (SaidLine::TOPIC, SaidLine::TYPE),
             Input::Playout => (VoicePlayout::TOPIC, VoicePlayout::TYPE),
+            Input::Played => (SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
             Input::Turn => (VoiceTurn::TOPIC, VoiceTurn::TYPE),
             Input::Mute => (VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
             Input::Privacy => (MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE),
@@ -432,6 +437,11 @@ pub fn feed(
         Input::Playout => message
             .parse::<VoicePlayout>()
             .map(|v| world.playout(&v, at)),
+        Input::Played => message.parse::<SpeakerPlayed>().map(|v| {
+            if v.check().is_ok() {
+                world.played(&v, at);
+            }
+        }),
         Input::Turn => message.parse::<VoiceTurn>().map(|v| world.turn(&v, at)),
         Input::Mute => message.parse::<VoiceMute>().map(|v| {
             world.signals.mute(&v, at);
