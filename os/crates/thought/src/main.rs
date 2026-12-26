@@ -407,7 +407,7 @@ fn line_told(message: &Message, now_us: u64) -> Option<Told> {
     let fields = told.as_object_mut()?;
     // Its `face` is an id for programs, as the times are, and `again` is a word between programs. `person_sure` is for
     // the mind, which judges whom the line was for: its verdict is what is told here.
-    const NOT_TOLD: [&str; 7] = [
+    for not_told in [
         "start_us",
         "end_us",
         "at_us",
@@ -415,8 +415,7 @@ fn line_told(message: &Message, now_us: u64) -> Option<Told> {
         "face",
         "again",
         "person_sure",
-    ];
-    for not_told in NOT_TOLD {
+    ] {
         fields.remove(not_told);
     }
     if !line.called.open {
