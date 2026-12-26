@@ -665,8 +665,14 @@ def wishes20(seed):
     ][int(seed)-1]
     part = "app" if int(seed)%2==0 else "talk"
     label = name.replace("-"," ")
-    wish = (f"Make me a skill called {label}. When I say {label}, show {colour} at level {level} "
-            f"for {seconds} seconds so I can signal {use}.")
+    effect=f"{colour} at level {level} for {seconds} seconds"
+    wish = (
+        f"Make a skill called {label}. When I say {label}, show {effect} to signal {use}.",
+        f"Please add a skill for when {use}. I'll call it {label}. On those words light up {effect}.",
+        f"Could you make {label} a skill? When I say those two words, glow {effect} so everyone knows {use}.",
+        f"I'd like a skill called {label} that lights up {effect} when I say {label}. That tells us {use}.",
+        f"Create the {label} skill. Hearing {label} should turn your light {effect} to show {use}.",
+    )[(int(seed)-1)%5]
     events, turns = [(4, "arrive"), (7, "sit")], []
     def ask(t,key,tool,**arguments):
         events.append((t,"say Hey Lamp, "+key))

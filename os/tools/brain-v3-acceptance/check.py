@@ -4967,8 +4967,10 @@ def scene_made_wishes20(messages, report, args, requests):
         wrong.append("agent never got the wish")
     if not made.get("installed") or not made["reply"].get("on") or name != made["reply"].get("name"):
         wrong.append("no checked install")
-    elif "on" not in made["reply"].get("line","").split():
-        report.say("INFO","confirmation",made["reply"]["line"])
+    elif "it's on" not in made["reply"].get("line",""):
+        wrong.append("missing install confirmation")
+    elif case["part"]=="app" and made.get("app",{}).get("state")!="on":
+        wrong.append("app did not see it on")
     if not off.get("installed") or not off["reply"].get("changed"):
         wrong.append("not switched off in place")
     if removed.get("installed",True) or not removed["reply"].get("changed"):
