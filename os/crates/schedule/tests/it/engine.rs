@@ -2928,7 +2928,7 @@ fn scheduled_skill_blocked_survives_restart_without_holding_up_the_next_one() {
     };
     let work = e.answer(get, &at).unwrap();
     assert_eq!(work["next"], serde_json::json!([second, 1]));
-    assert_eq!(work["blocked"], true);
+    assert_eq!(work["blocked"], "no_harness");
     e.answer(
         Request::AckSkill {
             guard: guard(&e),
@@ -2952,4 +2952,59 @@ fn scheduled_skill_blocked_survives_restart_without_holding_up_the_next_one() {
     assert_eq!(e.answer(refused, &at).unwrap()["changed"], false);
     assert!(e.answer(read, &at).unwrap()["news"].is_null());
     assert_eq!(due(&e, &at).skill.unwrap().id, first);
+}
+
+#[test]
+fn scheduled_skill_timeout_at_seven_then_off_at_seven_oh_one_is_told_once() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    let id = schedule_skill(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "07:00".into(),
+            zone: None,
+        },
+    );
+    let seven = 23 * 3_600_000;
+    let store_id = e.store_id().to_owned();
+    let refusal = |why: &str| Request::SkillBlocked {
+        store_id: store_id.clone(),
+        id,
+        delivery: 1,
+        why: why.into(),
+    };
+    let news = Request::SkillNews {
+        store_id: store_id.clone(),
+        after_id: 0,
+    };
+    let at = now(seven);
+    e.tick(&at).unwrap();
+    e.answer(refusal("timeout"), &at).unwrap();
+    assert_eq!(
+        e.answer(news.clone(), &at).unwrap()["news"]["why"],
+        "timeout"
+    );
+    let later = now(seven + 60_000);
+    e.answer(refusal("skill_off"), &later).unwrap();
+    let mut e = open(disk, &later);
+    assert_eq!(
+        e.answer(news.clone(), &later).unwrap()["news"]["why"],
+        "skill_off"
+    );
+    let revision = e.revision();
+    e.answer(refusal("skill_off"), &later).unwrap();
+    assert_eq!(e.revision(), revision);
+    e.answer(
+        Request::SkillTold {
+            store_id: store_id.clone(),
+            id,
+            delivery: 1,
+        },
+        &later,
+    )
+    .unwrap();
+    e.answer(refusal("timeout"), &later).unwrap();
+    assert!(e.answer(news, &later).unwrap()["news"].is_null());
+    assert_eq!(due(&e, &later).skill.unwrap().id, id);
 }

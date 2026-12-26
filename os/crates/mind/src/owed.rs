@@ -791,6 +791,18 @@ impl Mind {
                     "local":news["local"],"late_by_ms":news["late_by_ms"]});
                 let one = Owed::new(Of::Waiting { person }, begins.clone(), item);
                 self.owe(waiting, Some(one.before(world, at_act)));
+            } else if let Ok(mut owed) = self.owed.lock()
+                && let Some(one) = owed
+                    .iter_mut()
+                    .find(|one| one.begins == begins && !one.said)
+            {
+                // The ask may be waiting for its turn. Give it the cause
+                // that still holds, keeping the same ask and hearing receipt.
+                if one.item["text"] != news["why"] {
+                    one.item["text"] = news["why"].clone();
+                    one.written = None;
+                }
+                one.item["late_by_ms"] = news["late_by_ms"].clone();
             }
             if !self.had_whole(&begins) && crate::moment::on_a_call(&*self.senses) {
                 return;
@@ -1047,6 +1059,7 @@ mod tests {
         heard: Mutex<Option<u32>>,
         no_schedule: AtomicBool,
         no_call: AtomicBool,
+        waiting_reason: Mutex<Option<String>>,
         /// The voice's newest line, and its verdict on it.
         line: Mutex<Option<pai_msgs::HearingTurn>>,
         verdict: Mutex<Option<pai_msgs::TurnVerdict>>,
@@ -1107,7 +1120,8 @@ mod tests {
                         .unwrap()
                         .iter()
                         .any(|c| c["op"] == "skill_told");
-                    let news = json!({"person":ANA,"id":4,"delivery":1,"skill":"agenda","why":"agent_not_signed_in","local":"08:30","late_by_ms":12000});
+                    let why = self.0.waiting_reason.lock().unwrap();
+                    let news = json!({"person":ANA,"id":4,"delivery":1,"skill":"agenda","why":why.as_deref().unwrap_or("agent_not_signed_in"),"local":"08:30","late_by_ms":12000});
                     json!({"ok":true,"news":(!heard && body["after_id"]==0).then_some(news)})
                 }
                 Some("list") => json!({"ok": true, "items": [ana, cat]}),
@@ -1569,6 +1583,38 @@ mod tests {
     fn ana_there(room: &Room) {
         room.no_call.store(true, Ordering::SeqCst);
         *room.world.lock().unwrap() = json!({"people": [{"person": ANA}], "voices_recent": 0});
+    }
+
+    #[tokio::test]
+    async fn scheduled_skill_uses_the_latest_refusal_before_speaking() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["The calendar skill is off."])]);
+        ana_there(&room);
+        let mut due = one(1);
+        due.skill = due.oldest.take();
+        due.pending = 0;
+        *room.waiting_reason.lock().unwrap() = Some("timeout".into());
+        mind.due(&due);
+        let ask = room.asked.lock().unwrap()[0].clone();
+        *room.waiting_reason.lock().unwrap() = Some("skill_off".into());
+        mind.due(&due);
+        assert!(worded(&mind, &ask).await.said);
+        let prompt = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            prompt.contains("skill_off") && !prompt.contains("timeout"),
+            "{prompt}"
+        );
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&due);
+        mind.due(&due);
+        assert_eq!(
+            room.told
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c["op"] == "skill_told")
+                .count(),
+            1
+        );
     }
 
     #[tokio::test]

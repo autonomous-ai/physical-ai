@@ -1482,7 +1482,7 @@ impl<P: Persistence> Engine<P> {
                     .filter(|i| !i.text.spoken() && i.pending.is_some() && key(i) > here)
                     .min_by_key(|i| key(i))
                     .map(|i| (i.id, i.delivery));
-                let blocked = item.pending.as_ref().is_some_and(|p| p.blocked.is_some());
+                let blocked = item.pending.as_ref().and_then(|p| p.blocked.as_deref());
                 return Ok(
                     self.reply(json!({"id":id, "delivery":delivery, "work":item.text,
                     "person":item.person, "blocked":blocked, "next":next})),
@@ -1763,7 +1763,7 @@ impl<P: Persistence> Engine<P> {
         let mut next = self.state.clone();
         let p = next.items[index].pending.as_mut().expect("checked pending");
         match why {
-            Some(code) if p.blocked.is_none() => p.blocked = Some(code.to_owned()),
+            Some(code) if p.blocked.as_deref() != Some(code) => p.blocked = Some(code.to_owned()),
             None if p.blocked.is_some() && !p.told => p.told = true,
             _ => return Ok(self.reply(json!({"changed":false}))),
         }
