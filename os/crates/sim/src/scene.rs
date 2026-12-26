@@ -1262,6 +1262,7 @@ pub fn play_with(
                         let heard = StopHeard {
                             score: 0.95,
                             ago_ms: 0,
+                            word_us: now_us.max(1),
                             word: None,
                             // A scene plays one to stop what the lamp is at.
                             over: pai_msgs::StopOver {

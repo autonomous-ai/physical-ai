@@ -1389,6 +1389,7 @@ impl Act {
                 .map(|(_, scopes)| GateHold {
                     scopes: scopes.clone(),
                     why: None,
+                    word_us: None,
                 }),
             world_holds: self
                 .world_at
@@ -4046,6 +4047,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -4373,6 +4375,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -4463,6 +4466,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -4577,6 +4581,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -5025,6 +5030,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -5131,6 +5137,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: scope.map(str::to_owned).into_iter().collect(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -5221,6 +5228,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
