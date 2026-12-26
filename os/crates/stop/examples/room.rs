@@ -55,7 +55,7 @@ fn main() {
     let (mut best, mut power) = (0f32, 0f64);
     for (count_of, block) in samples[from..to].chunks(320).enumerate() {
         let at = began + Duration::from_millis(20 * count_of as u64);
-        speech.hear(block);
+        speech.hear(block, None);
         power += block.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
         for score in hearer.hear(block).expect("heard").scores {
             best = best.max(score.name);

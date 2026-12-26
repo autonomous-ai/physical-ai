@@ -646,8 +646,8 @@ impl Mind {
         let line_turn = self.newest.load(Ordering::SeqCst);
         let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
         let found = if self.tells_found(&talk.id) {
-            let world = self.world().await.unwrap_or_default();
-            self.found_wording(&talk.id, &world)
+            let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
+            self.found_wording(&talk.id, &world.unwrap_or_default(), &own)
         } else {
             None
         };
@@ -834,6 +834,14 @@ impl Mind {
             let place = self.place_told();
             system.push_str(&crate::care::note(false, Some(&place), false));
         }
+        // Its own words too, after such words: what fits then is the model's to judge.
+        let now = match face {
+            Some(_) => crate::Sayer::seen(face, world.as_ref()),
+            None => crate::Sayer::alone(world.as_ref()),
+        };
+        let hard = self.hard_note(&now, world.as_ref());
+        system.push_str(&hard);
+        telling.leave_out(hard);
         // Of a line the voice's telling of is gone, nobody can say whether its face was seen.
         if let Some(told) = &told {
             let why = told.called.why;

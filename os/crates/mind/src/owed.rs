@@ -232,6 +232,7 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
     let stands = match (work.status, work.waits_for) {
         (_, Some(WaitsFor::Person)) => "waits for your answer",
         (WorkStatus::Failed, _) => "failed",
+        (WorkStatus::Unsure, _) => crate::work::UNSURE,
         _ => "is done",
     };
     let words = |words: &Option<String>| words.clone().filter(|_| theirs);
@@ -1632,6 +1633,11 @@ mod tests {
             ..of(None)
         };
         assert_eq!(work_item(&never, false)["why"], "folder_missing");
+        let unsure = TaskWork {
+            status: WorkStatus::Unsure,
+            ..of(None)
+        };
+        assert_eq!(work_item(&unsure, false)["stands"], crate::work::UNSURE);
     }
 
     /// A line that isn't for the lamp, or has no words, keeps it no longer than its verdict; and one

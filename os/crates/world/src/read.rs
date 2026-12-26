@@ -11,10 +11,9 @@ use pai_msgs::{
     CallVerdict, CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces,
     FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
     Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
-    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting,
-    SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn,
-    TaskStatus, TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout,
-    VoiceState, VoiceTurn,
+    RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone,
+    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
+    TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -39,7 +38,6 @@ pub enum Input {
     Bodies,
     Familiar,
     Presence,
-    Room,
     /// The first sign of the lamp's name, while it is still being said.
     NameRising,
     /// `name/nearing`: something like the name, from its first sign (contract 0.259).
@@ -64,11 +62,9 @@ pub enum Input {
     /// `controls/pet`.
     Pat,
     VoiceState,
-    Heard,
     Said,
     Line,
     Playout,
-    Turn,
     Mute,
     Privacy,
     Tasks,
@@ -153,12 +149,11 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 65] = [
+    pub const ALL: [Input; 62] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
         Input::Presence,
-        Input::Room,
         Input::NameNearing,
         Input::NameRising,
         Input::NameHeard,
@@ -173,11 +168,9 @@ impl Input {
         Input::StoodUp,
         Input::Pat,
         Input::VoiceState,
-        Input::Heard,
         Input::Said,
         Input::Line,
         Input::Playout,
-        Input::Turn,
         Input::Mute,
         Input::Privacy,
         Input::Tasks,
@@ -300,16 +293,13 @@ impl Input {
             Input::Pat => (HeadPet::TOPIC, HeadPet::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
-            Input::Room => (RoomState::TOPIC, RoomState::TYPE),
             Input::NameRising => (NameHeard::RISING_TOPIC, NameHeard::TYPE),
             Input::NameNearing => (NameHeard::NEARING_TOPIC, NameHeard::TYPE),
             Input::NameHeard => (NameHeard::TOPIC, NameHeard::TYPE),
             Input::VoiceState => (VoiceState::TOPIC, VoiceState::TYPE),
-            Input::Heard => (Speech::TOPICS[0], Speech::TYPE),
             Input::Said => (Speech::TOPICS[1], Speech::TYPE),
             Input::Line => (SaidLine::TOPIC, SaidLine::TYPE),
             Input::Playout => (VoicePlayout::TOPIC, VoicePlayout::TYPE),
-            Input::Turn => (VoiceTurn::TOPIC, VoiceTurn::TYPE),
             Input::Mute => (VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
             Input::Privacy => (MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE),
             Input::Tasks => (TaskStatus::TOPIC, TaskStatus::TYPE),
@@ -428,7 +418,6 @@ pub fn feed(
         Input::Presence => message
             .parse::<RoomPresence>()
             .map(|v| world.presence(&v, at)),
-        Input::Room => message.parse::<RoomState>().map(|v| world.room(&v, at)),
         Input::NameHeard => message.parse::<NameHeard>().map(|v| {
             world.signals.name(&v, true, at);
             world.name_heard(at);
@@ -436,13 +425,11 @@ pub fn feed(
         Input::VoiceState => message
             .parse::<VoiceState>()
             .map(|v| world.voice_state(&v, at)),
-        Input::Heard => message.parse::<Speech>().map(|v| world.heard(&v, at)),
         Input::Said => message.parse::<Speech>().map(|v| world.said(&v, at)),
         Input::Line => message.parse::<SaidLine>().map(|v| world.line(&v, at)),
         Input::Playout => message
             .parse::<VoicePlayout>()
             .map(|v| world.playout(&v, at)),
-        Input::Turn => message.parse::<VoiceTurn>().map(|v| world.turn(&v, at)),
         Input::Mute => message.parse::<VoiceMute>().map(|v| {
             world.signals.mute(&v, at);
             world.mute(&v, at);
@@ -553,7 +540,7 @@ pub fn feed(
             }),
         Input::Verdict => message.parse::<CallVerdict>().map(|v| {
             if v.check().is_ok() {
-                world.verdict(&v);
+                world.verdict(&v, at);
             }
         }),
         // By the clock here, whatever memory's own is: what was read by now is from before it.
@@ -704,7 +691,6 @@ fn slide(world: &mut World, message: &Message, clock: Clock<'_>, counts: &mut Co
 pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
-        Input::Room => world.room_gone(),
         Input::Camera => world.signals.camera_gone(),
         _ => {}
     }

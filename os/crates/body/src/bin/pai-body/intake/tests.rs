@@ -126,8 +126,6 @@ fn mood_socket_reports_each_accepted_kind_once_without_names_or_content() {
     let mut buffer = vec![0; pai_body::moves::MOST_DATAGRAM];
     for (bytes, operation) in [
         (br#"{"mood":"listening","level":3}"#.to_vec(), "mood"),
-        (br#"{"quiet":true}"#.to_vec(), "quiet"),
-        (br#"{"quiet":false}"#.to_vec(), "quiet"),
         (
             format!(r#"{{"gesture":"nod","source":"{PRIVATE}","priority":"person"}}"#).into_bytes(),
             "gesture",
@@ -141,7 +139,6 @@ fn mood_socket_reports_each_accepted_kind_once_without_names_or_content() {
             .unwrap();
         match operation {
             "mood" => assert_eq!(intake.heard, Heard::Mood(Mood::Listening, 3)),
-            "quiet" => assert!(matches!(intake.heard, Heard::Quiet(_))),
             _ => assert!(matches!(intake.heard, Heard::Gesture(_))),
         }
         assert_eq!(intake.length, bytes.len());

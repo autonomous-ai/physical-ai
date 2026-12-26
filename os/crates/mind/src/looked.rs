@@ -77,6 +77,8 @@ pub(crate) struct Looked {
     /// Since when it waits for a line under way.
     waits_since: Option<Instant>,
     next: Next,
+    /// What the lamp had said since the question, as the model that wrote [`Next::Say`] was told.
+    knew: Vec<String>,
 }
 
 /// What the next turn that tells it does.
@@ -109,6 +111,25 @@ impl Looked {
             || end.outcome == Went::Cut && end.heard.is_none()
             || end.stopped_by_a_person()
             || [NO_WORDS, UNSAID].contains(&why)
+    }
+
+    /// What the lamp has said, of `own`, since they asked, but for its answer to that line and what
+    /// it told of this and of a look before.
+    fn said_since<'a>(&self, own: &'a [crate::Own]) -> Vec<&'a crate::Own> {
+        let asked_ago = clock::now_us().saturating_sub(self.asked.said_us);
+        let told = |text: &str| {
+            let mut before = self.asked.before.iter();
+            before.any(|look| look.said.contains(text.trim()))
+        };
+        own.iter()
+            .filter(|line| line.lamps() && line.ago.as_micros() < asked_ago.into())
+            // Of which they heard something.
+            .filter(|line| !line.text.trim().is_empty())
+            .filter(|line| {
+                let mut of = line.of.iter();
+                !of.any(|of| *of == self.asked.line || self.tells(of)) && !told(&line.text)
+            })
+            .collect()
     }
 
     /// The model's ask that words it.
@@ -240,6 +261,7 @@ impl Mind {
             told_in,
             waits_since: None,
             next: Next::Word,
+            knew: Vec::new(),
         };
         let Ok(mut looked) = self.looked.lock() else {
             return false;
@@ -371,8 +393,12 @@ impl Mind {
 
     /// Whether `one` is not to be told now: whoever asked is out of view, an answer goes first, its
     /// words are still being written, or the voice's service is away, without which nobody hears them.
+    /// Or the voice still has other words of the lamp's: whether they were the answer, and were heard,
+    /// is known at their end.
     fn found_waits_for(&self, one: &mut Looked, world: &Value) -> bool {
+        let saying = || self.last_say.lock().is_ok_and(|say| say.is_some());
         one.next == Next::Writing
+            || saying()
             || self.senses.voice_away()
             || self.out_of_view(one, world)
             || self.answer_first(one.told_in.as_ref(), &mut one.waits_since)
@@ -415,20 +441,24 @@ impl Mind {
     }
 
     /// How to word the talk `id`, if it tells what was looked up, whether that was asked in a care
-    /// turn, and who another look of that turn's is for, if there may be one.
+    /// turn, and who another look of that turn's is for, if there may be one. `own`: the last lines.
     pub(crate) fn found_wording(
         &self,
         id: &str,
         world: &Value,
+        own: &[crate::Own],
     ) -> Option<(Wording, bool, Option<AskedFor>)> {
-        let looked = self.looked.lock().ok()?;
-        let one = looked.iter().find(|one| one.tells(id))?;
+        let mut looked = self.looked.lock().ok()?;
+        let one = looked.iter_mut().find(|one| one.tells(id))?;
         if self.let_go_of(one, world) {
             return None;
         }
         let care = one.asked.care;
+        let since = one.said_since(own);
         let said = match &one.next {
             Next::Word | Next::Writing => None,
+            // Written before the lamp said something else: that may have been the answer.
+            Next::Say(_) if since.iter().any(|line| !one.knew.contains(&line.text)) => None,
             Next::Say(words) => Some(words.clone()),
             Next::Lost => Some(pai_msgs::TURN_LOST.to_owned()),
         };
@@ -446,7 +476,9 @@ impl Mind {
             });
             again
         });
-        Some((Wording::Ask(one.ask(words.as_deref())), care, again))
+        let ask = one.ask(words.as_deref()) + &since_note(&since);
+        one.knew = since.iter().map(|line| line.text.clone()).collect();
+        Some((Wording::Ask(ask), care, again))
     }
 
     /// Whether the talk `id` tells what was looked up, whether or not it still may.
@@ -500,6 +532,33 @@ impl Mind {
     }
 }
 
+/// What the turn that tells a find is told of `since`: the thinking knew the number by itself and
+/// said it, and the find, told only to tell it now, said it a second time (the main test lamp,
+/// 26 Dec).
+pub(crate) fn since_note(since: &[&crate::Own]) -> String {
+    if since.is_empty() {
+        return String::new();
+    }
+    let said: String = since
+        .iter()
+        .map(|line| {
+            let short = |text: &str| {
+                let words: String = text.trim().chars().take(crate::OWN_CHARS).collect();
+                words.replace('"', "'").replace(['\n', '\r'], " ")
+            };
+            // Not what they missed of it: with the answer read there, it took it as told and left them
+            // without one, 19 times of 24 (core-loop-m2, 26 Dec).
+            let said = crate::held::you_said(&short(&line.text), "", line.cut);
+            format!("\n- {}, {said}", crate::ago(line.ago))
+        })
+        .collect();
+    format!(
+        "\nWhat you have said since they asked:{said}\nIf that was the answer already, and what \
+         you found says the same, they have it: write only [quiet]. If you were cut \
+         short before the answer, they still wait for it: tell them."
+    )
+}
+
 impl Looked {
     fn tells(&self, id: &str) -> bool {
         id.starts_with(&self.begins)
@@ -522,6 +581,8 @@ mod tests {
     use std::sync::mpsc::{Receiver, Sender, channel};
 
     const ANA: &str = "p-0123456789abcdef";
+    /// What the thinking says by itself.
+    const REMARK: &str = "I think it rains until six.";
 
     struct Room {
         world: Mutex<Value>,
@@ -538,6 +599,7 @@ mod tests {
         queries: Mutex<Vec<String>>,
         asked: Mutex<Vec<ActRequest>>,
         said: Mutex<Vec<String>>,
+        own: Mutex<Vec<crate::Own>>,
         end: Mutex<Option<Value>>,
     }
 
@@ -548,6 +610,9 @@ mod tests {
         }
         fn recall(&self, _: &str, _: &str) -> Vec<String> {
             Vec::new()
+        }
+        fn own_lines(&self) -> Vec<crate::Own> {
+            self.0.own.lock().unwrap().clone()
         }
         fn open(&self) -> bool {
             !self.0.shut.load(Ordering::SeqCst)
@@ -597,7 +662,14 @@ mod tests {
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
             // As on the bus, it stays that ask's own, whoever reads it: a said line's own follow-up
             // reads it too.
-            let end = self.0.end.lock().unwrap().clone()?;
+            let mut end = self.0.end.lock().unwrap().clone()?;
+            // The voice ends a turn's words as it ends the turn: each has its outcome.
+            let turn = end["ask"]
+                .as_str()
+                .is_some_and(|of| of.starts_with("found-"));
+            if turn && ask.ends_with("-s1") {
+                end["ask"] = json!(ask);
+            }
             (end["ask"] == ask).then(|| serde_json::from_value(end).unwrap())
         }
         fn say(
@@ -609,7 +681,9 @@ mod tests {
             to: acts::SaidFor,
             _: Duration,
         ) -> Result<String, String> {
-            assert_eq!(to, acts::SaidFor::Due, "a person asked for it");
+            if text != REMARK {
+                assert_eq!(to, acts::SaidFor::Due, "a person asked for it");
+            }
             self.0.said.lock().unwrap().push(text.to_owned());
             Ok(id.to_owned())
         }
@@ -640,6 +714,7 @@ mod tests {
             queries: Mutex::default(),
             asked: Mutex::default(),
             said: Mutex::default(),
+            own: Mutex::default(),
             end: Mutex::default(),
         });
         let model = Scripted::new(turns);
@@ -668,6 +743,21 @@ mod tests {
         (said.start_us, said.was) = (1_000, None);
         let (decision, out) = hear(mind, said).await;
         (decision, out.concat())
+    }
+
+    /// A line of the lamp's own, a moment ago.
+    fn own(text: &str, of: &str) -> crate::Own {
+        crate::Own {
+            ago: Duration::from_millis(1),
+            theirs: false,
+            by: crate::Sayer::default(),
+            text: text.into(),
+            cut: false,
+            as_is: false,
+            of: vec![of.into()],
+            misnamed: false,
+            unheard: String::new(),
+        }
     }
 
     /// Waits for the ask number `n` of a turn to tell it.
@@ -791,6 +881,7 @@ mod tests {
             ends(&room, end, decision.quiet.as_deref(), None);
             mind.tell_found();
             assert_eq!(mind.looked.lock().unwrap().len(), 1, "the first is over");
+            voice_is_free(&mind).await;
             web.send(Ok(search::told(&json!({"results": [
                 {"title": "Hue", "url": "https://w.invalid/2", "content": "Dry by nine."}]}))))
                 .unwrap();
@@ -843,6 +934,106 @@ mod tests {
         mind.tell_found();
         assert!(mind.looked.lock().unwrap().is_empty());
         web.send(Ok(rain())).unwrap();
+    }
+
+    /// The thinking said the answer by itself meanwhile: the turn that tells the find is told so, and
+    /// may leave it at that. Told nothing of it, the lamp said the same number twice (26 Dec). Its
+    /// answer to the line itself, that it looks, is no such thing.
+    #[tokio::test]
+    async fn what_it_said_by_itself_meanwhile_is_not_said_again() {
+        let looking = own("Let me look.", "l-1");
+        for (by_itself, words) in [(false, "It rains until six."), (true, "[quiet]")] {
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&[words]),
+            ]);
+            asked(&mind).await;
+            room.own.lock().unwrap().push(looking.clone());
+            if by_itself {
+                (room.own.lock().unwrap()).push(own(REMARK, "d-9-s1"));
+            }
+            web.send(Ok(rain())).unwrap();
+            let ask = turn_asked(&room, 1).await;
+            assert_eq!(worded(&mind, &ask).await.said, !by_itself);
+            let told = model.asked()[2].messages.last().unwrap().to_string();
+            assert_eq!(
+                told.contains("What you have said since they asked"),
+                by_itself,
+                "{told}"
+            );
+            assert_eq!(told.contains(REMARK), by_itself);
+            assert!(!told.contains("Let me look."), "{told}");
+            let why = by_itself.then_some(quiet::UNSAID);
+            ends(&room, if by_itself { "dropped" } else { "did" }, why, None);
+            mind.tell_found();
+            assert!(mind.looked.lock().unwrap().is_empty(), "it is over");
+        }
+    }
+
+    /// While the voice still has the remark, nobody knows yet whether they heard it: the find waits,
+    /// also when its turn was asked for already. Then it is told what was heard, and nothing of words
+    /// that never sounded.
+    #[tokio::test]
+    async fn it_waits_until_the_voice_has_said_a_remark_or_let_go_of_it() {
+        for (heard, turn_first) in [(true, false), (false, false), (true, true), (false, true)] {
+            let last = if heard {
+                "[quiet]"
+            } else {
+                "It rains until six."
+            };
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&[REMARK]),
+                Turn::says(&[last]),
+            ]);
+            asked(&mind).await;
+            let first = if turn_first {
+                web.send(Ok(rain())).unwrap();
+                Some(turn_asked(&room, 1).await)
+            } else {
+                None
+            };
+            let remark: pai_msgs::MindTalk =
+                serde_json::from_value(json!({"id": "step-1-0", "what": "it rains until six"}))
+                    .unwrap();
+            let by = Instant::now() + Duration::from_secs(3);
+            let said = mind.talk_by(mind.talk_of(&remark), by, |_| {}).await;
+            let say = said.says[0].clone();
+            // What any other answer is told of it meanwhile: nothing was heard yet.
+            assert!(
+                mind.last_lines(&[])
+                    .await
+                    .iter()
+                    .all(|line| line.text != REMARK)
+            );
+            if let Some(first) = &first {
+                let why = worded(&mind, first).await.quiet;
+                assert_eq!(why.as_deref(), Some(quiet::SUPERSEDED));
+                ends(&room, "dropped", why.as_deref(), None);
+                mind.tell_found();
+            } else {
+                web.send(Ok(rain())).unwrap();
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                mind.tell_found();
+            }
+            let asks = room.asked.lock().unwrap().len();
+            assert_eq!(asks, usize::from(turn_first), "it waits");
+            assert_eq!(model.asked().len(), 3);
+            if heard {
+                room.own.lock().unwrap().push(own(REMARK, &say));
+            }
+            *room.end.lock().unwrap() = Some(json!({"ask": say, "who": "voice", "what": "say",
+                "at_us": 1, "took_ms": 1, "outcome": if heard { "did" } else { "dropped" },
+                "why": (!heard).then_some("expired")}));
+            voice_is_free(&mind).await;
+            mind.tell_found();
+            let ask = turn_asked(&room, asks + 1).await;
+            assert_eq!(worded(&mind, &ask).await.said, !heard);
+            let told = model.asked()[3].messages.last().unwrap().to_string();
+            assert_eq!(told.contains(REMARK), heard, "{told}");
+        }
     }
 
     /// It said that it looks as it called: the model isn't asked to say it again.
@@ -991,6 +1182,13 @@ mod tests {
         }
     }
 
+    /// The end of the last words the voice took is known.
+    async fn voice_is_free(mind: &Mind) {
+        while mind.last_say.lock().unwrap().is_some() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
     /// Asked for once more, as the lamp's own loop does it.
     async fn asked_again(room: &Room, mind: &Mind) -> ActRequest {
         for _ in 0..900 {
@@ -1029,6 +1227,38 @@ mod tests {
             assert_eq!(room.said.lock().unwrap().last().unwrap(), "Rain until six.");
             assert_eq!(model.asked().len(), 3);
         }
+    }
+
+    /// Unless the lamp has said something since they were written: the thinking gave the answer while
+    /// they waited for the voice, and they gave it a second time.
+    #[tokio::test]
+    async fn words_nobody_heard_are_worded_anew_once_it_said_more() {
+        let (room, web, mind, model) = lamp(vec![
+            looks(),
+            Turn::says(&["Let me look."]),
+            Turn::says(&["Take an umbrella."]),
+            Turn::says(&["[quiet]"]),
+        ]);
+        asked(&mind).await;
+        web.send(Ok(rain())).unwrap();
+        assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
+        ends(&room, "dropped", Some(quiet::VOICE), None);
+        room.own.lock().unwrap().push(own(REMARK, "d-9-s1"));
+        let second = asked_again(&room, &mind).await;
+        assert_eq!(
+            worded(&mind, &second).await.quiet.as_deref(),
+            Some(quiet::UNSAID)
+        );
+        assert_eq!(
+            room.said.lock().unwrap().last().unwrap(),
+            "Take an umbrella."
+        );
+        let told = model.asked()[3].messages.last().unwrap().to_string();
+        assert!(told.contains(REMARK), "{told}");
+        assert!(
+            !told.contains("Take an umbrella."),
+            "its own words, unheard: {told}"
+        );
     }
 
     /// A stop, a mute or a forget while the model still writes, too late or in time: it calls for

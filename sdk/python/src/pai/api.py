@@ -406,7 +406,7 @@ class topics:
     voice_sound = Topic("voice/sound")
     """Optional committed playout interval belonging to one matching audio generation"""
     voice_state = Topic("voice/state")
-    """Resting, listening, thinking or speaking"""
+    """Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody"""
     voice_stt = Topic("voice/stt")
     """A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l…"""
     voice_timing = Topic("voice/timing")

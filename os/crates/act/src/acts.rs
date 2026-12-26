@@ -144,6 +144,11 @@ impl Script {
         let _ = self.tell(&line);
     }
 
+    /// The body plays its move `id` from now: what a script times by it, it times from here.
+    pub fn begins(&mut self, id: &str) {
+        let _ = self.tell(&json!({"id": id, "begins": true}));
+    }
+
     /// Its next line, if one came: `Err` once no other will.
     pub fn next(&self) -> Result<Option<Line>, String> {
         if self.deaf {

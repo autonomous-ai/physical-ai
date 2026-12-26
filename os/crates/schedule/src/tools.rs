@@ -39,8 +39,8 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             "id":{"type":"integer","minimum":1,"description":"An exact ID from list_reminders; never guess one."},
             "text":{"type":"string","description":"What the reminder is for, in the person's words (\"go home\"), when no id is known."},
             "time":time,
-            "day":{"type":"string","description":"For a one-time reminder only: today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."}
-        },"required":["time"]})),
+            "day":{"type":"string","description":"The day it is to come on, from the time now: today, tomorrow or exact YYYY-MM-DD. For one that repeats it changes nothing."}
+        },"required":["time","day"]})),
     });
     catalog
 }
@@ -166,6 +166,11 @@ const SET_REMINDER_ASKS: &str = "Set one reminder at a requested local clock tim
 pub fn catalog_with(every: bool) -> Vec<Function> {
     let text = json!({"type":"string","description":"A short label: 1 to 300 UTF-8 bytes, without control characters."});
     let seconds = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS});
+    // Not required, nor a reminder's time: what the call must have is made up when the person said
+    // none ("Set a tea timer." set 3 minutes or 4, "Remind me to call my mum." ten o'clock). Without
+    // it [`Failure::NoLength`] and [`Failure::NoTime`] answer.
+    let theirs = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS,"description":"The length they said, in whole seconds. Leave it out when they said none: then nothing is set, and you ask them for how long."});
+    let their_time = json!({"type":"string","description":"The time they said, as local HH:MM, 00:00 through 23:59. Leave it out when they said none: then nothing is set, and you ask them what time."});
     let time =
         json!({"type":"string","description":"Local time in exact HH:MM, 00:00 through 23:59."});
     let zone = json!({"type":"string","description":"An IANA time-zone name, only if specified; otherwise use the lamp's configured zone."});
@@ -179,14 +184,14 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         function(
             NAMES[0],
             "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again. If they change the time of one already set, cancel that one before setting the new one; never leave both.",
-            json!({"text":text,"seconds":seconds}),
-            json!(["text", "seconds"]),
+            json!({"text":text,"seconds":theirs}),
+            json!(["text"]),
         ),
         function(
             NAMES[1],
             "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. Ask for missing or ambiguous intent; never calculate a Unix timestamp.",
-            json!({"text":text,"time":time,"day":{"type":"string","description":"today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."},"zone":zone,"fold":{"type":"string","enum":["earlier","later","reject"]}}),
-            json!(["text", "time"]),
+            json!({"text":text,"time":their_time,"day":{"type":"string","description":"today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."},"zone":zone,"fold":{"type":"string","enum":["earlier","later","reject"]}}),
+            json!(["text"]),
         ),
         if every {
             function(
@@ -1004,6 +1009,10 @@ fn set_in(work: &str, request_id: Option<&str>) -> bool {
 #[derive(Clone, Copy, Debug)]
 enum Failure {
     BadArguments,
+    /// A timer whose asker gave no length.
+    NoLength,
+    /// A reminder whose asker gave no time.
+    NoTime,
     Unavailable,
     Uncertain,
     Conflict,
@@ -1023,6 +1032,14 @@ fn failure(why: Failure) -> Value {
         Failure::BadArguments => (
             "bad_arguments",
             "I need a valid reminder label, time and exact arguments before I can do that.",
+        ),
+        Failure::NoLength => (
+            "no_length",
+            "They gave no length, so no timer is set. Ask them for how long, in a few words.",
+        ),
+        Failure::NoTime => (
+            "no_time",
+            "They gave no time, so no reminder is set. Ask them what time, in a few words.",
         ),
         Failure::Unavailable => (
             "unavailable",
@@ -1126,13 +1143,13 @@ struct Move {
 #[serde(deny_unknown_fields)]
 struct Timer {
     text: String,
-    seconds: u64,
+    seconds: Option<u64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Reminder {
     text: String,
-    time: String,
+    time: Option<String>,
     day: Option<String>,
     zone: Option<String>,
     fold: Option<Fold>,
@@ -1272,22 +1289,24 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
     let call = match name {
         "set_timer" => {
             let a: Timer = decode(value)?;
-            seconds(a.seconds)?;
+            let length = a.seconds.ok_or(Failure::NoLength)?;
+            seconds(length)?;
             Call::Set {
                 text: a.text,
-                when: When::After { seconds: a.seconds },
+                when: When::After { seconds: length },
             }
         }
         "set_reminder" => {
             let a: Reminder = decode(value)?;
-            calendar(&a.time, a.zone.as_deref())?;
+            let time = a.time.ok_or(Failure::NoTime)?;
+            calendar(&time, a.zone.as_deref())?;
             if a.day.as_deref().is_some_and(|d| !day(d)) {
                 return Err(Failure::BadArguments);
             }
             Call::Set {
                 text: a.text,
                 when: When::At {
-                    time: a.time,
+                    time,
                     day: a.day,
                     zone: a.zone,
                     fold: a.fold,

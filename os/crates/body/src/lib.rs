@@ -23,6 +23,7 @@ pub mod breath;
 #[cfg(any(unix, test))]
 pub mod bus_out;
 #[cfg(any(unix, test))]
+pub mod care_in;
 pub mod claims;
 pub mod energy_in;
 #[cfg(any(unix, test))]

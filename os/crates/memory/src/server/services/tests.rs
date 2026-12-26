@@ -505,6 +505,42 @@ fn the_minds_lines_are_recalled_and_say_whose_they_are() {
     worker.join().unwrap();
 }
 
+/// Contract 0.239: another known person's entry has their name and never their id; one with no name,
+/// and one there is no room for in a message of the bus, says only that it is another's.
+#[test]
+fn an_entry_another_said_has_their_name_and_no_id() {
+    const NAMELESS: &str = "p-00000000000000bb";
+    let entry = |id: Option<&str>| {
+        let mut entry = json!({"kind": "exchange", "heard": "I sing", "speaker": "this"});
+        if let Some(id) = id {
+            entry["speaker"] = json!("other");
+            entry["speaker_id"] = json!(id);
+        }
+        entry
+    };
+    let name_of = |id: &str| (id == PERSON).then_some("Dmitri");
+    let mut reply =
+        json!({"ok": true, "entries": [entry(Some(PERSON)), entry(Some(NAMELESS)), entry(None)]});
+    named(&mut reply, name_of);
+    assert_eq!(reply["entries"][0]["name"], "Dmitri");
+    assert_eq!(reply["entries"][1]["speaker"], "other");
+    assert!(reply["entries"][1].get("name").is_none(), "{reply}");
+    assert!(reply["entries"][2].get("name").is_none(), "{reply}");
+    assert!(!reply.to_string().contains("p-0"), "{reply}");
+    // Full to the last byte but for one name.
+    let mut full = json!({"ok": true, "entries": [entry(Some(PERSON)), entry(Some(PERSON))]});
+    let left = crate::days_protocol::ROOM_ANSWER - full.to_string().len();
+    full["entries"][0]["heard"] = json!("a".repeat(left + "I sing".len() - 20));
+    named(&mut full, name_of);
+    assert_eq!(full["entries"][0]["name"], "Dmitri");
+    assert!(full["entries"][1].get("name").is_none());
+    assert!(!full.to_string().contains(PERSON));
+    // A refusal, and an answer with no entries, stay what they are.
+    let mut none = json!({"ok": true, "entries": []});
+    named(&mut none, name_of);
+    assert_eq!(none, json!({"ok": true, "entries": []}));
+}
+
 /// A store that counts how often everybody it knows is asked for, as each look at all that is told
 /// does once.
 struct Looks(Days, std::sync::Arc<std::sync::atomic::AtomicUsize>);
@@ -1519,6 +1555,7 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         json!({"op":"forget_about","about":[[]]}),
         json!({"op":"forget_about","about":[[" "]]}),
         json!({"op":"forget_about","about":[["party"]],"person":PERSON}),
+        json!({"op":"forget_about","about":[["party"]],"speaker":1}),
     ]
     .iter()
     .enumerate()
@@ -1528,7 +1565,8 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     let mut remember = client(&bus, Operation::Remember);
     let begin = json!({"op":"learned","begin":true});
     let from = remember.call("b1", &begin, WAIT).unwrap()["from"].clone();
-    let ask = json!({"op":"forget_about","about":[["Recheck","party"]]});
+    // With who asked it, as the mind sends it when it knows.
+    let ask = json!({"op":"forget_about","about":[["Recheck","party"]],"speaker":PERSON});
     let mut page = client(&bus, Operation::Page);
     let before = page.call("p1", &json!({"page":"today"}), WAIT).unwrap();
     assert!(before.to_string().contains("recheck"), "{before}");

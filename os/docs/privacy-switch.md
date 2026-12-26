@@ -197,7 +197,7 @@ reason first:
   on a fault that is not there (the reviewer and Jarvis on #1376);
 - `ok` "(asleep: a hand held on the head)", then "(muted)";
 - on the Controls route, the voice's own reading open and `gate/senses` not
-  (shut, unheard, older than 3 s, or not `pai-gate.service`'s): `warn` "the
+  (shut, unheard, older than 1.5 s, or not `pai-gate.service`'s): `warn` "the
   microphones are off (until pai-gate says the senses may open)"
   (`bus_out::Waiting::Gate`; [brain-v3-contract.md](brain-v3-contract.md),
   0.29);
