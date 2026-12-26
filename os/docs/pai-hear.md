@@ -179,6 +179,11 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
   whether they have finished. If they go on, that reading is let go and the next pause begins another. Once it is there
   and they still pause, the open line comes again with it, for the same `until_us` ([contract 0.361](contract/0.361.md)),
   so that an answer is begun on the words that count.
+- **A sure opening name** belongs to the recording. The reader writes it in `hearing/line` from the time of
+  the sound, including when the line is read again. The whole reader uses the same word times as the live one.
+  For Parakeet, which gives no times, Nova listens from that sound on. The first following word in common
+  tells where to keep the person's words. Without either alignment the words stand. No answer waits for that
+  reading. A name beside somebody else's voice still takes the separate path above.
 - **A sound like the name** (`name/heard`, however unsure) begins the second reading at the line's pause too. It calls
   nothing and is told to nobody: it is there without waiting if something calls the line.
 - **Called in the middle of a pause** (the first words have to say it, as the name wasn't sure by its sound), the line is
