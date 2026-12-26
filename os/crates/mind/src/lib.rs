@@ -2080,7 +2080,8 @@ impl Mind {
                 return stopped;
             }
             // Its words of this round came after what the rounds before brought in, and told it.
-            let worded = !answer.text[told..].trim().is_empty();
+            let said = answer.text[told..].trim().to_owned();
+            let worded = !said.is_empty();
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
@@ -2105,9 +2106,11 @@ impl Mind {
             if worded && acts::said_already(&calls, &results) {
                 return ended::WHOLE;
             }
+            // With what it said as it called: told only the calls, it said "Let me look" again beside
+            // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
-                "content": Value::Null,
+                "content": worded.then_some(said),
                 "tool_calls": asked.iter().map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()},
