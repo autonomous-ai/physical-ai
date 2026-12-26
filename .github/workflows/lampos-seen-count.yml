@@ -42,7 +42,10 @@ jobs:
           python -m pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -q 'ultralytics>=8.3' onnxruntime opencv-python-headless pydantic pydantic-settings python-dotenv typing_extensions 'numpy>=2'
       - run: python -B os/tools/seen-count/count-test.py
-      - run: python -B os/tools/seen-count/count.py service/integrations/perception-service/src answers-${{ matrix.part }}.jsonl --part ${{ matrix.part }}/8 --folder "$RUNNER_TEMP/clips"
+      # The service's settings want a key for its server. None is started here, and this is no key.
+      - env:
+          DL_API_KEY: no-server-is-started
+        run: python -B os/tools/seen-count/count.py service/integrations/perception-service/src answers-${{ matrix.part }}.jsonl --part ${{ matrix.part }}/8 --folder "$RUNNER_TEMP/clips"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
