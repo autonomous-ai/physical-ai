@@ -2674,7 +2674,7 @@ def mind_talk_test():
 
 def both_know_test():
     said, answer = "Goodness, what was that bang?", "Something banged, and I had a peek."
-    def run(noticed=True, spoke=True, did=True, line=True, answered=True, peek=True):
+    def run(noticed=True, spoke=True, did=True, line=True, answered=True, peek=True, peeked="you did peek"):
         r = Recording().world(4.0).add(20.0, "world/events", {"kind": "sudden_sound"})
         r.add(24.0, "voice/line", {"ask": "s1-1", "text": said, "by": "skill", "source": "exact"}, source="voice")
         if peek:
@@ -2682,13 +2682,15 @@ def both_know_test():
         r.add(36.0, "voice/heard", {"text": "Hey Lamp, what was that noise?"})
         r.add(36.0, "voice/line", {"text": "Hey Lamp, what was that noise?", "by": "person"}, source="voice")
         r.add(39.0, "voice/line", {"ask": "r1", "text": answer, "by": "lamp", "source": "reply"}, source="voice")
-        moment = " ".join(["there was a sudden sound 16 s ago"] * noticed + [f'you said: "{said}"'] * spoke + ['{"act":"move.peek"}'] * did)
+        moment = " ".join(["there was a sudden sound 16 s ago"] * noticed + [f'you said: "{said}"'] * spoke + [peeked] * did)
         def sent(at, told, last):
             return {"scene_us": int(at * S), "body": {"messages": [{"role": "system", "content": told}, {"role": "user", "content": last}]}}
         told = " ".join(['he said: "hey lamp, what was that noise?"'] * line + [f'you said: "{answer}"'] * answered)
         r.files = {"mind.jsonl": stream_asked([sent(37.0, moment, "what was that noise?")]), "thought.jsonl": stream_asked([sent(42.0, told, "nothing new")])}
         return r.world(55.0).run("mind-both-know", "--asked", "{dir}/mind.jsonl", "--thought-asked", "{dir}/thought.jsonl")
     expect("mind-both-know: each half knows, passes", run(), 0, "PASS think-knows-the-answer")
+    expect("mind-both-know: the peek told as the body's move, passes", run(peeked='{"act":"move.peek"}'), 0, "PASS talk-knows-did")
+    expect("mind-both-know: another act told fails", run(peeked="you did peekaboo"), 1, "FAIL talk-knows-did")
     expect("mind-both-know: the bang not told fails", run(noticed=False), 1, "FAIL talk-knows-noticed")
     expect("mind-both-know: its own remark not told fails", run(spoke=False), 1, "FAIL talk-knows-said")
     expect("mind-both-know: its own peek not told fails", run(did=False), 1, "FAIL talk-knows-did")

@@ -4792,7 +4792,7 @@ def scene_mind_both_know(messages, report, args, requests):
     said = remark[-1].payload["text"].strip().lower()
     for name, what, known in (("talk-knows-noticed", "the bang", "sudden sound" in told or "sudden_sound" in told),
                               ("talk-knows-said", "what the lamp had said of it", said in told),
-                              ("talk-knows-did", "that the lamp had peeked", re.search(r'"act":"(move\.)?peek"|you peeked', told) is not None)):
+                              ("talk-knows-did", "that the lamp had peeked", re.search(r'"act":"(move\.)?peek"|you (peeked|did (move\.)?peek)\b', told) is not None)):
         report.check(known, name, f"the talking half {'is' if known else 'is not'} told {what}")
     answers = [m for m in spoken if m.at_us > line.at_us]
     if not need(report, answers, "answered", "the lamp's answer"):
