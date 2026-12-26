@@ -15582,8 +15582,7 @@ impl Senses for Remembers {
             world["people"] = json!([]);
             return Some(world);
         }
-        world["people"] =
-            json!([{"track": "7", "person": ANA, "face": {"n": 1, "ids": ["7"]}},
+        world["people"] = json!([{"track": "7", "person": ANA, "face": {"n": 1, "ids": ["7"]}},
                 {"track": "8", "face": {"n": 2, "ids": ["8"]}}]);
         if let Some(works) = &*self.works.lock().unwrap() {
             world["self"]["tasks"] = json!(works.tasks);
