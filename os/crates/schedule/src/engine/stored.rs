@@ -48,7 +48,8 @@ pub(super) fn read(bytes: &[u8]) -> Result<Read, Error> {
     state.items.clear();
     for raw in items {
         let why = match serde_json::from_str::<Item>(raw.get()) {
-            Ok(item) if !time_unread(&item) => {
+            Ok(mut item) if !time_unread(&item) => {
+                item.project()?;
                 state.items.push(item);
                 continue;
             }

@@ -3,6 +3,8 @@
 //! Elapsed timers prefer the same boot's elapsed clock. Calendar reminders use
 //! trusted Unix time. This module never reads a clock, environment, or file.
 
+pub(crate) mod skips;
+
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::{AmbiguousOffset, TimeZone, TimeZoneDatabase};
 use jiff::{Timestamp, ToSpan, Zoned};
@@ -630,12 +632,23 @@ const MOST_STEPS: usize = 4096;
 /// person who was away does not hear 'late' N times). A one-off, an untrusted
 /// wall clock, or an occurrence not yet passed is `previous` as it is.
 pub fn newest_due(previous: &Deadline, now: &ClockSample) -> Result<Deadline, TimeError> {
+    newest_except(previous, now, &[])
+}
+
+pub(crate) fn newest_except(
+    previous: &Deadline,
+    now: &ClockSample,
+    skipped: &[skips::Omission],
+) -> Result<Deadline, TimeError> {
     let mut newest = previous.clone();
     if previous.repeat.is_none() || !now.wall_trusted {
         return Ok(newest);
     }
     for _ in 0..MOST_STEPS {
-        match advance(&newest)? {
+        match advance(&newest)?
+            .map(|next| skips::allowed(next, skipped))
+            .transpose()?
+        {
             Some(next) if next.unix_ms <= now.unix_ms => newest = next,
             _ => break,
         }
