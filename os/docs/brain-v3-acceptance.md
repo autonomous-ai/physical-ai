@@ -142,6 +142,8 @@ On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain
 
 **It goes wrong: `task-fails`.** The agent can't do it (`--tasks-fail`). The run ends `failed`, once, before he asks (`run-failed`), `world/state` says none running (`news-settled`), and asked "how did it go?" the talk is told that it failed, never that it is done (`told-that-it-failed`).
 
+**A long result: `task-long`.** The agent's answer is a list of twelve trains (`--tasks-answer`), and `tasks/progress` has the beginning alone (`topic-has-its-beginning`). The model that tells it was given all of it (`told-knowing-all`), and "read me the whole list" gives the talk its end too (`read-whole`), by `tasks/read`. It is told once (`work-told-once`).
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.

@@ -414,6 +414,7 @@ mod tests {
                     crate::tasks::LASTS,
                     std::time::Duration::ZERO,
                     false,
+                    None,
                 );
             });
         }

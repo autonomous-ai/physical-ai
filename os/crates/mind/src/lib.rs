@@ -1094,6 +1094,8 @@ pub struct Mind {
     to_forget: std::sync::Mutex<Option<forget_me::Asked>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
+    /// The work there is, as `tasks/progress` said it last ([`work`]).
+    works: std::sync::Mutex<Option<pai_msgs::TasksProgress>>,
     /// What is looked up on the web and not told yet ([`looked`]).
     looked: looked::LookedUp,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).
@@ -1570,6 +1572,7 @@ impl Mind {
             which: std::sync::Mutex::default(),
             to_forget: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
+            works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
             looked: looked::LookedUp::default(),
             person_line_us: AtomicU64::new(0),
@@ -2180,8 +2183,8 @@ impl Mind {
             for (call, result) in calls.iter().zip(&results) {
                 let brought = result["ok"] == true;
                 answer.pictured |= brought && call.name == see::NAME;
-                answer.ask_first |=
-                    brought && [see::NAME, remembered::RECALL].contains(&call.name.as_str());
+                answer.ask_first |= brought
+                    && [see::NAME, remembered::RECALL, work::READ].contains(&call.name.as_str());
             }
             let mut pictures = std::mem::take(&mut answer.pictures);
             for (call, result) in calls.iter().zip(results) {
@@ -2743,6 +2746,11 @@ impl Mind {
                     .think_back(line, person, &call.args, &mut answer.kept)
                     .await;
                 results.push(found);
+                continue;
+            }
+            if call.name == work::READ {
+                let person = self.who_said(answer).await;
+                results.push(self.read_work(&line.line, call, person).await);
                 continue;
             }
             if call.name == acts::FORGET_ME {

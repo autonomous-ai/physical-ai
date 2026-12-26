@@ -1,0 +1,43 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "has a word for them",
+      "say": "There are twelve trains to Hue tomorrow, the first at 05:40 and the last at 22:00."
+    },
+    {
+      "when": "list the trains",
+      "calls": [
+        {
+          "name": "start_agent_task",
+          "arguments": {
+            "task": "list the trains to Hue tomorrow"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "say": "My agent's on it."
+    },
+    {
+      "when": "read me the whole list",
+      "calls": [
+        {
+          "name": "read_work",
+          "arguments": {
+            "number": 1
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "say": "The first is at 05:40, the SE7. And the last is at 22:00, the SP3."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}
