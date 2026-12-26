@@ -25,6 +25,18 @@ pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 /// Memory's word that what it knows of the line's speaker is kept, recalled
 /// when the line opened (`docs/memory.md`, "Recall ahead of the turn").
 pub const AHEAD_TOPIC: &str = "memory/ahead";
+
+/// `line` with who the eyes saw saying it, as `world/state` has it now: the hearing can't know.
+pub(crate) fn as_seen(bus: &Bus, line: pai_msgs::HearingLine) -> pai_msgs::HearingLine {
+    let world = bus.latest(WORLD_TOPIC).ok().flatten();
+    match world
+        .filter(|message| !message.expired)
+        .map(|message| message.json())
+    {
+        Some(Ok(world)) => line.as_seen_in(&world),
+        _ => line,
+    }
+}
 /// The count `pai-skills` last said (`skills/changed`, contract 0.115), with its run.
 type SkillsMark = Option<(String, u64)>;
 /// Each skill's brief as `pai-skills` answered it, kept until the skills change. With no count
@@ -1112,6 +1124,17 @@ pub fn ahead_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String>
 }
 
 impl BusSenses {
+    /// A line as the hearing told it.
+    fn as_heard(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+        let mut said = self.said.lock().ok()?;
+        said.read();
+        let mut heard = said.heard_kept.iter().rev();
+        let (_, heard) = heard.find(|(_, heard)| heard.line == line)?;
+        Some(heard.clone())
+    }
+}
+
+impl BusSenses {
     /// Whether memory says it holds a recall for the line now ending.
     pub(crate) fn ahead_ready(&self) -> bool {
         self.bus
@@ -1300,25 +1323,21 @@ impl Senses for BusSenses {
     }
 
     fn heard_words(&self, line: &str) -> Option<String> {
-        self.heard_line(line).and_then(|heard| heard.words)
+        self.as_heard(line).and_then(|heard| heard.words)
     }
 
     fn heard_line(&self, line: &str) -> Option<pai_msgs::HearingLine> {
-        let mut said = self.said.lock().ok()?;
-        said.read();
-        let mut heard = said.heard_kept.iter().rev();
-        heard
-            .find(|(_, heard)| heard.line == line)
-            .map(|(_, heard)| heard.clone())
+        self.as_heard(line).map(|heard| as_seen(&self.bus, heard))
     }
 
     fn heard_sound(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let mut said = self.said.lock().ok()?;
         said.read();
         let mut wordless = said.wordless.iter().rev();
-        wordless
-            .find(|(_, heard)| heard.line == line)
-            .map(|(_, heard)| heard.clone())
+        let (_, heard) = wordless.find(|(_, heard)| heard.line == line)?;
+        let heard = heard.clone();
+        drop(said);
+        Some(as_seen(&self.bus, heard))
     }
 
     fn forgot_us(&self) -> u64 {

@@ -128,18 +128,6 @@ pub(crate) fn check_unit(what: &str, value: f32) -> Result<(), Invalid> {
 /// memory's person id.
 pub type PersonSlot = u8;
 
-/// The face of who said a line, beside their slot: a code, and never without one.
-pub(crate) fn check_face(face: Option<&str>, who: Option<PersonSlot>) -> Result<(), Invalid> {
-    let Some(face) = face else {
-        return Ok(());
-    };
-    check_code("face", face)?;
-    if who.is_none() {
-        return invalid("a line has the face of who said it only with who".into());
-    }
-    Ok(())
-}
-
 /// Where the lamp's body is between folded and standing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -991,8 +979,8 @@ pub struct HearingLine {
     pub who: Option<PersonSlot>,
     /// The eyes' own id of the face `who` is (`humans/faces/tracked`' `id`, as `pai-world` makes a
     /// code of it): `who` is a place, nearest first, and can be somebody else's by the time the
-    /// line is over; this can't. A passing id, never a name. Absent with no `who`, and from a
-    /// writer before it.
+    /// line is over; this can't. A passing id, never a name. Without `who` once they have left:
+    /// their place is somebody else's then (contract 0.354). Absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
     /// Someone was turned to the lamp as it was said ([`crate::FacedLooks`]), said with the final
@@ -1127,6 +1115,30 @@ impl HearingLine {
         words.chars().any(char::is_alphanumeric).then_some(words)
     }
 
+    /// The line with who the eyes saw saying it and whether somebody was turned to the lamp, as `world`,
+    /// `world/state`'s JSON, has it: while it is open in `signals.line`, once it is over in `happened`
+    /// (contract 0.324). The hearing knows neither. What the line says of it itself stands.
+    #[must_use]
+    pub fn as_seen_in(mut self, world: &serde_json::Value) -> Self {
+        let its = |id: &serde_json::Value| id.as_str() == Some(self.line.as_str());
+        let entries = world["happened"]["entries"].as_array();
+        let over = (entries.into_iter().flatten().rev())
+            .find(|entry| its(&entry["ref"]) && entry["heard"].is_object())
+            .map(|entry| &entry["heard"]);
+        let open = Some(&world["signals"]["line"]).filter(|open| its(&open["line"]));
+        let Some(seen) = over.or(open) else {
+            return self;
+        };
+        let who = seen["who"]
+            .as_u64()
+            .and_then(|who| PersonSlot::try_from(who).ok());
+        if let (None, Some(face)) = (&self.face, seen["face"].as_str()) {
+            (self.face, self.who) = (Some(face.to_owned()), who);
+        }
+        self.faced |= self.r#final && seen["faced"] == true;
+        self
+    }
+
     /// The same once those are the words that count: once for each line, whether or not it was read
     /// a second time ([`ReadAgain`]).
     pub fn said_whole(&self) -> Option<&str> {
@@ -1137,7 +1149,9 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
-        check_face(self.face.as_deref(), self.who)?;
+        if let Some(face) = &self.face {
+            check_code("face", face)?;
+        }
         if !self.r#final && self.faced {
             return invalid("a line has faced only once it is final".into());
         }
@@ -1370,12 +1384,6 @@ impl CallVerdict {
     pub fn to_the_lamp(&self) -> Option<bool> {
         let halts = matches!(self.kind, Some(CallKind::Stop | CallKind::Pause));
         self.settled.then_some(self.called.open || halts)
-    }
-
-    /// Whether somebody in the room said it aloud to the lamp: not one typed.
-    pub fn said_aloud_to_the_lamp(&self) -> bool {
-        let aloud = self.called.why != Some(CalledWhy::Typed);
-        aloud && self.to_the_lamp() == Some(true)
     }
 
     /// Kept: the newest verdict stays, so a reader that is busy or starts

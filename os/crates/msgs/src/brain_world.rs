@@ -429,8 +429,8 @@ pub struct WorldFocus {
     pub line: Option<String>,
 }
 
-/// Whether someone is at the lamp, as `room/presence` says it, held a minute
-/// past its nobody: out of the camera's view is not a leaving, and one stay
+/// Whether someone is at the lamp, seen (`room/presence`) or heard saying something to it, held a
+/// minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
@@ -441,6 +441,20 @@ pub struct WorldHere {
     /// when that isn't known: nobody left since `pai-world` started, or the eyes had stopped looking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody_since_us: Option<u64>,
+    /// With someone here: when somebody last said something to the lamp whom the eyes didn't see
+    /// saying it, so that they may still be there beside whoever is in view. Absent when nobody did
+    /// since someone came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard_us: Option<u64>,
+    /// With nobody in view: when the eyes last saw somebody. Absent while they see somebody. Told from
+    /// their first word of it on: a look away is told so too, and is no leaving.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unseen_since_us: Option<u64>,
+    /// With nobody in view and nobody heard who may still be there (`heard_us`): the last sign of
+    /// anybody, seen or heard. `someone` goes on for as long as a stay is held, so whoever has to know of
+    /// an empty desk goes by this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sign_us: Option<u64>,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says

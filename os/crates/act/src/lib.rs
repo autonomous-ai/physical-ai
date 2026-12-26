@@ -1319,9 +1319,11 @@ impl Act {
                         what: what.unwrap_or_else(|| pai_msgs::RobotOutcome::MOVE.to_owned()),
                     });
                 }
-                if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask {
-                    let line = by.line.as_deref();
-                    by.person = line.and_then(|line| said_by(line, self.world_seen.as_ref()?));
+                if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask
+                    && let Some((line, world)) = by.line.as_deref().zip(self.world_seen.as_ref())
+                {
+                    by.person = said_by(line, world);
+                    by.face = face_that_said(line, world);
                 }
                 self.parts.send(ask);
             }
@@ -2633,9 +2635,16 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             let given = json!(args);
             if settings::is_asked_here(&name, &given) {
-                let person = by.person.as_deref();
+                let (person, face) = (by.person.as_deref(), by.face.as_ref());
                 if pai_msgs::is_their_face(&name) {
-                    return own_face::call(bus, &mut clients.kept.eyes, &id, &name, &given, person);
+                    return own_face::call(
+                        bus,
+                        &mut clients.kept.eyes,
+                        &id,
+                        &name,
+                        &given,
+                        (person, face),
+                    );
                 }
                 if name == pai_msgs::TURN_SKILLS {
                     return settings::turn_skills(bus, &mut clients.kept.skills, &id, &given);
@@ -2905,6 +2914,19 @@ fn said_by(line: &str, world: &Value) -> Option<String> {
         (entries.iter().rev()).find(|entry| entry["ref"] == line && entry["heard"].is_object())?;
     let person = heard["heard"]["person"].as_str()?;
     pai_msgs::known::is_person_id(person).then(|| person.to_owned())
+}
+
+/// The eyes' passing id of the face that said the heard line `line`, as it was then, and from when to
+/// when it did, by `world/state` (contract 0.351). None when nobody can tell. Never the id it has by now:
+/// ids are joined by place, and whose face it is the eyes tell by the print they read as it spoke.
+fn face_that_said(line: &str, world: &Value) -> Option<(String, [u64; 2])> {
+    let entries = world["happened"]["entries"].as_array()?;
+    let entry =
+        (entries.iter().rev()).find(|entry| entry["ref"] == line && entry["heard"].is_object())?;
+    let (heard, from_us) = (&entry["heard"], entry["since_us"].as_u64()?);
+    let for_us = heard["sound"]["for_ms"].as_u64()?.saturating_mul(1_000);
+    let to_us = from_us.saturating_add(for_us);
+    Some((heard["face"].as_str()?.to_owned(), [from_us, to_us]))
 }
 
 /// The switch the voice and `pai-skills` read too (`docs/switches.md`).
@@ -4345,9 +4367,25 @@ mod tests {
             assert_eq!(said_by(line, &world), None, "{line}");
         }
         assert_eq!(said_by("l1", &json!({})), None);
+        // Whose face said it, by the id it had then.
+        let world = json!({"people": [{"face": {"n": 1, "ids": ["f2", "f7"]}}, {"face": {"n": 2, "ids": ["f3"]}}],
+            "happened": {"n": 2, "entries": [
+                {"n": 1, "since_us": 5_000, "kind": "heard", "ref": "l1", "heard": {"words": "one", "face": "f2", "sound": {"for_ms": 2}}},
+                {"n": 2, "since_us": 9_000, "kind": "heard", "ref": "l2", "heard": {"words": "two", "face": "f1", "sound": {"for_ms": 3}}},
+                {"n": 3, "since_us": 9_000, "kind": "heard", "ref": "l3", "heard": {"words": "yes"}}]}});
+        let face = |line| face_that_said(line, &world);
+        assert_eq!(
+            (face("l1"), face("l2")),
+            (
+                Some(("f2".into(), [5_000, 7_000])),
+                Some(("f1".into(), [9_000, 12_000]))
+            )
+        );
+        assert_eq!((face("l3"), face("l4")), (None, None));
         let by = turns::AskedBy {
             line: Some("l1".into()),
             person: Some(ana.into()),
+            face: None,
         };
         assert_eq!(
             caller(&by, true),

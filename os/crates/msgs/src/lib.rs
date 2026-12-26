@@ -874,6 +874,26 @@ pub struct Speaking {
     /// corners.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<SpeakingFrom>,
+    /// How well the lips fit the sound, in the newest second of this face
+    /// that was read. Whatever `state` says: who said a line is put together
+    /// from these over the line's own seconds, by who knows the line.
+    /// Absent when none was read under this passing id in the last minute.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lips: Option<LipsRead>,
+}
+
+/// One second of a face's lips against the sound the lamp heard in it
+/// (Light-ASD, `PAI_EYES_SPEAKING_ASD`): read only while a voice is heard,
+/// for the one or two faces near the lamp.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LipsRead {
+    /// The mean score of the second's frames: higher when the lips fit the
+    /// sound, under 0 when they don't. Of two faces read in the same seconds
+    /// the higher one is the likelier speaker.
+    pub fit: f32,
+    /// When the second ended, on the lamp's monotonic clock: it began a
+    /// second before. The same number again is the same read.
+    pub end_us: u64,
 }
 
 /// What a face's `speaking` was judged from.
@@ -996,14 +1016,15 @@ impl Faces {
     }
 
     /// A message on `topic` as skills may see it (#7442, the Reviewer-lead's
-    /// P2 on #7450): on [`Self::TOPIC`], each face's `pitch` and `looking`
-    /// are taken out unless `allowed`, the face-expressions yes as
-    /// `consent/state` holds it now ([`ConsentFollow::allowed`]: no message,
-    /// one run out, a kept no or a file the voice can't read is no yes), says
-    /// so; it is asked only for a payload that carries either. Where a face
-    /// looks is for the lamp's own parts (the voice's said-to-me rule); a
-    /// skill can send what it reads off the lamp. Any other topic, a payload
-    /// with neither field, or not JSON, is passed as it came.
+    /// P2 on #7450): on [`Self::TOPIC`], each face's `pitch` and `looking`,
+    /// and its mouth's `lips`, are taken out unless `allowed`, the
+    /// face-expressions yes as `consent/state` holds it now
+    /// ([`ConsentFollow::allowed`]: no message, one run out, a kept no or a
+    /// file the voice can't read is no yes), says so; it is asked only for a
+    /// payload that carries one of them. Where a face looks, and how its lips
+    /// fit what is said, is for the lamp's own parts; a skill can send what it
+    /// reads off the lamp. Any other topic, a payload with none of them, or
+    /// not JSON, is passed as it came.
     pub fn for_skills<'a>(
         topic: &str,
         payload: &'a [u8],
@@ -1024,6 +1045,8 @@ impl Faces {
             .flatten()
             .filter_map(serde_json::Value::as_object_mut)
         {
+            let mouth = (face.get_mut("speaking")).and_then(serde_json::Value::as_object_mut);
+            had |= mouth.is_some_and(|mouth| mouth.remove("lips").is_some());
             had |= face.remove("pitch").is_some() | face.remove("looking").is_some();
         }
         if !had || allowed() {
@@ -4203,6 +4226,7 @@ mod tests {
             state: SpeakingState::Unknown,
             score: 0.0,
             from: None,
+            lips: None,
         };
         assert_eq!(
             serde_json::to_string(&speaking).unwrap(),
@@ -4212,6 +4236,7 @@ mod tests {
             state: SpeakingState::Yes,
             score: 0.02,
             from: Some(SpeakingFrom::Mesh),
+            lips: None,
         };
         assert_eq!(
             serde_json::to_string(&meshed).unwrap(),
@@ -4228,8 +4253,22 @@ mod tests {
                 state: SpeakingState::Yes,
                 score: 0.05,
                 from: None,
+                lips: None,
             })
         );
+        let read = Speaking {
+            lips: Some(LipsRead {
+                fit: -0.5,
+                end_us: 7_000_000,
+            }),
+            ..speaking
+        };
+        let said = serde_json::to_string(&read).unwrap();
+        assert_eq!(
+            said,
+            "{\"state\":\"unknown\",\"score\":0.0,\"lips\":{\"fit\":-0.5,\"end_us\":7000000}}"
+        );
+        assert_eq!(serde_json::from_str::<Speaking>(&said).unwrap(), read);
     }
 
     #[test]
@@ -4343,6 +4382,18 @@ mod tests {
         ));
         let face = seen(gaze, true);
         assert_eq!((face.pitch, face.looking), (Some(0.6), Some(false)));
+        // How the lips fit the sound goes by the same yes; what was made of the mouth stays.
+        let lips = br#"{"faces":[{"id":"f1","xmin":0.2,"ymin":0.2,"xmax":0.4,"ymax":0.5,"confidence":0.9,"speaking":{"state":"no","score":0.0,"lips":{"fit":0.5,"end_us":7}}}]}"#;
+        let mouth = |allowed| seen(lips, allowed).speaking.unwrap();
+        assert_eq!(
+            mouth(true).lips,
+            Some(LipsRead {
+                fit: 0.5,
+                end_us: 7
+            })
+        );
+        assert_eq!(mouth(false).lips, None);
+        assert_eq!(mouth(false).state, SpeakingState::No);
         let plain = br#"{"faces":[{"id":"f1","pitch":0.6}]}"#;
         assert_eq!(
             &*Faces::for_skills("room/activity", plain, || panic!("asked")),
