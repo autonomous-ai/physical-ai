@@ -176,6 +176,21 @@ fn the_voice_runs_the_fault_keep_at_its_stop_from_a_drop_in_of_its_own() {
     );
 }
 
+/// So do the four that took over from it, by their own units: a lamp without the old voice has no use for its drop-in.
+#[test]
+fn whoever_hears_thinks_and_speaks_runs_it_too() {
+    let product = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
+    for unit in ["pai-sound", "pai-hear", "pai-mind", "pai-speak"] {
+        let text = fs::read_to_string(product.join(format!("{unit}.service"))).unwrap();
+        let keeps = "ExecStopPost=-+/bin/bash /usr/local/libexec/pai-journal-keep fault %n";
+        assert_eq!(
+            text.lines().filter(|line| *line == keeps).count(),
+            1,
+            "{unit}"
+        );
+    }
+}
+
 /// A success, or a stop with no result, keeps nothing and asks the journal
 /// nothing; a fault keeps the unit's last 300 lines of this boot, whole, and
 /// says where.
