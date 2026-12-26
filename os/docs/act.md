@@ -208,7 +208,8 @@ before that.
   name (`from: computer`) it takes a light, a move the program drew, and a gesture, which is the library's act of
   that name, for its moves alone (`args.moves_alone`, [0.347](contract/0.347.md)), as the ring is the
   program's own to light: `body/gesture` tells it `began` with its first move and `over` once it is done, or
-  `dropped` with why, once each (`sdk/bridge/src/gestures.rs`). Nothing else (`not_allowed`): a laptop's program gains no talk, skill or other call by it. The light is what the bridge
+  `dropped` with why, once each, also when `act/now` has it no longer and no end was said, as when `pai-act`
+  went away (`sdk/bridge/src/gestures.rs`). Nothing else (`not_allowed`): a laptop's program gains no talk, skill or other call by it. The light is what the bridge
   makes of the seven light functions of `actions/call`, which programs already out call by name.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
   person keeps, `pai-control` for a computer or an agent, `pai-tasks` for an agent, `pai-cloud` for the app, and
@@ -388,9 +389,11 @@ before that.
     its words (`mind/decision`'s `says`; the talker's answer names the first,
     `say`). `did` when each was, else as the first that wasn't, so one cut by
     a stop is `cut`, by the `person`, and one whose rest was dropped is `cut`
-    too. The voice says one after the other: a talk before one that is over,
-    with the rest of it not heard of, ends as its first words did, and with
-    nothing heard of those is `failed`, `not_known`. One the talker
+    too. It ends by its own asks alone: how another talk went says nothing of
+    it. A voice that began again (another `boot` on `voice/now`) tells no end
+    of what the last one had: that is `failed`, `not_known`, or `cut` when words
+    before it were said. A talker that began again names no more asks, so the
+    last one's talk ends as its first words do. One the talker
     gave no answer for may still be said, so nothing is told.
   - A light that could not be sent: `failed`, `not_sent`.
   - A move the body took and can't tell the end of any more: `failed`, `not_known`, once `body/now`

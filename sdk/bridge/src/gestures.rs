@@ -15,6 +15,7 @@
 //!
 //! A mood, a gesture the library has no act for, and everything on a lamp with no `pai-act` go to
 //! the body as sent.
+use crate::dance::{Held, LOOK};
 use pai_bus::{Bus, Subscriber};
 use pai_ipc::act_ask::{self, NotDone};
 use pai_msgs::{
@@ -25,13 +26,15 @@ use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// The bridge's name as it asks.
 const SOURCE: &str = "bridge";
 /// The name it reads `act/now` under.
 const WATCHER: &str = "bridge_gesture";
+/// Why a gesture was dropped whose end `pai-act` never said.
+const GONE: &str = "pai-act has it no longer";
 /// Whose `body/gesture` calls a move asked through `pai-act`, unless a paired computer's.
 const ACTS: &str = "pai-act";
 /// The longest an ask is waited for, as a part waits for another's act.
@@ -247,38 +250,50 @@ fn dropped(name: &str, why: Option<String>) -> Vec<u8> {
     event.to_string().into_bytes()
 }
 
+/// What [`follow`] listens to, from before the act is asked.
+fn listening(bus: &Bus) -> std::io::Result<(Subscriber, Held)> {
+    let progress = bus.subscribe(ActProgress::TOPIC, WATCHER)?;
+    Ok((progress, Held::new(bus.subscribe(ActNow::TOPIC, WATCHER)?)))
+}
+
 /// Tells how the act `id` goes, as a gesture is told: it begins with its first move that does, and is
 /// over once the act is done; one stopped before, or of which nothing moved, was dropped, for that
-/// reason. Returns with its end,
-/// or once nothing was heard of it for as long as any claim can hold, as when `pai-act` is gone.
-fn follow(mut progress: Subscriber, id: &str, mut tell: impl FnMut(&str, Option<String>)) {
-    let most = Duration::from_micros(Claim::MOST_US);
-    let (mut began, mut heard) = (false, Instant::now());
-    while let Some(left) = most.checked_sub(heard.elapsed()) {
-        let Ok(Some(message)) = progress.recv(left) else {
-            return;
-        };
-        let Ok(act) = serde_json::from_slice::<ActProgress>(&message.payload) else {
-            continue;
-        };
-        if act.cause.as_deref() == Some(id) {
-            heard = Instant::now();
-            if !began && act.kind == ActSort::Move && act.status == ActStatus::Started {
+/// reason. So was one that `pai-act` has no longer and never said the end of, as when it went away.
+fn follow(
+    mut progress: Subscriber,
+    mut held: Held,
+    id: &str,
+    mut tell: impl FnMut(&str, Option<String>),
+) {
+    let (mut began, mut there) = (false, true);
+    loop {
+        // Its end may be said just after `act/now` has let it go: one more look then.
+        there = there && held.still(id, Duration::ZERO);
+        let mut wait = LOOK;
+        while let Ok(Some(message)) = progress.recv(wait) {
+            wait = Duration::ZERO;
+            let Ok(act) = serde_json::from_slice::<ActProgress>(&message.payload) else {
+                continue;
+            };
+            let moves = act.kind == ActSort::Move && act.status == ActStatus::Started;
+            if !began && moves && act.cause.as_deref() == Some(id) {
                 began = true;
                 tell("began", None);
             }
-        }
-        if act.id != id {
-            continue;
-        }
-        heard = Instant::now();
-        match act.status {
-            ActStatus::Waits | ActStatus::Started => {}
-            ActStatus::Done if began => return tell("over", None),
-            ActStatus::Done | ActStatus::Failed | ActStatus::Stopped => {
-                let missed = act.undone.first().map(|step| step.why.clone());
-                return tell("dropped", act.why.or(missed));
+            if act.id != id {
+                continue;
             }
+            match act.status {
+                ActStatus::Waits | ActStatus::Started => {}
+                ActStatus::Done if began => return tell("over", None),
+                ActStatus::Done | ActStatus::Failed | ActStatus::Stopped => {
+                    let missed = act.undone.first().map(|step| step.why.clone());
+                    return tell("dropped", act.why.or(missed));
+                }
+            }
+        }
+        if !there {
+            return tell("dropped", Some(GONE.to_owned()));
         }
     }
 }
@@ -313,11 +328,11 @@ pub(crate) async fn call(
     }
     let progress = match asked.playing.bodys {
         Some(_) => None,
-        None => match shared.config.bus.subscribe(ActProgress::TOPIC, WATCHER) {
-            Ok(progress) => Some(progress),
+        None => match listening(&shared.config.bus) {
+            Ok(listening) => Some(listening),
             Err(why) => {
                 *shared.gestures.playing() = None;
-                return Err(format!("act/progress: {why}"));
+                return Err(format!("act/progress, act/now: {why}"));
             }
         },
     };
@@ -331,9 +346,9 @@ pub(crate) async fn call(
         // Given, or it may have been: the body's word on it frees the place.
         Ok(Ok(()) | Err(NotDone::Unknown)) => {
             let (shared, program) = (shared.clone(), asked.playing.program);
-            if let Some(progress) = progress {
+            if let Some((progress, held)) = progress {
                 tokio::task::spawn_blocking(move || {
-                    follow(progress, &id, |state, why| {
+                    follow(progress, held, &id, |state, why| {
                         feed.say(match state {
                             // Busy is dropped with no word of why, as below.
                             "dropped" => dropped(&program, why.filter(|why| why != "busy")),
@@ -397,6 +412,7 @@ async fn ended(mut heard: tokio::sync::broadcast::Receiver<Arc<crate::feeds::Fra
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     fn asks(request: Value) -> Option<Asked> {
         asked(request.as_object().unwrap())
@@ -447,7 +463,7 @@ mod tests {
         };
         let piece = |id: &str, status: &str| of(id, "g1", "move", status);
         let told = |words: Vec<Value>| {
-            let progress = bus.subscribe(ActProgress::TOPIC, WATCHER).unwrap();
+            let (progress, held) = listening(&bus).unwrap();
             let mut says = bus
                 .publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "act")
                 .unwrap();
@@ -456,7 +472,7 @@ mod tests {
                 says.publish_json(pai_ipc::monotonic_us(), &word).unwrap();
             }
             let mut told = Vec::new();
-            follow(progress, "g1", |state, why| {
+            follow(progress, held, "g1", |state, why| {
                 told.push((state.to_owned(), why))
             });
             told
@@ -481,6 +497,36 @@ mod tests {
         let held = json!({"why": "held", "began": false});
         let refused = vec![ends("started", json!({})), ends("stopped", held)];
         assert_eq!(told(refused), [("dropped".into(), Some("held".into()))]);
+
+        // `pai-act` gone in the middle, or begun anew without it: no end comes, and it was dropped.
+        let gone = || ("dropped".to_owned(), Some(GONE.to_owned()));
+        assert_eq!(
+            told(vec![piece("act-1-0", "started")]),
+            [word("began"), gone()]
+        );
+        let mut now = bus
+            .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+            .unwrap();
+        let (progress, held) = listening(&bus).unwrap();
+        for has in [
+            json!({"id": "g1", "from": "computer", "what": "nod", "since_us": 1}),
+            Value::Null,
+        ] {
+            let queue = |now: Value| json!({"now": now, "waiting": []});
+            let word = json!({"head": queue(has.clone()), "voice": queue(Value::Null),
+                "skills": queue(Value::Null), "posture": null});
+            serde_json::from_value::<ActNow>(word.clone()).unwrap();
+            now.publish_json(pai_ipc::monotonic_us(), &word).unwrap();
+        }
+        let (mut words, since) = (Vec::new(), Instant::now());
+        follow(progress, held, "g1", |state, why| {
+            words.push((state.to_owned(), why))
+        });
+        assert_eq!(words, [gone()]);
+        assert!(
+            since.elapsed() < ActNow::LASTS,
+            "by the word, not by the silence"
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 
