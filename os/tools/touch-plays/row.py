@@ -208,7 +208,8 @@ def judge(folder):
         awake = [t for t, b in on("gate/muted") if not b.get("muted")]
         speaks = [t for t, b in on("voice/state") if b.get("state") == "speaking"]
         world = [b for _, b in on("world/state")]
-        heads = [((b.get("signals") or {}).get("head") or {}).get("hand") for b in world]
+        # Not the last moment: there the next case's hand is on it already.
+        heads = [((b.get("signals") or {}).get("head") or {}).get("hand") for t, b in on("world/state") if t < end - 200]
         touch = [b.get("touch") or {} for b in world]
         stand = [b.get("stand") for _, b in on("body/posture")]
         does = {x for _, b in on("expression/state") for x in b.get("behaviours") or []}
