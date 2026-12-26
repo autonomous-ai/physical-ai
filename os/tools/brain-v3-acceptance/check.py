@@ -5093,7 +5093,7 @@ def scene_seam_tap_stop(messages, report, args, requests):
     """A tap calls the next line exactly when the gate asked no stop for that hand. Three of the hands stop nothing, one does; what
     each did is read off the recording, not taken from the scene."""
     taps = [m for m in on(messages, "controls/touch") if m.payload.get("gesture") == "tap"]
-    stops = [m.payload.get("said_us") for m in on(messages, ) if m.payload.get("by") == "touch"]
+    stops = [m.payload.get("said_us") for m in on(messages, STOPS) if m.payload.get("by") == "touch"]
     lines = [m for m in heard_lines(messages) if "for lunch" in m.payload["text"].lower()]
     voice = on(messages, "voice/state")
     speaks = lambda at_us: ([m.payload.get("state") for m in voice if m.at_us <= at_us] or [None])[-1] == "speaking"
