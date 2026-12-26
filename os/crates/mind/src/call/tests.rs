@@ -2672,7 +2672,7 @@ fn a_stop_word_is_judged_by_the_sound_it_was_heard_in_and_waits_for_no_line() {
 
 /// In no line it stops nothing: with no words in its sound nobody spoke, and where it couldn't be read, or the model gave no
 /// answer, nobody is known to have (contract 0.403: its own answer was cut off so, with nobody speaking). In a line, that
-/// line's own words tell then. Over a move it is a stop all the same ([`what_nobody_can_judge_over_a_move_is_a_stop`]).
+/// line's own words tell then. Over a move, while the lamp says nothing, it is a stop all the same ([`what_nobody_can_judge_over_a_move_is_a_stop`]).
 #[test]
 fn a_stop_words_sound_that_tells_nothing_is_no_stop_or_its_lines_to_tell() {
     let heard_us = 100 * S + 300 * MS;
@@ -2708,8 +2708,9 @@ fn a_stop_words_sound_that_tells_nothing_is_no_stop_or_its_lines_to_tell() {
     }
 }
 
-/// A word over a move, in no line: where its sound can't be read, or the model gives no answer, the arm stops and stays
+/// A word over a move while the lamp says nothing, in no line: where its sound can't be read, or the model gives no answer, the arm stops and stays
 /// (the PM, 26 Dec), also when the word was let go before its sound was read. With no words in the sound nobody spoke.
+/// Over its words it is none, also with a gesture under them, as most of its sentences have one.
 #[test]
 fn what_nobody_can_judge_over_a_move_is_a_stop() {
     let heard_us = 100 * S;
@@ -2739,7 +2740,7 @@ fn what_nobody_can_judge_over_a_move_is_a_stop() {
                     call.word_judged(heard_us, Answer::NobodyKnows, heard_us + S);
                 }
                 let spoken = asks || read.words_unknown;
-                let is: Vec<_> = (moves && spoken)
+                let is: Vec<_> = (moves && !words && spoken)
                     .then(|| stop.clone())
                     .into_iter()
                     .collect();

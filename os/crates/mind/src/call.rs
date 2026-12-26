@@ -339,7 +339,7 @@ pub struct Call {
     acted_us: Option<u64>,
     /// The last stop or pause a model heard before its line had begun.
     before_a_line: Option<BeforeALine>,
-    /// The newest word heard over a move, which may be let go before its sound is read.
+    /// The newest word heard over a move while the lamp said nothing, which may be let go before its sound is read.
     over_a_move_us: Option<u64>,
     /// The stop words heard that aren't known yet for what they were, the oldest first.
     words: VecDeque<Word>,
@@ -966,7 +966,9 @@ impl Call {
         if !over && !acts {
             return false;
         }
-        if acts {
+        // Over its words too, they are most of what sounds like one: a gesture goes with most sentences.
+        let over_a_move = acts && !over;
+        if over_a_move {
             self.over_a_move_us = Some(word_us);
         }
         // One that names itself and no line yet is said below: nothing of it is left to know.
@@ -975,7 +977,7 @@ impl Call {
                 at_us: word_us,
                 line: open.map(|index| self.lines[index].id.clone()),
                 asked: false,
-                over_a_move: acts,
+                over_a_move,
             });
         }
         match open {
@@ -1108,8 +1110,8 @@ impl Call {
     }
 
     /// What the word heard at `word_us` was, by the model: a stop, a pause, or neither. With no answer its line's own
-    /// words tell; in no line it was a stop over a move, and none over the lamp's words alone. It says nothing of a word that
-    /// was told meanwhile.
+    /// words tell; in no line it was a stop over a move while the lamp said nothing, and none over its words. It says nothing of
+    /// a word that was told meanwhile.
     pub fn word_judged(&mut self, word_us: u64, answer: Answer, now_us: u64) {
         let Some(at) = self.words.iter().position(|word| word.at_us == word_us) else {
             return;
