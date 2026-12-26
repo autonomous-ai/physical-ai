@@ -72,6 +72,7 @@ fn speak(bus: &Bus, at: String, kept: &Path) -> Serve {
         played: typed(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
         stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
+        senses: typed(GateSenses::TOPIC, GateSenses::TYPE),
         turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
         verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
         decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
