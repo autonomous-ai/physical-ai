@@ -675,7 +675,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
 
-        fn until(&mut self, what: &str, so: impl Fn(&Self) -> bool) {
+        fn until(&mut self, what: &str, mut so: impl FnMut(&Self) -> bool) {
             let from = Instant::now();
             while !so(self) {
                 assert!(from.elapsed() < Duration::from_secs(15), "never: {what}");
