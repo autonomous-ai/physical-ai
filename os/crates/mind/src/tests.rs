@@ -7169,6 +7169,32 @@ fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it
              You have not seen them eat in the last 52 min.\n"
         )
     );
+    // How often, once it is more than the one time told already.
+    let seen = json!({"since_us": min(52), "drank_us": min(4), "ate_us": min(30)});
+    let often = json!({"drank_times": 3, "ate_times": 1});
+    assert_eq!(
+        sat(json!({"last_seen": seen, "seen_more": often})),
+        format!(
+            "{sitting}.\nYou last saw them drink 4 min ago (3 times that you saw in the last 52 min), eat 30 min ago.\n"
+        )
+    );
+}
+
+/// Which way they went is told while the chair is empty, and only when it was seen.
+#[test]
+fn which_way_they_went_is_told_when_it_was_seen() {
+    let left = |side: Value| {
+        let desk = json!({"state": "away", "since_us": 1, "sat_until_us": 100_000_000_000u64 - 300_000_000,
+            "left_by": side});
+        let world = json!({"at_ms": 100_000_000, "signals": {"desk": desk}});
+        now::Now::of(&world).words(100_000_000_000)
+    };
+    assert_eq!(
+        left(json!("left")),
+        "Whoever sat at the desk stood up 5 min ago and went off to what was your left then, which was \
+         their right as they faced you.\n"
+    );
+    assert_eq!(left(json!(null)), "");
 }
 
 /// A yawn, work at the desk and how they sit, each in words with its age, and only what was seen.

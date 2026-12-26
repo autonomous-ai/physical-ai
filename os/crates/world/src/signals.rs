@@ -325,6 +325,7 @@ impl Signals {
                 true => self.sat_before_us,
                 false => self.sat.map(|(_, until)| until),
             },
+            left_by: seen.left_by.filter(|_| !sits),
             first_today: None,
             last_seen: None,
             seen_more: None,
@@ -379,6 +380,8 @@ impl Signals {
             stretched_us: when(doing.stretch_seen, doing.stretch_s_ago, was.stretched_us),
             celebrated_us: again.then_some(at_us).or(was.celebrated_us),
             work: worked,
+            drank_times: doing.drank_seen,
+            ate_times: doing.ate_seen,
         };
         self.seen_more = Some((at_us, now));
     }

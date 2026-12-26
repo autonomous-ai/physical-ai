@@ -256,6 +256,20 @@ impl Now {
             text.push_str(unseen);
             text.push('\n');
         }
+        // The eyes are in the lamp's face: the picture's left is its own.
+        if let Some(desk) = &self.desk
+            && let Some((side, until)) = desk.left_by.zip(desk.sat_until_us)
+        {
+            let (side, theirs) = match side {
+                pai_msgs::Side::Left => ("left", "right"),
+                pai_msgs::Side::Right => ("right", "left"),
+            };
+            let ago = for_how_long(now_us.saturating_sub(until));
+            text.push_str(&format!(
+                "Whoever sat at the desk stood up {ago} ago and went off to what was your {side} then, \
+                 which was their {theirs} as they faced you.\n"
+            ));
+        }
         if let Some((state, since)) = &self.turn {
             // Never the state's own name: told "resumed", the model took it for their word, and
             // asked them three times what they had meant by it (a lamp, 25 Dec).
@@ -472,20 +486,29 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
     let seen = desk.last_seen.unwrap_or_default();
     let more = desk.seen_more.unwrap_or_default();
     let all = [
-        ("drink", seen.drank_us),
-        ("eat", seen.ate_us),
-        ("take a break", seen.break_us),
-        ("yawn", more.yawned_us),
-        ("stretch", more.stretched_us),
-        ("celebrate", more.celebrated_us),
+        ("drink", seen.drank_us, more.drank_times),
+        ("eat", seen.ate_us, more.ate_times),
+        ("take a break", seen.break_us, 0),
+        ("yawn", more.yawned_us, 0),
+        ("stretch", more.stretched_us, 0),
+        ("celebrate", more.celebrated_us, 0),
     ];
-    let told = (all.iter()).filter_map(|(what, at)| Some(format!("{what} {} ago", ago((*at)?))));
+    let told = all.iter().filter_map(|(what, at, times)| {
+        let often = match times {
+            0 | 1 => String::new(),
+            times => format!(
+                " ({times} times that you saw in the last {})",
+                ago(seen.since_us)
+            ),
+        };
+        Some(format!("{what} {} ago{often}", ago((*at)?)))
+    });
     let told: Vec<String> = told.collect();
     if !told.is_empty() {
         text.push_str(&format!("You last saw them {}.\n", told.join(", ")));
     }
-    let unseen = all[..2].iter().filter(|(_, at)| at.is_none());
-    let unseen: Vec<&str> = unseen.map(|(what, _)| *what).collect();
+    let unseen = all[..2].iter().filter(|(_, at, _)| at.is_none());
+    let unseen: Vec<&str> = unseen.map(|(what, ..)| *what).collect();
     if desk.last_seen.is_some() && !unseen.is_empty() {
         let unseen = unseen.join(" or ");
         text.push_str(&format!(

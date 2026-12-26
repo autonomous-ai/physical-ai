@@ -16310,6 +16310,7 @@ light = { colour = "green", level = 3, for = "20s" }
             (
                 pai_msgs::RoomActivity::TOPIC,
                 json(serde_json::to_value(pai_msgs::RoomActivity {
+                    left_by: None,
                     state: pai_msgs::Activity::Away,
                     for_s: 0,
                     sitting_s: 0,
