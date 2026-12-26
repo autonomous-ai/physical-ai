@@ -10419,6 +10419,47 @@ async fn a_program_that_takes_the_line_speaks_for_itself() {
     }
 }
 
+/// What else the person asked in the same line is still told, called beside the program's start or in
+/// a round before it: only the program's part is the program's. Told already, nothing more is said.
+#[tokio::test]
+async fn what_was_asked_beside_a_program_is_still_told() {
+    use crate::app_phrases::{START_APP, tests::lessons};
+    let start = |turn: Turn| turn.calling(START_APP, json!({"words": "start my english lesson"}));
+    let paris = |turn: Turn| turn.calling(crate::time::THERE, json!({"place": "Europe/Paris"}));
+    let nine = "It's nine in Paris.";
+    let beside = vec![paris(start(Turn::says(&[]))), Turn::says(&[nine])];
+    let before = vec![
+        paris(Turn::says(&[])),
+        start(Turn::says(&[])),
+        Turn::says(&[nine]),
+    ];
+    let told = vec![paris(Turn::says(&[])), start(Turn::says(&[nine]))];
+    // An act done without a word is told too: nobody heard yet that it was.
+    let timer = |turn: Turn| turn.calling("set_timer", json!({"seconds": 600}));
+    let acted = vec![timer(start(Turn::says(&[]))), Turn::says(&[nine])];
+    for (n, turns) in [beside, before, told, acted].into_iter().enumerate() {
+        let rounds = turns.len();
+        let mut apps = app_tools::tests::played(Ok(json!({})));
+        (apps.phrases, apps.takes) = (vec![lessons()], true);
+        let stage = Stage {
+            apps: Some(apps),
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
+        .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
+        let (mind, model, _, stage) = acting(turns, stage);
+        let words = "Start my English lesson, and what time is it in Paris?";
+        let (_, out) = hear(&mind, line("l-1", words)).await;
+        assert_eq!(out.concat().trim(), nine);
+        assert_eq!(model.asked().len(), rounds);
+        let done = |told: &Value| told["state"] == "done";
+        assert_eq!(told_of_acts(&model).iter().any(done), n == 3);
+        let started = &stage.apps.as_ref().unwrap().started;
+        assert_eq!(started.lock().unwrap().len(), 1);
+    }
+}
+
 /// In a care turn nothing is handed over: the lamp answers the person itself.
 #[tokio::test]
 async fn a_care_turn_is_never_handed_to_a_program() {
