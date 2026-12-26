@@ -2993,8 +2993,8 @@ def scene_see_says(messages, report, args, requests):
 
 
 def scene_see_unwatched(messages, report, args, requests):
-    """Asked not to watch, it still looks once when they ask what only a picture tells, and the wish stays as it was. With the
-    camera shut it has no picture, whoever asks."""
+    """Asked not to watch, it still looks once when they ask what only a picture tells, and the wish stays as it was. Behind the
+    closed slide it neither sees nor hears: what they ask then has no picture and no answer."""
     said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
     heard = lambda words: [m for m in said if words in m.payload["text"].lower()]
     yes = [(m.n, (m.payload.get("seen_activity") or {}).get("allowed")) for m in on(messages, "consent/state")]
@@ -3004,8 +3004,8 @@ def scene_see_unwatched(messages, report, args, requests):
     answer = heard("mouse is black")
     first = off is not None and len(answer) == 1 and answer[0].n > yes[off][0]
     report.check(first, "looks-when-asked", f"what it saw was told {len(answer)} time(s) after the wish ({ns(answer)})")
-    shut = heard("eyes are shut")
-    report.check(len(shut) == 1, "shut-is-shut", f"with the camera shut it said so {len(shut)} time(s)")
+    after = [m for m in said if answer and m.n > answer[0].n]
+    report.check(bool(answer) and not after, "shut-is-shut", f"behind the closed slide it said {len(after)} line(s) ({ns(after)})")
     pictured = [r for r in requests or [] if has_picture(r)]
     report.check(len(pictured) == 1, "one-picture", f"{len(pictured)} ask(s) of the model with a picture, for the one question that could have one")
 
