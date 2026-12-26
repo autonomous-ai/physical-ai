@@ -305,7 +305,7 @@ impl ScriptedFiles {
         token: "model.token",
         asked: "model.asked.jsonl",
         settings: "second.json",
-        also: None,
+        also: Some(nothing_is_open),
     };
     /// The stream's (`pai-thought`): `thought.token`, `thought.asked.jsonl` and `thought.json`.
     const THOUGHT: Self = Self {
@@ -430,21 +430,43 @@ pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) ->
 /// The stream's other question, whether a skill fits this moment (`thought/fits.md`), is answered none unless the script
 /// answers it itself: its turns for a step, taken in their order, are never spent on it.
 fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
-    let none = pai_model_standin::Turn {
-        first: Some(SKILLS_ASKED.to_owned()),
-        again: true,
-        first_ms: 200,
-        every_ms: 10,
-        say: "none".to_owned(),
-        ..Default::default()
-    };
     let (mut turns, steps): (Vec<_>, Vec<_>) =
         (script.turns.into_iter()).partition(|turn| turn.first.is_some());
-    turns.push(none);
+    turns.push(always(SKILLS_ASKED, "none"));
     turns.extend(steps);
     script.turns = turns;
     script
 }
+
+/// The mind's question after each answer, what it waits for from them now (`mind/waits_new.md`), is answered nothing unless
+/// the script answers it itself. It quotes their words and the lamp's, so a scene's turns for a talk fitted it: the lamp then
+/// waited for "Okay", and the turn was gone when the talk came.
+fn nothing_is_open(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
+    let its_own = |turn: &pai_model_standin::Turn| {
+        (turn.first.as_ref())
+            .is_some_and(|first| WAITS_ASKED.to_lowercase().contains(&first.to_lowercase()))
+    };
+    if !script.turns.iter().any(its_own) {
+        script.turns.insert(0, always(WAITS_ASKED, "nothing"));
+    }
+    script
+}
+
+/// A turn that answers each request which opens with `first`.
+fn always(first: &str, say: &str) -> pai_model_standin::Turn {
+    pai_model_standin::Turn {
+        first: Some(first.to_owned()),
+        again: true,
+        first_ms: 200,
+        every_ms: 10,
+        say: say.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// What only that question's opening says.
+const WAITS_ASKED: &str =
+    "Is something open between you now that can't go on until they do their part";
 
 /// What only that question's opening says.
 const SKILLS_ASKED: &str = "these are your skills, each with what it is for";
@@ -1598,6 +1620,22 @@ mod tests {
         let script = no_skill_fits(pai_model_standin::Script::parse(script).unwrap());
         let said: Vec<&str> = script.turns.iter().map(|turn| turn.say.as_str()).collect();
         assert_eq!(said, ["sit-back", "none", "a step"]);
+    }
+
+    /// Nor is a talk's turn on what the lamp waits for after it.
+    #[test]
+    fn a_scene_that_plays_no_game_is_answered_nothing() {
+        assert!(include_str!("../../mind/src/waits_new.md").contains(WAITS_ASKED));
+        let said = |script: &str| -> Vec<String> {
+            let script = nothing_is_open(pai_model_standin::Script::parse(script).unwrap());
+            script.turns.into_iter().map(|turn| turn.say).collect()
+        };
+        assert_eq!(
+            said(r#"{"turns": [{"when": "hey", "say": "Hi."}]}"#),
+            ["nothing", "Hi."]
+        );
+        let game = r#"{"turns": [{"first": "is something open", "say": "their guess"}]}"#;
+        assert_eq!(said(game), ["their guess"]);
     }
 
     #[test]
