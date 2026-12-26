@@ -22,8 +22,8 @@ jobs:
       - run: |
           sudo timeout -k 10 180 apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config \
-            clang libclang-dev libasound2-dev libfuse3-dev linux-modules-extra-$(uname -r)
-          sudo modprobe cuse
+            clang libclang-dev libasound2-dev libfuse3-dev
+          sudo modprobe cuse || { sudo apt-get install -y linux-modules-extra-azure && sudo modprobe cuse; }
       - working-directory: os
         run: |
           cargo build --locked -p pai-light --bin pai-light --example every_light

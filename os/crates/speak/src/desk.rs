@@ -33,6 +33,13 @@ pub struct Ask {
     pub gives_way: bool,
 }
 
+impl Ask {
+    /// Whether its words are the mind's, to somebody.
+    fn answers(&self) -> bool {
+        self.line.as_ref().is_some_and(of_a_talk)
+    }
+}
+
 /// How an ask ended, in `robot/outcome`'s words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
@@ -150,7 +157,8 @@ impl Desk {
         if self.holds(ask.whose) {
             return Err("held");
         }
-        let goes_before = |one: &Saying| one.waits_still() || one.ask.gives_way && !ask.gives_way;
+        let goes_before =
+            |one: &Saying| one.stands_behind(ask) || one.ask.gives_way && !ask.gives_way;
         if !ask.waits && !self.asks.iter().all(goes_before) {
             return Err("busy");
         }
@@ -161,12 +169,7 @@ impl Desk {
         for saying in self.asks.iter_mut().filter(|one| one.ask.gives_way) {
             saying.end("outranked", ask.source.clone());
         }
-        // Before those that wait: what is said to somebody now doesn't stand behind them, and nor
-        // does an answer, which may wait too, behind a line that answers nobody.
-        let answer = |ask: &Ask| ask.line.as_ref().is_some_and(of_a_talk);
-        let before =
-            |one: &Saying| one.waits_still() && (!ask.waits || answer(&ask) && !answer(&one.ask));
-        let at = self.asks.iter().position(before);
+        let at = self.asks.iter().position(|one| one.stands_behind(&ask));
         let at = at.unwrap_or(self.asks.len());
         let saying = Saying {
             ask,
@@ -303,7 +306,7 @@ impl Desk {
         };
         self.unsettled.remove(at);
         let over = |saying: &&mut Saying| {
-            let answer = saying.ask.line.as_ref().is_some_and(of_a_talk);
+            let answer = saying.ask.answers();
             to_the_lamp && !saying.answers(line) && (saying.words.way.under_way() || answer)
         };
         if let Some(saying) = self.asks.first_mut().filter(over) {
@@ -435,6 +438,12 @@ impl Saying {
     /// It may wait, and none of it is on its way yet.
     fn waits_still(&self) -> bool {
         self.ask.waits && !self.words.way.under_way()
+    }
+
+    /// What is said now doesn't stand behind a line that may wait, and nor does an answer, which may
+    /// wait too. An answer itself stands behind nothing: somebody asked.
+    fn stands_behind(&self, ask: &Ask) -> bool {
+        self.waits_still() && !self.ask.answers() && (!ask.waits || ask.answers())
     }
 
     /// Nothing more of it is said. The first to end it is who ended it.

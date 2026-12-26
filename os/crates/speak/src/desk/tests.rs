@@ -143,21 +143,6 @@ fn one_sounds_at_a_time_and_each_ends_once() {
 /// that wait to be said to nobody in particular.
 #[test]
 fn an_answer_waits_for_the_line_that_sounds_and_goes_before_the_others() {
-    let answer = |id: &str| Ask {
-        line: Some(SaidLine {
-            text: String::new(),
-            by: pai_msgs::LineBy::Lamp,
-            source: LineSource::Reply,
-            app: None,
-            request: None,
-            cut: false,
-            scope: None,
-            ask: Some(id.to_owned()),
-            own: None,
-            answers: None,
-        }),
-        ..waits(id)
-    };
     let mut room = Room::new();
     room.desk.ask(ask("app"), line("t-app")).unwrap();
     room.desk.ask(waits("timer"), line("t-timer")).unwrap();
@@ -167,6 +152,16 @@ fn an_answer_waits_for_the_line_that_sounds_and_goes_before_the_others() {
         .filter_map(|told| told.strip_suffix(": begun"))
         .collect();
     assert_eq!(begun, ["app", "a", "b", "timer"]);
+    // While its sound is still to come, nothing slips in before it either.
+    let mut room = Room::new();
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    let sound = Ask {
+        gives_way: true,
+        ..ask("purr")
+    };
+    for other in [ask("app"), sound] {
+        assert_eq!(room.desk.ask(other, line("t-o")), Err("busy"));
+    }
 }
 
 #[test]
@@ -359,7 +354,7 @@ fn answer(id: &str) -> Ask {
     Ask {
         cause: Some("l-1".to_owned()),
         line: Some(serde_json::from_value(line).unwrap()),
-        ..ask(id)
+        ..waits(id)
     }
 }
 

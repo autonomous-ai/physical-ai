@@ -113,6 +113,8 @@ pub struct Serve {
     open: HashMap<String, Open>,
     /// The folders whose recordings it plays.
     recordings: Vec<PathBuf>,
+    /// `pai-sound` has let go of what one that ran before had said and not ended.
+    begun: bool,
     /// Whose voice it speaks in now.
     voices: Box<dyn Fn() -> Vec<Setting>>,
     services: Vec<(Setting, Arc<Service>)>,
@@ -183,6 +185,7 @@ impl Serve {
             turn_until: None,
             passed: None,
             recordings: Vec::new(),
+            begun: false,
         })
     }
 
@@ -259,6 +262,7 @@ impl Serve {
             if let Ok(played) = message.parse::<SpeakerPlayed>()
                 && played.check().is_ok()
             {
+                self.begun |= played.of.is_none();
                 self.desk.played(&played);
             }
         }
@@ -411,6 +415,19 @@ impl Serve {
 
     /// Hand the speaker what is due of the ask that sounds.
     fn sound(&mut self) -> io::Result<()> {
+        if !self.begun {
+            // One that died in the middle of an ask left it without an end, and what comes after it would
+            // wait behind it for ever. Said until it is answered; with no `pai-sound` there is none.
+            let all = SpeakerPlay {
+                drop: true,
+                ..SpeakerPlay::default()
+            };
+            let sent =
+                (self.play).publish_bytes(monotonic_us(), Audio::ENCODING, &all.block(&[])?)?;
+            if sent.delivered + sent.dropped > 0 {
+                return Ok(());
+            }
+        }
         let Some(talk) = self.desk.sounding() else {
             return Ok(());
         };
