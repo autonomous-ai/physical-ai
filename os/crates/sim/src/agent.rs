@@ -364,27 +364,8 @@ impl Plan {
         tasks.env("PAI_SIM_OPENCLAW_TOKEN", &token_file);
         tasks.env("PAI_SIM_FORWARDER_PORT", &forwarder_port);
         tasks.env("PAI_SIM_OPENCLAW_PORT", &gateway_port);
-        // The product unit's switches, less skills' run steps, V1's tools and computer tasks (the stub Harness is signed out, so
-        // none could start: left off, not left to depend on the stub).
-        for switch in [
-            "PAI_HARNESS_HOLD_UPDATES",
-            "PAI_OPENCLAW_ON_LAMP",
-            "PAI_TASKS_ONE_SESSION",
-            "PAI_TASKS_KEPT_SESSION",
-            "PAI_TASKS_OPENCLAW_DIRECT",
-        ] {
-            tasks.env(switch, "on");
-        }
-        tasks.args([
-            "serve",
-            "--enable",
-            "--progress",
-            "--engines-from-machines",
-            "--targets-from-machines",
-            "claude",
-            "--set-up-later",
-            "--sign-in-by-code",
-        ]);
+        // Its options and switches are its product unit's (`units::complete`).
+        tasks.arg("serve");
         // A Mac has no /proc boot id for pai-tasks to read: the lamp's own.
         tasks.arg("--boot-id").arg(boot_id);
         for (flag, path) in [

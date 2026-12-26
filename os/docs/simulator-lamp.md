@@ -60,10 +60,16 @@ turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `ac
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
 - `pai-bus` is built with `sim-paths` for the virtual lamp: pai-sim writes a table of the parts it starts
-  (`sim-units.tsv` in the bus root, each pid with the lamp unit and user it stands for; the container's entry script adds the
-  parts it starts itself with `pai-sim units started BUS PID PROGRAM`), and a checked bus service or writer
+  (`sim-units.tsv` in the bus root, each pid with the lamp unit and user it stands for; the container's entry script starts its
+  own parts with `pai-sim units run BUS PROGRAM [ARG...]`, which adds them), and a checked bus service or writer
   takes a part the table names as that unit, as a lamp's kernel names it (#11774, [bus.md](bus.md), "On a
   developer's machine"). No lamp build has it.
+- **Each part is started with what its product unit gives it** (`crates/sim/src/units.rs`, `complete`): the options of
+  the unit's `ExecStart=` and its `Environment=`, read from the unit file itself. A launcher says only where this lamp has
+  its folders and sockets. What a virtual lamp has otherwise stands in one list there, `OTHERWISE`, each with why. An
+  option a unit gains reaches the virtual lamp by itself; one that names a place on a lamp is said at the start ("is
+  otherwise than on a lamp") until a launcher places it, and `crates/sim/tests/as_on_a_lamp.rs` fails on such a line. To
+  try a switch another way, set it in pai-sim's own environment. Not by this: the old voice, and pai-phonon.
 - Real body logic: `pai-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by pai-sim, the V1 map with the virtual lamp's frame), the app's reach and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
   Its core `MotorControl<P: BusPort, C: Clock>` is generic over a 3-method `BusPort`; its
   supervised runtime (runtime/native, linux/motion.rs, worker) is Linux-only. Two ways:
