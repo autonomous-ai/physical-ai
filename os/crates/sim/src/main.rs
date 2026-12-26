@@ -681,7 +681,7 @@ impl VoicePlan {
                     .extend(pai_sim::real_voice::tasks_environment(folder, harness));
             }
         }
-        // The voice says `voice/camera_permit` for its readers left (the thinking and the world view); the eyes go by the
+        // The voice says `voice/camera_permit` for its last reader (`pai-bridge`); the eyes go by the
         // real `pai-gate`: `pai_sim::eyes` says `camera/image` from the lamp's picture while `gate/senses` is open.
         if self.eyes {
             launch.set.extend(pai_sim::eyes::voice_environment());
@@ -1101,8 +1101,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 eprintln!("pai-sim: the volume ended: {error}");
             }
         }));
-        // `--settings`: the settings' keepers, played; with a real voice it keeps its own.
-        if real_voice.is_none() && args.iter().any(|arg| arg == pai_sim::kept_settings::FLAG) {
+        // `--settings`: the settings' keepers, played, beside a real voice too, which keeps none.
+        if args.iter().any(|arg| arg == pai_sim::kept_settings::FLAG) {
             let bus = bus.clone();
             let helper = args
                 .iter()

@@ -23,7 +23,7 @@ const BAD: &str = "unverified product unit inventory";
 /// `pai-search`) are added the same way: no lamp has any of them
 /// (`BRAIN_V3_ADDED`), and so is setup's one-shot that publishes the owner's language on the bus
 /// (`pai-setup-language`, #10709's A41) and its record of what a new lamp has met
-/// (`pai-setup-meeting`, contract 0.212). A new part's unit in `deploy/product` takes a line
+/// (`pai-setup-meeting`, contract 0.212) and its settings program (`pai-setup-settings`). A new part's unit in `deploy/product` takes a line
 /// here and its pair in `original-units.txt`.
 pub(super) const ADDED: &[&str] = &[
     "lamp-eyes-camera-helper.service",
@@ -40,6 +40,7 @@ pub(super) const ADDED: &[&str] = &[
     "lamp-search.service",
     "lamp-setup-language.service",
     "lamp-setup-meeting.service",
+    "lamp-setup-settings.service",
 ];
 /// Of [`ADDED`], Brain v3's parts: the old names of units no build before
 /// the brain branch has, which the 21233 image's inventory never held.
@@ -58,6 +59,7 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
     "lamp-search.service",
     "lamp-setup-language.service",
     "lamp-setup-meeting.service",
+    "lamp-setup-settings.service",
 ];
 /// 21233's units no build carries now (#10152: the eyes' camera socket and
 /// its template, whose helper answers the bus). Left as found they would

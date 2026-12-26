@@ -9,6 +9,7 @@ act/poses.rs EVERY_US	plumbing	How often a pose held is said to the body, which 
 act/settings.rs KEPT_WITHIN	plumbing	the longest wait for pai-voice to keep a setting; after it the ask is told as not answered, never as done
 act/settings.rs LOOK_EVERY	plumbing	how often pai-cloud's own state is read while its answer is awaited; it decides nothing
 act/settings.rs STOPPED_WITHIN	plumbing	the longest wait for pai-cloud to say the reports stopped; after it the ask is told as not answered, never as done
+act/settings.rs TURNED_WITHIN	plumbing	how long pai-skills has to answer an ask, its own second and the way back; after it the ask is told as not answered, never as done
 act/tasks.rs MOST_WORK	plumbing	How much of a work's own words go back in one answer; it decides nothing.
 act/tasks.rs TASK_LIMIT	plumbing	how long one call to pai-tasks is waited for; moved from pai-mind
 act/tasks.rs UNSURE	plumbing	The codes of a call whose answer did not come: a stop that was sent is told as unconfirmed.

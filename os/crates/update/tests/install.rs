@@ -1674,8 +1674,9 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
     // product by ruling 1 of 23 Dec 2026, and pai-act in pai-choice's place; 43 with
     // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-mind; 43 with
-    // what a new lamp has met (pai-setup-meeting, contract 0.212).
-    assert_eq!(gated.len(), 43, "{gated:?}");
+    // what a new lamp has met (pai-setup-meeting, contract 0.212); 44 with setup's settings
+    // program (pai-setup-settings).
+    assert_eq!(gated.len(), 44, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -1715,7 +1716,7 @@ fn every_start_of_the_voice_starts_the_waking_face() {
 #[test]
 fn root_units_write_only_what_their_work_needs() {
     // (unit, what it writes, its own /tmp)
-    let rows: [(&str, &[&str], bool); 4] = [
+    let rows: [(&str, &[&str], bool); 5] = [
         // The release socket, in its runtime directory, and the ring's
         // device: nothing else (crates/setup/src/wake.rs). No PrivateTmp:
         // it would order this early unit after the /tmp mounts and
@@ -1732,6 +1733,12 @@ fn root_units_write_only_what_their_work_needs() {
         (
             "pai-setup-meeting.service",
             &["/run/pai-bus", "/var/lib/pai-setup"],
+            true,
+        ),
+        // Its topics, setup's folder (the language and the voice) and the yeses.
+        (
+            "pai-setup-settings.service",
+            &["/run/pai-bus", "/etc/pai/setup", "-/var/lib/pai/consent"],
             true,
         ),
     ];
