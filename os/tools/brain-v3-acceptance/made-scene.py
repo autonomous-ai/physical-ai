@@ -639,13 +639,61 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def wishes20(seed):
+    """Same phrase for a lamp and its agent. The next ask exercises the new tool."""
+    name, use, colour, level, seconds = [
+        ("harbour-signal","we're safely home","blue",4,3),
+        ("sunset-window","the working day ends","orange",2,4),
+        ("iris-bloom","the first flower opens","purple",5,2),
+        ("forest-walk","it's time to go outside","green",3,5),
+        ("orchid-prize","someone wins a round","pink",3,2),
+        ("beach-flag","the tide turns","cyan",3,3),
+        ("ocean-dive","I'm ready to swim","blue",5,4),
+        ("berry-pie","the oven is ready","pink",4,2),
+        ("lake-mist","the boat is leaving","cyan",2,3),
+        ("dawn-chorus","the birds start singing","orange",5,3),
+        ("studio-take","I start recording","red",4,4),
+        ("quiet-reading","I start a chapter","purple",2,5),
+        ("tea-break","the tea is steeping","orange",4,5),
+        ("picture-ready","I'm about to take a photo","green",5,3),
+        ("moon-watch","I spot the moon","blue",2,2),
+        ("game-round","a new round begins","purple",3,3),
+        ("door-open","the guests can come in","green",4,2),
+        ("last-train","it's time to leave","red",3,4),
+        ("dance-floor","the dancers are ready","pink",5,4),
+        ("pool-lane","the lane is free","cyan",4,5),
+    ][int(seed)-1]
+    part = "app" if int(seed)%2==0 else "talk"
+    label = name.replace("-"," ")
+    effect=f"{colour} at level {level} for {seconds} seconds"
+    wish = (
+        f"Make a skill called {label}. When I say {label}, show {effect} to signal {use}.",
+        f"Please add a skill for when {use}. I'll call it {label}. On those words light up {effect}.",
+        f"Could you make {label} a skill? When I say those two words, glow {effect} so everyone knows {use}.",
+        f"I'd like a skill called {label} that lights up {effect} when I say {label}. That tells us {use}.",
+        f"Create the {label} skill. Hearing {label} should turn your light {effect} to show {use}.",
+    )[(int(seed)-1)%5]
+    events, turns = [(4, "arrive"), (7, "sit")], []
+    def ask(t,key,tool,**arguments):
+        events.append((t,"say Hey Lamp, "+key))
+        turns.extend([dict(when=key,calls=[dict(name=tool,arguments=arguments)]),dict(role="tool",say="Okay.")])
+    if part=="talk":
+        ask(13,wish,"make_skill")
+    ask(26,label+".","start_skill",skill=name,task=label+".")
+    ask(39,"turn it off.","turn_skills",skills=[name],to="off")
+    ask(51,"remove it.","remove_skill",skill=name)
+    events.append((62,"end"))
+    turns.append(dict(again=True,say="Okay."))
+    return events,turns,[dict(part=part,skill=name,colour=colour,level=level,seconds=seconds,wish=wish)]
+
+
+KINDS = {"wishes20": wishes20, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](seed if kind=="wishes20" else random.Random(f"{kind}-{seed}")), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
