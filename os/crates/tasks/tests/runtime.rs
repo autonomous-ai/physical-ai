@@ -2089,7 +2089,7 @@ fn without_progress_nothing_is_listed_the_topic_is_untouched_and_the_report_is_a
     assert!(!topic.join("declaration").exists());
     assert!(!topic.join("pubs").exists());
     // Nor the engines' (#10724), which goes with `--progress` too
-    // (the brain's mirrors, `brain/turn` and `brain/reply`, are always on).
+    // (the agents' steps, `agent/step`, are always on).
     assert!(!s.config.bus_root.join(TaskEngines::TOPIC).exists());
     assert!(bus.latest(TaskStatus::TOPIC).unwrap().is_none());
     // Asked for anyway, the words are not there.
