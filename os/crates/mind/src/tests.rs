@@ -16135,7 +16135,7 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
     }
 }
 
-/// The decision says which acts a look back asked for, so that whoever counts them needn't guess (contract 0.414).
+/// The decision says which acts a look back asked for, so that whoever counts them needn't guess (contract 0.416).
 #[tokio::test]
 async fn the_decision_says_which_acts_a_look_back_asked_for() {
     let stage = Stage {
