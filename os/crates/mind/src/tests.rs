@@ -1997,7 +1997,7 @@ fn a_day_told_in_part_says_so() {
         left_out,
         [
             "- 3 more that you kept that day, not told here",
-            "- kept (number 4): a thing",
+            "- kept (number 4), from an unidentified speaker: a thing",
             "- 2 more that you kept that day, not told here"
         ]
     );
