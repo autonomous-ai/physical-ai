@@ -348,6 +348,23 @@ fn is_secret(line: &SaidLine, secrets: &std::collections::VecDeque<String>) -> b
     (line.answers.iter().chain(&line.ask)).any(|of| secrets.contains(of))
 }
 
+/// Why the voice left a talk of the thinking's unsaid, by its code ([`pai_mind::moment::quiet`]), where that
+/// is no failure.
+fn why_not_said(code: &str) -> Option<&'static str> {
+    use pai_mind::moment::quiet;
+    match code {
+        quiet::ALREADY_SAID => Some("not said: they had heard it from you already"),
+        quiet::UNSAID => Some(
+            "not said: they had heard it from you already, or it no longer fitted what was going on",
+        ),
+        quiet::SUPERSEDED => Some("not said: they spoke first"),
+        quiet::ON_A_CALL => Some("not said: they are on the phone"),
+        // The guest's question at the wording (core-loop-m2): nothing is said into others' talk.
+        "others_are_talking" => Some("not said: they are talking with each other"),
+        _ => None,
+    }
+}
+
 /// How an act ended, whichever part's, and one that never began too: told in every moment, once,
 /// with what came of it.
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
@@ -377,6 +394,12 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     let own = outcome.ask.starts_with(&format!("{run}-"));
     if own {
         went.push_str(", your ask");
+    }
+    // Of a talk of its own its voice says why it isn't said: as a code it read as a voice that had failed,
+    // and what they had just heard was said again (the test lamp, 26 Dec).
+    let of_its_voice = own && outcome.who == Actor::Voice && what == "talk";
+    if let Some(why) = (outcome.why.as_deref().filter(|_| of_its_voice)).and_then(why_not_said) {
+        went = why.to_owned();
     }
     fresh.did.push(stream::Did {
         at_us: now_us,
@@ -1630,6 +1653,24 @@ mod tests {
                 ("set_timer", "failed, no_answer"),
             ]
         );
+        // A talk of its own that was left unsaid is told with why, and one the voice couldn't say as before.
+        for (why, told) in [
+            (
+                "already_said",
+                "not said: they had heard it from you already",
+            ),
+            ("superseded", "not said: they spoke first"),
+            (
+                "others_are_talking",
+                "not said: they are talking with each other",
+            ),
+            ("on_a_call", "not said: they are on the phone"),
+            ("late", "dropped, late, your ask"),
+        ] {
+            let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
+            outcome_told(&talk, "run", 9, &mut fresh);
+            assert_eq!(fresh.did.pop().unwrap().went, told);
+        }
         // None is among those that start a step.
         assert!(fresh.events.is_empty() && fresh.own.is_empty());
         // A skill's run says what of it wasn't done.
