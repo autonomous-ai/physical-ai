@@ -4,9 +4,9 @@ use pai_msgs::{
     Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, ControlGesture, ControlIntent,
     ControlsState, DeskWork, FacesAged, GateSenses, HandHeld, HeadPet, HearingLine, HearingTurn,
     HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState, NameHeard, NameSaid,
-    NearlyNamed, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid,
-    StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent, TouchState,
-    TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
+    PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid, StoodUp, StopAsked,
+    StopBy, StopHeard, SuddenSound, TalkState, TouchEvent, TouchState, TurnState, VoiceMute,
+    VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -120,18 +120,14 @@ impl Signals {
         self.now.turn = None;
     }
 
-    pub fn name(&mut self, heard: &NameHeard, sure: bool, at_us: u64) {
+    pub fn name(&mut self, heard: &NameHeard, at_us: u64) {
         self.now.name = Some(NameSaid {
+            hearing: heard.hearing,
             began_us: at_us.saturating_sub(u64::from(heard.ago_ms) * 1_000),
             at_us,
-            sure,
-        });
-    }
-
-    pub fn nearly_name(&mut self, heard: &NameHeard, at_us: u64) {
-        self.now.nearly_name = Some(NearlyNamed {
-            began_us: at_us.saturating_sub(u64::from(heard.ago_ms) * 1_000),
-            at_us,
+            // Whole percents reached: 0.9 is 90, and 0.899 isn't yet.
+            sure_percent: (heard.score.clamp(0.0, 1.0) * 100.0 + 0.001) as u8,
+            rising: heard.rising,
         });
     }
 

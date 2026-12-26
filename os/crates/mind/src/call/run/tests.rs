@@ -367,7 +367,7 @@ async fn how_near_its_name_was_heard_is_told_with_the_question() {
     lamp.room();
     let mut nears = (lamp.bus)
         .publisher_declared(
-            pai_msgs::NameHeard::NEAR_TOPIC,
+            pai_msgs::NameHeard::TOPIC,
             &pai_msgs::NameHeard::declaration(),
             "name",
         )
@@ -925,7 +925,7 @@ async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
     let mut lamp = Lamp::new("pause-near", Some(model));
     let mut nears = (lamp.bus)
         .publisher_declared(
-            pai_msgs::NameHeard::NEAR_TOPIC,
+            pai_msgs::NameHeard::TOPIC,
             &pai_msgs::NameHeard::declaration(),
             "name",
         )

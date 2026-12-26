@@ -99,6 +99,9 @@ fn read(mut heard: pai_bus::Subscriber, kept: &Mutex<VecDeque<(u64, f32)>>, stop
                 let Ok(hearing) = message.parse::<pai_msgs::NameHeard>() else {
                     continue;
                 };
+                if hearing.rising {
+                    continue;
+                }
                 let now_us = pai_ipc::monotonic_us();
                 let now_ms = SystemTime::now()
                     .duration_since(SystemTime::UNIX_EPOCH)
@@ -197,7 +200,12 @@ mod tests {
     }
 
     fn heard(score: f32) -> pai_msgs::NameHeard {
-        pai_msgs::NameHeard { score, ago_ms: 0 }
+        pai_msgs::NameHeard {
+            hearing: 0,
+            score,
+            ago_ms: 0,
+            rising: false,
+        }
     }
 
     /// Second's P2 on #5845: ordinary calls with words never ask for the

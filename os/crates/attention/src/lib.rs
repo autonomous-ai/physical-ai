@@ -2,7 +2,7 @@
 //! `docs/brain-v3.md`, `docs/attention-focus.md`).
 //!
 //! It reads the eyes' faces (`humans/faces/tracked`), the lamp's name
-//! rising (`name/rising`: its first sign, while it is still being said), a line
+//! rising (`name/heard`: its first sign, while it is still being said), a line
 //! as it begins (`hearing/turn`), the verdict on a line (`call/verdict`: called
 //! by its name, or not for the lamp) and whether a conversation is open
 //! (`world/state`), and
@@ -83,7 +83,7 @@ pub const GONE_US: u64 = 1_000_000;
 /// conversation open: as a call carries for 15 s in the voice
 /// (`CALL_CARRIES_FOR`).
 pub const CALLED_US: u64 = 15_000_000;
-/// A rising name (`name/rising`: the first sign of the lamp's name, while
+/// A rising name (`name/heard`: the first sign of the lamp's name, while
 /// it is still being said) holds its caller this long. A first sign can be a
 /// near miss, so it is a glance's worth and no more; the line heard called by
 /// the name ([`Attention::line_called`]) holds the caller for [`CALLED_US`].
@@ -571,7 +571,7 @@ impl Attention {
         !(seen.speaking || seen.facing || near)
     }
 
-    /// The lamp's name rising at `now_us` (`name/rising`, read on this part's
+    /// The lamp's name rising at `now_us` (`name/heard`, read on this part's
     /// own clock as it comes, `ago_ms` after the name began): who calls is
     /// picked as [`Self::name_heard`] picks, and is the focus for
     /// [`RISING_US`], so the head glances to them while the name is still
