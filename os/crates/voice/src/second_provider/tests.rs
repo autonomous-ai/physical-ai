@@ -617,7 +617,9 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             ProviderOutput::StayedQuiet { request } => (format!("stayed_quiet:{request}"), false),
             ProviderOutput::MadeRunNow { skill, .. } => (format!("made_run:{skill}"), false),
             // How a line's answer goes on after its turn, of no turn: each checked by its own test.
-            ProviderOutput::AnswersOwed { .. } | ProviderOutput::AnswerLost { .. } => continue,
+            ProviderOutput::AnswersOwed { .. }
+            | ProviderOutput::AnswerLost { .. }
+            | ProviderOutput::RoomRead { .. } => continue,
             other => panic!("the second route never sends {other:?}"),
         };
         if labels.last() != Some(&label) || !label.starts_with("audio:") {

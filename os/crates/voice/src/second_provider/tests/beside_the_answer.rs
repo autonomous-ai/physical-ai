@@ -1,5 +1,5 @@
 //! What is said while the lamp answers over a radio ([`super::super::beside_the_answer`]).
-use super::settled_verdicts::judged_as;
+use super::settled_verdicts::{afterwards, judged_as};
 use super::*;
 
 /// The block of the room's sound read at `sequence` hundredths of a second.
@@ -189,4 +189,105 @@ async fn without_speech_to_text_the_next_line_hears_all_its_own_sound() {
         assert_eq!(heard, 20 * pai_audio::CAPTURE_SAMPLES, "{drops:?}");
         assert_eq!(*lines.lock().unwrap(), [(next, "Hello.".to_owned())]);
     }
+}
+
+/// Somebody says "stop" in the last second of an answer, and nobody speaks after
+/// it, so no line begins with that sound: it is read on until its words are
+/// settled, and told. Then no more of the room is wanted, or read.
+#[tokio::test]
+async fn what_is_said_just_before_an_answer_ends_is_told_though_nobody_speaks_after_it() {
+    let _thread = thread_held();
+    let answer = 9_961;
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(String::new())].into()),
+        listened_to: Mutex::new([vec![settled(0.4, "Stop.")]].into()),
+        ..Script::default()
+    });
+    let (mut engine, lines) = judged_as(&script, |_| (None, None));
+    for sequence in 1..=20 {
+        engine.submit(beside(answer, sequence));
+        tokio::task::yield_now().await;
+    }
+    engine.stop_through(answer);
+    for sequence in 21..=60 {
+        engine.submit(beside(answer, sequence));
+        tokio::task::yield_now().await;
+    }
+    let after = afterwards(&mut engine).await;
+    let told: Vec<_> = (lines.lock().unwrap().iter())
+        .map(|(_, words)| words.clone())
+        .collect();
+    assert_eq!(told, ["Stop."]);
+    let read = |event: &&ProviderOutput| matches!(event, ProviderOutput::RoomRead { request } if *request == answer);
+    assert_eq!(after.iter().filter(read).count(), 1, "{after:?}");
+    engine.submit(beside(answer, 61));
+    assert_eq!(script.samples_each.lock().unwrap().len(), 1);
+}
+
+/// Another turn has the lamp before those words are settled, and no more of the
+/// room's sound comes: speech to text is asked for them.
+#[tokio::test]
+async fn another_turn_after_an_answer_does_not_lose_what_was_said_over_it() {
+    let _thread = thread_held();
+    let answer = 9_963;
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(String::new())].into()),
+        listened_to: Mutex::new(
+            [vec![net::Listened {
+                asked_for: true,
+                ..settled(0.15, "Stop.")
+            }]]
+            .into(),
+        ),
+        listened_every: Some(Duration::from_millis(50)),
+        ..Script::default()
+    });
+    let (mut engine, lines) = judged_as(&script, |_| (None, None));
+    for sequence in 1..=20 {
+        engine.submit(beside(answer, sequence));
+        tokio::task::yield_now().await;
+    }
+    engine.retire_through(answer);
+    let _ = afterwards(&mut engine).await;
+    assert_eq!(script.flushed.load(Ordering::Relaxed), 1);
+    let told = lines.lock().unwrap().clone();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].1, "Stop.");
+}
+
+/// One answer follows another while somebody speaks: the next one's reading
+/// begins with what nothing had settled, so the sentence is heard whole.
+#[tokio::test]
+async fn the_next_answers_reading_begins_with_what_was_being_said() {
+    let _thread = thread_held();
+    let (answer, next) = (9_965, 9_966);
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(String::new()), Ok(String::new())].into()),
+        listened_to: Mutex::new(
+            [
+                vec![settled(0.1, "the storm has moved")],
+                vec![settled(0.3, "I want to kill myself")],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (mut engine, lines) = judged_as(&script, |_| (None, None));
+    for sequence in 1..=20 {
+        engine.submit(beside(answer, sequence));
+        tokio::task::yield_now().await;
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    engine.retire_through(answer);
+    for sequence in 21..=45 {
+        engine.submit(beside(next, sequence));
+        tokio::task::yield_now().await;
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let told: Vec<_> = (lines.lock().unwrap().iter())
+        .map(|(_, words)| words.clone())
+        .collect();
+    assert_eq!(told, ["the storm has moved", "I want to kill myself"]);
+    let heard = script.samples_each.lock().unwrap()[1].load(Ordering::SeqCst);
+    assert_eq!(heard, 35 * pai_audio::CAPTURE_SAMPLES);
 }

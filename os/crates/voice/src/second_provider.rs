@@ -2685,9 +2685,18 @@ impl Engine {
                 if !(self.beside.as_ref())
                     .is_some_and(|beside| beside.is_of(request, privacy_generation))
                 {
+                    // Of an answer that is over, all is told.
+                    if request <= self.retired_through {
+                        return;
+                    }
+                    // One answer after another: what was being said goes on in
+                    // this one's reading.
+                    let begun = (self.beside.as_mut())
+                        .and_then(|last| last.sound_unsettled(privacy_generation))
+                        .unwrap_or_default();
                     let shared = &self.shared;
                     let beside =
-                        beside_the_answer::Beside::new(shared, request, privacy_generation);
+                        beside_the_answer::Beside::new(shared, request, privacy_generation, begun);
                     self.beside = Some(beside);
                 }
                 if let Some(beside) = &mut self.beside {
@@ -2916,6 +2925,13 @@ impl Engine {
     /// Requests up to `through` are over (spoken over, completed or
     /// abandoned): their task stops and their unsent output is dropped.
     pub fn retire_through(&mut self, through: u64) {
+        self.over_through(through);
+        if let Some(beside) = &mut self.beside {
+            beside.no_more_sound();
+        }
+    }
+
+    fn over_through(&mut self, through: u64) {
         self.retired_through = self.retired_through.max(through);
         self.cut_short(self.retired_through);
         if let Some(beside) = &mut self.beside {
@@ -2961,7 +2977,7 @@ impl Engine {
         {
             self.turn = None;
         }
-        self.retire_through(through);
+        self.over_through(through);
         self.heard_out.clear();
     }
 
@@ -3154,6 +3170,8 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::MadeRunNow { .. }
         // The makes under way, tied to no request (#7418).
         | ProviderOutput::MakesUnderWay { .. }
+        // It comes after its answer is over.
+        | ProviderOutput::RoomRead { .. }
         // What a line was is judged after its turn is over.
         | ProviderOutput::StopAnswered { .. }
         | ProviderOutput::AnswersOwed { .. }

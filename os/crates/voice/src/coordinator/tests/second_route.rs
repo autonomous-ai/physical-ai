@@ -154,6 +154,9 @@ struct Script {
     answer_ready: Option<(u64, Option<u64>)>,
     /// That sound is another voice's, which talks on.
     others: bool,
+    /// All that was said over the answer is told after this many blocks of the
+    /// room's sound.
+    room_read_after: Option<usize>,
     /// Speech to text had listened to none of the line's newer speech when
     /// `answer_ready` said so.
     listened_behind: bool,
@@ -242,6 +245,7 @@ impl Script {
             second_waits_first: false,
             talk_heard_after: None,
             others: false,
+            room_read_after: None,
             answer_ready: None,
             listened_behind: false,
             second_fails: None,
@@ -470,6 +474,8 @@ struct Peers {
     hand: Option<crate::hand_controls::TestControls>,
     /// `second_answers_after`: the frame, and whose answer.
     answer_due: Option<(u64, usize, u64)>,
+    /// How many blocks of the room's sound the second route got over an answer.
+    beside: usize,
 }
 
 impl Peers {
@@ -920,6 +926,14 @@ impl Peers {
                         waiting_for_barrier: false,
                     });
                     self.answer_due = Some((self.frames + after, index, request));
+                }
+                ProviderInput::Beside { request, .. } => {
+                    self.beside += 1;
+                    if self.script.room_read_after == Some(self.beside) {
+                        self.peers[index]
+                            .queued
+                            .push_back(ProviderOutput::RoomRead { request });
+                    }
                 }
                 // Alone, the second route answers the lamp's own turns as
                 // the Live route would, with its own samples.
@@ -1452,6 +1466,7 @@ fn run(script: Script) -> Run {
         capture_stalled_until: None,
         hand,
         answer_due: None,
+        beside: 0,
     };
     let started = crate::scenario_clock::instant();
     let mut reported = false;
@@ -3607,6 +3622,38 @@ fn a_sound_that_goes_on_does_not_cut_a_ready_answer() {
             "{at}: {beside:?}"
         );
     }
+}
+
+/// The radio stops, and the answer over it ends in a quiet room: the second
+/// route gets the room's sound on, till it says that all is told.
+#[test]
+fn the_room_is_read_on_after_an_answer_till_all_said_over_it_is_told() {
+    let _one = super::pilot_faults::one_session();
+    let [on, till_told] = [None, Some(150)].map(|room_read_after| {
+        let (says, line, _answered) = crate::say::Says::talk_for_test("radio-2");
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        let run = run(Script {
+            only: true,
+            speech_frames: 110,
+            second_unheard: &[1],
+            say_at_frame: Some((90, line)),
+            answer_ready: Some((100, None)),
+            others: true,
+            room_read_after,
+            talk_heard_after: Some(40),
+            mute_at_frame: Some(500),
+            limit: Duration::from_secs(20),
+            turn_taking: TurnTaking::VadOnly,
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        (run.seen.second.iter())
+            .filter(|input| matches!(input, ProviderInput::Beside { .. }))
+            .count()
+    });
+    // The answer is twelve packets of sound, over long before the mute.
+    assert!(on > 250, "{on}");
+    assert!((150..200).contains(&till_told), "{till_told}");
 }
 
 /// The same, said while a person is in the middle of a request that speech to

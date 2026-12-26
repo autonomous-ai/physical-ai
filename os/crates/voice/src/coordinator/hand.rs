@@ -88,6 +88,8 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::OwnershipAssumed { request, .. } => *request,
         // Times only, for the records: never anything to schedule.
         ProviderOutput::Ready { .. }
+        // It comes after its answer is over.
+        | ProviderOutput::RoomRead { .. }
         | ProviderOutput::Ended { .. }
         // A run made: kept whatever became of its turn (#7363).
         | ProviderOutput::MadeRunNow { .. }

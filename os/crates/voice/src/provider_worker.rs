@@ -608,6 +608,11 @@ pub enum ProviderOutput {
     AskerFinished {
         request: u64,
     },
+    /// The second route only: all that was said over `request`'s answer is told,
+    /// or can't be: no more of [`ProviderInput::Beside`] is wanted for it.
+    RoomRead {
+        request: u64,
+    },
     /// The second route only: `request` is a sound with no words so far, or one
     /// over and not answered, and the answer to the line before it can be said.
     /// The coordinator ends the sound if it is still heard, and gives no newer

@@ -227,19 +227,22 @@ impl Gate {
     /// Input is taken only for the admitted owner, under the current
     /// microphone generation. Input for a retired request is dropped.
     fn admits(&self, now_us: u64, command: &ProviderInput) -> io::Result<bool> {
-        // Nobody's request waits for this: with its answer over it is dropped.
+        // Nobody's request waits for this: another turn's begun, it is dropped.
+        // The last answer's is taken after it too, till all said over it is told.
         if let ProviderInput::Beside {
             request,
             privacy_generation,
             ..
         } = command
         {
-            return Ok(*request > self.retired_through
-                && self.guard.state().is_some_and(|state| {
-                    state.listening_ready(MonoTime::from_micros(now_us))
-                        && *privacy_generation == state.microphone_generation()
-                        && state.owner().map(|owner| owner.turn()) == Some(*request)
-                }));
+            return Ok(self.guard.state().is_some_and(|state| {
+                let latest = state
+                    .owner()
+                    .map_or(self.highest_seen, |owner| owner.turn());
+                state.listening_ready(MonoTime::from_micros(now_us))
+                    && *privacy_generation == state.microphone_generation()
+                    && latest == *request
+            }));
         }
         let (request, privacy) = match command {
             ProviderInput::Start {
@@ -4090,6 +4093,56 @@ mod tests {
             request: first.turn(),
         };
         assert!(gate.may_send(now_us, &late).is_err());
+    }
+
+    /// The room's sound is taken for the answer being said, and after it till
+    /// another turn begins; never while the microphone may not be heard.
+    #[tokio::test]
+    async fn the_rooms_sound_is_taken_for_the_last_answer_till_another_turn_begins() {
+        let now_us = 10_000;
+        let at = MonoTime::from_micros(now_us);
+        let boot = BootId::new([7; 16]).unwrap();
+        let mut owner = Controller::new(boot, at);
+        owner
+            .set_microphone_permission(at, Permission::Allowed)
+            .unwrap();
+        let until = MonoTime::from_micros(now_us + 100_000);
+        owner
+            .set_capture(at, CaptureState::RetainingUntil(until))
+            .unwrap();
+        owner
+            .set_admission(at, AdmissionState::OpenUntil(until))
+            .unwrap();
+        let mut engine = Engine::new(Arc::new(Silent));
+        let mut gate = Gate::new(boot, now_us);
+        let first = owner.admit(at, AdmittedInput::NewTurn).unwrap();
+        let state = owner.snapshot(at).unwrap();
+        gate.install(now_us, state, &mut engine).unwrap();
+        let beside = |request| ProviderInput::Beside {
+            request,
+            privacy_generation: state.microphone_generation(),
+            read_completed_at_us: now_us,
+            samples: Vec::new(),
+        };
+        assert!(gate.admits(now_us, &beside(first.turn())).unwrap());
+
+        owner.cancel_turn(at, first).unwrap();
+        gate.install(now_us, owner.snapshot(at).unwrap(), &mut engine)
+            .unwrap();
+        assert!(gate.admits(now_us, &beside(first.turn())).unwrap());
+
+        let second = owner.admit(at, AdmittedInput::NewTurn).unwrap();
+        gate.install(now_us, owner.snapshot(at).unwrap(), &mut engine)
+            .unwrap();
+        assert!(!gate.admits(now_us, &beside(first.turn())).unwrap());
+
+        owner.cancel_turn(at, second).unwrap();
+        owner
+            .set_microphone_permission(at, Permission::Denied)
+            .unwrap();
+        gate.install(now_us, owner.snapshot(at).unwrap(), &mut engine)
+            .unwrap();
+        assert!(!gate.admits(now_us, &beside(second.turn())).unwrap());
     }
 
     /// `PAI_SAID_AS_HEARD`: a turn's end holds its hand-on to memory, and an

@@ -3130,7 +3130,8 @@ fn observe_provider_output(
         ProviderOutput::WordsEnd { .. }
         | ProviderOutput::AnswerReady { .. }
         | ProviderOutput::PauseJudged { .. }
-        | ProviderOutput::AskerFinished { .. } => {}
+        | ProviderOutput::AskerFinished { .. }
+        | ProviderOutput::RoomRead { .. } => {}
         // Only a provider configured to take a silent earlier response as
         // over reports this. It grants nothing here: the request still needs
         // its own Started before any of its output is usable.
@@ -4771,6 +4772,9 @@ fn conversation_with_gate_inner(
     let mut answer_turn: Option<u64> = None;
     // Since when that sound is known for another voice's, not the asker's.
     let mut others_since_us: Option<u64> = None;
+    // The answer whose room is read on until all said over it is told, and the
+    // microphone generation that was heard under.
+    let mut read_on: Option<(u64, u64)> = None;
     // The newest line that waits for the mind's answer (`ProviderOutput::AnswersOwed`).
     let mut answer_owed: Option<u64> = None;
     // The turn the lamp last ended, for speech that goes on with it
@@ -6657,6 +6661,9 @@ fn conversation_with_gate_inner(
                         detector.asker_finished();
                     }
                 }
+                ProviderOutput::RoomRead { request } => {
+                    read_on.take_if(|(of, _)| *of == request);
+                }
                 // A sound with no words so far is still heard, and the answer
                 // to the line before it can be said: the sound ends here, unless
                 // someone spoke in it after what was listened to.
@@ -7263,6 +7270,11 @@ fn conversation_with_gate_inner(
             let beside = answer_over_them
                 .filter(|current| current.cloud.started)
                 .map(|current| current.owner.turn());
+            let generation = snapshot.microphone_generation();
+            read_on = match beside {
+                Some(turn) => Some((turn, generation)),
+                None => read_on.filter(|(_, heard)| reply.is_none() && *heard == generation),
+            };
             let (heard, yielded) = hear_capture_block(
                 &mut playback_mask,
                 reply,
@@ -7368,7 +7380,7 @@ fn conversation_with_gate_inner(
                     .try_into()
                     .map_err(|_| io::Error::other("invalid capture block"))?,
             };
-            if let Some(request) = beside {
+            if let Some((request, _)) = read_on {
                 let heard = ProviderInput::Beside {
                     request,
                     privacy_generation: snapshot.microphone_generation(),
