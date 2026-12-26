@@ -1245,7 +1245,7 @@ impl Life {
     }
 
     /// Whether the privacy switch was closed at the last request from the
-    /// head (`voice/privacy`, read then).
+    /// head (`gate/senses`, read then).
     pub(crate) fn set_privacy_muted(&mut self, muted: bool) {
         self.privacy_muted = muted;
     }

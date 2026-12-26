@@ -208,7 +208,11 @@ fn every_event_from_the_bus_validates_against_the_schema() {
             json!({"muted": true, "reason": "sleep"}),
             25 * S,
         ),
-        ("voice/privacy", json!({"private": true}), 26 * S),
+        (
+            "gate/senses",
+            json!({"open": false, "why": "slide"}),
+            26 * S,
+        ),
         (
             "humans/hands/tracked",
             json!({"x": 0.42, "y": 0.61, "size": 0.18, "open": true, "confidence": 0.93, "t": 1}),

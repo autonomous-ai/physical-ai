@@ -13,7 +13,7 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
  room/presence ────────┤
  name/heard ───────────┤
  hearing/line, call/verdict, voice/state, voice/line, voice/said, voice/playout
- gate/muted, voice/privacy ─► pai-world ──► world/state  (on change, and once a second)
+ gate/muted, gate/senses ───► pai-world ──► world/state  (on change, and once a second)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
  humans/gestures ──────┤                         │
@@ -40,7 +40,7 @@ second, each value good for 3 s.
 | `conversation_open` | A turn under way (listening, thinking or speaking, as the voice said within 3 s), the window open, or a call let out within its 15 s carry | `voice/state`, `name/heard` |
 | `window_left_ms` | What is left of the voice's 20 s window after the lamp's newest words, as pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after its own reminders alike (the product owner, #9133). 20,000 while the lamp speaks, 0 when shut. A voice gone or begun again takes its window with it | as `lamp_last_spoke_ms_ago` |
 | `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
-| `privacy` | The microphone slide: `open`, `closed`, or `unknown` when not read within the last second or read with a fault. Only a reading the voice's own reader would take counts (`MicrophonePrivacy::from_message` on this boot's clock): an unsound lease, another boot's, or one whose message and lease disagree is refused. Never guessed open | `voice/privacy` |
+| `privacy` | The privacy slide: `open`, `closed`, or `unknown` when the gate hasn't said it within 1.5 s or can't read it. A lamp shut by a mute alone has its slide `open`. Never guessed open | `gate/senses` |
 | `muted` | A person's mute as the gate has it, apart from the slide, as said within its 3 s; not said, not muted | `gate/muted` |
 | `quiet_hours` | Inside the owner's quiet hours from the app (off by default: never), in the lamp's own zone | `pai_local_time::quiet_hours`, `--zone system` |
 | `room` | `busy` once 3 lines not for the lamp fall within 60 s (2 in a room known to be quiet), until 60 s after the last of them, or after the first line for the lamp since. `quiet` then, and after 5 minutes with none. `unknown` before. A line said over the lamp's own words goes on with a busy room's talk and makes none | the same two |
@@ -149,7 +149,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `held` | `[{source, name, contact_id, began_us}]`: where a hand is on the lamp now | `controls/touch_state` |
 | `sudden`, `due` | the newest sudden sound; the reminder that is due | `ears/sudden`, `schedule/due` |
 | `mute` | who muted the lamp, and why | `gate/muted` |
-| `camera` | whether the camera may be open now: false unless the voice says so | `voice/camera_permit`, from `pai-voice` alone |
+| `camera` | whether the camera may be open now: false unless the gate says so | `gate/senses`, from `pai-gate` alone |
 | `own_light` | the light a person set, also while a feeling or a skill has the ring | `light/command` |
 | `sits_since_us` | since when the body sits at rest the way it sits now; absent while it is folded, moving or held | `body/now` |
 | `desk` | `{state, since_us, sitting_since_us}`: what the person at the lamp's face shows (`leaning_in`, `head_down`, `at_desk`, `away`) and since when; and since when they have sat there, a look away under 2 minutes forgiven, absent while nobody sits (contract 0.170). The eyes begin it again when somebody else sits down | `room/activity` |
