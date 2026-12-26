@@ -589,6 +589,26 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
     assert_eq!(texts(&list), ["Go home", "Go home"], "both stay: {list}");
 }
 
+/// "Set a tea timer.", "Remind me to call my mum.": the call may come without a length or a time, so
+/// none is made up, and what comes back says to ask for it.
+#[test]
+fn a_timer_without_a_length_or_a_reminder_without_a_time_is_not_set_and_asks_for_it() {
+    let script = Script::new(vec![]);
+    let actions = script.actions();
+    for (name, code, ask) in [
+        ("set_timer", "no_length", "for how long"),
+        ("set_reminder", "no_time", "what time"),
+    ] {
+        let reply = actions.call(name, json!({"text": "tea"}));
+        assert_eq!(
+            (&reply["ok"], &reply["code"]),
+            (&json!(false), &json!(code))
+        );
+        let told = reply["error"].as_str().unwrap();
+        assert!(told.contains("is set") && told.contains(ask), "{told}");
+    }
+}
+
 #[test]
 fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
     let script = Script::new(vec![]);
