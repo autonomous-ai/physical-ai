@@ -127,6 +127,7 @@ impl Setting {
                     "input": plain,
                     "voice": self.voice,
                     "response_format": "pcm",
+                    "speed": self.speed,
                 }),
             ),
             Provider::ElevenLabs => (
@@ -611,6 +612,45 @@ mod tests {
                 (!is_one).then_some(Fault::NoSound),
                 "{provider:?}, {kind}"
             );
+        }
+    }
+
+    #[test]
+    fn the_next_line_uses_the_saved_pace_in_the_request_and_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        std::fs::write(path("key"), "test").unwrap();
+        std::fs::write(path("voice"), "Brian").unwrap();
+        std::fs::write(path("second.json"), json!({
+            "llm_base_url":"https://example.test", "llm_credential_file":path("key"),
+            "llm_model":"test", "tts_provider":"elevenlabs","tts_base_url":"https://example.test"
+        }).to_string()).unwrap();
+        let files = crate::setting::Files {
+            config: path("second.json"),
+            key: None,
+            language: path("language"),
+            voice: path("voice"),
+            own: None,
+            model: Some("eleven_v4_turbo".to_owned()),
+            speed: 1.0,
+        };
+        let request = || {
+            let set = files.voices().unwrap().remove(0);
+            let (url, _, body) = set.request("One more time.").unwrap().unwrap();
+            (url, body, Service::new(set).unwrap().sounds_as())
+        };
+        let (voice, _, normal) = request();
+        for (word, rate) in [("slow", 0.8), ("fast", 1.2), ("normal", 1.0), ("bad", 1.0)] {
+            std::fs::write(path(pai_msgs::SPEECH_SPEED_FILE), word).unwrap();
+            let (url, body, key) = request();
+            assert_eq!(url, voice);
+            assert_eq!(body["voice_settings"]["speed"], rate);
+            assert_eq!(key == normal, matches!(word, "normal" | "bad"));
+
+            let mut other = files.voices().unwrap().remove(0);
+            other.provider = Provider::OpenAi;
+            let (_, _, body) = other.request("One more time.").unwrap().unwrap();
+            assert_eq!(body["speed"], rate);
         }
     }
 
