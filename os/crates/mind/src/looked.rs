@@ -18,6 +18,8 @@
 //! - Dropped or never heard, it is asked for again; begun and cut, or left unsaid by the model, it is
 //!   over, as any answer is. The model words it once: words that came too late, or that nobody heard,
 //!   are said as they are. When the model fails, the lamp says in its own line that it couldn't answer.
+//! - A mind that starts takes up what the one before it still looked up ([`Mind::take_up`]): nobody looks
+//!   any more, so whoever asked is told in the lamp's own line that there is no answer.
 //! - The question and what was found stay here: the ask names neither, and neither is journalled.
 use crate::model::Call;
 use crate::owed::{Wording, end_of, request_for};
@@ -247,6 +249,52 @@ impl Mind {
         // Held until it is written: else a look that ends meanwhile is told of first, and this one,
         // older, stays for good.
         drop(looked);
+    }
+
+    /// Takes up what the mind before this one still looked up as it ended (`before`, its last
+    /// `talk/state`). Whoever asked was told that the lamp looks, and nobody does any more: they hear that
+    /// there is no answer, under the same rules as what is found. The question isn't known here. A line
+    /// whose answer that mind was still at is `pai-act`'s, which answers with no mind there.
+    pub fn take_up(&self, before: &pai_msgs::TalkState) {
+        if before.looking.is_empty() {
+            return;
+        }
+        let world = self.senses.world().unwrap_or_default();
+        let under_way = before.at_it.then_some(before.answers.as_ref()).flatten();
+        let Ok(mut looked) = self.looked.lock() else {
+            return;
+        };
+        for (n, look) in before.looking.iter().enumerate() {
+            if Some(&look.line) == under_way || look.since_us > clock::now_us() {
+                continue;
+            }
+            let mut happened = world["happened"]["entries"]
+                .as_array()
+                .into_iter()
+                .flatten();
+            let heard = happened.find(|one| one["kind"] == "heard" && one["ref"] == *look.line);
+            let heard = heard.map_or(&Value::Null, |one| &one["heard"]);
+            looked.push(Looked {
+                begins: format!("found-{}-before{n}-", crate::start_tag()),
+                asked: AskedFor {
+                    line: look.line.clone(),
+                    looks_us: look.since_us,
+                    began_us: look.since_us,
+                    said_us: look.since_us,
+                    person: heard["person"].as_str().map(str::to_owned),
+                    care: heard["care"] == true,
+                    before: Vec::new(),
+                },
+                query: String::new(),
+                found: Some(json!({"ok": false, "why": search::why::FAILED})),
+                request: None,
+                told_in: None,
+                waits_since: None,
+                next: Next::Lost,
+                knew: Vec::new(),
+            });
+        }
+        self.tell_looking(looked);
     }
 
     /// Begins to look `query` up: whether it did.
@@ -842,6 +890,54 @@ mod tests {
         ends(&room, "did", None, None);
         mind.tell_found();
         assert!(mind.looked.lock().unwrap().is_empty());
+    }
+
+    /// A mind that starts in the middle of a look the one before it promised says that there is no answer,
+    /// once, to whoever asked, and the world is told of the look until then. A stop or a forget since ends
+    /// it, and a line whose answer was still under way is `pai-act`'s.
+    #[tokio::test]
+    async fn a_look_promised_before_it_started_again_is_not_forgotten() {
+        let since_us = clock::now_us() - 1_000;
+        let before = |at_it: bool| -> pai_msgs::TalkState {
+            serde_json::from_value(json!({"at_us": since_us, "answers": "l-1", "at_it": at_it,
+                "looking": [{"line": "l-1", "since_us": since_us}]}))
+            .unwrap()
+        };
+        let happened =
+            json!({"entries": [{"kind": "heard", "ref": "l-1", "heard": {"person": ANA}}]});
+        let (room, _web, mind, model) = lamp(vec![]);
+        room.world.lock().unwrap()["happened"] = happened.clone();
+        let there = std::mem::replace(
+            &mut room.world.lock().unwrap()["people"],
+            json!([{"track": "t-2", "person": "p-fedcba9876543210"}]),
+        );
+        mind.take_up(&before(false));
+        assert_eq!(mind.talk.lock().unwrap().looking, before(false).looking);
+        mind.tell_found();
+        assert!(room.asked.lock().unwrap().is_empty(), "it waits for Ana");
+        room.world.lock().unwrap()["people"] = there;
+        mind.tell_found();
+        let ask = turn_asked(&room, 1).await;
+        assert!(worded(&mind, &ask).await.said);
+        assert_eq!(room.said.lock().unwrap()[..], [pai_msgs::TURN_LOST]);
+        assert!(model.asked().is_empty(), "no model is needed for it");
+        ends(&room, "did", None, None);
+        mind.tell_found();
+        assert!(mind.looked.lock().unwrap().is_empty());
+        assert_eq!(mind.talk.lock().unwrap().looking, []);
+
+        for end in ["stop", "forget", "under way"] {
+            let (room, _web, mind, _) = lamp(vec![]);
+            mind.take_up(&before(end == "under way"));
+            match end {
+                "stop" => room.stopped_us.store(clock::now_us(), Ordering::SeqCst),
+                "forget" => room.forgot_us.store(clock::now_us(), Ordering::SeqCst),
+                _ => {}
+            }
+            mind.tell_found();
+            assert!(room.asked.lock().unwrap().is_empty(), "{end}");
+            assert!(mind.looked.lock().unwrap().is_empty(), "{end}");
+        }
     }
 
     /// The world is told for which line it looks something up, and since when: from the call, past "let

@@ -2213,6 +2213,26 @@ fn bus_root() -> tempfile::TempDir {
         .unwrap()
 }
 
+/// What a mind that is gone last said it looks up is there for the next one, past its life on the bus, until
+/// that one says its own.
+#[test]
+fn the_next_mind_reads_what_the_last_one_still_looked_up() {
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    assert!(bus_door::talk_before(&bus).is_none(), "the lamp just started");
+    let looking = json!([{"line": "l-1", "since_us": 5}]);
+    let long_ago = crate::clock::now_us() - 60_000_000;
+    let said = json!({"at_us": long_ago, "at_it": false, "looking": looking});
+    let one = bus_door::BusDecisions::new(&bus).unwrap();
+    one.talk(&serde_json::from_value(said).unwrap());
+    drop(one);
+    let before = bus_door::talk_before(&bus).unwrap();
+    assert_eq!(json!(before.looking), looking);
+    let next = bus_door::BusDecisions::new(&bus).unwrap();
+    next.talk(&serde_json::from_value(json!({"at_us": 9, "at_it": false})).unwrap());
+    assert!(bus_door::talk_before(&bus).unwrap().looking.is_empty());
+}
+
 #[test]
 fn between_decisions_the_mind_stays_listed_as_the_decisions_publisher() {
     // A short lease, so silence past it takes a moment, not seconds.
