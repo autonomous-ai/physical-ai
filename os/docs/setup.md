@@ -1039,6 +1039,12 @@ The time zone a person gave goes the same way, as `setup/zone`
 zone. It is `null` for the zone install wrote from the image's, which `zone.env`
 tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
 
+The area a person set in the app goes with them, as `setup/place`
+(`pai_msgs::SetupPlace`, contract 0.302): its name alone, never the position, and
+`null` while none is set. The change helper publishes it at once after a set or a
+clear. `pai-mind` reads it for a search about here ([owner-place.md](owner-place.md)).
+Neither the journal nor what `language` prints has it.
+
 ### The settings program (`pai-setup settings`)
 
 `pai-setup-settings.service`, in `pai.target` once setup is done, is the part of
