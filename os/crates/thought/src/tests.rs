@@ -3092,6 +3092,7 @@ fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Ski
         steps: steps.iter().map(|&step| step.into()).collect(),
         page,
         did_ms: None,
+        did_parts: Vec::new(),
     }
 }
 
@@ -3409,11 +3410,53 @@ async fn a_skill_is_told_with_how_long_ago_it_was_done() {
         assert_eq!(told.contains(ago), told_so, "{told}");
         // Which of them came last is told with the moment.
         let last = match told_so {
-            true => "\nThe last of these you did was sip-of-water, 2 min ago.\n",
-            false => "\nThe last of these you did was tomorrows-plan, 15 min ago.\n",
+            true => "\nThe most recent of these was sip-of-water, 2 min ago.\n",
+            false => "\nThe most recent of these was tomorrows-plan, 15 min ago.\n",
         };
         assert!(told.contains(last), "{told}");
-        assert_eq!(told.matches("The last of these").count(), 1, "{told}");
+        assert_eq!(
+            told.matches("The most recent of these").count(),
+            1,
+            "{told}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_most_recent_skill_is_named_without_claiming_it_finished() {
+    use pai_msgs::{DidWhat, Went};
+    for (said, moved, outcome) in [
+        (Went::Did, Went::Did, "speech completed, movement completed"),
+        (
+            Went::Did,
+            Went::Cut,
+            "speech completed, movement was stopped",
+        ),
+        (
+            Went::Dropped,
+            Went::Dropped,
+            "speech did not start, movement did not start",
+        ),
+    ] {
+        let mut water = skill("sip-of-water", "A hint to drink.", &[], false);
+        water.did_ms = Some(820_000);
+        water.did_parts = vec![(DidWhat::Spoke, said), (DidWhat::Moved, moved)];
+        let (model, mut stream) = Picks::stream(&["none"], &[water]);
+        let view = View {
+            wall_ms: Some(1_000_000),
+            ..awake()
+        };
+        picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
+        let told = model.asked().pop().unwrap();
+        assert!(
+            told.contains(&format!("Last run 3 min ago, {outcome}.")),
+            "{told}"
+        );
+        assert!(
+            told.contains("The most recent of these was sip-of-water, 3 min ago."),
+            "{told}"
+        );
+        assert!(!told.contains("You last did it"), "{told}");
     }
 }
 
