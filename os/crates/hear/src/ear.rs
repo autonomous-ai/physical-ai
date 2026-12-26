@@ -115,6 +115,35 @@ struct Estimate {
     sent: Option<HearingLine>,
 }
 
+impl Estimate {
+    fn mark(&mut self, line: &mut HearingLine) {
+        if line.line == self.line
+            && line.until_us == Some(self.since_us)
+            && !line.since_name
+            && !line.r#final
+            && line.words.is_some()
+            && line.person_sure.is_none()
+            && let Some(sound) = &mut line.sound
+        {
+            sound.person_pending = true;
+            self.sent = Some(line.clone());
+        }
+    }
+
+    fn finish(
+        pending: &mut Option<Self>,
+        line: &str,
+        since_us: u64,
+        sure: Option<u8>,
+    ) -> Option<HearingLine> {
+        let current = |e: &mut Self| e.line == line && e.since_us == since_us;
+        let mut sent = pending.take_if(current)?.sent?;
+        sent.person_sure = sure;
+        sent.sound.as_mut()?.person_pending = false;
+        Some(sent)
+    }
+}
+
 struct Ear {
     runtime: Handle,
     services: Services,
@@ -219,15 +248,8 @@ impl Ear {
         {
             line.words_before_name = address.words_before_name();
         }
-        if let Some(estimate) = &mut self.estimate
-            && line.line == estimate.line
-            && line.until_us == Some(estimate.since_us)
-            && !line.since_name
-            && line.person_sure.is_none()
-            && let Some(sound) = &mut line.sound
-        {
-            sound.person_pending = true;
-            estimate.sent = Some(line.clone());
+        if let Some(estimate) = &mut self.estimate {
+            estimate.mark(&mut line);
         }
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
@@ -584,12 +606,8 @@ impl Ear {
                     if let Some(number) = sure {
                         self.lines.sure(&line, since_us, number);
                     }
-                    let current = |e: &mut Estimate| e.line == line && e.since_us == since_us;
-                    if let Some(mut sent) = self.estimate.take_if(current).and_then(|e| e.sent) {
-                        sent.person_sure = sure;
-                        if let Some(sound) = &mut sent.sound {
-                            sound.person_pending = false;
-                        }
+                    if let Some(sent) = Estimate::finish(&mut self.estimate, &line, since_us, sure)
+                    {
                         self.say_line(&sent);
                     }
                 }
