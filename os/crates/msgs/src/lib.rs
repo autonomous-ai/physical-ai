@@ -167,9 +167,11 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ActLibrary::TOPIC,
     HearingLine::TOPIC,
     HearingLine::BESIDE,
+    HearingWord::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     CallPause::TOPIC,
+    StopSettled::TOPIC,
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
@@ -2309,6 +2311,9 @@ impl NameHeard {
     pub const TYPE: &str = "pai_msgs/NameHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "name/heard";
+    /// How sure `pai-name` is when a hearing is taken for the lamp's name by itself, whatever the
+    /// words say: by `pai-mind`, by `pai-act` with no mind there, and for a program outside the lamp.
+    pub const ITS_NAME: f32 = 0.9;
     /// The name counts for a line if it began to be heard no more than this
     /// before the line began: the name is the first thing said, and the voice
     /// takes a moment to be sure someone is speaking.
@@ -2360,6 +2365,9 @@ pub struct StopHeard {
     /// stop. With neither they are words of a talk, and `pai-gate` holds nothing.
     #[serde(default, skip_serializing_if = "StopOver::is_nothing")]
     pub over: StopOver,
+    /// Which word it is (contract 0.338): when it had been heard, on the clock of the sound it was heard
+    /// in, as `hearing/heard` counts too. Whoever holds the lamp for it, or says what it was, names it so.
+    pub word_us: u64,
 }
 
 /// What a stop word was said over ([`StopHeard::over`]).
@@ -2389,6 +2397,9 @@ pub enum StopWord {
 
 impl StopHeard {
     pub const TYPE: &str = "pai_msgs/StopHeard";
+    /// All the sound one hearing is made from, in microseconds: no word that is told began longer than this before
+    /// [`Self::word_us`]. How long the word itself was, nobody knows.
+    pub const HEARD_OF_US: u64 = 2_030_000;
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "stop/heard";
     /// Who may write it: a reader that acts on a stop takes it from
@@ -2404,6 +2415,9 @@ impl StopHeard {
     pub fn check(&self) -> Result<(), Invalid> {
         if !(0.0..=1.0).contains(&self.score) {
             return invalid(format!("score is {}: from 0 to 1", self.score));
+        }
+        if self.word_us == 0 {
+            return invalid("a stop word was heard at some time".into());
         }
         Ok(())
     }
@@ -3953,9 +3967,11 @@ mod tests {
                 super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
                 super::HearingLine::BESIDE,
+                super::HearingWord::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::CallPause::TOPIC,
+                super::StopSettled::TOPIC,
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
@@ -5147,8 +5163,9 @@ mod tests {
             ago_ms: 0,
             word: None,
             over: StopOver::default(),
+            word_us: 9,
         };
-        let text = "{\"score\":0.93,\"ago_ms\":0}";
+        let text = "{\"score\":0.93,\"ago_ms\":0,\"word_us\":9}";
         round_trip(&heard, text);
         let dancing = StopHeard {
             over: StopOver {
@@ -5157,14 +5174,19 @@ mod tests {
             },
             ..heard
         };
-        let over = "{\"score\":0.93,\"ago_ms\":0,\"over\":{\"words\":false,\"move\":true}}";
+        let over =
+            "{\"score\":0.93,\"ago_ms\":0,\"over\":{\"words\":false,\"move\":true},\"word_us\":9}";
         round_trip(&dancing, over);
         let paused = StopHeard {
             word: Some(StopWord::Pause),
             ..heard
         };
-        round_trip(&paused, "{\"score\":0.93,\"ago_ms\":0,\"word\":\"pause\"}");
+        round_trip(
+            &paused,
+            "{\"score\":0.93,\"ago_ms\":0,\"word\":\"pause\",\"word_us\":9}",
+        );
         needs::<StopHeard>(text, "ago_ms");
+        needs::<StopHeard>(text, "word_us");
         assert_eq!(heard.check(), Ok(()));
         assert!(
             StopHeard {

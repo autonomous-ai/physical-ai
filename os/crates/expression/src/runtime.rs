@@ -77,6 +77,7 @@ impl GateHeld {
         let hold = pai_msgs::GateHold {
             scopes: view.hold.iter().map(|hold| hold.scope.clone()).collect(),
             why: None,
+            word_us: None,
         };
         Self {
             own_moves: hold.holds(ActFor::Own, Output::Move),

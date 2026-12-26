@@ -1,14 +1,11 @@
-# The sound first, its word a second later: with the word first, nothing is held: what was said is known. On a lamp
-# the line has begun before its sound and its words come after (Hearing c7993931499); a `say` here is a line and its words
-# at once, so the word is a line of its own, and the body's hold ends by itself after about 3 s.
-# The hold (PM 13:16; World c7982162668, #12618's scene word; Hearing's #12617): while the lamp answers a long question,
-# a stop or a wait is heard in the sound with no word named, and a second later its words say "wait": held at once, the
-# hold lifts at the wait, the lamp stays quiet until "go on", then goes on. Run it with `pai-sim run DIR --brain
-# --mind-script first-pause.model.json`.
+# The hold (PM 13:16, 26 Dec 11:43): while the lamp answers a long question, somebody begins a line, a stop or a wait is
+# heard in its sound with no word named, and its words come 3.4 s later, longer than any clock would have held it, and
+# say "wait": held at once and until then, the hold lifts at the wait, the lamp stays quiet until "go on", then goes on. Run
+# it with `pai-sim run DIR --brain --mind-script first-pause.model.json`.
 0:05 arrive
 0:08 sit
 0:15 say Hey Lamp, tell me about the history of lamps.
-0:22 stop sound
-0:23 say wait
+0:22 speak 0:26 wait
+0:22.6 stop sound
 0:30 say go on
 0:50 end

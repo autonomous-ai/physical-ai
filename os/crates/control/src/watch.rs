@@ -224,9 +224,6 @@ impl Hand {
     }
 }
 
-/// How sure `pai-name` is, from 0 to 1, when a program outside the lamp is told `name.heard`.
-const ITS_NAME: f64 = 0.9;
-
 /// The newest of everything the door reads.
 #[derive(Debug, Default)]
 pub struct Watch {
@@ -438,7 +435,7 @@ impl Watch {
                 if payload["rising"] == true
                     || payload["score"]
                         .as_f64()
-                        .is_some_and(|score| score < ITS_NAME) =>
+                        .is_some_and(|score| (score as f32) < pai_msgs::NameHeard::ITS_NAME) =>
             {
                 Vec::new()
             }

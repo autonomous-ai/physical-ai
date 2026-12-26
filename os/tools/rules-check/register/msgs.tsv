@@ -29,6 +29,12 @@ msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/brain_v3.rs HearingHeard::EVERY	plumbing	how often the topic is said
+msgs/brain_v3.rs HearingHeard::LASTS	plumbing	how long a message is good for once its writer is gone; whether it is gone is the bus's own sign of life
+msgs/brain_v3.rs StopSettled::EVERY	plumbing	how often it is said again with nothing new, so that one lost message holds nobody
+msgs/brain_v3.rs StopSettled::LASTS	plumbing	three periods: a mind that is gone lets nothing go on
+msgs/brain_v3.rs WhoseVoice::ASKED_SAMPLES	signal	how much of a line's start a voice print is made of: 1.8 s told voices apart no worse than 3 s on lamp-4ace's recordings, and is there before the line is over
+msgs/brain_v3.rs WhoseVoice::LEAST_SAMPLES	signal	under 1.5 s the model takes one voice for two too often (7.7% on lamp-4ace), so no print is made: the line goes without a number
 msgs/brain_world.rs GateHold::EVERY	plumbing	How often a hold is said again, so that a reader that starts late has it; as before, now with its name.
 msgs/brain_world.rs GateHold::LASTS	safety	How long a hold counts after it was last said, so that a gate that dies holds nothing for ever; as before, now with its name.
 msgs/brain_world.rs GateSenses::EVERY	plumbing	How often the gate's word is said again: three times within the 1.5 s it is good for, the pace the voice's own permission had.
@@ -43,8 +49,10 @@ msgs/known.rs MEMORY_FOLDERS	plumbing	the memory's own folders in its store, so 
 msgs/lib.rs FACE_WIDE_BY_TALL	signal	how wide a whole face is by its height in the camera's picture, measured on 420 people: where the picture's side cuts a face, it says how far out its middle is, and nothing is decided by it
 msgs/lib.rs NameHeard::AT_THE_START_US	signal	how far into a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::BEFORE_US	signal	how long before a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
+msgs/lib.rs NameHeard::ITS_NAME	plumbing	0.9 as before, in one place: it was pai-name's own bar for `name/heard`
 msgs/lib.rs SOMEONE_SURE	signal	How sure the face detector must be for a small face to be one: moved unchanged from pai-eyes (away.rs), where room/presence has gone by it since 5 Dec, so that pai-world reads the same; measured on six empty evenings.
 msgs/lib.rs SOMEONE_TALL	signal	How tall a face counts however unsure the detector is: moved with it, unchanged; measured on 12,685 looks at a desk.
+msgs/lib.rs StopHeard::HEARD_OF_US	plumbing	not new, pai-stop's own window as a fact of the contract (a test holds the two alike): no word it tells began longer ago
 msgs/lib.rs UpdateResult::DETAILS	plumbing	the fixed names a refused update may give as its reason; from main
 msgs/lib.rs VoiceState::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/memory_asked.rs MOST_BYTES	plumbing	The bytes pai-memory holds of one kept thing: its own 300, now named here so that a wish that would be cut is refused.

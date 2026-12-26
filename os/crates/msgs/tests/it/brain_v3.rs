@@ -547,9 +547,11 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
         ("typed", OpenedBy::Typed),
     ] {
         let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
-            "called": {"open": false}, "start_us": 1, "opened": opened}))
+            "called": {"open": false}, "start_us": 1, "words": "good", "opened": opened}))
         .unwrap();
         assert_eq!((line.opened, line.check()), (Some(read_as), Ok(())));
+        // Who opened it is not who said it: only a typed one nobody said aloud.
+        assert_eq!(line.said_aloud().is_some(), opened != "typed", "{opened}");
     }
     let not_called: HearingLine = serde_json::from_value(
         json!({"line": "l", "final": false, "called": {"open": false}, "start_us": 1}),
@@ -1319,7 +1321,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     assert_eq!(
         GateHold {
             scopes: vec![],
-            why: None
+            why: None,
+            word_us: None,
         }
         .check(),
         Ok(())
@@ -1782,6 +1785,7 @@ fn ids_and_lists_are_bounded() {
     let hold = GateHold {
         scopes: scopes(GateHold::SCOPES_MOST),
         why: Some("sleep".into()),
+        word_us: None,
     };
     assert_eq!(hold.check(), Ok(()));
     let more = GateHold {
@@ -2162,6 +2166,7 @@ fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
     let hold = |scopes: &[&str]| GateHold {
         scopes: scopes.iter().map(|s| s.to_string()).collect(),
         why: Some("asleep".into()),
+        word_us: None,
     };
     for scope in GateScope::EVERY {
         assert_eq!(GateScope::parse(scope.as_str()), Some(scope));
@@ -2193,7 +2198,8 @@ fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
     assert!(
         !GateHold {
             scopes: vec![],
-            why: None
+            why: None,
+            word_us: None,
         }
         .holds(ActFor::Own, Output::Speak)
     );

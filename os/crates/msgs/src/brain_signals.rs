@@ -50,6 +50,10 @@ pub struct WorldSignals {
     /// Where a hand is on the lamp now.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<HandHeld>,
+    /// Whether a hand is on its head, also when none is (contract 0.360). Absent from an older
+    /// `pai-world` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<HeadFelt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sudden: Option<SaidAt<SuddenSound>>,
     /// The reminder that is due.
@@ -170,7 +174,21 @@ pub struct HandHeld {
     pub began_us: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// What the pads on its head feel. An empty [`WorldSignals::held`] doesn't tell "no hand" from "the
+/// pads aren't read", and a lamp that was told neither said that it felt one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeadFelt {
+    /// None while nobody can say: the pads aren't read, touch is switched off, or the body pushes
+    /// against something itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand: Option<bool>,
+    /// Since when it is so: the hand came, the last one left, or the pads began to be read. None while
+    /// nobody can say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AtDesk {
     pub state: Activity,
     /// Since when, to the second the eyes give it in.

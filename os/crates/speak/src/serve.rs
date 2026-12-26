@@ -186,7 +186,7 @@ impl Serve {
         doors: Doors,
         voices: impl Fn() -> Vec<Setting> + 'static,
     ) -> io::Result<Self> {
-        Ok(Self {
+        let mut serve = Self {
             doors,
             desk: Desk::default(),
             open: HashMap::new(),
@@ -222,7 +222,11 @@ impl Serve {
             kept: None,
             begun: false,
             under_way_until: 0,
-        })
+        };
+        // Before the first ask is taken: whoever waits for the end of what the last voice had learns by
+        // it that nobody will tell.
+        serve.says_now()?;
+        Ok(serve)
     }
 
     /// The folders whose recordings it plays; none without.

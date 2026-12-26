@@ -40,7 +40,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `apps/tools` | – | `pai-control` |
 | `apps/triggers` | – | `pai-control` |
 | `body/lease` | kept | `pai-body` |
-| `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | `pai-hear` |
 | `consent/state` | – | `pai-setup` |
@@ -48,6 +47,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
+| `hearing/word` | event | `pai-hear` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
@@ -61,6 +61,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
+| `speaker/played` | – | – |
 | `stop/heard` | event | `pai-stop` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `thought/step` (the design's; not seen in the code) | event | `pai-thought` |
@@ -70,6 +71,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
+| `voice/saying` | event | `pai-speak` |
 | `voice/sentence` | event | `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
@@ -89,6 +91,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/decision` | event | `pai-act`, `pai-control`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
+| `stop/settled` | kept | `pai-gate` |
 | `talk/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
 

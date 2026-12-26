@@ -61,7 +61,7 @@ From the hardware: microphone 1.
 
 - **Code:** `os/crates/ears`
 - **On a lamp:** `os/deploy/product/pai-ears.service`
-- **Tests:** beside the code and in `os/crates/ears/tests/body_sounds_stay_home.rs`, `os/crates/ears/tests/pcm_bus.rs`
+- **Tests:** beside the code and in `os/crates/ears/tests/body_sounds_stay_home.rs`, `os/crates/ears/tests/its_own_sounds.rs`, `os/crates/ears/tests/pcm_bus.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-ears`
 - **Scenes that check a topic it writes:** `thought-knock`
 

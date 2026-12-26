@@ -13,10 +13,10 @@
 use pai_bus::Bus;
 use pai_msgs::{
     ActRequest, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces,
-    GateHold, GateStop, HeardSound, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech, StopBy,
-    TurnState, TurnVerdict, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState, VoiceTurn,
-    WordMark, WorldView,
+    GateHold, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
+    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech,
+    StopBy, TurnState, TurnVerdict, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState,
+    VoiceTurn, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -556,6 +556,9 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")?;
     turns.stamp_monotonic_clock();
+    let mut listened =
+        bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "voice")?;
+    listened.stamp_monotonic_clock();
     let mut told = bus.publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")?;
     told.stamp_monotonic_clock();
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
@@ -625,6 +628,20 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 shut = !lease.permitted || lease.physical_muted == Some(true);
             }
         }
+        // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
+        let open = open_turn.as_ref().map(|(turn, _)| turn);
+        let decided = HearingHeard {
+            until_us: if shut {
+                now_us
+            } else {
+                now_us.saturating_sub(NOTICED_WITHIN_US)
+            },
+            line: begun.as_ref().or(open).map(|turn| OpenLine {
+                id: turn.line.clone(),
+                start_us: turn.since_us,
+            }),
+        };
+        listened.publish_json(now_us, &decided)?;
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();
             let press = press.and_then(|state| state.latest_stop);
@@ -792,6 +809,8 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
 
 /// How soon the voice says that it is quiet, once cut.
 const QUIET_WITHIN: Duration = Duration::from_millis(500);
+/// How much of the sound before the moment it is noticed a line takes along, as with the real ears.
+const NOTICED_WITHIN_US: u64 = 300_000;
 /// How long a line's turn stays open, and how often the bus is looked at.
 const TURN_OPEN: Duration = Duration::from_millis(100);
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).

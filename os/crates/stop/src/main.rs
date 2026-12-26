@@ -348,11 +348,16 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                 counts.heard += 1;
                                 let ago_ms =
                                     u32::try_from((steps - 1 - at) * SCORE_MS).unwrap_or(u32::MAX);
+                                // The block's stamp is its end, as `pai-hear` reads it.
+                                let word_us = (message.header.at_us)
+                                    .saturating_sub(u64::from(ago_ms) * 1_000)
+                                    .max(1);
                                 let _ = heard.publish_json(
                                     monotonic_us(),
                                     &StopHeard {
                                         score,
                                         ago_ms,
+                                        word_us,
                                         word: None,
                                         over: pai_stop::over(
                                             voice.spoke_us,
