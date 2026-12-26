@@ -5242,7 +5242,7 @@ mod tests {
             let taken = turns.request(&line, &gate, &unjudged, 107);
             assert!(matches!(taken, Taken::Given(_)), "{kind}: {taken:?}");
         }
-        let mut step = req("first", &due.id, "skill", "body", "bob");
+        let mut step = req("first", &due.id, "skill", "body", "look_up");
         step.at_us = 110;
         let taken = turns.request(&step, &gate, &unjudged, 110);
         assert!(

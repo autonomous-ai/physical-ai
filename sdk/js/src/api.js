@@ -433,6 +433,8 @@ export const topics = Object.freeze({
   onboarding_pending: new Topic("onboarding/pending"),
   /** No longer sent: nothing on the robot says it any more, and nothing replaces it. */
   peek_monitor: new Topic("peek/monitor"),
+  /** No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step. */
+  tasks_step: new Topic("tasks/step"),
   /** No longer sent: read world/events and take the events of kind arrived. */
   voice_arrival: new Topic("voice/arrival"),
   /** No longer sent: nothing on the robot sends it, and nothing replaces it. */

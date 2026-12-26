@@ -435,6 +435,8 @@ class topics:
     """No longer sent: no topic says whether the setup walk is under way."""
     peek_monitor = Topic("peek/monitor")
     """No longer sent: nothing on the robot says it any more, and nothing replaces it."""
+    tasks_step = Topic("tasks/step")
+    """No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step."""
     voice_arrival = Topic("voice/arrival")
     """No longer sent: read world/events and take the events of kind arrived."""
     voice_remarked = Topic("voice/remarked")
