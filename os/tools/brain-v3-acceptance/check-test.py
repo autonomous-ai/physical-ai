@@ -3092,6 +3092,36 @@ def made_timers_test():
     expect("made-timers: no cases is no count", run(given=None), 1, "FAIL")
 
 
+def made_stories_test():
+    def run(when="one", told=(37.0,), tail=45.0, unmute=None, head=True, timers=("tea",)):
+        r = Recording().world(4.0).add(14.0, "hearing/line", {"id": "h-1", "text": "Hey Lamp, set a timer of fifteen seconds for the tea."})
+        for n in range(15, 29):
+            r.add(float(n), "schedule/next", {"items": [{"text": name, "set_unix_ms": 0, "due_unix_ms": 15000} for name in timers], "more": 0})
+        if head:
+            r.add(33.0, "voice/line", {"text": "Once there was a small whale.", "by": "lamp"})
+        for n, at in enumerate(told):
+            r.add(at, "voice/line", {"text": f"Your {timers[n % len(timers)]} timer is done.", "by": "lamp"})
+        if tail:
+            r.add(tail, "voice/line", {"text": "And that is why they still wave to each other.", "by": "lamp"})
+        case = {"when": when, "timers": list(timers), "first_s": 14.0, "story_s": 22.0, "due_s": 29.0, "until_s": 80.0}
+        if unmute:
+            case["unmute_s"] = unmute
+        r.files = {"cases.json": json.dumps({"cases": [case]})}
+        return r.world(79.0).run("made-stories", "--cases", "{dir}/cases.json")
+    expect("made-stories: told in the middle, and the rest after it, passes", run(), 0, "CASE ok one-1")
+    expect("made-stories: told only after the whole story is bad", run(told=(50.0,)), 1, "the story was told to its end first")
+    expect("made-stories: never told is bad", run(told=()), 1, "the tea timer told 0 time(s)")
+    expect("made-stories: told twice is bad", run(told=(37.0, 40.0)), 1, "the tea timer told 2 time(s)")
+    expect("made-stories: the rest lost is bad", run(tail=None), 1, "the rest of the story was never said")
+    expect("made-stories: no story shows nothing", run(head=False), 1, "it told no story: nothing shown")
+    expect("made-stories: two at once, both told, passes", run("two", (37.0, 39.0), timers=("tea", "soup")), 0, "CASE ok two-1")
+    expect("made-stories: two at once, one lost, is bad", run("two", (37.0,), timers=("tea", "soup")), 1, "the soup timer told 0 time(s)")
+    expect("made-stories: after a stop it is told, and the story is over", run("stop", tail=None), 0, "CASE ok stop-1")
+    expect("made-stories: a story that goes on after a stop is bad", run("stop"), 1, "the story went on after the stop")
+    expect("made-stories: told once the mute is over passes", run("mute", (37.0,), None, 34.0), 0, "CASE ok mute-1")
+    expect("made-stories: told under the mute is bad", run("mute", (32.0,), None, 34.0), 1, "told under the mute")
+
+
 def made_company_test():
     def run(how="alone", fact="the setter is the only person in view", person=True, due=44.0, told=(45.0,), ask=True):
         r = Recording().world(4.0)
@@ -4563,6 +4593,7 @@ def main():
     setting_not_kept_test()
     power_gone_test()
     made_timers_test()
+    made_stories_test()
     made_company_test()
     made_timers_steps_test()
     made_asleep_test()

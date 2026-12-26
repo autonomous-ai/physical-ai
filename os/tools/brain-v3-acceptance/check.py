@@ -43,7 +43,7 @@ PICK_ANSWERED = "thanks, i will"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-updates", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-stories", "made-mutes", "made-updates", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-dance-wait", "go-on-after-wait", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -5355,6 +5355,61 @@ def scene_made_timers(messages, report, args, requests):
             if told[0].at_us - pause > TIMER_TOLD_WITHIN_US:
                 wrong.append(f"told {late[-1]:.1f} s after its time" + (" and their pause" if pause != due_us else ""))
         one_case(report, name, wrong, f"told once, {late[-1]:.1f} s after its time" if told else "")
+    if late:
+        report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
+
+
+# How late a timer that is due in the middle of a story may have been told: the sentence under way ends first.
+STORY_ROOM_US = 15_000_000
+
+
+def scene_made_stories(messages, report, args, requests):
+    """A timer that is due in the middle of a long story (contract 0.275): the lamp ends its sentence, tells it once, and goes on with the
+    rest. Two at almost one moment are both told. Muted meanwhile, it is told once the mute is over. After a "stop" it is told too, and
+    the story doesn't go on."""
+    lines, nexts = lines_of_its_own(messages), on(messages, "schedule/next")
+    begins, ends, late = "small whale", "wave to each other", []
+    arrived = next((m.at_us for m in on(messages, "hearing/line")), None)
+    cases = the_cases(report, args)
+    if not cases or not report.check(arrived is not None, "case-heard", "no line was heard" if arrived is None else "the lines are heard"):
+        return
+    # The scene's clock, by its first line.
+    clock = lambda at_s: arrived + (at_s - cases[0]["first_s"]) * 1e6
+    for number, case in enumerate(cases, 1):
+        wrong, told_at, due_us = [], [], clock(case["due_s"])
+        here = [m for m in lines if clock(case["story_s"]) <= m.at_us < clock(case["until_s"])]
+        text = lambda m: m.payload["text"].lower()
+        if not any(begins in text(m) for m in here):
+            one_case(report, f"{case['when']}-{number}", ["it told no story: nothing shown"], "")
+            continue
+        for name in case["timers"]:
+            kept = [m for m in nexts if m.at_us < clock(case["until_s"]) and any(i.get("text") == name for i in m.payload.get("items") or [])
+                    and m.at_us >= clock(case["story_s"] - 30)]
+            told = [m for m in here if f"your {name} timer is done" in text(m)]
+            if not kept:
+                wrong.append(f"the {name} timer was never set")
+                continue
+            if len(told) != 1:
+                wrong.append(f"the {name} timer told {len(told)} time(s)")
+            if told:
+                since = clock(case["unmute_s"] if case["when"] == "mute" else case["due_s"])
+                told_at.append(told[0].at_us)
+                late.append((told[0].at_us - since) / 1e6)
+                if told[0].at_us - since > STORY_ROOM_US:
+                    wrong.append(f"the {name} timer told {late[-1]:.1f} s after its time" + (" and the mute" if case["when"] == "mute" else ""))
+                if case["when"] == "mute" and told[0].at_us < since:
+                    wrong.append(f"the {name} timer told under the mute")
+        whole = [m for m in here if ends in text(m)]
+        if case["when"] == "stop" and whole:
+            wrong.append("the story went on after the stop")
+        if case["when"] in ("one", "two"):
+            if not whole:
+                wrong.append("the rest of the story was never said")
+            elif told_at and whole[0].at_us < max(told_at):
+                wrong.append("the story was told to its end first")
+            if sum(begins in text(m) for m in here) > 1:
+                wrong.append("the story began again")
+        one_case(report, f"{case['when']}-{number}", wrong, "told " + ", ".join(f"{(at - due_us) / 1e6:.1f}" for at in told_at) + " s after its time")
     if late:
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
 

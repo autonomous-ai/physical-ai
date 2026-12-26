@@ -59,6 +59,51 @@ def timers(draw):
     return events, turns, cases
 
 
+# Half a minute of the lamp's own words: its first and its last tell which part of it was said.
+STORY = ("Once there was a small whale. She lived where the water is green and warm. Every morning she counted the boats above her. "
+         "One day there was a boat with a little lamp on it. The lamp looked down, and the whale looked up. They told each other what they saw. "
+         "The lamp told her about roofs and rain. The whale told it about the dark deep below. And that is why they still wave to each other.")
+
+
+def stories(draw):
+    """Nine timers that are due in the middle of a long story: one alone, two at almost the same moment, one while the lamp is muted, and one
+    just after a "stop" (Hearing on #12992, 26 Dec: contract 0.275)."""
+    kinds = ["one", "one", "one", "two", "two", "mute", "mute", "stop", "stop"]
+    draw.shuffle(kinds)
+    things = iter(draw.sample(THINGS, 11))
+    events, turns, cases, now, named = [(4, "arrive"), (7, "sit")], [], [], 14.0, []
+    for kind in kinds:
+        mine = [next(things) for _ in range(2 if kind == "two" else 1)]
+        # Set one after the other, both to be due some eight seconds into the story.
+        for n, thing in enumerate(mine):
+            seconds = 20 if n == 0 and len(mine) == 2 else 15
+            events.append((now + 6 * n, f"say Hey Lamp, set a timer of {WORDS[seconds]} seconds for the {thing}."))
+            turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
+                          "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+        due = now + 6 * (len(mine) - 1) + 15
+        story = due - 8 + draw.choice((0, 1, 2))
+        events.append((story, "say Hey Lamp, tell me a story."))
+        case = {"when": kind, "timers": mine, "first_s": 14.0, "story_s": story, "due_s": due}
+        if kind == "mute":
+            events += [(due - 1, "mute"), (due + 5, "unmute")]
+            case["unmute_s"] = due + 5
+        if kind == "stop":
+            events.append((due - 1, "stop sound stop"))
+        now = story + 62
+        cases.append(dict(case, until_s=now))
+        named += mine
+    events.append((now, "end"))
+    tells = [{"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in named]
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200,
+            "say": "yes"} for thing in named]
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": tells},
+        {"when": "are waiting for the person together", "again": True, "first_ms": 400, "each": tells},
+        {"when": "tell me a story", "again": True, "first_ms": 600, "every_ms": 30, "say": STORY},
+        {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, cases
+
+
 def mutes(draw):
     """Ten mutes: in the quiet, right after a question, over the lamp's own words, and a short one after another."""
     events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
@@ -840,7 +885,7 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
 
 
