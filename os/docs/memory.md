@@ -492,8 +492,10 @@ wrote it, and what they asked). Everything longer stays in memory, and
   one reply, read at the ask, to `pai-mind` alone (contract 0.239). `pai-thought` has of it only the one
   person it names, and neither the day nor the week (0.245).
 - **A lamp whose clock isn't set** says no day.
-- **A bus that can't be written to:** the journal says "what is remembered could
-  not all be told on the bus", and it is tried again at the next look.
+- **A page that can't be read, or a bus that can't be written to:** the journal
+  says "what is remembered could not all be told on the bus". It is still to
+  tell, so it is tried again at the next look: after the next ask, or within a
+  minute. At midnight too, or the talk would keep the old day's page.
 
 ## Forgets told on the bus (`memory/forgot`)
 
