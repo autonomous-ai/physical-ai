@@ -96,11 +96,11 @@ fn refused(why: Invalid) -> io::Error {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlayedEnd {
-    /// It sounded to its end.
+    /// Every one of its samples sounded.
     Whole,
     /// [`SpeakerPlay::drop`] ended it.
     Dropped,
-    /// The card failed, or knows nothing of it, as after a start of its own.
+    /// The card failed, or a sample was lost on the way, or it knows nothing of it, as after a start of its own.
     Failed,
 }
 

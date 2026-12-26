@@ -127,7 +127,7 @@ From the hardware: microphone 2.
 | `voice/said` | – | `pai-body`, `pai-name`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-world` |
 | `voice/sentence` | event | `pai-mind`, `pai-name`, `pai-stop` |
 | `voice/sound` | – | `pai-expression` |
-| `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
+| `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |
 | `voice/timing` | – | `pai-expression` |
 | `voice/turn` | – | `pai-cloud`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-world` |
@@ -140,7 +140,7 @@ To the hardware: the speaker.
 
 | It answers | Asked by |
 |---|---|
-| `voice/say` | `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/say` | by the design, not seen in the code: `pai-body`, `pai-mind`, `pai-skills` |
 | `voice/set` | `pai-act` |
 | `voice/talk` | no program |
 

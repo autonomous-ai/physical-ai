@@ -1,0 +1,256 @@
+//! The program's loop: the gate and `speaker/play` off the bus, and what was heard and played onto it.
+use crate::{
+    card::{self, Card},
+    log,
+    microphone::{self, Block, Gate},
+};
+use pai_audio::{BLOCK_MS, CAPTURE_RATE, device::CaptureDevice};
+use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
+use pai_msgs::{Audio, Diagnostic, GateSenses, Level, MicrophoneSound, SpeakerPlay, SpeakerPlayed};
+use std::{
+    io,
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::{self, RecvTimeoutError},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+/// The name it publishes under and reports as.
+pub const NAME: &str = "sound";
+/// Microphone 2 with the lamp's own sound taken out.
+pub const MICROPHONE: &str = Audio::TOPICS[1];
+/// The longest wait before it looks at the gate and the stop.
+const LOOK: Duration = Duration::from_millis(10);
+const REPORT: Duration = Duration::from_millis(950);
+/// A message of sound: two of the microphone's blocks, 20 ms.
+const MESSAGE_US: u64 = 2 * BLOCK_MS as u64 * 1_000;
+
+/// Subscribes to what one writer alone may say. Off Linux no kernel names a writer, and a test is no service.
+fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Result<Subscriber> {
+    if cfg!(all(target_os = "linux", not(test))) {
+        bus.subscribe_from(topic, NAME, of, writers)
+    } else {
+        bus.subscribe_typed(topic, NAME, of)
+    }
+}
+
+enum Told {
+    Heard(Box<Block>),
+    Played(SpeakerPlayed),
+}
+
+/// The microphone's two topics, 20 ms to a message.
+struct Microphone {
+    sound: Publisher,
+    over_voice: Publisher,
+    first: Option<Box<Block>>,
+    sequence: u64,
+    said_us: Option<u64>,
+}
+
+impl Microphone {
+    fn hears(&mut self, block: Box<Block>) -> io::Result<()> {
+        if block.begins {
+            self.first = None;
+            // What is missing before it counts as lost, however short.
+            if let Some(said) = self.said_us {
+                self.sequence += (block.at_us.saturating_sub(said) / MESSAGE_US).max(1);
+            }
+        }
+        let Some(first) = self.first.take() else {
+            self.first = Some(block);
+            return Ok(());
+        };
+        let header = MicrophoneSound {
+            audio: Audio {
+                sample_rate: CAPTURE_RATE,
+                channels: 1,
+                sample_format: Audio::S16LE.into(),
+                sequence: self.sequence,
+            },
+            own: first.own.filter(|_| first.own == block.own),
+        };
+        self.sequence += 1;
+        self.said_us = Some(block.at_us);
+        let bytes = |first: &[i16], second: &[i16]| -> Vec<u8> {
+            first
+                .iter()
+                .chain(second)
+                .flat_map(|sample| sample.to_le_bytes())
+                .collect()
+        };
+        let sound = header.block(&bytes(&first.sound, &block.sound))?;
+        self.sound
+            .publish_bytes(block.at_us, Audio::ENCODING, &sound)?;
+        // The same moment of the room, so it is the same one's.
+        let kept = header.block(&bytes(&first.over_voice, &block.over_voice))?;
+        self.over_voice
+            .publish_bytes(block.at_us, Audio::ENCODING, &kept)?;
+        Ok(())
+    }
+}
+
+/// Runs until `stop`. An error is one that only a fresh start mends.
+pub fn serve<D: CaptureDevice>(
+    bus: &Bus,
+    microphone: &str,
+    open_speaker: impl FnMut() -> io::Result<Card> + Send,
+    stop: &AtomicBool,
+) -> io::Result<()> {
+    let sound = Audio::declaration();
+    let mut ears = Microphone {
+        sound: bus.publisher_declared(MICROPHONE, &sound, NAME)?,
+        over_voice: bus.publisher_declared(Audio::OVER_VOICE_TOPIC, &sound, NAME)?,
+        first: None,
+        sequence: 0,
+        said_us: None,
+    };
+    let mut says =
+        bus.publisher_declared(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), NAME)?;
+    let mut health = bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
+    let writers = GateSenses::WRITERS;
+    let mut senses = from(bus, GateSenses::TOPIC, GateSenses::TYPE, writers)?;
+    let writers = SpeakerPlay::WRITERS;
+    let mut asks = from(bus, SpeakerPlay::TOPIC, SpeakerPlay::TYPE, writers)?;
+
+    let gate = Gate::default();
+    let refused = AtomicU64::new(0);
+    let (speaker_counts, microphone_counts) =
+        (card::Counts::default(), microphone::Counts::default());
+    let (plays, to_play) = mpsc::channel();
+    let (from_card, reference) = mpsc::channel();
+    let (tells, told) = mpsc::channel();
+    let over = AtomicBool::new(false);
+    log(&format!("started, listening to {microphone}"));
+
+    thread::scope(|scope| {
+        let (over, gate, refused) = (&over, &gate, &refused);
+        let (speaker_counts, microphone_counts) = (&speaker_counts, &microphone_counts);
+        let named = |name: &str| thread::Builder::new().name(name.into());
+        let reader = move || -> io::Result<()> {
+            while !over.load(Ordering::Relaxed) {
+                let Some(message) = asks.recv(LOOK)? else {
+                    continue;
+                };
+                match SpeakerPlay::split(&message.payload) {
+                    Ok((play, sound)) => {
+                        let sound = sound.chunks_exact(2);
+                        let samples = sound.map(|s| i16::from_le_bytes([s[0], s[1]]));
+                        let _ = plays.send((play, samples.collect()));
+                    }
+                    Err(why) => {
+                        if refused.fetch_add(1, Ordering::Relaxed) == 0 {
+                            log(&format!("{}: not played: {why}", SpeakerPlay::TOPIC));
+                        }
+                    }
+                }
+            }
+            Ok(())
+        };
+        let played = tells.clone();
+        let speaker = move || {
+            let played = |stretch| {
+                let _ = played.send(Told::Played(stretch));
+            };
+            card::run(
+                open_speaker,
+                &to_play,
+                &from_card,
+                played,
+                speaker_counts,
+                over,
+            );
+        };
+        let hears = move || {
+            let heard = |block| {
+                let _ = tells.send(Told::Heard(Box::new(block)));
+            };
+            microphone::run::<D>(microphone, gate, &reference, heard, microphone_counts, over)
+                .map_err(|error| io::Error::other(error.to_string()))
+        };
+        let result = (|| {
+            let reader = named("speaker-play").spawn_scoped(scope, reader)?;
+            let speaker = named("speaker").spawn_scoped(scope, speaker)?;
+            let hears = named("microphone").spawn_scoped(scope, hears)?;
+            let mut reported: Option<Instant> = None;
+            while !stop.load(Ordering::Relaxed) {
+                // A thread that ended says why below.
+                if reader.is_finished() || speaker.is_finished() || hears.is_finished() {
+                    break;
+                }
+                while let Some(message) = senses.recv(Duration::ZERO)? {
+                    match message.parse::<GateSenses>() {
+                        Ok(says) if says.open && !message.expired => {
+                            gate.open_until(monotonic_us() + GateSenses::LASTS.as_micros() as u64);
+                        }
+                        _ => gate.shut(),
+                    }
+                }
+                match told.recv_timeout(LOOK) {
+                    Ok(Told::Heard(block)) if gate.is_open() => {
+                        if let Err(error) = ears.hears(block) {
+                            log(&format!("{MICROPHONE}: {error}"));
+                        }
+                    }
+                    Ok(Told::Played(stretch)) => {
+                        if let Err(error) = says.publish_json(monotonic_us(), &stretch) {
+                            log(&format!("{}: {error}", SpeakerPlayed::TOPIC));
+                        }
+                    }
+                    Ok(Told::Heard(_)) | Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => break,
+                }
+                if reported.is_none_or(|at| at.elapsed() >= REPORT) {
+                    reported = Some(Instant::now());
+                    let _ = health.publish_json(
+                        monotonic_us(),
+                        &report(gate, refused, speaker_counts, microphone_counts),
+                    );
+                    let _ = says.alive();
+                    if !microphone_counts.open.load(Ordering::Relaxed) {
+                        // Closed isn't gone.
+                        let _ = ears.sound.alive();
+                        let _ = ears.over_voice.alive();
+                    }
+                }
+            }
+            over.store(true, Ordering::Relaxed);
+            let ended = |of| move |_| io::Error::other(format!("the {of} thread failed"));
+            reader.join().map_err(ended("speaker/play"))??;
+            speaker.join().map_err(ended("speaker"))?;
+            hears.join().map_err(ended("microphone"))?
+        })();
+        over.store(true, Ordering::Relaxed);
+        result
+    })
+}
+
+fn report(
+    gate: &Gate,
+    refused: &AtomicU64,
+    speaker: &card::Counts,
+    microphone: &microphone::Counts,
+) -> Diagnostic {
+    let count = |of: &AtomicU64| of.load(Ordering::Relaxed);
+    let speaks = speaker.open.load(Ordering::Relaxed);
+    let hears = microphone.open.load(Ordering::Relaxed);
+    let (level, message) = match (speaks, hears || !gate.is_open()) {
+        (true, true) => (Level::Ok, ""),
+        (false, true) => (Level::Error, "the speaker doesn't open"),
+        (true, false) => (Level::Error, "the microphone doesn't open"),
+        (false, false) => (Level::Error, "neither the speaker nor the microphone opens"),
+    };
+    Diagnostic::new(level, NAME, message)
+        .with("microphone", if hears { "open" } else { "closed" })
+        .with("speaker_ran_dry", count(&speaker.dry))
+        .with("speaker_lost_samples", count(&speaker.lost))
+        .with("speaker_refused", count(refused))
+        .with("microphone_stopped", count(&microphone.stopped))
+        .with("canceller_begun", count(&microphone.begun))
+        .with("uncancelled_blocks", count(&microphone.uncancelled))
+}
+
+#[cfg(test)]
+mod tests;

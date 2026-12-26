@@ -808,6 +808,8 @@ const BUS_TOPICS: &[&str] = &[
     "gate/senses",
     "goals/set",
     "goals/state",
+    "hear2/line",
+    "hear2/turn",
     "hearing/line",
     "hearing/turn",
     "humans/bodies/tracked",

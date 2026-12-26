@@ -101,6 +101,11 @@ impl Words {
         (!words.is_empty()).then(|| words.join(" "))
     }
 
+    /// Whether no word is under way.
+    pub fn is_settled(&self) -> bool {
+        self.open.is_empty()
+    }
+
     /// Whether every word of the first `sent` seconds is settled.
     pub fn covers(&self, sent: f64) -> bool {
         self.open.is_empty() && self.through + COVERED >= sent
