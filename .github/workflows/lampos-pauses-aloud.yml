@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [oneway, radio]
+        tree: [before, after]
     env:
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_RELEASE_LTO: 'off'
@@ -55,11 +55,14 @@ jobs:
           mkdir -p crates/sim/examples
           cp ../../tool/os/crates/sim/examples/pauses_aloud.rs crates/sim/examples/
           cp ../../tool/os/crates/sim/src/listen.rs crates/sim/src/
+          # The parts' table knows every new program but this one.
+          grep -q '"pai-same-voice"' crates/sim/src/units.rs || sed -i 's|^    ("pai-hear", include_str|    ("pai-same-voice", include_str!("../../same-voice/pai-same-voice.service")),\n&|' crates/sim/src/units.rs
+          grep -n '"pai-same-voice"' crates/sim/src/units.rs
           F=pai-bus/sim-paths,pai-sim/sim-paths
-          cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-turn-end -p pai-same-voice -p pai-sim --bins
+          cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-turn-end -p pai-same-voice -p pai-sound -p pai-hear -p pai-speak -p pai-sim --bins
           cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-sim --example pauses_aloud
           mkdir ../../bin
-          cp target/release/pai-{voice,mind,act,gate,controls,bus,turn-end,same-voice} target/release/examples/pauses_aloud ../../bin/
+          cp target/release/pai-{voice,mind,act,gate,controls,bus,turn-end,same-voice,sound,hear,speak} target/release/examples/pauses_aloud ../../bin/
           cd ../../bin && sha256sum pai-* pauses_aloud
           # The models the lamp's voice has beside it, by the tree's own list.
           python3 - ../tree/os/deploy/product/models.json <<'EOF'
@@ -89,8 +92,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 os/tools/pauses-aloud/clips.py clips && ls clips | wc -l && shasum clips/*-news.wav | cut -c1-12 | sort | uniq -c | sort -rn | head -3
-      # The questions beside the radio alone, five times each.
-      - run: grep -E '^behind.*'$'\tradio\t' clips/clips.tsv > one && cat one one one one one > clips/clips.tsv && wc -l clips/clips.tsv
+      # Each question beside the radio four times, and once each in the quiet: whole, after the name alone, and cut in the middle.
+      - run: |
+          grep -E '^behind.*'$'\tradio\t' clips/clips.tsv > one
+          grep -E '^(named|called|cut)'$'\t' clips/clips.tsv > quiet
+          cat one one one one quiet > clips/clips.tsv && cut -f1 clips/clips.tsv | sort | uniq -c
       - uses: actions/upload-artifact@v4
         with:
           name: clips
@@ -107,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [oneway, radio]
+        tree: [before, after]
         part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
@@ -128,11 +134,9 @@ jobs:
           mkdir -m 700 /dev/shm/al
           ln -s /dev/shm/al /tmp/al
           sudo renice -n -15 -p $$
-          # Words are said into the answers over a radio, on every tree.
-          export PAUSES_SAID=1
           bin/pauses_aloud /dev/shm/al/run bin clips 1 --part ${{ matrix.part }}/4
       - if: always()
-        run: rm -rf /tmp/al/run/bus /tmp/al/run/*.token /tmp/al/run/voice/keep; echo "asked at $(grep '"topic":"hearing/line"' /tmp/al/run/told.jsonl | grep -c '"until_us":[0-9]') pauses, answered $(grep -c '"topic":"call/pause"' /tmp/al/run/told.jsonl) times"; grep -v '^{' /tmp/al/run/pai-voice.log | tail -40
+        run: rm -rf /tmp/al/run/bus /tmp/al/run/*.token /tmp/al/run/voice/keep; echo "asked at $(grep '"topic":"hearing/line"' /tmp/al/run/told.jsonl | grep -c '"until_us":[0-9]') pauses, answered $(grep -c '"topic":"call/pause"' /tmp/al/run/told.jsonl) times"; for one in sound hear same-voice speak; do echo "== pai-$one"; tail -25 /tmp/al/run/pai-$one.log; done
       - if: always()
         uses: actions/upload-artifact@v4
         with:

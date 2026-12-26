@@ -762,20 +762,69 @@ fn main() -> io::Result<()> {
         ["--endpoint", "smart-turn-fast", "--call-wait-ms", "2000"].map(std::convert::Into::into),
     );
     let voice = real_voice::environment(&launch, std::env::vars_os());
-    running.0.push(start(
-        &launch.program,
-        &launch.args,
-        &dir.join("pai-voice.log"),
-        &mut |command| {
-            command.env_clear().envs(voice.iter().cloned());
-        },
-    )?);
+    // With `pai-sound` in BIN the new programs are in the voice's place, as `answers_aloud` starts them.
+    let in_its_place = bin.join("pai-sound").exists();
+    let (log, listens) = if in_its_place {
+        let settings = launch.key_home.join("second.json").display().to_string();
+        let root = bus_root.display().to_string();
+        let of =
+            |list: &[&str]| -> Vec<String> { list.iter().map(|&word| word.to_owned()).collect() };
+        let model = bin
+            .join("3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx")
+            .display()
+            .to_string();
+        let to = ["--bus-root", &root];
+        let parts = [
+            (
+                "pai-sound",
+                of(&[
+                    "--microphone",
+                    "bus:mic1",
+                    "--speaker",
+                    "bus:speaker1",
+                    to[0],
+                    to[1],
+                ]),
+            ),
+            ("pai-speak", of(&["--config", &settings, to[0], to[1]])),
+            ("pai-same-voice", of(&["whose", &model])),
+            (
+                "pai-hear",
+                of(&[
+                    "--second-config",
+                    &settings,
+                    "--turn-end",
+                    &bin.display().to_string(),
+                    to[0],
+                    to[1],
+                ]),
+            ),
+        ];
+        for (name, args) in parts {
+            let log = dir.join(format!("{name}.log"));
+            let child = start(&bin.join(name), &args, &log, &mut |command| {
+                command.env("PAI_BUS_ROOT", &bus_root);
+            })?;
+            running.0.push(child);
+        }
+        (dir.join("pai-sound.log"), "the microphone hears")
+    } else {
+        running.0.push(start(
+            &launch.program,
+            &launch.args,
+            &dir.join("pai-voice.log"),
+            &mut |command| {
+                command.env_clear().envs(voice.iter().cloned());
+            },
+        )?);
+        (dir.join("pai-voice.log"), "listening_ready")
+    };
     let ready = Instant::now();
-    while !fs::read_to_string(dir.join("pai-voice.log"))?.contains("listening_ready") {
+    while !fs::read_to_string(&log)?.contains(listens) {
         if ready.elapsed() > Duration::from_secs(60)
             || running.0.last_mut().unwrap().try_wait()?.is_some()
         {
-            return Err(io::Error::other("the voice did not listen: pai-voice.log"));
+            return Err(io::Error::other("the voice did not listen: its log"));
         }
         thread::sleep(Duration::from_millis(100));
     }
