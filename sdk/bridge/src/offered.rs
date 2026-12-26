@@ -279,7 +279,7 @@ pub const NOT_OFFERED: [&str; 4] = [
 /// what to read instead. While the bus has none, the bridge lists it still, so that a program that
 /// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
 /// to keep the names in the libraries.
-pub const GONE: [(&str, &str, &str); 23] = [
+pub const GONE: [(&str, &str, &str); 18] = [
     (
         "addon/ask",
         "pai_msgs/AddonAsk",
@@ -339,31 +339,6 @@ pub const GONE: [(&str, &str, &str); 23] = [
         "humans/seems",
         "pai_msgs/HumanSeems",
         "the robot no longer tells how a face seems, and nothing replaces it",
-    ),
-    (
-        "lamp/health",
-        "pai_msgs/Health",
-        "read robot/health, the same topic under its new name",
-    ),
-    (
-        "lamp/online",
-        "pai_msgs/Online",
-        "read robot/online, the same topic under its new name",
-    ),
-    (
-        "lamp/pause",
-        "pai_msgs/Pause",
-        "read robot/pause, the same topic under its new name",
-    ),
-    (
-        "lamp/selftest",
-        "pai_msgs/SelfTest",
-        "read robot/selftest, the same topic under its new name",
-    ),
-    (
-        "lamp/shutdown_request",
-        "pai_msgs/ShutdownRequest",
-        "read robot/shutdown_request, the same topic under its new name",
     ),
     (
         "mood/nudge",
@@ -593,16 +568,18 @@ mod tests {
                 .map(|name| name.as_str().unwrap().to_owned())
                 .collect::<Vec<_>>()
         };
-        let answered =
-            |topic: &str| is_offered(topic) || topic == crate::channels::MOOD_STATE_TOPIC;
+        let answered = |topic: &str| {
+            is_offered(pai_bus::compat::topic_for(topic, true))
+                || topic == crate::channels::MOOD_STATE_TOPIC
+        };
         let unanswered: Vec<_> = of("topics").into_iter().filter(|t| !answered(t)).collect();
         assert!(
             unanswered.is_empty(),
             "say what to read in GONE: {unanswered:#?}"
         );
-        // `lamp/socket` was renamed before any release programs still run.
+        // A `lamp/` name of an old program is its `robot/` one here: the wire translates both ways.
         let gone: Vec<_> = (of("services").into_iter())
-            .filter(|name| !SERVICES.contains(&name.as_str()) && name != "lamp/socket")
+            .filter(|name| !SERVICES.contains(&pai_bus::compat::topic_for(name, true)))
             .collect();
         assert!(
             gone.is_empty(),

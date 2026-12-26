@@ -618,6 +618,14 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
+        // Nothing on the lamp reads or says it any more: the publisher is taken, and told.
+        if crate::offered::GONE
+            .iter()
+            .any(|(gone, ..)| *gone == channel.topic)
+        {
+            let why = crate::offered::gone(&channel.topic);
+            self.status(wire::WARNING, &why).await;
+        }
         let bus = self.shared.config.bus.clone();
         // The body takes only typed, short-lived targets. Even a first
         // advertisement must use the product declaration, never ClientJson.

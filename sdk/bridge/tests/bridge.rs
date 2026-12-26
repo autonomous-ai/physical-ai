@@ -3028,6 +3028,34 @@ async fn a_topic_that_is_gone_is_listed_and_says_so() {
     assert_eq!(client.data(1).await, json!({"on": true}));
 }
 
+/// A released program that waits for a gone topic, or publishes on one, is told once and goes on.
+#[tokio::test]
+async fn a_released_program_goes_on_after_the_sentence() {
+    let lamp = Lamp::start(|bus, _| {
+        let declared = Declaration::new(PROGRAMS, 1, Kind::Latest);
+        let mut kept = bus
+            .publisher_declared("test/after", &declared, "fixture")
+            .unwrap();
+        kept.publish_json(1, &json!({"on": true})).unwrap();
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, "goals/state").await;
+    let told = status(&mut client).await;
+    assert!(
+        told.starts_with("goals/state is no longer sent: read quiet_hours"),
+        "{told}"
+    );
+    client.send(advertise(1, "goals/set", None)).await;
+    let told = status(&mut client).await;
+    assert!(told.starts_with("goals/set is no longer sent: "), "{told}");
+    client
+        .publish(1, json!({"op": "set", "kind": "focus"}))
+        .await;
+    client.subscribe(2, "test/after").await;
+    assert_eq!(client.data(2).await, json!({"on": true}));
+}
+
 #[tokio::test]
 async fn a_client_holds_a_subscription_to_each_of_150_topics() {
     const TOPICS: usize = 150;
