@@ -60,19 +60,13 @@ struct Read {
     lips: LipsRead,
 }
 
-/// A line, and who said it.
-#[derive(Clone, Debug)]
-struct Said {
-    line: String,
-    start_us: u64,
-    end_us: u64,
-    by: SaidBy,
-}
-
-/// How much of the second that ended at `second_us` was said from `start_us` to `end_us`.
-fn shared(second_us: u64, start_us: u64, end_us: u64) -> u64 {
-    let from = start_us.max(second_us.saturating_sub(SECOND_US));
-    end_us.min(second_us).saturating_sub(from)
+impl Read {
+    /// Whether more than half of its second is in what was said from `start_us` to `end_us`: how well lips
+    /// fit a second tells of whoever spoke for most of it, and so of one line and never of two.
+    fn tells_of(&self, start_us: u64, end_us: u64) -> bool {
+        let from = start_us.max(self.lips.end_us.saturating_sub(SECOND_US));
+        end_us.min(self.lips.end_us).saturating_sub(from) * 2 > SECOND_US
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -82,8 +76,8 @@ pub struct Mouths {
     reads: VecDeque<Read>,
     /// When somebody was turned to the lamp.
     faced: FacedLooks,
-    /// The newest lines.
-    lines: VecDeque<Said>,
+    /// The newest lines, by their id.
+    lines: VecDeque<(String, SaidBy)>,
     /// When the camera last shut or the eyes began again: nothing seen before counts any more.
     blind_us: u64,
 }
@@ -130,31 +124,25 @@ impl Mouths {
         end_us: u64,
         whose: impl Fn(&str) -> String,
     ) {
-        let by = self.by(line, start_us, end_us, whose);
-        self.said(line, start_us, end_us, by);
+        let by = self.by(start_us, end_us, whose);
+        self.said(line, by);
     }
 
     /// `by` said `line`.
-    pub fn said(&mut self, line: &str, start_us: u64, end_us: u64, by: SaidBy) {
-        let line = line.to_owned();
-        let said = Said {
-            line,
-            start_us,
-            end_us,
-            by,
-        };
-        if let Some(was) = self.lines.iter_mut().find(|was| was.line == said.line) {
-            *was = said;
+    pub fn said(&mut self, line: &str, by: SaidBy) {
+        if let Some((_, was)) = self.lines.iter_mut().find(|(id, _)| id == line) {
+            *was = by;
             return;
         }
         if self.lines.len() == LINES_KEPT {
             self.lines.pop_front();
         }
-        self.lines.push_back(said);
+        self.lines.push_back((line.to_owned(), by));
     }
 
     pub fn said_by(&self, line: &str) -> Option<&SaidBy> {
-        Some(&self.lines.iter().find(|said| said.line == line)?.by)
+        let (_, by) = self.lines.iter().find(|(id, _)| id == line)?;
+        Some(by)
     }
 
     /// Whether somebody was turned to the lamp as a line was said.
@@ -162,22 +150,8 @@ impl Mouths {
         self.faced.during(start_us, end_us)
     }
 
-    /// The seconds whose sound is `line`'s, said from `start_us` to `end_us`: half of the second or more, or
-    /// half of a line shorter than one, and more than any other line has of it. How well lips fit a
-    /// second tells of whoever spoke for most of it.
-    fn seconds(&self, line: &str, start_us: u64, end_us: u64) -> impl Fn(&Read) -> bool {
-        let half_us = SECOND_US.min(end_us.saturating_sub(start_us)) / 2;
-        move |read| {
-            let its = shared(read.lips.end_us, start_us, end_us);
-            let mut others = self.lines.iter().filter(|said| said.line != line);
-            its > 0
-                && its >= half_us
-                && others.all(|said| shared(read.lips.end_us, said.start_us, said.end_us) < its)
-        }
-    }
-
-    /// Who the eyes saw saying `line`, from `start_us` to `end_us`.
-    fn by(&self, line: &str, start_us: u64, end_us: u64, whose: impl Fn(&str) -> String) -> SaidBy {
+    /// Who the eyes saw saying what was said from `start_us` to `end_us`.
+    fn by(&self, start_us: u64, end_us: u64, whose: impl Fn(&str) -> String) -> SaidBy {
         if start_us <= self.blind_us {
             return SaidBy::NotKnown;
         }
@@ -210,11 +184,11 @@ impl Mouths {
                 people.push(person);
             }
         }
-        let its = self.seconds(line, start_us, end_us);
         // A second told under two ids of one person counts once.
         let fit = |person: &str| {
             let mut fits: Vec<LipsRead> = Vec::new();
-            for read in self.reads.iter().filter(|read| its(read)) {
+            let its = |read: &&Read| read.tells_of(start_us, end_us);
+            for read in self.reads.iter().filter(its) {
                 let told = fits.iter().any(|fit| fit.end_us == read.lips.end_us);
                 if !told && whose(&read.face) == person {
                     fits.push(read.lips);
@@ -284,7 +258,7 @@ mod tests {
 
     impl Mouths {
         fn told(&self, start_us: u64, end_us: u64) -> SaidBy {
-            self.by("l-1", start_us, end_us, whose)
+            self.by(start_us, end_us, whose)
         }
     }
 
@@ -334,9 +308,10 @@ mod tests {
         let said = |from: u64, to: u64| mouths.told(from * S / 10, to * S / 10);
         assert_eq!(said(90, 110), SaidBy::Face("f1".into(), Some(0)));
         assert_eq!(said(110, 130), SaidBy::Face("f2".into(), Some(1)));
-        // Shorter than a second, and no longer than the half of one.
-        assert_eq!(said(102, 107), SaidBy::Face("f1".into(), Some(0)));
-        assert_eq!(said(112, 117), SaidBy::Face("f2".into(), Some(1)));
+        // Shorter than a second, with most of one in it. Shorter than that, nobody can tell.
+        assert_eq!(said(102, 108), SaidBy::Face("f1".into(), Some(0)));
+        assert_eq!(said(112, 118), SaidBy::Face("f2".into(), Some(1)));
+        assert_eq!(said(102, 107), SaidBy::NotKnown);
     }
 
     #[test]
@@ -366,24 +341,28 @@ mod tests {
         assert_eq!(mouths.told(10 * S, 13 * S), SaidBy::NotKnown);
     }
 
-    /// A short answer right after somebody's words (Rebrand, #12964): the second it began in is mostly
-    /// theirs, and says nothing of who gave it.
+    /// A few words right before or after somebody else's (Rooms A and Rebrand, #12964): the second they
+    /// share is mostly the other's, or nobody's, whichever line is asked about first.
     #[test]
     fn a_second_tells_of_one_line_alone() {
         let ana = [("f1", FITS), ("f2", NOT)];
         let bo = [("f1", NOT), ("f2", FITS)];
-        let mut mouths = seen([&ana, &ana, &ana, &bo, &bo]);
-        let said = |mouths: &mut Mouths, line: &str, from: u64, to: u64| {
-            mouths.saying(line, from * S / 10, to * S / 10, whose);
-            mouths.said_by(line).cloned().unwrap()
-        };
-        let by_ana = SaidBy::Face("f1".into(), Some(0));
-        // Ana until 10.6 s, Bo from then until 11.2 s: neither second is mostly his.
-        assert_eq!(said(&mut mouths, "l-1", 80, 106), by_ana);
-        assert_eq!(said(&mut mouths, "l-2", 106, 112), SaidBy::NotKnown);
-        // He goes on, and has seconds of his own.
-        let by_bo = SaidBy::Face("f2".into(), Some(1));
-        assert_eq!(said(&mut mouths, "l-2", 106, 130), by_bo);
-        assert_eq!(said(&mut mouths, "l-1", 80, 106), by_ana);
+        let (by_ana, by_bo) = (
+            SaidBy::Face("f1".into(), Some(0)),
+            SaidBy::Face("f2".into(), Some(1)),
+        );
+        let said = |mouths: &Mouths, from: u64, to: u64| mouths.told(from * S / 10, to * S / 10);
+        // Ana until 10.6 s, then Bo: until 11.2 s neither second is mostly his.
+        let after = seen([&ana, &ana, &ana, &bo, &bo]);
+        assert_eq!(said(&after, 80, 106), by_ana);
+        assert_eq!(said(&after, 106, 112), SaidBy::NotKnown);
+        assert_eq!(said(&after, 106, 130), by_bo);
+        // Ana from 10 s to 10.4 s, then Bo: that second is mostly his.
+        let before = seen([&ana, &ana, &bo, &bo, &bo]);
+        assert_eq!(said(&before, 100, 104), SaidBy::NotKnown);
+        assert_eq!(said(&before, 104, 130), by_bo);
+        // Half of it each: nobody's.
+        assert_eq!(said(&before, 100, 105), SaidBy::NotKnown);
+        assert_eq!(said(&before, 105, 110), SaidBy::NotKnown);
     }
 }

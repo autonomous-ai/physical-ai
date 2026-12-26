@@ -1360,8 +1360,7 @@ impl World {
         let spoke_us = line.sound.map(|sound| u64::from(sound.for_ms) * 1_000);
         let end_us = spoke_us.map_or(at_us, |spoke| line.start_us.saturating_add(spoke));
         if let Some(face) = line.face.clone() {
-            let by = SaidBy::Face(face, line.who);
-            self.mouths.said(&line.line, line.start_us, end_us, by);
+            self.mouths.said(&line.line, SaidBy::Face(face, line.who));
         } else if line.r#final {
             let whose = |face: &str| self.grown.whose(face);
             self.mouths.saying(&line.line, line.start_us, end_us, whose);
