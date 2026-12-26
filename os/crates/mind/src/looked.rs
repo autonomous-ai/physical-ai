@@ -154,7 +154,7 @@ impl Looked {
     }
 
     /// What they heard of all that was found for their line, once its last turn ended so (`end`).
-    fn told_them(&self, end: &RobotOutcome, acts: &pai_msgs::ActLibrary) -> String {
+    fn told_them(&self, end: &RobotOutcome, acts: &Arc<pai_msgs::ActLibrary>) -> String {
         let heard = end.outcome == Went::Did || end.heard.is_some_and(|heard| heard > 0);
         let last = match &self.next {
             Next::Say(words) if heard => Some((self.found.as_ref(), words.as_str())),
