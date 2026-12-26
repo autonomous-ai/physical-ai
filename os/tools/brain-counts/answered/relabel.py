@@ -80,11 +80,19 @@ def newest(request):
     return (message, "content") if isinstance(message["content"], str) else (message["content"][0], "text")
 
 
-def told_what_it_waits_for(name, request):
+# The same with what the game is about and what is known so far: "a bird" is a step in it and not its end.
+SO_FAR = {"animal: guess": "their first guess at your animal", "animal: a bird": "their next guess at your animal, so far they know it is a bird",
+          "animal: can not fly": "their next guess at your animal, so far they know it is a bird and can't fly",
+          "animal: cold": "their next guess at your animal, so far they know it is a bird, can't fly and lives where it is cold",
+          "number": "whether seven is their number", "riddle": "their answer to your riddle about what has hands and can't clap"}
+
+
+def told_what_it_waits_for(name, request, waits=None):
     """The moment with the line of 0.388, where the thinking's step has it: before what is new."""
     request = copy.deepcopy(request)
     part, key = newest(request)
-    what = next(WAITS[begins] for begins in sorted(WAITS, key=len, reverse=True) if name.startswith(begins))
+    waits = waits or WAITS
+    what = next(waits[begins] for begins in sorted(waits, key=len, reverse=True) if name.startswith(begins))
     since = SPOKE_LAST.search(part[key])[1].removesuffix(" ago")
     line = f"You are waiting for {what}, for {since} now.\n"
     at = NEW.search(part[key])
@@ -109,6 +117,7 @@ def waits():
             told = told_what_it_waits_for(row["case"], row["body"])
             yield row["case"], "as it was", row["body"]
             yield row["case"], "waits for", told
+            yield row["case"], "so far", told_what_it_waits_for(row["case"], row["body"], SO_FAR)
             if row["case"] in ("animal: guess, later", "riddle, later"):
                 yield row["case"] + ", a pan on fire", "waits for", with_a_pan(told)
 
