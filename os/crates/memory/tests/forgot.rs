@@ -2,7 +2,7 @@
 //! real socket, with a bus, tells each forget of everything kept under a
 //! person after its answer, and nothing else.
 use pai_memory::{Options, Server, Store, forgot::ForgotOut};
-use pai_msgs::MemoryForgot;
+use pai_msgs::{MemoryForgot, MemoryForgotOne};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -53,6 +53,10 @@ fn a_forget_of_everything_kept_under_a_person_is_told_on_the_bus_and_nothing_els
     let mut told = pai_bus::Bus::new(&root)
         .unwrap()
         .subscribe_typed(MemoryForgot::TOPIC, "t", MemoryForgot::TYPE)
+        .unwrap();
+    let mut told_one = pai_bus::Bus::new(&root)
+        .unwrap()
+        .subscribe_typed(MemoryForgotOne::TOPIC, "t", MemoryForgotOne::TYPE)
         .unwrap();
     let socket = scratch.0.join("m.sock");
     let server = Server::bind(&socket)
@@ -107,11 +111,16 @@ fn a_forget_of_everything_kept_under_a_person_is_told_on_the_bus_and_nothing_els
         next(&mut told, Duration::from_secs(5)),
         Some(MemoryForgot { person: None })
     );
-    // A refused forget, one of an id memory doesn't make (which could be a
-    // name), a forget of the last thing, and a status: none told.
+    // One of an id memory doesn't make, which could be a name: that something
+    // was forgotten is told, not whose.
+    let answered = ask(&mut client, json!({"op":"forget_all","person":"mai"}));
+    assert_eq!(answered["ok"], true, "{answered}");
+    let one = told_one.recv(Duration::from_secs(5)).unwrap();
+    assert_eq!(one.expect("told").parse::<Value>().unwrap(), json!({}));
+    // A refused forget, that one, a forget of the last thing, and a status:
+    // none told here.
     for request in [
         json!({"op":"forget_all","person":"NOT AN ID"}),
-        json!({"op":"forget_all","person":"mai"}),
         json!({"op":"forget_last","person":"p-0123456789abcdef"}),
         json!({"op":"status","person":null}),
     ] {
