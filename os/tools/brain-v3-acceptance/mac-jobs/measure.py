@@ -104,6 +104,9 @@ def score(root):
             stopped and stopped[0]["running"] and stopped[0]["waiting"]
         )
         observations["close_requests"] = sum(x["argv"][0] == "close" for x in seen("argv"))
+        checks["one_close"] = (
+            observations["close_requests"] == 1 and not observations["cleanup_only"]
+        )
     checks["told"] = said.count(target) == 1 and "No matching response." not in said
     return dict(
         kind=kind,

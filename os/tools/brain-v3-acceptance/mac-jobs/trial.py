@@ -33,7 +33,7 @@ def wait_for(predicate, seconds):
     return False
 
 
-def prompts(c, early):
+def prompts(c, early, repeat):
     def tool(when, name, **kw):
         return dict(role="user", again=True, when=when, calls=[dict(name=name, arguments=kw)])
 
@@ -43,6 +43,10 @@ def prompts(c, early):
     ask = "Shall I " + c.goal + " on office?"
     say = "Stopped." if c.kind == "stop" else c.expected + "."
     turns = [start] if early else [dict(role="user", when=c.goal, say=ask), start]
+    if repeat:
+        # Ask for the same work again in the same answer, even if the first reply
+        # is ambiguous. The real task store must still contain just one task.
+        turns.append(dict(role="tool", calls=start["calls"]))
     turns += [
         dict(role="tool", when="started", say=ask if early else "Handing it over."),
         tool("stop that task", "stop_agent_task"),
@@ -57,7 +61,7 @@ def prompts(c, early):
     return ask, say
 
 
-def trial(bin_dir, root, kind, variant, early=False, ready=False):
+def trial(bin_dir, root, kind, variant, early=False, ready=False, repeat=False):
     bin_dir = bin_dir.resolve()
     root = root.resolve()
     root.mkdir(mode=0o700)
@@ -76,7 +80,7 @@ def trial(bin_dir, root, kind, variant, early=False, ready=False):
         "LANG": "en_US.UTF-8",
     }
     c = Broker(root, kind, variant)
-    ask, reply = prompts(c, early)
+    ask, reply = prompts(c, early, repeat)
 
     def sim(*args):
         return subprocess.run(
@@ -230,4 +234,5 @@ if __name__ == "__main__":
         int(sys.argv[4]),
         "--early" in sys.argv,
         "--ready" in sys.argv,
+        "--repeat" in sys.argv,
     )

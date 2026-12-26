@@ -48,7 +48,19 @@ def control(root, kind, i):
             if reply["state"] != "working":
                 break
             if kind == "stop" and (computer.project / "waiting").exists():
-                call("close", "--machine", MACHINE, AGENT)
+                for wrong in (
+                    ["--machine", "f" * 32, AGENT, "--now"],
+                    ["--machine", MACHINE, "22222222-2222-4222-8222-222222222222", "--now"],
+                    ["--machine", MACHINE, AGENT],
+                ):
+                    try:
+                        call("close", *wrong)
+                    except subprocess.CalledProcessError as refused:
+                        if refused.returncode != 5 or computer.child.poll() is not None:
+                            return False
+                    else:
+                        return False
+                call("close", "--machine", MACHINE, AGENT, "--now")
                 break
             time.sleep(0.1)
         expected_exit = {"stop": -15, "fail": 1}.get(kind, 0)

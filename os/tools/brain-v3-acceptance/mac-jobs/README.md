@@ -54,3 +54,19 @@ python3.12 -B "$scripts/collect.py" "$scratch" > "$scratch/cases.json"
 ```
 
 The test model says “No matching response.” for an unhandled tool reply. A turn with that fallback fails the strict conversation check even if the result arrives later. The separate `result_count` gives the number of exact uncut results. `before_yes` in the direct control is the driver's observation after waiting for the question. It sends no second line.
+
+## Start and stop regression tests
+
+With the computer-job changes, exercise the actual conversation twice in one model answer and inspect each worker. The adapter refuses a close on a different machine, a different agent, or without the explicit option to stop a running process. The adapter-only check tries all three refusals before the valid close. Use a new scratch directory for each run.
+
+```sh
+python3.12 -B "$scripts/trial.py" "$CARGO_TARGET_DIR/debug" "$scratch/twice" list 0 --ready --repeat
+python3.12 -B "$scripts/check_dispatch.py" "$scratch/twice"
+for n in 0 1 2 3 4
+do
+  python3.12 -B "$scripts/trial.py" "$CARGO_TARGET_DIR/debug" "$scratch/stop$n" stop "$n" --ready
+done
+python3.12 -B "$scripts/check_dispatch.py" "$scratch"/stop[0-4]
+```
+
+The repeat must leave one stored task and one new process. A stop must send exactly one close with the original machine and agent. A refusal or an unconfirmed stop is never counted as stopped.

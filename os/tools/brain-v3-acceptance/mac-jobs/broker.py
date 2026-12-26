@@ -142,7 +142,10 @@ class Broker(socketserver.UnixStreamServer):
                 truncated=False,
                 tools=1,
             )
-        if op == "close" and AGENT in argv and self.child:
+        if op == "close" and self.child:
+            if argv != ["close", "--machine", MACHINE, AGENT, "--now", "--json"]:
+                return 5, dict(ok=False)
+
             if self.child.poll() is None:
                 self.child.terminate()
                 self.state = "stopped"
