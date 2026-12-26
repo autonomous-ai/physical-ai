@@ -153,8 +153,6 @@ export declare const topics: {
   readonly gate_muted: Topic<"gate/muted", VoiceMute>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
-  /** Up to which moment `pai-hear` has decided about what it hears (0.338): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. */
-  readonly hearing_heard: Topic<"hearing/heard", HearingHeard>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   readonly hearing_turn: Topic<"hearing/turn", HearingTurn>;
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
@@ -813,7 +811,7 @@ export type GateAskStopReply = { said: boolean };
 export type GateAskStopRequest = { line: string; said_us: number };
 
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
-export type GateHold = { scopes: Array<string>; why?: string | null; word_us?: number | null };
+export type GateHold = { scopes: Array<string>; why?: string | null; word_us?: number | null; told_to_wait?: ToldToWait | null };
 
 /** Who asks for a mute or its lift on `gate/mute`. */
 export type GateMuteBy = "button" | "head" | "computer" | "app" | "said";
@@ -866,9 +864,6 @@ export type HealthItem = { name: string; level: Level; message: string; age_ms: 
 
 /** The speech-to-text model that heard a line (`HeardSound::heard_by`). */
 export type HeardBy = "nova" | "parakeet";
-
-/** Up to which moment `pai-hear` has decided about what it hears (`hearing/heard`, contract 0.338): what sounded before then belongs to a line that has begun, or to none. */
-export type HearingHeard = { until_us: number; line?: OpenLine | null };
 
 /** The turn (`hearing/turn`): where the line a person is saying is, so the body can nod at a pause and stop at a cut-in. */
 export type HearingTurn = { line: string; state: TurnState; since_us: number; request?: number | null; words?: boolean | null };
@@ -1047,9 +1042,6 @@ export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";
 export type Occasion = "factory" | "first_boot" | "on_demand";
 
 export type Online = { online?: boolean | null; from: string; down_for_s?: number | null };
-
-/** The line that is open as `HearingHeard` is said. */
-export type OpenLine = { id: string; start_us: number };
 
 /** Whether the person is open to a word, as the world view judges it: the opening the choice and the mind act at. */
 export type Opening = "away" | "busy" | "settled" | "arrived" | "paused" | "to_me";
@@ -1344,6 +1336,9 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 
 /** How a turn's end reads as software, apart from the v1 `outcome`: no value here says the answer was right or that anyone heard it. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
+
+/** A "wait" said to the lamp (`gate/hold`, and `world/state`'s signals). */
+export type ToldToWait = { line: string; since_us: number };
 
 export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; when_speaking: TouchIntent; when_quiet: TouchIntent; when_asleep?: TouchIntent | null; began_us: number; observed_us: number; released_us?: number | null; active_mask: number; active_names: Array<string>; position?: number | null; toward_pad?: number | null; distance: number; speed: number };
 

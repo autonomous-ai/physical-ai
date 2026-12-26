@@ -14,7 +14,8 @@ light/mark: claim kind blink
 light/mark_drawn: source clock_id at_us
 light/request: claim light pattern fade_ms pixels drawn id cause
 light/show: person person_at_ms request taken_at_us
-mind/decision: id cause cause_id also acts said says quiet withheld
+mind/decision: id cause cause_id also acts said says quiet withheld over
+relay/near: read_us chat speech listening
 robot/outcome: ask cause who what outcome why by by_ask from at_us took_ms undone heard
 speaker/played: of from to start_us end_us level coming ended
 voice/activity: stamp session_id turn request speaking
@@ -56,7 +57,7 @@ ears/classes:
 ears/level: level_db floor_db own_voice
 expression/body: lease offsets hold
 expression/state: stamp enabled turn request behaviours missing warnings body light asleep mood
-gate/hold: scopes why
+gate/hold: scopes why word_us
 light/command: on colour level
 light/drawn: on colour level
 light/outranked: source by
@@ -152,7 +153,6 @@ mind/moment/reply: taken said why say
 mind/moment/request: impulses opening deadline_ms talk
 name/heard: hearing score ago_ms rising
 output/caps: stamp session_id revision entries
-peek/monitor: on
 privacy/observation:
 privacy/state:
 privacy/switch:
@@ -186,7 +186,7 @@ skills/run/request: id cause claim renews skill impulse args said_us
 skills/tools: file
 speaker/play: of from last drop
 speaker1/play: sample_rate channels sample_format sequence
-stop/heard: score ago_ms word over
+stop/heard: score ago_ms word_us word over
 tasks/engines: default engines
 think/slow/events:
 update/check: retry now
