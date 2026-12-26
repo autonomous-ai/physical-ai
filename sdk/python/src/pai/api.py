@@ -152,6 +152,8 @@ class topics:
     """The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop."""
     gate_hold = Topic("gate/hold")
     """What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol…"""
+    gate_may_say = Topic("gate/may_say")
+    """What the lamp may say now (`gate/may_say`, contract 0.367), written by `pai-gate`."""
     gate_mute_reply = Topic("gate/mute/reply")
     """`muted`, the mute as it now is, and `kept`, whether it is on the disk: a mute that isn't yet still shuts the senses, and the gate goes on trying."""
     gate_mute_request = Topic("gate/mute/request")
