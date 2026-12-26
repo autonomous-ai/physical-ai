@@ -578,7 +578,11 @@ mod tests {
         assert_eq!(closed.verdict, Verdict::NotChecked);
         assert!(closed.reason.contains("privacy"));
         let never = voice_mic(false, &Ok(Heard::default()), None);
-        assert!(never.reason.contains("PAI_BUS_AUDIO"), "{}", never.reason);
+        assert!(
+            never.reason.contains("is pai-sound running?"),
+            "{}",
+            never.reason
+        );
         assert_eq!(
             voice_mic(true, &Err("gone".into()), None).verdict,
             Verdict::Fail

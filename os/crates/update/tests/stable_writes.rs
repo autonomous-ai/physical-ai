@@ -1166,11 +1166,6 @@ const EDITED: &[(&str, &str, &str)] = &[
         "After=local-fs.target network-online.target pai-speak.service pai-body.service pai-actions.service pai-skills-manage.socket pai-apps-manage.socket\n",
     ),
     (
-        "product/pai-ears.service",
-        "After=sound.target local-fs.target pai-voice.service\n",
-        "After=sound.target local-fs.target pai-speak.service\n",
-    ),
-    (
         "product/pai-expression.service",
         "After=pai-voice.service pai-body.service\n",
         "After=pai-speak.service pai-body.service\n",
