@@ -2,13 +2,20 @@
   "model": "lamp-mind",
   "turns": [
     {
+<<<<<<< ca31fd16d8de94354937acb14bc05ace03f39236
       "first": "has just said something aloud. Now a second thought",
       "again": true,
       "first_ms": 300,
+=======
+      "first": "Now a second thought of its own comes up",
+      "again": true,
+      "first_ms": 200,
+>>>>>>> 287ab25d8f88cc5ba7838be58da4d08511bc65a2
       "every_ms": 10,
       "say": "no"
     },
     {
+<<<<<<< ca31fd16d8de94354937acb14bc05ace03f39236
       "first": "You are given what it has said there by itself",
       "again": true,
       "first_ms": 300,
@@ -16,6 +23,8 @@
       "say": "burning: no"
     },
     {
+=======
+>>>>>>> 287ab25d8f88cc5ba7838be58da4d08511bc65a2
       "when": "smells like it is burning",
       "first_ms": 1400,
       "every_ms": 10,
@@ -25,7 +34,8 @@
       "when": "smells like it is burning",
       "first_ms": 300,
       "every_ms": 10,
-      "say": "Careful, something is burning by the desk."
+      "say": "Careful, something is burning by the desk.",
+      "again": true
     },
     {
       "again": true,
