@@ -573,7 +573,11 @@ fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
     room.desk
         .talks(of_line("l-2", TurnState::Ended, Some(true)));
     room.desk.judged(&verdict("l-2", true));
-    assert_eq!(room.steps(4).len(), 1);
+    let told = room.steps(4);
+    assert!(
+        matches!(told, [_, end] if end.starts_with("a: Cut user_interrupted person")),
+        "{told:?}"
+    );
 }
 
 /// On the phone, they turn to the lamp in the middle of the same line and call it: it is silent at once, and what is said late
