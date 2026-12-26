@@ -227,7 +227,8 @@ const SAME_ASK: &str = "Somebody said one thing to a small lamp called Lamp, and
 first roughly and then better. Do both say the same request, so that whoever answers the \
 first has answered the second too? How they called the lamp at the beginning is often \
 misheard and doesn't matter. A different number, name, day, place, thing, colour or wish \
-does, and so does a word that turns the sense round. Answer with one word: yes or no.";
+does, and so does a word that turns the sense round, or anything asked for in only one of \
+them: when, how much, for whom, on what condition. Answer with one word: yes or no.";
 
 /// `came`, and then what `rest` still brings.
 fn after(came: Option<Piece>, mut rest: mpsc::Receiver<Piece>) -> mpsc::Receiver<Piece> {
@@ -410,6 +411,9 @@ impl Mind {
         };
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
+        } else if name_note(&begun.line) != name_note(line) {
+            // Told that its name wasn't there, it greeted the word that stood for it: "Halen! That's me."
+            Some("called_otherwise")
         } else if let Some(what) = as_heard_now.told_otherwise(line) {
             Some(what)
         } else if begun.whose != whose(line, world.as_ref()) {
@@ -441,7 +445,11 @@ impl Mind {
             let (same, anew_came) = tokio::select! {
                 biased;
                 same = &mut same => (same, None),
-                came = &mut anew => (false, Some(came)),
+                // The new answer wins with words or a call alone: one that failed is no better.
+                came = &mut anew => match &came.1 {
+                    Some(Piece::Text(_) | Piece::Calls(_)) => (false, Some(came)),
+                    _ => (same.await, Some(came)),
+                },
             };
             if !same {
                 let (first, came, rest) = match anew_came {
