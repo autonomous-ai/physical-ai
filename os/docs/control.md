@@ -974,7 +974,8 @@ listening. The person wins over each, as "Who wins" says.
   | the next line is opened, and somebody begins it | `hearing/open {for_ms}`, answered `{line}` |
   | that line is over; with no words in it the next one is opened, in what is left of the 20 s | `hearing/line` |
   | it is answered, or not and why | `mind/decision`, by the line's id, told before the first words |
-  | its words are over, and how they went | `robot/outcome` of the voice, by the decision's id |
+  | the last of its words are over, however many parts it is said in | `mind/decision` again, with `over` (contract 0.359) |
+  | why an answer was cut | `robot/outcome` of the voice, by the decision's id |
 
   A "stop", a "wait" and a line let go by a mute get no answer, and a decision
   with nothing said and why: the `done` is `dropped` with that why. An earlier

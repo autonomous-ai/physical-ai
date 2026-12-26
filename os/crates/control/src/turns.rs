@@ -4,7 +4,8 @@
 use crate::acts::{LOOK, SOURCE, new_id};
 use pai_bus::{Bus, Subscriber, service::Calls};
 use pai_msgs::{
-    ActNow, Actor, HearingLine, HearingOpen, MindDecision, ReadAgain, RobotOutcome, Went,
+    ActNow, Actor, AnswerOver, HearingLine, HearingOpen, MindDecision, ReadAgain, RobotOutcome,
+    Went,
 };
 use serde_json::{Value, json};
 use std::{
@@ -175,11 +176,10 @@ impl Turn {
         Ok(true)
     }
 
-    /// How the answer to `line` went. The mind tells its decision before the first words, and again when it came to
-    /// something else: an answer with words is over as the voice tells the end of them, which has the decision's id for
-    /// its cause.
+    /// How the answer to `line` went. The mind tells its decision before the first words, and again as the last of them
+    /// are over, however many parts it said them in (`over`), or when it came to something else. Why an answer was cut is
+    /// the voice's to say: the end of its words has the decision's id for its cause.
     fn answered(&mut self, line: &str, let_go: &dyn Fn() -> bool) -> Over {
-        let mut says = None;
         while !let_go() {
             let decision = match self.decisions.recv(LOOK) {
                 Ok(Some(message)) => message.parse::<MindDecision>().ok(),
@@ -199,20 +199,21 @@ impl Turn {
                 decision.cause_id == line || decision.also.iter().any(|also| also == line)
             };
             if let Some(decision) = decision.filter(of_it) {
-                if !decision.said {
-                    return match self.went.remove(&decision.id) {
-                        Some((Went::Dropped | Went::Failed, Some(why))) => dropped(&why),
-                        _ if !decision.acts.is_empty() => ("finished", None),
-                        _ => dropped(decision.quiet.as_deref().unwrap_or("not answered")),
-                    };
+                let went = self.went.remove(&decision.id);
+                match (decision.over, went) {
+                    (None, went) if decision.said => {
+                        self.went.extend(went.map(|went| (decision.id, went)));
+                    }
+                    (Some(AnswerOver::Whole), _) => return ("finished", None),
+                    (Some(AnswerOver::Cut), went) => {
+                        return ("cut_short", went.and_then(|(_, why)| why));
+                    }
+                    (None, Some((Went::Dropped | Went::Failed, Some(why)))) => {
+                        return dropped(&why);
+                    }
+                    _ if !decision.acts.is_empty() => return ("finished", None),
+                    _ => return dropped(decision.quiet.as_deref().unwrap_or("not answered")),
                 }
-                says = Some(decision.id);
-            }
-            match says.as_ref().and_then(|id| self.went.remove(id)) {
-                None => {}
-                Some((Went::Did, _)) => return ("finished", None),
-                Some((Went::Cut, why)) => return ("cut_short", why),
-                Some((_, why)) => return dropped(why.as_deref().unwrap_or("failed")),
             }
         }
         ("cut_short", None)
@@ -405,16 +406,34 @@ pub(crate) mod tests {
                 return self.leaves(id, line, "not_heard");
             };
             self.begins(id, line);
+            self.part(id, went, why);
+            match went {
+                "did" => self.over(id, line, "whole"),
+                "cut" => self.over(id, line, "cut"),
+                _ => self.leaves(id, line, "unsaid"),
+            }
+        }
+
+        /// The end of one part of the answer `id`, as the voice tells it.
+        fn part(&mut self, id: &str, went: &str, why: Option<&str>) {
             self.tell(
                 2,
                 json!({"ask": format!("{id}-s1"), "cause": id, "who": "voice", "what": "say",
                     "outcome": went, "why": why, "at_us": 9, "took_ms": 1, "heard": 4}),
             );
         }
+
+        /// The mind's word that the last of the answer's words are over.
+        fn over(&mut self, id: &str, line: &str, how: &str) {
+            self.tell(
+                1,
+                json!({"id": id, "cause": "line", "cause_id": line, "said": true, "over": how}),
+            );
+        }
     }
 
-    /// The mind tells its decision before the first words: the turn goes on until the last. An answer that came to
-    /// nothing after all is told a second time, and that is its end.
+    /// The mind tells its decision before the first words: the turn goes on until the last, also when a timer rings in the
+    /// middle and the answer is said in two parts. One that came to nothing after all is told so, and that is its end.
     #[test]
     fn a_turn_is_not_over_as_the_answer_begins() {
         for unsaid in [false, true] {
@@ -429,7 +448,17 @@ pub(crate) mod tests {
                 lamp.leaves("d-1", "h-1", "cut");
                 ("dropped", Some("dropped: cut".to_owned()))
             } else {
-                lamp.answers("d-1", "h-1", Some(("did", None)));
+                // The talk is ended at a sentence, the timer is told, and the rest follows.
+                lamp.part("d-1", "cut", Some("cancelled"));
+                std::thread::sleep(Duration::from_millis(300));
+                assert!(!turn.is_finished(), "over with its first part");
+                lamp.part("d-1", "did", None);
+                std::thread::sleep(Duration::from_millis(300));
+                assert!(
+                    !turn.is_finished(),
+                    "only the mind knows that no more follows"
+                );
+                lamp.over("d-1", "h-1", "whole");
                 ("finished", None)
             };
             assert_eq!(turn.join().unwrap(), over);

@@ -1742,6 +1742,21 @@ pub struct MindDecision {
     /// (contract 0.235). Told before those words are heard, for who keeps what the lamp says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// Its answer to a line is over, and how: told again with this once the last of its words were
+    /// said (contract 0.359). An answer may be said in parts, so no one end the voice tells is that.
+    /// Never of one that said nothing: that is over as it is told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<AnswerOver>,
+}
+
+/// How an answer that was said ended ([`MindDecision::over`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerOver {
+    /// All of its words were said.
+    Whole,
+    /// It was ended before its end, or its end isn't known.
+    Cut,
 }
 
 impl MindDecision {
@@ -1777,6 +1792,9 @@ impl MindDecision {
                 return invalid("a decision that said something did not stay quiet".into());
             }
             check_code("quiet", quiet)?;
+        }
+        if self.over.is_some() && !(self.said && self.cause == MindCause::Line) {
+            return invalid("only an answer that was said is told as over".into());
         }
         Ok(())
     }
