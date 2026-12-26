@@ -308,39 +308,55 @@ fn skills_told(reply: &Value) -> Option<String> {
     (!told.is_empty()).then(|| told.join("\n\n"))
 }
 
-/// Asks `act` of `pai-act`, and says in the journal when that failed.
-fn ask_act(acts: &mut Publisher, now: u64, act: &ActRequest) {
-    let sent = act.check().map_err(|why| why.to_string());
-    let sent = sent.and_then(|()| acts.publish_json(now, act).map_err(|e| e.to_string()));
-    if let Err(error) = sent {
-        eprintln!(
-            "pai-thought: {} {} not sent: {error}",
-            ActRequest::TOPIC,
-            act.id
-        );
-    }
+/// Asks `act` of `pai-act`: what is told of it when nobody took it. What the lamp feels is told no end, taken
+/// or not.
+fn ask_act(acts: &mut Publisher, now: u64, act: &ActRequest) -> Option<stream::Did> {
+    let checked = act.check().map_err(|why| why.to_string());
+    let error = ask(acts, now, checked, act).err()?;
+    let did = lost(ActRequest::TOPIC, now, &act.id, &act.action.what, &error);
+    (act.action.kind != pai_msgs::ActionKind::Feel).then_some(did)
 }
 
 /// Asks `start` of `pai-tasks`: what is told of it when nobody took it.
-fn ask_start(starts: &mut Publisher, now: u64, start: TasksRequest) -> Option<stream::Did> {
-    let sent = start.check().map_err(|why| why.to_string());
-    let sent = sent.and_then(|()| starts.publish_json(now, &start).map_err(|e| e.to_string()));
-    let sent = sent.and_then(|sent| match sent.delivered {
+fn ask_start(starts: &mut Publisher, now: u64, start: &TasksRequest) -> Option<stream::Did> {
+    let checked = start.check().map_err(|why| why.to_string());
+    let error = ask(starts, now, checked, start).err()?;
+    Some(lost(
+        TasksRequest::TOPIC,
+        now,
+        &start.id,
+        &start.skill,
+        &error,
+    ))
+}
+
+/// Publishes `what` once it is `checked`; an error too when nobody was there to take it.
+fn ask(
+    to: &mut Publisher,
+    now: u64,
+    checked: Result<(), String>,
+    what: &impl serde::Serialize,
+) -> Result<(), String> {
+    checked?;
+    match to
+        .publish_json(now, what)
+        .map_err(|e| e.to_string())?
+        .delivered
+    {
         0 => Err("nobody is there to take it".to_owned()),
         _ => Ok(()),
-    });
-    let error = sent.err()?;
-    eprintln!(
-        "pai-thought: {} {} not sent: {error}",
-        TasksRequest::TOPIC,
-        start.id
-    );
-    Some(stream::Did {
+    }
+}
+
+/// An ask that reached nobody, said in the journal: its end, as nobody else will tell one.
+fn lost(topic: &str, now: u64, ask: &str, what: &str, error: &str) -> stream::Did {
+    eprintln!("pai-thought: {topic} {ask} not sent: {error}");
+    stream::Did {
         at_us: now,
-        ask: start.id,
-        what: start.skill,
+        ask: ask.to_owned(),
+        what: what.to_owned(),
         went: format!("dropped, {error}, your ask"),
-    })
+    }
 }
 
 /// What is waiting on `subscriber`, without waiting.
@@ -1311,10 +1327,10 @@ fn run(args: Args) -> Result<(), String> {
                         say_back!();
                         // After the record, in its order: a rest asks nothing.
                         for act in stream::act_requests(&step, now) {
-                            ask_act(&mut acts, now, &act);
+                            not_sent.extend(ask_act(&mut acts, now, &act));
                         }
                         for start in stream::skill_requests(&step, now) {
-                            not_sent.extend(ask_start(&mut starts, now, start));
+                            not_sent.extend(ask_start(&mut starts, now, &start));
                         }
                         for ask in pai_thought::lookup::asked(&step) {
                             lookups.ask(ask);
@@ -1356,10 +1372,10 @@ fn run(args: Args) -> Result<(), String> {
                             (fit.step.iter()).map(|step| format!(", {step},")).collect::<String>()
                         );
                         if let Some(act) = fit.act_request() {
-                            ask_act(&mut acts, now, &act);
+                            not_sent.extend(ask_act(&mut acts, now, &act));
                         }
                         if let Some(start) = fit.skill_request() {
-                            not_sent.extend(ask_start(&mut starts, now, start));
+                            not_sent.extend(ask_start(&mut starts, now, &start));
                         }
                     }
                     Out::FitUnknown(why) => {
@@ -1733,6 +1749,39 @@ mod tests {
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"
         );
+    }
+
+    /// An act that nobody was there to take is told as ended, so a skill picked for the moment isn't "under
+    /// way" for good; one that was taken has its end from who took it. A feeling is told no end either way.
+    #[test]
+    fn an_act_nobody_took_is_told_as_ended() {
+        let dir = tempfile::Builder::new()
+            .prefix("th")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut acts = (bus.clone().rescan_every(Duration::ZERO))
+            .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), SOURCE)
+            .unwrap();
+        let act = |kind: &str, what: &str| -> ActRequest {
+            let told = serde_json::json!({"id": "run-1-fits", "at_us": 5, "from": "thought",
+                "cause": "run-1-fits", "action": {"kind": kind, "what": what}});
+            let act: ActRequest = serde_json::from_value(told).unwrap();
+            act.check().unwrap();
+            act
+        };
+        let water = act("skill", "sip-of-water");
+        let did = ask_act(&mut acts, 9, &water).expect("an end");
+        assert_eq!(did.ask, water.id);
+        assert_eq!(did.went, "dropped, nobody is there to take it, your ask");
+        assert!(ask_act(&mut acts, 9, &act("feel", "calm")).is_none());
+        let mut there = bus.subscribe(ActRequest::TOPIC, "act").unwrap();
+        assert!(ask_act(&mut acts, 10, &water).is_none());
+        let taken = there
+            .recv(Duration::from_secs(2))
+            .unwrap()
+            .expect("the act");
+        assert_eq!(taken.parse::<ActRequest>().unwrap().id, water.id);
     }
 
     /// The skills' list closes the opening: one line a skill, its steps named, nothing for none.

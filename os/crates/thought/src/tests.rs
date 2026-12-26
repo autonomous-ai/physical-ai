@@ -3238,6 +3238,47 @@ async fn that_somebody_is_in_need_is_told_to_the_skill_question() {
     }
 }
 
+
+/// That somebody has just left the desk, how the air feels and since when are told to the skill question
+/// in plain words, and to it alone: the talk has the air among its own facts.
+#[tokio::test]
+async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_question() {
+    let left = json!({"signals": {"stood_up": {"sitting_s": 7_260, "side": "left"}}});
+    let air = |air: serde_json::Value| json!({"air": air});
+    let unknown = air(json!({"feel": "unknown"}));
+    for (world, told) in [
+        (
+            left,
+            "Someone has just stood up and left the desk, after sitting there for 2 h 1 min.\n",
+        ),
+        (
+            air(json!({"feel": "stuffy", "co2_ppm": 1_300, "since_us": 60_000_000})),
+            "The air has been stuffy for 6 min.\n",
+        ),
+        (
+            air(json!({"feel": "very_stuffy"})),
+            "The air is very stuffy.\n",
+        ),
+        (unknown, ""),
+    ] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (model, mut stream) = Picks::stream(&[], &[water]);
+        let now = pai_mind::now::Now::of(&world);
+        assert_eq!(now.words(420_000_000), "");
+        let view = View {
+            now,
+            world,
+            ..awake()
+        };
+        picked(&mut stream, 420_000_000, &view, Fresh::default()).await;
+        let asked = model.asked().pop().unwrap();
+        match told {
+            "" => assert!(!asked.contains("The air"), "{asked}"),
+            told => assert!(asked.contains(told), "{asked}"),
+        }
+    }
+}
+
 /// With no skill that is on there is nothing to ask, nor asleep.
 #[tokio::test]
 async fn whether_a_skill_fits_is_not_asked_asleep_or_with_no_skill_on() {

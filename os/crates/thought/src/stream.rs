@@ -775,6 +775,42 @@ fn as_they_sit(view: &View, now_us: u64) -> String {
     text
 }
 
+/// That somebody has just left the desk and after how long (`signals.stood_up`, there for the few seconds
+/// in which it happens), and how the air feels: a skill may be for them. The talk has the air among its
+/// own facts already, so these two stand in the skill question alone (contract 0.326).
+fn of_the_desk(view: &View, now_us: u64) -> String {
+    let mut text = String::new();
+    if let Some(sat_s) = view.world["signals"]["stood_up"]["sitting_s"].as_u64() {
+        let long = pai_mind::now::for_how_long(sat_s.saturating_mul(1_000_000));
+        text.push_str(&format!(
+            "Someone has just stood up and left the desk, after sitting there for {long}.\n"
+        ));
+    }
+    if let Ok(air) = serde_json::from_value(view.world["air"].clone()) {
+        text.push_str(&how_the_air_is(&air, now_us));
+    }
+    text
+}
+
+/// How the air feels, and for how long, once it was heard to turn. Nothing while the sensor can't say.
+fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
+    use pai_msgs::AirFeel;
+    let feel = match air.feel {
+        AirFeel::Fresh => "fresh",
+        AirFeel::Fine => "fine",
+        AirFeel::Stuffy => "stuffy",
+        AirFeel::VeryStuffy => "very stuffy",
+        AirFeel::Unknown => return String::new(),
+    };
+    match air.since_us {
+        Some(since) => format!(
+            "The air has been {feel} for {}.\n",
+            pai_mind::now::for_how_long(now_us.saturating_sub(since))
+        ),
+        None => format!("The air is {feel}.\n"),
+    }
+}
+
 /// A part of the lamp that has failed or stopped answering, as `world/state`'s `self.health` names it;
 /// nothing while it is well.
 fn own_health(view: &View) -> String {
@@ -2459,6 +2495,7 @@ impl Stream {
             text.push('\n');
         }
         text.push_str(&view.now.words(now_us));
+        text.push_str(&of_the_desk(view, now_us));
         text.push_str(&as_they_sit(view, now_us));
         text.push_str(&own_health(view));
         text.push_str(&self.under_way(view, now_us));
@@ -2519,11 +2556,12 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}",
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}",
             nobody.then_some(now_us),
             view.due,
             view.asked,
             now.words(now_us),
+            of_the_desk(view, now_us),
             own_health(view),
             self.under_way(view, minute)
         )
