@@ -21,6 +21,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
+| `relay/near` | `pai-cloud` | where the relay has a nearer server for speech to text (contract 0.309, below) |
 
 ## What it says
 
@@ -62,6 +63,13 @@ acts on those; only the comparison reads them.
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
    If that fails too, the line is final with `words_unknown`. The next line opens a new connection.
+
+**The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md)): while `pai-cloud` names one, the
+connection for the next line is opened there, ahead of the line, and a line read whole goes there too. It has 5 s to
+open, and as long for the words of a whole line; else the relay's own address is asked. One that breaks in a line, or
+doesn't tell its last words, is a live reading that failed, as in 6. Each time it is left alone until the relay has
+been asked again. Only the relay's own address gives way to it, never one the settings pin elsewhere. How a program
+reads `relay/near` and leaves a server that failed is one piece for all three that use it (`pai_ipc::near`).
 
 ## The lamp's own voice
 

@@ -4,8 +4,10 @@ use pai_bus::Bus;
 use pai_hear::{
     ear::{self, Services, Topics},
     settings,
+    stream::Service,
     turn::Turn,
 };
+use pai_ipc::near::{self, Near};
 use pai_turn_end_wire::{
     Limits, ProcessClassifier, SMART_TURN_MODEL_FILE, WORKER_EXECUTABLE, WorkerCommand,
 };
@@ -75,11 +77,6 @@ fn args() -> Option<Args> {
 
 fn run(args: &Args) -> io::Result<()> {
     let set = settings::read(&args.settings, args.key.as_deref())?;
-    let services = Services {
-        live: set.live,
-        by: set.by,
-        whole: set.whole,
-    };
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
@@ -98,6 +95,19 @@ fn run(args: &Args) -> io::Result<()> {
         .enable_all()
         .build()?;
     let bus = Bus::new(args.root.clone())?;
+    let near = if set.on_the_relay {
+        Near::follow(&bus, ear::NAME, near::Service::Listening)
+    } else {
+        Near::default()
+    };
+    let services = Services {
+        live: Service {
+            near: near.clone(),
+            ..set.live
+        },
+        by: set.by,
+        whole: Service { near, ..set.whole },
+    };
     let turn = Turn::new(Box::new(judge));
     ear::serve(
         &bus,

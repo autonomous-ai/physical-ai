@@ -353,7 +353,7 @@ the voice reads its private files (not a link, owned by this user or root, not o
 small); a file that doesn't parse is named by line and column, never with its contents. Plain
 `http` only to a loopback address, for the scripted model.
 
-**The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md), `near.rs`): while
+**The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md), `pai_ipc::near`): while
 `pai-cloud` says that the relay has one for the talk's model, the lamp's own model is asked there, on a
 connection of its own, which the warming opens too. When it gives no answer's head in 4 s, no
 connection, a 5xx, or a 401, 403 or 404, the same ask goes to the relay's own address. One that breaks

@@ -285,7 +285,7 @@ các tệp riêng của nó (không phải liên kết, thuộc user này hoặc
 tệp không phân tích được thì được gọi tên theo dòng và cột, không bao giờ kèm nội dung. `http` thường
 chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
 
-**Máy chủ gần hơn của relay** (`relay/near`, hợp đồng [0.309](../contract/0.309.md), `near.rs`): khi
+**Máy chủ gần hơn của relay** (`relay/near`, hợp đồng [0.309](../contract/0.309.md), `pai_ipc::near`): khi
 `pai-cloud` báo relay có một máy chủ gần hơn cho mô hình trò chuyện, mô hình của đèn được hỏi ở đó, trên
 một kết nối riêng, cũng được mở sẵn trước câu nói. Khi ở đó không bắt đầu trả lời trong 4 s, không kết nối
 được, hoặc trả về 5xx hay 401, 403, 404, chính lần hỏi ấy được gửi đến địa chỉ của relay. Nếu nó bỏ dở một câu

@@ -169,6 +169,8 @@ impl Room {
             key: "the-key".into(),
             language: "en".into(),
             terms: Vec::new(),
+            path: "listen",
+            near: Default::default(),
         };
         let services = Services {
             live: service(format!("ws://{at}/listen")),

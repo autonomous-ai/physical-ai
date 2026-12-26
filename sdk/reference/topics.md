@@ -8064,7 +8064,7 @@ Example values (made up from the type, not from a lamp):
 
 Which of the relay's services have a nearer address now (contract 0.309): `read_us` (when the relay said so), and `chat`, `speech`, `listening`, each an `https` address, left out at the relay's own. From `pai-cloud` alone (`RelayNear::WRITERS`), as the relay's key goes there. No skill may read it (`pai-skills` `NEVER_READ`)
 
-- **Published by:** `pai-cloud`, once the relay has answered. `pai-mind` reads it, from `pai-cloud.service` alone
+- **Published by:** `pai-cloud`, once the relay has answered. `pai-mind`, `pai-speak` and `pai-hear` read it (`pai_ipc::near`), from `pai-cloud.service` alone
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `RelayNear` (`crates/msgs/src/relay_near.rs`):

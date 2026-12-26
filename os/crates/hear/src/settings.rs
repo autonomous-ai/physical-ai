@@ -1,6 +1,7 @@
 //! Where speech to text is and whose key opens it: the voice's own settings file (`second.json`), read for the fields
 //! of hearing alone. The key is a file of its own, never in the settings.
-use crate::stream::Service;
+use crate::stream::{Service, socket};
+use pai_ipc::near::{Near, on_the_relay};
 use pai_msgs::HeardBy;
 use serde::Deserialize;
 use std::{fs, io, path::Path};
@@ -22,6 +23,8 @@ pub struct Settings {
     pub by: HeardBy,
     /// For a whole line.
     pub whole: Service,
+    /// It is the relay's own: only then may a nearer server take its place.
+    pub on_the_relay: bool,
 }
 
 /// Reads `file`; the key is in `key_file` (the unit's credential on a lamp), or where the settings say.
@@ -56,19 +59,20 @@ pub fn read(file: &Path, key_file: Option<&Path>) -> io::Result<Settings> {
         }
     };
     let language = set.stt_language.filter(|language| !language.is_empty());
-    let service = |address: String| Service {
-        address,
+    let service = |base: &str, path: &'static str| Service {
+        address: format!("{base}/{path}"),
         key: key.trim().to_owned(),
         language: language.clone().unwrap_or_else(|| "en".into()),
         // Alone: with its acts' names beside them it wrote "Hey Lamp" right in 1 of 11, without in 7 (26 Dec).
         terms: vec!["Lamp".into(), "Hey Lamp".into()],
+        path,
+        near: Near::default(),
     };
-    let socket =
-        (base.replacen("https://", "wss://", 1)).replacen("http://127.0.0.1", "ws://127.0.0.1", 1);
     Ok(Settings {
-        live: service(format!("{socket}/{live}")),
+        live: service(&socket(&base), live),
         by,
-        whole: service(format!("{base}/audio/transcriptions")),
+        whole: service(&base, "audio/transcriptions"),
+        on_the_relay: on_the_relay(&base),
     })
 }
 
@@ -115,6 +119,7 @@ mod tests {
             let set = set(name, more).unwrap();
             assert_eq!((set.by, set.live.address.as_str()), (by, live));
             assert_eq!(set.live.key, "the-key");
+            assert!(!set.on_the_relay, "{name}");
             assert!(set.whole.address.ends_with("/audio/transcriptions"));
             assert_eq!(set.live.language, if name == "split" { "vi" } else { "en" });
         }
@@ -126,6 +131,7 @@ mod tests {
         let set = set("relay", relay).unwrap();
         let whole = "https://campaign-api.autonomous.ai/api/v1/ai/v1/audio/transcriptions";
         assert_eq!(set.whole.address, whole);
+        assert!(set.on_the_relay);
     }
 
     #[test]

@@ -5,6 +5,7 @@ use crate::{
     door::{self, Read},
     recording,
     service::{Fault, Provider, Service, Setting},
+    setting::with_nearer,
     voices::{Made, Making, News, runtime},
 };
 use pai_bus::{
@@ -12,7 +13,7 @@ use pai_bus::{
     action::{Outcome as Result_, Server},
     monotonic_us, ready_or,
 };
-use pai_ipc::act_ends::ActEnds;
+use pai_ipc::{act_ends::ActEnds, near::Near};
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateStop,
     HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
@@ -111,6 +112,8 @@ pub struct Serve {
     /// Whose voice it speaks in now.
     voices: Box<dyn Fn() -> Vec<Setting>>,
     services: Vec<(Setting, Arc<Service>)>,
+    /// The relay's nearer server for the lamp's own voice.
+    near: Near,
     on: Handle,
     news: (mpsc::Sender<News>, mpsc::Receiver<News>),
     play: Publisher,
@@ -152,6 +155,7 @@ impl Serve {
             doors,
             desk: Desk::default(),
             open: HashMap::new(),
+            near: Near::default(),
             voices: Box::new(voices),
             services: Vec::new(),
             on: runtime()?,
@@ -185,6 +189,12 @@ impl Serve {
     /// The folders whose recordings it plays; none without.
     pub fn playing(mut self, folders: Vec<PathBuf>) -> Self {
         self.recordings = folders;
+        self
+    }
+
+    /// The relay's nearer server for the lamp's own voice; the relay's own address without.
+    pub fn nearer(mut self, near: Near) -> Self {
+        self.near = near;
         self
     }
 
@@ -327,11 +337,14 @@ impl Serve {
     /// open connection.
     fn voices(&mut self) -> Arc<Vec<Arc<Service>>> {
         let mut now = Vec::new();
-        for setting in (self.voices)() {
+        for (setting, near) in with_nearer((self.voices)(), &self.near) {
             let kept = self.services.iter().find(|(was, _)| *was == setting);
             let service = match kept {
                 Some((_, service)) => service.clone(),
-                None => match Service::new(setting.clone()) {
+                None => match near.map_or_else(
+                    || Service::new(setting.clone()),
+                    |near| Service::nearer(setting.clone(), near),
+                ) {
                     Ok(service) => Arc::new(service),
                     Err(why) => {
                         eprintln!("pai-speak: a voice can't be asked ({why:?})");

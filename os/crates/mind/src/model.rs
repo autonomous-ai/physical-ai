@@ -1,12 +1,13 @@
 //! The fast model, called once a line: an OpenAI-compatible streamed chat ([`ChatModel`]), the
 //! one the voice's second route asks on a lamp, from the same settings file; or a script for
 //! tests ([`Scripted`]).
+use pai_ipc::near::{self, Near, RELAY_HOST};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::VecDeque;
 use std::io;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -91,8 +92,6 @@ pub const THERE_WITHIN: Duration = Duration::from_secs(2);
 const MOST_SETTINGS_BYTES: u64 = 16_384;
 /// The model DeepSeek's route asks when the settings name none, as the voice's.
 pub const DEEPSEEK_MODEL: &str = "deepseek-flash";
-/// The company relay's host: its `.../ai` base takes `/v1`, and DeepSeek is reached under it.
-const RELAY_HOST: &str = "campaign-api.autonomous.ai";
 /// The most bytes of a key file.
 const MOST_KEY_BYTES: u64 = 4_096;
 
@@ -311,16 +310,12 @@ struct Connected {
     nth: u64,
 }
 
-/// The relay's nearer server for this model, as last said ([`ChatModel::is_near`]).
+/// This model at the relay's nearer server, while there is one ([`ChatModel::follow`]).
 #[derive(Default)]
-struct Near {
-    /// The same model asked there, on a connection of its own.
-    chat: Option<ChatModel>,
-    /// When the relay said so.
-    read_us: u64,
-    until: Option<std::time::Instant>,
-    /// It gave no answer: left alone until the relay has been asked again.
-    held: bool,
+struct Nearer {
+    near: Near,
+    /// Where it was named last, and the same model asked there, on a connection of its own.
+    chat: Option<(String, ChatModel)>,
 }
 
 /// An answer's head, or why there is none.
@@ -339,7 +334,7 @@ pub struct ChatModel {
     refusals: bool,
     /// The most the answer's head is waited for.
     head_within: Duration,
-    near: Arc<Mutex<Near>>,
+    nearer: Arc<Mutex<Nearer>>,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -412,7 +407,7 @@ impl ChatModel {
             last_used: Arc::default(),
             refusals: false,
             head_within: FIRST_WITHIN,
-            near: Arc::default(),
+            nearer: Arc::default(),
         })
     }
 
@@ -458,24 +453,17 @@ impl ChatModel {
 
     /// Whether it is asked at the relay's own address: only then may a nearer one take its place.
     pub fn on_the_relay(&self) -> bool {
-        let host = self.route.url.strip_prefix("https://");
-        host.and_then(|rest| rest.split('/').next()) == Some(RELAY_HOST)
+        near::on_the_relay(&self.route.url)
     }
 
-    /// The relay said at `read_us` that this model is nearer at `base` (none: at its own address).
-    /// Good for `RelayNear::GOOD_FOR` from now. One that failed is tried again once `read_us` moves.
-    pub fn is_near(&self, base: Option<&str>, read_us: u64) {
-        let url = base.map(|base| format!("{}/chat/completions", openai_base(base)));
-        let mut near = self.near.lock().unwrap_or_else(|held| held.into_inner());
-        if near.chat.as_ref().map(|chat| chat.route.url.as_str()) != url.as_deref() {
-            near.chat = url.and_then(|url| self.at(url).ok());
-            near.held = false;
-        }
-        if near.read_us != read_us {
-            near.read_us = read_us;
-            near.held = false;
-        }
-        near.until = Some(std::time::Instant::now() + pai_msgs::RelayNear::GOOD_FOR);
+    /// From now on this model and every clone of it is asked at the server `near` names, while it
+    /// names one.
+    pub fn follow(&self, near: Near) {
+        self.nearest().near = near;
+    }
+
+    fn nearest(&self) -> MutexGuard<'_, Nearer> {
+        self.nearer.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The same model at `url`, with this one standing behind it.
@@ -496,27 +484,30 @@ impl ChatModel {
             }),
             last_used: Arc::default(),
             head_within: crate::own::OWN_HEAD_WITHIN,
-            near: Arc::default(),
+            nearer: Arc::default(),
             ..self.clone()
         })
     }
 
-    /// The nearer one, while it is good and hasn't failed.
-    pub(crate) fn nearer(&self) -> Option<Self> {
-        let near = self.near.lock().unwrap_or_else(|held| held.into_inner());
-        let good = near.until.is_some_and(|at| std::time::Instant::now() < at);
-        (good && !near.held).then(|| near.chat.clone()).flatten()
+    /// The nearer one, while one is named that hasn't failed.
+    fn nearer(&self) -> Option<Self> {
+        let mut nearest = self.nearest();
+        let base = nearest.near.now()?;
+        if nearest.chat.as_ref().is_none_or(|(at, _)| *at != base) {
+            let chat = self.at(format!("{}/chat/completions", openai_base(&base)));
+            nearest.chat = Some((base, chat.ok()?));
+        }
+        nearest.chat.as_ref().map(|(_, chat)| chat.clone())
     }
 
     /// `chat` gave no answer, or not a whole one: if it is the nearer one, this one is asked until the
-    /// relay says anew.
+    /// relay has been asked again.
     fn hold(&self, chat: &Self, why: &str) {
-        let mut near = self.near.lock().unwrap_or_else(|held| held.into_inner());
-        if near.chat.as_ref().is_some_and(|now| now.same(chat)) && !near.held {
-            near.held = true;
-            eprintln!(
-                "pai-mind: its model's nearer server failed ({why}): asked at its own address"
-            );
+        let nearest = self.nearest();
+        if let Some((base, now)) = &nearest.chat
+            && now.same(chat)
+        {
+            nearest.near.failed(base, why);
         }
     }
 
@@ -526,13 +517,7 @@ impl ChatModel {
         if let Some(nearer) = self.nearer() {
             let (head, nth) = nearer.head(body, &gone).await;
             let why = match &head {
-                // Down, without the model's path, or shut to this lamp. A 400 or a 429 is the
-                // relay's own word on the ask, at either address.
-                Ok(answer) => match answer.status().as_u16() {
-                    500.. => Some("its error"),
-                    401 | 403 | 404 => Some("it refused"),
-                    _ => None,
-                },
+                Ok(answer) => near::fails(answer.status().as_u16()).then_some("it refused"),
                 Err(why) => Some(*why),
             };
             match why {

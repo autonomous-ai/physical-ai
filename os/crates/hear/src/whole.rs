@@ -12,21 +12,13 @@ const STALL: Duration = Duration::from_secs(10);
 #[derive(Clone)]
 pub struct Whole {
     client: reqwest::Client,
-    url: String,
-    key: String,
+    service: Service,
 }
 
 impl Whole {
     /// `service`'s address is the one that takes a whole recording, `https://…`.
     pub fn new(service: &Service) -> io::Result<Self> {
-        let asked = [
-            ("model", "nova-3-general"),
-            ("language", service.language.as_str()),
-            ("smart_format", "true"),
-        ];
-        let terms = service.terms.iter().map(|term| ("keyterm", term.as_str()));
-        let query = net::query(asked.into_iter().chain(terms));
-        let url = net::address(&service.address, &query, "https", "http")?;
+        url(service)?;
         let client = reqwest::Client::builder()
             .tls_backend_preconfigured(net::tls()?)
             // No answer sends the sound anywhere else.
@@ -37,16 +29,29 @@ impl Whole {
             .map_err(|_| io::Error::other("speech to text: no web client"))?;
         Ok(Self {
             client,
-            url: url.to_string(),
-            key: service.key.clone(),
+            service: service.clone(),
         })
     }
 
-    /// The words of `sound`, 16 kHz mono: none when it was read and there were none in it.
+    /// The words of `sound`, 16 kHz mono: none when it was read and there were none in it. The nearer
+    /// server, while there is one, has as long for them as a connection has to open; then the relay's
+    /// own address is asked.
     pub async fn read(&self, sound: &[i16]) -> io::Result<Option<String>> {
+        if let Some((there, nearer)) = self.service.nearer() {
+            let why = match tokio::time::timeout(CONNECT, self.read_at(&there, sound)).await {
+                Ok(Ok(words)) => return Ok(words),
+                Ok(Err(error)) => error.to_string(),
+                Err(_) => "no whole line in time".to_owned(),
+            };
+            nearer.failed(&why);
+        }
+        self.read_at(&self.service, sound).await
+    }
+
+    async fn read_at(&self, service: &Service, sound: &[i16]) -> io::Result<Option<String>> {
         let failed = |why: &str| io::Error::other(format!("speech to text, a whole line: {why}"));
-        let asked = (self.client.post(&self.url))
-            .bearer_auth(&self.key)
+        let asked = (self.client.post(url(service)?))
+            .bearer_auth(&service.key)
             .header("content-type", "audio/wav")
             .body(wav(sound)?)
             .send();
@@ -69,6 +74,18 @@ impl Whole {
             .trim();
         Ok((!words.is_empty()).then(|| words.to_owned()))
     }
+}
+
+/// Where `service` takes a whole recording, with what it is asked.
+fn url(service: &Service) -> io::Result<String> {
+    let asked = [
+        ("model", "nova-3-general"),
+        ("language", service.language.as_str()),
+        ("smart_format", "true"),
+    ];
+    let terms = service.terms.iter().map(|term| ("keyterm", term.as_str()));
+    let query = net::query(asked.into_iter().chain(terms));
+    Ok(net::address(&service.address, &query, "https", "http")?.to_string())
 }
 
 /// `sound` as a WAV file.
@@ -123,6 +140,8 @@ mod tests {
             key: "the-key".into(),
             language: "en".into(),
             terms: vec!["Hey Lamp".into()],
+            path: "listen",
+            near: Default::default(),
         };
         (service, sent)
     }
@@ -164,6 +183,35 @@ mod tests {
         ] {
             let error = read(status, body).await.unwrap_err().to_string();
             assert_eq!(error, format!("speech to text, a whole line: {why}"));
+        }
+    }
+
+    /// A nearer server reads the line while it can; one that can't costs the line nothing but time.
+    #[tokio::test]
+    async fn the_relays_own_address_stands_behind_the_nearer_server() {
+        let body = |words: &str| {
+            format!(
+                r#"{{"results":{{"channels":[{{"alternatives":[{{"transcript":"{words}"}}]}}]}}}}"#
+            )
+        };
+        for (status, words) in [
+            ("200 OK", "there"),
+            ("503 Busy", "own"),
+            ("404 None", "own"),
+        ] {
+            let (own, _sent) = service(answer("200 OK", &body("own"))).await;
+            let (there, asked) = service(answer(status, &body("there"))).await;
+            let now = pai_msgs::RelayNear {
+                read_us: 1,
+                listening: there.address.strip_suffix("/listen").map(str::to_owned),
+                ..Default::default()
+            };
+            own.near.told(pai_ipc::near::Service::Listening, &now);
+            let read = Whole::new(&own).unwrap().read(&[5; 10]).await;
+            assert_eq!(read.unwrap().as_deref(), Some(words), "{status}");
+            assert_eq!(own.nearer().is_some(), words == "there", "{status}");
+            let asked = String::from_utf8_lossy(&asked.await.unwrap()).into_owned();
+            assert!(asked.starts_with("POST /listen?model="), "{asked}");
         }
     }
 }
