@@ -1,10 +1,10 @@
 //! What a part of the lamp has to say by itself, set-up of a new Wi-Fi: a line as it is written, or a recording. It asks
-//! `pai-act`, the one door to the lamp's voice, which has `pai-speak` say it once its turn comes. Its start comes on
-//! `act/progress` and its end on `robot/outcome`, under the ask's own id.
+//! `pai-act`, the one door to the lamp's voice, which has `pai-speak` say it once its turn comes. Its start and
+//! its end come on `act/progress`, under the ask's own id.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
     ActAskReply, ActFrom, ActProgress, ActRequest, ActStatus, ActionKind, AnswerEnd, Priority,
-    RobotOutcome, StepAction, TalkPiece, Went,
+    StepAction, TalkPiece, Went,
 };
 use serde_json::json;
 use std::{
@@ -288,7 +288,7 @@ pub fn fake_act(
         };
         let end = json!({"ask": ask, "cause": null, "who": "voice", "what": "say", "outcome": outcome,
             "why": why, "at_us": now_us, "took_ms": 1});
-        let end: RobotOutcome = serde_json::from_value(end).expect("an end");
+        let end: pai_msgs::RobotOutcome = serde_json::from_value(end).expect("an end");
         let _ = ends.tell(now_us, &end);
     };
     std::thread::spawn(move || {
