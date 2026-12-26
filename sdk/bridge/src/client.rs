@@ -562,6 +562,15 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
+        // Programs no longer publish it: it is the lamp's controls' own.
+        if channel.topic == pai_msgs::ControlsState::TOPIC {
+            let why = format!(
+                "{} is the controls' own topic: no client publishes on it",
+                channel.topic
+            );
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
         // What stays on the lamp is told by the lamp's own parts alone: one
         // a client wrote would be taken as theirs (the voice's "why did you
         // do that?" reads what the lamp did).

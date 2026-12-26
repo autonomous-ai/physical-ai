@@ -1084,6 +1084,47 @@ async fn no_client_publishes_on_what_stays_on_the_lamp() {
     }
 }
 
+/// Programs no longer publish `controls/state`: they are told so, and its
+/// readers hear the controls.
+#[tokio::test]
+async fn no_client_publishes_on_the_controls_own_topic() {
+    use pai_msgs::ControlsState;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    let refused = "controls/state is the controls' own topic: no client publishes on it";
+    client
+        .send(advertise(1, ControlsState::TOPIC, Some("latest")))
+        .await;
+    assert_eq!(status(&mut client).await, refused);
+    assert_eq!(lamp.bus.declaration(ControlsState::TOPIC).unwrap(), None);
+    let mut reader = lamp.bus.subscribe(ControlsState::TOPIC, "test").unwrap();
+    let mut controls = lamp
+        .bus
+        .publisher_declared(
+            ControlsState::TOPIC,
+            &ControlsState::declaration(),
+            "controls",
+        )
+        .unwrap();
+    client.send(advertise(2, ControlsState::TOPIC, None)).await;
+    assert_eq!(status(&mut client).await, refused);
+    client.publish(1, json!({"by": "a client"})).await;
+    client.publish(2, json!({"by": "a client"})).await;
+    let until = Instant::now() + Duration::from_secs(1);
+    let mut heard = 0;
+    while Instant::now() < until {
+        controls
+            .publish_json(pai_bus::monotonic_us(), &json!({"by": "controls"}))
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        while let Some(message) = reader.recv(Duration::ZERO).unwrap() {
+            assert_eq!(message.json().unwrap(), json!({"by": "controls"}));
+            heard += 1;
+        }
+    }
+    assert!(heard > 0, "the controls themselves are heard");
+}
+
 /// What the lamp feels stays on the lamp though its state leaves it (#1671,
 /// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`): a client subscribed to
 /// `expression/state` gets the kept value and a new one with every other field,
