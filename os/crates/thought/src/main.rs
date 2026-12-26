@@ -887,7 +887,10 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     fresh.model_answered |= decision.model_answered();
                     if decision.cause == MindCause::Line {
-                        let answered = decision.model_answered();
+                        let answered = match decision.model_answered() {
+                            true => stream::Became::Answered,
+                            false => stream::Became::Nothing,
+                        };
                         let lines = decision.also.iter().chain([&decision.cause_id]);
                         fresh.answered.extend(lines.map(|line| (line.clone(), answered)));
                     }

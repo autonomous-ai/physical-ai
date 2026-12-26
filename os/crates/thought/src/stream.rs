@@ -281,6 +281,16 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     }
 }
 
+/// What became of a line said to the lamp.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Became {
+    /// The voice said or did something to it.
+    Answered,
+    Nothing,
+    /// It was a stop or a "wait".
+    Stop,
+}
+
 /// What arrived since the last poll.
 #[derive(Clone, Debug, Default)]
 pub struct Fresh {
@@ -303,8 +313,8 @@ pub struct Fresh {
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
-    /// What became of lines said to the lamp (`mind/decision`): whether the voice said or did something.
-    pub answered: Vec<(String, bool)>,
+    /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
+    pub answered: Vec<(String, Became)>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
     /// The words of those that had any, each with when it was heard: told in every moment for
@@ -343,9 +353,9 @@ impl Fresh {
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
     /// An early one is no no: the stream itself may still take that line as for the lamp.
     pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
-        // A stop or a "wait" is said to the lamp and opens nothing: the voice says nothing to it.
+        // A stop or a "wait" is said to the lamp and opens nothing: there is nothing to say to it.
         if verdict.to_the_lamp() == Some(true) && !verdict.called.open && !verdict.line.is_empty() {
-            self.answered.push((verdict.line.clone(), false));
+            self.answered.push((verdict.line.clone(), Became::Stop));
         }
         // The line itself comes before `pai-gate`'s word on it.
         if verdict.kind == Some(pai_msgs::CallKind::Stop) {
@@ -1123,8 +1133,8 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
-    /// Whether the voice said or did something to a line, by its id (`mind/decision`).
-    answered: Vec<(String, bool)>,
+    /// What became of lines said to the lamp, by their ids ([`Fresh::answered`]).
+    answered: Vec<(String, Became)>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
     /// next moment may show.
     recent: std::collections::VecDeque<Frame>,
@@ -1839,11 +1849,14 @@ impl Stream {
     /// "for me" is no word on either: it was told that its voice had answered a line said to somebody else,
     /// and wished the same again (the laptop team's busy room, 26 Dec).
     fn why_left(&self, to: &str, voice: &str) -> String {
-        let of = |(line, _): &&(String, bool)| line == to;
+        let of = |(line, _): &&(String, Became)| line == to;
         let called = self.called.iter().find(|(line, _)| line == to);
         match (self.answered.iter().find(of), called) {
-            (Some((_, false)), _) => "not said, and your voice said nothing to it".to_owned(),
-            (Some((_, true)), _) => format!("not said, your voice {voice}"),
+            (Some((_, Became::Stop)), _) => "not said: they asked you to stop".to_owned(),
+            (Some((_, Became::Nothing)), _) => {
+                "not said, and your voice said nothing to it".to_owned()
+            }
+            (Some((_, Became::Answered)), _) => format!("not said, your voice {voice}"),
             (None, Some((_, called))) if called.open && voice == ANSWERS_NOW => {
                 format!("not said, your voice {voice}")
             }
@@ -2224,6 +2237,10 @@ impl Stream {
         }
         keep_newest(&mut self.called, MOST_KEPT);
         for (line, answered) in std::mem::take(&mut fresh.answered) {
+            // That it was a stop stands: its decision says only that nothing was said.
+            if self.answered.contains(&(line.clone(), Became::Stop)) {
+                continue;
+            }
             self.answered.retain(|(of, _)| *of != line);
             self.answered.push((line, answered));
         }

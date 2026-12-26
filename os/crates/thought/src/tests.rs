@@ -1586,6 +1586,7 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
 /// the line now, never the step's own "for me": whom it was for, and what the voice made of it.
 #[tokio::test]
 async fn what_was_left_to_the_talker_is_told_with_why() {
+    use crate::stream::Became;
     use pai_msgs::{Called, CalledWhy};
     let judged = |open: bool| Called {
         open,
@@ -1595,15 +1596,21 @@ async fn what_was_left_to_the_talker_is_told_with_why() {
     for (called, answered, now, was) in [
         (
             Some(true),
-            Some(true),
+            Some(Became::Answered),
             "not said, your voice is answering them now",
             "not said, your voice answered them",
         ),
         (
             Some(true),
-            Some(false),
+            Some(Became::Nothing),
             "not said, your voice is answering them now",
             "not said, and your voice said nothing to it",
+        ),
+        (
+            Some(false),
+            Some(Became::Stop),
+            "not said: that wasn't said to you",
+            "not said: they asked you to stop",
         ),
         (
             Some(true),
@@ -1619,7 +1626,7 @@ async fn what_was_left_to_the_talker_is_told_with_why() {
         ),
         (
             None,
-            Some(true),
+            Some(Became::Answered),
             "not said: whether that was said to you isn't known yet",
             "not said, your voice answered them",
         ),
@@ -1639,7 +1646,7 @@ async fn what_was_left_to_the_talker_is_told_with_why() {
         stream.poll(1_000_000, &awake(), first);
         until_said(&mut stream, 2_000_000, &awake()).await;
         let later = Fresh {
-            answered: answered.map(|said| (line, said)).into_iter().collect(),
+            answered: answered.map(|became| (line, became)).into_iter().collect(),
             ..Fresh::default()
         };
         stream.poll(2_500_000, &awake(), later);
@@ -1661,7 +1668,7 @@ async fn what_was_left_to_the_talker_is_told_with_why() {
     let stop = json!({"line": "line-3", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
         "settled": true, "kind": "stop"});
     stopped.judged(serde_json::from_value(stop).unwrap());
-    assert_eq!(stopped.answered, [("line-3".to_owned(), false)]);
+    assert_eq!(stopped.answered, [("line-3".to_owned(), Became::Stop)]);
     let not_ours = json!({"line": "line-4", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
         "settled": true});
     stopped.judged(serde_json::from_value(not_ours).unwrap());
