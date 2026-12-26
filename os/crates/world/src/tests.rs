@@ -773,7 +773,14 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
             .unwrap();
         // Called 16 s ago, and the line begun then ends only now: past the call's own 15 s.
         let mut world = World::new();
-        until(&mut world, &mut ears, || {}, |_| true);
+        // The mind that is there first: the test before left another's word on the topic.
+        let mut counts = Counts::default();
+        let started = Instant::now();
+        while counts.received == 0 || started.elapsed() < Duration::from_millis(50) {
+            assert!(started.elapsed() < Duration::from_secs(2), "no mind heard");
+            thinks.alive().unwrap();
+            look(&mut world, &mut ears, None, &mut counts);
+        }
         let (now, line) = (monotonic_us(), format!("l-{hears_again}"));
         world.name_heard(now - 16 * S);
         let turn = |state: &str, at: u64| -> HearingTurn {
