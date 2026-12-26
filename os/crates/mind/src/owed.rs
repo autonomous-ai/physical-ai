@@ -27,6 +27,9 @@
 //!   was written before that, or before memory forgot something, is written anew.
 //! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
 //!   So it is while the voice's own service is away (`voice/link`): those are rendered already.
+mod body;
+pub use body::serve_body;
+
 use crate::acts::{SCHEDULE_CALL, WORK_TOLD};
 use crate::held::split;
 use crate::model::Ask;
@@ -119,6 +122,8 @@ pub(crate) struct Owed {
 /// Who keeps it, and is told once they had it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Of {
+    /// A body asking for help and the last time it confirmed the need.
+    Body { seen: Instant },
     /// `pai-schedule`: a timer or a reminder.
     Schedule,
     /// `pai-tasks`: the word `word` of the work `id` ([`TaskWork::untold`]).
@@ -264,6 +269,7 @@ fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
 impl Owed {
     fn new(of: Of, begins: String, item: Value) -> Self {
         let what = match of {
+            Of::Body { .. } => body::WHAT,
             Of::Schedule => WHAT,
             Of::Work { .. } => WORK_WHAT,
         };
@@ -330,6 +336,11 @@ impl Owed {
             || (self.cut > 0 && self.heard.is_empty() && why == UNSAID);
         let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
         let cut = end.outcome == Went::Cut && !unheard;
+        if matches!(self.of, Of::Body { .. }) {
+            // A request for help is said once, even when interrupted.
+            // A model choosing silence has no stock sentence behind it.
+            self.said |= cut || matches!(why, UNSAID | NO_WORDS | MODEL | LATE);
+        }
         if cut {
             self.cut += 1;
         }
@@ -504,6 +515,12 @@ impl Mind {
         owed.forget(self.senses.forgot_us());
         owed.theirs = false;
         owed.begun_us = clock::now_us();
+        if matches!(owed.of, Of::Body { .. }) {
+            return Some(match owed.written.clone() {
+                Some(written) => Wording::Again(written),
+                None => Wording::Ask(format!("{} {}", body::ASK, owed.item)),
+            });
+        }
         if owed.of != Of::Schedule {
             owed.sent_with = owed.all();
             // Its plain words are of the person's own work, so none are rendered.
@@ -659,6 +676,8 @@ impl Mind {
         let mut notes = Vec::new();
         for one in owed.iter_mut().filter(|one| !one.said) {
             let theirs = match (&one.of, to) {
+                // Never inject a plea into an unrelated answer too.
+                (Of::Body { .. }, _) => false,
                 (Of::Schedule, _) | (_, To::Room) => true,
                 (Of::Work { person, .. }, To::One(asks)) => {
                     person.is_some() && person.as_deref() == asks
@@ -1119,6 +1138,153 @@ mod tests {
             Arc::new(Hands(room.clone())),
         );
         (room, mind, model)
+    }
+
+    fn body(since_us: u64, state: pai_msgs::HelpState) -> pai_msgs::Diagnostic {
+        use pai_msgs::{BodyHelp, BodyNeed, BodyPart};
+        let help = BodyHelp {
+            since_us,
+            state,
+            need: BodyNeed::GentlyCenter,
+            joint: BodyPart::HeadRoll,
+        };
+        pai_msgs::Diagnostic::new(pai_msgs::Level::Error, "body", "legacy words")
+            .with(BodyHelp::KEY, serde_json::to_string(&help).unwrap())
+    }
+
+    #[tokio::test]
+    async fn body_help_is_worded_once_and_the_next_episode_is_new() {
+        use pai_msgs::HelpState::*;
+        let (room, mind, model) = lamp(vec![Turn::says(&["Could you gently straighten my head?"])]);
+        room.no_call.store(true, Ordering::SeqCst);
+        let first = body(42, Asking);
+        mind.body_report(&first);
+        mind.body_report(&first);
+        let asks = room.asked.lock().unwrap().clone();
+        assert_eq!(asks[0], asks[1]);
+        assert!(worded(&mind, &asks[0]).await.said);
+        let prompt = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            prompt.contains("head_roll") && prompt.contains("gently_center"),
+            "{prompt}"
+        );
+        assert!(!prompt.contains("legacy words"));
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.body_report(&first);
+        mind.body_report(&first);
+        assert_eq!(room.asked.lock().unwrap().len(), 2);
+        assert_eq!(
+            room.said.lock().unwrap()[..],
+            ["Could you gently straighten my head?"]
+        );
+        mind.body_report(&body(42, PoseBackInRange));
+        mind.body_report(&body(92, Asking));
+        assert_ne!(owed_id(&mind), asks[0].id);
+        assert_eq!(acks(&room), 0);
+    }
+
+    #[tokio::test]
+    async fn body_help_cleared_while_queued_cannot_be_spoken() {
+        use pai_msgs::HelpState::*;
+        let (room, mind, model) = lamp(vec![]);
+        mind.body_report(&body(42, Asking));
+        assert!(room.asked.lock().unwrap().is_empty(), "on a call");
+        room.no_call.store(true, Ordering::SeqCst);
+        room.shut.store(true, Ordering::SeqCst);
+        mind.body_report(&body(42, Asking));
+        assert!(room.asked.lock().unwrap().is_empty(), "muted");
+        room.shut.store(false, Ordering::SeqCst);
+        mind.body_report(&body(42, Asking));
+        let ask = room.asked.lock().unwrap()[0].clone();
+        assert!(mind.body_turn_current(&ask.id));
+        mind.body_report(&pai_msgs::Diagnostic::ok("camera"));
+        assert!(mind.body_turn_current(&ask.id));
+        mind.body_report(&body(42, Quiet));
+        assert!(!mind.body_turn_current(&ask.id));
+        mind.body_report(&body(42, PoseBackInRange));
+        assert!(!worded(&mind, &ask).await.said);
+        assert!(model.asked().is_empty());
+        assert!(room.said.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn body_help_never_falls_back_to_a_stock_line() {
+        let (room, mind, _) = lamp(vec![Turn::says(&["[quiet]"])]);
+        room.no_call.store(true, Ordering::SeqCst);
+        let first = body(42, pai_msgs::HelpState::Asking);
+        mind.body_report(&first);
+        let ask = room.asked.lock().unwrap()[0].clone();
+        assert!(!worded(&mind, &ask).await.said);
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::UNSAID)));
+        mind.body_report(&first);
+        assert_eq!(room.asked.lock().unwrap().len(), 1);
+        assert!(room.said.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn body_help_already_heard_survives_a_mind_restart_or_a_cut() {
+        use pai_msgs::HelpState::Asking;
+        let (room, mind, _) = lamp(vec![]);
+        room.no_call.store(true, Ordering::SeqCst);
+        *room.world.lock().unwrap() = json!({"self": {"last": [
+            {"ask": "body-help-42-987", "outcome": "did"}
+        ]}});
+        mind.body_report(&body(42, Asking));
+        assert!(room.asked.lock().unwrap().is_empty());
+        mind.body_report(&body(99, Asking));
+        *room.heard.lock().unwrap() = Some(3);
+        *room.end.lock().unwrap() = Some((Went::Cut, None));
+        mind.body_report(&body(99, Asking));
+        assert_eq!(room.asked.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn body_help_on_the_diagnostics_bus_is_withdrawn_on_recovery() {
+        use pai_msgs::{Diagnostic, HelpState};
+        let root = tempfile::Builder::new()
+            .prefix("ask")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = pai_bus::Bus::new(root.path())
+            .unwrap()
+            .rescan_every(Duration::ZERO);
+        let mut reports = bus
+            .publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "body")
+            .unwrap();
+        let (room, mind, _) = lamp(vec![]);
+        room.no_call.store(true, Ordering::SeqCst);
+        let stop = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let reader = scope.spawn(|| serve_body(&bus, &mind, &stop));
+            let until = Instant::now() + Duration::from_secs(5);
+            let mut asked: Option<String> = None;
+            let mut withdrawn = false;
+            while Instant::now() < until && !reader.is_finished() {
+                let state = if asked.is_some() {
+                    HelpState::PoseBackInRange
+                } else {
+                    HelpState::Asking
+                };
+                if reports
+                    .publish_json(clock::now_us(), &body(42, state))
+                    .is_err()
+                {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+                if let Some(id) = &asked {
+                    if !mind.body_turn_current(id) {
+                        withdrawn = true;
+                        break;
+                    }
+                } else {
+                    asked = room.asked.lock().unwrap().first().map(|a| a.id.clone());
+                }
+            }
+            stop.store(true, Ordering::SeqCst);
+            reader.join().unwrap().unwrap();
+            assert!(withdrawn, "no recovery for {asked:?}");
+        });
     }
 
     fn one(delivery: u64) -> ScheduleDue {

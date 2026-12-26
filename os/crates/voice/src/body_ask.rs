@@ -1,3 +1,6 @@
+//! Compatibility for older bodies only. For reports with `body_help`
+//! the mind owns the request, even if this voice cannot decode its version.
+//!
 //! The body's ask, said aloud (#2938). A body that refuses to start for
 //! its pose lets go (or holds a head tipped up) and says on `diagnostics`
 //! what it needs a person to do ([`pai_body::ask::asks`]); a body that runs
@@ -79,6 +82,16 @@ impl BodyAsk {
     /// the first ask of an episode is said.
     pub fn read(&mut self, report: &Diagnostic, now_us: u64) -> Option<String> {
         if report.name != pai_body::ask::SOURCE {
+            return None;
+        }
+        // With a structured report the mind owns the telling, including
+        // on a later call. Keep this reader for a body one build behind.
+        if report
+            .values
+            .iter()
+            .any(|v| v.key == pai_msgs::BodyHelp::KEY)
+        {
+            self.episode = None;
             return None;
         }
         let Some(ask) = pai_body::ask::asks(report) else {
@@ -274,6 +287,22 @@ mod tests {
 
     fn asking(message: &str) -> Diagnostic {
         body(Level::Error, message, "starting")
+    }
+
+    #[test]
+    fn a_structured_ask_is_the_minds_even_after_a_call() {
+        use pai_msgs::{BodyHelp, BodyNeed, BodyPart, HelpState};
+        let mut ask = BodyAsk::default();
+        let fact = BodyHelp {
+            joint: BodyPart::BaseYaw,
+            need: BodyNeed::GentlyCenter,
+            state: HelpState::Asking,
+            since_us: 42,
+        };
+        let report = asking(ASK).with(BodyHelp::KEY, serde_json::to_string(&fact).unwrap());
+        let _ = ask.read(&asking(ASK), 1);
+        assert_eq!(ask.read(&report, 42), None);
+        assert_eq!(ask.called(AGAIN_AFTER_US + 42), None);
     }
 
     #[test]

@@ -288,7 +288,7 @@ Design section 5 names skills made by voice as a family that goes, and the mind 
 | `alone_guard::Monitor` | `say/alone_guard.rs:21` | An agent's answer to a read is said only while the owner is seen alone | Kept: R12 (`pai-voice`). Not in R12's list: for the PM | — | `PAI_SAY=on` |
 | `unplug_guard::deadline` | `say/unplug_guard.rs:137` | "You can unplug me" plays only on fresh proof from the body | Kept: the proof is `pai-body`'s; the voice checks it as it speaks | 42 | `PAI_UNPLUG=on` |
 | `ask::permitted` | `say/action/ask.rs:79` | Who may claim `person` on `voice/say`; a lower claim is `outranked`, a late one `too_late` | Contract ("An ask, a claim, an outcome") | — | `PAI_BUS=on` |
-| `BodyAsk::called` | `body_ask.rs:94` | The body's plea is said once per let-go, and again only when called by name | Contract (a warning in its skill's own words) | — | `PAI_BUS=on` |
+| `BodyAsk::called` | `body_ask.rs:94` | Older reports only. The body's plea is said once per let-go, and again only when called by name | Contract (a warning in its skill's own words) | — | `PAI_BUS=on` |
 
 Off in the product, and dropped: `make_queue::on` (`make_queue.rs:89`), `long_make::on` (`long_make.rs:91`), `app_context::on` (`app_context.rs:64`), the walk's exercises (`tools/walk_runtime.rs:175`) and `devices_tools::tools` (`devices_tools.rs:101`).
 

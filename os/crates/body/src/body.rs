@@ -42,6 +42,7 @@ use crate::{
     protocol::{ReadOnlyRequest, ReadWindow, StatusFlags, StatusParser},
     units::ENCODER_MAX,
 };
+use pai_msgs::{BodyNeed, BodyPart};
 use serde::Serialize;
 use std::{borrow::Cow, io, time::Duration};
 
@@ -2280,6 +2281,12 @@ pub struct Glimpse {
     /// is found out of where it may start, and this is what it asks of a
     /// person, in words the voice can say. `None` on every other step.
     pub waiting: Option<&'static str>,
+    /// The joint and help needed, independent of diagnostic wording.
+    #[serde(skip)]
+    pub help: Option<(BodyPart, BodyNeed)>,
+    /// Still waiting, but no longer asking for help.
+    #[serde(skip)]
+    pub help_quiet: bool,
     /// The run will not stand, and this is what its owner can do about it,
     /// in words the voice can say (`crate::ask`, #6834). `None` while it
     /// may stand.
@@ -2533,6 +2540,8 @@ pub struct BodyReport {
     pub standing: Option<Standing>,
     /// Why it would not stand, though it ran as a folded lamp.
     pub standing_refused: Option<String>,
+    #[serde(skip)]
+    stand_help: Option<(BodyPart, BodyNeed)>,
     /// The same, as its owner is asked (`Glimpse::stand_ask`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stand_ask: Option<&'static str>,
@@ -4625,7 +4634,7 @@ enum NoFold {
     Refused(String),
     /// An arm joint round past the end of its range (`WRAP_UNDER_FOLD`):
     /// no goal may be given to it; a hand brings it back.
-    Wrapped(String),
+    Wrapped(Joint, String),
     /// The anti-tip gate: the path would take the centre of gravity farther
     /// off the base's axis than where it was found or rests folded.
     Tips(String),
@@ -4634,7 +4643,7 @@ enum NoFold {
 impl NoFold {
     fn why(&self) -> &str {
         match self {
-            Self::Refused(why) | Self::Tips(why) | Self::Wrapped(why) => why,
+            Self::Refused(why) | Self::Tips(why) | Self::Wrapped(_, why) => why,
         }
     }
 }
@@ -5076,12 +5085,15 @@ fn fold_plan(
     for (index, joint) in ARM.iter().enumerate() {
         let at = arm[index].position;
         if up.folded[index].saturating_sub(at) > WRAP_UNDER_FOLD {
-            return Some(Err(NoFold::Wrapped(format!(
-                "the {} at {at} is round past the end of its range ({} under folded {}): a hand brings it back",
-                arm_part(*joint),
-                up.folded[index] - at,
-                up.folded[index]
-            ))));
+            return Some(Err(NoFold::Wrapped(
+                *joint,
+                format!(
+                    "the {} at {at} is round past the end of its range ({} under folded {}): a hand brings it back",
+                    arm_part(*joint),
+                    up.folded[index] - at,
+                    up.folded[index]
+                ),
+            )));
         }
     }
     let (_, offs) = on_the_way(up, arm.map(|sample| sample.position));
@@ -5558,11 +5570,40 @@ pub const WAIT_READ_LATE: Duration = Duration::from_millis(500);
 /// What it says, no longer asking, once `WAIT_ASKING` has passed.
 pub use crate::ask::STOPPED_ASKING;
 
+fn part(joint: Joint) -> BodyPart {
+    match joint {
+        Joint::BaseYaw => BodyPart::BaseYaw,
+        Joint::BasePitch => BodyPart::Shoulder,
+        Joint::ElbowPitch => BodyPart::Elbow,
+        Joint::WristRoll => BodyPart::HeadRoll,
+        Joint::WristPitch => BodyPart::HeadPitch,
+    }
+}
+
+fn stopped_part(stop: &Stop) -> BodyPart {
+    match stop {
+        Stop::Tracking { joint, .. }
+        | Stop::Load { joint, .. }
+        | Stop::Drift { joint, .. }
+        | Stop::Status { joint, .. }
+        | Stop::Temperature { joint, .. }
+        | Stop::Window { joint, .. }
+        | Stop::Overload { joint, .. }
+        | Stop::BadRead { joint, .. }
+        | Stop::BadTemperature { joint, .. } => Joint::ALL
+            .into_iter()
+            .find(|j| j.id() == *joint)
+            .map_or(BodyPart::Arm, part),
+        _ => BodyPart::Arm,
+    }
+}
+
 /// A start refused for a pose a hand can set straight (#2602): where each
 /// of pitch, roll and yaw may be found and start, the joints let go while
 /// it waits, and what it asks.
 #[derive(Clone, Debug)]
 struct PoseWait {
+    help: (BodyPart, BodyNeed),
     ranges: [(u16, u16); 3],
     joints: Vec<Joint>,
     say: &'static str,
@@ -5637,6 +5678,14 @@ fn pose_wait(
         joints.retain(|joint| *joint != Joint::WristPitch);
     }
     Some(PoseWait {
+        help: (
+            part(COMMANDED[out]),
+            if propped {
+                BodyNeed::HeadHeldUpNeedsSupport
+            } else {
+                BodyNeed::GentlyCenter
+            },
+        ),
         ranges,
         joints,
         say: if propped { PROPPED } else { SET_STRAIGHT[out] },
@@ -5966,6 +6015,8 @@ fn wait_in_range<P: PortIo, R: Runtime>(
                 watch(&Glimpse {
                     gesture_fates,
                     waiting: Some(say),
+                    help: Some(wait.help),
+                    help_quiet: late,
                     ..glimpse_of(Glimpse::default(), report.steps, &now, pose)
                 });
                 let positions = now.map(|sample| sample.position);
@@ -6626,6 +6677,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         standing: None,
         standing_refused: None,
         stand_ask: None,
+        stand_help: None,
         own_ranges: None,
         app_reach: None,
         torque_writes: 0,
@@ -7001,6 +7053,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         standing = None;
         report.standing_refused = Some("a lamp that stands needs a home".into());
         report.stand_ask = Some(STAND_NO_HOME);
+        report.stand_help = Some((BodyPart::Body, BodyNeed::SetUpHome));
     }
 
     // Told to take hold: a joint found without torque, which would be a
@@ -7056,6 +7109,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     report.pose_wait = Some(PoseWait {
                         ranges: [(0, 4_095); 3],
                         joints: without,
+                        help: (part(arm), BodyNeed::GentlyFoldArm),
                         say: ARM_FOLD,
                         arm: Some(up.folded),
                         follow_arm: false,
@@ -7208,6 +7262,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             report.pose_wait = Some(PoseWait {
                 ranges: [(0, 4_095); 3],
                 joints: ARM.to_vec(),
+                help: (BodyPart::Arm, BodyNeed::GentlyFoldArm),
                 say: ARM_FOLD,
                 arm: Some(up.folded),
                 follow_arm: !rests,
@@ -7223,7 +7278,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // lies (taken hold of if found without torque), the lamp asks for a
         // hand, gives way to it and follows it until the arm is folded; then
         // it starts. Torque is never written off.
-        if let Some(Err(NoFold::Wrapped(why))) = &plan
+        if let Some(Err(NoFold::Wrapped(joint, why))) = &plan
             && limits.refused_let_go
         {
             eprintln!(
@@ -7248,6 +7303,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             report.pose_wait = Some(PoseWait {
                 ranges: [(0, 4_095); 3],
                 joints: ARM.to_vec(),
+                help: (part(*joint), BodyNeed::ArmWrappedBringForwardThenGentlyFold),
                 say: ARM_WRAPPED,
                 arm: Some(up.folded),
                 follow_arm: true,
@@ -7363,6 +7419,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             report.pose_wait = Some(PoseWait {
                                 ranges: [(0, 4_095); 3],
                                 joints: ARM.to_vec(),
+                                help: (part(joint), BodyNeed::GentlyFoldArm),
                                 say: ARM_FOLD,
                                 arm: Some(up.folded),
                                 follow_arm: false,
@@ -7391,6 +7448,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         report.pose_wait = Some(PoseWait {
                             ranges: [(0, 4_095); 3],
                             joints: ARM.to_vec(),
+                            help: (stopped_part(&stop), BodyNeed::RecoveryStoppedGentlyFoldArm),
                             say: ARM_HELD,
                             arm: Some(up.folded),
                             follow_arm: true,
@@ -7425,17 +7483,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             otherwise |= off > f32::from(Standing::FOUND_SLACK);
             if arm_profiles[index].0 != 1 {
                 otherwise = true;
-                why.get_or_insert((format!("{joint} torque is not on"), STAND_FAULT));
+                why.get_or_insert((
+                    format!("{joint} torque is not on"),
+                    STAND_FAULT,
+                    (part(*joint), BodyNeed::ArmFaultPowerCycle),
+                ));
             } else if sample.status & !StatusFlags::OVERLOAD != 0 {
                 otherwise = true;
                 why.get_or_insert((
                     format!("{joint} status is {:#04x}", sample.status),
                     STAND_FAULT,
+                    (part(*joint), BodyNeed::ArmFaultPowerCycle),
                 ));
             } else if sample.temperature >= Standing::TEMPERATURE {
                 why.get_or_insert((
                     format!("{joint} is at {} already", sample.temperature),
                     STAND_WARM,
+                    (part(*joint), BodyNeed::ArmHotCoolBeforePowerCycle),
                 ));
                 warm.get_or_insert(Stop::Temperature {
                     joint: joint.id(),
@@ -7448,7 +7512,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 if let Some(not) = &not_folded {
                     said.push_str(&format!("; it is not folded: {not}"));
                 }
-                why.get_or_insert((said, STAND_OFF_WAY));
+                why.get_or_insert((
+                    said,
+                    STAND_OFF_WAY,
+                    (part(*joint), BodyNeed::ArmOffPathGentlyFoldThenPowerCycle),
+                ));
             }
         }
         // Up on its way and only too warm: left up and held it may heat on,
@@ -7458,10 +7526,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             why = None;
         }
         match why {
-            Some((why, ask)) => {
+            Some((why, ask, help)) => {
                 standing = None;
                 report.standing_refused = Some(why);
                 report.stand_ask = Some(ask);
+                report.stand_help = Some(help);
                 // An arm that cannot be folded: refused as before.
                 if let Some(why) = refusal.take() {
                     report.stop = refused(why);
@@ -7716,6 +7785,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     found[joint.index()].status
                 ));
                 report.stand_ask = Some(STAND_FAULT);
+                report.stand_help = Some((part(joint), BodyNeed::ArmFaultPowerCycle));
             }
         }
     }
@@ -7945,6 +8015,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     report.pose_wait = Some(PoseWait {
                         ranges: [(0, 4_095); 3],
                         joints: ARM.to_vec(),
+                        help: (stopped_part(&stop), BodyNeed::RecoveryStoppedGentlyFoldArm),
                         say: ARM_HELD,
                         arm: Some(up.folded),
                         follow_arm: true,
@@ -12905,6 +12976,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             eased: report.eased,
             stands: standing.is_some(),
             stand_ask: report.stand_ask,
+            help: report.stand_help,
+            help_quiet: false,
             stand,
             sits: rest.posture().is_some(),
             arm_goals: arm_written,
@@ -14027,6 +14100,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             ARM[index], off[index]
                         ));
                         report.stand_ask = Some(STAND_OFF_WAY);
+                        report.stand_help = Some((
+                            part(ARM[index]),
+                            BodyNeed::ArmOffPathGentlyFoldThenPowerCycle,
+                        ));
                     }
                     None => stand = if lift < 0.05 { 0.0 } else { unsmooth(lift) },
                 }
