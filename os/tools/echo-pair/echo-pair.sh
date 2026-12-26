@@ -9,6 +9,8 @@
 # and again, and what is left of them after the canceller must be nobody's call. Then the usual story, for a person's
 # "stop" over it: so let the other player begin 150 s after GO.
 #
+# STORY=/path/own.wav plays that sound as it is (24 kHz, 16 bits, mono, 320 s at most): the lamp's own voice, for one.
+#
 # Takes about 5 minutes. The lamp's voice is off meanwhile. Another player may speak over the story: it is 20 s alone at
 # first, and the line GO says when it begins. Only on a test lamp, with nobody else in the room: the raw sound is kept.
 # It lands in ~/lamp-voice-data/echo/pairs/LABEL (0700) on this Mac and is removed from the lamp:
@@ -26,6 +28,17 @@ OUT=$HOME/lamp-voice-data/echo/pairs/$LABEL
 lamp() { ../played/lamp_ssh "$@"; }
 umask 077
 mkdir -p "$OUT"
+case "$STORY" in
+*.wav)
+  python3 - "$STORY" <<'PY'
+import sys, wave
+w = wave.open(sys.argv[1])
+if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (24000, 1, 2) or w.getnframes() > 320 * 24000:
+    sys.exit("the sound must be 24 kHz, mono, 16 bits, 320 s at most")
+PY
+  cp "$STORY" "$OUT/story.wav"
+  ;;
+*)
 say -v "${VOICE:-Samantha}" -r 110 -f "$STORY" -o "$OUT/raw.wav" --file-format=WAVE --data-format=LEI16@24000
 # At -18 dBFS while it speaks, about what a speech service gives, and never over full scale.
 python3 - "$OUT/raw.wav" "$OUT/story.wav" <<'PY'
@@ -40,6 +53,8 @@ o = wave.open(sys.argv[2], "wb"); o.setnchannels(1); o.setsampwidth(2); o.setfra
 print(f"story: {len(y) / rate:.0f} s, gain {20 * math.log10(gain):.1f} dB")
 PY
 rm "$OUT/raw.wav"
+  ;;
+esac
 LONG=$(python3 -c 'import sys,wave; w=wave.open(sys.argv[1]); print(w.getnframes()//w.getframerate()+8)' "$OUT/story.wav")
 DIR=/run/echo-pair
 lamp "sudo -n sh -c 'umask 077; mkdir $DIR && cat > $DIR/story.wav'" < "$OUT/story.wav"
