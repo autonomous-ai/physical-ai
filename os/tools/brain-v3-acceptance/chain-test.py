@@ -416,6 +416,20 @@ class Chain(unittest.TestCase):
         self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (9.8, "ended", {"words": True})), self.ASKED), 20), ["not in the middle of what somebody says"])
         self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (11.2, "ended", {"words": False})), self.ASKED), 20), ["its words come if it had any, and only then"])
 
+    def test_two_people_and_the_silence_between_them(self):
+        turn = lambda line, *states: [(t, "hearing/turn", "hear", {"line": line, "state": state, "since_us": int(t * S), **({"words": True} if state == "ended" else {})}) for t, state in states]
+        words = lambda t, line, text: [(t, "hearing/line", "hear", {"line": line, "words": text}), (t + 0.1, "call/verdict", "call", {"line": line, "called": {"open": False}, "settled": True})]
+        # The list has the second voice begin at 12.5 s, and it sounds from 14.3 s: the first line ends in the silence between.
+        two = ((9, 12, "did you eat the soup", False), (12.5, 17, "no I had some bread", False))
+        apart = turn("l1", (10.4, "speaking"), (11.9, "pausing"), (13.2, "ended")) + words(13.3, "l1", two[0][2]) + turn("l2", (14.3, "speaking"), (16.8, "pausing"), (18.1, "ended")) + words(18.2, "l2", two[1][2])
+        fine = self.judged(apart, *two)
+        self.assertEqual((self.broken(fine, 20), self.broken(fine, 5)), ([], []))
+        self.assertEqual([case["line"] for case, _ in fine[5]], ["l1", "l2"])
+        one = turn("l1", (10.4, "speaking"), (11.9, "pausing"), (14.3, "resumed"), (18.1, "ended")) + words(18.2, "l1", two[0][2] + " " + two[1][2])
+        mixed = self.judged(one, *two)
+        self.assertEqual(self.broken(mixed, 20), ["not only after somebody has said the next thing"])
+        self.assertEqual([steps[0] for _, steps in mixed[5]], [(chain.WRONG, "with somebody else's words")] * 2)
+
     def test_the_slide_is_a_sleep(self):
         senses = lambda t, why=None: (t, "gate/senses", "gate", {"open": why is None, "why": why})
         muted = lambda t, asleep=False, chosen=False: (t, "gate/muted", "gate", {"muted": asleep or chosen, "reason": "sleep" if asleep else None})
