@@ -3752,6 +3752,7 @@ dependencies = [
  "pai-bus",
  "pai-camera",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "rand_core 0.6.4",
  "reqwest",
@@ -3867,6 +3868,7 @@ dependencies = [
  "objc2-foundation",
  "pai-act",
  "pai-bus",
+ "pai-controls",
  "pai-env",
  "pai-eyes",
  "pai-ipc",
@@ -4063,6 +4065,7 @@ name = "pai-thought"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-local-time",
  "pai-mind",

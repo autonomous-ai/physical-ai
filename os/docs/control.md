@@ -16,7 +16,7 @@ SDKs generate from.
 - **piece 1** (#3715): the protocol's messages and checks (`protocol.rs`), the lease rules (`lease.rs`) and the rates (`rate.rs`), with their tests;
 - **piece 2** (#3736): pairing and hello (`pairing.rs`), and each connection's session over grants, leases and rates (`session.rs`).
 - **piece 3**: the door on the network (`server.rs`, `cert.rs`, the `pai-control` binary): WebSocket over TLS 1.3 at `/v1`, the lamp's own certificate, and the owner's admin socket. Its actions were refused until piece 4.
-- **piece 4**: the routing (`parts.rs`). `gesture`, `move` and `light` are asked of `pai-act`, which gives each its turn (`act/ask`, contract 0.194), `say` goes to the voice's say socket with its outcome as a `done` event (a computer's `stop` cancels its own say there, waiting or playing), `sound` is the voice's built-in short hum through the same socket and gates, or a clip of the computer's own (`sounds.rs`, "Sounds" below), played as an exact `say` is, and `express` is the `feelings` skill's own move and light (`feelings.rs`). Each is at `skill` priority as `pai-control`, held to the part's own checks. `look` at `ahead` or `{yaw, pitch}` goes on the body's lease socket under the lease the door holds (`body_lease.rs`), its end a `done` with the angles reached; `look` at `hand` has the body follow the hand in view, said with the body's lease (below). `look` at `face` or `name` is refused as out of this release ("not in this release: look at a face or a name"); `joints` is refused with what it waits for; `play` is the door's own lookup of a pushed skill's recorded move, sent as a `move` (below). A computer's last connection closing, or a revoke, stops what it asked for, and actions a part refuses are bounded at 20 a second.
+- **piece 4**: the routing (`parts.rs`). `gesture`, `move` and `light` are asked of `pai-act`, which gives each its turn (`act/ask`, contract 0.194), `say` is asked of `pai-act` too, with its outcome as a `done` event (a computer's `stop` takes its own say back there, waiting or playing), `sound` is a clip of the computer's own (`sounds.rs`, "Sounds" below), asked the same way, and `express` is the `feelings` skill's own move and light (`feelings.rs`). Each is at `skill` priority as `pai-control`, held to the part's own checks. `look` at `ahead` or `{yaw, pitch}` goes on the body's lease socket under the lease the door holds (`body_lease.rs`), its end a `done` with the angles reached; `look` at `hand` has the body follow the hand in view, said with the body's lease (below). `look` at `face` or `name` is refused as out of this release ("not in this release: look at a face or a name"); `joints` is refused with what it waits for; `play` is the door's own lookup of a pushed skill's recorded move, sent as a `move` (below). A computer's last connection closing, or a revoke, stops what it asked for, and actions a part refuses are bounded at 20 a second.
 - **piece 5**: the bus as events, lease signals and state (`watch.rs`, with `--bus-root`). Events go out by edge, never per message: someone arrived or left, turned to or from the lamp, or stood up; the lamp's name heard; a sound class past its bar (never `speech`); a touch or the button; the lamp talking, paused, private or asleep. Each goes only to a connection subscribed to it that holds its grant. Words heard are matched on the lamp against each connection's own phrases, and only the phrase leaves it. A talk suspends no lease; a hand on the body, a stop, a pause, privacy or sleep loses them. `get` answers presence (counts, never who), the light, the inner state and the lamp's own.
 - **piece 6**: the body's lease (`body_lease.rs`): with `--lease-socket`, a computer's `body` lease holds pai-body's own, so the lamp's own life stands back, and the body's end of it is the computer's (`slumped` added to the whys).
 - **app push** (#8351, `app_push.rs`, with `--apps-manage-socket`): `app.push`, `app.list` and `app.remove`, a paired computer's own unsigned app installed through the apps' helper with no yes asked, and stopped when the computer is revoked or loses the grant (`off_pushed_by`, `grants_pushed_by`, kept in `--state-dir`'s `apps-helper-owed.json` until answered) ([apps.md](apps.md), "An app from your own computer").
@@ -137,8 +137,8 @@ pai-control reads each topic on its own thread. A state topic's message that say
 | `turn.start` | `prompt` (optional) | `say.sock` `{turn: "start"}`, with its prompt as `text` ("Turns and listening") | `speak`, `hear` | no |
 | `turn.end` | | `say.sock` `{turn: "end", id}`, the id of this computer's own turn | `speak` | no |
 | `agent.task` | `text` | pai-tasks: its `status` and `targets` read on the bus's private `tasks/status` and `tasks/targets` (#10152; on `request.sock` without a bus), then the task prepared and confirmed on its app socket, on the lamp's own agent ("A task for the lamp's agent") | `agent` | no |
-| `listen.set` | `on` | `say.sock` `{listen}` on one connection the door holds for the computer | `hear` | no |
-| `stop` | | ends the client's own actions now (not its mute): gives its light back, ends its hand follow, and cancels each `say` of its own still waiting or playing (`{"cancel":true}` on the say socket connection that asked it; the voice lets a waiting one go and cuts a playing one, that turn alone), its `done` then `dropped`, "dropped: stopped by its asker". Never another computer's say, the person's turn or the voice's own words | none | no |
+| `listen.set` | `on` | the gate's `gate/mute`, as the computers' own mute | `hear` | no |
+| `stop` | | ends the client's own actions now (not its mute): gives its light back, ends its hand follow, and cancels each `say` of its own still waiting or playing (a `withdraw` on `act/ask` under the say's own id; a waiting one is let go and a playing one is cut, that line alone), its `done` then `dropped`, "dropped: stopped by its asker". Never another computer's say, the person's turn or the voice's own words | none | no |
 
 **Gestures** offered to programs: `nod`, `headshake`, `greeting`, `laugh`,
 `shy`, `stretching`, `acknowledge`, `curious`, `happy`, `caring`,
@@ -835,7 +835,7 @@ folded, may wait up to that long for its first motion to begin.
 | `joints` | `lease`, `targets` (`pitch`, `roll`, `yaw`, `shoulder`, `elbow`; degrees from −180 to 180, at least one), `within_ms` (0 or more; the body's caps pace each step) | `body` | body |
 | `light` | `colour` (one of the ten), `level` 1–5, optional `pattern` (`breathe`, `candle`, `pulse`), `for_ms` 1–30,000 | `light` | — |
 | `light` (own colours) | exactly one of `colour`, `rgb` or `pixels`; with `rgb` or `pixels`: optional `brightness` 0–100 (no `level` or `pattern`); optional `fade_ms` 1,000–60,000 | `light` | — |
-| `say` | `text`: words, no control characters (a newline or tab included, as the voice refuses them), at most 900 UTF-8 bytes (`text: at most 900 bytes as the voice takes it`): the voice's say socket takes no more (`MOST_WORDS_BYTES`), so the door refuses it rather than send a say the voice drops. About 900 Latin letters, 300 in a three-byte script. A longer text is several says; optional `rephrase` (boolean) | `speak` | — |
+| `say` | `text`: words, no control characters (a newline or tab included, as the voice refuses them), at most 900 UTF-8 bytes (`text: at most 900 bytes as the voice takes it`): the voice takes no more (`MOST_WORDS_BYTES`), so the door refuses it rather than send a say the voice drops. About 900 Latin letters, 300 in a three-byte script. A longer text is several says; optional `rephrase` (boolean) | `speak` | — |
 | `sound` | `name`: `hum`, or a clip's name (a lowercase letter, then lowercase letters, digits, `_` or `-`, ≤ 64) | `speak` | — |
 | `sound.upload` | `name` (a clip's, never `hum`), `sha256` (64 hex), `size` 1–1,444,140, `part` from 0, `parts` 1–64, `data` (base64, ≤ 49,152 chars) | `speak` | — |
 | `sound.list` | — | `speak` | — |
@@ -957,8 +957,8 @@ listening. The person wins over each, as "Who wins" says.
 - **No touch is faked.** The ops go to the voice over its say socket, as
   new request kinds beside `say`, under the same gates. A voice that
   doesn't know them refuses them, and the door answers `refused`, "the
-  voice here doesn't take turns from a computer" (for `listen.set`, "the
-  voice here doesn't take a computer's mute"). A `turn.start` has been
+  voice here doesn't take turns from a computer". `listen.set` goes to the gate, and one it
+  didn't take is `refused`, "the lamp didn't take this computer's mute". A `turn.start` has been
   answered by then, so its `done` says it: `dropped`, "refused: the voice
   here doesn't take turns from a computer".
 
@@ -1003,24 +1003,22 @@ listening. The person wins over each, as "Who wins" says.
   heard whole. The end closes the conversation: what was said in the turn
   no longer counts as a conversation going on, so the next room line needs
   the lamp's name, a new turn or a tap to be answered.
-- **`listen.set false`** opens one say socket connection for the computer
-  and sends `{"skill":"control","listen":false}` on it; the reply waits for
-  the voice's `muted`: `{"mute":"held"}`. The door keeps that connection,
-  and the voice holds the mute while it is open. Asked again while held:
-  `{"mute":"held"}`, nothing new; asked while the voice is still taking the
-  first, `busy`. **`listen.set true`** sends `{"skill":"control",
-  "listen":true}` on that connection and closes it: `{"mute":"lifted"}`; with
-  nothing held, `{"mute":"nothing_held"}` and the voice isn't asked.
-- **A computer gone lifts it.** The door closes the held connection when the
-  computer's last connection to the door closes and when it is revoked,
-  and the voice lifts the mute as its connection closes. A `stop` doesn't
-  lift it.
-- **A hand on the head lifts it** in the voice, which says `lifted`, "a hand
-  on the head", and closes the connection. The door forgets it and tells the
-  computer with a `done` naming the `listen.set` that held it:
-  `{"ev":"done","re":20,"how":"cut_short","why":"a hand on the head"}` (or
-  "the voice let it go", if the voice closed it without a word).
-- **Replies that wait on the voice** (`turn.end`, `listen.set false`) are
+- **`listen.set false`** asks `pai-gate`, which keeps the lamp's mute, to hold
+  the computers' one (`gate/mute`, `by: "computer"`): `{"mute":"held"}` once
+  the gate has it. Asked again while held: the same, nothing new; asked while
+  the first is still being taken, `busy`. **`listen.set true`** lets it go:
+  `{"mute":"lifted"}`, and the gate is asked to lift it when no other computer
+  holds one; with nothing held, `{"mute":"nothing_held"}`. The gate keeps the
+  computers' mute beside the person's, so its lift never lifts theirs.
+- **A computer gone lets it go,** when its last connection to the door closes
+  and when it is revoked. A lift the gate couldn't take is asked again when it
+  next says its mute. A `stop` doesn't lift it. If `pai-control` itself stops
+  while a computer holds one, the mute stays, as no restart lifts a mute: a
+  hand at the lamp, the app, or the next `listen.set true` does.
+- **A hand on the head, a press of the button,** or the app's `mic.set` lifts it. The door
+  tells the computer with a `done` naming the `listen.set` that held it:
+  `{"ev":"done","re":20,"how":"cut_short","why":"lifted at the lamp"}`.
+- **Replies that wait on the voice** (`turn.end`), and on the gate (`listen.set`), are
   waited for off the door's lock and sent on the asking connection only,
   and the journal gives each a second line, "answered ok" or the refusal's
   code. A command's own line says "handed to the voice, by say.sock".
@@ -1146,9 +1144,9 @@ A connection that says hello journals one line when it closes: the events it had
 - `light` goes to the ring, by `act/ask`.
 - `gesture` and `move` go to the body, by `act/ask`.
 - `express` goes to both.
-- `say`, `turn.start`, `turn.end` and `listen.set` go to the voice, by
-  `say.sock`. A `turn.end` or `listen.set` whose reply waits on the voice is
-  "handed to the voice, by say.sock", and a second line, "answered ok" or
+- `say`, `turn.start` and `turn.end` go to the voice, by
+  `say.sock`, and `listen.set` to the gate. A `turn.end` or `listen.set` whose reply waits is
+  "handed to" it, and a second line, "answered ok" or
   "answered refused: busy", says how it ended.
 - `look` goes to the body, by `lease.sock`, once it is routed; until then
   it's refused, and a refusal names no place.
@@ -1292,11 +1290,10 @@ A paired computer keeps clips of its own on its lamp and plays them by name
   keeps at most 64 clips and 20 MB in all, so no computer can fill the
   lamp's disk; past either, the upload is `refused` with why. Hello's
   `limits.sounds` says each bound.
-- **Played** by `sound` with its name: pai-control sends the voice its
-  path (`say.sock` `{clip}`), which the voice reads only from under its
-  clips folder (`/var/lib/pai-control/sounds`, fixed:
-  `say::DEFAULT_CLIPS`), every link followed, with the same checks again, on the asker's
-  thread. It plays as an exact `say` does: it waits while someone is talking
+- **Played** by `sound` with its name: pai-control asks `pai-act` for a
+  `talk` whose `args.file` is the clip's path, and `pai-act` has `pai-speak`
+  play it, which reads it only from under the clips folder
+  (`/var/lib/pai-control/sounds`, fixed), every link followed. It plays as an exact `say` does: it waits while someone is talking
   with the lamp, the speaker is busy, or an answer or reminder is owed;
   the keeper's pause and the privacy switch refuse it; there is no one in
   30 s rarity. Quiet hours refuse it at the door, as `say`. A name the

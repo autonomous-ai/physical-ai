@@ -468,6 +468,11 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .and_then(|message| message.json().ok())
 }
 
+/// Whether everybody here may hear every reminder's words, as `pai-mind` has it.
+fn private_room() -> bool {
+    pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
+}
+
 /// The view from the newest world state and the online word.
 fn view(bus: &Bus, known: &mut Known) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
@@ -1164,6 +1169,7 @@ fn run(args: Args) -> Result<(), String> {
             let mut clock = None;
             if let (Some(zone), Some(wall)) = (&zone, wall) {
                 view.time = pai_thought::stream::time_told(wall, zone);
+                view.timers = pai_thought::stream::timers_told(&view.world, private_room(), wall);
                 clock = Some((wall, zone));
                 if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {
                     view.due = pai_thought::day::due(&routines, minute, weekday);

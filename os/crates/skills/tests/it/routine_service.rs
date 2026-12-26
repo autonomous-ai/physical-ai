@@ -37,6 +37,7 @@ struct Fixture {
     // Kill the child before its sockets and private directory are dropped.
     child: Running,
     _choice: crate::choice_standin::Choice,
+    _act: crate::act_stand_in::ActStandIn,
     bus: Bus,
     input: Publisher,
     voice: Publisher,
@@ -154,6 +155,8 @@ rest = {{ op = "wake" }}
         let events = bus.subscribe(SkillEvent::TOPIC, "fixture_events").unwrap();
         let say = UnixListener::bind(root.path().join("say.sock")).unwrap();
         say.set_nonblocking(true).unwrap();
+        let act =
+            crate::act_stand_in::ActStandIn::on(&bus).speaks_at(&root.path().join("say.sock"));
         let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
         // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
         command.env("PAI_SKILLS_ANY_ASKER", "on");
@@ -187,6 +190,7 @@ rest = {{ op = "wake" }}
         let mut fixture = Self {
             child,
             _choice: choice,
+            _act: act,
             bus,
             input,
             voice,
@@ -403,7 +407,7 @@ rest = {{ op = "wake" }}
         BufReader::new((&stream).take(8_192))
             .read_line(&mut line)
             .unwrap();
-        let ask: Value = serde_json::from_str(&line).unwrap();
+        let mut ask: Value = serde_json::from_str(&line).unwrap();
         let start_before_us = ask["start_before_us"]
             .as_u64()
             .expect("the presentation keeps the original wake deadline");
@@ -414,6 +418,13 @@ rest = {{ op = "wake" }}
         );
         expected["skill"] = json!(SKILL);
         expected["start_before_us"] = json!(start_before_us);
+        // Words come by `pai-act`, as they are, with the time left until that deadline.
+        if expected["text"].is_string() {
+            expected["exact"] = json!(true);
+            let left_ms = ask["expires_in_ms"].take().as_u64().unwrap();
+            assert!(left_ms <= 12_000, "{line}");
+            expected["expires_in_ms"] = Value::Null;
+        }
         assert_eq!(ask, expected);
         stream
             .write_all(b"{\"event\":\"begun\"}\n{\"outcome\":\"spoken\"}\n")

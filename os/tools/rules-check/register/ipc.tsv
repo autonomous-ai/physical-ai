@@ -2,5 +2,9 @@ ipc/day_record.rs QUEUE	plumbing	the most rows of the day's record waiting to be
 ipc/day_record.rs SAYS	plumbing	how often lost rows are told in the journal
 ipc/day_record.rs TAKES	plumbing	the private ask's timeout
 ipc/settled.rs VOLUME_NUMBERS	plumbing	the volume's functions that answer in numbers, by name
+ipc/speak.rs ANSWERS_WITHIN	plumbing	how long pai-act may take to answer an ask, the voice's own answer in it; the line itself is not bounded by it
+ipc/speak.rs LOOK	plumbing	how often a line's start and end are looked for on the bus
+ipc/speak.rs NEXT_WITHIN	plumbing	a test's stand-in of pai-act: how often it looks for an ask
+ipc/speak.rs SERVES_FOR	plumbing	a test's stand-in of pai-act: when its thread ends
 ipc/start_asks.rs LINES_KEPT	plumbing	how many lines' verdicts are kept for an ask that names one; was pai-act's VERDICTS_KEPT
 ipc/well.rs EVERY_US	plumbing	how often a program says on diagnostics that it runs, as every program does

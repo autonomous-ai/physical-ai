@@ -257,10 +257,9 @@ pub struct MindTalk {
 }
 
 impl MindTalk {
-    /// The most bytes of `what`: a step's own bound on an action's text
-    /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk a step may ask
-    /// is one the mind takes.
-    pub const WHAT_MOST: usize = crate::ThoughtStep::TEXT_MOST;
+    /// The most bytes of `what`: as many as a skill's note may have, and more than a step writes
+    /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk that may be asked is one the mind takes.
+    pub const WHAT_MOST: usize = TalkPiece::MOST_BYTES;
     /// How the lamp feels saying it, in one word.
     pub const FEELING: &str = "feeling";
     /// The moves that would go with it, by name.

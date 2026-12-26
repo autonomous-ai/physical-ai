@@ -11,10 +11,10 @@ use pai_msgs::{
     CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight, Faces,
     FacesAged, GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoing, HumanDoingMore,
     HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow, MemoryForgot,
-    MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine,
-    ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, Speech,
-    StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent,
-    TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
+    MemoryForgotOne, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine, ScheduleDue,
+    ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, Speech, StoodUp, StopHeard,
+    SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent, TouchState,
+    VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

@@ -22,8 +22,8 @@ pub fn rank(from: ActFrom) -> u8 {
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
-        // A skill's step, an agent's or a computer's, as the brain's own acts and the run itself.
-        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent | ActFrom::Computer => 5,
+        // A skill's step, an agent's, a computer's or what a part has to say, as the brain's own acts and the run itself.
+        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent | ActFrom::Computer | ActFrom::Part => 5,
         ActFrom::Expression => 6,
     }
 }
@@ -363,6 +363,21 @@ impl ActAskReply {
         pai_bus::Writer::new("pai-tasks.service", "pai"),
         pai_bus::Writer::new(Self::APP, "pai"),
         pai_bus::Writer::new(Self::BRIDGE, "pai"),
+        pai_bus::Writer::new(Self::PARTS[0], "root"),
+        pai_bus::Writer::new(Self::PARTS[1], "root"),
+        pai_bus::Writer::new(Self::PARTS[2], "root"),
+        pai_bus::Writer::new(Self::PARTS[3], "root"),
+        pai_bus::Writer::new(Self::PARTS[4], "root"),
+        // The eyes' promise: what they look for, said before they look.
+        pai_bus::Writer::new("pai-seen.service", "pai"),
+    ];
+    /// Set-up's own: a changed Wi-Fi, the hotspot, the pinhole, the wipe and the shutdown.
+    pub const PARTS: [&str; 5] = [
+        "pai-setup-wifi@.service",
+        "pai-setup-recover.service",
+        "pai-setup-reset.service",
+        "pai-setup-wipe.service",
+        "lamp-setup-shutdown.service",
     ];
     const TALKER: &str = "pai-mind.service";
     const SKILLS: &str = "pai-skills.service";
@@ -375,7 +390,7 @@ impl ActAskReply {
     /// the voice for what a person said, the app's for the app, `pai-control` for a computer, an
     /// agent, or the person at a computer (`app`, the volume), `pai-bridge` for a developer's program,
     /// or as the app for the volume, the timers and the light of the programs already out, and
-    /// `pai-tasks` for an agent. No unit is named off a lamp, where one user runs them all.
+    /// `pai-tasks` for an agent, and set-up, the eyes and the app's page for themselves. No unit is named off a lamp, where one user runs them all.
     pub fn may_ask(unit: Option<&str>, from: ActFrom) -> bool {
         match unit {
             None => true,
@@ -385,9 +400,12 @@ impl ActAskReply {
             Some(Self::DOOR) => {
                 matches!(from, ActFrom::App | ActFrom::Agent | ActFrom::Computer)
             }
-            Some(Self::APP) => from == ActFrom::App,
+            // For the person at the app, and for what its pages have to say.
+            Some(Self::APP) => matches!(from, ActFrom::App | ActFrom::Part),
             Some(Self::BRIDGE) => matches!(from, ActFrom::App | ActFrom::Computer),
-            Some(_) => from == ActFrom::Agent,
+            // An instance of a template has its own number: every unit but `pai-tasks` that may ask at all is a part.
+            Some("pai-tasks.service") => from == ActFrom::Agent,
+            Some(_) => from == ActFrom::Part,
         }
     }
 
