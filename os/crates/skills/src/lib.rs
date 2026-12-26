@@ -12393,8 +12393,17 @@ impl Engine {
     }
 
     /// [`Engine::run_now`]'s run of `name` made at `now_us`: a read is
-    /// under way from here, as a trigger's is once made.
+    /// under way from here, as a trigger's is once made, and of the skills that share a stop it is the
+    /// last that came, so "not today" is about it.
     pub fn ran_now(&mut self, name: &str, now_us: u64) {
+        if self
+            .skills
+            .iter()
+            .any(|skill| skill.name == name && stop_group(skill).is_some())
+        {
+            self.group_ran.insert(name.to_owned(), now_us);
+            self.unsaid_from.insert(name.to_owned(), now_us);
+        }
         if self
             .skills
             .iter()

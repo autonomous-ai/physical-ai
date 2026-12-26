@@ -407,24 +407,21 @@ only, its reads the room's, no forget or correction run on it
 
 ## Light out when you leave
 
-`skills/light-out/skill.toml`, in `pai-skills`' schema
-([skills.md](skills.md)): a core skill (`kind = "core"`, version 1.0.0,
-#1698) that may read `room/presence`, `voice/state` and `memory/rules` ("Keep
-the light on", below) and use the light, and nothing more (`[permissions]`). A core skill comes with the lamp, so
-this one is installed, but disabled until its lamp check
-(`install::PRODUCT_SKILLS_OFF`): presence was to be switched on for Messages
-too (#1673, which was built without it), and that must not put the light
-out on lamps where nobody has watched it. A test holds the install's skills to exactly the core ones.
+`skills/light-out`, in `pai-skills`' schema ([skills.md](skills.md)): a core
+skill that may use the light, and nothing more (`[permissions]`). It has no
+trigger, hours or condition: the thinking picks it by its `when` sentence
+("When nobody has been at the lamp for ten minutes or more by day, and its
+light is on..."), from what the world says of who is there and what the
+person asked for. It is installed, but disabled until its lamp check
+(`install::PRODUCT_SKILLS_OFF`).
 
-| | Default | Why |
-|---|---|---|
-| When | `nobody_s` above 599: nobody for 10 minutes | Faces and voices miss someone reading face down or turned to a second screen, which V1's motion caught; a light that goes out on someone still working is the failure that reads as a machine. Ten is between V1's 5-minute dim and its 15-minute off, and under Expression's 15 minutes for sleep |
-| How | The light shown, off, asked of the ring over 30 s (`light = { out = true, over = "30s", until = "ends" }`) | The owner's "dims slowly, like falling asleep, never snapping off". Out is the ember |
-| Back | The moment someone is there: the first `someone` (a face at the eyes' next look, at most 600 ms with nobody in view, or a voice heard) ends the skill's ask, and the ring shows the person's own light again, waking over about half a second | The person's light was never touched: the colour and level they chose, kept across a restart with `PAI_LIGHT_KEEP=on` |
-| Once | Once each time the desk is left (`rearm = "ends"`) | It never goes out again until someone came back |
-| Not in a turn | Only while `voice/state` is `resting`; ten minutes that come while the lamp speaks (a reminder into an empty room) wait up to an hour for it to rest (`wait = "1h"`) | |
-| Not at night | Never starts from 23:00 to 06:00, the lamp's local time (`[quiet]`), Expression's night (`sleep.night` in the product catalogue) | The night is the lamp's sleep (below). A desk left since the night goes out at 06:00 |
-| Ask | `[ask] policy = "light"`; on Brain v3 Light out is one of the four that never raise an impulse and ask their actor, the light, directly (contract 0.7, [skills.md](skills.md), "The ask") | |
+Its one step is `light = { out = true, until = "someone" }`. `pai-skills`
+asks `pai-act` once for the light off with `until_someone`, for a day at
+most, and its run is over: from there on the light is `pai-light`'s, which
+lets it out as something falling asleep would, to the ember, and gives the
+person's own light back as somebody comes. The person's light was never
+touched: the colour and level they chose are kept, across a restart too with
+`PAI_LIGHT_KEEP=on`.
 
 **The ring's fade** (`pai_msgs::LightRequest::fade_ms`, 1 to 60 s, #1677).
 A skill's `out` step asks the ring on `light/request` for the light shown,
@@ -440,28 +437,20 @@ person's light is never turned off as theirs.
 
 **Sleep owns the night.** The lamp sleeps two ways. Put to sleep from the
 head (#711), the voice is muted with the reason `sleep`: the ring shows the
-asleep face and the camera is closed, so nothing is said on
-`room/presence`, the skill's ask ends, and nothing is out to give back.
+asleep face and the camera is closed.
 Expression's night sleep (23:00 to 06:00, after 15 minutes with nobody) is
-the head's pose only and leaves the light as it is; the skill does not
-start then. A light that went out before 23:00 stays out until someone
-comes, whatever the hour.
+the head's pose only and leaves the light as it is. A light that went out
+stays out until someone comes, whatever the hour.
 
 **"Keep the light on."** Said to the lamp ("keep the light on", "don't turn
 your light off when I leave"), it is kept by the talk's `from_now_on` with
 `light_stays_on`, as the room's wish whoever says it, since the light is one
 thing everyone at the lamp shares and it goes out only when nobody is there
 (the first builder, 19 Oct). `memory/rules`, said by `pai-memory`, then has
-`keep_light_on: true`, and the skill's condition stops it:
-
-    [[while]]
-    topic = "memory/rules"
-    field = "keep_light_on"
-    not_equals = true
-    unknown = "holds"
-
-`unknown = "holds"` lets it run while `memory/rules` says nothing; a value
-that has run out still does not hold. `pai-memory` says it as it starts, so
+`keep_light_on: true`. The skill has no condition of its own: what a person
+asked for stands among the facts the thinking picks by, and the skill's
+sentence says "not when they asked it to leave the light on". `pai-memory`
+says it as it starts, so
 the wish holds after a reboot before anyone has spoken. "You can turn your
 light off again" takes it back, whoever asks (`not_any_more`). A person who asks for their
 light while it is out gets it at once (the person's `light/command` is over

@@ -494,7 +494,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // faq's knowledge says which agent and model it runs on are read with the talk's `status`. Text only.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "a190bd7d3c7fb0ed22677fa11183295b1cf3f631e2afcce68614c407e1a2a983",
+            "bcf7ef841330775e4812e7284852f8795900925f6c4f7ac90fc2a325c4ef89fc",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -532,7 +532,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "09ea5bfc6f70ef70ed1878aafa600537fa55e8644ffa7a1f99a3c1e97d73ef81",
+            "872ddd482bc5c2078b53719efcf34d103d5d061f0c49ee8699acbd377e960a0d",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

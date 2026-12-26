@@ -594,18 +594,18 @@ fn every_skill_folder_says_its_kind_and_version() {
             "wind-down"
         ]
     );
-    // Meal check is 1.0.1 for its `[present.budget]` (#5207), and 1.1.0 for
-    // its `[[while]]` on humans/doing (#6543), so the Store's package reaches
-    // a lamp that has the one before. Meal check is 1.2.0
-    // and Quiet focus 1.1.0 for the owner's 27 Nov drops (no daily most,
-    // budget, rest, hours or others-in-view rule).
+    // The lamp picks these by their sentence since the triggers went (#12992), so the Store's package
+    // reaches a lamp that has the one before.
     for skill in &skills {
         let version = match skill.name.as_str() {
-            "meal-check" => "1.2.0",
-            // Dusty air replaces its timer with a choice by the lamp.
-            "dusty-air" | "quiet-focus" => "1.1.0",
+            "meal-check" => "1.3.0",
+            "quiet-focus" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
+            "comfort-break" | "dusty-air" | "light-out" | "morning-agenda" | "morning-mail"
+            | "not-feeling-well" | "posture" | "rest-your-eyes" | "room-humidity"
+            | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up" | "stretch-break"
+            | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -617,7 +617,7 @@ fn every_skill_folder_says_its_kind_and_version() {
             .map(|skill| skill.name.as_str())
             .collect::<Vec<_>>(),
         Vec::<&str>::new(),
-        "every existing scene and skill retains its enabled default; Comfort break is on by its [present] (#5207); Bedtime and Morning is on since #5753; the seen reactions are on, silent without the owner's seen_more yes (#6543)"
+        "every existing scene and skill retains its enabled default; Bedtime and Morning is on since #5753; the seen reactions are on, silent without the owner's seen_more yes (#6543)"
     );
 }
 
@@ -2910,65 +2910,6 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
     }
 }
 
-/// #6543: Stretch break's `[[while]]` on `humans/doing` waits for 30
-/// minutes of no stretch seen. Its yawn sooner is dropped (#9053, the
-/// owner, 30 Nov: "drop it", yawns seen while they talked): with pai-seen
-/// saying nothing seen, a yawn no longer brings the stretch forward, it
-/// comes at its own 50 minutes; a stretch seen at 26 minutes holds it past
-/// the sitting's end at 55.
-#[test]
-fn a_yawn_no_longer_brings_the_stretch_forward() {
-    let skill = load(&skills_root().join("stretch-break")).unwrap();
-    let yawned = r#"{"state":"at_desk","for_s":60,"sitting_s":600,"baseline":true,"yawns":1}"#;
-    let runs = |stretched_at: Option<u64>| {
-        let mut messages: Vec<(u64, &str, String)> =
-            vec![(0, "voice/state", r#"{"state":"resting"}"#.into())];
-        // pai-seen's word first at each 30 s, before the faces of that second.
-        for at in (0..=3300).step_by(30) {
-            let stretch = stretched_at.filter(|seen| at >= *seen);
-            let break_s = stretch.map_or(at, |seen| at - seen);
-            messages.push((
-                at,
-                "humans/doing",
-                format!(
-                    r#"{{"drank_s_ago":{at},"ate_s_ago":{at},"break_s_ago":{break_s},"last":"{}","confidence":0.9}}"#,
-                    if stretch.is_some() { "break" } else { "none" }
-                ),
-            ));
-        }
-        messages.extend(
-            sitting(0, 3300, &[])
-                .into_iter()
-                .map(|(at, topic, payload)| (at, topic, payload.to_string())),
-        );
-        messages.push((600, "room/activity", yawned.into()));
-        messages.sort_by_key(|message| message.0);
-        let mut engine = Engine::new(vec![skill.clone()]);
-        let mut at = Vec::new();
-        for (when, topic, payload) in &messages {
-            let lasting = (*topic == "humans/doing").then_some(90_000);
-            // A run that makes its calls, not a chance let go.
-            if engine
-                .observe(topic, when * 1_000_000, payload.as_bytes(), lasting)
-                .iter()
-                .any(|run| !run.calls.is_empty())
-            {
-                at.push(*when);
-            }
-        }
-        at
-    };
-    assert_eq!(runs(None), [3000], "nothing seen: its own 50 minutes");
-    // A stretch seen at 26 minutes holds it at 50 (24 minutes of no
-    // stretch), through the rest of this sitting: 29 minutes at its end at
-    // 55, short of the 30.
-    assert_eq!(
-        runs(Some(1560)),
-        Vec::<u64>::new(),
-        "a stretch seen at 26 minutes"
-    );
-}
-
 /// #940 item 3: a light file's pattern is loaded into its call, its kind's
 /// period when it names none and a low of 1; a kind the ring does not play,
 /// a pattern without the light's level, a low at the level or a period out
@@ -3619,13 +3560,7 @@ fn a_comfort_break_never_names_the_bathroom() {
     let toml: toml::Value =
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
     let mut told = vec![skill.name.clone(), markdown];
-    // Its steps, and those its `[present]` gives with PAI_NUDGES_PRESENT=on (#5207).
-    for step in toml["do"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .chain(toml["present"]["do"].as_array().unwrap())
-    {
+    for step in toml["do"].as_array().unwrap() {
         if let Some(say) = step.get("say").and_then(toml::Value::as_str) {
             told.push(say.to_owned());
         }
@@ -3650,8 +3585,7 @@ fn a_comfort_break_never_names_the_bathroom() {
 /// A meal check (#3504) asks one open question: it names no food or dish
 /// in its question, its `SKILL.md` or its `[stop]`, tells the voice to
 /// suggest no food, menu or place, and
-/// it reads no picture (its topics are the faces, the voice's state and the
-/// eyes' activity; no `look`).
+/// it reads no picture (its topic is the faces, to look at them; no `look`).
 #[test]
 fn a_meal_check_names_no_food_and_takes_no_picture() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/meal-check");
@@ -3700,18 +3634,7 @@ fn a_meal_check_names_no_food_and_takes_no_picture() {
             );
         }
     }
-    // `humans/doing` (#6543) is pai-seen's timers, never a picture: a meal
-    // seen only holds the question.
-    assert_eq!(
-        toml["permissions"]["topics"].as_array().unwrap(),
-        &[
-            "humans/faces/tracked",
-            "voice/state",
-            "room/activity",
-            "humans/doing"
-        ]
-        .map(|topic| toml::Value::String(topic.to_owned()))
-    );
+    assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
     assert_eq!(skill.kind, SkillKind::Installable);
 }
 
@@ -3795,7 +3718,6 @@ fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
     let steps = toml["do"].as_array().unwrap();
     assert_eq!(steps.len(), 1);
-    assert_eq!(steps[0]["on"].as_str(), Some("leaned_in"));
     let mut told = vec![markdown];
     for step in steps {
         let say = step["say"].as_str().unwrap();
@@ -3835,18 +3757,7 @@ fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
             );
         }
     }
-    // The eyes' leaning in alone: the cloud's posture reading
-    // (`humans/posture`) is Posture's, never Sit back's (the owner's call of
-    // 23 Nov, "split them").
-    assert_eq!(
-        toml["permissions"]["topics"].as_array().unwrap(),
-        &["room/activity", "humans/faces/tracked", "voice/state"]
-            .map(|topic| toml::Value::String(topic.to_owned()))
-    );
-    // In no budget and with no rest (the owner, 27 Nov): another wellbeing
-    // skill's run never holds it back, and words unnoticed never rest it.
-    assert_eq!(skill.budget, None);
-    assert_eq!(skill.rest, None);
+    assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
     // Core, in the product, since its played check with a person (#5208).
     assert_eq!(skill.kind, SkillKind::Core);
 }
@@ -3869,57 +3780,11 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
     let skill = load(&folder).unwrap();
     let toml: toml::Value =
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
+    assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
+    // The lamp picks which of them it is.
     assert_eq!(
-        toml["permissions"]["topics"].as_array().unwrap(),
-        &["humans/posture", "humans/faces/tracked", "voice/state"]
-            .map(|topic| toml::Value::String(topic.to_owned()))
-    );
-    let triggers = toml["trigger"].as_array().unwrap();
-    let regions: Vec<&str> = triggers
-        .iter()
-        .map(|trigger| {
-            assert_eq!(trigger["topic"].as_str(), Some("humans/posture"));
-            assert_eq!(trigger["field"].as_str(), Some("region"));
-            assert!(trigger.get("rearm").is_none(), "{trigger:?}");
-            assert_eq!(trigger["cooldown"].as_str(), Some("15m"));
-            trigger["equals"].as_str().unwrap()
-        })
-        .collect();
-    assert_eq!(
-        regions,
+        skill.step_names(),
         ["neck", "trunk", "upper_arm", "lower_arm", "general"]
-    );
-    let whiles = toml["while"].as_array().unwrap();
-    let on_posture = |field: &str| {
-        whiles
-            .iter()
-            .find(|cond| {
-                cond["topic"].as_str() == Some("humans/posture")
-                    && cond["field"].as_str() == Some(field)
-            })
-            .and_then(|cond| {
-                cond["above"]
-                    .as_float()
-                    .or(cond["above"].as_integer().map(|n| n as f64))
-            })
-    };
-    assert_eq!(on_posture("bad_share"), Some(0.5999));
-    assert_eq!(on_posture("window_s"), Some(59.0));
-    assert!(
-        whiles
-            .iter()
-            .all(|cond| cond.get("faces_at_most").is_none()),
-        "said with others in view: {whiles:?}"
-    );
-    let not_speaking = whiles
-        .iter()
-        .find(|cond| cond.get("not_equals").and_then(toml::Value::as_str) == Some("speaking"))
-        .unwrap();
-    assert_eq!(not_speaking["for"].as_str(), Some("10s"));
-    assert!(toml.get("quiet").is_none(), "at any hour");
-    assert!(
-        toml.get("present").is_none(),
-        "no wellbeing hour with the switch either"
     );
     let steps = toml["do"].as_array().unwrap();
     assert_eq!(steps.len(), 5);
@@ -3941,8 +3806,6 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
             );
         }
     }
-    assert_eq!(skill.budget, None, "no hour of any group");
-    assert!(toml.get("budget").is_none());
     assert_eq!(skill.stop.as_ref().unwrap().tool, "wellbeing_nudges");
     assert_eq!(
         skill.stop.as_ref().unwrap().group.as_deref(),
@@ -3952,19 +3815,14 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
         skill.stop.as_ref().unwrap().kind.as_deref(),
         Some("posture")
     );
-    assert_eq!(skill.most_a_day, None);
-    assert!(skill.rest.is_none());
     assert_eq!(skill.kind, SkillKind::Core);
 }
 
-/// Quiet focus: one warm word when they look up after 45 minutes head down,
-/// never while still head down: its one step is the `looked_up` word's,
-/// which `follows` the silent `focused` trigger. The voice is told to ask
-/// nothing and suggest nothing, and to say nothing of a body or looks: what
-/// it is told, and its description, name no break, no stretch and no body.
-/// It reads no picture and nothing heard. It has no function of its own: it
-/// is in the wellbeing group, so "stop the nudges" (`wellbeing_nudges`)
-/// stops it too.
+/// Quiet focus: one warm word when they look up after a long while head down. The voice is told to ask
+/// nothing and suggest nothing, and to say nothing of a body or looks: what it is told, and its
+/// description, name no break, no stretch and no body. It reads no picture and nothing heard. It has no
+/// function of its own: it is in the wellbeing group, so "stop the nudges" (`wellbeing_nudges`) stops it
+/// too.
 #[test]
 fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/quiet-focus");
@@ -3979,15 +3837,6 @@ fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
     let steps = toml["do"].as_array().unwrap();
     assert_eq!(steps.len(), 1);
-    // The word is the look up's alone, and it follows the focus.
-    assert_eq!(steps[0]["on"].as_str(), Some("looked_up"));
-    let triggers = toml["trigger"].as_array().unwrap();
-    assert_eq!(triggers.len(), 2);
-    assert_eq!(triggers[0]["name"].as_str(), Some("focused"));
-    assert_eq!(triggers[0]["equals"].as_str(), Some("head_down"));
-    assert_eq!(triggers[1]["name"].as_str(), Some("looked_up"));
-    assert_eq!(triggers[1]["equals"].as_str(), Some("at_desk"));
-    assert_eq!(triggers[1]["follows"]["trigger"].as_str(), Some("focused"));
     let say = steps[0]["say"].as_str().unwrap();
     assert!(
         say.contains("ask nothing of them and suggest nothing to do"),
@@ -4012,17 +3861,12 @@ fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
             );
         }
     }
-    assert_eq!(
-        toml["permissions"]["topics"].as_array().unwrap(),
-        &["room/activity", "humans/faces/tracked", "voice/state"]
-            .map(|topic| toml::Value::String(topic.to_owned()))
-    );
+    assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
     assert!(toml["permissions"].get("camera").is_none());
     assert!(toml["permissions"].get("look").is_none());
     // No function of its own, so a session's count is unchanged: only the
     // wellbeing nudges' one `wellbeing_nudges`, shared by its `[stop]
-    // group`; no budget, rest or daily most (the owner, 27 Nov), an hour
-    // apart from the other wellbeing lines (#9053).
+    // group`.
     assert!(skill.tool.is_none());
     assert_eq!(
         skill.stop.as_ref().map(|stop| stop.tool.as_str()),
@@ -4032,13 +3876,6 @@ fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
         skill.stop.as_ref().and_then(|stop| stop.group.as_deref()),
         Some("wellbeing")
     );
-    assert_eq!(
-        skill.stop.as_ref().map(|stop| stop.apart_us),
-        Some(3_600_000_000)
-    );
-    assert_eq!(skill.budget, None);
-    assert!(skill.rest.is_none());
-    assert_eq!(skill.most_a_day, None);
     assert_eq!(skill.kind, SkillKind::Installable);
 }
 
@@ -9666,8 +9503,7 @@ fn a_shared_budget_gives_its_group_its_runs_an_hour_between_them() {
 
 /// Quiet focus's shape: a trigger no step names makes nothing, so it takes
 /// none of its group's hour and is not held back by it; the word that
-/// `follows` it is the nudge, counted and held back as one. A word after a
-/// trigger that has steps is covered by `skill_with_test_follow_up`.
+/// `follows` it is the nudge, counted and held back as one.
 #[test]
 fn a_silent_trigger_spends_no_hour_and_the_word_after_it_is_the_nudge() {
     let dir = tempfile::tempdir().unwrap();
@@ -11898,21 +11734,15 @@ fn a_groups_hour_goes_to_the_member_waiting_longest_while_it_waits() {
     assert_eq!(stuffy(&mut engine, 60 * minute), ["a"]);
 }
 
-/// The owner, 27 Nov at lamp-06c1: "drop all the max-per-day", "drop all
-/// the other in view, no need", "drop all the share budget, there should be
-/// no shared budget", "drop all the quiet hour 8-22 or anything, user can
-/// work late". The eight wellbeing nudges in the product, Posture's too
-/// (#8377), with `PAI_NUDGES_PRESENT` on and off alike: no budget, no daily most, no
-/// rest after ignored nudges, no quiet hours or hours (Wind down keeps its
-/// 22:00 to 23:00 window), no "nobody else in view", and the lamp's own
-/// last words 10 s back, not 30. Their one `wellbeing_nudges` is shared by
-/// their `[stop] group`, with A meal check's and Quiet focus's.
+/// The lamp picks the wellbeing nudges by their sentence: none has a trigger, a condition, hours or a most
+/// of its own. Their one `wellbeing_nudges` is shared by their `[stop] group`.
 #[test]
-fn the_wellbeing_nudges_have_no_budget_cap_hours_or_others_in_view() {
+fn the_wellbeing_nudges_start_by_no_rule_of_their_own() {
     let names = [
         "comfort-break",
-        // Posture too (#8377): in the wellbeing `[stop] group`, no budget.
+        "meal-check",
         "posture",
+        "quiet-focus",
         "rest-your-eyes",
         "sip-of-water",
         "sit-back",
@@ -11921,44 +11751,29 @@ fn the_wellbeing_nudges_have_no_budget_cap_hours_or_others_in_view() {
         "wind-down",
     ];
     for name in names {
-        for present in [true, false] {
-            let skill = pai_skills::load_with(&skills_root().join(name), present).unwrap();
-            assert_eq!(skill.budget, None, "{name} {present}");
-            assert_eq!(skill.most_a_day, None, "{name} {present}");
-            assert_eq!(skill.rest, None, "{name} {present}");
-            if name != "stretch-break" {
-                let stop = skill.stop.as_ref().unwrap();
-                assert_eq!(stop.tool, "wellbeing_nudges", "{name}");
-                assert_eq!(stop.group.as_deref(), Some("wellbeing"), "{name}");
-            }
-        }
+        let skill = load(&skills_root().join(name)).unwrap();
+        let stop = skill.stop.as_ref().unwrap();
+        assert_eq!(stop.tool, "wellbeing_nudges", "{name}");
+        assert_eq!(stop.group.as_deref(), Some("wellbeing"), "{name}");
+        assert!(skill.when.is_some() && !skill.unpicked(), "{name}");
         let file = fs::read_to_string(skills_root().join(name).join("skill.toml")).unwrap();
         let toml: toml::Value = toml::from_str(&file).unwrap();
-        for table in [&toml, toml.get("present").unwrap_or(&toml)] {
-            for key in ["quiet", "budget", "rest", "most_a_day"] {
-                assert!(table.get(key).is_none(), "{name}: {key}");
-            }
-            assert_eq!(
-                table.get("active").is_some(),
-                name == "wind-down" && std::ptr::eq(table, &toml),
-                "{name}: active"
-            );
+        for key in [
+            "trigger",
+            "while",
+            "present",
+            "active",
+            "quiet",
+            "budget",
+            "apart",
+            "rest",
+            "ask",
+            "most_a_day",
+        ] {
+            assert!(toml.get(key).is_none(), "{name}: {key}");
         }
-        // Read the rules only, never a comment: Posture's (#8377) names
-        // `faces_at_most` to say it has none.
-        let rules: String = file
-            .lines()
-            .filter(|line| !line.trim_start().starts_with('#'))
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(!rules.contains("faces_at_most"), "{name}");
-        assert!(!rules.contains("for = \"30s\""), "{name}");
     }
-    // Every wellbeing skill loads beside the others: the nudges' `[stop]
-    // group` shares the function with A meal check's and Quiet focus's
-    // `[budget]` group of the same name.
     let (loaded, errors) = load_all(&skills_root());
-    // (A comfort break is off in its own file, on by its `[present]`.)
     for name in [
         "meal-check",
         "quiet-focus",
@@ -11979,402 +11794,6 @@ fn the_wellbeing_nudges_have_no_budget_cap_hours_or_others_in_view() {
         .filter(|tool| tool["name"] == "wellbeing_nudges")
         .count();
     assert_eq!(shared, 1, "{tools}");
-}
-
-/// The owner, 27 Nov: "there should be no shared budget". Two wellbeing
-/// nudges due within minutes of each other both speak, with
-/// `PAI_NUDGES_PRESENT` on and off: Rest your eyes and A sip of water, both
-/// due at 30 minutes, both speak, and Stretch break at 50, Stand up at 70.
-/// The owner, 27 Nov (rule 8, never a machine reading out a list): two
-/// different wellbeing nudges never start within a minute of each other
-/// (`[stop] apart`), so the second due at 30 waits that minute and comes
-/// then, not dropped; an hour since #9053 (the owner, 30 Nov), each in
-/// turn by who has waited longest.
-#[test]
-fn two_wellbeing_nudges_within_minutes_both_speak() {
-    for present in [true, false] {
-        let skills: Vec<pai_skills::Skill> = [
-            "rest-your-eyes",
-            "sip-of-water",
-            "stretch-break",
-            "stand-up",
-        ]
-        .iter()
-        .map(|name| pai_skills::load_with(&skills_root().join(name), present).unwrap())
-        .collect();
-        let mut engine = Engine::new(skills);
-        // 10:00 local at 0 s.
-        engine.clock(0, 0, 36_000_000);
-        engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
-        let mut nudged: Vec<(u64, String)> = Vec::new();
-        for second in 0..=215 * 60u64 {
-            let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
-            let faces = format!(
-                r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
-                left + 0.3
-            );
-            for run in engine.observe(
-                "humans/faces/tracked",
-                second * 1_000_000,
-                faces.as_bytes(),
-                None,
-            ) {
-                if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
-                    nudged.push((second, run.skill));
-                }
-            }
-        }
-        // Never two nudges within an hour, the same skill's included
-        // (#9053, the owner's 17:55 call on 30 Nov: at most 1 an hour,
-        // shared by all of them; Seventh's P2 on #9062).
-        for pair in nudged.windows(2) {
-            assert!(pair[1].0 - pair[0].0 >= 3600, "{present}: {nudged:?}");
-        }
-        // Each skill's first: with the switch, A sip of water comes again
-        // while they stay, but never within the hour.
-        let mut first: Vec<(u64, &str)> = Vec::new();
-        for (second, skill) in &nudged {
-            if !first.iter().any(|(_, seen)| seen == skill) {
-                first.push((*second, skill.as_str()));
-            }
-        }
-        first.sort();
-        let names: Vec<&str> = first.iter().map(|(_, skill)| *skill).collect();
-        assert_eq!(
-            names,
-            [
-                "rest-your-eyes",
-                "sip-of-water",
-                "stretch-break",
-                "stand-up"
-            ],
-            "{present}: {nudged:?}"
-        );
-        // Both due at 30: the first then, the second an hour later, held
-        // that gap and no longer (#9053; 10 minutes, a minute before); the
-        // stretch (due at 50) and the stand (at 70) each an hour after.
-        assert!((30 * 60..30 * 60 + 5).contains(&first[0].0), "{nudged:?}");
-        for pair in first.windows(2) {
-            assert!(
-                (pair[0].0 + 3600..pair[0].0 + 3605).contains(&pair[1].0),
-                "{present}: {nudged:?}"
-            );
-        }
-    }
-}
-
-/// The owner, 27 Nov: "the sip of water, make it 30m cooldown". With
-/// `PAI_NUDGES_PRESENT=on`, as the product runs, A sip of water comes at 30
-/// minutes at the desk, not at 29, and again an hour later, not sooner: its
-/// cooldown held to the wellbeing lines' hour, which holds the same skill
-/// too (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062),
-/// with the eyes' `sitting_s` and pai-seen's `drank_s_ago` (no drink seen)
-/// counting the same sitting.
-#[test]
-fn with_the_switch_a_sip_comes_at_30_minutes_and_again_an_hour_later() {
-    let sip = pai_skills::load_with(&skills_root().join("sip-of-water"), true).unwrap();
-    let mut engine = Engine::new(vec![sip]);
-    // 10:00 local at 0 s.
-    engine.clock(0, 0, 36_000_000);
-    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
-    let mut said = Vec::new();
-    for second in 0..=100 * 60u64 {
-        let now = second * 1_000_000;
-        let mut runs = Vec::new();
-        if second % 30 == 0 {
-            let doing = format!(
-                r#"{{"drank_s_ago":{second},"ate_s_ago":{second},"break_s_ago":{second},"last":"none","confidence":0.9}}"#
-            );
-            runs.extend(engine.observe("humans/doing", now, doing.as_bytes(), Some(90_000)));
-            let activity = format!(r#"{{"state":"at_desk","baseline":true,"sitting_s":{second}}}"#);
-            runs.extend(engine.observe("room/activity", now, activity.as_bytes(), None));
-        }
-        let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
-        let faces = format!(
-            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
-            left + 0.3
-        );
-        runs.extend(engine.observe("humans/faces/tracked", now, faces.as_bytes(), None));
-        if runs
-            .iter()
-            .any(|run| run.calls.iter().any(|call| matches!(call, Call::Say(_))))
-        {
-            said.push(second);
-        }
-    }
-    assert_eq!(said.len(), 2, "{said:?}");
-    assert!((30 * 60..31 * 60).contains(&said[0]), "{said:?}");
-    let again = said[1] - said[0];
-    assert!((60 * 60..61 * 60).contains(&again), "{said:?}");
-}
-
-/// The Reviewer-lead's P2 on #8868: Rest your eyes, in no budget since the
-/// owner's 27 Nov call, lets its 30-minute line go unsaid (the voice busy):
-/// its cooldown is given back and its chance kept, so the line comes at the
-/// trigger's next message, and again after that one is heard, while they
-/// stay; not only after they leave. Heard at 30, the next waits its 45
-/// minutes, held to the wellbeing lines' hour (#9053), to 90. (In place of the budget's
-/// `with_the_switch_an_unsaid_nudge_gives_its_place_in_the_hour_back`.)
-#[test]
-fn with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while_they_stay() {
-    for unheard in [true, false] {
-        let skill = pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
-        let mut engine = Engine::new(vec![skill]);
-        // 10:00 local at 0 s.
-        engine.clock(0, 0, 36_000_000);
-        let mut runs: Vec<u64> = Vec::new();
-        for second in 0..=100 * 60u64 {
-            let now = second * 1_000_000;
-            engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
-            let activity = format!(r#"{{"state":"at_desk","baseline":true,"sitting_s":{second}}}"#);
-            engine.observe("room/activity", now, activity.as_bytes(), None);
-            for run in engine.observe(
-                "humans/faces/tracked",
-                now,
-                br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#,
-                None,
-            ) {
-                if run
-                    .calls
-                    .iter()
-                    .any(|call| matches!(call, Call::Say(_) | Call::Words(_)))
-                {
-                    runs.push(second / 60);
-                    if unheard && runs.len() == 1 {
-                        assert_eq!(engine.unsaid(&run.skill, now), None);
-                    }
-                }
-            }
-        }
-        // Its 45 minutes held to the wellbeing lines' hour from the line
-        // heard, its own included (#9053, Seventh's P2 on #9062).
-        if unheard {
-            assert_eq!(runs.len(), 3, "{runs:?}");
-            assert_eq!(runs[0], 30, "{runs:?}");
-            assert!((30..=31).contains(&runs[1]), "{runs:?}");
-            assert!((90..=91).contains(&runs[2]), "{runs:?}");
-        } else {
-            assert_eq!(runs, [30, 90], "heard, it waits the hour");
-        }
-    }
-}
-
-/// The Reviewer-lead's HOLD on #8868, the owner's call (27 Nov, ~17:15:
-/// "Retry no sooner than 30 s"): a lamp whose voice refuses each say from 30
-/// minutes for another reason than the slide or a mute (#9053: those let it
-/// pass), so each line is never heard and keeps its chance, but Rest your
-/// eyes turns to them again no sooner than 30 s after each try, never at
-/// every face message.
-#[test]
-fn an_unheard_nudge_retries_no_sooner_than_30_s() {
-    let skill = pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
-    let mut engine = Engine::new(vec![skill]);
-    engine.clock(0, 0, 36_000_000);
-    let mut tries: Vec<u64> = Vec::new();
-    for second in 0..=35 * 60u64 {
-        let now = second * 1_000_000;
-        engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
-        for run in engine.observe(
-            "humans/faces/tracked",
-            now,
-            br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#,
-            None,
-        ) {
-            if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
-                tries.push(second);
-                // The say refused for another reason (the voice busy, not
-                // the slide or a mute, #9053): never heard.
-                engine.unsaid(&run.skill, now);
-            }
-        }
-    }
-    assert_eq!(tries.first(), Some(&(30 * 60)), "{tries:?}");
-    // Five minutes muted: tried again, each 30 s at the soonest.
-    assert!(tries.len() >= 5, "{tries:?}");
-    for pair in tries.windows(2) {
-        assert!(pair[1] - pair[0] >= 30, "{tries:?}");
-        assert!(pair[1] - pair[0] <= 31, "{tries:?}");
-    }
-}
-
-/// Twelve's HOLD on #8868 (rule 8, a living thing, not a machine): a lamp
-/// muted at 30 minutes, with Rest your eyes and A sip of water due
-/// together there and Stretch break at 50. Each line is never heard and
-/// keeps its chance, with no cap on its tries (the owner: "No limit"), but
-/// two different nudges' tries are never within the gap of each other (a
-/// minute, the owner's; an hour since #9053), so they never fire in a
-/// burst; each has its turn, the one that waited longest first, and one
-/// nudge's own tries are 30 s apart at the soonest.
-#[test]
-fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
-    let skills: Vec<pai_skills::Skill> = ["rest-your-eyes", "sip-of-water", "stretch-break"]
-        .iter()
-        .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
-        .collect();
-    let mut engine = Engine::new(skills);
-    // 10:00 local at 0 s.
-    engine.clock(0, 0, 36_000_000);
-    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
-    let mut tries: Vec<(u64, String)> = Vec::new();
-    for second in 0..=215 * 60u64 {
-        let now = second * 1_000_000;
-        let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
-        let faces = format!(
-            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
-            left + 0.3
-        );
-        for run in engine.observe("humans/faces/tracked", now, faces.as_bytes(), None) {
-            if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
-                tries.push((second, run.skill.clone()));
-                // The say refused for another reason (the voice busy, not
-                // the slide or a mute, #9053): never heard.
-                engine.unsaid(&run.skill, now);
-            }
-        }
-    }
-    // Never two different nudges' tries within an hour (#9053).
-    for (at, (second, skill)) in tries.iter().enumerate() {
-        for (other_second, other) in &tries[at + 1..] {
-            if other != skill {
-                assert!(other_second - second >= 3600, "{tries:?}");
-            }
-        }
-    }
-    // One nudge's own tries: 30 s apart at the soonest.
-    for name in ["rest-your-eyes", "sip-of-water", "stretch-break"] {
-        let mine: Vec<u64> = tries
-            .iter()
-            .filter(|(_, skill)| skill == name)
-            .map(|(second, _)| *second)
-            .collect();
-        // Each has its turn while they sit, unheard.
-        assert!(!mine.is_empty(), "{name}: {tries:?}");
-        for pair in mine.windows(2) {
-            assert!(pair[1] - pair[0] >= 30, "{name}: {tries:?}");
-        }
-    }
-    let first = |name: &str| tries.iter().find(|(_, skill)| skill == name).unwrap().0;
-    assert!(
-        (30 * 60..30 * 60 + 5).contains(&first("rest-your-eyes")),
-        "{tries:?}"
-    );
-    assert!(
-        (90 * 60..90 * 60 + 5).contains(&first("sip-of-water")),
-        "{tries:?}"
-    );
-}
-
-/// The Reviewer-lead's P3 on #8868: a `[stop] group` member with no `apart`
-/// of its own (Posture, once #8377 lands: no nudge) is never held a minute
-/// by another member's, nor holds one. A sip of water with its `apart`
-/// taken out, due at 30 with Rest your eyes, speaks at 30 beside it.
-#[test]
-fn a_group_member_with_no_apart_of_its_own_is_never_held_a_minute() {
-    let dir = tempfile::tempdir().unwrap();
-    let sip = dir.path().join("sip-of-water");
-    copy(&skills_root().join("sip-of-water"), &sip);
-    // Its `per_day` goes too: it goes only with an `apart` (#9053).
-    let toml: String = fs::read_to_string(sip.join("skill.toml"))
-        .unwrap()
-        .lines()
-        .filter(|line| !line.starts_with("apart =") && !line.starts_with("per_day ="))
-        .map(|line| format!("{line}\n"))
-        .collect();
-    fs::write(sip.join("skill.toml"), toml).unwrap();
-    let skills = vec![
-        pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap(),
-        pai_skills::load_with(&sip, true).unwrap(),
-    ];
-    assert_eq!(skills[1].stop.as_ref().map(|stop| stop.apart_us), Some(0));
-    let mut engine = Engine::new(skills);
-    engine.clock(0, 0, 36_000_000);
-    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
-    let mut first: Vec<(u64, String)> = Vec::new();
-    for second in 0..=33 * 60u64 {
-        let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
-        let faces = format!(
-            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
-            left + 0.3
-        );
-        for run in engine.observe(
-            "humans/faces/tracked",
-            second * 1_000_000,
-            faces.as_bytes(),
-            None,
-        ) {
-            if run.calls.iter().any(|call| matches!(call, Call::Say(_)))
-                && !first.iter().any(|(_, seen)| *seen == run.skill)
-            {
-                first.push((second, run.skill));
-            }
-        }
-    }
-    assert_eq!(first.len(), 2, "{first:?}");
-    // Both at 30, whichever went first: neither waits the minute.
-    for (second, _) in &first {
-        assert!((30 * 60..30 * 60 + 5).contains(second), "{first:?}");
-    }
-}
-
-/// Every wellbeing line, whichever kind (#9053: the boss, 30 Nov, "the lamp
-/// speaks too much"; the owner, 30 Nov, "yes both please": one an hour and
-/// at most 6 a day), each kind on its own timers as before. Stuffy air is
-/// outside it (the owner's call), in the air's own gap (#9608).
-const WELLBEING_APART: [&str; 14] = [
-    "comfort-break",
-    "meal-check",
-    "posture",
-    "quiet-focus",
-    "rest-your-eyes",
-    "seen-celebrate",
-    "seen-drink",
-    "seen-eat",
-    "seen-tired",
-    "sip-of-water",
-    "sit-back",
-    "stand-up",
-    "stretch-break",
-    "wind-down",
-];
-
-/// #9053: the ten skills of the wellbeing `[stop]` name `[stop] apart =
-/// "60m"` and `per_day = 6`, and the seen reactions, outside it, join the
-/// same gap by `[apart] group = "wellbeing"`: one mark, an hour, and one
-/// day's 6, for all fourteen. Stuffy air is in neither: it is in the
-/// air's own 30 minutes (#9608), with no day's most.
-#[test]
-fn every_wellbeing_line_shares_one_hour_gap_and_six_a_day() {
-    for name in WELLBEING_APART {
-        for present in [true, false] {
-            let skill = pai_skills::load_with(&skills_root().join(name), present).unwrap();
-            assert_eq!(
-                skill.apart,
-                Some(("wellbeing".to_owned(), 60 * 60_000_000)),
-                "{name}"
-            );
-            assert_eq!(skill.apart_per_day, Some(6), "{name}");
-        }
-    }
-    let air = load(&skills_root().join("stuffy-air")).unwrap();
-    assert_eq!(
-        (air.apart, air.apart_per_day),
-        (Some(("air".to_owned(), 30 * 60_000_000)), None)
-    );
-}
-
-/// The skills still using an air trigger share the existing spacing.
-#[test]
-fn the_remaining_timed_air_lines_share_their_gap() {
-    for name in ["stuffy-air", "room-temperature", "room-humidity"] {
-        let skill = load(&skills_root().join(name)).unwrap();
-        assert_eq!(
-            (skill.apart, skill.apart_per_day),
-            (Some(("air".to_owned(), 30 * 60_000_000)), None),
-            "{name}"
-        );
-    }
-    let smoky = load(&skills_root().join("smoky-air")).unwrap();
-    assert_eq!(smoky.apart, None);
 }
 
 /// `[apart]` (#9053) is refused where it means nothing or twice: beside a
@@ -12433,358 +11852,7 @@ fn apart_is_refused_beside_a_budget_a_stop_apart_or_out_of_range() {
     }
 }
 
-/// Faces at the desk every second from 0 to `minutes`, the voice resting,
-/// pai-seen's sitting and its drink `drank_at_s` (none before it): each
-/// skill that said a line, at its second. With `posture_from_s`, a neck
-/// bad over the whole window from then, each 30 s.
-fn wellbeing_sitting(
-    skills: Vec<pai_skills::Skill>,
-    minutes: u64,
-    drank_at_s: u64,
-    posture_from_s: Option<u64>,
-) -> Vec<(u64, String)> {
-    let mut engine = Engine::new(skills);
-    // 10:00 local at 0 s.
-    engine.clock(0, 0, 36_000_000);
-    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
-    let mut said = Vec::new();
-    for second in 0..=minutes * 60 {
-        let now = second * 1_000_000;
-        let mut runs = Vec::new();
-        if second % 30 == 0 {
-            let since = second.saturating_sub(drank_at_s);
-            let doing = format!(
-                r#"{{"drank_s_ago":{since},"ate_s_ago":{second},"break_s_ago":{second},"last":"none","confidence":0.9}}"#
-            );
-            runs.extend(engine.observe("humans/doing", now, doing.as_bytes(), Some(90_000)));
-            let activity = format!(r#"{{"state":"at_desk","baseline":true,"sitting_s":{second}}}"#);
-            runs.extend(engine.observe("room/activity", now, activity.as_bytes(), None));
-            if posture_from_s.is_some_and(|from| second >= from) {
-                runs.extend(engine.observe(
-                    "humans/posture",
-                    now,
-                    br#"{"window_s":60,"bad_share":1.0,"region":"neck"}"#,
-                    Some(90_000),
-                ));
-            }
-        }
-        let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
-        let faces = format!(
-            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
-            left + 0.3
-        );
-        runs.extend(engine.observe("humans/faces/tracked", now, faces.as_bytes(), None));
-        for run in runs {
-            if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
-                said.push((second, run.skill));
-            }
-        }
-    }
-    said
-}
-
-/// #9053: two different wellbeing kinds due 3 minutes apart, Rest your eyes
-/// at 30 minutes and A sip of water at 33 (a drink seen at 3 minutes): the
-/// sip waits until an hour after the eyes' line, and comes then, not
-/// dropped; the eyes, due again at 75, wait behind it. Nothing else in the
-/// 104 minutes.
-#[test]
-fn two_wellbeing_kinds_due_3_minutes_apart_come_an_hour_apart() {
-    let skills = ["rest-your-eyes", "sip-of-water"]
-        .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
-        .to_vec();
-    let said = wellbeing_sitting(skills, 104, 180, None);
-    assert_eq!(said.len(), 2, "{said:?}");
-    assert_eq!(said[0].1, "rest-your-eyes", "{said:?}");
-    assert!((30 * 60..30 * 60 + 5).contains(&said[0].0), "{said:?}");
-    assert_eq!(said[1].1, "sip-of-water", "{said:?}");
-    assert!(
-        (said[0].0 + 3600..said[0].0 + 3605).contains(&said[1].0),
-        "{said:?}"
-    );
-}
-
-/// #9053: a posture line and a sip of water due together at 30 minutes:
-/// one then, the other an hour later, whichever went first.
-#[test]
-fn a_posture_line_and_a_sip_due_together_come_an_hour_apart() {
-    let skills = ["posture", "sip-of-water"]
-        .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
-        .to_vec();
-    let said = wellbeing_sitting(skills, 104, 0, Some(30 * 60));
-    assert_eq!(said.len(), 2, "{said:?}");
-    assert_ne!(said[0].1, said[1].1, "{said:?}");
-    assert!((30 * 60..30 * 60 + 5).contains(&said[0].0), "{said:?}");
-    assert!(
-        (said[0].0 + 3600..said[0].0 + 3605).contains(&said[1].0),
-        "{said:?}"
-    );
-}
-
-/// Rest your eyes at the desk from 0 to `minutes`, faces each second and
-/// the voice's state each second as `voice` says at that second; each
-/// second its line was tried, refused (never heard) when `refused` says.
-fn eyes_through_a_talk(
-    minutes: u64,
-    voice: impl Fn(u64) -> &'static str,
-    refused: impl Fn(u64) -> bool,
-) -> Vec<u64> {
-    let skill = pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
-    let mut engine = Engine::new(vec![skill]);
-    // 10:00 local at 0 s.
-    engine.clock(0, 0, 36_000_000);
-    let mut tries = Vec::new();
-    for second in 0..=minutes * 60 {
-        let now = second * 1_000_000;
-        let state = format!(r#"{{"state":"{}"}}"#, voice(second));
-        engine.observe("voice/state", now, state.as_bytes(), None);
-        for run in engine.observe(
-            "humans/faces/tracked",
-            now,
-            br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#,
-            None,
-        ) {
-            if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
-                tries.push(second);
-                if refused(second) {
-                    engine.unsaid(&run.skill, now);
-                }
-            }
-        }
-    }
-    tries
-}
-
-/// #9053 (our person, 30 Nov: none within a minute after talk): Rest your
-/// eyes, due at 30 minutes while they talk with the lamp from 29:00 to
-/// 30:30, is held until a minute after the talk ends, not 5 s after it.
-#[test]
-fn a_wellbeing_line_waits_a_minute_after_talk() {
-    let tries = eyes_through_a_talk(
-        35,
-        |second| match second {
-            1_740..1_800 => "listening",
-            1_800..1_820 => "thinking",
-            1_820..1_830 => "speaking",
-            _ => "resting",
-        },
-        |_| false,
-    );
-    assert_eq!(tries.len(), 1, "{tries:?}");
-    assert!((1_830 + 60..1_830 + 65).contains(&tries[0]), "{tries:?}");
-}
-
-/// #9053 (our person, 30 Nov: no retry in talk): Rest your eyes, said at
-/// 30 minutes and never heard as they begin to talk with the lamp, is not
-/// tried again in the talk's pauses (10 and 20 s, longer than the voice's
-/// own 5 s of rest), only a minute after the talk ends at 33:00. Outside
-/// a talk, an unheard line still tries again after 30 s
-/// (`an_unheard_nudge_retries_no_sooner_than_30_s`).
-#[test]
-fn an_unheard_wellbeing_line_is_not_tried_again_in_the_talk() {
-    let tries = eyes_through_a_talk(
-        36,
-        |second| match second {
-            1_801..1_840 | 1_920..1_950 => "listening",
-            1_850..1_860 | 1_950..1_960 => "thinking",
-            1_860..1_900 | 1_960..1_980 => "speaking",
-            _ => "resting",
-        },
-        |second| second == 1_800,
-    );
-    assert_eq!(tries.first(), Some(&1_800), "{tries:?}");
-    assert_eq!(tries.len(), 2, "{tries:?}");
-    assert!((1_980 + 60..1_980 + 65).contains(&tries[1]), "{tries:?}");
-}
-
-/// #9053 (the owner's call at 17:55 on 30 Nov, the first builder on #9053:
-/// at most 1 wellbeing line an hour and 6 a day, shared by all of them;
-/// Seventh's P2 on #9062): two hours at the desk with the switch, A sip of
-/// water and Rest your eyes due at 30 minutes, the sip again each 30, and
-/// Sit back due at 41 (leaned in from 40 to the end, so no warm word):
-/// at most 2 lines, the first at 30, and none within an hour of another,
-/// the same skill's included.
-#[test]
-fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
-    let skills: Vec<pai_skills::Skill> = ["sip-of-water", "rest-your-eyes", "sit-back"]
-        .iter()
-        .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
-        .collect();
-    let mut engine = Engine::new(skills);
-    // 10:00 local at 0 s.
-    engine.clock(0, 0, 36_000_000);
-    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
-    let mut said: Vec<(u64, String)> = Vec::new();
-    for second in 0..=120 * 60u64 {
-        let now = second * 1_000_000;
-        let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
-        let faces = format!(
-            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
-            left + 0.3
-        );
-        let state = if second >= 40 * 60 {
-            "leaning_in"
-        } else {
-            "at_desk"
-        };
-        let activity = format!(r#"{{"state":"{state}","baseline":true,"sitting_s":{second}}}"#);
-        let mut runs = engine.observe("humans/faces/tracked", now, faces.as_bytes(), None);
-        runs.extend(engine.observe("room/activity", now, activity.as_bytes(), None));
-        for run in runs {
-            if run
-                .calls
-                .iter()
-                .any(|call| matches!(call, Call::Say(_) | Call::Words(_)))
-            {
-                said.push((second, run.skill));
-            }
-        }
-    }
-    assert!(!said.is_empty() && said.len() <= 2, "{said:?}");
-    assert!((30 * 60..30 * 60 + 5).contains(&said[0].0), "{said:?}");
-    for pair in said.windows(2) {
-        assert!(pair[1].0 - pair[0].0 >= 3600, "{said:?}");
-    }
-}
-
 // Exercise generic follows accounting independently of product nudges.
-fn skill_with_test_follow_up() -> pai_skills::Skill {
-    let dir = tempfile::tempdir().unwrap();
-    let folder = dir.path().join("sit-back");
-    fs::create_dir(&folder).unwrap();
-    let source = skills_root().join("sit-back");
-    fs::copy(source.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
-    let mut spec = fs::read_to_string(source.join("skill.toml")).unwrap();
-    spec.push_str(
-        r#"
-[[trigger]]
-name = "sat_well"
-topic = "room/activity"
-field = "state"
-equals = "at_desk"
-for = "1m"
-gap = "10s"
-rearm = "leaves"
-follows = { trigger = "leaned_in", within = "15m" }
-
-[[do]]
-on = "sat_well"
-say = "Test follow-up."
-"#,
-    );
-    fs::write(folder.join("skill.toml"), spec).unwrap();
-    pai_skills::load_with(&folder, true).unwrap()
-}
-
-/// Thirteen's P2-1 on #9062: Sit back's warm word (a `follows` word, never
-/// counted) never heard does not free Sit back from the wellbeing lines'
-/// hour. Its nudge at 3 minutes heard; sat back at 12, its thanks at 13
-/// let go unheard and its retry heard; leaned in again from 35, past its
-/// 30-minute cooldown: no line until the hour from 3 is over, at 63.
-#[test]
-fn an_unheard_thanks_does_not_free_sit_back_from_the_hour() {
-    let skill = skill_with_test_follow_up();
-    let mut engine = Engine::new(vec![skill]);
-    // 10:00 local at 0 s.
-    engine.clock(0, 0, 36_000_000);
-    let mut lines: Vec<u64> = Vec::new();
-    for second in 0..=80 * 60u64 {
-        let now = second * 1_000_000;
-        let state = if (120..720).contains(&second) || second >= 35 * 60 {
-            "leaning_in"
-        } else {
-            "at_desk"
-        };
-        engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
-        engine.observe(
-            "humans/faces/tracked",
-            now,
-            br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#,
-            None,
-        );
-        let activity = format!(r#"{{"state":"{state}","baseline":true,"sitting_s":{second}}}"#);
-        for run in engine.observe("room/activity", now, activity.as_bytes(), None) {
-            if run
-                .calls
-                .iter()
-                .any(|call| matches!(call, Call::Say(_) | Call::Words(_)))
-            {
-                lines.push(second / 60);
-                // The second line, the thanks, is never heard.
-                if lines.len() == 2 {
-                    engine.unsaid(&run.skill, now);
-                }
-            }
-        }
-    }
-    assert_eq!(lines.len(), 4, "{lines:?}");
-    assert_eq!(lines[0], 3, "{lines:?}");
-    assert!(
-        (13..=14).contains(&lines[1]) && (13..=14).contains(&lines[2]),
-        "{lines:?}"
-    );
-    assert!((63..=64).contains(&lines[3]), "{lines:?}");
-}
-
-/// #5207, Fourteen's and Thirteen's P2 on #5237: Sit back's warm word (a
-/// `follows` run, which spends no hour) said nothing; the leaned-in nudge
-/// before it was heard and keeps its place in the hour and its gap. Only
-/// the run that spent the hour, while it is the skill's latest, is given
-/// back; a tool's run clears it too.
-#[test]
-fn with_the_switch_an_unsaid_word_after_a_heard_nudge_gives_nothing_back() {
-    let skill = skill_with_test_follow_up();
-    let mut engine = Engine::new(vec![skill]);
-    // 10:00 local at 0 s.
-    engine.clock(0, 0, 36_000_000);
-    let mut runs: Vec<(u64, String)> = Vec::new();
-    let mut given_back = Vec::new();
-    for second in 0..=40 * 60u64 {
-        let now = second * 1_000_000;
-        // Two minutes at the desk, leaned in from 2 to 12 minutes (the
-        // word at 3 since the owner's 27 Nov minute), then sat back.
-        let state = if (120..720).contains(&second) {
-            "leaning_in"
-        } else {
-            "at_desk"
-        };
-        engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
-        engine.observe(
-            "humans/faces/tracked",
-            now,
-            br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#,
-            None,
-        );
-        let activity = format!(r#"{{"state":"{state}","baseline":true,"sitting_s":{second}}}"#);
-        for run in engine.observe("room/activity", now, activity.as_bytes(), None) {
-            if run
-                .calls
-                .iter()
-                .any(|call| matches!(call, Call::Say(_) | Call::Words(_)))
-            {
-                runs.push((second / 60, run.skill.clone()));
-                // The first (the leaned-in nudge) was heard; the second
-                // (the warm word) expired unsaid.
-                if runs.len() == 2 {
-                    given_back.push(engine.unsaid(&run.skill, now));
-                }
-            }
-        }
-    }
-    // The unheard warm word keeps its chance (a trigger held a `for`, the
-    // Reviewer-lead's P2 on #8868) and comes again while they sit back; the
-    // heard nudge is not run again.
-    assert_eq!(runs.len(), 3, "{runs:?}");
-    assert_eq!(runs[0], (3, "sit-back".to_owned()), "{runs:?}");
-    // Again no sooner than 30 s after the unheard try (the owner, 27 Nov).
-    assert!(runs[2].0 - runs[1].0 <= 1, "{runs:?}");
-    assert_eq!(
-        given_back,
-        [None],
-        "the heard nudge keeps its place: {runs:?}"
-    );
-}
-
 /// #5207: `say.question` (the hello's one question) goes with a note in a
 /// skill given `who`; with exact words, without `who`, or not a boolean,
 /// the skill is refused.
@@ -12919,14 +11987,10 @@ fn a_says_may_end_unsaid_needs_a_note_and_no_shipped_skill_has_it() {
     }
 }
 
-/// The wellbeing nudges through a five-hour sitting from 10:00, in no
-/// budget (the owner, 27 Nov): each when it comes due, but one wellbeing
-/// line an hour (#9053), the one that waited longest first, Wind down
-/// outside its hour. Their one `wellbeing_nudges`, shared by their `[stop]
-/// group` and A meal check's `[budget]` group of the same name, stops the
-/// one that came last, or with `all` every one of them, A meal check's too.
+/// The wellbeing nudges' one `wellbeing_nudges` stops the one that came last, or with `all` every one of
+/// them.
 #[test]
-fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
+fn the_wellbeing_nudges_share_one_stop() {
     let names = [
         "meal-check",
         "rest-your-eyes",
@@ -12945,17 +12009,6 @@ fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
             && loaded.iter().any(|skill| skill.name == "sip-of-water"),
         "{errors:?}"
     );
-    for skill in &skills {
-        assert!(skill.permissions.speak, "{}", skill.name);
-        if skill.name == "meal-check" {
-            continue;
-        }
-        assert_eq!(skill.budget, None, "{}", skill.name);
-        if skill.name != "stretch-break" {
-            assert!(skill.most_a_day.is_none() && skill.rest.is_none());
-            assert_eq!(skill.stop.as_ref().unwrap().tool, "wellbeing_nudges");
-        }
-    }
     let tools = tools_file(&skills);
     let functions: Vec<&str> = tools["tools"]
         .as_array()
@@ -12969,54 +12022,14 @@ fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
         "boolean"
     );
     let mut engine = Engine::new(skills);
-    // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
-    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
-    let mut nudged = Vec::new();
-    for half in 0..=600u64 {
-        let left = if half % 2 == 0 { 0.3 } else { 0.5 };
-        let faces = format!(
-            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
-            left + 0.3
-        );
-        for run in engine.observe(
-            "humans/faces/tracked",
-            half * 30_000_000,
-            faces.as_bytes(),
-            None,
-        ) {
-            if !run.calls.is_empty() {
-                assert_eq!(
-                    run.calls
-                        .iter()
-                        .filter(|call| matches!(call, Call::Say(_)))
-                        .count(),
-                    1,
-                    "{run:?}"
-                );
-                nudged.push((half / 2, run.skill));
-            }
-        }
+    // The lamp picks one, then another.
+    for (name, minute) in [("sip-of-water", 30), ("rest-your-eyes", 270)] {
+        let at = minute * 60_000_000;
+        engine.run_now(name, at).unwrap();
+        engine.ran_now(name, at);
     }
-    let nudged: Vec<(u64, &str)> = nudged
-        .iter()
-        .map(|(minute, skill)| (*minute, skill.as_str()))
-        .collect();
-    assert_eq!(
-        nudged,
-        [
-            (30, "rest-your-eyes"),
-            // An hour after Rest your eyes, due at 30 too (`[stop] apart`,
-            // #9053, the owner, 30 Nov: one wellbeing line an hour).
-            (90, "sip-of-water"),
-            // Due at 50 and 70, each an hour after the last, in turn.
-            (150, "stretch-break"),
-            (210, "stand-up"),
-            // Due again at 75, it waited behind them.
-            (270, "rest-your-eyes")
-        ]
-    );
-    // "Not today": the one that came last of the four.
+    // "Not today": the one that came last.
     let told = |run: pai_skills::Run| {
         pai_skills::told(&run.calls)["next"]
             .as_str()
@@ -13066,7 +12079,6 @@ fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
         .iter()
         .all(|skill| engine.stopped(skill, at))
     );
-    // Stretch break shares the stop since the owner's 27 Nov gap apart.
     for args in [
         serde_json::json!({"how": "on", "all": "yes"}),
         serde_json::json!({"how": "on", "which": "stand-up"}),
@@ -13084,42 +12096,6 @@ fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
         )
         .unwrap();
     assert!(!engine.stopped("sip-of-water", at));
-}
-
-/// Faces at the desk every 30 s from `from` up to `to` minutes, nobody
-/// there between `to` and `back`, then at the desk again up to `end`: the
-/// runs that did something, by their minute and skill.
-fn sat_and_nudged(
-    engine: &mut Engine,
-    from: u64,
-    to: u64,
-    back: u64,
-    end: u64,
-) -> Vec<(u64, String)> {
-    let mut nudged = Vec::new();
-    for half in from * 2..=end * 2 {
-        let minute = half / 2;
-        let faces = if minute >= to && minute < back {
-            r#"{"faces":[]}"#.to_owned()
-        } else {
-            let left = if half % 2 == 0 { 0.3 } else { 0.5 };
-            format!(
-                r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
-                left + 0.3
-            )
-        };
-        for run in engine.observe(
-            "humans/faces/tracked",
-            half * 30_000_000,
-            faces.as_bytes(),
-            None,
-        ) {
-            if !run.calls.is_empty() {
-                nudged.push((minute, run.skill));
-            }
-        }
-    }
-    nudged
 }
 
 /// c6972988862: "I just had water", for a person whose drinks the eyes
@@ -13224,11 +12200,8 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
     }
 }
 
-/// c6972988862: after "I just had water", a sip of water starts nothing
-/// itself for 30 minutes, then may: a chance that came meanwhile is kept
-/// and comes when the rest ends (the reviewer's P2 on #7753), not spent
-/// for the sitting. Rest your eyes and the rest are as before, with or
-/// without `all`, and a longer snooze is kept, and spends as a snooze.
+/// c6972988862: after "I just had water", a sip of water isn't picked for 30 minutes, then may be. Rest your
+/// eyes and the rest are as before, with or without `all`, and a longer snooze is kept.
 #[test]
 fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
     let skills = |names: &[&str]| -> Vec<pai_skills::Skill> {
@@ -13241,14 +12214,8 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
         engine.clock(0, 0, 36_000_000);
         engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
     };
-    // A sitting from 10:00, "I just had water" at 10 minutes: no sip at 30,
-    // its chance kept until the rest ends at 40, when it comes; away at 45,
-    // back at 50, and the next sitting's 30 minutes, at 80, are past its
-    // 30-minute cooldown (the owner, 27 Nov) but within the wellbeing lines'
-    // hour from 40, its own included (#9053), so it comes again at 100.
     let mut engine = Engine::new(skills(&["sip-of-water"]));
     resting(&mut engine);
-    let mut nudged = sat_and_nudged(&mut engine, 0, 10, 10, 10);
     let at = 10 * 60_000_000;
     let told = engine
         .tool(
@@ -13266,22 +12233,10 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
     );
     assert!(engine.stopped("sip-of-water", at + 30 * 60_000_000 - 1));
     assert!(!engine.stopped("sip-of-water", at + 30 * 60_000_000));
-    nudged.extend(sat_and_nudged(&mut engine, 10, 45, 50, 120));
-    assert_eq!(
-        nudged,
-        [
-            (40, "sip-of-water".to_owned()),
-            (100, "sip-of-water".to_owned())
-        ]
-    );
+    assert!(engine.run_now("sip-of-water", at + 1).is_err());
+    assert!(engine.run_now("sip-of-water", at + 30 * 60_000_000).is_ok());
 
-    // With the other wellbeing nudges, "I just had water" a minute into
-    // the sitting: only the water nudge rests, with `all` too, and its
-    // chance at 30 minutes is kept past the rest's end at 31, not spent
-    // for the sitting (before #7753's fix, no sip in the whole 100
-    // minutes): Rest your eyes came at 30, so the sip comes at 90, an hour
-    // after it (#9053, the owner, 30 Nov: one wellbeing line an hour), and
-    // Stand up (due at 70) and the eyes again (75) wait behind it.
+    // With the other wellbeing nudges only the water nudge rests, with `all` too.
     let mut engine = Engine::new(skills(&[
         "rest-your-eyes",
         "sip-of-water",
@@ -13300,14 +12255,6 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
     for other in ["rest-your-eyes", "stand-up", "wind-down"] {
         assert!(!engine.stopped(other, 60_000_000), "{other}");
     }
-    let nudged = sat_and_nudged(&mut engine, 0, 100, 100, 100);
-    assert_eq!(
-        nudged,
-        [
-            (30, "rest-your-eyes".to_owned()),
-            (90, "sip-of-water".to_owned())
-        ]
-    );
 
     // A snooze until tomorrow morning is not shortened to 30 minutes.
     let mut engine = Engine::new(skills(&["rest-your-eyes", "sip-of-water"]));
@@ -16305,53 +15252,6 @@ fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
     );
 }
 
-/// The Reviewer-lead's HOLD on #8377 (06c1, 27 Nov 15:49: a posture line
-/// let go unsaid, `no_audio_answer`): Posture's line never heard gives its
-/// cooldown back and keeps its chance, so it comes at the next
-/// `humans/posture` (every 30 s) while the window stays bad, not only once
-/// it has come good. Heard, the next waits its 15 minutes, held to the
-/// wellbeing lines' hour, its own included (#9053, Seventh's P2 on #9062):
-/// none in these 20 minutes.
-#[test]
-fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
-    for unheard in [true, false] {
-        let skill = pai_skills::load(&skills_root().join("posture")).unwrap();
-        let mut engine = Engine::new(vec![skill]);
-        // 10:00 local at 0 s.
-        engine.clock(0, 0, 36_000_000);
-        let mut runs: Vec<u64> = Vec::new();
-        for second in 0..=20 * 60u64 {
-            let now = second * 1_000_000;
-            engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
-            if second == 0 || second % 30 != 0 {
-                continue;
-            }
-            for run in engine.observe(
-                "humans/posture",
-                now,
-                br#"{"window_s":60,"bad_share":1.0,"region":"neck"}"#,
-                None,
-            ) {
-                if run
-                    .calls
-                    .iter()
-                    .any(|call| matches!(call, Call::Say(_) | Call::Words(_)))
-                {
-                    runs.push(second);
-                    if unheard && runs.len() == 1 {
-                        assert_eq!(engine.unsaid(&run.skill, now), None);
-                    }
-                }
-            }
-        }
-        if unheard {
-            assert_eq!(runs, [30, 60], "let go at 30 s, said at 60 s");
-        } else {
-            assert_eq!(runs, [30], "heard, it waits the hour");
-        }
-    }
-}
-
 #[test]
 fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
     let skill = load(&skills_root().join("dusty-air")).unwrap();
@@ -16373,4 +15273,93 @@ fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
         "{:?}",
         picked.calls
     );
+}
+
+/// A skill the lamp picks names its steps by itself, holds its light without a trigger, and puts the light
+/// out for while nobody is there: nothing in it waits for a trigger to come true (#12992).
+#[test]
+fn a_picked_skill_needs_no_trigger_for_its_steps_or_its_light() {
+    let load = |name: &str| pai_skills::load(&skills_root().join(name)).unwrap();
+    let mut engine = Engine::new(
+        ["meal-check", "stuffy-air", "light-out", "rest-your-eyes"]
+            .map(load)
+            .to_vec(),
+    );
+    let says = |run: &pai_skills::Run| -> Vec<String> {
+        let notes = run.calls.iter().filter_map(|call| match call {
+            Call::Say(note) => Some(note.clone()),
+            _ => None,
+        });
+        notes.collect()
+    };
+    for (on, meal) in [("lunch", "lunch yet"), ("dinner", "dinner yet")] {
+        let said = says(&engine.run_now_on("meal-check", Some(on), 1).unwrap());
+        assert!(said.len() == 1 && said[0].contains(meal), "{on}: {said:?}");
+    }
+    assert!(engine.run_now_on("meal-check", Some("supper"), 1).is_err());
+    assert!(
+        engine
+            .run_now_on("rest-your-eyes", Some("eyes"), 1)
+            .is_err()
+    );
+
+    let dims = engine.run_now("stuffy-air", 1).unwrap();
+    assert!(
+        dims.calls.iter().any(|call| matches!(
+            call,
+            Call::Dim {
+                until_ends: true,
+                ..
+            }
+        )),
+        "{dims:?}"
+    );
+    assert_eq!(
+        engine.run_now("light-out", 1).unwrap().calls,
+        [Call::OutWhileAlone]
+    );
+}
+
+/// What the loader takes of a picked skill's lights and steps.
+#[test]
+fn a_picked_skills_light_and_step_names_are_checked_as_it_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let load = |name: &str, when: &str, steps: &str| {
+        let folder = skill_with(
+            dir.path(),
+            name,
+            &format!("[permissions]\nlight = true\nspeak = true\n{steps}"),
+        );
+        let page = format!("---\nname: {name}\ndescription: A test.\n{when}---\n");
+        fs::write(folder.join("SKILL.md"), page).unwrap();
+        pai_skills::load(&folder).map_err(|why| why.to_string())
+    };
+    let when = "when: When it is dark.\n";
+    let step = |light: &str| format!("[[do]]\nlight = {{ {light} }}\n");
+    load("alone", when, &step("out = true, until = \"someone\"")).unwrap();
+    load("held", when, &step("dim = 1, until = \"ends\"")).unwrap();
+    for (name, light, why) in [
+        (
+            "a",
+            "dim = 1, until = \"someone\"",
+            "\"someone\" with out = true",
+        ),
+        (
+            "b",
+            "out = true, over = \"30s\", until = \"someone\"",
+            "goes with out = true alone",
+        ),
+    ] {
+        let error = load(name, when, &step(light)).unwrap_err();
+        assert!(error.contains(why), "{light}: {error}");
+    }
+    // Nobody picks one without a sentence, so nothing would ever end it.
+    assert!(load("never", "", &step("dim = 1, until = \"ends\"")).is_err());
+    let error = load(
+        "name",
+        when,
+        "[[do]]\non = \"Not a name\"\nsay = \"Say hi.\"\n",
+    )
+    .unwrap_err();
+    assert!(error.contains("is not a step's name"), "{error}");
 }

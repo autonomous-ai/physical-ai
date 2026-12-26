@@ -1253,7 +1253,10 @@
           "$ref": "#/$defs/duration"
         },
         "until": {
-          "const": "ends"
+          "enum": [
+            "ends",
+            "someone"
+          ]
         },
         "pattern": {
           "$ref": "#/$defs/pattern"

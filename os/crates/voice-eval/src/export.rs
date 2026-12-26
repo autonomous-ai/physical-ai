@@ -2344,16 +2344,16 @@ mod tests {
     }
 
     /// #1119's "done when": a skill's case rebuilt from `export` output alone
-    /// makes what the recording it came from made. Stretch break's cases are
+    /// makes what the recording it came from made. Smoky air's cases are
     /// `pai-bus record` files: exported through `--bus`, then replayed by
     /// `pai-skills` as its own tests are.
     #[test]
-    fn stretch_breaks_cases_rebuilt_from_the_export_replay_the_same() {
-        let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/stretch-break");
+    fn smoky_airs_cases_rebuilt_from_the_export_replay_the_same() {
+        let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/smoky-air");
         for case in [
-            "acts-after-50-minutes",
-            "across-the-room",
-            "waits-for-the-talk-to-end",
+            "fires-once-on-a-sharp-rise",
+            "a-short-dip-does-not-rearm",
+            "never-on-a-short-puff",
         ] {
             let recording = skill.join("tests").join(case);
             let dir = temp(case);
@@ -2369,7 +2369,7 @@ mod tests {
             let rebuilt = ExportOptions {
                 since: "00:00:00".into(),
                 until: "23:59:59".into(),
-                date: Some("2026-10-16".into()),
+                date: Some("2026-10-19".into()),
                 sessions: None,
                 journal: None,
                 bus: files,
@@ -2386,7 +2386,7 @@ mod tests {
                     .collect()
             };
             // Each topic's messages all come through, so a case that expects
-            // no call still fails when the export keeps no faces.
+            // no call still fails when the export keeps no air.
             let messages = |path: &Path| {
                 fs::read_to_string(path).map_or(0, |text| {
                     text.lines()
@@ -2394,7 +2394,7 @@ mod tests {
                         .count()
                 })
             };
-            for file in ["humans_faces_tracked.jsonl", "voice_state.jsonl"] {
+            for file in ["air_state.jsonl", "voice_state.jsonl"] {
                 let recorded = messages(&recording.join(file));
                 if recorded > 0 {
                     assert_eq!(
@@ -2406,7 +2406,7 @@ mod tests {
             }
             let original = made(&recording);
             assert_eq!(made(&dir.0.join("out/case")), original, "{case}");
-            if case == "acts-after-50-minutes" {
+            if case == "fires-once-on-a-sharp-rise" {
                 assert!(!original.is_empty(), "the case acts");
             }
         }
