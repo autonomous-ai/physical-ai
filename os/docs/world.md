@@ -41,7 +41,7 @@ second, each value good for 3 s.
 | `window_left_ms` | What is left of the voice's 20 s window after the lamp's newest words, as pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after its own reminders alike (the product owner, #9133). 20,000 while the lamp speaks, 0 when shut. A voice gone or begun again takes its window with it | as `lamp_last_spoke_ms_ago` |
 | `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
 | `privacy` | The privacy slide: `open`, `closed`, or `unknown` when the gate hasn't said it within 1.5 s or can't read it. A lamp shut by a mute alone has its slide `open`. Never guessed open | `gate/senses` |
-| `muted` | A person's mute as the gate has it, apart from the slide, as said within its 3 s; not said, not muted | `gate/muted` |
+| `muted` | Asleep or muted as the gate has it, as said within its 3 s: by a person's mute, or asleep while the slide is closed (0.274); not said, not muted | `gate/muted` |
 | `quiet_hours` | Inside the owner's quiet hours from the app (off by default: never), in the lamp's own zone | `pai_local_time::quiet_hours`, `--zone system` |
 | `room` | `busy` once 3 lines not for the lamp fall within 60 s (2 in a room known to be quiet), until 60 s after the last of them, or after the first line for the lamp since. `quiet` then, and after 5 minutes with none. `unknown` before. A line said over the lamp's own words goes on with a busy room's talk and makes none | the same two |
 | `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since pai-world began | |

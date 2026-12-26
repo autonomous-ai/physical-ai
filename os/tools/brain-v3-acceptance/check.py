@@ -35,7 +35,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
@@ -2686,6 +2686,33 @@ def scene_told_to_sleep(messages, report, args, requests):
     woken = shut and any(m.payload.get("open") for m in on(messages, "gate/senses") if shut[0].n < m.n < later.n)
     report.check(bool(woken), "a-hand-wakes-it", "open again after the hand, before the next line" if woken else "still shut at the next line")
     answered = said(later)
+    report.check(bool(answered), "answers-again", f"answered at n={answered[0].n}" if answered else "the line after it was never answered")
+
+
+def scene_slide_sleeps(messages, report, args, requests):
+    """The slide closed: asleep and shut, its feeling settled for sleep. Opened: awake, and the next line is answered."""
+    lines = {words: next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None) for words in ("the time", "what day")}
+    if not report.check(all(lines.values()), "both-lines", f"heard: {[words for words, m in lines.items() if m]}"):
+        return
+    before, after = lines.values()
+    mutes = on(messages, "gate/muted")
+    awake = [m for m in mutes if m.n < before.n]
+    report.check(bool(awake) and not awake[-1].payload.get("muted"), "awake-first", "not muted at the first line")
+    slept = next((m for m in mutes if m.n > before.n and m.payload.get("muted")), None)
+    ok = slept is not None and slept.payload.get("reason") == "sleep"
+    if not report.check(ok, "asleep", f"asleep from n={slept.n}" if ok else f"`gate/muted`: {slept.payload if slept else 'never muted'}"):
+        return
+    woke = next((m for m in mutes if m.n > slept.n and not m.payload.get("muted")), None)
+    if not report.check(woke is not None and woke.n < after.n, "awake-again", f"awake from n={woke.n}, before the next line" if woke
+                        else "still asleep at the end"):
+        return
+    senses = [m for m in on(messages, "gate/senses") if slept.n < m.n < woke.n]
+    report.check(bool(senses) and not any(m.payload.get("open") for m in senses), "senses-shut",
+                 f"shut {len(senses)} times over, never open, while it slept")
+    settled = next((m for m in on(messages, "expression/state") if slept.n < m.n < woke.n and m.payload.get("asleep")), None)
+    report.check(settled is not None, "settles", f"its feeling is asleep {(settled.at_us - slept.at_us) / 1e6:.1f} s after" if settled
+                 else "`expression/state` was never asleep")
+    answered = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did" and m.n > after.n]
     report.check(bool(answered), "answers-again", f"answered at n={answered[0].n}" if answered else "the line after it was never answered")
 
 

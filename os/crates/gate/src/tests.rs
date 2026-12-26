@@ -686,7 +686,7 @@ fn gate_mute(muted: bool, sleep: bool, by: pai_msgs::GateMuteBy) -> pai_msgs::Ga
 fn by_ask(stood: &mute::Record, ask: &pai_msgs::GateMuteRequest) -> mute::Record {
     assert_eq!(ask.check(), Ok(()));
     let next = stood.after(ask, 5);
-    assert_eq!(next.says().check(), Ok(()));
+    assert_eq!(next.says(false).check(), Ok(()));
     next
 }
 
@@ -698,13 +698,13 @@ fn an_ask_is_kept_as_what_it_is() {
     for by in [GateMuteBy::Head, GateMuteBy::Button] {
         let sleep = by_ask(&none, &gate_mute(true, true, by));
         assert_eq!(sleep.mute(), Mute::PutToSleep);
-        assert_eq!(sleep.says().muted_by, Some(MutedBy::Sleep));
-        assert!(!sleep.says().control);
+        assert_eq!(sleep.says(false).muted_by, Some(MutedBy::Sleep));
+        assert!(!sleep.says(false).control);
     }
     let mut guard = gate_mute(true, false, GateMuteBy::Button);
     guard.muted_by = Some(MutedBy::RestartGuard);
     let guard = by_ask(&none, &guard);
-    assert_eq!(guard.says().muted_by, Some(MutedBy::RestartGuard));
+    assert_eq!(guard.says(false).muted_by, Some(MutedBy::RestartGuard));
     assert_eq!(guard.mute(), Mute::Muted);
     let mut wrong = gate_mute(false, false, GateMuteBy::Button);
     wrong.muted_by = Some(MutedBy::Button);
@@ -727,10 +727,13 @@ fn a_computer_never_lifts_a_persons_mute() {
         carried,
     ] {
         let both = by_ask(&persons, &computer(true));
-        assert!(both.says().control && both.says().muted_by.is_some());
+        assert!(both.says(false).control && both.says(false).muted_by.is_some());
         assert_eq!(both.mute(), persons.mute());
         let left = by_ask(&both, &computer(false));
-        assert_eq!((left.mute(), left.says().control), (persons.mute(), false));
+        assert_eq!(
+            (left.mute(), left.says(false).control),
+            (persons.mute(), false)
+        );
         for by in [GateMuteBy::Head, GateMuteBy::Button, GateMuteBy::App] {
             assert_eq!(
                 by_ask(&both, &gate_mute(false, false, by)).mute(),
@@ -742,13 +745,16 @@ fn a_computer_never_lifts_a_persons_mute() {
     }
     // Its own first, then a person's sleep.
     let held = by_ask(&none, &computer(true));
-    assert_eq!((held.says().muted_by, held.says().control), (None, true));
+    assert_eq!(
+        (held.says(false).muted_by, held.says(false).control),
+        (None, true)
+    );
     assert_eq!(by_ask(&held, &computer(false)).mute(), Mute::Open);
     let both = by_ask(&held, &gate_mute(true, true, GateMuteBy::Head));
     assert_eq!(by_ask(&both, &computer(false)).mute(), Mute::PutToSleep);
     let plain = by_ask(&none, &gate_mute(true, false, GateMuteBy::Button));
     let sleep = by_ask(&plain, &gate_mute(true, true, GateMuteBy::Head));
-    assert_eq!(sleep.says().muted_by, Some(MutedBy::Button));
+    assert_eq!(sleep.says(false).muted_by, Some(MutedBy::Button));
 }
 
 /// Contract 0.19: a mute stands though it can't be written, says so, and is written once it can be. A
@@ -779,4 +785,58 @@ fn a_mute_stands_before_it_is_kept_and_a_lift_only_once_it_is() {
         (standing.now().mute(), read(&kept_in)),
         (Mute::Open, Mute::Open)
     );
+}
+
+/// With the slide closed the lamp is asleep, whoever muted it or nobody; the button's plain mute stays
+/// one, and a computer's stands beside it.
+#[test]
+fn a_closed_slide_is_a_sleep_and_never_takes_the_place_of_a_plain_mute() {
+    use pai_msgs::GateMuteBy;
+    let open = mute::Record::open();
+    let sleep = by_ask(&open, &gate_mute(true, true, GateMuteBy::Head));
+    let plain = by_ask(&open, &gate_mute(true, false, GateMuteBy::Button));
+    let computers = by_ask(&open, &gate_mute(true, false, GateMuteBy::Computer));
+    for (record, asleep, control) in [
+        (&open, true, false),
+        (&sleep, true, false),
+        (&plain, false, false),
+        (&computers, true, true),
+    ] {
+        let says = record.says(true);
+        assert_eq!(says.check(), Ok(()), "{record:?}");
+        assert_eq!(
+            (says.muted, says.asleep(), says.control),
+            (true, asleep, control),
+            "{record:?}"
+        );
+    }
+    // Opened, a sleep is over, whoever asked for it; nothing else is lifted.
+    assert_eq!(
+        sleep.opened(2).map(|record| record.mute()),
+        Some(Mute::Open)
+    );
+    assert!(
+        [&open, &plain, &computers]
+            .iter()
+            .all(|record| record.opened(2).is_none())
+    );
+}
+
+/// Only a slide that was read closed is opened: not one first read open, nor one that couldn't be read
+/// and is open as before. While it can't be read, it is as it was.
+#[test]
+fn a_slide_is_opened_once_and_only_from_closed() {
+    let mut gate = read_unmuted();
+    assert_eq!(gate.slide_closed(), None);
+    let mut read = |level: Option<bool>| {
+        gate.controls(&controls(Some(switch(level)), false), S);
+        (gate.slide_closed(), gate.opened())
+    };
+    assert_eq!(read(Some(false)), (Some(false), false));
+    assert_eq!(read(None), (Some(false), false));
+    assert_eq!(read(Some(false)), (Some(false), false));
+    assert_eq!(read(Some(true)), (Some(true), false));
+    assert_eq!(read(None), (Some(true), false));
+    assert_eq!(read(Some(false)), (Some(false), true));
+    assert_eq!(read(Some(false)), (Some(false), false));
 }
