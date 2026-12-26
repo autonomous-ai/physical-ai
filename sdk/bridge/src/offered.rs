@@ -115,7 +115,6 @@ pub const OFFERED: [&str; 170] = [
     "ring/unplug_state",
     "robot/health",
     "robot/online",
-    "robot/outcome",
     "robot/pause",
     "robot/selftest",
     "robot/shutdown_request",

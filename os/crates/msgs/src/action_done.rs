@@ -23,7 +23,7 @@ pub enum ActionServer {
 
 impl ActionServer {
     /// The part that serves the setting `name`, as `pai-act` asks it and as its
-    /// end is told on `robot/outcome`. None for a name no part serves.
+    /// end is told on `act/progress`. None for a name no part serves.
     pub fn of_setting(name: &str) -> Option<Self> {
         [Self::Light, Self::Actions]
             .into_iter()

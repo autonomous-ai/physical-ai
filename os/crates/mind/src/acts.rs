@@ -366,7 +366,7 @@ pub trait Actors: Send + Sync + 'static {
     /// The talk whose first piece was asked as `call_id` is taken back: what isn't said yet isn't.
     fn take_back(&self, _call_id: &str) {}
     /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
-    /// says how it went on `robot/outcome`.
+    /// says how it went on `act/progress`.
     fn request(&self, _request: &pai_msgs::ActRequest) {}
     /// One thing the lamp was set up with, changed: `pai-setup change`'s one line. Nowhere by default.
     fn set_up(&self, _change: &Value) -> Result<(), String> {
@@ -390,7 +390,7 @@ pub trait Actors: Send + Sync + 'static {
     fn journal(&self, _call_id: &str, _body: &Value) -> Result<Value, String> {
         Ok(Value::Null)
     }
-    /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
+    /// How the act asked under `ask` went (`act/progress`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
         None
@@ -1190,7 +1190,7 @@ pub struct BusActors {
     talk: Mutex<Option<Client>>,
     /// `act/request`, kept from the first marked move on.
     requests: Mutex<Option<pai_bus::Publisher>>,
-    /// The actors' outcomes, as `robot/outcome` brings them.
+    /// The actors' outcomes, as `act/progress` brings them.
     outcomes: Arc<crate::outcomes::Kept>,
     /// `pai-skills`' folder, read for each line: named at the mind's start alone.
     skills: PathBuf,
@@ -1255,7 +1255,7 @@ impl BusActors {
     fn ask_voice(&self, call_id: &str, asked: &Value, within: Duration) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
         if voice.is_none() {
-            // How the words went is told on `robot/outcome` and `act/progress`: no result is read here.
+            // How the words went is told on `act/progress`: no result is read here.
             let client = pai_bus::action::Client::asking_private(
                 &self.bus,
                 pai_msgs::SAY_ACTION,
@@ -1511,7 +1511,7 @@ impl Actors for BusActors {
         let start_within_us = start_within_us(call_id, to);
         let start_before_us = pai_bus::monotonic_us().saturating_add(start_within_us);
         // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
-        // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
+        // voice ends it with one end on `act/progress` that names the decision, and a claim at `skill`,
         // the lamp's own line at an opening, or at `person` for what a person asked to be told of,
         // on the host's clock as every claim.
         let (now, clock_id) = self.clock();

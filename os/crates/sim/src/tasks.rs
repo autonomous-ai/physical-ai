@@ -241,7 +241,7 @@ const ACT: pai_bus::Writer = pai_bus::Writer::new("pai-act.service", "pai");
 const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
 
 /// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
-/// mind's runs' `robot/outcome` on `outcomes` (the scene's clock's bus, when
+/// mind's runs' `act/progress` on `outcomes` (the scene's clock's bus, when
 /// the lamp runs on one, else `bus` again).
 pub fn serve(
     folder: &Path,

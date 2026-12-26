@@ -13,7 +13,7 @@
 //! On a scene's clock (`--clock-file FILE --clock-boot-id ID`, the virtual
 //! lamp's `pai-sim scene-clock`) the clock is that file's instead
 //! ([`follow`]): the skills' waits, the times of what it reads and says
-//! on its topics (every `robot/outcome` among them), the freshness of what
+//! on its topics (every `act/progress` among them), the freshness of what
 //! others said and the time of day ([`wall_ms`]) are the scene's, as every
 //! part on the scene judges them (`docs/brain-v3-contract.md`, "On a
 //! scene's clock"). Its asks, tasks, a light's claim and the socket

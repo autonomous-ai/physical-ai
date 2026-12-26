@@ -208,20 +208,20 @@ mod tests {
     /// counts as another boot's: each skill that spoke there waited for its own words for good.
     #[test]
     fn the_end_of_an_act_is_heard_on_the_scenes_clock() {
-        use pai_msgs::RobotOutcome;
+        use pai_msgs::ActProgress;
         let dir = tempfile::tempdir().unwrap();
         let hosts = Bus::new(dir.path()).unwrap().boot_id(Some("host"));
         let scene = hosts.clone().clocks(|| 1_766_000_000_000, || 5_000_000);
         let scene = scene.boot_id(Some("scene"));
-        let hears = |bus: &Bus, name| bus.subscribe(RobotOutcome::TOPIC, name).unwrap();
+        let hears = |bus: &Bus, name| bus.subscribe(ActProgress::TOPIC, name).unwrap();
         let acts = Acts::on(&hosts);
         let mut before = hears(acts.topics(), "asks");
         let acts = acts.hears_on(&scene);
         let mut ends = hears(acts.topics(), "ends");
-        let declared = RobotOutcome::declaration();
-        let mut act = (scene.publisher_declared(RobotOutcome::TOPIC, &declared, "act")).unwrap();
+        let declared = ActProgress::declaration();
+        let mut act = (scene.publisher_declared(ActProgress::TOPIC, &declared, "act")).unwrap();
         act.stamp_monotonic_clock();
-        act.publish_json(5_000_000, &json!({"ask": "l-1"})).unwrap();
+        act.publish_json(5_000_000, &json!({"id": "l-1"})).unwrap();
         let within = Duration::from_millis(500);
         assert!(ends.recv(within).unwrap().is_some());
         assert!(before.recv(Duration::ZERO).unwrap().is_none());

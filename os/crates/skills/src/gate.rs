@@ -1,6 +1,6 @@
 //! Brain v3: `gate/hold`, obeyed (`docs/brain-v3-contract.md`; `docs/skills.md`,
 //! "Held by the gate"). A run the gate holds is not started: it is told
-//! refused on `robot/did`, and its `robot/outcome` is `dropped`, with `by` the
+//! refused on `robot/did`, and its end on `act/progress` is `dropped`, with `by` the
 //! gate. The rule is the contract's, [`GateHold::holds`]: no scope holds what
 //! a person asked for or what is owed.
 //!

@@ -105,7 +105,7 @@ pub enum Request {
         /// The ask this starts the work for: the `tasks/run` goal's own call id, never read from a body.
         #[serde(skip)]
         ask: Option<String>,
-        /// The line whose yes this is: a `tasks/run` goal's `robot/outcome` carries it.
+        /// The line whose yes this is: a `tasks/run` goal's `act/progress` carries it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<String>,
         /// The asker's claim, carried for the record. Absent, as before.

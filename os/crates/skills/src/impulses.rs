@@ -117,10 +117,10 @@ pub fn words_expire_us(calls: &[Call]) -> Option<u64> {
 /// reflex (Laugh glance), a look or a change made for nobody (Watch you
 /// leave, Light out), and a warning (Smoky air). Each still carries a claim
 /// of its priority, obeys `gate/hold` (a warning apart) and ends with one
-/// `robot/outcome` whose cause is its own id.
+/// `act/progress` whose cause is its own id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Direct {
-    /// The act, as `robot/outcome`'s `what` names it.
+    /// The act, as `act/progress`'s `what` names it.
     pub what: &'static str,
     /// Its claim's priority: `skill`, or `safety` for a warning.
     pub priority: &'static str,
@@ -583,7 +583,7 @@ fn skill_greets(skill: &str) -> bool {
     skill == WELCOME_BACK
 }
 
-/// What ended a run before all of it was made, as `robot/outcome` tells it: `dropped` when nothing
+/// What ended a run before all of it was made, as `act/progress` tells it: `dropped` when nothing
 /// of it began, `cut` when some had, `failed` when it couldn't go on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunCut {
@@ -632,7 +632,7 @@ impl RunWent {
         self
     }
 
-    /// The whole run's end, with why and by whom, for `robot/outcome`. What cut the run is its end.
+    /// The whole run's end, with why and by whom, for `act/progress`. What cut the run is its end.
     /// Else a run whose say wasn't spoken ends as that say did, and one of which nothing was made
     /// ends as its first step did. Any other run is done, and [`RunWent::undone`] says what of it
     /// wasn't.

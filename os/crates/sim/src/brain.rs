@@ -34,7 +34,7 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag. `pai-body` takes it for its
-/// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock. So does `pai-light`: every claim on a light
+/// `act/progress` alone: its door, claims, pose and joints stay on the host's clock. So does `pai-light`: every claim on a light
 /// stays on the host's. `pai-memory` (with `--full`) takes it for
 /// its watcher, `memory/ahead` and the forgets it tells: its store and its services stay on the host's clock. `pai-thought` takes it for
 /// its steps: it reads `world/events` and the world view on the scene's clock, so without it a scene's stream never stepped.
@@ -1841,9 +1841,7 @@ mod tests {
                     let mut said = bus
                         .subscribe_typed(Speech::TOPICS[1], "test_said", Speech::TYPE)
                         .unwrap();
-                    let mut outcomes = bus
-                        .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-                        .unwrap();
+                    let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
                     let mut hearing = bus
                         .subscribe_typed(HearingLine::TOPIC, "test_hearing", HearingLine::TYPE)
                         .unwrap();

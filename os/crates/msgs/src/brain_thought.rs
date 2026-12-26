@@ -862,7 +862,7 @@ pub enum ActFrom {
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
 /// `pai-act` alone reads it, gives each device one turn at a time by its fixed rank, and is
-/// the one writer of the part topics; it reports done or cut on `robot/outcome` by [`Self::id`].
+/// the one writer of the part topics; it reports done or cut on `act/progress` by [`Self::id`].
 /// It carries the step's own action (`what` may be words: a talk, a note), so it stays on the
 /// lamp ([`crate::STAYS_ON_THE_LAMP`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

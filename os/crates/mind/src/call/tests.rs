@@ -873,7 +873,7 @@ fn a_stop_written_as_one_other_word_is_still_a_stop() {
 }
 
 /// A "stop" the voice cut its words for, by its words alone: the voice says it stopped 5.5 ms before
-/// the line begins, or just after, and `robot/outcome` tells the cut only seconds later (a lamp,
+/// the line begins, or just after, and `act/progress` tells the cut only seconds later (a lamp,
 /// 25 Dec). A line that asks something is asked about as any other.
 #[test]
 fn a_stop_the_lamp_cut_its_words_for_is_one() {

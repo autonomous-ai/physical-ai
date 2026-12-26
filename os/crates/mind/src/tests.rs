@@ -276,7 +276,7 @@ struct Stage {
     unsaid: Mutex<Vec<String>>,
     /// The voice takes words past the ask's own deadline (one that broke its rule).
     voice_late: bool,
-    /// How each service's asks end on `robot/outcome`: this long after the ask, so.
+    /// How each service's asks end on `act/progress`: this long after the ask, so.
     ends: Mutex<HashMap<&'static str, Ending>>,
     /// The outcomes told so far, as the mind's reader keeps them.
     outcomes: Arc<outcomes::Kept>,
@@ -284,7 +284,7 @@ struct Stage {
     journalled: Mutex<Vec<Value>>,
     /// The old monitor kept something, and whether it can be removed.
     monitored: Option<bool>,
-    /// How each say ends on `robot/outcome`, as soon as it is taken: never by default.
+    /// How each say ends on `act/progress`, as soon as it is taken: never by default.
     says_end: Option<Went>,
     /// How much of a talk was heard, as its end tells it.
     heard: Option<u32>,
@@ -4219,7 +4219,7 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
 }
 
 /// "Look at me" is a look at a place of the one list's: the head turned to the person, asked of `body/move` with the line as its cause, so it ends with the body's
-/// `robot/outcome` under its ask id. The model is told it is for a person asking to be looked at.
+/// `act/progress` under its ask id. The model is told it is for a person asking to be looked at.
 #[tokio::test]
 async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
     let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
@@ -6715,7 +6715,7 @@ fn told_of_acts(model: &Scripted) -> Vec<Value> {
         .collect()
 }
 
-/// The mind's checklist, test 35: an act is said to have worked only when its `robot/outcome`
+/// The mind's checklist, test 35: an act is said to have worked only when its end on `act/progress`
 /// says so, and a failure is said as one. The body took the nod, then could not do it.
 #[tokio::test]
 async fn an_act_the_body_took_and_could_not_do_is_told_as_failed() {
@@ -6804,7 +6804,7 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
     );
 }
 
-/// hear-m2's HOLD on #12040: a read has no `robot/outcome` (`has_outcome`), so
+/// hear-m2's HOLD on #12040: a read has no `act/progress` (`has_outcome`), so
 /// "what reminders do I have?" is worded at once, with no `state`, never after the bound as started.
 #[tokio::test]
 async fn a_read_is_told_at_once_with_no_state() {
@@ -9695,7 +9695,7 @@ async fn a_story_that_made_room_and_was_said_to_its_end_was_not_cut_in_on() {
 }
 
 /// The mind's words go to the voice as every ask does (contract, "An ask, a claim, an outcome"): with
-/// the decision as their cause, so the voice's `robot/outcome` names it, and a claim at `skill` (the
+/// the decision as their cause, so the voice's `act/progress` names it, and a claim at `skill` (the
 /// lamp's own line at an opening) from `pai-mind`, on the host's clock.
 #[test]
 fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {

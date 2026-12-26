@@ -174,7 +174,7 @@ impl From<&RobotOutcome> for HappenedCut {
     }
 }
 
-/// What an act came to, as `robot/outcome` said it.
+/// What an act came to, as `act/progress` said it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HappenedAct {
     pub who: Actor,

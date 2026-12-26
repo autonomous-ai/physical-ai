@@ -5887,7 +5887,7 @@ fn stop_in_flight(mut body: Value) -> Value {
 }
 
 /// The requests that are acts (Brain v3: each ends with one
-/// `robot/outcome`): starting work, confirming it, cancelling and stopping a
+/// `act/progress`): starting work, confirming it, cancelling and stopping a
 /// task. The outcome is the ask's own: a `work` that was taken is `did`;
 /// how the task itself goes is its news on `tasks/status`.
 pub const TASK_ACTS: [&str; 4] = ["work", "confirm", "cancel", "stop"];
@@ -6002,7 +6002,7 @@ fn take_parked(parked: &Parked) -> Option<(Call, Option<pai_ipc::robot_outcome::
 }
 
 /// A stop the owner took whose answer no thread could wait for: its
-/// receipt and its `robot/outcome` end `failed`, `uncertain`, as a stop
+/// receipt and its end on `act/progress` end `failed`, `uncertain`, as a stop
 /// whose answer did not come in time does (Brain v3: every act ends with one
 /// outcome).
 fn stop_unanswered(call: Call, act: Option<pai_ipc::robot_outcome::Act>) {
@@ -6026,7 +6026,7 @@ fn awaited(rx: &mpsc::Receiver<Result<Value, EngineError>>, deadline: Instant) -
 
 /// Writes `reply` on `stream` as one bounded line, by `write_by`, and
 /// finishes `call` with its outcome, and `act`, if the request was one,
-/// with its `robot/outcome`.
+/// with its end on `act/progress`.
 fn write_reply(
     stream: &mut UnixStream,
     reply: &Value,
@@ -6832,9 +6832,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
         .inspect_err(|error| eprintln!("tasks: what was asked before isn't known: {error}"))
         .ok();
     // Brain v3: each act asked of the tasks ends with this actor's own
-    // robot/outcome (`serve_client`, `TASK_ACTS`).
+    // act/progress (`serve_client`, `TASK_ACTS`).
     if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Tasks, "tasks") {
-        eprintln!("tasks: robot/outcome is not said: {error}");
+        eprintln!("tasks: act/progress is not said: {error}");
     }
     // The brain's hops mirrored on the bus (#10724 step 3), off every
     // turn's path: a failure here leaves them off, never the part.
