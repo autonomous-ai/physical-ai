@@ -154,7 +154,7 @@ To the hardware: the speaker.
 - **On a lamp:** `os/crates/voice/pai-voice.service`
 - **Tests:** beside the code and in `os/crates/voice/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-voice`
-- **Scenes that check a topic it writes:** `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-from-then-on`, `asked-while-writing`, `cut-by-sound`, `cut-then-go-on`, `first-faced`, `first-hold-new-wish`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-pause`, `first-stop`, `first-two-talking`, `first-unnamed`, `go-on-after-wait`, `living-heard`, `reminder-asked`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-need-focus`, `seam-record`, `seam-same-ask`, `seam-stop-waits`, `seam-wish-left`, `split-stop`, `thought-busy`, `thought-hey`, `thought-lets-go`, `thought-looks-alone`, `thought-reply`, `thought-said`, `thought-welcome`, `words-of-harm`
+- **Scenes that check a topic it writes:** `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-from-then-on`, `asked-while-writing`, `asleep-called-off`, `cut-by-sound`, `cut-then-go-on`, `first-faced`, `first-hold-new-wish`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-pause`, `first-stop`, `first-two-talking`, `first-unnamed`, `go-on-after-wait`, `living-heard`, `reminder-asked`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-need-focus`, `seam-record`, `seam-same-ask`, `seam-stop-waits`, `seam-wish-left`, `sleeps-and-rings`, `split-stop`, `story-due`, `thought-busy`, `thought-hey`, `thought-lets-go`, `thought-looks-alone`, `thought-reply`, `thought-said`, `thought-welcome`, `words-of-harm`
 
 <!-- /facts -->
 
