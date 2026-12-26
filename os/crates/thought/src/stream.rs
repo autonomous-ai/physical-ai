@@ -971,7 +971,7 @@ pub struct Fit {
 }
 
 impl Fit {
-    fn ask(&self) -> String {
+    pub(crate) fn ask(&self) -> String {
         format!("{}-0", self.id)
     }
 
