@@ -425,6 +425,7 @@ impl Client {
             Ok(ClientOp::Unadvertise(ids)) => {
                 for id in ids {
                     self.unlisted.remove(&id);
+                    self.deaf.remove(&id);
                     if let Some(publisher) = self.publishing.remove(&id) {
                         self.shared
                             .client_topics()
@@ -554,6 +555,8 @@ impl Client {
     async fn advertise(&mut self, mut channel: ClientChannel) {
         // Normalize before visibility checks and client topic accounting.
         channel.topic = pai_bus::compat::native(&channel.topic).to_owned();
+        // An id taken again is the new channel's, whatever it was before.
+        self.deaf.remove(&channel.id);
         if channel.encoding != wire::JSON {
             let why = format!(
                 "channel {}: only json is taken, not {}",
@@ -567,7 +570,7 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
-        if self.publishing.len() >= MOST_PUBLISHING {
+        if self.publishing.len() + self.deaf.len() >= MOST_PUBLISHING {
             let why = format!("{MOST_PUBLISHING} channels are advertised already, the most");
             self.status(wire::ERROR, &why).await;
             return;

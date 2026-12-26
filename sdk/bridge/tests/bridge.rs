@@ -3054,6 +3054,14 @@ async fn a_released_program_goes_on_after_the_sentence() {
         .await;
     client.subscribe(2, "test/after").await;
     assert_eq!(client.data(2).await, json!({"on": true}));
+    // The id is free once taken back: what comes on the next channel under it is not dropped.
+    client
+        .send(json!({"op": "unadvertise", "channelIds": [1]}))
+        .await;
+    client.send(advertise(1, "my/x", Some("latest"))).await;
+    client.publish(1, json!({"x": 1})).await;
+    client.subscribe(3, "my/x").await;
+    assert_eq!(client.data(3).await, json!({"x": 1}));
 }
 
 #[tokio::test]
