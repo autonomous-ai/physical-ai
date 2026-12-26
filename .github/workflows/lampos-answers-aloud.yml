@@ -120,8 +120,10 @@ jobs:
           sudo install -d -m 0700 /var/lib/pai/light /var/lib/pai-setup /etc/pai/voice; sudo touch /var/lib/pai-setup/done
           echo '{"on":true,"colour":"blue","level":3}' | sudo tee /var/lib/pai/light/person.json > /dev/null
           sudo chmod 600 /var/lib/pai/light/person.json
-          # Root's alone, as on a lamp. It is no ring, so its first setting fails: that it is opened is the test.
-          sudo install -m 0600 /dev/null /dev/spidev3.0
+          # A device outside the usual ones, root's alone, as on a lamp (/dev/fuse's numbers). It is no ring, so its first
+          # setting fails: that it is opened is the test.
+          sudo mknod -m 0600 /dev/spidev3.0 c 10 229
+          for d in /var/lib/pai-memory /etc/pai/setup /var/lib/pai/voice /run/pai-services; do sudo install -d -m 0700 $d; echo secret | sudo tee $d/secret > /dev/null; done
           python3 -B -c "import sys; sys.path.insert(0,'os/tools/brain-v3-arm'); import arm; print(arm.taking_over(arm.ROOT,'pai-light'))" | sudo tee /etc/systemd/system/pai-light.service
           sudo systemd-analyze verify /etc/systemd/system/pai-light.service || true
           sudo systemctl daemon-reload; sudo systemctl start pai-light
@@ -131,3 +133,8 @@ jobs:
           sudo journalctl -u pai-light -u pai-gate --no-pager | tail -40
           sudo -u pai $B/pai-bus --root $R tap light/state & sleep 3; kill %1
           sudo ls -la /var/lib/pai/light
+          echo "== what the unit sees"
+          PID=$(systemctl show -p MainPID --value pai-light)
+          sudo nsenter -t $PID -m -- find /etc /run /var/lib /var/log -maxdepth 3 | sort
+          ! sudo nsenter -t $PID -m -- find / -xdev -name secret 2>/dev/null | grep . 
+          ! sudo nsenter -t $PID -m -- sh -c 'cat /var/lib/pai-memory/secret /etc/pai/setup/secret /var/lib/pai/voice/secret /run/pai-services/secret' 2>/dev/null | grep .
