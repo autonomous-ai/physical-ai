@@ -670,6 +670,8 @@ impl Own {
 
 /// An answer the mind gave the voice, over by all it knows.
 struct JustSaid {
+    /// The line it answers.
+    line: String,
     /// When the line it answers was said: a forget after that lets the answer go too, as "The picnic
     /// is gone" is told after the forget and names it. As the last lines off the bus.
     said_us: u64,
@@ -688,6 +690,8 @@ struct LineKept {
     by: Sayer,
     /// As [`Own::misnamed`].
     misnamed: bool,
+    /// As [`Line::care`].
+    care: bool,
     at_us: u64,
 }
 
@@ -1861,13 +1865,18 @@ impl Mind {
         let by = Sayer::seen(line.face.as_deref(), world.as_ref());
         let face_n = by.face_n;
         let said_by = by_speaker(&line, world.as_ref());
+        let in_care = |words: &str| self.care_of(words, pai_care::Heard::default()).turn;
+        let earlier: Vec<_> = (line.earlier.iter())
+            .map(|earlier| (earlier, in_care(&earlier.words)))
+            .collect();
         if let Ok(mut lines) = self.lines.lock() {
-            for earlier in &line.earlier {
+            for (earlier, care) in earlier {
                 lines.push_back(LineKept {
                     id: earlier.line.clone(),
                     words: earlier.words.clone(),
                     by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
                     misnamed: misnamed(earlier.called.why, &earlier.words),
+                    care,
                     at_us: clock::now_us(),
                 });
             }
@@ -1876,6 +1885,7 @@ impl Mind {
                 words: line.words.clone(),
                 by,
                 misnamed: misnamed(line.why, &line.words),
+                care: line.care,
                 at_us: clock::now_us(),
             });
             while lines.len() > LINES_KEPT {
@@ -3285,7 +3295,7 @@ impl Mind {
                 },
                 cut: false,
                 as_is: !just.whole,
-                of: Vec::new(),
+                of: vec![just.line.clone()],
                 misnamed: false,
                 unheard: String::new(),
             }));
