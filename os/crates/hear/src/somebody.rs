@@ -2,51 +2,160 @@
 //! line's sound (`ears/somebody`, contract 0.306). What it says goes with the line and changes nothing here.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::Somebody;
-use std::sync::mpsc;
-use std::{io, thread, time::Duration};
+use std::{
+    io,
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    thread,
+    time::Duration,
+};
 
-/// A line, and its sound from the cleaned microphone.
+/// A line so far, up to its pause since `since_us`, and its sound from the cleaned microphone.
 pub struct Asked {
     pub line: String,
+    pub since_us: u64,
     pub sound: Vec<i16>,
 }
 
-/// Asks on a thread of its own, so that nothing waits for it. `told` gets each answer there is, in hundredths. It ends
-/// when nobody can ask any more. An answer is of no use after `within`: the line has its words by then.
-pub fn asker(
-    bus: &Bus,
-    within: Duration,
-    told: impl Fn(String, u8) + Send + 'static,
-) -> io::Result<mpsc::Sender<Asked>> {
-    let service = Somebody::SERVICE;
-    // Off Linux no kernel names a server, and a test is no service.
-    let mut ears = if cfg!(all(target_os = "linux", not(test))) {
-        Client::new_private_from(
-            bus,
-            service,
-            Somebody::TYPE,
-            crate::ear::NAME,
-            Somebody::SERVER,
-        )?
-    } else {
-        Client::new_private(bus, service, Somebody::TYPE, crate::ear::NAME)?
-    };
-    let (asks, asked) = mpsc::channel::<Asked>();
-    thread::spawn(move || {
-        for (count, Asked { line, sound }) in asked.iter().enumerate() {
-            let (id, body) = (format!("{line}-{count}"), serde_json::json!({}));
-            let sound: Vec<u8> = sound.iter().flat_map(|one| one.to_le_bytes()).collect();
-            // Nobody there, or too late: the line goes without.
-            let Ok((answer, _)) = ears.call_attached(&id, &body, Some(&sound), 0, within) else {
-                continue;
-            };
-            if let Ok(somebody) = serde_json::from_value::<Somebody>(answer)
-                && somebody.check().is_ok()
-                && let Some(sure) = somebody.sure
-            {
-                told(line, (sure * 100.0).round() as u8);
+/// What waits to be asked, one for each line.
+#[derive(Default)]
+struct Waits {
+    asked: Vec<Asked>,
+    over: bool,
+}
+
+type Shared = Arc<(Mutex<Waits>, Condvar)>;
+
+fn open(shared: &Shared) -> MutexGuard<'_, Waits> {
+    shared.0.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Asks on a thread of its own, so that nothing waits for it. Dropped, it asks no more.
+pub struct Asker(Shared);
+
+impl Asker {
+    /// `told` gets each answer there is: the line, since when it paused, and how sure they are, in hundredths. An answer
+    /// is of no use after `within`: the line has its words by then.
+    pub fn new(
+        bus: &Bus,
+        within: Duration,
+        told: impl Fn(String, u64, u8) + Send + 'static,
+    ) -> io::Result<Self> {
+        let (service, of) = (Somebody::SERVICE, Somebody::TYPE);
+        // Off Linux no kernel names a server, and a test is no service.
+        let mut ears = if cfg!(all(target_os = "linux", not(test))) {
+            Client::new_private_from(bus, service, of, crate::ear::NAME, Somebody::SERVER)?
+        } else {
+            Client::new_private(bus, service, of, crate::ear::NAME)?
+        };
+        let shared = Shared::default();
+        let waits = Arc::clone(&shared);
+        thread::spawn(move || {
+            let mut count = 0_u64;
+            while let Some(asked) = next(&waits) {
+                count += 1;
+                let id = format!("{}-{count}", asked.line);
+                let sound: Vec<u8> = asked.sound.iter().flat_map(|s| s.to_le_bytes()).collect();
+                let answer =
+                    ears.call_attached(&id, &serde_json::json!({}), Some(&sound), 0, within);
+                // Nobody there, or too late: the line goes without.
+                if let Ok((answer, _)) = answer
+                    && let Ok(somebody) = serde_json::from_value::<Somebody>(answer)
+                    && somebody.check().is_ok()
+                    && let Some(sure) = somebody.sure
+                {
+                    told(asked.line, asked.since_us, (sure * 100.0).round() as u8);
+                }
             }
-        }
-    });
-    Ok(asks)
+        });
+        Ok(Self(shared))
+    }
+
+    /// In place of one that still waits for the same line: that had less of it.
+    pub fn ask(&self, asked: Asked) {
+        let mut waits = open(&self.0);
+        waits.asked.retain(|waits| waits.line != asked.line);
+        waits.asked.push(asked);
+        self.0.1.notify_one();
+    }
+
+    /// The senses shut: no sound from before it is asked about.
+    pub fn forget(&self) {
+        open(&self.0).asked.clear();
+    }
+}
+
+impl Drop for Asker {
+    fn drop(&mut self) {
+        *open(&self.0) = Waits {
+            asked: Vec::new(),
+            over: true,
+        };
+        self.0.1.notify_one();
+    }
+}
+
+/// The one that has waited longest; none once nobody asks any more.
+fn next(shared: &Shared) -> Option<Asked> {
+    let empty = |waits: &mut Waits| waits.asked.is_empty() && !waits.over;
+    let waits = shared.1.wait_while(open(shared), empty);
+    let mut waits = waits.unwrap_or_else(PoisonError::into_inner);
+    (!waits.over).then(|| waits.asked.remove(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_bus::{Writer, caller::Caller, service::Server};
+
+    #[test]
+    fn of_one_line_the_newer_is_asked_and_after_a_mute_neither() {
+        let root = format!("/tmp/hear-somebody-{}", std::process::id());
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let caller = Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-hear.service".into()),
+        };
+        let allowed = &[Writer::new("pai-hear.service", "root")];
+        let (service, of) = (Somebody::SERVICE, Somebody::TYPE);
+        let ears = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
+        let mut ears = ears.unwrap();
+        let asker = Asker::new(&bus, Duration::from_secs(20), |_, _, _| ()).unwrap();
+        let ask = |line: &str, samples: usize| {
+            let (line, sound) = (line.to_owned(), vec![1; samples]);
+            asker.ask(Asked {
+                line,
+                since_us: 1,
+                sound,
+            });
+        };
+        // How much is sent with the next one. While it is being asked, those of `then` wait.
+        let mut asked = |then: &dyn Fn()| {
+            let mut request = loop {
+                if let Some(request) = ears.recv(Duration::from_secs(20)).unwrap() {
+                    break request;
+                }
+            };
+            then();
+            let sound = request.attachment(1 << 20).unwrap().unwrap();
+            ears.reply(request, Ok(serde_json::json!({}))).unwrap();
+            sound.len() / 2
+        };
+        ask("a", 1);
+        let first = asked(&|| {
+            ask("b", 2);
+            ask("b", 3);
+            ask("c", 4);
+        });
+        let second = asked(&|| ());
+        let third = asked(&|| {
+            ask("d", 5);
+            asker.forget();
+            ask("e", 6);
+        });
+        let of = [first, second, third, asked(&|| ())];
+        assert_eq!(of, [1, 3, 4, 6]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

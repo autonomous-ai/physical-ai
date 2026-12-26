@@ -26,7 +26,7 @@ struct Told {
     since_us: u64,
     words: Option<String>,
     by: HeardBy,
-    /// How sure the ears are that a person speaks in it.
+    /// How sure the ears are that a person speaks in it, up to where they last spoke.
     person_sure: Option<u8>,
 }
 
@@ -179,6 +179,7 @@ impl Lines {
         told.state = if pauses {
             TurnState::Pausing
         } else {
+            told.person_sure = None;
             TurnState::Resumed
         };
         told.since_us = since_us;
@@ -208,11 +209,18 @@ impl Lines {
         self.open() == Some(line) || self.ended.iter().any(|told| told.line == line)
     }
 
-    /// The ears are so sure that a person speaks in `line`. False when it has been told already.
-    pub fn sure(&mut self, line: &str, sure: u8) -> bool {
+    /// The ears are so sure that a person speaks in `line`, up to its pause since `since_us`. It says nothing of a line
+    /// that went on since: a person may have begun to speak over a motor.
+    pub fn sure(&mut self, line: &str, since_us: u64, sure: u8) {
+        let paused = |told: &&mut Told| match told.state {
+            TurnState::Pausing => told.since_us == since_us,
+            TurnState::Ended => told.spoke_us == since_us,
+            _ => false,
+        };
         let told = self.open.iter_mut().chain(&mut self.ended);
-        let told = told.into_iter().find(|told| told.line == line);
-        told.map(|told| told.person_sure = Some(sure)).is_some()
+        if let Some(told) = told.filter(|told| told.line == line).find(paused) {
+            told.person_sure = Some(sure);
+        }
     }
 
     /// Another reader than the one that began it has read `line`.
@@ -348,5 +356,31 @@ mod tests {
         let long = "đèn ".repeat(1_000);
         let (line, _) = checked(lines.read("run-line-1", Read::Words(long)).unwrap());
         assert!(line.words.unwrap().len() > HearingLine::WORDS_MOST - 4);
+    }
+
+    /// A motor began the line, and then a person spoke into it: "5 of 100" was said of the motor alone.
+    #[test]
+    fn how_sure_they_are_is_said_of_the_pause_it_was_asked_at_alone() {
+        let mut lines = Lines::new("run".into());
+        lines.began(1_000_000, HeardBy::Nova);
+        lines.pauses(true, 1_900_000);
+        lines.sure("run-line-1", 1_900_000, 5);
+        let paused = lines.paused(1_900_000, "Okay.").unwrap();
+        paused.check().unwrap();
+        assert_eq!(paused.person_sure, Some(5));
+        lines.pauses(false, 2_300_000);
+        // Late, as is the next: they speak.
+        lines.sure("run-line-1", 1_900_000, 5);
+        lines.pauses(true, 3_000_000);
+        lines.sure("run-line-1", 1_900_000, 5);
+        let paused = lines.paused(3_000_000, "Okay. What time is it?").unwrap();
+        assert_eq!(paused.person_sure, None);
+        lines.ended(3_000_000, 4_000_000);
+        lines.sure("run-line-1", 1_900_000, 5);
+        lines.sure("another", 3_000_000, 5);
+        lines.sure("run-line-1", 3_000_000, 99);
+        let read = Read::Words("Okay. What time is it?".into());
+        let (line, _) = checked(lines.read("run-line-1", read).unwrap());
+        assert_eq!(line.person_sure, Some(99));
     }
 }

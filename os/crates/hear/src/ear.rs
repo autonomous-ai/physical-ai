@@ -9,7 +9,7 @@ use crate::{
     line::{Lines, Read},
     plain::Plain,
     reading::{self, Ahead, LAST_WORDS, Sound, Told},
-    somebody::{self, Asked},
+    somebody::{Asked, Asker},
     stream::{Service, Stream},
     turn::{BLOCK, BLOCK_US, Beside, Step, Turn},
     whole::Whole,
@@ -87,8 +87,8 @@ enum Heard {
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<String>),
-    /// How sure the ears are that a person speaks in it.
-    Sure(u8),
+    /// How sure the ears are that a person speaks in it, up to its pause since then.
+    Sure(u64, u8),
 }
 
 /// A line being read.
@@ -117,7 +117,7 @@ struct Ear {
     /// The pause the mind is asked about, and which judges were there to read it.
     asked: Option<(u64, Vec<String>)>,
     /// Who asks the ears whether a person speaks.
-    somebody: std::sync::mpsc::Sender<Asked>,
+    somebody: Asker,
     bus: Bus,
     topics: Topics,
     tells: mpsc::UnboundedSender<(String, Heard)>,
@@ -207,7 +207,7 @@ impl Ear {
                 let missing = self.plain.spoke(since_us);
                 self.give_heard(missing);
                 self.pauses(true, since_us);
-                self.asks_the_ears();
+                self.asks_the_ears(since_us);
                 if !self.judges().is_empty() {
                     self.turn.ask(since_us);
                 }
@@ -241,12 +241,14 @@ impl Ear {
         }
     }
 
-    /// Whether a person speaks in the open line so far: known before speech to text has its words.
-    fn asks_the_ears(&self) {
+    /// Whether a person speaks in the open line, which pauses since `since_us`: mostly known as soon as its words are.
+    fn asks_the_ears(&self, since_us: u64) {
         if let Some(line) = self.lines.open() {
-            let (line, sound) = (line.to_owned(), self.turn.sound().to_vec());
-            // Its thread lasts as long as this.
-            let _ = self.somebody.send(Asked { line, sound });
+            self.somebody.ask(Asked {
+                line: line.to_owned(),
+                since_us,
+                sound: self.turn.sound().to_vec(),
+            });
         }
     }
 
@@ -326,13 +328,7 @@ impl Ear {
                         }
                     }
                 }
-                Heard::Sure(sure) => {
-                    if !self.lines.sure(&line, sure)
-                        && let Some(over) = self.over.iter_mut().find(|over| over.line == line)
-                    {
-                        over.person_sure = Some(sure);
-                    }
-                }
+                Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
                 Heard::Again(read, why) => {
                     self.readings.retain(|reading| reading.line != line);
                     if let Some(why) = why {
@@ -420,6 +416,7 @@ impl Ear {
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
         self.sound = None;
+        self.somebody.forget();
         if let Some(next) = self.next.take() {
             next.abort();
         }
@@ -493,8 +490,8 @@ pub fn serve(
     let (tells, told) = mpsc::unbounded_channel();
     let somebody = {
         let tells = tells.clone();
-        somebody::asker(bus, LAST_WORDS, move |line, sure| {
-            let _ = tells.send((line, Heard::Sure(sure)));
+        Asker::new(bus, LAST_WORDS, move |line, since_us, sure| {
+            let _ = tells.send((line, Heard::Sure(since_us, sure)));
         })?
     };
     let mut ear = Ear {

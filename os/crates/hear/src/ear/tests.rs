@@ -704,37 +704,46 @@ fn how_sure_the_ears_are_of_a_person_goes_with_the_line() {
     let ears = Server::bind_private_for_test(&bus, service.0, service.1, "test", allowed, caller);
     let mut ears = ears.unwrap();
     let (asks, asked) = std::sync::mpsc::channel();
+    let answers = Arc::new(AtomicBool::new(true));
+    let answer = Arc::clone(&answers);
     thread::spawn(move || {
         // Until the test is over.
         while let Ok(request) = ears.recv(Duration::from_millis(20)) {
             let Some(mut request) = request else { continue };
             let sound = request.attachment(1 << 20).unwrap().unwrap();
-            let sure = serde_json::json!({"sure": 0.047});
-            ears.reply(request, Ok(sure)).unwrap();
+            if answer.load(Ordering::Relaxed) {
+                let sure = serde_json::json!({"sure": 0.047});
+                ears.reply(request, Ok(sure)).unwrap();
+            }
             if asks.send(samples_of(&sound)).is_err() {
                 return;
             }
         }
     });
-    // Speech to text is as fast as the ears here, so a pause or two can be without; and an ask or two can take their
-    // whole second on a busy machine.
-    let told = (0..50).find_map(|_| {
-        thread::sleep(Duration::from_millis(100));
+    let loud = |sound: Vec<i16>| sound.iter().filter(|one| **one != 0).count();
+    // The ears are asked of all of the line's own sound: so much of it is loud.
+    let speaks = |room: &mut Room, all: usize| {
         room.hears(1_000, true);
         room.hears(1_000, false);
-        let line = paused(&mut room);
-        line.person_sure.is_some().then_some(line)
+        while loud(asked.recv_timeout(Duration::from_secs(5)).unwrap()) != all {}
+        thread::sleep(Duration::from_millis(100));
+    };
+    // On a busy machine an answer can come too late for its line.
+    let over = (0..20).find_map(|_| {
+        speaks(&mut room, 16_000);
+        room.hears(1_000, false);
+        Some(room.over()).filter(|over| over.person_sure.is_some())
     });
-    let told = told.expect("how sure they are");
-    assert_eq!(
-        (told.line.as_str(), told.person_sure),
-        ("run-line-2", Some(5))
-    );
-    room.hears(1_000, false);
-    let over = room.over();
+    let over = over.expect("how sure they are");
     assert!(over.words.is_some(), "it drops nothing");
     assert_eq!(over.person_sure, Some(5));
-    // It is asked of the line's own sound, from its beginning, with the first second of speech whole.
-    let first = asked.recv_timeout(Duration::from_secs(5)).unwrap();
-    assert_eq!(first.iter().filter(|one| **one != 0).count(), 16_000);
+
+    // A person speaks over the motor, and the ears don't answer in time: what they said of the motor alone is no word
+    // on the person.
+    speaks(&mut room, 16_000);
+    answers.store(false, Ordering::Relaxed);
+    speaks(&mut room, 32_000);
+    room.hears(1_000, false);
+    let over = room.over();
+    assert_eq!((over.words.is_some(), over.person_sure), (true, None));
 }
