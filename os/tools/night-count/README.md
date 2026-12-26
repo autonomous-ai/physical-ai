@@ -40,3 +40,13 @@ settled decisions already part of a heard entry (no separate judgment is then pu
 These are counted by line, independently of the separate-judgment comparisons.
 Print the table with `python3 -B os/tools/night-count/report.py "$HOME/.night7"`.
 The supervisor also counts body exits even if restarts fall between two process samples.
+
+## Recovery diagnostic on macOS
+
+On 7-s, two runs ended after a virtual servo timeout. Each body went through
+five failed first reads on the same PTY before the supervisor stopped the lamp.
+For the third run only, the monitor flag asks the simulator to renew its PTY
+after a body exit and before the normal supervisor retry. The same servo bus,
+pose and all lamp programs stay in place. The body deadlines and supervisor
+retry limit are unchanged. Count exits, respawns and missing acknowledgements
+separately. A successful recovery is still a body restart.

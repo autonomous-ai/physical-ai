@@ -148,6 +148,11 @@ def main():
                         ("max_hold_ms", "max_step_ms", "max_wait_ms"), values
                     ):
                         servo[k] = max(servo[k], value)
+            if b"no fresh servo port" in b:
+                servo["renewal_errors"] += 1
+                print("ALERT port renewal", flush=True)
+            if b"pai-body started again" in b:
+                servo["respawned"] += 1
             if b"pai-body ended (" in b:
                 servo["body_exits"] += 1
                 print("ALERT body exit", dict(servo), flush=True)

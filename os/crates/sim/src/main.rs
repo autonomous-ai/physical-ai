@@ -805,8 +805,31 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         servo_bus = servo_bus.following(world.clone());
     }
     let servo_pose = servo_bus.pose();
+    // Overnight counter harness only: a dead body must not leave its dead macOS
+    // PTY for all five retries. Never replace the port under a running body.
+    let renew_port =
+        cfg!(target_os = "macos") && std::env::var_os("PAI_SIM_COUNTERS_ONLY").is_some();
+    let (restart, stopped) = std::sync::mpsc::channel::<()>();
+    let (ready, fresh) = std::sync::mpsc::channel::<()>();
     let mut threads = vec![spawn_named("servo bus", move || {
-        let _ = port.serve(&mut servo_bus, &link, || false);
+        loop {
+            if port
+                .serve(&mut servo_bus, &link, || {
+                    renew_port && stopped.try_recv().is_ok()
+                })
+                .is_err()
+            {
+                return;
+            }
+            let Ok(next) = Port::open() else { return };
+            if pai_sim::pty::relink(&next.slave, &link).is_err() {
+                return;
+            }
+            port = next;
+            if ready.send(()).is_err() {
+                return;
+            }
+        }
     })];
     // The voice and the volume. The bus first: the voice tells its lines on it.
     let bus = pai_bus::Bus::new(&bus_root)?;
@@ -1845,6 +1868,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ended = true;
             } else {
                 restarts.push(std::time::Instant::now());
+                if renew_port
+                    && (restart.send(()).is_err()
+                        || fresh.recv_timeout(Duration::from_secs(2)).is_err())
+                {
+                    eprintln!("pai-sim: no fresh servo port for body restart");
+                }
                 match body_command(
                     &bin,
                     dir,

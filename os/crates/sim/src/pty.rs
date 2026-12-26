@@ -74,7 +74,9 @@ impl Port {
                                 eprintln!("{line}");
                             }
                         } else {
-                            write_all(&mut self.master, &reply)?;
+                            if !write_all(&mut self.master, &reply, &stop)? {
+                                return Ok(());
+                            }
                             first_reply.get_or_insert_with(Instant::now);
                         }
                     }
@@ -240,17 +242,26 @@ impl Held {
     }
 }
 
-fn write_all(file: &mut File, mut bytes: &[u8]) -> io::Result<()> {
+fn write_all(file: &mut File, mut bytes: &[u8], stop: &impl Fn() -> bool) -> io::Result<bool> {
     while !bytes.is_empty() {
         match file.write(bytes) {
+            Ok(0) => {
+                if stop() {
+                    return Ok(false);
+                }
+                std::thread::sleep(Duration::from_micros(200));
+            }
             Ok(n) => bytes = &bytes[n..],
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                if stop() {
+                    return Ok(false);
+                }
                 std::thread::sleep(Duration::from_micros(200));
             }
             Err(e) => return Err(e),
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Points `link` at `slave`, in one step.
