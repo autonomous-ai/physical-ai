@@ -784,8 +784,7 @@ pub fn serve(
                     {
                         keep_begun.push(line.line.clone());
                     }
-                    let sounds = call.sounds(&line.line);
-                    call.words_in(&line, now_us, || {
+                    call.words_in(&line, now_us, |sounds| {
                         let seen = as_seen(bus, line.clone());
                         let world = room_now(bus)?;
                         let mut heard = Heard::of(&seen, now_us, &world)?;
