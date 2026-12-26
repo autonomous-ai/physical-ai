@@ -67,12 +67,12 @@ parts it holds, never their words (`src/day.rs`).
 
 **What was asked of it stands in each moment too,** last, one line each and for as long as it is on the list:
 "What the person you live with asked of you at 14:10 on Saturday, and it holds: Speak to them only when they ask
-you something." (`day::holds`, contract 0.417). After the last of them: "See whether what you are about to say or
+you something." (`day::holds`, contract 0.419). After the last of them: "See whether what you are about to say or
 do, and what you noted, is something they asked for since, or goes by this." In the opening alone, thousands of
 words above, it was gone by: with "don't talk to me unless I ask you something" on the list, the lamp made ten
 remarks in an hour (27 Dec). The skill question has the lines too, without that sentence. It isn't kept with a
 moment gone by. One asked for a time ends by the clock, any other when they take it back, which is the talk's to
-hear: asked to see it itself, the thinking overlooked 6 to 9 of 30 ("the quiet time is over").
+hear: asked to see it itself, the thinking spoke again in only 4 to 9 of 30 ("the quiet time is over").
 
 Somebody who doesn't live with the lamp has their own told while they are the one there (`Day::asked_beside`),
 as the talk has them.
