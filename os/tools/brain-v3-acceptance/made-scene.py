@@ -474,22 +474,24 @@ def stops(draw):
 
 
 def holds(draw):
-    """Eight long answers, and in each a sound that may be a "stop": nobody said it, once and twice in a row; in a long sentence that is
+    """Ten long answers, and in each a sound that may be a "stop": somebody did, over its own words or beside a radio, where no line has the
+    word and only that sound holds it (0.356); nobody said it, once and twice in a row; in a long sentence that is
     none, and in one that ends in "stop"; and with something coming between the sound and its words: the mind starts again, the gate
     does, a mute, the slide."""
-    hows = ["nobody", "twice", "in a sentence", "a late stop", "the mind starts again", "the gate starts again", "muted", "the slide closes"]
+    hows = ["nobody", "twice", "in a sentence", "a late stop", "the mind starts again", "the gate starts again", "muted", "the slide closes",
+            "only in its own sound", "beside a radio"]
     draw.shuffle(hows)
     events, cases, now = [(4, "arrive"), (7, "sit")], [], 12.0
     for how in hows:
         events.append((now, f"say Hey Lamp, tell me about {draw.choice(STORIES)}."))
         now += draw.choice((5, 6.5, 8))
         sound, words = now, None
-        if how in ("in a sentence", "a late stop", "the gate starts again"):
+        if how in ("in a sentence", "a late stop", "the gate starts again", "beside a radio"):
             # The sound comes in the middle of a line whose words are long in coming.
             words = now + draw.choice((3.6, 4.4, 5.2))
-            events.append((now, f"speak {at(words)} " + ("the bus and the stop are both gone" if how == "in a sentence" else "stop")))
+            events.append((now, f"speak {at(words)} " + {"in a sentence": "the bus and the stop are both gone", "beside a radio": "and now the weather for the weekend"}.get(how, "stop")))
             sound = now + 0.6
-        events.append((sound, "stop sound"))
+        events.append((sound, "stop sound" + (" saying Stop." if how in ("only in its own sound", "beside a radio") else "")))
         if how == "twice":
             sound += draw.choice((0.5, 0.7, 0.9))
             events.append((sound, "stop sound"))
@@ -501,7 +503,7 @@ def holds(draw):
     events.append((now, "end"))
     # The judge, asked of a line and of what stands in the sound alone (contract 0.356).
     judge = {"first": "Answer with one word: lamp, person", "again": True, "first_ms": 700}
-    return events, [{**judge, "when": ": \"stop\"", "say": "stop"}, {**judge, "say": "person"},
+    return events, [{**judge, "when": ": \"stop\"", "say": "stop"}, {**judge, "when": ": \"Stop.\"", "say": "stop"}, {**judge, "say": "person"},
                     {"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
                     {"again": True, "first_ms": 300, "say": "Hello."}], cases
 
