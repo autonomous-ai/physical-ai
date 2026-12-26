@@ -9,6 +9,7 @@ apps/took: turn app
 apps/trigger: turn line app trigger phrase at_ms
 body/gesture: name state source why by mark
 body/now: ask reflex other since_us sits_since_us
+gate/hold: scopes why word_us told_to_wait
 hearing/turn: line state since_us request words
 light/mark: claim kind blink
 light/mark_drawn: source clock_id at_us
@@ -57,7 +58,6 @@ ears/classes:
 ears/level: level_db floor_db own_voice
 expression/body: lease offsets hold
 expression/state: stamp enabled turn request behaviours missing warnings body light asleep mood
-gate/hold: scopes why word_us
 light/command: on colour level
 light/drawn: on colour level
 light/outranked: source by
