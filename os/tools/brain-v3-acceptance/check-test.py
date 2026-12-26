@@ -3033,7 +3033,7 @@ def made_reminders_test():
 
 
 def made_touches_test():
-    def run(how="speaking", quiet=20.3, again=None, asks=True, does=True, muted=True, told=True):
+    def run(how="speaking", quiet=20.3, again=None, asks=True, muted=True, told=True):
         r = Recording().world(4.0)
         if how in ("speaking", "twice"):
             r.add(13.0, "voice/state", {"state": "speaking"})
@@ -3044,10 +3044,9 @@ def made_touches_test():
             r.add(at_s, "controls/touch", {"contact_id": contact, "source": "head", "gesture": "touch"})
         if how in ("speaking", "twice"):
             r.add(quiet, "voice/state", {"state": "resting"})
-        elif asks:
-            r.add(20.4, "act/request", {"id": "h1", "from": "expression", "action": {"kind": "light"}})
-            if does:
-                r.add(20.5, "act/progress", {"id": "h1", "kind": "light", "status": "started"})
+        else:
+            r.add(19.8, "expression/state", {"behaviours": ["breathing"]})
+            r.add(20.2, "expression/state", {"behaviours": ["looking up at a tap", "breathing"] if asks else ["breathing"]})
         if again:
             r.add(again, "voice/state", {"state": "speaking"})
         r.files = {"cases.json": json.dumps({"cases": [{"how": how}]})}
@@ -3056,8 +3055,7 @@ def made_touches_test():
         expect(f"made-touches: {how}, quiet at once passes", run(how), 0, f"CASE ok touch-1: {how}: quiet after 0.3 s")
     for how in ("rest", "nobody"):
         expect(f"made-touches: {how}, answered passes", run(how), 0, f"CASE ok touch-1: {how}")
-        expect(f"made-touches: {how}, no answer is bad", run(how, asks=False), 1, "nothing was asked for within a second")
-    expect("made-touches: an answer never done is bad", run("rest", does=False), 1, "rest: what was asked for was never done")
+        expect(f"made-touches: {how}, no answer is bad", run(how, asks=False), 1, "no answer to it within a second")
     expect("made-touches: quiet late is bad", run(quiet=22.0), 1, "CASE bad touch-1: speaking: quiet only after 2.0 s")
     expect("made-touches: speaking again is bad", run(again=24.0), 1, "CASE bad touch-1: speaking: spoke again before anybody did")
     expect("made-touches: muted, nothing done passes", run("muted", asks=False), 0, "CASE ok touch-1: muted")
