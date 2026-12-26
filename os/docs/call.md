@@ -34,7 +34,8 @@ the detector missed: the bridge.
 | `name/heard` | the lamp's name, from `pai-name`: its score, and when it began (read time less `ago_ms`) |
 | `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
-| `voice/state` | whether the lamp speaks, and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a tap while it speaks stops it. It holds for 3 s (`VoiceState::LASTS`): a voice that is gone or hangs in the middle of its words speaks no more, and a tap calls the lamp again |
+| `act/request` | the stops `pai-gate` asks, and for which hand (`said_us`): that one calls nothing |
+| `voice/state` | whether the lamp speaks, and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a press of the main button while it speaks stops it. It holds for 3 s (`VoiceState::LASTS`): a voice that is gone or hangs in the middle of its words speaks no more, and a press calls the lamp again |
 | `voice/line`, `act/progress` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
 | `body/now`, `body/posture`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone, the fourth from `pai-act` alone |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, whichever the words tell), and what it was said over (`over`: words, a move, both or nothing). From `pai-stop` alone, which holds its bar and says it at once: `pai-gate` holds the motors by it, without this judge |
@@ -79,9 +80,11 @@ Each start is a line in its journal ("pai-call: started"), beside systemd's own
 A line is called, in this order:
 
 1. **`touch`**: a tap let go no more than 8 s before the line began, or
-   no more than 3.3 s after it began. A tap whose hand came while the
-   lamp spoke, or within 40 ms after it was last seen speaking, stopped it
-   and is no call. One read more than 2 s after it was let go is not taken.
+   no more than 3.3 s after it began. A tap that stopped the lamp is
+   no call: one of the head that `pai-gate` asked a stop for, and a press of
+   the main button begun while the lamp spoke. A hand on its last syllable,
+   which the gate reads once the words are over, stops nothing and calls. One
+   read more than 2 s after it was let go is not taken.
 2. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
    Lamp." was heard 1.93 s in on 26 Nov). One name opens one line: one said

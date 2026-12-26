@@ -99,9 +99,6 @@ pub const TAPPED_BEFORE_US: u64 = 8_000_000;
 pub const TAPPED_INTO_US: u64 = 3_300_000;
 /// A tap let go longer ago than this, by the time it is read, is not taken.
 pub const TAP_FRESH_US: u64 = 2_000_000;
-/// A tap whose hand arrived no later than this after the lamp was last seen
-/// speaking stopped it, and is no call.
-pub const STOPPED_SPEECH_US: u64 = 40_000;
 /// A line the voice never said began is timed by its words, which come this
 /// long at most after a stop the model heard in it: 1.8 and 2.0 s in two on
 /// the test lamp, 24 Dec.
@@ -340,6 +337,8 @@ pub struct Call {
     hearing: u64,
     /// When each tap that calls was let go.
     taps: VecDeque<u64>,
+    /// When what the gate last asked to stop for was: a stop said, or the hand that asked it.
+    stopped_us: Option<u64>,
     /// Where the lamp's words last ended, played to their end or cut, by the voice's own clock.
     words_ended_us: Option<u64>,
     /// The lamp speaks now (`voice/state`).
@@ -1551,18 +1550,28 @@ impl Call {
         line.judged = false;
     }
 
-    /// A tap of the head or a press of the main button (`controls/touch`),
-    /// its hand arrived at `began_us` and let go at `released_us`, read at
-    /// `now_us`. True if it is taken as a call.
+    /// The gate asked a stop (`act/request`) for what was said, or for the hand that arrived, at `said_us`.
+    pub fn gate_stopped(&mut self, said_us: u64) {
+        self.stopped_us = self.stopped_us.max(Some(said_us));
+    }
+
+    /// A tap of the head (`controls/touch`), its hand arrived at `began_us` and let go at
+    /// `released_us`, read at `now_us`. True if it is taken as a call: the gate asked no stop for that
+    /// hand, or for anything since, as it reads a hand itself. It alone knows, for it asks by what it
+    /// had read of the voice in that moment.
     pub fn tapped(&mut self, began_us: u64, released_us: u64, now_us: u64) -> bool {
+        let stopped = self.stopped_us.is_some_and(|said| said >= began_us);
+        !stopped && self.asks_to_listen(released_us, now_us)
+    }
+
+    /// The main button, pressed and let go under its hold, as [`Self::tapped`]. The gate asks a stop for
+    /// every press of it, so it is told by whether the lamp was speaking as it was pressed.
+    pub fn pressed(&mut self, began_us: u64, released_us: u64, now_us: u64) -> bool {
+        !self.spoke_at(began_us) && self.asks_to_listen(released_us, now_us)
+    }
+
+    fn asks_to_listen(&mut self, released_us: u64, now_us: u64) -> bool {
         if now_us.saturating_sub(released_us) >= TAP_FRESH_US {
-            return false;
-        }
-        let stopped_speech = self.speaks()
-            || self
-                .speaking_seen_us
-                .is_some_and(|seen| seen.saturating_add(STOPPED_SPEECH_US) >= began_us);
-        if stopped_speech {
             return false;
         }
         self.taps.push_back(released_us);
