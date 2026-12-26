@@ -819,8 +819,8 @@ pub struct Face {
     /// face looks at the lamp", #10529), each gaze voted from the look after
     /// it. A face that stops being the largest keeps it for up to that
     /// second, from its last gazes. Absent is unknown (too few looks, or not
-    /// read), not away. The voice does not read it yet: no line is held on
-    /// it.
+    /// read), not away. A line's `faced` goes by it, else by `facing`
+    /// ([`FacedLooks`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looking: Option<bool>,
     /// Whether the face's mouth moves as a speaking mouth does, if the
@@ -915,6 +915,12 @@ impl Face {
     /// [`shows_someone`], by its box in the picture.
     pub fn shows_someone(&self) -> bool {
         shows_someone(self.confidence, self.ymax - self.ymin)
+    }
+
+    /// Whether they look at the lamp: by their eyes where those were read (`looking`), else by their
+    /// head (`facing`). Nothing when neither is known.
+    pub fn turned_to_lamp(&self) -> Option<bool> {
+        self.looking.or(self.facing)
     }
 
     /// How far across the picture the middle of this face is, from 0 to 1, and past them where it lies outside. The
