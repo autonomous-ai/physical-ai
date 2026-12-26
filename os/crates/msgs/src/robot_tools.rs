@@ -5,7 +5,7 @@
 //! The list is always whole: a tool whose part is away answers `failed`, `why: away`. A robot's skills and a running
 //! app's own tools aren't here: they come after it, and change.
 
-use crate::{BodyMoveRequest, Light};
+use crate::{BodyMoveRequest, Light, status};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -63,8 +63,9 @@ pub const ROBOT_TOOLS: [RobotTool; 18] = [
                 "Make one or more of your own moves, in order. stand, lower and sit set your height."
             }
             ToolCaller::Agent => {
-                "Make one or more of your own moves, in order. stand, lower and sit set your height; \
-                stand is the height a person asked you to have, when one did."
+                "Make one or more of your own moves, in order, each with its light. stand, lower and sit set your \
+                height; stand is the height a person asked you to have, when one did. The others are the moves \
+                status tells with of: moves."
             }
         },
         parts: &["pai-body"],
@@ -73,11 +74,7 @@ pub const ROBOT_TOOLS: [RobotTool; 18] = [
         inputs: |_| {
             object(
                 json!({"moves": {"type": "array", "minItems": 1, "items": object(
-                    json!({
-                        "name": {"type": "string", "enum": tool_moves()},
-                        "level": {"type": "integer", "minimum": 1, "maximum": 5,
-                                  "description": "How big and quick. Leave it out for the usual."},
-                    }),
+                    json!({"name": {"type": "string"}}),
                     &["name"],
                 )}}),
                 &["moves"],
@@ -385,22 +382,34 @@ pub const ROBOT_TOOLS: [RobotTool; 18] = [
     },
     RobotTool {
         name: "status",
-        line: |_| {
-            "Look up what is set up and allowed on you: whether your camera is on and whose face you may \
-               read, your volume, voice and language, whether reports go out about you and who turned them off, \
-               their linked accounts, and which computers are on, signed in, and have agents that can work."
+        line: |caller| match caller {
+            ToolCaller::Talk | ToolCaller::Thinking => {
+                "Look up what is set up and allowed on you: whether your camera is on and whose face you may \
+                read, your volume, voice and language, whether reports go out about you and who turned them off, \
+                their linked accounts, and which computers are on, signed in, and have agents that can work."
+            }
+            ToolCaller::Agent => {
+                "Look up the moves you can make, and what is set up and allowed on you: whether your camera is on \
+                and whose face you may read, your volume, voice and language, whether reports go out about you and \
+                who turned them off, their linked accounts, and which computers are on, signed in, and have agents \
+                that can work."
+            }
         },
         parts: &["pai-services", "pai-tasks", "pai-control", "pai-voice"],
         answers: ToolAnswers::Result,
         callers: ALL,
-        inputs: |_| {
-            object(
-                json!({"of": {"type": "string", "enum": ["accounts", "computer", "usage_reports", "settings"],
-                    "description": "accounts: their linked accounts; computer: their computers and the agents on them; \
-                                    usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, \
-                                    volume, voice, language"}}),
-                &["of"],
-            )
+        inputs: |caller| {
+            let mut of = json!({"type": "string", "enum": status::OF,
+                "description": "accounts: their linked accounts; computer: their computers and the agents on them; \
+                                usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, \
+                                volume, voice, language"});
+            // The minds have the acts before them already.
+            if caller == ToolCaller::Agent {
+                of["enum"] = [&status::OF[..], &[status::MOVES]].concat().into();
+                let others = of["description"].as_str().unwrap_or_default();
+                of["description"] = format!("{others}; moves: the names move takes").into();
+            }
+            object(json!({"of": of}), &["of"])
         },
     },
     RobotTool {
@@ -488,34 +497,16 @@ impl RobotTool {
     }
 }
 
-/// The moves a model may name: all the contract's but a feeling's own (it names the feeling, and the move follows), the
-/// whole-arm looks (`look` makes those), and two. `perk_up`: where a standing lamp's head rests its bounds leave it no room
-/// (it was made in 3 of 11 asks, 24 Dec). `shift`: another way of sitting at rest, which a lamp that talks takes only once it
-/// is done. `lower` and `sit` are the two lower stands ([`body_move`]).
-pub fn tool_moves() -> Vec<&'static str> {
-    let not = [
-        BodyMoveRequest::STAND,
-        BodyMoveRequest::FOLD,
-        BodyMoveRequest::SHIFT,
-        "perk_up",
-    ];
-    let own = BodyMoveRequest::NAMED.into_iter().filter(|name| {
-        !not.contains(name) && !BodyMoveRequest::FELT.contains(name) && !name.starts_with("aim_")
-    });
-    [BodyMoveRequest::STAND, "lower", "sit"]
-        .into_iter()
-        .chain(own)
-        .collect()
-}
-
-/// A move a model named as `pai-act` is asked for it: the body's own word, and for `lower` how high, in percent of the
+/// The lamp's height as the `move` tool names it, by the body's own word, and for `lower` how high, in percent of the
 /// lamp's own (`args.share`, contract 0.194), the Pose skill's. `stand` names none: it is at the height a person
-/// asked for, else at the lamp's own (0.222).
-pub fn body_move(name: &str) -> (&str, Option<u8>) {
+/// asked for, else at the lamp's own (0.222). None for any other name: that is an act of the library's
+/// ([`crate::ActLibrary`], contract 0.345).
+pub fn stand_move(name: &str) -> Option<(&'static str, Option<u8>)> {
     match name {
-        "lower" => (BodyMoveRequest::STAND, Some(60)),
-        "sit" => (BodyMoveRequest::FOLD, None),
-        other => (other, None),
+        "stand" => Some((BodyMoveRequest::STAND, None)),
+        "lower" => Some((BodyMoveRequest::STAND, Some(60))),
+        "sit" => Some((BodyMoveRequest::FOLD, None)),
+        _ => None,
     }
 }
 
@@ -687,13 +678,9 @@ mod tests {
             talk("move", json!({"moves": "nod"})),
             "moves has to be of type array"
         );
-        assert!(
-            talk("move", json!({"moves": [{"name": "aim_desk"}]}))
-                .starts_with("name is one of stand, lower, sit, nod")
-        );
         assert_eq!(
-            talk("move", json!({"moves": [{"name": "nod", "level": 9}]})),
-            "level is out of its range"
+            talk("move", json!({"moves": [{"name": "nod", "level": 2}]})),
+            "there is no level"
         );
         assert_eq!(
             talk("light", json!({"to": "red", "seconds": 0})),
@@ -749,18 +736,27 @@ mod tests {
         assert_eq!(inputs["dependentRequired"], json!({"name": ["said"]}));
     }
 
-    /// Each move a model may name is asked for by one of the body's own names.
+    /// Only its height is the body's own move by name: no other name of the body's is one here.
     #[test]
-    fn the_moves_are_the_bodys() {
-        let moves = tool_moves();
-        assert!(
-            moves
-                .iter()
-                .all(|name| BodyMoveRequest::NAMED.contains(&body_move(name).0))
+    fn only_the_height_is_the_bodys_own() {
+        assert_eq!(
+            stand_move("lower"),
+            Some((BodyMoveRequest::STAND, Some(60)))
         );
-        assert_eq!(body_move("lower"), (BodyMoveRequest::STAND, Some(60)));
-        for not in ["shift", "fold", "perk_up", "aim_left", "cower"] {
-            assert!(!moves.contains(&not), "{not}");
+        assert_eq!(stand_move("sit"), Some((BodyMoveRequest::FOLD, None)));
+        assert_eq!(stand_move("stand"), Some((BodyMoveRequest::STAND, None)));
+        for name in BodyMoveRequest::NAMED {
+            assert_eq!(stand_move(name).is_some(), name == "stand", "{name}");
+        }
+    }
+
+    /// The minds are told the acts by themselves; an agent looks them up.
+    #[test]
+    fn an_agent_alone_looks_up_the_moves() {
+        let of = json!({"of": "moves"});
+        assert_eq!(may("status", of.clone(), ToolCaller::Agent), Ok(()));
+        for mind in [ToolCaller::Talk, ToolCaller::Thinking] {
+            assert!(may("status", of.clone(), mind).is_err());
         }
     }
 
