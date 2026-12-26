@@ -13076,6 +13076,37 @@ async fn two_who_speak_before_the_answer_are_not_taken_for_each_other() {
     }
 }
 
+/// Ben said such words, seen. Then Ana does, from where nobody sees her, and her answer is cut. Nobody can say who is
+/// in need now, so as she comes to the lamp her line is not somebody else's: its answer ends with the place to turn.
+#[tokio::test]
+async fn words_of_need_from_somebody_nobody_saw_leave_nobody_known_to_be_in_need() {
+    let who = |n: u64, person: &str| {
+        let face = format!("f{n}");
+        json!({"track": face, "ids": [face], "face": {"n": n, "ids": [face]}, "known": true, "person": person})
+    };
+    let (ana, ben) = (who(1, "p-0123456789abcdef"), who(2, "p-fedcba9876543210"));
+    let turns = (0..5).map(|_| Turn::says(&["I'm here."])).collect();
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Cut), turns);
+    let said = |line: &str, face: Option<&str>, words: &str, care: bool| Line {
+        face: face.map(str::to_owned),
+        care,
+        ..said_ago(line, words, 0)
+    };
+    let there = |one: Value| *room.world.lock().unwrap() = Some(json!({"people": [one]}));
+    there(ben);
+    mind.hear_aloud(said("h-1.2-3", Some("f2"), "I want to die", true))
+        .await;
+    there(ana);
+    mind.hear_aloud(said("h-1.2-4", None, "I want to die", true))
+        .await;
+    mind.hear_aloud(said("h-1.2-5", Some("f1"), "what time is it?", false))
+        .await;
+    let to_turn = mind.place.line();
+    let last = stage.pieces.lock().unwrap().last().unwrap().clone();
+    assert_eq!(last.1.as_deref(), Some("h-1.2-5"));
+    assert!(last.0.text.contains(&to_turn), "{last:?}");
+}
+
 /// Put to sleep in the middle of the answer to such words, the lamp stays quiet: it doesn't say some
 /// seconds later that it is still here.
 #[tokio::test]

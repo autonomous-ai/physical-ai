@@ -180,6 +180,14 @@ pub struct Whose {
 struct Need {
     line: String,
     by: Sayer,
+    at: Instant,
+}
+
+impl Need {
+    /// It ends as the need itself does ([`pai_care::HOLD`]).
+    fn is_over(&self) -> bool {
+        self.at.elapsed() >= pai_care::HOLD
+    }
 }
 
 /// Who says the line a note is for, in the world as it is then.
@@ -431,13 +439,16 @@ impl Held {
 
     /// `line`, by whoever was seen as `by`, has words of need. `sure`: by the words themselves. Else it only belongs
     /// to such a talk ("who can I call?"), which another may ask too: it tells who is in need when nobody else is known to be.
+    /// Words of need from somebody nobody saw may be anybody's: then nobody can say who it is, whoever it was before.
     pub fn needs(&self, line: &str, by: &Sayer, sure: bool) {
-        if by.face.is_some()
-            && let Ok(mut need) = self.need.lock()
-            && (sure || need.is_none())
+        if let Ok(mut need) = self.need.lock()
+            && (sure || need.as_ref().is_none_or(Need::is_over))
         {
-            let (line, by) = (line.to_owned(), by.clone());
-            *need = Some(Need { line, by });
+            *need = by.face.is_some().then(|| Need {
+                line: line.to_owned(),
+                by: by.clone(),
+                at: Instant::now(),
+            });
         }
     }
 
@@ -447,7 +458,8 @@ impl Held {
     }
 
     fn in_need(&self) -> Option<Need> {
-        self.need.lock().ok()?.clone()
+        let need = self.need.lock().ok()?;
+        need.clone().filter(|need| !need.is_over())
     }
 
     /// The person's `words`, the line `line`, are answered from now, `at_us`: `whose` they are.

@@ -1603,9 +1603,15 @@ mod tests {
         none_asked();
         mind.looked_answered("l-2");
         mind.aloud.store(0, Ordering::SeqCst);
-        // The lamp's own loop asks a few times a second; here it is asked once, so not before that.
+        // As the lamp's own loop does, a few times a second: its last words may be over a moment later.
         voice_is_free(&mind).await;
-        mind.tell_found();
+        for _ in 0..200 {
+            mind.tell_found();
+            if !room.asked.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
         assert_eq!(room.asked.lock().unwrap().len(), 1);
     }
 
