@@ -415,7 +415,7 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
-/// What the talk looks up for somebody (contract 0.314) is told also while the voice answers nobody,
+/// What the talk looks up for somebody (contract 0.315) is told also while the voice answers nobody,
 /// and past a forget, as it has no words: until the talk says that it is over, or says nothing more.
 #[test]
 fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
