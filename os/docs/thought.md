@@ -139,7 +139,7 @@ once a step was told it, and in the moment, with how long ago, when it came sinc
 ```
 What has happened since, oldest first:
   - 12 s ago, sudden_sound
-  - 9 s ago, your act: talk ask what the noise was (dropped, on a call, your ask)
+  - 9 s ago, your act: talk ask what the noise was (not said: they are on the phone)
   - 3 s ago, your act: move.look_up (did, your ask, 2 times in a row); they: cut in, 1.4 s after
 ```
 
@@ -728,12 +728,18 @@ blue?". It has said so far: "Blue light scatters"`. What to do about it is the m
 
 **What its own voice still owes** (`signals.looking`, 0.315, `stream::Owed`): a look-up goes on after the answer that said "let me
 look". `Your voice is answering "will it rain in London tomorrow?": it has been looking it up for 3 s, and tells them itself what it
-finds.` The same of work a person gave the agent, until they were told what came of it (`tasks/progress`), and that
-the agent waits for them when it asked them something. After these it is told that the rest stays its own: `Anything else you see
+finds.` The same of work a person gave the agent (`tasks/progress`), until they were told what came of it, and always with how it
+stands: `your agent is still at it, for 4 min now`, `is still at it and has said how it goes`, `is done with it`, `couldn't do it`,
+`asks them something back`. Told only that the agent had something for them, it called work ready that still went on (26 December). After these it is told that the rest stays its own: `Anything else you see
 or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. And each timer and
 reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time for "stretch" and says it by itself, in 42 s.` Only
 one due later than in an hour has its clock time too: beside "It is 7:29", "at 7:29" was taken for now. Without these it answered the question itself, and told a
-reminder as soon as it guessed that the time was over.
+reminder as soon as it guessed that the time was over. From the moment one is due until it was heard (`signals.due`) it is told:
+`A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
+
+**Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
+already`, `they spoke first`, `they are on the phone`. As the code `unsaid` it read as a voice that had failed: a reminder that the voice
+had just told was wished again and said twice (26 December).
 
 ## `thought/step`
 
