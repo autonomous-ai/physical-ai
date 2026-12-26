@@ -6,8 +6,7 @@
 use crate::{
     protocol::{Asker, Guard, Request, refusal},
     time::{
-        Deadline, Fold, MAX_AFTER_SECONDS, MAX_EVERY_MINUTES, MIN_EVERY_MINUTES, Repeat, Weekday,
-        When, validate_zone,
+        Deadline, Fold, MAX_AFTER_SECONDS, MAX_EVERY_MINUTES, Repeat, Weekday, When, validate_zone,
     },
 };
 pub use pai_msgs::ScheduleCaller as Caller;
@@ -104,6 +103,9 @@ pub const SNOOZE_DEFAULT_SECONDS: u64 = 300;
 /// cancelled since (C68): nothing changed.
 pub const SAID_TOO_LONG_AGO: &str = "That reminder was already said, and it can no longer be snoozed or cancelled: nothing was snoozed or cancelled now. Say so plainly, never that it is snoozed; if they still want it, offer to set it again.";
 
+/// Told when one is set or put off while the time of day isn't known.
+pub const NO_CLOCK: &str = "It is saved, and is counted from now. You don't know the time of day just now: say how long it takes, and no time.";
+
 /// Voice reserves 16 bytes in its provider's 4096-byte tool-result allowance.
 pub const MAX_RESULT_BYTES: usize = 4096 - 16;
 pub const NAMES: [&str; 6] = [
@@ -196,8 +198,8 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         if every {
             function(
                 NAMES[2],
-                "Repeat a reminder daily or weekly at the requested local time, or every so many minutes or hours. Weekly needs a weekday; daily must omit it; both need time. For 'every hour', 'every 2 hours' or 'every 20 minutes', use every interval with whole minutes or whole hours, never both, from 15 minutes to 24 hours, and no time; asked for less than every 15 minutes, set nothing yet: say plainly that every 15 minutes is the shortest, and ask if that will do; with a span such as 'from 8 to 6', add from and to as HH:MM (either order; one across midnight is fine). 'Stop reminding me' cancels the whole series with cancel_reminder.",
-                json!({"text":text,"time":time,"every":{"type":"string","enum":["daily","weekly","interval"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"minutes":{"type":"integer","minimum":MIN_EVERY_MINUTES,"maximum":MAX_EVERY_MINUTES},"hours":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES / 60},"from":time,"to":time,"zone":zone}),
+                "Repeat a reminder daily or weekly at the requested local time, or every so many minutes or hours. Weekly needs a weekday; daily must omit it; both need time. For 'every hour', 'every 2 hours' or 'every 20 minutes', use every interval with whole minutes or whole hours, never both, from a minute to 24 hours, and no time; with a span such as 'from 8 to 6', add from and to as HH:MM (either order; one across midnight is fine): it comes at both ends too. 'Stop reminding me' cancels the whole series with cancel_reminder.",
+                json!({"text":text,"time":time,"every":{"type":"string","enum":["daily","weekly","interval"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"minutes":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES},"hours":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES / 60},"from":time,"to":time,"zone":zone}),
                 json!(["text", "every"]),
             )
         } else {
@@ -502,6 +504,12 @@ impl<'a> Tools<'a> {
             (response, _) => response?,
         };
         let mut done = committed(&request, &response)?;
+        if before["wall_trusted"] == false && done["clock"].is_string() {
+            for guess in ["due_unix_ms", "local", "clock"] {
+                done[guess].take();
+            }
+            done["message"] = json!(NO_CLOCK);
+        }
         let new = done["id"].as_u64();
         let same: Vec<_> = same
             .into_iter()
@@ -1330,9 +1338,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                         _ => None,
                     };
                     if a.time.is_some()
-                        || !step.is_some_and(|step| {
-                            (MIN_EVERY_MINUTES..=MAX_EVERY_MINUTES).contains(&step)
-                        })
+                        || !step.is_some_and(|step| (1..=MAX_EVERY_MINUTES).contains(&step))
                         || a.zone.as_deref().is_some_and(|z| validate_zone(z).is_err())
                     {
                         return Err(Failure::BadArguments);
@@ -1575,7 +1581,7 @@ fn item(value: &Value) -> Result<Item, Failure> {
         if let Repeat::Every {
             minutes, from, to, ..
         } = repeat
-            && (!(MIN_EVERY_MINUTES..=MAX_EVERY_MINUTES).contains(minutes)
+            && (!(1..=MAX_EVERY_MINUTES).contains(minutes)
                 || from.is_some() != to.is_some()
                 || from.as_deref().is_some_and(|t| !time(t))
                 || to.as_deref().is_some_and(|t| !time(t)))
@@ -1836,7 +1842,7 @@ mod tests {
             }
         ));
         for wrong in [
-            json!({"text":"t","every":"interval","minutes":14}),
+            json!({"text":"t","every":"interval","minutes":0}),
             json!({"text":"t","every":"interval","hours":25}),
             json!({"text":"t","every":"interval","minutes":60,"hours":1}),
             json!({"text":"t","every":"interval"}),

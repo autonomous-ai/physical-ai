@@ -1353,7 +1353,7 @@ sau:
    `set_timer` (D tính từ lần chạy, từ `1m` đến `24h`), hoặc `{ every = D,
    words = "..." }` đặt một lời nhắc lặp qua `repeat_reminder` với
    `every = "interval"` (#7245: D là số phút tròn, từ `15m` đến `24h`, theo
-   `MIN_EVERY_MINUTES` và `MAX_EVERY_MINUTES` của lịch; nói mỗi D cho đến khi
+   `remind::LEAST_EVERY_MINUTES` và `MOST_EVERY_MINUTES`; một người có thể xin mỗi phút; nói mỗi D cho đến khi
    huỷ bằng giọng nói), cùng lời gọi giọng nói
    dùng khi có người hỏi.
    Cần tên hàm đó trong `[permissions] actions`, kiểm tra lúc nạp và lại lúc

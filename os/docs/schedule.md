@@ -595,8 +595,8 @@ not calculate an epoch timestamp from a conversation's opening time.
 | `{"kind":"at","time":"09:00","day":"2028-02-29","zone":"Asia/Ho_Chi_Minh"}` | An exact valid calendar date and explicit IANA zone. |
 | `{"kind":"daily","time":"09:00"}` | Every local date at 09:00, initially strictly after now. |
 | `{"kind":"weekly","weekday":"monday","time":"09:00"}` | Every Monday at 09:00, initially strictly after now. Weekdays are full lowercase English names. |
-| `{"kind":"every","hours":1}` | Every hour, the first an hour from now, up to the whole minute. `minutes` or `hours`, never both, 15 minutes to 24 hours in all (the first builder on #4710, 2 Nov 17:4x: "a lamp reminding someone every few minutes is a nag"). |
-| `{"kind":"every","minutes":90,"from":"08:00","to":"18:00"}` | Every 90 minutes inside a daily window: its start (08:00), then each step while still inside it; after its end, its next start. `from` and `to` are both given or neither, any `HH:MM`; a window across midnight (`22:00` to `02:00`) runs into the next day, and equal ones are the whole day, the same as none. |
+| `{"kind":"every","hours":1}` | Every hour, the first an hour from now, up to the whole minute. `minutes` or `hours`, never both, a minute to 24 hours in all. |
+| `{"kind":"every","minutes":90,"from":"08:00","to":"18:00"}` | Every 90 minutes inside a daily window: its start (08:00), then each step up to its end, that one too (from 08:00 to 18:00 every two hours is also at 18:00); after it, its next start. `from` and `to` are both given or neither, any `HH:MM`; a window across midnight (`22:00` to `02:00`) runs into the next day, and equal ones are the whole day, the same as none. |
 
 Times are exact ASCII `HH:MM` on a 24-hour clock. `9:00`, `09:0`, AM/PM strings,
 seconds, unknown fields, and invented relative-day words are refused. Dates are
@@ -607,10 +607,13 @@ Omitting the zone selects the configured zone for that new request, with
 later, or the system's zone under `--zone system`, does not move existing
 reminders: each keeps the zone it was set in.
 
-Every new timer, reminder, and snooze requires trusted wall time, including an
-elapsed timer: it needs a durable wall deadline for a later boot. On the same
-boot, an elapsed timer uses its stored boot deadline even if wall time moves or
-becomes untrusted. Linux uses `CLOCK_BOOTTIME`, so suspend counts toward elapsed
+A time of day needs trusted wall time to be set. A timer or a snooze, so many
+seconds from now, doesn't: after a power cut with no network the lamp counts all
+the same. It then says beside the answer that it doesn't know the time of day
+(`wall_trusted: false`), and the model says how long, not when. Once the time is
+known, such a timer gets its real wall deadline, and its real set time, in one
+write. On the same boot, an elapsed timer uses its stored boot deadline even if
+wall time moves or becomes untrusted. Linux uses `CLOCK_BOOTTIME`, so suspend counts toward elapsed
 timers. Development hosts use `CLOCK_MONOTONIC`; suspend behavior on those hosts
 is not a Linux qualification. Bus stamps separately use shared
 `CLOCK_MONOTONIC` microseconds and the host boot identity, matching other lamp
@@ -618,8 +621,9 @@ topics. Do not compare a BOOTTIME deadline directly with a bus stamp.
 
 After reboot, an elapsed timer falls back to its persisted Unix deadline. With
 untrusted wall time it waits, rather than guessing how much time passed.
-That fallback was calculated when the timer was created; a later wall-clock
-correction during the original boot does not rewrite it. The same-boot elapsed
+That fallback was calculated when the timer was created; for one set with a
+trusted clock, a later correction during the original boot does not rewrite it.
+One set without, on a lamp whose power goes again before it knows the time, has a guess there. The same-boot elapsed
 deadline stays correct, but the post-reboot estimate can inherit that earlier
 wall-clock error. Qualifying clock trust and reboot recovery is part of the
 lamp handoff.
@@ -739,58 +743,25 @@ ahead, so the ones missed in between are stepped over, not delivered. The
 stored deadline is not rewritten by a scan (its receipt names it); only an
 acknowledgement moves it. With an untrusted wall clock nothing is stepped.
 
-**Too late to mean anything is dropped, never said** (#5258, #5219, the PM's
-yes on #5385, 5 Nov 18:29). On lamp-e82d a one-minute timer due 21:49:37
-rang into a sleep mute, was never proven said, and was offered again 18.4
-hours later as the lamp woke. Every scan (`Engine::tick`, which also runs
-before every request) drops a pending occurrence that is:
+**However late one is, it stays due until it was said** (contract 0.349). Until
+then a timer more than 10 min late, a reminder more than 2 h late and one from
+an earlier day were dropped with only a journal line: due at 23:58 with the
+power back at 00:01, nobody ever heard of it. The limits came from a one-minute
+timer that rang 18.4 hours late, as a lamp woke, as if it were over just now
+(#5258, #5219). What was wrong there was how it was told: `pai-mind` tells the
+model how long ago it was due, counted as it is told and not as it was read
+(`late_by`, `owed.rs`). Said without the model, in the words made ahead ("Your
+timer is done."), a late one still sounds like one that is over now.
 
-- a **timer** more than `TIMER_TOO_LATE_MS` (10 min) past due. A timer here
-  is one set for at most `ROOM_TIMER_MS` (2 h), a kitchen's or a roast's
-  (`Item::short_timer`); a longer one set from now ("in three weeks, renew
-  my prescription") is a reminder for this rule;
-- a **reminder** more than `REMINDER_TOO_LATE_MS` (2 h) past due, or due on
-  an earlier day than today in the lamp's zone (`time::earlier_day`): one
-  due at 23:50 is not said at 00:05. So a reminder due just before local
-  midnight (23:58) and offered after it (00:01) is dropped, however few
-  minutes late, since it is from an earlier day.
-
-Exactly 10 min or 2 h late is still said. Lateness is `late_by_ms` as `due`
-and `get` report it (a repeat's newest missed occurrence); one whose lateness
-is unknown (the wall clock not yet trusted) is never dropped. Only Schedule
-makes an occurrence due, so the rule covers the first offer after time off,
-a long mute or a sleep, and every later one: an attempt the voice holds or
-offers once more finds the item gone (`not_found`, or a stale delivery), as
-after a cancel. An occurrence the voice read for its offer (`get`, or the
-pending page it joins late ones from) before the cut-off is not dropped for
-`OFFERED_HOLD_MS` (1 min) after that read, so one rung at 9:59 late and
-acknowledged at 10:01 is kept as said (#5447's P3). Reads after the cut-off
-don't renew it, so a held or muted one is dropped at most a minute later.
-The hold is in memory only; a restart forgets it. No switch: like #5219's
-fix, it changes when an existing behaviour ends, not what the lamp does.
-
-A dropped one-off leaves the items; a dropped repeat goes on to its next
-occurrence still ahead, as an acknowledged one does. Schedule writes one line
-for each, never its words: `schedule: timer id 7 delivery 1 dropped, too late
-to mean anything (late_by_ms 66240000); it is not said`. The store keeps it in
-its own record, `dropped_late`, shaped and bounded as the said record (below;
-`said_unix_ms` is when it was dropped, `waiting` is false), so it is never
-told as said. It is optional stored metadata, so no `schema` bump: an older
-build ignores it and drops it on its next save. A person's `forget` drops
-theirs too. The drop clears the last mutation's exact-retry receipt when it
-names the dropped item as it was; a retry then meets the newer revision, a
-`conflict`, never a second item.
+`dropped_late` in the store is what older builds dropped. None is added; it is
+read, so that a person's `forget` reaches it.
 
 Tests (`crates/schedule/tests/it/engine.rs`):
-`a_timer_ten_minutes_late_still_rings_and_one_a_second_more_is_dropped`,
-`a_reminder_two_hours_late_still_rings_and_one_a_second_more_is_dropped`,
-`a_reminder_due_before_local_midnight_is_dropped_after_it`,
-`a_timer_waiting_out_a_sleep_mute_is_dropped_not_rung_when_the_lamp_wakes`,
-`a_repeat_too_late_drops_only_that_occurrence`,
-`nothing_is_dropped_on_a_clock_not_yet_trusted` and
-`a_timer_offered_before_its_cut_off_and_acked_after_it_is_kept_as_said`; the line,
-`a_dropped_one_is_logged_by_kind_id_and_lateness_never_its_words`
-(`engine.rs`).
+`however_late_one_is_it_stays_due_until_it_was_said`,
+`a_repeat_missed_for_days_is_due_once_and_goes_on`,
+`those_an_older_build_dropped_are_read_and_forgotten` and
+`a_timer_is_counted_without_the_time_of_day_and_gets_its_real_one`. A hundred
+wishes from the right call to the ring: `tests/it/hundred.rs`.
 
 Acknowledging a one-off removes it from the items and keeps it in the said
 record (below). Acknowledging a repeat advances to its
@@ -804,8 +775,7 @@ On lamp-29e7 on 1 Nov four one-time reminders, 13 to 38 hours late after
 the microphones had been closed, were said back to back in 34 s as they
 opened, in the middle of a conversation; each acknowledgement removed its
 item, and six minutes later "what reminders did I set earlier?" listed
-nothing and the lamp said "I don't see either still set". (That late, they
-are now dropped, never said, above.) So:
+nothing and the lamp said "I don't see either still set". So:
 
 - **The said record.** The store keeps the one-time reminders and timers
   already said (`State::said`): the text, kind, due instant and its local

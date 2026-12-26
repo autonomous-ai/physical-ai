@@ -11,10 +11,7 @@ use pai_msgs::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt, io,
-};
+use std::{collections::BTreeSet, fmt, io};
 
 mod stored;
 
@@ -58,22 +55,6 @@ pub const SAID_LATE_MS: u64 = 10 * 60_000;
 /// One said late waits this long for someone to answer a line after it
 /// ([`Request::Noticed`]); after it, it counts as noticed.
 pub const NOTICE_GRACE_MS: i64 = 2 * 3_600_000;
-/// A timer more than this past due is too late to mean anything: it is
-/// dropped, never rung (#5258, #5219: on lamp-e82d a one-minute timer due
-/// 21:49:37 came back 18.4 hours later, as the lamp woke from its sleep
-/// mute). A timer set for longer than [`ROOM_TIMER_MS`] is kept as a
-/// reminder is, with [`REMINDER_TOO_LATE_MS`].
-pub const TIMER_TOO_LATE_MS: u64 = 10 * 60_000;
-/// A reminder more than this past due, or due on an earlier day in the
-/// lamp's zone, is too late to mean anything: dropped, never said
-/// (#5258, #5219). One missed in a short nap is still said late.
-pub const REMINDER_TOO_LATE_MS: u64 = 2 * 3_600_000;
-/// An occurrence read for an offer before it was too late is not dropped
-/// for this long after that read, so one rung just before the cut-off and
-/// acknowledged just after it is kept as said (#5447's P3: a timer rung 9:59
-/// late and acknowledged at 10:01). Reads past the cut-off don't renew it,
-/// so a held or muted one is dropped at most this long after it.
-pub const OFFERED_HOLD_MS: u64 = 60_000;
 /// A one-time reminder or timer just said may still be snoozed or
 /// cancelled for this long after it was said (C68, lamp-06c1 on 11 Nov at
 /// 01:30: "Call the plumber." was said, "snooze it" came 9 s later, and with
@@ -307,16 +288,6 @@ fn remember_said(record: &mut Vec<Said>, said: Said, now: &ClockSample) {
     }
 }
 
-/// The journal's line for an occurrence dropped too late (#5258, #5219):
-/// which, and how late, never its words.
-fn dropped_late_line(timer: bool, id: u64, delivery: u64, late_by_ms: u64) -> String {
-    format!(
-        "schedule: {} id {id} delivery {delivery} dropped, too late to mean anything \
-         (late_by_ms {late_by_ms}); it is not said",
-        if timer { "timer" } else { "reminder" }
-    )
-}
-
 /// A setter's person id as memory makes them: `p-` and 16 hex digits.
 fn valid_person(person: &str) -> bool {
     pai_msgs::known::is_person_id(person) && person.len() <= 64
@@ -358,11 +329,8 @@ struct State {
         deserialize_with = "stored::readable_said"
     )]
     said: Vec<Said>,
-    /// Occurrences dropped as too late to mean anything, never said
-    /// ([`Engine::too_late`], #5258, #5219), oldest first, kept as the said
-    /// record keeps its own (`said_unix_ms` is when it was dropped) and as
-    /// bounded, apart from it, so none is ever told as said. Optional stored
-    /// metadata, so no `schema` bump: a build from before leaves it out.
+    /// Occurrences that builds before contract 0.349 dropped as too late, never said. None is added any more: read, so that a
+    /// `forget` reaches them.
     #[serde(
         default,
         skip_serializing_if = "Vec::is_empty",
@@ -621,10 +589,9 @@ pub struct Engine<P: Persistence> {
     every: bool,
     last_clock: ClockSample,
     recovered: BTreeSet<u64>,
-    /// Pending occurrences read for an offer while not yet too late, by id:
-    /// their delivery and when, on the boot clock ([`OFFERED_HOLD_MS`]).
-    /// In memory only: a restart forgets them.
-    offered: BTreeMap<u64, (u64, u64)>,
+    /// Those set while the time of day wasn't known: their wall-clock time is a guess, until it is. In memory only: on the
+    /// same boot they are counted, whatever it says.
+    guessed: BTreeSet<u64>,
     failed: bool,
 }
 
@@ -865,7 +832,7 @@ impl<P: Persistence> Engine<P> {
             system,
             last_clock: now.clone(),
             recovered,
-            offered: BTreeMap::new(),
+            guessed: BTreeSet::new(),
             failed: false,
         })
     }
@@ -936,13 +903,14 @@ impl<P: Persistence> Engine<P> {
     }
 
     /// One bounded scan. Pending occurrences never become future again after a
-    /// clock correction. A repeat advances only when its exact delivery is acked
-    /// or dropped too late, then to its next occurrence still ahead: after time
-    /// off it is said once.
+    /// clock correction. A repeat advances only when its exact delivery is acked,
+    /// then to its next occurrence still ahead: after time off it is said once.
+    /// However late one is, it stays due until it was said: whether it still
+    /// means anything is for whoever says it.
     pub fn tick(&mut self, now: &ClockSample) -> Result<bool, Error> {
         self.observe(now)?;
         let mut next = self.state.clone();
-        let mut changed = false;
+        let mut changed = self.knows_the_time(&mut next, now)?;
         for item in &mut next.items {
             if item.pending.is_some() {
                 continue;
@@ -958,49 +926,6 @@ impl<P: Persistence> Engine<P> {
                 }
             }
         }
-        // Too late to mean anything: dropped with a line, never offered, as
-        // it comes due after time off or a long mute, or waits to be offered
-        // again (#5258, #5219). Only Schedule offers what is due, so this
-        // covers a first offer and every later one.
-        let mut index = 0;
-        while index < next.items.len() {
-            let item = &next.items[index];
-            let Some(late_by_ms) = self
-                .too_late(item, now)
-                .filter(|_| !self.in_flight(item, now))
-            else {
-                index += 1;
-                continue;
-            };
-            let item = &next.items[index];
-            let line = dropped_late_line(item.short_timer(), item.id, item.delivery, late_by_ms);
-            // A repeat whose next occurrence can't be found is left as it
-            // is, to be acknowledged or cancelled: a scan never fails on it.
-            let Ok((mut dropped, removed)) = self.settle(&mut next, index, now) else {
-                index += 1;
-                continue;
-            };
-            eprintln!("{line}");
-            dropped.waiting = false;
-            dropped.again = None;
-            remember_said(&mut next.dropped_late, dropped, now);
-            if !removed {
-                index += 1;
-            }
-            changed = true;
-            // The last mutation's receipt may name the item as it was. A
-            // retry of it then meets the revision this drop moves on, a
-            // conflict, never a second item, as `stored::read` drops one.
-            if next.check().is_err() {
-                next.last_receipt = None;
-            }
-        }
-        // Only occurrences still pending as they were read stay offered.
-        self.offered.retain(|id, (delivery, _)| {
-            next.items
-                .iter()
-                .any(|item| item.id == *id && item.delivery == *delivery && item.pending.is_some())
-        });
         if changed {
             next.revision = next
                 .revision
@@ -1009,6 +934,27 @@ impl<P: Persistence> Engine<P> {
             self.save(next)?;
         }
         Ok(changed)
+    }
+
+    /// The time of day is known now: those set without it get their real one, for whoever asks when, and for another boot.
+    fn knows_the_time(&mut self, next: &mut State, now: &ClockSample) -> Result<bool, Error> {
+        if !now.wall_trusted || self.guessed.is_empty() {
+            return Ok(false);
+        }
+        for item in &mut next.items {
+            if self.guessed.contains(&item.id) {
+                let was = item.deadline.unix_ms;
+                item.deadline =
+                    time::by_the_clock(&item.deadline, now, &self.zone).map_err(bad_time)?;
+                item.created_unix_ms += item.deadline.unix_ms - was;
+            }
+        }
+        self.guessed.clear();
+        // The last change's answer may name one as it was: asked again, that meets the newer revision.
+        if next.check().is_err() {
+            next.last_receipt = None;
+        }
+        Ok(true)
     }
 
     /// The occurrence a pending repeat stands for: after time off its newest
@@ -1052,51 +998,8 @@ impl<P: Persistence> Engine<P> {
         )
     }
 
-    /// How late `item` is when it is too late to mean anything (#5258,
-    /// #5219): a timer of a kitchen's length ([`Item::short_timer`]) more
-    /// than [`TIMER_TOO_LATE_MS`] past due; any other reminder more than
-    /// [`REMINDER_TOO_LATE_MS`] past due, or due on an earlier day in the
-    /// lamp's zone. Only a pending one, and only when its lateness is known:
-    /// none is dropped on a clock not yet trusted.
-    fn too_late(&self, item: &Item, now: &ClockSample) -> Option<u64> {
-        let (_, late_by_ms) = self.late(item, now);
-        let late_by_ms = late_by_ms?;
-        let too_late = if item.short_timer() {
-            late_by_ms > TIMER_TOO_LATE_MS
-        } else {
-            late_by_ms > REMINDER_TOO_LATE_MS
-                || time::earlier_day(Self::shown(item, now).unix_ms, now, &self.zone)
-                    .ok()
-                    .flatten()
-                    .unwrap_or(false)
-        };
-        too_late.then_some(late_by_ms)
-    }
-
-    /// Read for an offer, before it was too late, within the last
-    /// [`OFFERED_HOLD_MS`]: it may be ringing now, its acknowledgement to
-    /// come (#5447's P3).
-    fn in_flight(&self, item: &Item, now: &ClockSample) -> bool {
-        self.offered.get(&item.id).is_some_and(|(delivery, at)| {
-            *delivery == item.delivery && now.boot_ms.saturating_sub(*at) <= OFFERED_HOLD_MS
-        })
-    }
-
-    /// The pending occurrences `ids` are read for an offer at `now`: each
-    /// not yet too late is held from being dropped ([`Self::in_flight`]).
-    fn read_for_offer(&mut self, ids: &[u64], now: &ClockSample) {
-        for id in ids {
-            let Some(item) = self.state.items.iter().find(|i| i.id == *id) else {
-                continue;
-            };
-            if item.pending.is_some() && self.too_late(item, now).is_none() {
-                self.offered.insert(item.id, (item.delivery, now.boot_ms));
-            }
-        }
-    }
-
     /// The pending occurrence at `index` in `next` is done with, acknowledged
-    /// as said or dropped too late: a repeat goes on to its next occurrence
+    /// as said: a repeat goes on to its next occurrence
     /// still ahead, and a one-time one leaves the items (the `bool`). Either
     /// way, the occurrence as the said record keeps it, at `now`.
     fn settle(
@@ -1339,7 +1242,6 @@ impl<P: Persistence> Engine<P> {
                 }
                 let next_after_id =
                     (views.len() < available.len()).then(|| available[views.len() - 1].id);
-                let listed: Vec<u64> = available.iter().take(views.len()).map(|i| i.id).collect();
                 let mut body = json!({"items":views,"next_after_id":next_after_id});
                 if let Some(asker) = &asker {
                     // What this line may see that is set and not yet due,
@@ -1375,10 +1277,8 @@ impl<P: Persistence> Engine<P> {
                 if with_set && *after_id == 0 && !pending_only {
                     body["said"] = self.said_views(asker.as_ref(), &body, now)?;
                 }
-                // The pending page the voice joins late ones from, in one
-                // line with the one it offers (29e7).
-                if *pending_only && !with_set && asker.is_none() {
-                    self.read_for_offer(&listed, now);
+                if with_set {
+                    says_no_clock(&mut body, now);
                 }
                 return Ok(self.reply(body));
             }
@@ -1392,10 +1292,9 @@ impl<P: Persistence> Engine<P> {
                     .ok_or_else(|| {
                         err("not_found", "That reminder or timer is no longer active.")
                     })?;
-                let reply = self.reply(json!({"item":self.item_view(item,now)}));
-                // The voice reads each occurrence it offers.
-                self.read_for_offer(&[*id], now);
-                return Ok(reply);
+                let mut body = json!({"item":self.item_view(item,now)});
+                says_no_clock(&mut body, now);
+                return Ok(self.reply(body));
             }
             _ => {}
         }
@@ -1455,6 +1354,9 @@ impl<P: Persistence> Engine<P> {
                 }
                 let deadline = time::resolve(when, now, &self.zone).map_err(bad_time)?;
                 let id = next.next_id;
+                if !now.wall_trusted {
+                    self.guessed.insert(id);
+                }
                 next.next_id = id
                     .checked_add(1)
                     .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
@@ -1733,6 +1635,13 @@ fn take_said(
         .rposition(|s| s.id == id && s.again_at(now) && s.visible(asker))?;
     state.said[at].again.take()
 }
+/// Says beside an answer that the time of day isn't known: its clock times are guesses.
+fn says_no_clock(body: &mut Value, now: &ClockSample) {
+    if !now.wall_trusted {
+        body["wall_trusted"] = json!(false);
+    }
+}
+
 fn find_pending(state: &State, id: u64, delivery: u64) -> Result<usize, Error> {
     let index = find(state, id)?;
     let item = &state.items[index];
@@ -1743,20 +1652,4 @@ fn find_pending(state: &State, id: u64, delivery: u64) -> Result<usize, Error> {
         ));
     }
     Ok(index)
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn a_dropped_one_is_logged_by_kind_id_and_lateness_never_its_words() {
-        assert_eq!(
-            super::dropped_late_line(true, 7, 1, 66_240_000),
-            "schedule: timer id 7 delivery 1 dropped, too late to mean anything \
-             (late_by_ms 66240000); it is not said"
-        );
-        assert!(
-            super::dropped_late_line(false, 3, 2, 7_200_001)
-                .starts_with("schedule: reminder id 3 delivery 2")
-        );
-    }
 }

@@ -1537,8 +1537,7 @@ fn a_reminder_said_late_is_listed_as_said_to_its_own_line_only() {
         assert_eq!(told["result"]["status"], "committed", "{told}");
     }
     // An hour on, the microphones open and both are said, 50 minutes
-    // late. Thirteen hours late, as on 29e7, they are too late to be said
-    // now (#5258).
+    // late.
     *schedule.clock.0.lock().unwrap() = sample(3_600_000);
     thread::sleep(Duration::from_millis(1_200));
     ack_pending(&schedule);

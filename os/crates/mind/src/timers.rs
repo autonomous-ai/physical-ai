@@ -61,13 +61,13 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
     format!(
         "\n- {}: {what}, {} left, at {time} on {day}{again} (id {})",
         json!(item.text),
-        left(left_ms / 1_000),
+        length(left_ms / 1_000),
         item.id
     )
 }
 
 /// How long, as a person counts it: seconds in the last hour, then minutes, then days.
-fn left(s: u64) -> String {
+pub(crate) fn length(s: u64) -> String {
     let (day, hour, min) = (s / 86_400, s % 86_400 / 3_600, s % 3_600 / 60);
     match s {
         0..60 => format!("{s} s"),
