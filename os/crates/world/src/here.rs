@@ -2,9 +2,28 @@
 //! hears and what it feels, put together. A voice from out of the picture shows somebody too: they said
 //! something to the lamp. So does a hand on it with nobody in view, as in a dark room. Seen then with no
 //! face, a sure body holds them, as it holds one whose face was seen.
-use pai_msgs::RoomPresence;
+use pai_msgs::{RoomPresence, TouchSource};
 
 const HELD_US: u64 = RoomPresence::SOMEONE_WITHIN_S as u64 * 1_000_000;
+const STILL_US: u64 = RoomPresence::BODY_HOLDS_AT_MOST.as_micros() as u64;
+
+/// What lies on the lamp's pads, one contact on each: since when it hasn't moved. A hand does before long,
+/// and a cap or a cloth that was laid there doesn't.
+#[derive(Clone, Debug, Default)]
+pub struct Laid(Vec<((TouchSource, Option<u64>), u64)>);
+
+impl Laid {
+    /// Whether one of these contacts, all that lie there at `at_us`, may be a hand still.
+    pub fn lie(&mut self, contacts: &[(TouchSource, Option<u64>)], at_us: u64) -> bool {
+        self.0.retain(|(contact, _)| contacts.contains(contact));
+        for contact in contacts {
+            if !self.0.iter().any(|(known, _)| known == contact) {
+                self.0.push((*contact, at_us));
+            }
+        }
+        (self.0.iter()).any(|(_, still_us)| at_us.saturating_sub(*still_us) < STILL_US)
+    }
+}
 
 /// Somebody the lamp heard or felt and didn't see.
 #[derive(Clone, Copy, Debug)]
@@ -55,7 +74,7 @@ impl Unseen {
     pub fn body(&mut self, at_us: u64) {
         let sign_us = self.heard_us.max(self.felt_us).unwrap_or(self.last_us);
         let since_sign = at_us.saturating_sub(sign_us);
-        if self.here(at_us) && since_sign < RoomPresence::BODY_HOLDS_AT_MOST.as_micros() as u64 {
+        if self.here(at_us) && since_sign < STILL_US {
             self.last_us = self.last_us.max(at_us);
         }
     }

@@ -7255,18 +7255,39 @@ fn a_hand_on_the_lamp_with_nobody_in_view_is_somebody() {
         let here = run.world.view(T0 + S, false).here.unwrap();
         assert_eq!((here.someone, here.felt_us.is_some()), (enabled, enabled));
     }
+    let pat = |resting: bool| {
+        json!({"stamp": {"clock_id": "c", "at_us": 9, "sequence": 9}, "session_id": "s",
+            "reader_session_id": "r", "enabled": true, "contact_id": 4, "began_us": 1, "petted_us": 5,
+            "observed_us": 9, "swaps": 3, "swaps_per_second": 2.0, "resting": resting, "ended": false})
+    };
     // A long pat: the pads' own state counts no hand meanwhile. It rests at its end.
     let mut run = Replay::new();
     for s in 0..=100 {
         let at = T0 + s * S;
-        let pat = json!({"stamp": {"clock_id": "c", "at_us": 9, "sequence": 9}, "session_id": "s",
-            "reader_session_id": "r", "enabled": true, "contact_id": 4, "began_us": 1, "petted_us": 5,
-            "observed_us": 9, "swaps": 3, "swaps_per_second": 2.0, "resting": s > 50, "ended": false});
         run.presence(at, false, 100 + u32::try_from(s).unwrap());
         felt(&mut run, at, false);
-        run.feed(Input::Pat, "controls", at, pat);
+        run.feed(Input::Pat, "controls", at, pat(s > 50));
         let here = run.world.view(at, false).here.unwrap();
         assert_eq!((here.someone, here.felt_us), (true, Some(at)), "{s}");
+    }
+    // A cap laid on its head, and a cat that has been stroked there and sleeps on: ten minutes, and what a
+    // stay is held after.
+    for cat in [false, true] {
+        let mut run = Replay::new();
+        let mut gone = None;
+        for s in 0..=1_000 {
+            let at = T0 + s * S;
+            run.presence(at, false, 100 + u32::try_from(s).unwrap());
+            felt(&mut run, at, !cat);
+            if cat {
+                run.feed(Input::Pat, "controls", at, pat(s >= 5));
+            }
+            if !run.world.view(at, false).here.unwrap().someone {
+                gone = gone.or(Some(s));
+            }
+        }
+        let last = 599 + if cat { 5 } else { 0 };
+        assert_eq!(gone, Some(last + 20 + 60), "cat: {cat}");
     }
     // The body gave way to something.
     let mut run = Replay::new();

@@ -978,7 +978,12 @@ impl World {
             return;
         }
         // The pads' own state counts no hand that pats, and one that rests is still there.
-        self.somebody_felt(at_us);
+        let resting = pet
+            .resting
+            .then_some((pai_msgs::TouchSource::Head, Some(pet.contact_id)));
+        if self.laid_pat.lie(resting.as_slice(), at_us) || resting.is_none() {
+            self.somebody_felt(at_us);
+        }
         if pet.resting {
             return;
         }

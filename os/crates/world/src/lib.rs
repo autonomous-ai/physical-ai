@@ -105,6 +105,9 @@ pub struct World {
     /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
     /// nobody in view.
     unseen_here: Option<here::Unseen>,
+    /// What lies on its pads, and a pat's hand while it rests.
+    laid: here::Laid,
+    laid_pat: here::Laid,
     /// `room/presence` held 20 s, as it read before the eyes could see the
     /// room empty: a call is carried through a turn away
     /// (`pai_msgs::HeldPresence`).
@@ -241,6 +244,13 @@ impl World {
         if self.unseen_since.is_some() {
             self.unseen_here = Some(here::Unseen::felt(self.unseen_here, at_us));
             self.who_is_here(at_us);
+        }
+    }
+
+    /// These contacts lie on its pads now, and no other.
+    pub fn hands_lie(&mut self, contacts: &[(pai_msgs::TouchSource, Option<u64>)], at_us: u64) {
+        if self.laid.lie(contacts, at_us) {
+            self.somebody_felt(at_us);
         }
     }
 
