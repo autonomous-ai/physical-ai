@@ -3241,6 +3241,8 @@ mod tests {
             let mut ask = req("d0-a1", "line-1", from, "task", "answer");
             ask.asked_by = Some("line-1".into());
             ask.action.args.insert(ActRequest::ANSWER.into(), said);
+            // As it comes over the bus: past the message's own check first.
+            ask.check().ok()?;
             match Turns::new().request(&ask, &open(), &judged, 60) {
                 Taken::Given(Ask::Task { answer, .. }) => answer,
                 _ => None,
