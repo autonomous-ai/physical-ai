@@ -3680,6 +3680,7 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
         assert_eq!((quiet, said), (None, 1), "{word:?}");
         let worded = format!(
             "{} ask what kind\nSince you chose it, you said, 5 s ago: \"What kind?\"\n\
+             Say it in English, the language you are set to.\n\
              If it is better left unsaid now, write only [quiet].",
             moment::TALK_ASK
         );
@@ -13023,6 +13024,46 @@ async fn the_line_with_a_place_to_turn_is_in_the_lamps_language() {
     );
 }
 
+/// What the lamp says of its own accord is asked for in the language of the person's last words, or
+/// in the one it is set to where nobody has said any. An answer has its own line to go by.
+#[tokio::test]
+async fn a_remark_of_its_own_is_asked_for_in_the_language_spoken_here() {
+    use pai_msgs::SetupLanguage;
+    let turns = vec![
+        Turn::says(&["[quiet]"]),
+        Turn::says(&["Chào bạn."]),
+        Turn::says(&["[quiet]"]),
+        Turn::says(&["[quiet]"]),
+    ];
+    let lamp = OnABus::new(says_all(), turns).await;
+    let mut out = (lamp.bus)
+        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+        .unwrap();
+    let vi = SetupLanguage::of_text(Some("vi"));
+    out.publish_json(pai_bus::monotonic_us(), &vi).unwrap();
+    let ask = async |id: &str, answers: Option<&str>| {
+        let talk =
+            serde_json::from_value(json!({"id": id, "what": "that it rains", "answers": answers}));
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let talk = lamp.mind.talk_of(&talk.unwrap());
+        let before = lamp.model.asked().len();
+        lamp.mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(lamp.model.asked().len(), before + 1, "{id}");
+        lamp.model.asked().last().unwrap().words.clone()
+    };
+    let told = ask("s-7-1", None).await;
+    let set = "\nSay it in Vietnamese, the language you are set to.\n";
+    assert!(told.contains(set), "{told}");
+    let line = said_ago("h-1.2-3", "xin chào", 2);
+    lamp.mind.hear_aloud(line).await;
+    let told = ask("s-7-2", None).await;
+    let theirs = "\nSay it in the language of the person's last words to you.\n";
+    assert!(told.contains(theirs), "{told}");
+    assert!(!told.contains("Vietnamese"), "{told}");
+    let told = ask("s-7-3", Some("h-1.2-4")).await;
+    assert!(!told.contains("Say it in"), "{told}");
+}
+
 /// While the voice runs, the line is the voice's to say. Once the voice is gone it is the mind's.
 #[tokio::test]
 async fn the_voice_says_the_line_with_a_place_to_turn_while_it_runs() {
@@ -13384,7 +13425,7 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     let unheard = mind.talk_of(&talk("h-9.9-9"));
     assert_eq!(unheard.answers.as_ref().unwrap().words, "");
     assert!(
-        moment::talk_ask(&unheard, false, false, &None)
+        moment::talk_ask(&unheard, false, false, &None, Some("Say it in Danish."))
             .ends_with("It answers what the person just said to you.")
     );
 }
@@ -13423,7 +13464,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
             answers: Some(id.into()),
             args: Default::default(),
         });
-        moment::talk_ask(&talk, false, false, &None)
+        moment::talk_ask(&talk, false, false, &None, None)
     };
     assert!(ask("h-1.2-3").ends_with("just said to you: \"guess what\""));
     assert!(ask("h-1.2-4").ends_with("It answers what the person just said to you."));
