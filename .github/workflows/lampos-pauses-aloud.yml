@@ -78,7 +78,7 @@ jobs:
           import hashlib, io, json, sys, tarfile, urllib.request
           for one in json.load(open(sys.argv[1]))["models"]:
               name = one["path"].rsplit("/", 1)[-1]
-              if not one["path"].startswith("/opt/pai/voice/current/") or not name.startswith(("smart-turn", "libonnxruntime", "3dspeaker")):
+              if not name.startswith(("smart-turn", "libonnxruntime", "3dspeaker")):
                   continue
               got = urllib.request.urlopen(one["url"]).read()
               if "archive" in one:
