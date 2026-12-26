@@ -79,7 +79,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `tasks/prepare` | `pai-tasks` |
 | `tasks/run` | `pai-tasks` |
 | `tasks/status` | `pai-tasks` |
-| `voice/set` | `pai-voice` |
+| `voice/set` | `pai-setup` |
 | `volume/call` | – |
 
 ## Its code and tests

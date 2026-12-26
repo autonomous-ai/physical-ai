@@ -940,10 +940,6 @@ pub struct GateSenses {
     pub why: Option<String>,
 }
 
-/// Republished each second, each good for three.
-const GATE_EVERY: Duration = Duration::from_secs(1);
-const GATE_LASTS: Duration = Duration::from_secs(3);
-
 impl GateSenses {
     pub const TYPE: &str = "pai_msgs/GateSenses";
     pub const VERSION: u32 = 1;
@@ -951,7 +947,14 @@ impl GateSenses {
     /// A value older than this means nothing: a sense that hears no fresh
     /// `gate/senses` takes nothing in (contract, "A sense with no gate takes
     /// nothing in").
-    pub const LASTS: Duration = GATE_LASTS;
+    /// The one bound for every reader: a camera, a picture that leaves the
+    /// lamp, a microphone. One word may be lost within it, not two.
+    pub const LASTS: Duration = Duration::from_millis(1_500);
+    /// Said again this often while nothing changes, and at once on a change.
+    pub const EVERY: Duration = Duration::from_millis(500);
+    /// `why` as the gate is stopped on purpose: nobody reads the slide or a
+    /// person's mute from then on.
+    pub const STOPPING: &str = "gate_stopping";
     /// The one unit a sense takes it from: `pai-gate.service`, run as `pai`
     /// (`deploy/product/pai-gate.service`). Any other part, root in another
     /// unit and a login shell are refused, so nothing but the gate can open
@@ -960,8 +963,8 @@ impl GateSenses {
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(GATE_EVERY)
-            .lasting(GATE_LASTS)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -1313,6 +1316,10 @@ impl GateHold {
     pub const TYPE: &str = "pai_msgs/GateHold";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "gate/hold";
+    /// Said again this often, and at once on a change.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// A hold older than this holds nothing.
+    pub const LASTS: Duration = Duration::from_secs(3);
     pub const SCOPES_MOST: usize = 16;
     /// `why` while it holds `move` because the lamp may have been told to
     /// stop (contract 0.67): the stop model heard "stop" or "wait" and the
@@ -1321,8 +1328,8 @@ impl GateHold {
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(GATE_EVERY)
-            .lasting(GATE_LASTS)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {

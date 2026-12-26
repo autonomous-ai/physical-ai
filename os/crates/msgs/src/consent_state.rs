@@ -1,16 +1,17 @@
 //! The lamp's yeses on the bus (`consent/state`, the owner's topic rule):
 //! each consent kept in the consent folder ([`crate::consent`]), as
-//! [`consent::allowed`] reads it, said by the one always-running process
-//! that writes them, `pai-voice` run as root, at each change and every
+//! [`consent::allowed`] reads it, said by the part of setup that stays
+//! running, `pai-setup settings` run as root, at each change and every
 //! second, each message good for three ([`ConsentState`]). A change made by
-//! root's one-shot helper (`pai-setup change`, the app's `consent.set`) is
-//! seen by the voice's watch on the folder and said the same way.
+//! another writer of the folder (`pai-setup change` for the app's
+//! `consent.set`, the voice) is seen by its watch on the folder and said
+//! the same way.
 //!
 //! The readers (the eyes' activity read, pai-ears' room
 //! sounds, pai-seen's opt-in and pai-skills' faces and desk cover) take it
 //! from that writer alone ([`ConsentState::WRITERS`], as the kernel names each
-//! datagram's sender) and never read the folder: it is the voice's and the
-//! helper's own store. Each holds the newest message on a thread of its own
+//! datagram's sender) and never read the folder: it is its writers'
+//! own store. Each holds the newest message on a thread of its own
 //! ([`ConsentFollow`]), so no look or audio loop ever waits on the bus, and
 //! fails closed: no message, one that has run out or one that can't be read
 //! is no to every consent.
@@ -111,7 +112,7 @@ impl Consent {
 }
 
 /// Every consent the lamp keeps, as its one writer reads the consent folder
-/// now (`consent/state`). Said by `pai-voice` at each change and every
+/// now (`consent/state`). Said by `pai-setup settings` at each change and every
 /// [`Self::EVERY`], each good for [`Self::LASTS`]; taken only from
 /// [`Self::WRITERS`].
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,11 +137,11 @@ impl ConsentState {
     /// A message is good for this long from when it was said: past it, a
     /// reader takes every consent for no.
     pub const LASTS: Duration = Duration::from_secs(3);
-    /// The one unit a reader takes it from: the voice's service run as root
-    /// (`deploy/product/pai-voice.service`), the consent folder's one
-    /// always-running writer. Root in another unit, a part run as `pai`
-    /// and a login shell are refused.
-    pub const WRITERS: &'static [Writer] = &[Writer::new("pai-voice.service", "root")];
+    /// The one unit a reader takes it from, and `pai-act` the answers of
+    /// `voice/set`: setup's settings program run as root
+    /// (`deploy/product/pai-setup-settings.service`). Root in another unit,
+    /// a part run as `pai` and a login shell are refused.
+    pub const WRITERS: &'static [Writer] = &[Writer::new("pai-setup-settings.service", "root")];
 
     /// Kept, said every second while it holds and at once on a change, and
     /// good for three.
@@ -160,7 +161,7 @@ impl ConsentState {
     /// The consent folder as its writer reads it now: each key's file by
     /// [`consent::read_or`] with `by_default` (the writer's own
     /// [`consent::noticing_by_default`]), and whether it is there at all.
-    /// Only the voice reads the folder for this; a reader takes the topic.
+    /// Only its writer reads the folder for this; a reader takes the topic.
     pub fn read(folder: &Path, by_default: bool) -> Self {
         let gone = |path: &Path| {
             matches!(
@@ -171,7 +172,7 @@ impl ConsentState {
         // Whether the file is there, seen the same before and after it is
         // read, so a writer's change between the two (a yes removed just
         // then) is read again, never said half: at most three times, and
-        // the voice's watch reads it again anyway.
+        // the writer's watch reads it again anyway.
         let one = |key: &str| {
             let Some(path) = consent::file_in(folder, key) else {
                 return Consent::default();
@@ -238,7 +239,7 @@ fn bit(key: &str) -> u64 {
 
 /// The newest good `consent/state`, followed on a thread of its own for a
 /// reader whose loop must never wait on the bus. A message counts from when
-/// the voice said it, by its stamp on this boot's monotonic clock (one that
+/// its writer said it, by its stamp on this boot's monotonic clock (one that
 /// waited in a queue has aged all that while), for its lifespan, never past
 /// [`ConsentState::LASTS`]; a message said before the newest heard, taken
 /// or not, never replaces it. No message yet, the newest run out, or one
@@ -291,7 +292,7 @@ struct Said {
 impl Said {
     /// Whether this was said before `other`: by their stamps when both are
     /// on one clock; for a pair on two clocks, by when each was said here,
-    /// which a stepped wall clock can shift (the voice stamps every message
+    /// which a stepped wall clock can shift (its writer stamps every message
     /// on this boot's monotonic clock, so only a sender that does not could
     /// mix them).
     fn before(&self, other: &Said) -> bool {
@@ -365,7 +366,7 @@ impl ConsentFollow {
         }
     }
 
-    /// A reader's subscription, from the voice's service alone
+    /// A reader's subscription, from the writer's service alone
     /// ([`ConsentState::WRITERS`]), made as the reader starts so that the
     /// voice's next message (within [`ConsentState::EVERY`]) finds it. The
     /// topic's kept file, which any group member could write, is never read.
@@ -385,7 +386,7 @@ impl ConsentFollow {
     /// the thread can't be started.
     ///
     /// In the virtual lamp's container (`LAMPOS_CONTAINER=1`, which no
-    /// product unit sets) there is no systemd to name the voice's service,
+    /// product unit sets) there is no systemd to name the writer's service,
     /// so a message is taken there from a sender run as this process's own
     /// user instead ([`Self::container_uid`]), said once at start, as
     /// pai-tasks takes pai-skills' hand-overs there.
@@ -543,7 +544,7 @@ impl ConsentFollow {
                         }
                     }
                     // A subscription that has heard nothing for `silent` is
-                    // lost (the voice says the topic once a second): made
+                    // lost (its writer says the topic once a second): made
                     // again, the next silence twice as long.
                     if let Some(again) = again.as_mut()
                         && subscriber.is_some()
@@ -1182,16 +1183,16 @@ mod tests {
     }
 
     /// The writer check (`ConsentState::WRITERS`): a yes is taken from
-    /// `pai-voice.service` run as root alone. `pai-skills.service` as `pai`
+    /// `pai-setup-settings.service` run as root alone. `pai-skills.service` as `pai`
     /// (any part a group member runs), root in another unit, and the voice's
     /// unit as another user are refused and counted, and no yes is heard.
     #[test]
-    fn a_yes_is_taken_from_the_voices_service_as_root_alone() {
+    fn a_yes_is_taken_from_setups_settings_program_as_root_alone() {
         for (unit, uid, taken) in [
-            ("pai-voice.service", 0, true),
+            ("pai-setup-settings.service", 0, true),
             ("pai-skills.service", 999, false),
             ("pai-seen.service", 0, false),
-            ("pai-voice.service", 999, false),
+            ("pai-setup-settings.service", 999, false),
         ] {
             let (heard, refused) = yes_heard(&format!("{}{uid}", &unit[4..8]), |bus| {
                 ConsentFollow::hear(
@@ -1215,7 +1216,7 @@ mod tests {
 
     /// The product's follower, as `ConsentFollow::start` makes it outside
     /// the virtual lamp's container and as `subscribe`'s is heard, takes no
-    /// yes from this test's process, which is no `pai-voice.service`: on
+    /// yes from this test's process, which is no `pai-setup-settings.service`: on
     /// Linux the kernel names it and it is refused; off Linux nobody is
     /// named and nothing is taken.
     #[test]
@@ -1493,7 +1494,7 @@ mod tests {
     }
 
     /// The product's follower as `ConsentFollow::start` makes it, the
-    /// kernel's naming of this test's own sender as `pai-voice.service` run
+    /// kernel's naming of this test's own sender as `pai-setup-settings.service` run
     /// as root in its place (`named_as`): subscribed now, and again by the
     /// same rule if that fails or breaks.
     fn products_follower(bus: &pai_bus::Bus) -> ConsentFollow {
@@ -1505,7 +1506,7 @@ mod tests {
                     "seen_consent",
                     ConsentState::TYPE,
                     ConsentState::WRITERS,
-                    named_as("pai-voice.service", 0),
+                    named_as("pai-setup-settings.service", 0),
                 )
             }
         };
@@ -1678,7 +1679,7 @@ mod tests {
                     "seen_consent",
                     ConsentState::TYPE,
                     ConsentState::WRITERS,
-                    named_as("pai-voice.service", 0),
+                    named_as("pai-setup-settings.service", 0),
                 )
             }
         };
@@ -1737,7 +1738,7 @@ mod tests {
                     "seen_consent",
                     ConsentState::TYPE,
                     ConsentState::WRITERS,
-                    named_as("pai-voice.service", 0),
+                    named_as("pai-setup-settings.service", 0),
                 )
                 .map(|inner| Deafens {
                     inner,

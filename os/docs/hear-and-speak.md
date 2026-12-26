@@ -178,7 +178,7 @@ programs' pages; each reader's code is read before its topic goes.
 | `voice/turn_record` | Goes: it is off on every lamp |
 | `voice/turn_time` | `pai-cloud` works it out from `hearing/line` and `speaker/played` |
 | `voice/link` | Goes: each program says on `diagnostics` whether its own service answers |
-| `consent/state` | The settings' helper of `pai-setup`, which runs as root and keeps the files it is read from |
+| `consent/state`, `voice/set` | `pai-setup settings`, which runs as root and keeps the files they are read from (moved, 26 Dec) |
 | `room/state` | `pai-world`, which knows whether anybody talks |
 | `memory/rules` | `pai-memory` |
 | `reports/request` | `pai-act`, which writes it already |
