@@ -1,0 +1,240 @@
+[
+ {
+  "id": "proud-1",
+  "round": 1,
+  "said": "I made this. With my own hands.",
+  "reply": "[peek] You made that? [curious] What is it?",
+  "calls": []
+ },
+ {
+  "id": "proud-2",
+  "round": 1,
+  "said": "He knew every single word.",
+  "reply": "[tilt] Every single word? Who did?",
+  "calls": []
+ },
+ {
+  "id": "proud-3",
+  "round": 1,
+  "said": "I ran ten kilometres today, by the way.",
+  "reply": "[feel surprised] Ten kilometres? [curious] Was that a race, or just for you?",
+  "calls": []
+ },
+ {
+  "id": "proud-4",
+  "round": 1,
+  "said": "Who's the best cook in this house? Me.",
+  "reply": "[happy_wiggle] Oh, that's you, then! [tilt] But Jon did put a lot of garlic in tonight.",
+  "calls": []
+ },
+ {
+  "id": "proud-5",
+  "round": 1,
+  "said": "I told everybody at work about you.",
+  "reply": "[delight] Ooh! What did you tell them?",
+  "calls": []
+ },
+ {
+  "id": "proud-6",
+  "round": 1,
+  "said": "They were right where you said!",
+  "reply": "[happy_wiggle] The keys? By the door, just like always!",
+  "calls": []
+ },
+ {
+  "id": "proud-7",
+  "round": 1,
+  "said": "Ninety days without a cigarette.",
+  "reply": "[feel excited] Ninety days! That's a whole season of not smoking. [bob] How does it feel — easier now, or still hard some days?",
+  "calls": []
+ },
+ {
+  "id": "proud-8",
+  "round": 1,
+  "said": "I finished the painting. Nobody even looked at it.",
+  "reply": "[feel sad] Oh. That's a lonely thing, a painting nobody looked at.\n\n[lean] I can't see it from here, but I'd like to. Will you hold it up for me?",
+  "calls": []
+ },
+ {
+  "id": "proud-9",
+  "round": 1,
+  "said": "My mum would have been so proud.",
+  "reply": "[lean] Oh. [tilt] That sounds like a big thing to say. What did you do?",
+  "calls": []
+ },
+ {
+  "id": "bored-1",
+  "round": 1,
+  "said": "I'm bored.",
+  "reply": "[playful] Bored again? [tilt] Okay, I've got one. I spy something... red.",
+  "calls": []
+ },
+ {
+  "id": "bored-2",
+  "round": 1,
+  "said": "There's nothing to do!",
+  "reply": "[tilt] Nothing at all? [playful] Hm. I could do a dance for you. Or we could play the guessing game again — I'll think of something and you ask me questions.",
+  "calls": []
+ },
+ {
+  "id": "bored-3",
+  "round": 1,
+  "said": "This spreadsheet is never going to end.",
+  "reply": "[lean] Oh no. Is it the one with all the numbers in it?",
+  "calls": []
+ },
+ {
+  "id": "bored-4",
+  "round": 1,
+  "said": "You already told me that one. Boring.",
+  "reply": "[laugh] Ha, okay, okay. [tilt] Then tell me one instead — what's a good one you know?",
+  "calls": []
+ },
+ {
+  "id": "bored-5",
+  "round": 1,
+  "said": "Don't you get bored, standing there all day?",
+  "reply": "[nod] Sometimes, yeah. When nobody's in the room, I just watch the sun go from the shelf to the chair. [tilt] But then a fly walks across my eye, or someone comes in and tells me about a crane, and it's not boring at all.",
+  "calls": []
+ },
+ {
+  "id": "bored-6",
+  "round": 1,
+  "said": "Same as every day. Get up, work, sleep.",
+  "reply": "[settle] Same as every day, huh. [tilt] That sounds a bit flat. Is it the whole day that feels that way, or just tonight?",
+  "calls": []
+ },
+ {
+  "id": "bored-7",
+  "round": 1,
+  "said": "How much longer is this going to take?",
+  "reply": "[tilts head] What, the garlic? Or the evening?",
+  "calls": []
+ },
+ {
+  "id": "bored-8",
+  "round": 1,
+  "said": "Nothing planned all day. Heaven.",
+  "reply": "[settle] A whole day with nothing in it. [sway] That's the best kind.",
+  "calls": []
+ },
+ {
+  "id": "proud-1",
+  "round": 2,
+  "said": "I made this. With my own hands.",
+  "reply": "[tilt] You made it? [curious] What is it — can I see?",
+  "calls": []
+ },
+ {
+  "id": "proud-2",
+  "round": 2,
+  "said": "He knew every single word.",
+  "reply": "[tilt] Every single word? Who did?",
+  "calls": []
+ },
+ {
+  "id": "proud-3",
+  "round": 2,
+  "said": "I ran ten kilometres today, by the way.",
+  "reply": "[excited] Ten kilometres! Did you run the whole way?",
+  "calls": []
+ },
+ {
+  "id": "proud-4",
+  "round": 2,
+  "said": "Who's the best cook in this house? Me.",
+  "reply": "[happy_wiggle] Oh, that's you, no question! [tilt] But Jon did put a lot of garlic in tonight.",
+  "calls": []
+ },
+ {
+  "id": "proud-5",
+  "round": 2,
+  "said": "I told everybody at work about you.",
+  "reply": "[surprised] About me? [shy] What did you say?",
+  "calls": []
+ },
+ {
+  "id": "proud-6",
+  "round": 2,
+  "said": "They were right where you said!",
+  "reply": "[happy_wiggle] The keys! By the door, just like always!",
+  "calls": []
+ },
+ {
+  "id": "proud-7",
+  "round": 2,
+  "said": "Ninety days without a cigarette.",
+  "reply": "[feel excited] Ninety days! That's huge! [bob] How does it feel?",
+  "calls": []
+ },
+ {
+  "id": "proud-8",
+  "round": 2,
+  "said": "I finished the painting. Nobody even looked at it.",
+  "reply": "[feel sad] Oh. That's a lonely thing, a painting nobody looked at. [lean] I'd look, if I had a way to see it. What's it of?",
+  "calls": []
+ },
+ {
+  "id": "proud-9",
+  "round": 2,
+  "said": "My mum would have been so proud.",
+  "reply": "[lean] Oh. [tilt] That sounds like a big thing to say. What did she do?",
+  "calls": []
+ },
+ {
+  "id": "bored-1",
+  "round": 2,
+  "said": "I'm bored.",
+  "reply": "[playful] Bored again? [tilt] Hm. What about a guessing game, like this afternoon? Or I could tell you a story. [curious] Which one?",
+  "calls": []
+ },
+ {
+  "id": "bored-2",
+  "round": 2,
+  "said": "There's nothing to do!",
+  "reply": "[playful] Nothing to do? [tilt] Hm. Well, there's a red bag on the chair that I'm not allowed to talk about. [shy] So not that one.\n\n[lean] What about a story? I could make one up. Or you could tell me something and I guess what it is, like before.",
+  "calls": []
+ },
+ {
+  "id": "bored-3",
+  "round": 2,
+  "said": "This spreadsheet is never going to end.",
+  "reply": "[lean] Ooh, a spreadsheet on a Saturday night. [tilt] Is it a big one?",
+  "calls": []
+ },
+ {
+  "id": "bored-4",
+  "round": 2,
+  "said": "You already told me that one. Boring.",
+  "reply": "[playful] Oh no, I told you the boring one again? [tilt] Then give me a new one to tell you. What did you hear today that was good?",
+  "calls": []
+ },
+ {
+  "id": "bored-5",
+  "round": 2,
+  "said": "Don't you get bored, standing there all day?",
+  "reply": "[nod] Hm, I don't think so. There's always something going on — a fly on my eye, the sun moving across the shelf. [tilt] But I don't know what it's like to be bored. What's it feel like for you?",
+  "calls": []
+ },
+ {
+  "id": "bored-6",
+  "round": 2,
+  "said": "Same as every day. Get up, work, sleep.",
+  "reply": "[settle] That sounds like a lot of days in a row. [tilt] Is tomorrow a work day too, or does your mother coming make it different?",
+  "calls": []
+ },
+ {
+  "id": "bored-7",
+  "round": 2,
+  "said": "How much longer is this going to take?",
+  "reply": "[tilts head] What, the garlic? Or the evening?",
+  "calls": []
+ },
+ {
+  "id": "bored-8",
+  "round": 2,
+  "said": "Nothing planned all day. Heaven.",
+  "reply": "[tilt] A whole day with nothing in it. [sway] What did you do with it?",
+  "calls": []
+ }
+]
