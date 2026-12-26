@@ -52,10 +52,14 @@ pub mod why {
 
 /// How the model is told the function. Of 100 questions (26 Dec), five about "now" were asked with no
 /// date and got pages 30 to 53 days old or with none; four about who holds an office weren't looked up.
+/// In the hundred of 26 Dec, 20:20, "this week" went twice with the month alone and got pages two weeks old, and
+/// "the last Ballon d'Or" went as "2025", the last one the model knew: the one of 2026 was two months old.
 pub const DESCRIPTION: &str = "Look something up on the web that you cannot know yourself: the \
 weather, today's news, a score, opening hours, a price, who holds an office. One short query, with \
-the place when it matters. The search doesn't know what day it is: \"now\" and \"today\" mean \
-nothing to it, so for how things stand now the query needs the day, the month and the year. It \
+the place when it matters. The search doesn't know what day it is: \"now\", \"today\" and \
+\"this week\" mean nothing to it, so for how things stand now the query needs the day, the month and \
+the year. What you remember ends before today: the last one you know of may not be the last, so asked \
+for the last or the newest, the query says that with today's date, and no year or name you remember. It \
 doesn't know where you are either: for what differs from country to country, like a price, the \
 query names the country. Asked for such a thing you search at once, and don't offer to. The one \
 thing you ask first is which place they mean, when you can't tell: never search a place you guessed. \

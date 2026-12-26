@@ -1,0 +1,114 @@
+[
+{
+"kind": "last",
+"ask": "Who won the last Oscar for best picture?"
+},
+{
+"kind": "last",
+"ask": "Who won the last Champions League?"
+},
+{
+"kind": "last",
+"ask": "Who won the last Eurovision?"
+},
+{
+"kind": "last",
+"ask": "What was the last Pixar film?"
+},
+{
+"kind": "last",
+"ask": "Who won the last Booker Prize?"
+},
+{
+"kind": "last",
+"ask": "When was the last solar eclipse?"
+},
+{
+"kind": "last",
+"ask": "Who won the last Australian Open?"
+},
+{
+"kind": "last",
+"ask": "What's the newest iPhone?"
+},
+{
+"kind": "last",
+"ask": "Which country joined NATO last?"
+},
+{
+"kind": "last",
+"ask": "Who was the last Bond actor?"
+},
+{
+"kind": "week",
+"ask": "What did the dollar do this week?"
+},
+{
+"kind": "week",
+"ask": "Did it rain a lot in Hanoi this week?"
+},
+{
+"kind": "week",
+"ask": "Were there any big football matches this week?"
+},
+{
+"kind": "week",
+"ask": "Has anything been launched into space this week?"
+},
+{
+"kind": "week",
+"ask": "Any big storms in the world this week?"
+},
+{
+"kind": "week",
+"ask": "What new films came out this week?"
+},
+{
+"kind": "next",
+"ask": "When is the next full moon?"
+},
+{
+"kind": "next",
+"ask": "Who plays in the next Champions League round?"
+},
+{
+"kind": "seen",
+"ask": "Who won the last Ballon d'Or?"
+},
+{
+"kind": "seen",
+"ask": "Did anything happen with the stock market this week?"
+},
+{
+"kind": "seen",
+"ask": "Has there been an earthquake this week?"
+},
+{
+"kind": "seen",
+"ask": "What was the score of the last Lakers game?"
+},
+{
+"kind": "plain",
+"ask": "What time does the Louvre open?"
+},
+{
+"kind": "plain",
+"ask": "How long does the train from Paris to London take?"
+},
+{
+"kind": "plain",
+"ask": "Look up what goes into pho broth."
+},
+{
+"kind": "plain",
+"ask": "Who won the World Cup this year?"
+},
+{
+"kind": "plain",
+"ask": "Who won the World Cup in 2018?"
+},
+{
+"kind": "plain",
+"ask": "What's the price of gold today?"
+}
+]
