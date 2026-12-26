@@ -4,6 +4,7 @@ import collections as C
 import json
 import os
 import pathlib
+import re
 import socket
 import subprocess as sp
 import sys
@@ -109,6 +110,8 @@ def main():
     )
     err = C.deque(maxlen=6)
 
+    servo = C.Counter()
+
     def output():
         for b in lamp.stderr:
             if SMOKE:
@@ -132,6 +135,22 @@ def main():
                 ]
             ):
                 print(b.decode(errors="replace")[:200].strip(), flush=True)
+            if b"servo bus replies were left unsent" in b:
+                values = list(map(int, re.findall(rb"\d+", b)))
+                if len(values) == 3:
+                    servo["unsent"] = values[1]
+                    servo["max_poll_ms"] = max(servo["max_poll_ms"], values[2])
+            if b"servo bus was not served for" in b:
+                values = list(map(int, re.findall(rb"\d+", b)))
+                if len(values) == 4:
+                    servo["holds"] += 1
+                    for k, value in zip(
+                        ("max_hold_ms", "max_step_ms", "max_wait_ms"), values
+                    ):
+                        servo[k] = max(servo[k], value)
+            if b"pai-body ended (" in b:
+                servo["body_exits"] += 1
+                print("ALERT body exit", dict(servo), flush=True)
             if b"panicked" in b:
                 print("ALERT panic", flush=True)
 
@@ -151,6 +170,7 @@ def main():
         from meter import Meter
 
         meter = Meter(ROOT, TOPICS, lamp.pid, SMOKE)
+        meter.servo = servo
         threading.Thread(target=meter.consume, args=(pipe.stdout,), daemon=True).start()
         time.sleep(2)
         scene = launch(

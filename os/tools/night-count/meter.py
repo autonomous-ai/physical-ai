@@ -224,6 +224,7 @@ class Meter:
                 elapsed=round(elapsed, 3),
                 started=self.utc,
                 topics=self.stats,
+                servo=dict(self.servo),
                 visits=self.visits,
                 rss_kib=self.rss,
                 peak_kib=self.peak,
