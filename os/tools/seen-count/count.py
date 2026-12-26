@@ -47,12 +47,14 @@ def read(answers, groups):
 
 def moments(frames, fps, how):
     """Which picture of the clip each of a burst's frames is. `lamp`: 1.2 s apart, the act in the middle of the burst and the
-    person still before and after it. `whole`: spread over the clip, as if the act went on for the whole burst."""
+    person still before and after it. `whole`: spread over the clip, as if the act went on for the whole burst. `dense`: the lamp's
+    same ten seconds with three times the pictures, 0.4 s apart: no lamp's yet."""
     first, last = min(CUT_IN, frames - 1), frames - 1
+    many, apart = (FRAMES * 3, SPACING_S / 3) if how == "dense" else (FRAMES, SPACING_S)
     if how == "whole":
         return [round(first + (last - first) * i / (FRAMES - 1)) for i in range(FRAMES)]
     middle = (first + last) / 2
-    at = [middle + (i - (FRAMES - 1) / 2) * SPACING_S * fps for i in range(FRAMES)]
+    at = [middle + (i - (many - 1) / 2) * apart * fps for i in range(many)]
     return [min(max(round(one), first), last) for one in at]
 
 
@@ -149,7 +151,7 @@ async def run(args):
     recogniser._postprocess_probs = kept
     people = service._person_detector._model if hasattr(service._person_detector, "_model") else None
     with open(args.out, "w") as out:
-        for row in listed["clips"][part - 1 :: of]:
+        for row in [row for row in listed["clips"] if row["does"] in args.does][part - 1 :: of]:
             video = cv2.VideoCapture(str(clip(row, listed["dataset"], listed["revision"], args.folder)))
             fps, frames = video.get(cv2.CAP_PROP_FPS) or 30.0, []
             while (got := video.read())[0]:
@@ -163,12 +165,13 @@ async def run(args):
             for how in args.how:
                 session = await service.create_session()
                 await session.start()
-                session.update_config(whitelist=wanted, threshold=THRESHOLD, person_detection_enabled=True, person_min_area_ratio=LEAST_AREA)
+                session.update_config(whitelist=wanted, threshold=THRESHOLD, person_detection_enabled=True, person_min_area_ratio=LEAST_AREA,
+                                      frame_interval=0.1 if how == "dense" else 1.0)
                 answers, raw[:], every[:] = [], [], []
                 for at in moments(len(frames), fps, how):
                     look = cv2.resize(frames[at][:, x : x + wide], LOOK, interpolation=cv2.INTER_AREA)
                     look = cv2.imdecode(cv2.imencode(".jpg", look, [cv2.IMWRITE_JPEG_QUALITY, 80])[1], cv2.IMREAD_COLOR)
-                    clock.now += SPACING_S
+                    clock.now += SPACING_S / 3 if how == "dense" else SPACING_S
                     answer = await session.update(look)
                     answers.append([(one.class_name, round(one.conf, 3)) for one in (answer.actions if answer else [])])
                 await session.stop()
@@ -187,7 +190,8 @@ def main():
     parser.add_argument("out", nargs="?", type=pathlib.Path)
     parser.add_argument("--clips", type=pathlib.Path, default=HERE / "clips.json")
     parser.add_argument("--part", default="1/1")
-    parser.add_argument("--how", nargs="+", choices=("lamp", "whole"), default=["lamp", "whole"])
+    parser.add_argument("--how", nargs="+", choices=("lamp", "whole", "dense"), default=["lamp", "whole"])
+    parser.add_argument("--does", nargs="+", default=["drinking", "eating", "celebrating", "nothing"])
     parser.add_argument("--folder", type=pathlib.Path, default=pathlib.Path("clips"), help="the clips are kept here, out of the repo: people are in them")
     args = parser.parse_args()
     if args.table:

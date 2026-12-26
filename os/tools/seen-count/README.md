@@ -8,9 +8,11 @@
 
 Push a branch named `NAME/seen-count-WHAT`, and `.github/workflows/lampos-seen-count.yml` counts it on eight machines. The table is in the last job's log and summary, each answer in the files beside it. Or by hand, with the service's `src` folder and its Python packages: `count.py SERVICE OUT.jsonl`, then `count.py --table OUT.jsonl`. `count-test.py` checks the numbers and labels here against `pai-seen`'s source.
 
-**Two ways of taking the 8 pictures:**
+**The ways of taking the pictures:**
 - `lamp`: 1.2 s apart, as the lamp does. A clip of 3 s gives two or three pictures of the act. Before and after it the person stays as in the clip's first and last picture.
 - `whole`: spread over the clip, as if the act went on for the whole burst. The difference between the two is what the lamp's timing costs, and not the model.
+
+- `dense` (asked for by `--how dense`): the lamp's same ten seconds with a picture every 0.4 s, 24 of them. No lamp does that yet: it is counted to see what it would bring.
 
 **`summed`** in the table is no lamp's: it is what the same answers would give, had each kind the sum of its labels. The model spreads one bite over "tasting food", "dining" and "eating chips", and the service tells only a label that has 0.3 by itself.
 
