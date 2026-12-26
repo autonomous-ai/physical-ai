@@ -90,6 +90,8 @@ mod name;
 mod publish;
 mod room;
 pub mod service;
+#[cfg(feature = "sim-paths")]
+mod sim_order;
 pub mod sim_units;
 mod subscribe;
 mod wait;
