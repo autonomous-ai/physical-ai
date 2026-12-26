@@ -797,6 +797,54 @@ mod tests {
         assert!(told.released.is_none() && told.end.is_none());
     }
 
+    /// Six wordless lines, each begun while the one before waited for its
+    /// words, carried one in the next. Each part's none, come as the next
+    /// is carried, leaves that part out with its blocks: the held line is
+    /// never more than the last part, from its first block, pre-roll and
+    /// all. The last part's none makes the line the room's. What a held
+    /// line takes to the provider's queue is bounded by the speech to
+    /// text's answers, not by a count of parts (Jerry, lamp-9e5f, 26
+    /// December 23:13:38: a held line with one carried in it, admitted
+    /// 5014 ms after it opened).
+    #[test]
+    fn wordless_lines_carried_one_in_the_next_leave_only_the_last_part_held() {
+        let mut veto = LiteVeto::new(Box::new(Scripted::hearing([
+            Heard::Slow(""),
+            Heard::Slow(""),
+            Heard::Slow(""),
+            Heard::Slow(""),
+            Heard::Slow(""),
+            Heard::Said(""),
+        ])));
+        assert!(veto.hold(30, accepted()).is_none());
+        told(&mut veto, to_its_end(60));
+        assert!(veto.holding());
+        // Line `part` reaches back ten blocks into the one before, which
+        // ended at its block 60 × `part`, and ends at 60 × (`part` + 1).
+        for part in 1..=5u64 {
+            let first = 60 * part - 9;
+            let last = 60 * (part + 1);
+            let line = Accepted {
+                candidate: candidate(part + 1),
+                basis: AcceptanceBasis::DirectedSessionVadOnly,
+                audio: (first..=last).map(frame).collect(),
+                ended: true,
+            };
+            assert!(veto.hold(last, line).is_none());
+            if part < 5 {
+                let held = veto.held.as_ref().expect("still held");
+                assert!(held.parts.is_empty(), "{part}");
+                assert_eq!(held.asked, 1, "{part}");
+                assert_eq!(
+                    sequences(&held.accepted),
+                    (first..=last).collect::<Vec<_>>(),
+                    "{part}"
+                );
+            }
+        }
+        assert!(!veto.holding());
+    }
+
     /// A line over the lamp's voice is accepted on the duplex basis: held
     /// and judged as a quiet one is, by its first word, and admitted with
     /// its basis as it was accepted.

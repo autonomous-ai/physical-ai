@@ -238,6 +238,10 @@ struct Script {
     /// The second route's worker exits as this many of its inputs arrive
     /// (1: on its Start) (#960).
     second_dies: Option<usize>,
+    /// The second route's worker reads nothing more for `.1` capture
+    /// frames from `.0` frames after it read its second request's Start, as
+    /// a worker slow to drain (#12837); `u64::MAX`, never again.
+    second_stalls: Option<(u64, u64)>,
     /// The standby's worker exits at this capture frame (#960).
     standby_dies_at: Option<u64>,
     /// Privacy reports muted a second after the second route's worker
@@ -390,6 +394,7 @@ impl Script {
             live_back_after: None,
             live_late: None,
             second_dies: None,
+            second_stalls: None,
             standby_dies_at: None,
             mute_after_second_dies: false,
             live_back_at_frame: None,
@@ -657,6 +662,9 @@ struct Peers {
     live_ready_sent: bool,
     /// The capture frame at which the second route's worker exited.
     second_died_at: Option<u64>,
+    /// The second route's worker reads nothing over these capture frames
+    /// (`Script::second_stalls`).
+    second_stalled: Option<std::ops::Range<u64>>,
     /// The session of the second route's last Start.
     second_session: u64,
     /// The second route has asked its look (`Script::second_looks`).
@@ -1212,6 +1220,14 @@ impl Peers {
     fn tick_provider(&mut self, index: usize) {
         let live = self.peers[index].role == "provider";
         for _ in 0..64 {
+            if !live
+                && self
+                    .second_stalled
+                    .as_ref()
+                    .is_some_and(|stalled| stalled.contains(&self.frames))
+            {
+                break;
+            }
             let Ok(Some(input)) = self.peers[index].channels.data.receive::<ProviderInput>() else {
                 break;
             };
@@ -1247,6 +1263,12 @@ impl Peers {
                     }
                     if !live {
                         self.second_session = session;
+                        if request == 2
+                            && let Some((after, frames)) = self.script.second_stalls
+                        {
+                            let from = self.frames + after;
+                            self.second_stalled = Some(from..from.saturating_add(frames));
+                        }
                     }
                     self.peers[index].queued.push_back(ProviderOutput::Started {
                         request,
@@ -2203,6 +2225,7 @@ fn run(script: Script) -> Run {
         link_back: false,
         live_ready_sent: false,
         second_died_at: None,
+        second_stalled: None,
         second_session: 0,
         second_looked: false,
         second_made: false,
@@ -9105,6 +9128,86 @@ fn on_the_lite_two_wordless_lines_carried_as_one_are_the_rooms() {
     assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
     assert_eq!(started_12837(&run), [1], "{}", run.summary());
     assert!(!interrupted_12837(&run), "{}", run.summary());
+}
+
+/// #12837's runs of a long held line, as Jerry's (lamp-9e5f, 26 December
+/// 23:13:38): the room's line of 3 s held for its words, then a person's
+/// beginning 4.5 s after it did and carried in it. The held line's words
+/// come once the person's has begun, so the veto admits it at once with
+/// the held line's whole prefix, hundreds of blocks: more than the worker's
+/// channel and the queue's bound together. With `stalls`, the second
+/// route's worker reads nothing for that many capture frames after the
+/// admitted line's Start, `.0` frames after it.
+fn long_held_line_12837(stalls: Option<(u64, u64)>) -> Run {
+    use crate::coordinator::lite_veto::{Heard, LiteVeto, Scripted};
+    let ears = Scripted::hearing([
+        Heard::WordAfter(1),
+        Heard::Slow("what time is it"),
+        Heard::Never,
+    ]);
+    crate::coordinator::lite_veto::TEST_VETO
+        .with(|kept| *kept.borrow_mut() = Some(LiteVeto::new(Box::new(ears))));
+    let run = run(Script {
+        second: false,
+        only: true,
+        second_holds: true,
+        speak_again: Some(When::Ended(1)),
+        speak_again_bursts: Some((300, 450, 550)),
+        second_stalls: stalls,
+        mute_at_frame: Some(1_200),
+        limit: Duration::from_secs(20),
+        ..Script::question(Live::Answer(12))
+    });
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| kept.borrow_mut().take());
+    run
+}
+
+/// #12837 on the Lite: a held line admitted with a line carried in it goes
+/// to the provider whole, Start, every block in order and its End, while
+/// the worker is slow to drain. Its prefix is what the veto held, not what
+/// arrived while it drains: on Jerry it was counted as that, and the voice
+/// ended at `microphone to provider queue exceeded bound` 1.3 s after the
+/// admission.
+#[test]
+fn on_the_lite_a_long_held_line_goes_whole_to_a_worker_slow_to_drain() {
+    let _one = super::pilot_faults::one_session();
+    let prompt = long_held_line_12837(None);
+    prompt.assert_clean();
+    let run = long_held_line_12837(Some((0, 30)));
+    run.assert_clean();
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    let blocks = whole_line(&run.seen.second, 2);
+    assert!(
+        blocks > 65 + crate::coordinator::PROVIDER_QUEUE_BOUND,
+        "{blocks}: {}",
+        run.summary()
+    );
+    assert_eq!(
+        blocks,
+        whole_line(&prompt.seen.second, 2),
+        "{}",
+        run.summary()
+    );
+}
+
+/// #12837 on the Lite: past the held line's prefix, the queue's bound
+/// still ends the voice for a worker that stops draining: one that never
+/// reads past the admitted line's Start, and one that takes the prefix
+/// at once and then stops, while the person's line goes on. The room the
+/// drain left is the bound's again, not the prefix's.
+#[test]
+fn on_the_lite_a_worker_that_stops_draining_after_a_long_held_line_still_ends_the_voice() {
+    let _one = super::pilot_faults::one_session();
+    for stalls in [(0, u64::MAX), (20, u64::MAX)] {
+        let run = long_held_line_12837(Some(stalls));
+        assert!(
+            run.result.as_ref().is_err_and(|error| error
+                .to_string()
+                .contains("microphone to provider queue exceeded bound")),
+            "{stalls:?}: {}",
+            run.summary()
+        );
+    }
 }
 
 /// #12837's runs over the lamp's voice, as lamp-9e5f's: the duplex policy,

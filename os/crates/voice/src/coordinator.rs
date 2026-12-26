@@ -6833,8 +6833,14 @@ fn conversation_with_gate_inner(
     let mut lite_released: Option<Accepted> = None;
     // Its End, handled as an admitted line's End once it is admitted.
     let mut lite_end: Option<ObservedAudio> = None;
-    // The blocks it was admitted with, still in the provider's queue: the
-    // queue's bound for its later blocks is that much higher.
+    // What a line the veto admitted was admitted with, held or carried,
+    // still in the provider's queue: the queue's bound for its later blocks
+    // is that much higher, so its prefix never counts as what arrives while
+    // it drains. As the drain takes it, the room it leaves goes back to the
+    // bound (`lite_backlog.min(provider_queue.len())` at each block): the
+    // queue may still grow by no more than the bound past the lowest it has
+    // been since the admission, so a provider that stops draining still
+    // ends the voice. Always 0 off the Lite's veto.
     let mut lite_backlog = 0;
     // The line the answer was last held for, so that `asker_first_answer_held`
     // is recorded once a line.
@@ -10063,6 +10069,19 @@ fn conversation_with_gate_inner(
                 &mut lite_end,
                 &mut admission,
             )?;
+            // What the drain has taken of a Lite line's prefix is the
+            // bound's again (#12837). The queue then holds at most the
+            // prefix and the bound: the prefix is the veto's held blocks,
+            // moved, not copied. Each line is cut at
+            // `activity::MAX_UTTERANCE_BLOCKS` (12,000 blocks, 120 s). The
+            // parts carried in a held one have no count, and need none:
+            // they pile up only while speech to text has not answered
+            // them, since each part answered with none is left out with
+            // its blocks (`LiteVeto::decide`, "a part with no word in it");
+            // and a provider that stalls still ends the voice at this
+            // shrinking allowance. The speech to text's replies and the
+            // provider's own bound what a held line brings.
+            lite_backlog = lite_backlog.min(provider_queue.len());
             // A line still going on, never told as the step's call because
             // the step did not wait for one as it began (its Start came
             // before the prompt's playback was known whole, or the walk was
@@ -10747,7 +10766,15 @@ fn conversation_with_gate_inner(
                     if let Some(current) = reply.as_mut() {
                         current.setup_input = setup_input;
                     }
-                    lite_backlog = if fresh { 0 } else { provider_queue.len() };
+                    // Every line the veto admits (`lite_judges`): released
+                    // after it was held, or at once in `LiteVeto::hold`,
+                    // where a line carried in a held one admits the held
+                    // line's whole prefix with it. Jerry (lamp-9e5f, 26
+                    // December 23:13:38): a held line with a line carried
+                    // in it, admitted 5014 ms after it opened, had only the
+                    // standing bound, and the voice ended 1.3 s later at
+                    // `microphone to provider queue exceeded bound`.
+                    lite_backlog = if lite_judges { provider_queue.len() } else { 0 };
                     if let Some(line) = reply.as_ref().map(|current| current.owner.turn()) {
                         park_cut_answer(
                             answer_cut,
