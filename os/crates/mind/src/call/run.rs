@@ -613,6 +613,8 @@ pub fn serve(
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut voice_seq = 0;
+    // Until when what the voice said last holds.
+    let mut voice_until: Option<Instant> = None;
     // `pai-hear` was there at the last look.
     let mut listens = false;
     let mut trouble_said = 0;
@@ -632,11 +634,15 @@ pub fn serve(
                     }
                     voice_seq = message.header.seq;
                     call.voice(state.state, message.header.at_us);
+                    voice_until = Some(Instant::now() + VoiceState::LASTS);
                     true
                 }
                 Err(_) => false,
             }
         });
+        if voice_until.take_if(|by| *by <= Instant::now()).is_some() {
+            call.voice_gone();
+        }
         // Which ask a line is said for, never its words. Read before the ends: it is told first.
         any |= take(&mut said_lines, &mut counts, |message| {
             match message.parse::<SaidLine>() {

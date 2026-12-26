@@ -102,6 +102,9 @@ pub struct Desk {
     /// The first sounds, or begins to; the others wait.
     asks: Vec<Saying>,
     hold: Option<GateHold>,
+    /// What the gate said last of what may be said. It stands until the gate says otherwise: one that isn't there takes
+    /// back no mute, and has muted nobody.
+    may_say: Option<GateMaySay>,
     /// Where the line is that somebody is saying; none if nobody talks.
     talks: Option<HearingTurn>,
     /// The line that was begun last.
@@ -193,18 +196,25 @@ impl Desk {
     }
 
     fn takes(&mut self, ask: Ask, talk: String, words: Talk) {
-        for saying in self.asks.iter_mut().filter(|one| one.ask.gives_way) {
-            saying.end("outranked", ask.source.clone());
-        }
         let at = self.asks.iter().position(|one| one.stands_behind(&ask));
         let at = at.unwrap_or(self.asks.len());
-        let saying = Saying {
+        let source = ask.source.clone();
+        let mut saying = Saying {
             ask,
             talk,
             words,
             begun: None,
             ended_by: None,
         };
+        // Its sound may be there at once: what may not be said is over before anything looks for sound.
+        if let Some(may) = &self.may_say {
+            saying.goes_by(may);
+        }
+        if saying.ended_by.is_none() {
+            for other in self.asks.iter_mut().filter(|one| one.ask.gives_way) {
+                other.end("outranked", source.clone());
+            }
+        }
         self.asks.insert(at, saying);
     }
 
@@ -444,13 +454,11 @@ impl Desk {
 
     /// What the gate lets the lamp say: nothing else begins, and what was asked before a person wanted less ends,
     /// whoever's words they are.
-    pub fn may_say(&mut self, may: &GateMaySay) {
+    pub fn may_say(&mut self, may: GateMaySay) {
         for saying in &mut self.asks {
-            let unheard = saying.begun.is_none() && !may.lets(saying.ask.rings);
-            if unheard || may.ends(saying.ask.asked_us) {
-                saying.end("shut", Some(GATE.to_owned()));
-            }
+            saying.goes_by(&may);
         }
+        self.may_say = Some(may);
     }
 
     fn holds(&self, whose: ActFor) -> bool {
@@ -555,6 +563,14 @@ impl Saying {
     /// wait too. An answer itself stands behind nothing: somebody asked.
     fn stands_behind(&self, ask: &Ask) -> bool {
         self.waits_still() && !self.ask.answers() && (!ask.waits || ask.answers())
+    }
+
+    /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked.
+    fn goes_by(&mut self, may: &GateMaySay) {
+        let unheard = self.begun.is_none() && !may.lets(self.ask.rings);
+        if unheard || may.ends(self.ask.asked_us) {
+            self.end("shut", Some(GATE.to_owned()));
+        }
     }
 
     /// Nothing more of it is said. The first to end it is who ended it.

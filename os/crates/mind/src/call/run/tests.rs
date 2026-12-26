@@ -9,7 +9,7 @@ use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold, GateSenses,
     HearingHeard, HearingLine, HearingWord, OverWhat, SaidLine, SpeakerPlayed, StopHeard,
-    StopSettled, VoiceSaying, VoiceState, WorldState,
+    StopSettled, TouchEvent, VoiceSaying, VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -441,6 +441,47 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
         .map(|ask| ask.words.contains("much like \"stop\" or \"wait\""))
         .collect();
     assert_eq!(told, [true, false]);
+}
+
+/// A voice dies in the middle of its words and tells no end. What it said last holds for three seconds, and then a tap
+/// calls the lamp, as it does while it is quiet.
+#[tokio::test]
+async fn a_tap_calls_once_the_voice_is_gone_in_the_middle_of_its_words() {
+    let model = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["person"])]);
+    let mut lamp = Lamp::new("gone", Some(model));
+    lamp.room();
+    let mut voice = (lamp.bus)
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        .unwrap();
+    let mut touches = (lamp.bus)
+        .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+        .unwrap();
+    let mut taps = |contact: u64| {
+        let now = monotonic_us();
+        let tap = json!({"stamp": {"clock_id": "t", "at_us": now, "sequence": contact}, "session_id": "s",
+            "reader_session_id": "r", "enabled": true, "source": "head", "name": "head", "contact_id": contact,
+            "gesture": "tap", "when_speaking": "stop", "when_quiet": "attend", "when_asleep": null,
+            "began_us": now - 100_000, "observed_us": now, "released_us": now, "active_mask": 1, "active_names": ["top"],
+            "position": null, "toward_pad": null, "distance": 0.0, "speed": 0.0});
+        touches.publish_json(now, &tap).unwrap();
+    };
+    voice
+        .publish_json(monotonic_us(), &json!({"state": "speaking"}))
+        .unwrap();
+    drop(voice);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    taps(1);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    lamp.says("l-1", "What time is it?");
+    let over_its_words = lamp.settled("l-1").await;
+    assert_ne!(over_its_words.called.why, Some(CalledWhy::Touch));
+    tokio::time::sleep(VoiceState::LASTS).await;
+    lamp.room();
+    taps(2);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    lamp.says("l-2", "What time is it?");
+    let quiet = lamp.settled("l-2").await;
+    assert_eq!(quiet.called.why, Some(CalledWhy::Touch));
 }
 
 /// "Stop" over its story, which no line has: the model is asked by what stood in that sound, with the lamp's own words of

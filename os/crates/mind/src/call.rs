@@ -1337,6 +1337,17 @@ impl Call {
         self.unshown_ended(at_us);
     }
 
+    /// The voice hasn't said what it does for as long as that holds ([`pai_msgs::VoiceState::LASTS`]): it is gone, or
+    /// hangs. What it was saying was over when it was heard of last, and no outcome will tell.
+    pub fn voice_gone(&mut self) {
+        let last_us = self.speaking_seen_us.max(self.speech_began_us);
+        if let Some(at_us) = last_us.filter(|_| self.speaking || self.unshown.is_some()) {
+            self.unshown_ended(at_us);
+            self.words_ended_us = Some(at_us);
+        }
+        self.speaking = false;
+    }
+
     fn unshown_ended(&mut self, at_us: u64) {
         if self.unshown.take().is_some() {
             self.words_ended_us = Some(at_us);
