@@ -1,0 +1,35 @@
+name: Name and earlier speech together on build 7-t
+on:
+  push:
+    branches: [customize/name-2b-proof]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    defaults:
+      run:
+        working-directory: os
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Calls, mentions and what the talker gets
+        run: cargo test --locked -p pai-mind --lib -- call:: the_call_within a_talk_begun_before_the_name a_better_reading_beside what_a_line_is_told_otherwise
+      - name: Hearing and the fallback
+        if: success() || failure()
+        run: cargo test --locked -p pai-hear -p pai-msgs -p pai-act --no-fail-fast -- --test-threads=2
+      - name: Formatting
+        if: success() || failure()
+        run: cargo fmt --check -p pai-mind -p pai-hear -p pai-msgs -p pai-act
+      - name: Lints
+        if: success() || failure()
+        run: cargo clippy --locked -p pai-mind -p pai-hear -p pai-msgs -p pai-act --all-targets --message-format=short -- -D warnings
