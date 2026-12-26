@@ -55,7 +55,7 @@ pub fn voices(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
         };
         told.push_str(&format!(
             "Your voice keeps the time for {what} and says it by itself, in {}{at}.\n",
-            left(left_ms / 1_000)
+            length(left_ms / 1_000)
         ));
     }
     told

@@ -1411,8 +1411,11 @@ impl CallVerdict {
         if !self.settled && !self.over.is_empty() {
             return invalid("only a settled verdict says what the line was over".into());
         }
-        if self.ended_us.is_some() && !self.settled && self.kind != Some(CallKind::Stop) {
-            return invalid("only a settled verdict, or a stop, says when the line ended".into());
+        let halts = matches!(self.kind, Some(CallKind::Stop | CallKind::Pause));
+        if self.ended_us.is_some() && !self.settled && !halts {
+            return invalid(
+                "only a settled verdict, a stop or a wait says when the line ended".into(),
+            );
         }
         if self.again.is_some() && !self.settled {
             return invalid("only a settled verdict has a second reading".into());

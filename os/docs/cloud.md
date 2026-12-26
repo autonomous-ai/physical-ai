@@ -4113,6 +4113,23 @@ adds the key itself (`pai_cloud::hermes_llm`).
   - **Logs:** one line a search, of the engine, the count and why an
     engine failed; never the query, the token or the key.
 
+## The relay's nearer servers (`relay/near`)
+
+The relay can name a nearer server for a service (#2882). `pai-cloud` alone asks it, at
+`…/relay/routes` beside the relay's DeepSeek, with the voice's key: at its start, and each time an
+answer ends (`ttl_seconds`, taken as 60 s to 1 h; 10 min when it says none). A failed asking goes
+again after 60 s, and what was last said stays. A 404 is a relay that names none.
+
+It says what it read on `relay/near` (contract [0.309](contract/0.309.md)) every 10 s, good for 30 s:
+an `https` address each for the talk's model (`chat`), the voice (`speech`) and the recogniser
+(`listening`), and when the relay said so. An address that isn't one to use is left out. With no setup
+account it does the same, beside the agents' forwarder. The agents' own asks stay at the relay's
+address.
+
+The journal says which services are near, never where: `the relay's servers: chat near, speech
+normal, listening normal`, when that changes. `pai-voice` still asks for itself until it goes
+([second-voice.md](second-voice.md)).
+
 ## Not yet known, for the backend (#1396)
 
 - Whether the backend's `connected` comes from MQTT, the ping, or both, and
