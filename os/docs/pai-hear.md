@@ -16,7 +16,6 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | Topic | From | For |
 |---|---|---|
 | `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
-| `mic1/audio` | `pai-ears` | the plain microphone in the base: the words of a line said while the lamp was silent (below) |
 | `speaker/played` | `pai-sound` | until when the lamp itself sounded |
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
@@ -121,23 +120,20 @@ no line begins by it. Beginning lines by that sound isn't the way: it found 3 mo
 lamp opened 10 lines in five minutes for its own voice, not 5 (26 Dec). It is read so also while a line is open: beside a
 radio that one can go on for minutes.
 
-## Two microphones
+## One microphone
 
-`mic2/audio`, on the voice board in the head, has the lamp's own voice taken out. `mic1/audio`, in the base, is plain.
+A line's words and its times come from microphone 2 on the voice board, in the head. The one in the base (`mic1/audio`) isn't
+read.
 
-- **The words** of a line come from `mic1/audio` if it hears the person and the lamp made no sound since the line's sound
-  begins, and from microphone 2 otherwise. On the lamp's own calls the plain one gave the right words in 26 of 31, the other in 18; with the lamp speaking
-  it was wrong in 23 of 27, the other in 8 of 27 (the PM's count, 26 Dec). It is chosen as the line opens. If the lamp begins to
-  sound in its middle, the rest comes from microphone 2.
-- **Microphone 2 is read from `mic2/over_voice`.** The lamp's voice is taken out of `mic2/audio` so thoroughly that a person over
+- **When somebody speaks** is told from `mic2/audio`, where the lamp's own voice is taken out. Without it no line opens.
+- **What they say is read from `mic2/over_voice`.** The lamp's voice is taken out of `mic2/audio` so thoroughly that a person over
   it goes too, in holes of up to 0.6 s: of 824 words that people read over its story 200 were understood from there, and 380 from
   `mic2/over_voice` (Whisper, 26 Dec, real voices laid over the lamp's own recording). Both are cut from the same block and say
   the same time. Where one is lost, `mic2/audio`'s stands in.
-- **When somebody speaks** is told from `mic2/audio` alone. Who speaks softly is lost in the plain one's own noise: in 20
-  minutes of lines four sentences, one of them a call, were heard in `mic2/audio` alone (26 Dec). So its silence holds
-  nothing back.
-- **A block of `mic1/audio` that is lost** (66 in 20 minutes on a lamp): what microphone 2 heard in that moment stands in.
-- **Without `mic1/audio`**, or with nobody to say when the lamp sounds, everything comes from microphone 2. Without `mic2/audio` no line opens.
+- **Why not the base's:** it has much noise of its own. On 26 December 44 played lines rose 8 to 18 dB over it, and 60 to 67 in
+  the head. For half a day a line out of the quiet was read from the base if that one heard anybody at all, on a count of loud
+  calls. So a softer voice was read out of the noise: 6 dB softer a fifth of the words were wrong there and one in a hundred in the
+  head, 14 dB softer more than half and still one in a hundred (Whisper, 18 lines, each microphone's own quiet under them).
 
 ## The second reading, and how the mind gets it
 
