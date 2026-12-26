@@ -258,7 +258,8 @@ the first build that has it, asked of git: `7-h` is `first/build-7-h`. The state
 | How the air is, dust and all; that it has no air sensor, or can't feel the air now | `results/air` `ec70dcf77c` (0.362) | no | the Playground's results |
 | Which part of it is unwell, all of them, in words for people; that it can't get up by itself and what it needs: with the one door the body asks for no line, so nobody else says it | `bus/what-is-not-well-7` `c2c55eb492` | no | Bus |
 | What it lately read or wrote in somebody's mail and calendar: it is the agent's work now, told with all other work (`tasks/progress`), until the lamp starts again | `welcome/joined-7` `4ef2eab0b3` | no | Builder 2b |
-| An answer doesn't wait 4 s for a line that was judged long ago: `pai-mind` looks for that verdict on `voice/turn`, which only the old voice says (`bus_door.rs`, `newer_line_pending`) | none yet | no | Brain Loop |
+| An answer doesn't wait 4 s for a line that was judged long ago: `pai-mind` looks for that verdict on `voice/turn`, which only the old voice says (`bus_door.rs`, `newer_line_pending`) | `brain-loop/knows-its-own-verdict` `d279a53310` | no | Brain Loop |
+| Sixteen released names that only the old voice said (`voice/decision`, `exchange`, `turn`, `turn_record`, `turn_time`, `timing`, `sound`, `progress`, `activity`, `playout`, `privacy` and five more): each tells a program that nobody says it any more | with the deletion, not before | no | the laptop team |
 | The code itself: `pai-skills` built on 106 places of `os/crates/voice` | `customize/skills-no-voice` | no | Customize |
 | The code itself: `pai-speak` and `pai-sound` compared themselves with it | `hearing-dec-22/without-the-old-voice` `3c6d605c37` | no | Hearing |
 | The code itself: the tests of `pai-memory`, `pai-control`, `pai-cloud`, `pai-update`, `pai-sim`, and `pai-voice-eval` | being written | no | Builder #2, voice-removals-b |
