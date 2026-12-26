@@ -2228,6 +2228,9 @@ pub struct Held {
     /// (the Reviewer-lead's HOLD on #5546), until a print reads their face
     /// again ([`Held::printed`]).
     unbroken: bool,
+    /// Whether the face was in every look since a print last read it as theirs. A hold carried to another
+    /// id by its place doesn't make it so ([`Held::by_place`]).
+    read_on: bool,
     /// Looks in a row without the match's id, none of them with a near face.
     missed: u8,
     /// Whether a look since the last check lacked the match's id: the next
@@ -2297,6 +2300,7 @@ impl Held {
             follows: false,
             pending: None,
             unbroken: false,
+            read_on: false,
             missed: 0,
             gapped: false,
             last_print: None,
@@ -2556,6 +2560,7 @@ impl Held {
         self.matched_at = Some(now);
         self.kept_at = Some(now);
         self.unbroken = id.is_some();
+        self.read_on = true;
         self.missed = 0;
         self.gapped = false;
         self.matched_id = id;
@@ -2571,8 +2576,9 @@ impl Held {
     /// printed check must then read their face ([`Held::printed`]), while an
     /// unprinted one keeps them only within that face-less bound.
     pub fn looked(&mut self, in_view: impl FnOnce(&str) -> bool, anyone: bool) {
-        // With no passing id at the match there is nothing to miss.
+        // With no passing id at the match there is nothing to miss, but a face at all.
         let Some(matched) = self.matched_id.as_deref() else {
+            self.read_on &= anyone;
             return;
         };
         if in_view(matched) {
@@ -2580,18 +2586,25 @@ impl Held {
             return;
         }
         self.gapped = true;
+        self.read_on = false;
         self.missed = self.missed.saturating_add(1);
         if anyone || self.missed > UNBROKEN_MISSES {
             self.unbroken = false;
         }
     }
 
+    /// Whether the name is held by the place alone: the face was out of view since a print last read it as
+    /// theirs, so whoever is there now may be somebody else.
+    pub fn by_place(&self) -> bool {
+        self.holding() && !self.read_on
+    }
+
     /// The likeness [`Held::printed`] reads for this print: to the last
-    /// print, only after a gap; `None` otherwise ([`decision_likenesses`]).
+    /// print, only after a gap, until one is read as theirs again; `None` otherwise ([`decision_likenesses`]).
     pub fn gap_likeness(&self, print: &[f32]) -> Option<f32> {
         self.last_print
             .as_deref()
-            .filter(|_| self.gapped)
+            .filter(|_| self.gapped || !self.read_on)
             .map(|last| likeness(last, print))
     }
 
@@ -2607,32 +2620,32 @@ impl Held {
     /// the likeness to the reference (`None` with none) and whether it was
     /// read as the same face, for the journal; else `None`.
     pub fn printed(&mut self, print: &[f32], id: Option<&str>) -> Option<(Option<f32>, bool)> {
-        if !self.gapped {
-            return None;
-        }
-        self.gapped = false;
         let alike = self.last_print.as_deref().map(|last| likeness(last, print));
         let same = alike.is_some_and(|alike| alike >= SAME_PERSON);
-        match (same, self.matched_id.as_deref()) {
-            (true, Some(matched)) if id == Some(matched) => {
-                self.unbroken = true;
-                self.missed = 0;
+        if self.gapped {
+            match (same, self.matched_id.as_deref()) {
+                (true, Some(matched)) if id == Some(matched) => {
+                    self.unbroken = true;
+                    self.missed = 0;
+                }
+                (true, Some(_)) => self.pending = id.map(str::to_owned),
+                (true, None) => {}
+                // With `PAI_FACE_STICKY`, an unknown print on the held face's
+                // own or followed id never drops them (the plan's T3): only a new
+                // id does.
+                (false, _) if self.is_sticky() => {}
+                (false, _) => {
+                    self.unbroken = false;
+                    self.pending = None;
+                }
             }
-            (true, Some(_)) => self.pending = id.map(str::to_owned),
-            (true, None) => {}
-            // With `PAI_FACE_STICKY`, an unknown print on the held face's
-            // own or followed id never drops them (the plan's T3): only a new
-            // id does.
-            (false, _) if self.is_sticky() => {}
-            (false, _) => {
-                self.unbroken = false;
-                self.pending = None;
+            if same {
+                self.last_print = Some(print.to_vec());
             }
         }
-        if same {
-            self.last_print = Some(print.to_vec());
-        }
-        Some((alike, same))
+        // They may be on another id by now, beside whoever has theirs: that says nothing of the held face.
+        self.read_on |= same && self.on_held_face(id);
+        std::mem::take(&mut self.gapped).then_some((alike, same))
     }
 
     /// Whether a check that found nobody keeps the one known: only within
@@ -2761,6 +2774,7 @@ impl Held {
     /// Let go at once: the camera closed, or the check let them go.
     pub fn let_go(&mut self) {
         self.unbroken = false;
+        self.read_on = false;
         self.missed = 0;
         self.gapped = false;
         self.last_print = None;
@@ -4222,6 +4236,82 @@ mod tests {
             Some(false)
         );
         assert!(!held.keeps_print(then, Some(0.12), Some("f3")));
+    }
+
+    /// Contract 0.374: a name is by the place alone once the face was out of view, whoever has its id then,
+    /// until a print is theirs. The hold itself goes on.
+    #[test]
+    fn a_name_is_by_the_place_from_a_gap_to_the_next_print_of_theirs() {
+        let start = Instant::now();
+        let print = |at: usize| {
+            let mut print = vec![0.0; PRINT];
+            print[at] = 1.0;
+            print
+        };
+        let (theirs, other) = (print(0), print(1));
+        let held = || {
+            let mut held = Held::new(true).sticky(true).following(true);
+            held.matched_print(start, Some("f3".to_owned()), &theirs);
+            assert!(!held.by_place());
+            held
+        };
+        let empty =
+            |held: &mut Held, looks: u8| (0..looks).for_each(|_| held.looked(|_| false, false));
+        let back = |held: &mut Held| held.looked(|id| id == "f3", true);
+
+        // Nobody for one look, and somebody there with their id: by the place, print after print of another,
+        // and the hold goes on. A print of theirs ends it.
+        let mut left = held();
+        empty(&mut left, 1);
+        back(&mut left);
+        for _ in 0..2 {
+            assert!(left.by_place());
+            left.printed(&other, Some("f3"));
+            assert!(left.keeps_print(start, Some(0.0), Some("f3")));
+        }
+        assert!(left.gap_likeness(&theirs).is_some());
+        left.printed(&theirs, Some("f3"));
+        assert!(!left.by_place());
+        assert!(left.gap_likeness(&theirs).is_none());
+
+        // Another face near and theirs not: at once. Taken to the new id by its place, it stays so; a match ends it.
+        let mut moved = held();
+        moved.looked(|id| id == "f4", true);
+        assert!(moved.by_place());
+        assert!(moved.follow(start, Some("f4"), Some("f3"), 1) && moved.carry(Some("f4")));
+        assert!(moved.by_place());
+        moved.matched_print(start, Some("f4".to_owned()), &theirs);
+        assert!(!moved.by_place());
+
+        // Reviewer 6, #12964: another has their id and was printed, and then they are beside that one on a new
+        // id. Their print there leaves the name by the place. Printed first, they take it to the new id.
+        let mut beside = held();
+        empty(&mut beside, 1);
+        back(&mut beside);
+        beside.printed(&other, Some("f3"));
+        beside.printed(&theirs, Some("f4"));
+        assert!(beside.by_place());
+        let mut first = held();
+        empty(&mut first, 1);
+        back(&mut first);
+        first.printed(&theirs, Some("f4"));
+        assert!(!first.by_place() && first.carry(Some("f4")));
+
+        // Poor prints of a face never out of view leave it theirs, and nobody held is nobody by the place.
+        let mut stays = held();
+        back(&mut stays);
+        stays.printed(&other, Some("f3"));
+        assert!(!stays.by_place());
+        stays.let_go();
+        assert!(!stays.by_place());
+
+        // Matched with no passing id: a face at all is what can be missed.
+        let mut no_id = Held::new(true);
+        no_id.matched(start, None);
+        no_id.looked(|_| false, true);
+        assert!(!no_id.by_place());
+        empty(&mut no_id, 1);
+        assert!(no_id.by_place());
     }
 
     /// The Reviewer-lead's P2 on #9622: with `PAI_EYES_NPU`'s `,print` on,
