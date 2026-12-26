@@ -14,11 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: three, run: 51996189062, ref: 77b4f335687a2982f4d0fd5fbbee84872797e624}
+          - {name: t4, run: 51986029015, ref: 1be387bccaa64096360a929d22166486e4137363}
+          - {name: t5m, run: 51990373930, ref: f52e8d83eafd65f4a5dc06c70c15181ccf5b42a1}
+          - {name: one, run: 51983705195, ref: 65d09451c9ed51b78e77ffd96f03adf014c20e4b}
         scenes:
-          - asked-while-writing thought-gave-way answer-noise
-          - seam-wish-left thought-welcome seam-same-ask
-          - cut-by-sound cut-then-go-on story-due go-on-after-wait
+          - cut-by-sound go-on-after-wait
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
