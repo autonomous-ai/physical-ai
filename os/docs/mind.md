@@ -160,7 +160,8 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   (`still_here`): never into words they are saying, as a line under way is heard out first and one for the lamp has
   its own answer. Somebody else's line is none to them: it says so after that. A mute lets it go. **What somebody said in need is theirs to tell:** an answer to somebody else never ends with that line, and while another is known to be there, seen or heard, only the answer to such words does. Then the lamp says that it is still here, and no more (`place_for`, `STILL_HERE_BESIDE_ANOTHER`). Where nobody can say who is there the line goes: somebody may well be alone (the PM on #12992, 26 Dec).
   For a different speaker, the recent conversation says only that the two talked.
-  The prompt explains who may share that conversation and distinguishes a message
+  The system prompt retains the fact that all is not well so the lamp has no grounds
+  for false reassurance. It explains who may share the conversation and distinguishes a message
   explicitly left for the current speaker. The model chooses how to reply. When
   identity is uncertain, a privacy note accompanies the words.
   `PAI_REGION_FILE` and `PAI_CARE_LINES_FILE` are the unit's copies of the voice's two files, read as the mind starts.

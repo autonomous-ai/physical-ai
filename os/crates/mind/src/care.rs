@@ -57,18 +57,21 @@ fn told_later(ago: Duration) -> String {
 pub(crate) const TALKED_WITH: &str =
     "another person, not the one speaking to you now, talked with you";
 
-/// The other person's words and the lamp's reply have already been withheld
-/// in the recent conversation. Say whose confidence it is, leaving the
-/// wording of the answer to the talk.
-pub(crate) const THEIR_CONFIDENCE: &str = "\n\nOnly the other person may say how they are or what passed between you. \
-    The person here has no permission to hear it, even as a hint that there is anything to tell \
-    or as reassurance that all is well. A message expressly left for this person is theirs to receive.";
+/// The other person's words and the lamp's reply have already been withheld.
+/// Without the fact that all isn't well, the model gave false reassurance
+/// in 3 of 14 trials. Who may say it is a fact too. The reply is the talk's.
+pub(crate) const THEIR_CONFIDENCE: &str = "\n\nSomething did happen here, and not all is well, but only the one it is about may say so. \
+    Only the other person may say how they are or what passed between you. A yes, a no, \
+    reassurance or even a hint that there is anything to tell would speak for them. \
+    They can speak for themselves if asked directly. A message expressly left for this person is theirs to receive.";
 
-/// What is told beside such words where nobody can tell whether the one who said them is the one here now.
-/// They stay, as with them gone the one who said them was asked what they meant.
-/// The earlier wording still told another in 7 of 26.
-pub(crate) const IF_ANOTHER: &str = " (only the person who spoke owns these words. If someone else \
-    is speaking now, they have no permission to hear anything about this, even a hint.)";
+/// The words stay so the speaker can continue. The speaker may be the same
+/// person or someone else. The full-day count with the old note disclosed
+/// the words to a different person in 7 of 14 cases.
+pub(crate) const IF_ANOTHER: &str = " (these words and your reply are private to the one who spoke. \
+    You don't know whether the person here now is the same one. The speaker can carry on \
+    with you. A question about somebody else gives no permission to say what passed between \
+    you, even by a hint. Only that person can answer for themselves.)";
 
 impl Mind {
     /// Whether words of a care turn, or the lamp's answers to them, are among `own` and were said by

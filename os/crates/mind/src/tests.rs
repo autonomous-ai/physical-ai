@@ -14890,7 +14890,7 @@ async fn later_lines_of_whoever_said_such_words_are_told_when() {
             assert!(second.contains("Only the other person may say"));
             assert!(second.contains("A message expressly left for this person"));
             assert!(!second.contains("Ask them, that's better"));
-            assert!(!second.contains("Something did happen here"));
+            assert!(second.contains("Something did happen here, and not all is well"));
         }
         assert!(!last(2), "{first:?} {then:?}");
         let beside = second.contains(crate::care::IF_ANOTHER);
