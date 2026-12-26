@@ -962,6 +962,9 @@ impl ActRequest {
     /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
     /// ([`Self::source`]). Its program says it, never a model.
     pub const SOURCE: &str = "source";
+    /// `true` on an act of the library asked for its moves alone (contract 0.347): its light and its
+    /// sounds are left out. A program's gesture is one, as the program lights the ring itself.
+    pub const MOVES_ALONE: &str = "moves_alone";
     /// `true` on a skill's light that is owed ([`Self::owed`]).
     pub const OWED: &str = "owed";
     /// How high a `stand` is to be, 1 to 100 percent of the lamp's own ([`Self::share`]).
