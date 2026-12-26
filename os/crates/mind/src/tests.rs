@@ -10990,10 +10990,17 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     };
     let kept = Arc::new(Kept::default());
     let senses = Arc::new(Eyed(given, Ok(JPEG), AtomicU64::new(0)));
-    let mind = Mind::new(model.clone(), senses, kept, Stage::none());
+    let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
     let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
     mind.recording(record);
-    let (decision, out) = hear(&mind, line("l-see", "what does this label say?")).await;
+    let mut asks = line("l-see", "what does this label say?");
+    asks.was = Some(LineWas {
+        ended_us: Some(77),
+        ..Default::default()
+    });
+    let (decision, out) = hear(&mind, asks).await;
+    // None from before the end of their question is taken.
+    assert_eq!(senses.2.load(Ordering::SeqCst), 77);
     assert_eq!(out.concat(), "Let me see. Quince jam.");
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
     let asked = model.asked();
