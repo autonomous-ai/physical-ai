@@ -19817,51 +19817,45 @@ async fn a_deed_on_what_it_keeps_says_what_was_and_what_is_now() {
         (
             wish(json!(1)),
             kept(9, false),
-            "changed",
+            None,
             Some(theirs),
             Some("Sing."),
         ),
-        (
-            wish(Value::Null),
-            kept(9, false),
-            "changed",
-            None,
-            Some("Sing."),
-        ),
+        (wish(Value::Null), kept(9, false), None, None, Some("Sing.")),
         // In the words of one that holds: of itself, and of another, whose place it takes.
         (
             wish(json!(1)),
             kept(1, true),
-            "already",
+            Some("already"),
             None,
             Some("Sing."),
         ),
         (
             wish(json!(1)),
             kept(3, true),
-            "changed",
+            None,
             Some(theirs),
             Some("Sing."),
         ),
-        (wish(json!(2)), kept(9, false), "changed", None, None),
+        (wish(json!(2)), kept(9, false), None, None, None),
         (
             (acts::NOT_ANY_MORE, json!({"number": 1})),
             gone.clone(),
-            "changed",
+            None,
             Some(theirs),
             Some(over),
         ),
         (
             (acts::NOT_ANY_MORE, json!({"number": 2})),
             gone.clone(),
-            "changed",
+            None,
             None,
             None,
         ),
         (
             ("remember", json!({"text": "Her sister is Eva."})),
             kept(9, false),
-            "changed",
+            None,
             None,
             Some("Her sister is Eva."),
         ),
@@ -19871,9 +19865,9 @@ async fn a_deed_on_what_it_keeps_says_what_was_and_what_is_now() {
                 json!({"words": ["party"], "was": "the party"}),
             ),
             gone,
-            "changed",
             None,
-            Some("it is forgotten"),
+            None,
+            None,
         ),
     ] {
         let what = format!("{name} {args}");
@@ -19885,9 +19879,10 @@ async fn a_deed_on_what_it_keeps_says_what_was_and_what_is_now() {
         hear(&mind, from("7", "do that")).await;
         let told = model.asked()[1].messages.last().unwrap()["content"].clone();
         let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
-        assert_eq!(told["effect"], effect, "{what}: {told}");
+        assert_eq!(told["effect"].as_str(), effect, "{what}: {told}");
         assert_eq!(told["was"].as_str(), was, "{what}: {told}");
         assert_eq!(told["now"].as_str(), now, "{what}: {told}");
+        assert_eq!(told["thing"].is_string(), now.is_some(), "{what}: {told}");
     }
 }
 

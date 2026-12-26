@@ -665,12 +665,15 @@ pub(crate) const SHOWN: &str = "shown";
 /// number of what it took the place of, and to the model its words ([`crate::Mind`]).
 pub(crate) const WAS: &str = "was";
 
-/// What a deed on something kept did, with what stands `now`, told beside its `ok`. No such deed has an
-/// outcome on the bus: this is its end.
-fn changed(result: &mut Value, now: &str) {
-    result["effect"] = "changed".into();
+/// The `thing` a deed on something kept was done to, as a person would have it, and how it stands `now`: told
+/// beside its `ok`, with what it was ([`WAS`]). No such deed has an outcome on the bus: this is its end.
+fn stands(result: &mut Value, thing: &str, now: &str) {
+    result["thing"] = thing.into();
     result["now"] = now.into();
 }
+/// The two things that are kept so.
+const KEPT: &str = "something you keep";
+const WISH: &str = "what they asked of you";
 
 /// Whether `name` has something kept in a person's words.
 pub(crate) fn keeps(name: &str) -> bool {
@@ -969,8 +972,9 @@ fn between_us(result: &mut Value, call: &Call) {
     if call.args[BETWEEN_US] == true
         && let Some(result) = result.as_object_mut()
     {
-        result.remove(WAS);
-        result.remove("now");
+        for told in ["thing", WAS, "now"] {
+            result.remove(told);
+        }
     }
 }
 
@@ -1154,7 +1158,7 @@ pub fn act(
                 reply => {
                     let mut result = told(reply);
                     if result["ok"] == true {
-                        changed(&mut result, text);
+                        stands(&mut result, KEPT, text);
                     }
                     result
                 }
@@ -1231,9 +1235,9 @@ pub fn act(
                 .is_some_and(|kept| keep.takes.as_ref().is_none_or(|old| kept["id"] == old.id));
             let mut result = told(kept);
             if result["ok"] == true {
-                changed(&mut result, &keep.text);
+                stands(&mut result, WISH, &keep.text);
                 if held {
-                    result["effect"] = "already".into();
+                    result["effect"] = json!(pai_msgs::Effect::Already);
                 } else if keep.takes.is_some() {
                     result[WAS] = call.args[WAS].clone();
                 }
@@ -1254,7 +1258,7 @@ pub fn act(
                 result = not_taken("nothing_found");
             }
             if result["ok"] == true {
-                changed(&mut result, "it no longer holds");
+                stands(&mut result, WISH, "it no longer holds");
                 result[WAS] = call.args[WAS].clone();
                 between_us(&mut result, call);
             }
@@ -1273,10 +1277,6 @@ pub fn act(
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {
                 result = not_taken(NOTHING_FOUND);
-            }
-            // Never what it was: its words are to be nowhere.
-            if result["ok"] == true {
-                changed(&mut result, "it is forgotten");
             }
             (None, result)
         }
