@@ -1503,7 +1503,7 @@ fn a_skill_turned_off_runs_nothing_through_its_function() {
     assert_eq!(off.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
     // Turned back on only by the call, never said on without it (#7562's
     // row at 03:2x: "back on" was said with no call).
-    assert!(pai_skills::TOOL_TURNED_OFF.contains("calling make_skill with turn_on"));
+    assert!(pai_skills::TOOL_TURNED_OFF.contains("use turn_skills"));
     assert!(pai_skills::TOOL_TURNED_OFF.contains("never say it is on or back on unless"));
     // A line that asked to use it is told it is off, never turned on
     // (#7562's row at 10:53: "use my btc price skill" was turned on).

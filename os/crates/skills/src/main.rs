@@ -641,7 +641,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
         // (`package::STORE_SWITCH`): off, an install is refused as
         // `pai-cloud` refuses it, whoever asked, and a remove still runs.
         ("asked", []) => {
-            // Only pai-cloud, the voice and pai-control, by their cgroup,
+            // Only pai-cloud and pai-control, by their cgroup,
             // before the line is read (the reviewer's P3 on #2429), each
             // held to its own requests (`package::Asker`).
             let any = pai_env::var(package::ANY_ASKER).as_deref() == Ok("on");
@@ -2106,11 +2106,7 @@ fn serve(
                     observe(&message, &mut engine, &mut runs, &mut out, &runner);
                 }
             }
-            if call.0 == RUN_NOW {
-                run_now_call(call, &mut engine, &mut runs, &mut out, &runner);
-            } else {
-                tool_call(call, &mut engine, &mut runs.busy, &mut out, &runner, &audio);
-            }
+            tool_call(call, &mut engine, &mut runs.busy, &mut out, &runner, &audio);
         }
         // A message a topic, as its turn did; one waiting still makes the
         // next wait end at once.
@@ -4668,9 +4664,7 @@ fn start(
 
 /// A call of a skill's tool from the voice, its arguments, where its
 /// answer goes, whether the peer that asked it is the voice, and whether
-/// the voice says the owner named the skill (#8475,
-/// `"spoken_ask"`, or #10046's
-/// `"just_made"`: only ever from the voice's peer).
+/// the owner named the skill.
 type ToolAsk = (
     String,
     serde_json::Value,
@@ -4678,14 +4672,8 @@ type ToolAsk = (
     mpsc::Sender<serde_json::Value>,
     Admission,
     bool,
-    pai_skills::Named,
+    bool,
 );
-
-/// The name a made skill's run now is asked by on the main loop, from the
-/// voice's `run` op alone, which comes on `skills/call` ([`answer_call`],
-/// served by both [`serve_voice_calls`] and [`listen`]): no tool's call can
-/// name it.
-const RUN_NOW: &str = "skills.run_now";
 
 /// Marks `skill`'s run, its steps `calls`, as asked by voice at `now_ms`
 /// when the voice asked it (`voice`), a switch is on (`switched`) and it
@@ -4703,176 +4691,6 @@ fn mark_voice_asked(skill: &str, calls: &[Call], voice: bool, owners: bool, now_
         pai_skills::task::asked_by_owner(skill, owners);
     }
     marked
-}
-
-/// Why a run now of `skill`, its steps `calls`, would make nothing, in
-/// words the lamp can say, or none: its last run under way (`busy`); a
-/// task with no folder known, while another hand-over to pai-tasks is
-/// under way (`handing`, [`HANDING`]: it runs one at a time), or that
-/// [`pai_skills::task::would_refuse`]
-/// says the hand-over would refuse (its runs in 24 hours spent, every
-/// skill's spent, its last task under way, the switch off); a read with
-/// its switch off or that came due on `read_day` already (once a local
-/// day, as `read_service` holds it); a write with its switch off or
-/// stopped. Read only: what passes is still held to the real gates where
-/// it is made (`hand_task`, `read_service`, `write_service`).
-fn run_now_refused(
-    skill: &str,
-    calls: &[Call],
-    busy: bool,
-    handing: bool,
-    tasks: &Tasks,
-    read_day: Option<i64>,
-    now_ms: u64,
-) -> Option<String> {
-    use pai_skills::{service_read, service_write, task};
-    if busy {
-        return Some("its last run is still under way".into());
-    }
-    for call in calls {
-        let why = match call {
-            Call::Task(_) if !tasks.of.contains_key(skill) => {
-                Some("its folder is not known".to_owned())
-            }
-            // A `run` step never waits behind an agent's task (#8158).
-            Call::Task(step) if handing && !step.direct => Some(HANDING_BUSY.to_owned()),
-            Call::Task(_) => task::would_refuse(skill, tasks.state.as_deref(), now_ms).map(|why| {
-                why.strip_prefix(task::NOT_HANDED)
-                    .unwrap_or(&why)
-                    .to_owned()
-            }),
-            Call::ServiceRead(_) if !service_read::on() => Some(format!(
-                "a skill's reads are off on this lamp ({} is not on)",
-                service_read::ENVIRONMENT
-            )),
-            Call::ServiceRead(_)
-                if read_day.is_some()
-                    && READ_DAYS
-                        .lock()
-                        .unwrap_or_else(|poison| poison.into_inner())
-                        .get(skill)
-                        == read_day.as_ref() =>
-            {
-                Some("its read runs once a day, and it ran today already".to_owned())
-            }
-            Call::ServiceWrite(_) if !service_write::on() => Some(format!(
-                "a skill's writes are off on this lamp ({} is not on)",
-                service_write::ENVIRONMENT
-            )),
-            Call::ServiceWrite(_) if service_write::stopped(skill) => {
-                Some("its writes are stopped: its link changed or is gone".to_owned())
-            }
-            _ => None,
-        };
-        if why.is_some() {
-            return why;
-        }
-    }
-    None
-}
-
-/// A skill made on this lamp run once now, as its owner asked by voice
-/// (the `run` op on `skills/call`, [`answer_call`], the voice's alone,
-/// which asked whose line it was: `pai_voice::made_run`). Only a made
-/// skill's (`made: here`),
-/// loaded, on, not under way, its steps as its trigger would make them
-/// ([`pai_skills::Engine::run_now`]) and nothing [`run_now_refused`]
-/// refuses; then started as a trigger's run is ([`start`]), so every bound
-/// of its steps holds where it is made, and the voice is told it began,
-/// never what it found. Refused, the voice is told why and nothing is
-/// made, counted or said.
-fn run_now_call(
-    (_, args, _, reply, admission, _, named): ToolAsk,
-    engine: &mut Engine,
-    runs: &mut Runs,
-    out: &mut Publisher,
-    runner: &Runner,
-) {
-    let refuse = |why: &str| {
-        if admission.commit() {
-            let _ = reply.send(json!({ "error": why }));
-        }
-    };
-    let Some(skill) = args["skill"].as_str().map(str::to_owned) else {
-        return refuse("no skill was named");
-    };
-    if !runner.made.borrow().contains(&skill) {
-        eprintln!("pai-skills: a run now refused: no skill made here is loaded by that name");
-        return refuse("it isn't a skill made on this lamp, or it isn't on the lamp now");
-    }
-    let now_us = clock::now_us();
-    let run = match engine.run_now(&skill, now_us) {
-        Ok(run) => run,
-        Err(why) => {
-            eprintln!("pai-skills: skill:{skill}: not run now: {why}");
-            return refuse(&why);
-        }
-    };
-    // A made skill's task run now only on the owner's named ask (#8475,
-    // the first builder's P2 on #8550): the voice says
-    // so on the `run` op itself, as on a tool's call; a just-made word only
-    // for this skill (#10046).
-    let named = named.for_skill(&skill);
-    let has_task = run.calls.iter().any(|call| matches!(call, Call::Task(_)));
-    if let Some(why) = pai_skills::task_call_refused(true, has_task, named.runs()) {
-        eprintln!("pai-skills: skill:{skill}: not run now: the owner didn't name it");
-        return refuse(why);
-    }
-    let asked_aloud = pai_skills::task_call_asked_aloud(true, has_task, named.aloud());
-    let now_ms = clock::wall_ms();
-    let read_day = runner.local_time.as_ref().map(|local| local.day(now_ms));
-    if let Some(why) = run_now_refused(
-        &skill,
-        &run.calls,
-        runs.busy.contains(&skill),
-        HANDING.load(std::sync::atomic::Ordering::SeqCst) > 0,
-        &runner.tasks.borrow(),
-        read_day,
-        now_ms,
-    ) {
-        eprintln!("pai-skills: skill:{skill}: not run now: {why}");
-        return refuse(&why);
-    }
-    if !admission.commit() {
-        return;
-    }
-    engine.ran_now(&skill, now_us);
-    // Its told answer may lift the quiet (#7180), and with
-    // `PAI_SKILL_TASK_SURE` its failure is said in the conversation that
-    // asked (#7363): a run now is the owner's own spoken ask, the voice's
-    // alone ([`listen`]); marked only for a run with a task, whose own
-    // hand-over takes it.
-    // The voice runs a made skill now only for the owner's own line
-    // (`pai_voice::made_run`'s `owner_hears`): the owner's ask (#7894).
-    mark_voice_asked(&skill, &run.calls, true, true, now_ms);
-    eprintln!("pai-skills: skill:{skill}: run now, as its owner asked by voice");
-    // Whether it speaks its own words (a made skill's exact text, the only
-    // say the voice takes of one): the voice then adds no line of its own
-    // when the heard words started it (`pai_voice::made_run::speaks_itself`).
-    let says = run
-        .calls
-        .iter()
-        .any(|call| matches!(call, Call::Words(words) if words.exact));
-    let _ = reply.send(json!({ "ran": skill, "says": says }));
-    let hides = runner.hides_moves(&run);
-    for event in run.events {
-        publish(out, event);
-    }
-    // Its task's hand-over marked as the owner's named ask's (#8475).
-    if asked_aloud {
-        pai_skills::task::named_ask(&skill);
-    }
-    // The owner's ask by voice: never a moment.
-    let _ = start(
-        run.skill,
-        run.calls,
-        (run.held, false, true, (run.asked, run.said_us)),
-        hides,
-        &mut runs.busy,
-        out,
-        runner,
-    );
-    pai_skills::task::forget_named_ask(&skill);
 }
 
 /// The model called a skill's tool: its steps run, and the voice is told
@@ -5119,8 +4937,8 @@ fn tool_call(
     let has_task = made.iter().any(|call| matches!(call, Call::Task(_)));
     // A just-made word only for the skill this function runs (#10046): a
     // make whose tool another skill took first was never loaded.
-    let named = named.for_skill(&run.skill);
-    if let Some(why) = pai_skills::task_call_refused(voice, has_task, named.runs()) {
+
+    if let Some(why) = pai_skills::task_call_refused(voice, has_task, named) {
         eprintln!(
             "pai-skills: {name} not run: the owner didn't name {}",
             run.skill
@@ -5135,7 +4953,7 @@ fn tool_call(
     }
     // The run started for the voice's named call (#8475): its task's
     // hand-over is marked, so pai-control names it to pai-services.
-    let asked_aloud = pai_skills::task_call_asked_aloud(voice, has_task, named.aloud());
+    let asked_aloud = pai_skills::task_call_asked_aloud(voice, has_task, named);
     // A run that is only tasks the lamp would not hand over now: the model
     // is told nothing runs, and why, never "Done." (lamp-9adf, 15 Nov).
     if let Some(why) = tasks_refused(&run.skill, &made, &runner.tasks.borrow()) {
@@ -5541,34 +5359,13 @@ fn answer_call(
     }
     let (reply, told) = mpsc::channel();
     let admission = Admission::default();
-    // The owner named the skill.
-    // the voice's word alone, which reads its own record of the
-    // owner's spoken asks; never another peer's, never `args`.
-    // Or it is the owner's newest make (#10046): it runs, never
-    // as asked aloud.
-    let named = pai_skills::Named::of(
-        voice && call["spoken_ask"].as_bool() == Some(true),
-        call["just_made"].as_str().filter(|_| voice),
-    );
-    let mut args = call["args"].clone();
+    // Never take the owner's spoken ask from tool arguments or a writer.
+    let named = voice && call["spoken_ask"].as_bool() == Some(true);
+    let args = call["args"].clone();
     let name = match call["op"].as_str() {
-        // A made skill run now, as its owner asked by voice
-        // (`pai_voice::made_run`): only the voice's, which
-        // asked whose line it was.
-        Some("run") => {
-            if !voice {
-                eprintln!("pai-skills: a run asked by a peer that is not the voice refused");
-                return (
-                    json!({"ok": false, "error": "only the voice may run a skill now"}),
-                    false,
-                );
-            }
-            args = json!({ "skill": call["skill"] });
-            Some(RUN_NOW.to_owned())
-        }
         Some("call") => call["name"]
             .as_str()
-            .filter(|name| !matches!(*name, "guard.on" | "guard.off" | RUN_NOW))
+            .filter(|name| !matches!(*name, "guard.on" | "guard.off" | "skills.run_now"))
             .map(str::to_owned),
         _ => None,
     };
@@ -8700,10 +8497,6 @@ fn tell_gate(news: &pai_msgs::SkillTask) {
 /// Nov at 21:40, a run now was said to be running while another skill's
 /// write held pai-tasks, which then refused it as busy.
 static HANDING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-/// What a run now's refusal says while another hand-over is under way.
-const HANDING_BUSY: &str =
-    "another skill's task is running on the lamp now, and one runs at a time";
 
 /// One hand-over to pai-tasks counted in [`HANDING`] while it lives.
 struct Handing;
@@ -12885,80 +12678,6 @@ mod tests {
                 assert_eq!(say.accept().unwrap_err().kind(), io::ErrorKind::WouldBlock);
             }
         }
-    }
-
-    /// lamp-9adf, 15 Nov: a made skill run now by its owner is refused,
-    /// in words the lamp can say and before anything is made, as its
-    /// trigger's run would be where it is made: its last run under way, its
-    /// folder not known, another hand-over to pai-tasks under way, no
-    /// state folder or past the day's bounds; a run of no task, read or write
-    /// passes.
-    #[test]
-    fn a_run_now_is_refused_as_its_trigger_s_run_would_be() {
-        let root = tempfile::Builder::new()
-            .prefix("run-now-")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let tasks = Tasks {
-            of: HashMap::from([("study".to_owned(), (root.path().join("study"), Vec::new()))]),
-            state: Some(root.path().to_owned()),
-            socket: None,
-            say: at(&root.path().join("say.sock")),
-        };
-        let task = || {
-            Call::Task(Box::new(pai_skills::task::TaskStep {
-                task: "Read my unread mail.".into(),
-                words: "Read my unread mail.".into(),
-                run: "scripts/mail.sh".into(),
-                quiet: None,
-                direct: false,
-                tell_once: false,
-            }))
-        };
-        assert_eq!(
-            run_now_refused("dim", &[light("warm")], false, false, &tasks, None, 1_000),
-            None
-        );
-        assert_eq!(
-            run_now_refused("dim", &[light("warm")], true, false, &tasks, None, 1_000).as_deref(),
-            Some("its last run is still under way")
-        );
-        assert_eq!(
-            run_now_refused("other", &[task()], false, false, &tasks, None, 1_000).as_deref(),
-            Some("its folder is not known")
-        );
-        // Another skill's hand-over under way: pai-tasks would say busy.
-        assert_eq!(
-            run_now_refused("study", &[task()], false, true, &tasks, None, 1_000).as_deref(),
-            Some(HANDING_BUSY)
-        );
-        // A run of no task isn't held by it.
-        assert_eq!(
-            run_now_refused("dim", &[light("warm")], false, true, &tasks, None, 1_000),
-            None
-        );
-        let no_state = Tasks {
-            of: HashMap::from([("study".to_owned(), (root.path().join("study"), Vec::new()))]),
-            state: None,
-            socket: None,
-            say: at(&root.path().join("say.sock")),
-        };
-        let why = pai_skills::task::would_refuse("study", None, 1_000).unwrap();
-        assert_eq!(
-            run_now_refused(
-                "study",
-                &[light("warm"), task()],
-                false,
-                false,
-                &no_state,
-                None,
-                1_000
-            )
-            .as_deref(),
-            Some(why.strip_prefix(pai_skills::task::NOT_HANDED).unwrap())
-        );
-        // Nothing is counted by the check.
-        assert!(!root.path().join(pai_skills::task::RUNS_FILE).exists());
     }
 
     /// nothing and says "not made:", never "goes on on its own"; a run with

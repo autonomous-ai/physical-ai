@@ -1916,9 +1916,6 @@ pub enum Asker {
     /// `pai-cloud` (the owner's app): the Store's requests and the app's
     /// off and on.
     App,
-    /// The voice: what `App` asks, and made skills. The person's yes to a
-    /// skill's task (#6305) is recorded by pai-control, never here.
-    Voice,
     /// `pai-control`, a paired computer's door: the pushed requests only.
     Control,
     /// `pai-bridge`, the developer kit (`docs/developer-kit-product.md`):
@@ -2796,13 +2793,6 @@ const NO_SIGNATURE: &str = "it carries no signature: a package installed by hand
 /// (`made: here` in its front matter, `pai_voice::made_skill`).
 fn made_here(card: &str) -> bool {
     card.lines().any(|line| line.trim() == "made: here")
-}
-
-/// Whether a `SKILL.md` says it was added from a file
-/// (`crate::installed::ADDED_FROM_FILE`).
-fn added_from_file(card: &str) -> bool {
-    card.lines()
-        .any(|line| line.trim() == crate::installed::ADDED_FROM_FILE)
 }
 
 /// The skill `name` of these `files` put together beside the live skills,
@@ -3697,13 +3687,9 @@ pub struct Store<'a> {
 /// its standard input and output ([`asked`]).
 pub const MANAGE_SOCKET: &str = "/run/pai-skills-manage/manage.sock";
 
-/// The units that may ask the manage helper, where the system's manager
-/// puts them (each one's `Slice=` in its product unit): `pai-cloud`, for
-/// the app's remove and a Store install, and `pai-voice`, for a made
-/// skill put on once kept (#1685). Any other part in the group `lampos` may
-/// connect, but is refused before its line is read (the reviewer's P3 on
-/// #2429), as the keys helper does (`pai_setup::keys`, #2167).
-pub const ASKERS: [&str; 3] = [APP_LINK, VOICE_LINK, CONTROL];
+/// The app link and control may ask the manage helper. The kit and
+/// tasks have separate, narrower entry points.
+pub const ASKERS: [&str; 2] = [APP_LINK, CONTROL];
 /// `pai-voice`, where the system's manager puts it: also the only peer
 /// whose requested-audio contexts and private audio ops pai-skills' call
 /// socket takes (#6128, `watch::from_the_voice`).
@@ -3714,8 +3700,7 @@ pub const VOICE_LINK: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
 pub const APP_LINK: &str = "/pai.slice/pai-parts.slice/pai-cloud.service";
 
 /// The refusal to any other peer.
-pub const NOT_AN_ASKER: &str =
-    "only the app's link, the voice and pai-control may change the lamp's skills";
+pub const NOT_AN_ASKER: &str = "only the app's link and pai-control may change the lamp's skills";
 
 /// Whether `/proc/<pid>/cgroup`'s text puts the process in one of
 /// [`ASKERS`] (or a cgroup under one): the unified hierarchy's line
@@ -3735,8 +3720,6 @@ pub fn asker_of(cgroup: &str) -> Option<Asker> {
     } else if from_one_of(cgroup, &[BRIDGE]) {
         // Asked only while the kit is on: the caller checks it (`kit_folder`).
         Some(Asker::Bridge)
-    } else if from_one_of(cgroup, &[VOICE_LINK]) {
-        Some(Asker::Voice)
     } else {
         from_one_of(cgroup, &[APP_LINK]).then_some(Asker::App)
     }
@@ -4022,9 +4005,7 @@ pub fn asked(
         _ if bridge => Err(NOT_THE_KITS.to_owned()),
         // Skills pushed from a computer (#3869), asked by pai-control.
         Some((key, value)) => match pushes {
-            Some(pushes) if matches!(pushes.asker, Asker::App | Asker::Voice) => {
-                Err(NOT_ITS_REQUEST.to_owned())
-            }
+            Some(pushes) if matches!(pushes.asker, Asker::App) => Err(NOT_ITS_REQUEST.to_owned()),
             Some(pushes) => pushed_request(skills, state, pushes, key, value, lock_wait),
             None => Err(PUSH_OFF.to_owned()),
         },
@@ -4465,10 +4446,16 @@ mod tests {
 
     #[test]
     fn the_askers_cgroups_are_their_product_units_slices() {
-        for (unit, text) in [(
-            "pai-cloud.service",
-            include_str!("../../../deploy/product/pai-cloud.service"),
-        )] {
+        for (unit, text) in [
+            (
+                "pai-cloud.service",
+                include_str!("../../../deploy/product/pai-cloud.service"),
+            ),
+            (
+                "pai-control.service",
+                include_str!("../../../deploy/product/pai-control.service"),
+            ),
+        ] {
             let slice = text
                 .lines()
                 .find_map(|line| line.strip_prefix("Slice="))
@@ -4486,15 +4473,15 @@ mod tests {
         }
     }
 
-    /// #2429: only pai-cloud and the voice, at the system's place for each,
+    /// #2429: only pai-cloud and pai-control, at the system's place for each,
     /// may ask the manage helper; another part, or a same-named unit a user's
     /// manager made, may not.
     #[test]
-    fn only_lamp_cloud_and_the_voice_may_ask_the_manage_helper() {
+    fn only_lamp_cloud_and_control_may_ask_the_manage_helper() {
         assert!(from_an_asker(
             "0::/pai.slice/pai-parts.slice/pai-cloud.service\n"
         ));
-        assert!(from_an_asker(
+        assert!(!from_an_asker(
             "0::/pai.slice/pai-voice.slice/pai-voice.service/worker\n"
         ));
         assert!(from_an_asker(

@@ -918,6 +918,65 @@ fn a_skill_that_is_only_its_note_gives_it_back_to_the_mind() {
     assert!(listener.accept().is_err(), "no line was asked");
 }
 
+/// Start the real program with just a saved folder, without a writer,
+/// a voice process, a tools index or a pending-install record.
+#[test]
+fn an_existing_desk_glow_reaches_act_through_skills_run() {
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let root = dir.path();
+    crate::made::stored(
+        &root.join("skills"),
+        "desk-glow",
+        r#"asks = ["desk glow on"]
+version = "1.0.0"
+[permissions]
+light = true
+[[do]]
+light = { colour = "warm" }
+"#,
+    );
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let act = ActStandIn::on(&bus);
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env("LAMPOS_CONTAINER", "1");
+    command.env(pai_skills::installed::ASKS_ENVIRONMENT, "on");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-test".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let body = json!({"id": "glow", "cause": "ask", "skill": "desk-glow", "impulse": null,
+        "claim": {"source": "mind", "priority": "person",
+                  "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                  "until_us": pai_bus::monotonic_us() + 10_000_000},
+        "args": {}});
+    let answer: Value =
+        pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+            .unwrap()
+            .call("glow", &body, Duration::from_secs(3))
+            .unwrap();
+    assert_eq!(answer["accepted"], true, "{answer}");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let lights = act.lights();
+        if !lights.is_empty() {
+            assert_eq!(lights[0], "warm");
+            break;
+        }
+        assert!(Instant::now() < deadline, "no light request reached act");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// A developer's skill that moves and lights beside its note (the tutorial's pep talk), asked by
 /// the mind as its function: the nod is made at once, and the note, what its developer wrote to
 /// be said, goes back with the answer. The voice is asked for no line.

@@ -226,7 +226,7 @@ fn a_named_call_still_requires_task_approval() {
 }
 
 #[test]
-fn the_voices_just_made_call_still_requires_approval() {
+fn a_writer_mark_never_replaces_a_named_ask() {
     let (_dir, socket, _running, lines) = start(true);
     let in_args = call(
         &socket,
@@ -246,6 +246,7 @@ fn the_voices_just_made_call_still_requires_approval() {
         &socket,
         &json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": false, "just_made": "pear-probe"}),
     );
+    assert_eq!(just_made["error"], pai_skills::NOT_NAMED);
     assert!(
         lines.recv_timeout(Duration::from_millis(500)).is_err(),
         "an unapproved task reached the worker {just_made}"
@@ -253,27 +254,16 @@ fn the_voices_just_made_call_still_requires_approval() {
 }
 
 #[test]
-fn the_voices_just_made_run_now_still_requires_approval() {
+fn the_retired_run_op_never_hands_a_task_to_a_worker() {
     let (_dir, socket, _running, lines) = start(true);
-    let unnamed = call(
-        &socket,
-        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false}),
-    );
-    assert_eq!(unnamed["error"], pai_skills::NOT_NAMED, "{unnamed}");
-    let another = call(
-        &socket,
-        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false, "just_made": "pear-probe"}),
-    );
-    assert_eq!(another["error"], pai_skills::NOT_NAMED, "{another}");
+    for mark in [json!(null), json!("pear-probe"), json!("pear-made")] {
+        let reply = call(
+            &socket,
+            &json!({"op":"run", "skill":"pear-made", "spoken_ask":true,"just_made":mark}),
+        );
+        assert_eq!(reply["ok"], false, "{reply}");
+    }
     assert!(lines.recv_timeout(Duration::from_millis(500)).is_err());
-    let just_made = call(
-        &socket,
-        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false, "just_made": "pear-made"}),
-    );
-    assert!(
-        lines.recv_timeout(Duration::from_millis(500)).is_err(),
-        "an unapproved task reached the worker {just_made}"
-    );
 }
 
 /// A fresh privacy lease that permits capture, renewed every 10 ms as the
