@@ -673,46 +673,71 @@ impl Reads for Verdicts {
     }
 }
 
-/// Where the sentence that sounds now ends, by `voice/playout` and `voice/sentence`. Each is taken as
-/// it comes: a piece of sound is told as it plays and is good for a fifth of a second.
+/// Where the sentence that sounds now ends: by `speaker/played` and `voice/saying`, and of the voice
+/// before `pai-speak` by `voice/playout` and `voice/sentence`. Each is taken as it comes: a piece of
+/// sound is told as it plays and is good for a fifth of a second.
 fn keep_sounding(bus: &Bus) -> Arc<Mutex<crate::sounding::Sounding>> {
-    use pai_msgs::{VoicePlayout, VoiceSentence};
+    use pai_msgs::{SpeakerPlayed, VoicePlayout, VoiceSaying, VoiceSentence};
+    type Take = fn(&Mutex<crate::sounding::Sounding>, &pai_bus::Message);
     let sounds: Arc<Mutex<crate::sounding::Sounding>> = Arc::default();
-    let on = |topic: &str, kind: &str| {
-        let read = bus.subscribe_typed(topic, "mind", kind);
-        read.map_err(|error| eprintln!("pai-mind: {topic}: a talk makes no room: {error}"))
-            .ok()
+    let on = |topic: &str, kind: &str, thread: &str, take: Take| match bus
+        .subscribe_typed(topic, "mind", kind)
+    {
+        Ok(told) => keep(told, thread, Arc::clone(&sounds), take),
+        Err(error) => eprintln!("pai-mind: {topic}: a talk makes no room: {error}"),
     };
-    if let Some(plays) = on(VoicePlayout::TOPIC, VoicePlayout::TYPE) {
-        keep(
-            plays,
-            "mind-playout",
-            Arc::clone(&sounds),
-            |sounds, told| {
-                let piece = told.parse::<VoicePlayout>().ok();
-                if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
-                    && let Ok(mut sounds) = sounds.lock()
-                {
-                    sounds.plays(&piece, told.gap);
-                }
-            },
-        );
-    }
-    if let Some(sentences) = on(VoiceSentence::TOPIC, VoiceSentence::TYPE) {
-        keep(
-            sentences,
-            "mind-sentences",
-            Arc::clone(&sounds),
-            |sounds, told| {
-                let one = told.parse::<VoiceSentence>().ok();
-                if let Some(one) = one.filter(|one| one.check().is_ok())
-                    && let Ok(mut sounds) = sounds.lock()
-                {
-                    sounds.sentence(one);
-                }
-            },
-        );
-    }
+    on(
+        VoicePlayout::TOPIC,
+        VoicePlayout::TYPE,
+        "mind-playout",
+        |sounds, told| {
+            let piece = told.parse::<VoicePlayout>().ok();
+            if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
+                && let Ok(mut sounds) = sounds.lock()
+            {
+                sounds.plays(&piece, told.gap);
+            }
+        },
+    );
+    on(
+        VoiceSentence::TOPIC,
+        VoiceSentence::TYPE,
+        "mind-sentences",
+        |sounds, told| {
+            let one = told.parse::<VoiceSentence>().ok();
+            if let Some(one) = one.filter(|one| one.check().is_ok())
+                && let Ok(mut sounds) = sounds.lock()
+            {
+                sounds.sentence(&one);
+            }
+        },
+    );
+    on(
+        SpeakerPlayed::TOPIC,
+        SpeakerPlayed::TYPE,
+        "mind-played",
+        |sounds, told| {
+            let piece = told.parse::<SpeakerPlayed>().ok();
+            if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
+                && let Ok(mut sounds) = sounds.lock()
+            {
+                sounds.played(&piece);
+            }
+        },
+    );
+    on(
+        VoiceSaying::TOPIC,
+        VoiceSaying::TYPE,
+        "mind-saying",
+        |sounds, told| {
+            let one = told.parse::<VoiceSaying>().ok();
+            if let Some(one) = one.filter(|one| one.check().is_ok())
+                && let Ok(mut sounds) = sounds.lock()
+            {
+                sounds.saying(&one);
+            }
+        },
+    );
     sounds
 }
 
