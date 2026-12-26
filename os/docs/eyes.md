@@ -3249,7 +3249,7 @@ agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`,
   second later, is refused `no picture`, and the stream lets go of those it
   kept. No yes heard for 3 s is no, as for every reader of it.
 - **A person who asks the talk to look has said yes to that one picture**
-  (contract [0.400](contract/0.400.md)). `pai-mind` asks with `they_asked: true`
+  (contract [0.402](contract/0.402.md)). `pai-mind` asks with `they_asked: true`
   then, and needs no yes to seen activity. From any other caller it says nothing.
 - **Only `pai-thought.service` as root, `pai-control.service` as `pai` for
   an agent that asks to `see` (contract 0.204), and `pai-mind.service` as `pai` for the

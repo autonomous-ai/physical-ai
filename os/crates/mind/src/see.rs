@@ -5,7 +5,7 @@
 //!
 //! The picture is `pai-eyes`' (`camera/glimpse`, a private call), which judges each ask by the
 //! camera's permission and the yes to being watched. Who asks with their own words now has said yes to
-//! that one picture, and the mind tells the eyes so (`they_asked`, 0.400). It stays in the one answer it was taken for: the
+//! that one picture, and the mind tells the eyes so (`they_asked`, 0.402). It stays in the one answer it was taken for: the
 //! mind writes it to no journal, record or history.
 use pai_msgs::camera_glimpse::Glimpse;
 use pai_msgs::{ConsentState, RobotTool, ToolCaller};
@@ -35,7 +35,7 @@ pub const ARRIVED: Duration = Duration::from_secs(4);
 pub const TOLD: &str = "\n\nWhat is in front of you now you know only from see, which takes a picture at once: before that \
 you can't tell whether a thing is there.";
 
-/// What is so of `see` while they don't want to be watched, told beside that setting (contract 0.400).
+/// What is so of `see` while they don't want to be watched, told beside that setting (contract 0.402).
 pub const UNWATCHED: &str = " While watching_desk is off you take no picture by yourself. When they ask \
 you something only a picture tells, their asking is the yes to one, and see takes it.";
 
