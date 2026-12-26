@@ -5854,3 +5854,162 @@ async fn the_come_back_counts_requests() {
     let out = json!({"cases": cases, "talks": talks});
     std::fs::write(file("COUNT_OUT"), serde_json::to_vec_pretty(&out).unwrap()).unwrap();
 }
+
+/// A line as `hearing/line` gives it, with its words.
+fn heard_words(id: &str, words: &str) -> Fresh {
+    Fresh {
+        lines: vec![json!({"line": id, "called": {"open": false}, "words": words}).to_string()],
+        line_ids: vec![id.into()],
+        worded: true,
+        heard: vec![crate::stream::Heard {
+            at_us: 1_000_000,
+            line: id.into(),
+            text: words.into(),
+            to_lamp: None,
+        }],
+        ..Fresh::default()
+    }
+}
+
+fn read_again(id: &str, words: Option<&str>) -> Fresh {
+    let mut told = json!({"line": id, "called": {"open": false}});
+    if let Some(words) = words {
+        told["words"] = words.into();
+    }
+    Fresh {
+        again: vec![crate::stream::Again {
+            line: id.into(),
+            told: told.to_string(),
+            words: words.map(Into::into),
+        }],
+        ..Fresh::default()
+    }
+}
+
+fn by_name(id: &str) -> Fresh {
+    let called = pai_msgs::Called {
+        open: true,
+        why: Some(pai_msgs::CalledWhy::Name),
+    };
+    Fresh {
+        called: vec![(id.into(), called)],
+        ..Fresh::default()
+    }
+}
+
+/// Every word the model is given in its ask `n`, once it has had it.
+async fn asks_until(stream: &mut Stream, model: &Scripted, n: usize) -> String {
+    let began = Instant::now();
+    let mut at = 70_000_000;
+    while model.asked().len() <= n && began.elapsed() < Duration::from_secs(3) {
+        at += 30_000_000;
+        stream.poll(at, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let ask = &model.asked()[n];
+    let said = ask
+        .messages
+        .iter()
+        .filter_map(|one| one["content"].as_str());
+    said.collect::<Vec<_>>().join("\n")
+}
+
+const KING: &str = "King Lamb. What's the weather?";
+const HEY: &str = "Hey, Lamp. What's the weather?";
+const NOTED: &str = "seeing: a man\nlistening: nothing\nactions: none";
+
+/// A line has one text, the newest: read a second time before any step was told of it, it is told with
+/// those words alone. That it called the lamp by its name was judged by the first ones, and isn't said
+/// of these; one with other marks and capitals alone is the same line.
+#[tokio::test]
+async fn a_line_read_again_before_it_is_told_has_its_new_words() {
+    for (better, named) in [(HEY, false), ("King lamb, what's the weather?", true)] {
+        let model = Scripted::new(vec![Turn::says(&[NOTED]), Turn::says(&[NOTED])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        // The first step runs meanwhile.
+        stream.poll(1_000_000, &awake(), Fresh::default());
+        stream.poll(1_000_001, &awake(), heard_words("l-1", KING));
+        stream.poll(1_000_002, &awake(), by_name("l-1"));
+        stream.poll(1_000_003, &awake(), read_again("l-1", Some(better)));
+        let told = asks_until(&mut stream, &model, 1).await;
+        assert!(!told.contains("King Lamb. What"), "{told}");
+        assert_eq!(told.matches(better).count(), 1, "{told}");
+        assert!(!told.contains("read a second time"), "{told}");
+        assert_eq!(told.contains(r#""why":"name""#), named, "{told}");
+        assert!(told.contains("your_voice_is_answering_this"), "{told}");
+    }
+}
+
+/// Read a second time after a step was told of it, or while one is: the next is told so once, and the
+/// history has the new words. The same words with other marks are no news.
+#[tokio::test]
+async fn a_line_read_again_after_it_was_told_is_told_as_that() {
+    let note = "A line you were told before, now read a second time and better:";
+    for (again, during, want) in [
+        (
+            Some(HEY),
+            true,
+            Some(format!("they said to you: \"{HEY}\"")),
+        ),
+        (
+            Some(HEY),
+            false,
+            Some(format!("they said to you: \"{HEY}\"")),
+        ),
+        (
+            None,
+            false,
+            Some("it was a sound, and nobody said a word".to_owned()),
+        ),
+        (Some("King lamb, what's the weather?"), false, None),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[NOTED]); 4]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut first = heard_words("l-1", KING);
+        first.called = by_name("l-1").called;
+        stream.poll(1_000_000, &awake(), first);
+        // The first step has it. It is still at it, or whole and the next one is too.
+        let told_by = if during { 1 } else { 2 };
+        asks_until(&mut stream, &model, told_by - 1).await;
+        stream.poll(80_000_000, &awake(), read_again("l-1", again));
+        let told = asks_until(&mut stream, &model, told_by).await;
+        assert_eq!(told.contains(note), want.is_some(), "{told}");
+        if let Some(want) = &want {
+            assert!(told.contains(want), "{want} in {told}");
+        }
+        assert!(!told.contains("King Lamb. What"), "{told}");
+        let next = asks_until(&mut stream, &model, told_by + 1).await;
+        assert!(!next.contains(note), "once: {next}");
+        assert!(!next.contains("King Lamb. What"), "{next}");
+        assert_eq!(next.contains(HEY), again == Some(HEY), "{next}");
+    }
+}
+
+/// A step that was told of a line and failed tells it again, with the words it has by then, and not that
+/// it was read a second time. After a forget no second reading brings a line back.
+#[tokio::test]
+async fn a_failed_step_and_a_forget_tell_no_second_reading() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).ending(End::Failed),
+        Turn::says(&[NOTED]),
+        Turn::says(&[NOTED]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), heard_words("l-1", KING));
+    stream.poll(1_000_001, &awake(), read_again("l-1", Some(HEY)));
+    for n in [1, 2] {
+        let told = asks_until(&mut stream, &model, n).await;
+        assert!(told.contains(HEY) && !told.contains("King Lamb"), "{told}");
+        assert!(!told.contains("read a second time"), "{told}");
+    }
+    let model = Scripted::new(vec![Turn::says(&[NOTED]); 3]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), heard_words("l-1", KING));
+    asks_until(&mut stream, &model, 1).await;
+    stream.afresh("opening".into());
+    stream.forget_said();
+    stream.poll(90_000_000, &awake(), read_again("l-1", Some(HEY)));
+    let next = model.asked().len();
+    let told = asks_until(&mut stream, &model, next).await;
+    assert!(!told.contains("weather"), "{told}");
+}
