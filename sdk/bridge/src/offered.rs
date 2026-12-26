@@ -396,17 +396,31 @@ pub fn gone(topic: &str) -> String {
     format!("{topic} is no longer sent: {instead}.")
 }
 
+/// Whether `end` is what the bus tells of a service, after its name.
+fn of_an_ask(end: &str) -> bool {
+    matches!(end, "/request" | "/reply" | "/done")
+}
+
+/// Whether `end` is what the bus tells of an action, after its name.
+fn of_an_action(end: &str) -> bool {
+    matches!(end, "/feedback" | "/result" | "/status")
+        || (end.strip_prefix("/goal"))
+            .or_else(|| end.strip_prefix("/cancel"))
+            .is_some_and(of_an_ask)
+}
+
 /// Whether `topic` is what the bus tells of a service or an action of the lamp's.
 fn of_a_service(topic: &str) -> bool {
-    let ask = |end: &str| matches!(end, "/request" | "/reply" | "/done");
     let ends = |name: &&str| topic.strip_prefix(*name);
-    SERVICES.iter().filter_map(ends).any(ask)
-        || ACTIONS.iter().filter_map(ends).any(|end| {
-            matches!(end, "/feedback" | "/result" | "/status")
-                || (end.strip_prefix("/goal"))
-                    .or_else(|| end.strip_prefix("/cancel"))
-                    .is_some_and(ask)
-        })
+    SERVICES.iter().filter_map(ends).any(of_an_ask)
+        || ACTIONS.iter().filter_map(ends).any(of_an_action)
+}
+
+/// Whether `topic` is one of [`NOT_OFFERED`], or what the bus tells of a service or an action that is.
+pub fn not_offered(topic: &str) -> bool {
+    (NOT_OFFERED.iter())
+        .filter_map(|name| topic.strip_prefix(name))
+        .any(|end| end.is_empty() || of_an_ask(end) || of_an_action(end))
 }
 
 /// Whether `topic` is on a list of those programs are offered.
@@ -418,7 +432,7 @@ fn is_offered(topic: &str) -> bool {
 /// publishes on it, or made it.
 pub fn why_not(topic: &str, type_name: &str, a_clients: bool) -> Option<String> {
     let offered = is_offered(topic) && !never_offered(topic);
-    let looked_at = NOT_OFFERED.contains(&topic) || never_offered(topic);
+    let looked_at = not_offered(topic) || never_offered(topic);
     // What says no type on the virtual lamp is a stand-in somebody runs there by hand.
     let by_hand = pai_bus::sim_units::SIM_PATHS && type_name == UNDECLARED;
     let a_programs = type_name == CLIENT_TYPE || (type_name == UNDECLARED && a_clients) || by_hand;

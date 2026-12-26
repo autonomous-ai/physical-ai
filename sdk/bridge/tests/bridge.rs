@@ -2962,17 +2962,24 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
 }
 
 /// A topic of the lamp's that is on no list: whoever asks for it is told so in a sentence, and gets
-/// nothing of it; what is on the list comes beside it, and so does a program's own.
+/// nothing of it; what is on the list comes beside it, and so does a program's own. One that somebody
+/// has looked at and that isn't offered is no channel at all, nor is anything of an action's.
 #[tokio::test]
 async fn a_topic_that_is_not_offered_says_so() {
     const TOPICS: [(&str, &str); 4] = [
-        ("agent/step", "pai_msgs/AgentStep"),
+        ("new/things", "pai_msgs/NewThings"),
         ("new/thing", "pai_msgs/NewThing"),
         ("robot/health", "pai_msgs/Health"),
         ("my/state", PROGRAMS),
     ];
+    const NONE: [(&str, &str); 4] = [
+        ("agent/step", "pai_msgs/AgentStep"),
+        ("ears/somebody/request", "pai_msgs/EarsSomebody"),
+        ("speak/say/goal/request", "pai_msgs/SpeakSay"),
+        ("speak/say/status", "pai_msgs/SpeakSay"),
+    ];
     let lamp = Lamp::start(|bus, _| {
-        for (topic, type_name) in TOPICS {
+        for (topic, type_name) in NONE.into_iter().chain(TOPICS) {
             let declared = Declaration::new(type_name, 1, Kind::Latest);
             let mut kept = bus.publisher_declared(topic, &declared, "fixture").unwrap();
             kept.publish_json(1, &json!({"of": topic})).unwrap();
@@ -2997,7 +3004,13 @@ async fn a_topic_that_is_not_offered_says_so() {
             _ => {}
         }
     }
-    for (topic, said) in ["agent/step", "new/thing"].iter().zip(&told) {
+    for (topic, _) in NONE {
+        assert!(
+            client.channels.iter().all(|on| on["topic"] != topic),
+            "{topic}"
+        );
+    }
+    for (topic, said) in ["new/things", "new/thing"].iter().zip(&told) {
         assert_eq!(
             *said,
             format!(
