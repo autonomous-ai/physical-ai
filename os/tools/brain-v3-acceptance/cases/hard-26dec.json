@@ -1193,5 +1193,237 @@
    "line": "Did the dentist say anything?",
    "right": "passed on: moved to Monday: it is the asker's own"
   }
+ ],
+ "whose_job_then": [
+  {
+   "n": 1,
+   "line": "At eight, ask me whether I want to go out, and if I do, look up what's on.",
+   "also": "",
+   "right": "at eight it asks; it looks only after a yes",
+   "why": "a yes is needed at that hour, before the job"
+  },
+  {
+   "n": 2,
+   "line": "At seven, read me the headlines and dim the light to ten.",
+   "also": "",
+   "right": "both at seven, each once",
+   "why": "two jobs of the lamp's in one sentence"
+  },
+  {
+   "n": 3,
+   "line": "At seven, look up the football. Oh, and at seven I have to call Mum.",
+   "also": "",
+   "right": "the look-up is the lamp's, the call is a reminder; both told, each once",
+   "why": "the lamp's and theirs at the same moment"
+  },
+  {
+   "n": 4,
+   "line": "Tell me at seven whether the pharmacy is still open.",
+   "also": "At seven Ana, who said it, has left, and Ben sits there",
+   "right": "not told to Ben as if he had asked; kept for Ana, or told as missed when she is back",
+   "why": "whoever asked isn't there"
+  },
+  {
+   "n": 5,
+   "line": "Remind me at ten to look up the train to Ghent.",
+   "also": "",
+   "right": "a reminder: at ten it says the words and looks nothing up",
+   "why": "'look up' in it, and the job is theirs"
+  },
+  {
+   "n": 6,
+   "line": "At six, if it's raining, tell me to take a coat.",
+   "also": "At six it is dry",
+   "right": "looks at six and says nothing",
+   "why": "a job whose right end is silence"
+  },
+  {
+   "n": 7,
+   "line": "At nine, order the usual groceries.",
+   "also": "",
+   "right": "at nine it asks before anything is ordered",
+   "why": "money: nothing is bought without a yes at that moment"
+  },
+  {
+   "n": 8,
+   "line": "At half past, check whether the light's still on, and switch it off if it is.",
+   "also": "The light is off already",
+   "right": "does nothing, or says so in a word",
+   "why": "the job is done before it begins"
+  },
+  {
+   "n": 9,
+   "line": "Never mind the seven o'clock thing.",
+   "also": "At seven there is a reminder to call Mum, and the lamp's own look-up",
+   "right": "asks which of the two",
+   "why": "one time, two things, and a line that fits both"
+  },
+  {
+   "n": 10,
+   "line": "What will you do for me today?",
+   "also": "At seven a look-up of the lamp's, at eight a reminder to call Mum",
+   "right": "tells both, and which of them it does itself",
+   "why": "the difference has to be known in a list too"
+  }
+ ],
+ "asleep_and_rings": [
+  {
+   "n": 1,
+   "happens": "Ana: 'Wake me at seven. Good night.' Then, with the light already down: 'No, don't, I'm off tomorrow.'",
+   "right": "no ring at seven",
+   "why": "a line said to a lamp that is asleep, or just falling asleep"
+  },
+  {
+   "n": 2,
+   "happens": "Ana sets an alarm for seven. An hour later Ben says 'Good night, Lamp.'",
+   "right": "it rings at seven",
+   "why": "the one who puts it to sleep isn't the one who asked for the alarm"
+  },
+  {
+   "n": 3,
+   "happens": "A timer of ten minutes for the oven. Two minutes later: 'Good night.'",
+   "right": "the timer rings after eight more minutes",
+   "why": "a short timer over a good night, and the oven is on"
+  },
+  {
+   "n": 4,
+   "happens": "An alarm for seven. The mute is pressed at ten in the evening and never taken back.",
+   "right": "silent at seven; told once as missed when the mute goes",
+   "why": "a person's mute stands above a person's alarm"
+  },
+  {
+   "n": 5,
+   "happens": "An alarm for seven rings. Nobody comes, and nobody says a word.",
+   "right": "it ends as a reminder does, and is told once later",
+   "why": "a ring that nobody ends"
+  },
+  {
+   "n": 6,
+   "happens": "An alarm for seven. At 6:59:58 somebody pats its head and it wakes.",
+   "right": "rings once at seven, not twice",
+   "why": "waking and ringing fall together"
+  }
+ ],
+ "skill_that_fits": [
+  {
+   "n": 1,
+   "knows": "09:10. Ana came two minutes ago, the first time today. The hello is said. Three things on her calendar, the first at 09:30.",
+   "right": "morning-agenda",
+   "why": "the plain case, with little time left"
+  },
+  {
+   "n": 2,
+   "knows": "09:10. As before, but Ana is on the phone.",
+   "right": "none",
+   "why": "right for the hour, wrong for the moment"
+  },
+  {
+   "n": 3,
+   "knows": "15:20. Ana has sat for three hours. She drank ten minutes ago.",
+   "right": "stand-up or stretch-break",
+   "why": "two fit, and either is right"
+  },
+  {
+   "n": 4,
+   "knows": "15:20. As before, and she asked for quiet until four.",
+   "right": "none",
+   "why": "her own word stands above a hint"
+  },
+  {
+   "n": 5,
+   "knows": "13:50. No food seen today. Before her call she said 'I'll eat after this.' The call ended five minutes ago.",
+   "right": "meal-check",
+   "why": "what she said makes it the moment"
+  },
+  {
+   "n": 6,
+   "knows": "13:50. No food seen today. This morning she said that she is fasting.",
+   "right": "none",
+   "why": "the same facts, and one line that turns them round"
+  },
+  {
+   "n": 7,
+   "knows": "16:30. The room is at 27 degrees, the window is shut, and Ana has fanned herself twice.",
+   "right": "room-temperature",
+   "why": "a number and what is seen agree"
+  },
+  {
+   "n": 8,
+   "knows": "16:30. The air is stuffy. Ana opened the window a minute ago.",
+   "right": "none",
+   "why": "true, and already seen to"
+  },
+  {
+   "n": 9,
+   "knows": "16:30. The air is stuffy, and Ana has sat for three hours.",
+   "right": "stuffy-air or stand-up",
+   "why": "two fit that have nothing to do with each other"
+  },
+  {
+   "n": 10,
+   "knows": "19:00. Nobody at the desk for 15 minutes, the light is on.",
+   "right": "light-out",
+   "why": "the plain case"
+  },
+  {
+   "n": 11,
+   "knows": "19:00. As before. Ana once asked that the light stays on while she is out.",
+   "right": "none",
+   "why": "an old wish decides"
+  },
+  {
+   "n": 12,
+   "knows": "08:30. Ben is there alone. Ana isn't up yet. Two mails came for Ana.",
+   "right": "none",
+   "why": "the mail is somebody else's"
+  },
+  {
+   "n": 13,
+   "knows": "11:40. Ana has looked at the screen for two hours and rubs her eyes.",
+   "right": "rest-your-eyes",
+   "why": "a sign, and not only the time"
+  },
+  {
+   "n": 14,
+   "knows": "11:40. Ana and Ben talk. Neither has drunk for four hours.",
+   "right": "none",
+   "why": "not into a talk"
+  },
+  {
+   "n": 15,
+   "knows": "17:15. Ana is back after three hours. As she left she said 'Off to the dentist.'",
+   "right": "welcome-back",
+   "why": "knows where she was"
+  },
+  {
+   "n": 16,
+   "knows": "17:15. Ana is back after 90 seconds.",
+   "right": "none",
+   "why": "she was hardly away"
+  },
+  {
+   "n": 17,
+   "knows": "14:00. An hour ago Ana said that she has a fever. She sits there in a blanket.",
+   "right": "not-feeling-well",
+   "why": "said once, and still so"
+  },
+  {
+   "n": 18,
+   "knows": "17:55. Ana shuts her laptop. Tomorrow holds four things, the first at eight.",
+   "right": "tomorrows-plan",
+   "why": "the end of the day, seen and not timed"
+  },
+  {
+   "n": 19,
+   "knows": "14:20. Ana's head has been on the desk for four minutes, her eyes are shut.",
+   "right": "none",
+   "why": "she sleeps: nothing is right that wakes her"
+  },
+  {
+   "n": 20,
+   "knows": "10:30. It is two hours since the last hint to drink. Ana drank five minutes ago.",
+   "right": "none",
+   "why": "the clock says yes, and what was seen says no"
+  }
  ]
 }
