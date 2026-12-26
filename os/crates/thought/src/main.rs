@@ -249,76 +249,25 @@ struct Listed {
     on: Vec<pai_thought::fits::Skill>,
 }
 
-/// The skills' list as the opening tells it, one line a skill, from `skills/brief`'s reply
-/// (`{skills: [{skill, does, page, on, takes}]}`): those that run at once, then those done as work,
-/// by their page (contract 0.217), each kind with how a step asks for it. None for none.
+/// The ordinary step can start work from a page (0.217). Talk already
+/// has the functions for direct requests. The moment picker gets the
+/// full reply separately and uses each skill's `when` (0.326).
 fn skills_told(reply: &Value) -> Option<String> {
-    let (mut lines, mut works) = (Vec::new(), Vec::new());
-    for listed in reply["skills"].as_array()? {
-        // One somebody turned off, for good or until tomorrow, isn't there to pick (contract 0.296).
-        if matches!(
-            listed["turned"].as_str(),
-            Some("off" | "off_until_tomorrow")
-        ) {
-            continue;
-        }
-        if listed["page"] == true {
-            if let (Some(skill), Some(does)) = (listed["skill"].as_str(), listed["does"].as_str()) {
-                works.push(format!("- {skill}: {does}"));
-            }
-            continue;
-        }
-        // Those a person can ask for by name; the others start by themselves, and told of them the
-        // stream starts one beside what it means to say (core-loop-m2's count, c8057695509).
-        if listed["asked"] != true {
-            continue;
-        }
-        let (Some(skill), Some(does)) = (listed["skill"].as_str(), listed["does"].as_str()) else {
-            continue;
-        };
-        let steps: Vec<&str> = listed["on"]
-            .as_array()
-            .map(|on| on.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
-        let mut line = format!("- {skill}: {does}");
-        if !steps.is_empty() {
-            line.push_str(&format!(" Steps: {}.", steps.join(", ")));
-        }
-        for takes in listed["takes"].as_array().into_iter().flatten() {
-            let (Some(name), Some(about)) = (takes["name"].as_str(), takes["about"].as_str())
-            else {
-                continue;
-            };
-            let values: Vec<&str> = takes["one_of"]
-                .as_array()
-                .map(|one_of| one_of.iter().filter_map(Value::as_str).collect())
-                .unwrap_or_default();
-            let values = if values.is_empty() {
-                "true or false".to_owned()
-            } else {
-                values.join(", ")
-            };
-            line.push_str(&format!(" Takes `{name}` ({values}): {about}"));
-        }
-        lines.push(line);
-    }
-    let runs = (!lines.is_empty()).then(|| {
-        format!(
-            "The skills on this lamp. A skill runs only when a step asks for it: an action of kind \
-             skill names it in `what`, for one with steps `args.on` names the step, and what a skill \
-             takes goes in `args` by its name.\n{}",
-            lines.join("\n")
-        )
-    });
-    let works = (!works.is_empty()).then(|| {
-        format!(
-            "The skills that take you a while. A step starts one, at once, by an action of kind \
-             task: what it is to do, in a few words, then its name in `args.skill`.\n{}",
-            works.join("\n")
-        )
-    });
-    let told: Vec<String> = runs.into_iter().chain(works).collect();
-    (!told.is_empty()).then(|| told.join("\n\n"))
+    let pages: Vec<_> = reply["skills"]
+        .as_array()?
+        .iter()
+        .filter(|row| row["page"] == true && row["camera_waits"] != true)
+        .filter(|row| row["turned"].is_null() || row["turned"] == "on")
+        .filter_map(|row| {
+            let name = row["skill"].as_str()?;
+            let does = row["does"].as_str()?;
+            Some(format!("- {name}: {does}"))
+        })
+        .collect();
+    (!pages.is_empty()).then(|| format!(
+        "The skills that take you a while. To start one directly, write `- task: what to do {{\"skill\":\"NAME\"}}` with its name.\n{}",
+        pages.join("\n")
+    ))
 }
 
 /// Asks `act` of `pai-act`: what is told of it when it wasn't there to take it. What the lamp feels is told
@@ -1729,7 +1678,7 @@ mod tests {
             "character\nmanners\n{}\nseeing: ...",
             pai_thought::day::record_starts()
         );
-        let skills = "- dance: Dances to the music.";
+        let skills = "- find: Find a thing.";
         let day = Some("the person's page");
         let at_start = pai_thought::day::with_day(&with_skills(&opening, Some(skills)), day);
         // Without it first, then with it once given, the day's parts kept.
@@ -1874,37 +1823,40 @@ mod tests {
         }
     }
 
-    /// The skills' list closes the opening: one line a skill, its steps named, nothing for none.
+    /// An ordinary thought does not receive a second copy of the tools
+    /// for spoken requests, even if the tool has choices or named steps.
     #[test]
-    fn the_skills_list_is_told_one_line_a_skill() {
-        let reply = serde_json::json!({"brief": null, "skills": [
-            {"skill": "posture", "asked": true, "does": "Says which part to ease.", "on": ["neck", "trunk"]},
-            {"skill": "sip-of-water", "does": "Offers a sip."},
-            {"skill": "light-scenes", "asked": true, "does": "Sets the light.", "turned": "off"},
-            {"skill": "hum", "page": true, "does": "Hums.", "turned": "off_until_tomorrow"},
-            {"skill": "find", "does": "Looks for a thing.", "page": true},
-            {"skill": "dance", "asked": true, "does": "Dances to the music.", "turned": "on"},
-            {"skill": "pose", "asked": true, "does": "Changes the height.", "takes": [
-                {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
-                {"name": "slowly", "about": "Whether to take its time."}
-            ]}
+    fn spoken_tools_stay_out_of_the_ordinary_opening() {
+        let reply = serde_json::json!({"skills":[
+            {"skill":"move","asked":true,"does":"Call whenever someone asks the lamp to move.", "on":["turn","nod"]},
+            {"skill":"prepare-unplug","asked":true,"does":"Start a guarded fold."},
+            {"skill":"pose","asked":true,"does":"Change height.", "takes":[{"name":"pose","about":"How tall to stand.","one_of":["normal","sit"]}]},
+            {"skill":"posture","when":"When the person leans in.","does":"Ease the neck.", "on":["neck","trunk"]}
+        ]});
+        assert_eq!(skills_told(&reply), None);
+        let picks = pai_thought::fits::skills(&reply);
+        assert_eq!(picks.len(), 1);
+        assert_eq!(picks[0].name, "posture");
+        assert_eq!(picks[0].steps, ["neck", "trunk"]);
+    }
+
+    #[test]
+    fn the_ordinary_opening_lists_only_available_agent_pages() {
+        let reply = serde_json::json!({"skills":[
+            {"skill":"move","asked":true,"does":"Move on request."},
+            {"skill":"hum","page":true,"does":"Hum.","turned":"off_until_tomorrow"},
+            {"skill":"mail","page":true,"does":"Review mail.","turned":"off"},
+            {"skill":"scan","page":true,"does":"Scan a page.","camera_waits":true},
+            {"skill":"find","page":true,"does":"Find a thing."},
+            {"skill":"sort","page":true,"does":"Sort notes.","turned":"on"}
         ]});
         let told = skills_told(&reply).unwrap();
-        let lines: Vec<&str> = told.lines().collect();
-        assert!(lines[0].starts_with("The skills on this lamp."), "{told}");
-        assert_eq!(
-            lines[1..],
-            [
-                "- posture: Says which part to ease. Steps: neck, trunk.",
-                "- dance: Dances to the music.",
-                "- pose: Changes the height. Takes `pose` (normal, sit): How tall to stand. \
-                 Takes `slowly` (true or false): Whether to take its time.",
-                "",
-                "The skills that take you a while. A step starts one, at once, by an action of kind \
-                 task: what it is to do, in a few words, then its name in `args.skill`.",
-                "- find: Looks for a thing."
-            ]
+        let (how, pages) = told.split_once('\n').unwrap();
+        assert!(
+            how.contains(r#"- task: what to do {"skill":"NAME"}"#),
+            "{how}"
         );
+        assert_eq!(pages, "- find: Find a thing.\n- sort: Sort notes.");
         assert_eq!(skills_told(&serde_json::json!({"brief": null})), None);
         assert_eq!(skills_told(&serde_json::json!({"skills": []})), None);
     }
