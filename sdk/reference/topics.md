@@ -1505,22 +1505,24 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/EyesLight` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and at once when it moves by a fifth or more (at least 3 levels), with no picture, place or person. In office light the camera holds it near 120; after a look that found no face in a picture under 70, the eyes make the next from it lifted (eyes.md, "A dark picture"). Past its lifespan or absent means no light known: the camera shut or the eyes not looking
+How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and at once when it moves by a fifth or more (at least 3 levels), with no picture, place or person. In office light the camera holds it near 120; after a look that found no face in a picture under 70, the eyes make the next from it lifted (eyes.md, "A dark picture"). `dark` (contract 0.301): whether that is dark, by the eyes' own bound, turning only with a real change past it; the first look after the camera opens doesn't say it. Past its lifespan or absent means no light known: the camera shut or the eyes not looking
 
 - **Published by:** Eyes, with `PAI_BUS=on`; the eyes, with `PAI_BUS=on` (eyes.md, "A dark picture")
-- **Listened to by:** nothing yet: the room's light for the body or a skill to read
+- **Listened to by:** `pai-world`, its `dark` alone, for `world/state`'s `seen` (world.md); a skill may read it
 
 Fields of `EyesLight` (`crates/msgs/src/eyes_light.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `luma` | number | — | — |
+| `dark` | boolean (may be absent) | — | Whether that is dark, by the eyes' own word (contract 0.301): under what they lift a picture from. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "luma": 0.5
+  "luma": 0.5,
+  "dark": true
 }
 ```
 
