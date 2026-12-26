@@ -3985,6 +3985,10 @@ def happened_test():
            "PASS happened-numbers")
     for name, then in (("another", bob), ("nobody", line), ("nobody in view", by(unseen=True)), ("the same with no person", by(face="f1", who=0))):
         expect(f"happened: a name that was told and is then {name} fails", run([line, said, nod], [ada, said, nod], [then, said, nod]), 1, "FAIL happened-numbers")
+    numbered = lambda n: dict(by(face="f1", who=0), face={"n": n})
+    expect("happened: and with the name the face's number, passes", run([line, said, nod], [numbered(7), said, nod]), 0, "PASS happened-numbers")
+    expect("happened: another number than was told fails", run([line, said, nod], [numbered(7), said, nod], [numbered(8), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: another number with no name yet fails", run([dict(line, face={"n": 7}), said, nod], [numbered(8), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: a name that comes with other words fails", run([line, said, nod], [dict(ada, heard={**ada["heard"], "words": "I need"}), said, nod]), 1,
            "FAIL happened-numbers")
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
