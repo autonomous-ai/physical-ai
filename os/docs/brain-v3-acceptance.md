@@ -148,7 +148,7 @@ On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain
 
 ## The privacy slide: `slide-sleeps`
 
-A question answered, then the slide closed. `gate/muted` is muted for sleep (`asleep`), the senses stay shut all the while (`senses-shut`) and `expression/state` is asleep (`settles`). Opened again, it is awake before the next line (`awake-again`) and answers it (`answers-again`). Nobody touches it or tells it to wake.
+A question answered, then the slide closed. `gate/muted` is muted for sleep (`asleep`), the senses stay shut all the while (`senses-shut`) `expression/state` is asleep (`settles`) and the body folds (`lies-down`). Opened again, it is awake before the next line (`awake-again`), stands (`gets-up`) and answers it (`answers-again`). Nobody touches it or tells it to wake.
 
 ## What the scenes need
 

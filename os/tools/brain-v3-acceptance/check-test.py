@@ -1750,21 +1750,28 @@ def first_minute_test():
     expect("told-to-sleep: a hand that doesn't wake it fails", told_to_sleep(woken=False), 1, "FAIL a-hand-wakes-it")
     expect("told-to-sleep: deaf afterwards fails", told_to_sleep(answered=False), 1, "FAIL answers-again")
 
-    def slide_sleeps(reason="sleep", opened=True, settles=True, leaks=False):
+    def slide_sleeps(reason="sleep", opened=True, settles=True, leaks=False, lies=True, rises=True):
         r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False}).add(5.1, "gate/senses", {"open": True})
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, what's the time?", "finished": True}).outcome(17.0, "d1-1", "l1", took_ms=1000)
         r.add(25.0, "gate/muted", {"muted": True, "reason": reason}).add(25.1, "gate/senses", {"open": False, "why": "slide"})
+        r.add(24.0, "body/posture", {"stand": "standing"})
         r.add(26.0, "expression/state", {"asleep": settles})
+        if lies:
+            r.add(30.0, "body/posture", {"stand": "folded"})
         if leaks:
             r.add(30.0, "gate/senses", {"open": True})
         if opened:
             r.add(45.0, "gate/muted", {"muted": False}).add(45.1, "gate/senses", {"open": True})
+        if rises:
+            r.add(50.0, "body/posture", {"stand": "standing"})
         r.add(55.0, "voice/heard", {"text": "Hey Lamp, what day is it?", "finished": True}).outcome(57.0, "d2-1", "l2", took_ms=1000)
         return r.run("slide-sleeps")
     expect("slide-sleeps: passes", slide_sleeps(), 0, "PASS settles")
     expect("slide-sleeps: shut but not asleep fails", slide_sleeps(reason=None), 1, "FAIL asleep")
     expect("slide-sleeps: open and still asleep fails", slide_sleeps(opened=False), 1, "FAIL awake-again")
     expect("slide-sleeps: a feeling that stays awake fails", slide_sleeps(settles=False), 1, "FAIL settles")
+    expect("slide-sleeps: a body left standing fails", slide_sleeps(lies=False), 1, "FAIL lies-down")
+    expect("slide-sleeps: a body that never gets up fails", slide_sleeps(rises=False), 1, "FAIL gets-up")
     expect("slide-sleeps: a sense open meanwhile fails", slide_sleeps(leaks=True), 1, "FAIL senses-shut")
 
     r = Recording().world(4.0)
