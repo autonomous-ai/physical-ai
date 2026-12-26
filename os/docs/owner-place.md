@@ -135,7 +135,7 @@ place it used (#4337).
 
 ## What the mind does with it (Brain v3)
 
-`pai-setup` tells the area's name on the bus, kept (`setup/place`, contract 0.300):
+`pai-setup` tells the area's name on the bus, kept (`setup/place`, contract 0.302):
 after each set and clear, and at each start of the lamp. The position stays in the
 file. `pai-mind` goes by the name alone, and by no list of words:
 

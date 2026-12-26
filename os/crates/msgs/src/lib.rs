@@ -143,7 +143,7 @@ pub use memory_told::{
 /// person in the room said, who and when), and whether each was said to the
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), and the voice's care line (`voice/care`,
-/// contract 0.186), and the area a person set for where the lamp stands (`setup/place`, contract 0.300).
+/// contract 0.186), and the area a person set for where the lamp stands (`setup/place`, contract 0.302).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
