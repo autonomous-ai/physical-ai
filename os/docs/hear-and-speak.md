@@ -71,7 +71,7 @@ or that its own time ran out.
 
 **What the lamp had to say of its own, and hadn't begun,** ends as somebody's line turns out to be for it, like an answer
 it hadn't begun. The mind's ask says that it answers nobody (`answers: false`). Before 26 Dec it was said between the
-line and its answer, which then waited for it: 14 of 180 answers on the test lamp, 1 to 11 s each. Its asker reads that
+line and its answer, which then waited for it: 15 of 180 answers on the test lamp, 1 to 11 s each. Its asker reads that
 it wasn't heard. A line somebody is owed, a timer's or a program's, stays as it was: it is said once nobody talks, or
 after the answer if that was asked by then.
 
