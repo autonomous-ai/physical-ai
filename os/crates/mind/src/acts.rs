@@ -739,9 +739,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             "Stop what you are saying and doing, all of it, when the person asks you to stop or to \
              be quiet, however they say it. What you were saying is not gone on with. It is not \
              for one thing that has a function of its own, such as a timer, and not for somebody \
-             who only speaks of stopping. It is for this moment: quiet for a time they name is \
-             from_now_on. If they asked for nothing more, write only [quiet] once it is done. If \
-             they did, answer that.",
+             who only speaks of stopping. If they asked for nothing more, write only [quiet] once \
+             it is done. If they did, answer that.",
             json!({"type": "object", "properties": {}}),
         ),
         function(
@@ -760,7 +759,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
              would speak again at the next thing you notice. When it changes one they asked before, \
              give that one's number: this takes its place, and without it the old one still holds. \
-             Then tell them in a few words that you will, unless they want no word from you now.",
+             Then tell them in a few words that you will, also when you \
+             are to be quiet.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string",
                     "description": "one short sentence to yourself that says how things are from now on, \
