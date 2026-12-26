@@ -7,15 +7,8 @@
 //! a face in view and the voice resting, so a silence is the air's and not a
 //! missing person's or the night's.
 //!
-//! What they show with the skills' present numbers: the smoke makes Smoky
-//! air speak once and the dust makes Dusty air speak once, as meant; the
-//! slow rise makes Smoky air say nothing; and THE COOKING SPIKE MAKES SMOKY
-//! AIR SPEAK ONCE, as its design allows for a pan
-//! (`a_cooking_spike_gets_smoky_airs_line_once_...`). Dusty air, on V1's
-//! numbers since #9608 (over 35 for 5 minutes), speaks once on the smoke,
-//! the dust and the slow rise, every one of them dusty air in V1's terms,
-//! and not on the cooking spike, over 35 for a little over 4 minutes. The
-//! numbers are not changed here and the trace is not bent to hide it.
+//! Smoky air keeps its warning. Dusty air waits for a pick on every trace,
+//! even during a long spell. A sensor replay alone supplies no pick.
 use pai_msgs::AirState;
 use std::{
     fs,
@@ -24,15 +17,11 @@ use std::{
 
 /// The sensor's period (`AirState::declaration`), and each trace's step.
 const STEP_S: u64 = 5;
-/// Smoky air's level and rise, and Dusty air's level and hold, as their
-/// `skill.toml` say them, for the facts each trace is held to below. Dusty
-/// air's is over 35 (#9608): 35.05, as the sensor reads tenths.
+/// The smoke warning's existing measurements.
 const SMOKY_LEVEL: f32 = 150.0;
 const SMOKY_RISE: f32 = 100.0;
 const SMOKY_RISE_WITHIN_S: u64 = 180;
 const SMOKY_HOLD_S: u64 = 30;
-const DUSTY_LEVEL: f32 = 35.05;
-const DUSTY_HOLD_S: u64 = 300;
 
 fn skills_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
@@ -92,10 +81,10 @@ struct Shape {
 
 fn shape(name: &str) -> Shape {
     let readings = pm2_5(name);
-    let longest = |level: f32| {
+    let longest = |above: fn(f32) -> bool| {
         let (mut longest, mut since) = (0, None);
         for &(at, pm) in &readings {
-            if pm >= level {
+            if above(pm) {
                 longest = longest.max(at - *since.get_or_insert(at));
             } else {
                 since = None;
@@ -119,8 +108,10 @@ fn shape(name: &str) -> Shape {
         peak: readings.iter().map(|&(_, pm)| pm).fold(0.0, f32::max),
         // To a tenth, as the readings are.
         most_rise: (most_rise * 10.0).round() / 10.0,
-        over_smoky_s: longest(SMOKY_LEVEL),
-        over_dusty_s: longest(DUSTY_LEVEL),
+        over_smoky_s: longest(|pm| pm >= SMOKY_LEVEL),
+        over_dusty_s: longest(|pm| {
+            pai_msgs::AirDust::of_pm2_5(Some(pm)) == Some(pai_msgs::AirDust::Dusty)
+        }),
     }
 }
 
@@ -158,8 +149,7 @@ fn recorded(topic: &str, type_name: &str, seq: usize, at_us: u64, payload: &str)
 
 /// Readings as a recording in `dir`: each `air/state` at its own second,
 /// the voice resting from the start, and one face at the desk half a second
-/// before each reading (a face lasts 2 s to `pai-skills`), as Dusty air's
-/// `[[while]]` conditions needed before #9608, which reads no face now.
+/// before each reading, as in the original replays.
 fn recording(dir: &Path, readings: &[(u64, String)]) -> PathBuf {
     const FACE: &str =
         r#"{"faces":[{"confidence":0.9,"id":"p","xmax":0.6,"xmin":0.4,"ymax":0.6,"ymin":0.35}]}"#;
@@ -256,7 +246,7 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
         }
     );
     // Dust: 20 minutes up to 180, never more than 22.5 in 3 minutes, and
-    // over Dusty air's level for 89 minutes.
+    // over the sensor's dust mark for 89 minutes.
     assert_eq!(
         shape("dust"),
         Shape {
@@ -289,10 +279,7 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
             over_dusty_s: 5_095,
         }
     );
-    // Each trace is clearly on one side of each number, as the README says:
-    // at least twice it or at most half of it, but for Dusty air's 5
-    // minutes (#9608), which the smoke passes by under 3 and the cooking
-    // spike misses by under 1.
+    // Keep the warning's margins and the length of each spell visible.
     let (smoke, dust, spike, slow) = (
         shape("smoke"),
         shape("dust"),
@@ -300,33 +287,25 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
         shape("slow-rise"),
     );
     assert!(smoke.most_rise >= 2.0 * SMOKY_RISE && smoke.peak >= 2.0 * SMOKY_LEVEL);
-    assert!(smoke.over_smoky_s >= 2 * SMOKY_HOLD_S && smoke.over_dusty_s > DUSTY_HOLD_S);
-    assert!(dust.most_rise <= SMOKY_RISE / 2.0 && dust.over_dusty_s >= 2 * DUSTY_HOLD_S);
+    assert!(smoke.over_smoky_s >= 2 * SMOKY_HOLD_S);
+    assert!(dust.most_rise <= SMOKY_RISE / 2.0);
     assert!(spike.most_rise >= 2.0 * SMOKY_RISE && spike.peak >= 2.0 * SMOKY_LEVEL);
-    assert!(spike.over_smoky_s >= 2 * SMOKY_HOLD_S && spike.over_dusty_s < DUSTY_HOLD_S);
+    assert!(spike.over_smoky_s >= 2 * SMOKY_HOLD_S);
     assert!(slow.most_rise <= SMOKY_RISE / 2.0 && slow.peak > SMOKY_LEVEL);
-    assert!(slow.over_dusty_s >= 2 * DUSTY_HOLD_S);
+    assert!(slow.over_dusty_s > spike.over_dusty_s);
 }
 
-/// Smoke: 12 µg/m³, then up to 480 within a minute and 5 minutes there.
-/// Smoky air lifts, breathes amber and says its line once, 30 s after the
-/// air passed both its lines (at 200 s: 168, and 156 above the 3 minutes
-/// before), and nothing more while the smoke stays or clears. Dusty air
-/// says its line once too (#9608), 5 minutes after the air passed 35 (at
-/// 185 s): smoke is dusty air in V1's terms.
+/// Smoke still makes the warning run. No second, unsolicited dust line.
 #[test]
-fn smoke_makes_smoky_air_and_dusty_air_each_speak_once() {
+fn only_the_smoke_warning_starts_itself() {
     assert_eq!(does("smoky-air", "smoke"), smoky_run(230));
-    assert_eq!(does("dusty-air", "smoke"), [(485, "say".to_owned())]);
+    assert_eq!(does("dusty-air", "smoke"), []);
 }
 
-/// Dust: 30 µg/m³, up to 180 over 20 minutes and 65 minutes there. Dusty air
-/// says its line once, 5 minutes after the air passed 35 (at 345 s, #9608).
-/// Smoky air says nothing, though the air is over its level for 70 minutes:
-/// it never rose by 100 within 3 minutes.
+/// Ordinary dust without a pick starts neither skill.
 #[test]
-fn dust_makes_dusty_air_speak_once_and_smoky_air_never() {
-    assert_eq!(does("dusty-air", "dust"), [(645, "say".to_owned())]);
+fn dust_alone_starts_nothing() {
+    assert_eq!(does("dusty-air", "dust"), []);
     assert_eq!(does("smoky-air", "dust"), []);
 }
 
@@ -340,24 +319,18 @@ fn dust_makes_dusty_air_speak_once_and_smoky_air_never() {
 /// same shape, and the skill's `toast` case wants the line within 2
 /// minutes, so its SKILL.md says "Frying in the same room may set it off,
 /// once". The numbers are the skill's own, unchanged, and the trace is not
-/// shortened to pass. Dusty air says nothing: over 35 for 250 s, under its
-/// 5 minutes (#9608).
+/// shortened to pass. Dusty air still waits for a pick.
 #[test]
 fn a_cooking_spike_gets_smoky_airs_line_once_as_its_design_allows() {
     assert_eq!(does("smoky-air", "cooking-spike"), smoky_run(255));
     assert_eq!(does("dusty-air", "cooking-spike"), []);
 }
 
-/// A slow rise: 20 µg/m³ up to 200 over 90 minutes. Smoky air says
-/// nothing: the air ends over its level, but rose 6 in any 3 minutes, not
-/// 100. Dusty air says its line once (#9608), 5 minutes after the air
-/// passed 35 (at 755 s), and nothing more while it stays.
+/// A slow rise and then a long spell alone never start either skill.
 #[test]
-fn a_slow_rise_makes_dusty_air_speak_once_and_smoky_air_never() {
+fn a_slow_rise_and_a_long_spell_start_nothing() {
     assert_eq!(does("smoky-air", "slow-rise"), []);
-    assert_eq!(does("dusty-air", "slow-rise"), [(1_055, "say".to_owned())]);
-    // Left at 200 for 25 minutes more: still once, and Smoky air still
-    // says nothing.
+    assert_eq!(does("dusty-air", "slow-rise"), []);
     let mut longer = trace("slow-rise");
     let (end, top) = longer.last().cloned().unwrap();
     longer.extend(
@@ -365,7 +338,7 @@ fn a_slow_rise_makes_dusty_air_speak_once_and_smoky_air_never() {
             .step_by(STEP_S as usize)
             .map(|at| (at, top.clone())),
     );
-    assert_eq!(does_on("dusty-air", &longer), [(1_055, "say".to_owned())]);
+    assert_eq!(does_on("dusty-air", &longer), []);
     assert_eq!(does_on("smoky-air", &longer), []);
 }
 
@@ -404,25 +377,23 @@ fn trigger_of(skill_toml: &str) -> String {
         .join("\n")
 }
 
-/// The lamp kit refuses a lamp whose Smoky air or Dusty air has another
-/// `[trigger]` than the one the traces were shaped against. That one is
-/// written out in the kit, and is each skill's own, to the letter: a number
-/// changed in a `skill.toml` fails here until the traces, their README and
-/// the kit have been looked at again.
+/// The kit expects the smoke trigger verbatim and rejects a timed copy of Dusty air.
 #[test]
 fn the_lamp_kit_holds_each_skills_present_trigger() {
     let kit =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/air-replay.sh"))
             .unwrap();
-    for skill in ["smoky-air", "dusty-air"] {
-        let own = fs::read_to_string(skills_root().join(skill).join("skill.toml")).unwrap();
-        let own = trigger_of(&own);
-        assert!(own.contains("field = \"pm2_5\""), "{skill}: {own}");
-        let written = kit
-            .split_once(&format!("    {skill})\n      cat <<'EOF'\n"))
-            .and_then(|(_, rest)| rest.split_once("\nEOF\n"))
-            .unwrap_or_else(|| panic!("the kit writes out no trigger for {skill}"))
-            .0;
-        assert_eq!(written, own, "{skill}");
-    }
+    let dusty = fs::read_to_string(skills_root().join("dusty-air/skill.toml")).unwrap();
+    assert!(trigger_of(&dusty).is_empty());
+    assert!(kit.contains("    dusty-air) : ;;"));
+    let skill = "smoky-air";
+    let own = fs::read_to_string(skills_root().join(skill).join("skill.toml")).unwrap();
+    let own = trigger_of(&own);
+    assert!(own.contains("field = \"pm2_5\""), "{skill}: {own}");
+    let written = kit
+        .split_once(&format!("    {skill})\n      cat <<'EOF'\n"))
+        .and_then(|(_, rest)| rest.split_once("\nEOF\n"))
+        .unwrap_or_else(|| panic!("the kit writes out no trigger for {skill}"))
+        .0;
+    assert_eq!(written, own, "{skill}");
 }
