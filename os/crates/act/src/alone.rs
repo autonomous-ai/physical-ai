@@ -50,6 +50,9 @@ struct Line {
     came_us: u64,
     /// The mind said whom it was for.
     judged: bool,
+    by_hand: bool,
+    named: bool,
+    needs_judge: bool,
     ours: bool,
     harm: bool,
     how: How,
@@ -70,7 +73,10 @@ impl Alone {
     /// The lamp's name was heard, begun at `began_us`: in the newest line, or before the next.
     pub fn named(&mut self, began_us: u64) {
         match self.line.as_mut() {
-            Some(line) if line.has_no_name() && line.opened_by(began_us) => line.ours = true,
+            Some(line) if line.opened_by(began_us) => {
+                line.named = true;
+                line.reconsider();
+            }
             _ => self.name = Some(began_us),
         }
     }
@@ -80,8 +86,16 @@ impl Alone {
         if !heard.r#final {
             return;
         }
+        let needs_judge = heard
+            .words
+            .as_deref()
+            .is_some_and(pai_msgs::address::needs_judge);
         if let Some(line) = self.line.as_mut().filter(|line| line.id == heard.line) {
             line.harm |= heard.harm;
+            if heard.words.is_some() {
+                line.needs_judge = needs_judge;
+            }
+            line.reconsider();
             return;
         }
         let by_hand = matches!(
@@ -93,6 +107,9 @@ impl Alone {
             start_us: heard.start_us,
             came_us: now_us,
             judged: false,
+            by_hand,
+            named: false,
+            needs_judge,
             ours: by_hand || heard.harm,
             harm: heard.harm,
             how: How::Waits { broke: false },
@@ -100,7 +117,8 @@ impl Alone {
         };
         if self.name.is_some_and(|began_us| line.opened_by(began_us)) {
             self.name = None;
-            line.ours = true;
+            line.named = true;
+            line.reconsider();
         }
         let before = self.line.replace(line);
         self.owed = before.filter(|line| line.harm && line.how != How::Over);
@@ -217,9 +235,12 @@ impl Alone {
 }
 
 impl Line {
-    /// Whether it may still turn out to be the lamp's: a name heard now is the next line's otherwise.
-    fn has_no_name(&self) -> bool {
-        !self.judged && !self.ours && self.how != How::Over
+    /// A second reading can reveal a mention or correct one. Never replace
+    /// the mind's own verdict with a guess based on sound.
+    fn reconsider(&mut self) {
+        if !self.judged {
+            self.ours = self.by_hand || self.harm || self.named && !self.needs_judge;
+        }
     }
 
     /// Whether a name begun at `began_us` opened it: not one begun once it was over.
@@ -306,6 +327,33 @@ mod tests {
         alone.judged(&serde_json::from_value(not_ours).unwrap());
         alone.named(later);
         assert!(!due(&mut alone, later));
+    }
+
+    #[test]
+    fn a_late_sound_counts_but_a_mention_needs_the_mind() {
+        let end = NOW + 9_000_000;
+        for sound_first in [true, false] {
+            let mut alone = Alone::default();
+            if sound_first {
+                alone.named(end - 100_000);
+            }
+            alone.heard(&line("a", json!({"words":"I bought a new lamp."})), end);
+            if !sound_first {
+                alone.named(end - 100_000);
+            }
+            assert!(!alone.waits(end));
+            alone.heard(&line("a", json!({"words":"Caleb, can you hear me?"})), end);
+            assert!(alone.waits(end));
+            alone.heard(&line("a", json!({"words":"The lamp was on."})), end);
+            assert!(!alone.waits(end));
+            alone.heard(&line("b", json!({"start_us":end})), end);
+            assert!(!alone.waits(end), "sound was already accounted for");
+            alone.heard(
+                &line("c", json!({"words":"The lamp","opened":"touch"})),
+                end,
+            );
+            assert!(alone.waits(end));
+        }
     }
 
     #[test]

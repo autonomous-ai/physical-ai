@@ -34,3 +34,63 @@ pub fn address(text: &str) -> Option<std::ops::Range<usize>> {
     let end = text.len() - rest.len();
     Some(end - name.len()..end)
 }
+
+/// With a sure sound, does the wording still need a verdict? An ordinary
+/// mention can produce the same sound. If the reader missed the name
+/// altogether, the sound stands. A greeting may follow other people's words.
+pub fn needs_judge(text: &str) -> bool {
+    let mut mentioned = false;
+    let mut greeting = false;
+    let mut opening = true;
+    let mut rest = text;
+    let separator = |c: char| !c.is_alphanumeric();
+    while !rest.is_empty() {
+        rest = rest.trim_start_matches(separator);
+        let (word, tail) = rest.split_at(rest.find(separator).unwrap_or(rest.len()));
+        rest = tail;
+        if word.eq_ignore_ascii_case("lamp") {
+            let tail = rest.trim_start();
+            if greeting
+                || opening
+                    && (tail.is_empty()
+                        || tail.starts_with([',', '.', '!', '?', '，', '。', '！', '？']))
+            {
+                return false;
+            }
+            mentioned = true;
+        }
+        greeting = GREETINGS.iter().any(|g| word.eq_ignore_ascii_case(g));
+        opening &= SOUNDS.iter().any(|s| word.eq_ignore_ascii_case(s));
+    }
+    mentioned
+}
+
+#[cfg(test)]
+mod tests {
+    use super::needs_judge;
+
+    #[test]
+    fn a_mention_still_needs_a_verdict_even_under_a_sure_sound() {
+        for line in [
+            "I bought a new lamp for the living room.",
+            "Turn the lamp on.",
+            "Lamp shade",
+            "C’est une lamp.",
+        ] {
+            assert!(needs_judge(line), "{line}");
+        }
+        for line in [
+            "Caleb",
+            "Hey, mom!",
+            "Hey lamp",
+            "Lamp!",
+            "Lamp, wake up",
+            "No, thanks. Hey, LAMP! Light up.",
+            "What's the weather, hey Lamp?",
+            "Hey Lamp, turn the lamp on",
+            "lamplight",
+        ] {
+            assert!(!needs_judge(line), "{line}");
+        }
+    }
+}
