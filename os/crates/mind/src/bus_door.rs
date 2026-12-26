@@ -1619,7 +1619,24 @@ impl BusSenses {
         if let Some(by_words) = &by_words {
             so_far(found(by_words, now, recalling));
         }
-        let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
+        let words_took = began.elapsed();
+        let whole = told(&ask, within.saturating_sub(words_took));
+        // Past its time the answer goes on without what the line means, and nothing said so: a third of
+        // the questions of 26 December waited that long. Times only, never the words.
+        if by_words.is_some() {
+            let meaning = match &whole {
+                Ok(reply) if reply["ok"] != false => "there",
+                Ok(_) => "refused",
+                Err(_) => "not there",
+            };
+            eprintln!(
+                "pai-mind: memory for {}: words {} ms, meaning {meaning} after {} ms",
+                asked.line,
+                words_took.as_millis(),
+                began.elapsed().as_millis()
+            );
+        }
+        let reply = match (whole, by_words) {
             (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
             (Ok(reply), _) => reply,
             (Err(_), Some(by_words)) => by_words,
