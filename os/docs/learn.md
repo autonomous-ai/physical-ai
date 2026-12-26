@@ -32,17 +32,19 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   The learner uses `said_by` to find personal ids and `said_after` with that id to read just their lines.
   No speaker means no list entry. Today's events stay in the journal. The old room list stays on disk.
 - **What's new** starts after the last exchange processed for that speaker. The learner reads up to 6,400
-  lines per round in groups of 100, with local times. With a saved list it resumes on startup
-  from the newest 200 lines. With no list it begins at the oldest surviving line, continuing
-  from the last batch written in the next quiet round. It skips the
-  model call when there is nothing new. A failure for one person leaves the others free to update.
+  lines per round in groups of 100, with local times. It compares the newest exchange id
+  (`said_by` with `back: 0`) with each speaker's saved progress. It skips the model when
+  there is nothing new. A failure for one person leaves the others free to update.
 - **A conversation at a time** (a pause of over 5 min ends one; at most 40
   lines), since small pieces are learned better, oldest first, each asked with the list the one
   before made.
-- **The list as it is** is `memory/page`'s `learned` page (with `who`, that person's), and the new one
-  replaces it by `memory/remember`'s `{op: "learned", from, list}` (with `person`, theirs), written after
-  each conversation, so one that fails loses none before it
-  ([memory.md](memory.md), "The pages").
+- **Resume after a restart.** Each successful batch sends `{op: "learned", from, person, list, through}`
+  to `memory/remember`. Memory saves the list and its last exchange id (`through`) together.
+  The next `memory/page` read for that person returns both from the same file. The learner
+  passes that id to `said_after` even when the list has no facts. It starts with the first
+  surviving line if the page is missing or predates saved progress. A crash before the
+  replacement leaves the previous batch intact. A crash after it resumes at the first
+  unread exchange, even if the acknowledgment was lost.
 - **A failure** (memory not answering, no key, the model's refusal, no list in
   its answer or an entry that isn't text) leaves the list as it was and tries
   again 5 minutes later, said once in the journal until it changes. **An empty
@@ -56,8 +58,8 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   the lists' one mark on. `pai-learn` takes
   the mark (`{op: "learned", begin: true}`) before it reads the talk and gives it
   back with the list, so memory refuses a list made across a forget
-  (`forgotten`). When the mark changes it discards each speaker's progress and retries.
-  Each missing list is rebuilt from that speaker's remaining history, as on first install.
+  (`forgotten`). A change of mark clears the in-memory cache. Surviving lists retain
+  their own positions. Each removed list is rebuilt from its speaker's remaining history.
   Each round that made any is one journal line:
   the entry count, line count and elapsed milliseconds.
 - **Both readers** ask for the same `learned` page by id. The talker reads it for a known speaker or

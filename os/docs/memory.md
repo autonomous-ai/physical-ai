@@ -161,7 +161,11 @@ They start with `--bus-root`.
   with the owner's own name kept, on these pages alone, since a wrong name is
   corrected here (the PM, 24 Dec). Written whole by `memory/remember`'s
   `learned` op from `pai-learn.service` alone, to a new file renamed over the
-  old one, so a reader sees one list whole. An empty list removes it.
+  old one, so a reader sees one list whole. A personal page begins with a private
+  Markdown comment holding `through`, the last exchange id of the batch. It is
+  removed from the text before the page is read. Only the learner receives it
+  as a separate field in the same answer ([0.176](contract/0.176.md)). An empty
+  list with progress keeps the comment alone. Forgetting the page removes both.
 - **Moments kept for good** (contract 0.103), in `moments/`: a birthday or big
   news, as `pai-thought` hands it over while it still has the picture. Each is
   the picture and a page (when, what the lamp felt, what happened, the full

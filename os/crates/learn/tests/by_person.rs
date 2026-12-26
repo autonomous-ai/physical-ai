@@ -16,6 +16,7 @@ const CY: &str = "p-00000000000000cc";
 struct Lamp {
     store: Days,
     lists: BTreeMap<String, Vec<String>>,
+    through: BTreeMap<String, u64>,
 }
 
 impl Lamp {
@@ -49,6 +50,8 @@ impl World for Lamp {
         }
         let who = body["person"].as_str().unwrap().to_owned();
         let list = serde_json::from_value(body["list"].clone()).unwrap();
+        self.through
+            .insert(who.clone(), body["through"].as_u64().unwrap());
         self.lists.insert(who, list);
         Ok(json!({"ok": true}))
     }
@@ -58,11 +61,13 @@ impl World for Lamp {
         let id = body["who"].as_str().unwrap();
         let list = self.list(id);
         let text: String = list.iter().map(|line| format!("- {line}\n")).collect();
-        Ok(match id {
+        let mut reply = match id {
             ANA => json!({"ok": true, "text": text, "who": "Ana"}),
             BEN => json!({"ok": true, "text": text, "who": null}),
             _ => json!({"ok": true, "text": text}), // Previous memory service.
-        })
+        };
+        reply["through"] = json!(self.through.get(id));
+        Ok(reply)
     }
 
     fn engine(&mut self, input: &Value) -> Result<Vec<String>, String> {
@@ -98,6 +103,7 @@ fn what_a_known_person_told_the_lamp_reaches_their_own_list_and_nobody_elses() {
     };
     let mut lamp = Lamp {
         store: Days::open(options, NOW).unwrap(),
+        through: BTreeMap::new(),
         lists: BTreeMap::from([("everyone".into(), vec!["Old mixed profile".into()])]),
     };
     let mut learner = Learner::default();
