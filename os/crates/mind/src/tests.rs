@@ -16547,6 +16547,49 @@ async fn who_set_it_up_is_kept_once_they_said_so_themselves() {
     }
 }
 
+/// What only the owner may ask for, while nobody is known to be: the talk is told that it may be them, and how
+/// it asks. Of somebody who isn't, nothing is said of it.
+#[tokio::test]
+async fn what_only_the_owner_may_ask_for_has_it_find_out_who_that_is() {
+    for may_be in [true, false] {
+        let delete = json!({"skill": "movie"});
+        let turns = vec![
+            Turn::says(&[]).calling(tasks::REMOVE_SKILL, delete),
+            Turn::says(&["Who set me up, was it you?"]),
+            Turn::says(&[]).calling(acts::FORGET_ME, json!({})),
+            Turn::says(&["All of it?"]),
+        ];
+        let handed = Handed::answering(Ok(()));
+        let stage = Stage::default().answering(acts::CHECK_OWNER, Ok(json!({"owner": false})));
+        let senses = Arc::new(Remembers::default());
+        senses.nobodys.store(may_be, Ordering::SeqCst);
+        let (model, kept) = (Scripted::new(turns), Arc::new(Kept::default()));
+        let mind = Mind::with_tasks(model.clone(), senses, kept, Arc::new(stage), handed.clone());
+        for (n, words) in ["Delete movie.", "Forget everything about me."]
+            .iter()
+            .enumerate()
+        {
+            let line = format!("l-{n}");
+            hear(
+                &mind,
+                Line {
+                    line,
+                    ..from("7", words)
+                },
+            )
+            .await;
+        }
+        assert!(handed.asks().is_empty());
+        let asked = model.asked();
+        let told = |n: usize| json!(asked[n].messages.last()).to_string();
+        for (n, why) in [(1, "owner_not_known_yet"), (3, "if_they_set_you_up")] {
+            assert_eq!(told(n).contains(why), may_be, "{}", told(n));
+            assert_eq!(told(n).contains(crate::set_up::NAME), may_be, "{}", told(n));
+        }
+        assert_eq!(told(1).contains("owner_only"), !may_be, "{}", told(1));
+    }
+}
+
 /// "I'm unplugging you" (contract 0.320): a skill that asks them once it began begins at once, and what
 /// they say to that, whoever they are, goes with its next run: a yes or a no. The model's own word never
 /// does, whatever it writes.

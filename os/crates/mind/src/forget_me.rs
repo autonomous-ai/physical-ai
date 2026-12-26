@@ -75,6 +75,11 @@ fn would_go(owner: Option<bool>, monitored: bool) -> Vec<String> {
     would_go
 }
 
+/// What goes besides for who set the lamp up.
+pub fn owners() -> String {
+    [TOWN, LOGS, WORK].join(", ")
+}
+
 const THEIRS: &str = "what they told you and asked of you, and your talks";
 const REMINDERS: &str = "their reminders and timers";
 /// What goes with one person's, as memory can't tell whose it is.

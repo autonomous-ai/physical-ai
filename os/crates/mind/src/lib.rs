@@ -3049,9 +3049,13 @@ impl Mind {
             Yes::Cut => return acts::not_taken(rules::why::CUT),
             Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => {
                 let page = self.remembered(Some(person)).await.person;
+                let may_be = page.as_ref().is_some_and(|page| page.may_have_set_up);
                 let owner = page.map(|page| page.owner);
                 let monitored = self.actors.has_monitored();
-                let ask = forget_me::ask_first(owner, monitored);
+                let mut ask = forget_me::ask_first(owner, monitored);
+                if may_be {
+                    ask["if_they_set_you_up"] = set_up::more_would_go(&forget_me::owners()).into();
+                }
                 return answer.asks_of(&yes, forget_me::will(owner, monitored), ask);
             }
         }
@@ -3352,6 +3356,11 @@ impl Mind {
                 let id = ask.id.clone();
                 let owner = blocking(move || actors.ask(acts::CHECK_OWNER, &id, &check)).await;
                 if !owner.is_ok_and(|v| v["owner"] == true) {
+                    // Nobody is known to be, and it may be them: then there is something to ask.
+                    let page = self.remembered(Some(who)).await.person;
+                    if page.is_some_and(|page| page.may_have_set_up) {
+                        return (None, set_up::nobody_yet());
+                    }
                     return (
                         None,
                         serde_json::json!({"ok":false,"why":"owner_only","error":"Only the owner can remove a personal skill."}),

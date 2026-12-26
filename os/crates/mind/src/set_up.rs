@@ -32,6 +32,22 @@ pub fn tool() -> Value {
     }})
 }
 
+/// What the talk is told in place of what only the owner may ask for, while it isn't known who that is and
+/// it may be whoever asks.
+pub fn nobody_yet() -> Value {
+    json!({"ok": false, "why": "owner_not_known_yet",
+        "next": format!("Nothing is done. Only whoever set you up may ask for this, and nobody has told you yet \
+                         who that was: it may have been them. Say so shortly, and call {NAME}.")})
+}
+
+/// The same beside "forget everything": what else would go then.
+pub fn more_would_go(owners: &str) -> String {
+    format!(
+        "Nobody has told you yet who set you up. If it was them, these could go too: {owners}. {NAME} asks \
+             them that; then they ask you again to forget everything."
+    )
+}
+
 /// What the talk is told of what they said, once memory has it or hasn't (`why`).
 fn told(yes: bool, why: Option<&str>) -> Value {
     match (why, yes) {
