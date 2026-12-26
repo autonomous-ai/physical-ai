@@ -571,6 +571,10 @@ an `answers`:
   moment told (a clock step after a failed one can tell a line again);
 - a talk in a moment that told no line is the lamp's own and answers nobody.
 
+A line may be judged the lamp's only after the step that heard it. What that step would say goes out with
+the line (`args.heard`, contract 0.233), and `pai-mind` doesn't say it once the line was said to the lamp:
+the talk answers that. The next moment tells why.
+
 `tests/opening40.rs` reads forty answers Qwen 4 wrote with this opening, one for each of desk trial 3's
 synthetic cases (`tests/fixtures/opening40-qwen.jsonl`, written 23 Dec at the tip `4fcbcfb844`). It
 pins which ones `record::parse` refuses, and how many name their mood with one of the four words, so a

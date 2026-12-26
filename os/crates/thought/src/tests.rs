@@ -1632,6 +1632,33 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
     }
 }
 
+/// A line is judged the lamp's only after the step that heard it. What the step would say goes out with that line,
+/// so that whoever says it knows the talk has it by then. An idea beside no line names none.
+#[tokio::test]
+async fn what_it_would_say_names_the_line_it_came_from() {
+    let says = "listening: he wants rhymes with lamp\nactions:\n- talk: clam, slam, ham\n";
+    for line in [true, false] {
+        let model = Scripted::new(vec![Turn::says(&[says])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let fresh = match line {
+            true => heard("what rhymes with lamp?"),
+            false => Fresh::default(),
+        };
+        let id = fresh.line_ids.first().cloned();
+        stream.poll(1_000_000, &awake(), fresh);
+        let out = until_said(&mut stream, 2_000_000, &awake()).await;
+        let step = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let actions = &step.expect("a step").actions;
+        let named: Vec<_> = (actions.iter())
+            .map(|action| action.args.get(pai_msgs::MindTalk::HEARD).cloned())
+            .collect();
+        assert_eq!(named, [id.map(|id| json!(id))], "{actions:?}");
+    }
+}
+
 /// What was left to the talker is told with why, as what is so to the next step and as what was from then on: its
 /// record comes back without it, and with nothing said of it the model wishes it again. Why is what is known of
 /// the line now, never the step's own "for me": whom it was for, and what the voice made of it.
@@ -1986,7 +2013,11 @@ async fn a_talk_may_name_a_line_the_moment_told_and_no_other() {
     let out = talk_step(&format!("listening: nothing\n{named}"), heard("hello")).await;
     let (step, _) = step_of(&out);
     assert_eq!(step.actions[0].answers, None);
-    assert_eq!(json!(step.actions[0].args), json!({"soft": true}));
+    // It says which line it came from, and no more of it.
+    assert_eq!(
+        json!(step.actions[0].args),
+        json!({"heard": "line-3", "soft": true})
+    );
     let stranger = "thought: x\nactions:\n- talk: answer {\"answers\": \"line-99\"}\n";
     let out = talk_step(stranger, heard("hello")).await;
     assert!(matches!(out.as_slice(), [Out::Refused(1, _)]), "{out:?}");

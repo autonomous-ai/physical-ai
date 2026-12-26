@@ -268,6 +268,9 @@ impl MindTalk {
     /// When the step that chose it began, on this boot's clock (contract 0.233): what the lamp said
     /// since, the stream didn't know.
     pub const CHOSEN_US: &str = "chosen_us";
+    /// The line the step was about, by its `hearing/line` id, when it wasn't known to be said to the lamp. Judged said to
+    /// the lamp, the talk answers it, and this isn't said beside that.
+    pub const HEARD: &str = "heard";
     /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
     /// as [`Self::task`], and never in `args`.
     pub const TASK: &str = "task";

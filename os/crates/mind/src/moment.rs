@@ -99,6 +99,8 @@ pub mod quiet {
     pub const UNSAID: &str = "unsaid";
     /// Its own words waited for no answer, and people there are talking to each other ([`crate::guest`]).
     pub const OTHERS_TALK: &str = "others_are_talking";
+    /// It was about a line that was said to the lamp, and the talk answers that.
+    pub const THE_TALKS: &str = "the_talks";
     /// Its own words, and none of a danger, while somebody is in need. As `pai-act` says of any hold: why stays
     /// on the lamp.
     pub const HELD: &str = "held";
@@ -193,6 +195,8 @@ pub struct Talk {
     pub forgot_us: Option<u64>,
     /// When the step that chose it began, if it says so ([`pai_msgs::MindTalk::CHOSEN_US`]).
     pub chosen_us: Option<u64>,
+    /// The line that step was about, not known to be the lamp's then ([`pai_msgs::MindTalk::HEARD`]).
+    pub heard: Option<String>,
 }
 
 impl Talk {
@@ -367,6 +371,9 @@ impl Mind {
             withheld: talk.withheld,
             forgot_us: talk.forgot_us,
             chosen_us: (talk.args.get(pai_msgs::MindTalk::CHOSEN_US)).and_then(Value::as_u64),
+            heard: (talk.args.get(pai_msgs::MindTalk::HEARD))
+                .and_then(Value::as_str)
+                .map(str::to_owned),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -460,6 +467,19 @@ impl Mind {
             let mut ends = ends.iter();
             ends.any(|(id, end)| id == line && *end != LineEnd::Silent)
         })
+    }
+
+    /// Whether `line` was said to the lamp, once that is settled: waited for until a talk due by `by` has to be
+    /// worded. Never settled, it is nobody's.
+    async fn is_the_talks(&self, line: &str, by: Instant) -> bool {
+        let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
+        loop {
+            match self.senses.said_to(line) {
+                Some(to) => return to != crate::held::SaidTo::Others,
+                None if Instant::now() >= until => return false,
+                None => tokio::time::sleep(crate::NEWER_LINE_LOOK_EVERY).await,
+            }
+        }
     }
 
     /// Whether the talker has `line`: heard it and answered it, or is still at it when a talk due
@@ -704,6 +724,7 @@ impl Mind {
             withheld: None,
             forgot_us: None,
             chosen_us: None,
+            heard: None,
         };
         let written = self.talk_or_write(talk, Instant::now(), true, |_| {}).await;
         written.quiet.as_deref() == Some(quiet::LATE)
@@ -799,6 +820,20 @@ impl Mind {
             };
             return self
                 .quiet(&mut reply, again, decide(false, Some(quiet::ALREADY_SAID)))
+                .await;
+        }
+        // Its step was about a line before that was judged the lamp's. It was said to the lamp: the
+        // talk answers it, and what the stream has to say to it is no second answer.
+        if !due
+            && let Some(line) = &talk.heard
+            && self.is_the_talks(line, by).await
+        {
+            let kept = Taken {
+                taken: vec![talk.id.clone()],
+                ..Taken::default()
+            };
+            return self
+                .quiet(&mut reply, kept, decide(false, Some(quiet::THE_TALKS)))
                 .await;
         }
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it

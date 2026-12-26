@@ -435,6 +435,7 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         quiet::UNSAID => Some(
             "not said: they had heard it from you already, or it no longer fitted what was going on",
         ),
+        quiet::THE_TALKS => Some("not said, your voice answered them"),
         quiet::SUPERSEDED => Some("not said: they spoke first"),
         quiet::ON_A_CALL => Some("not said: they are on the phone"),
         // The guest's question at the wording (core-loop-m2): nothing is said into others' talk.

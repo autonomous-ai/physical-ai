@@ -3659,7 +3659,10 @@ fn about(
 /// owner, 24 Dec, #12831 c8029674363), which hears the same line, answers it and does what they
 /// asked. Asked here too, a person had two answers, and the stream asked its own again at each new
 /// line. A line is said to the lamp when the step says so (`for me`), or `pai-call` does
-/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody.
+/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody. But it
+/// may be judged the lamp's after the step: what it would say goes on with that line
+/// ([`pai_msgs::MindTalk::HEARD`]), or it came behind the talk's answer as an idea of its own (8 of 19
+/// remarks beside an answer on the main test lamp, 26 Dec, #12992).
 fn its_own(
     mut record: record::Record,
     said: Option<&Listened>,
@@ -3670,10 +3673,17 @@ fn its_own(
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
         let written = lines.next();
-        let line = action.answers.take();
-        let Some(line) = line.filter(|line| for_me || called(line)) else {
+        let Some(line) = action.answers.take() else {
             return true;
         };
+        if !for_me && !called(&line) {
+            // It may yet be judged the lamp's: whoever says this will know.
+            if action.kind == record::Kind::Talk {
+                let heard = pai_msgs::MindTalk::HEARD.to_owned();
+                action.args.insert(heard, Value::from(line));
+            }
+            return true;
+        }
         theirs.extend(written);
         talks.extend((action.kind == record::Kind::Talk).then(|| What::Left {
             what: action.what.clone(),

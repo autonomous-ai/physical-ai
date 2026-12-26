@@ -3547,6 +3547,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
             answers: None,
             with: String::new(),
             chosen_us: None,
+            heard: None,
             task: None,
             withheld: None,
             forgot_us: None,
@@ -3589,6 +3590,7 @@ async fn what_the_thinking_may_not_keep_the_talk_does_not_either() {
             task: None,
             forgot_us: None,
             chosen_us: None,
+            heard: None,
             withheld: own,
         };
         let by = std::time::Instant::now() + Duration::from_secs(3);
@@ -3655,6 +3657,7 @@ async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
                     task: None,
                     forgot_us: step,
                     chosen_us: None,
+                    heard: None,
                     withheld: None,
                 };
                 let by = std::time::Instant::now() + Duration::from_secs(3);
@@ -3669,6 +3672,50 @@ async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
         for row in told {
             assert_eq!(row.forgot_us, Some(knows), "{} {own} {world:?}", row.what);
         }
+    }
+}
+
+/// The stream's step was about a line that nobody had judged yet. Said to the lamp, a "stop" too, the talk has it, and
+/// what the step would say to it is taken and never worded, also when the verdict comes a moment later. Said to
+/// somebody else, or never judged, or about no line, it is an idea of the lamp's own, and said.
+#[tokio::test]
+async fn what_a_step_would_say_to_a_line_of_the_talks_is_no_second_answer() {
+    use held::SaidTo;
+    for (heard, to, late, said) in [
+        (true, Some(SaidTo::TheLamp), false, false),
+        (true, Some(SaidTo::TheLamp), true, false),
+        (true, Some(SaidTo::ToHalt), false, false),
+        (true, Some(SaidTo::Others), false, true),
+        (true, None, false, true),
+        (false, Some(SaidTo::TheLamp), false, true),
+    ] {
+        let what = format!("{heard} {to:?} {late}");
+        let stage = Arc::new(Stage::default());
+        let hearing = Arc::new(Hearing::default());
+        let model = Scripted::new(vec![Turn::says(&["Clam, slam, ham."])]);
+        let mind = Mind::new(
+            model.clone(),
+            hearing.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let mut talk = json!({"id": "s-2-1", "what": "tell them some rhymes"});
+        if heard {
+            talk["args"] = json!({(pai_msgs::MindTalk::HEARD): "world-line-2"});
+        }
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let judge = async {
+            if late {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+            *hearing.said_to.lock().unwrap() = to;
+        };
+        let (_, decision) = tokio::join!(judge, mind.talk_by(talk, by, |_| {}));
+        assert_eq!(decision.said, said, "{what}");
+        let quiet = (!said).then_some(moment::quiet::THE_TALKS);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        assert_eq!(model.asked().len(), usize::from(said), "{what}");
     }
 }
 
@@ -10195,6 +10242,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         answers: None,
         with: String::new(),
         chosen_us: None,
+        heard: None,
         task: None,
         withheld: None,
         forgot_us: None,
@@ -10359,6 +10407,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
         }),
         with: String::new(),
         chosen_us: None,
+        heard: None,
         task: None,
         withheld: None,
         forgot_us: None,
@@ -10480,6 +10529,7 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
             }),
             with: String::new(),
             chosen_us: None,
+            heard: None,
             task: None,
             withheld: None,
             forgot_us: None,
@@ -13947,6 +13997,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
         }),
         with: String::new(),
         chosen_us: None,
+        heard: None,
         task: None,
         withheld: None,
         forgot_us: None,
@@ -14030,6 +14081,7 @@ async fn its_own_words_know_what_they_said_last() {
             }),
             with: String::new(),
             chosen_us: None,
+            heard: None,
             task: None,
             withheld: None,
             forgot_us: None,
@@ -14061,6 +14113,7 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
         }),
         with: String::new(),
         chosen_us: None,
+        heard: None,
     };
     // As long as `pai-act` gives a talk.
     let by = || std::time::Instant::now() + Duration::from_secs(3);
