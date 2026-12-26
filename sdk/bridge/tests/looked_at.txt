@@ -24,7 +24,7 @@ voice/decision: request kind tools task engine stage first_reply_ms host_request
 voice/exchange: request calls words_ms cue_ms chat_first_ms first_answer_audio_ms sent reply
 voice/heard: text finished locale request
 voice/line: text by source app request cut scope ask own answers
-voice/now: answers at_us
+voice/now: answers at_us owed
 voice/phrase: of mark at_us ended
 voice/playout: stamp session_id turn request start_us end_us level
 voice/progress: stamp session_id turn request state accepting_input event first_audio_us audio_generation held face offline hidden tapped accent
@@ -44,7 +44,7 @@ world/state: people_in_view known_in_view facing_lamp someone_talking talking_to
 # Shows what the lamp does or what the room sounds like, and names no line: told as it is.
 actions/done: server caller operation outcome reason elapsed_us request_id
 agent/step: what engine agent task store_id name outcome bytes_in bytes_out ms at_unix_ms
-apps/call: call app name args
+apps/call: call line app name args
 apps/called: call app result error
 apps/said: app name words
 body/joint_states: name position velocity effort commanded
@@ -165,7 +165,7 @@ robot/selftest: occasion started took verdict parts build lamp
 robot/shutdown_request: stamp source reason
 room/presence: someone someone_now nobody_s by
 room/stood_up: sitting_s side
-schedule/due: stamp store_id revision enabled ready pending waiting_for_clock oldest
+schedule/due: stamp store_id revision enabled ready pending waiting_for_clock oldest skill missed_skill
 seen/opt_in: on
 selftest/speaker: id verdict reason rise_db delay_ms cancelled_db cancelled_median_db cancelled_lower_bound turn_age_s
 selftest/speaker/request: id occasion

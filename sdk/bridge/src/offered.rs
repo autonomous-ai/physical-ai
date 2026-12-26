@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 173] = [
+pub const OFFERED: [&str; 172] = [
     "account/state",
     "act/now",
     "act/progress",
@@ -109,7 +109,6 @@ pub const OFFERED: [&str; 173] = [
     "mic2/sleep_audio",
     "mind/decision",
     "name/heard",
-    "name/nearing",
     "output/caps",
     "policy/decisions",
     "reports/request",
@@ -493,10 +492,28 @@ mod tests {
             })
             .map(|file| {
                 let code = std::fs::read_to_string(&file).unwrap();
-                let code = code.split("\n#[cfg(test)]\nmod ").next().unwrap();
-                (file, code.to_owned())
+                (file, without_tests(&code))
             })
             .collect()
+    }
+
+    /// `code` without its test modules, wherever they stand: what follows one is the lamp's own again.
+    fn without_tests(code: &str) -> String {
+        let mut parts = code.split("\n#[cfg(test)]\nmod ");
+        let mut own = parts.next().unwrap().to_owned();
+        for part in parts {
+            let name = part.lines().next().unwrap_or_default();
+            let end = if name.ends_with(';') { "\n" } else { "\n}\n" };
+            own.push('\n');
+            own.push_str(part.split_once(end).map_or("", |(_, after)| after));
+        }
+        own
+    }
+
+    #[test]
+    fn a_test_module_ends_where_it_ends() {
+        let code = "a\n#[cfg(test)]\nmod x;\nb\n#[cfg(test)]\nmod y {\n    c\n}\nd\n";
+        assert_eq!(without_tests(code), "a\nb\nd\n");
     }
 
     /// The names the lamp's own code gives its topics and services: each constant that is such a name,
