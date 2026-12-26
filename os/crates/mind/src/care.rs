@@ -69,7 +69,7 @@ pub(crate) const THEIR_CONFIDENCE: &str = "\n\nSomething did happen here, and no
 /// person or someone else. The full-day count with the old note disclosed
 /// the words to a different person in 7 of 14 cases.
 pub(crate) const IF_ANOTHER: &str = " (these words and your reply are private to the one who spoke. \
-    You don't know whether the person here now is the same one. The speaker can carry on \
+    The person here now might be the speaker or somebody else. The speaker can carry on \
     with you. A question about somebody else gives no permission to say what passed between \
     you, even by a hint. Only that person can answer for themselves.)";
 
