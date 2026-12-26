@@ -14223,6 +14223,26 @@ fn it_asks_of_no_more_than_would_go() {
     assert!(told(None).contains("if they set you up: the town they set"));
 }
 
+/// What forgot everything is still told on the bus as an answer that was given: with an act the
+/// contract has no actor for, the whole decision was lost (Welcome on #12964, 26 Dec).
+#[tokio::test]
+async fn the_answer_that_forgot_everything_is_told_as_a_decision() {
+    let stage = Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})));
+    let (stage, kept) = (Arc::new(stage), Arc::new(Kept::default()));
+    let (model, senses) = (Scripted::new(yes_to_it().1), Arc::new(Remembers::default()));
+    let mind = Mind::new(model, senses, kept.clone(), stage.clone());
+    hear(&mind, from("7", "Forget everything about me")).await;
+    let yes = Line {
+        line: "l-2".into(),
+        ..from("7", "Yes.")
+    };
+    hear(&mind, yes).await;
+    assert!(!stage.asked().is_empty());
+    let told = kept.all();
+    let of = |line: &str| told.iter().find(|one| one.cause_id == line);
+    assert!(of("l-2").is_some_and(|one| one.said), "{told:?}");
+}
+
 /// Nothing goes without a yes of the very person to the question the lamp said.
 #[tokio::test]
 async fn nothing_is_forgotten_without_their_own_yes_to_the_question() {
@@ -14520,24 +14540,4 @@ async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
         hear(&mind, yes).await;
         assert_eq!(stage.asked().is_empty(), unheard);
     }
-}
-
-/// What forgot everything is still told on the bus as an answer that was given: with an act the
-/// contract has no actor for, the whole decision was lost (Welcome on #12964, 26 Dec).
-#[tokio::test]
-async fn the_answer_that_forgot_everything_is_told_as_a_decision() {
-    let stage = Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})));
-    let (stage, kept) = (Arc::new(stage), Arc::new(Kept::default()));
-    let (model, senses) = (Scripted::new(yes_to_it().1), Arc::new(Remembers::default()));
-    let mind = Mind::new(model, senses, kept.clone(), stage.clone());
-    hear(&mind, from("7", "Forget everything about me")).await;
-    let yes = Line {
-        line: "l-2".into(),
-        ..from("7", "Yes.")
-    };
-    hear(&mind, yes).await;
-    assert!(!stage.asked().is_empty());
-    let told = kept.all();
-    let of = |line: &str| told.iter().find(|one| one.cause_id == line);
-    assert!(of("l-2").is_some_and(|one| one.said), "{told:?}");
 }
