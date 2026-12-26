@@ -52,9 +52,11 @@ fn every_product_skills_function_reaches_the_talk() {
     let names: Vec<_> = (reached.iter())
         .map(|function| function["name"].as_str().unwrap())
         .collect();
-    let expected: Vec<_> = (asked_for.into_iter())
+    let mut expected: Vec<_> = (asked_for.into_iter())
         .filter(|name| !ITS_OWN.contains(name))
         .collect();
+    // `pai-skills` lists them by name.
+    expected.sort_unstable();
     assert_eq!(names, expected);
     for function in reached {
         assert_ne!(function["description"], "", "{function}");
