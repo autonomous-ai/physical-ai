@@ -102,10 +102,13 @@ Until 25 December 2026 `pai-actions` did.
 | The list: `list_reminders` | `schedule/call` | in the same turn; it is no act, so it has no outcome |
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
 
-- **What changed.** A named change reports `effect` in the private result. The same code
-  travels on a successful `robot/outcome`. A timer can be `changed`, `already` (the same timer
-  was set), `partly` (the old timer might still ring as well), or `nothing` (no single match).
-  Failure and uncertainty carry no effect.
+- A successful named change ends with `did`. The private result and `robot/outcome`
+  report the same `effect`. A confirmed change gives `changed`. A duplicate timer gives
+  `already`. A request with no single match or no occurrence to change gives `nothing`.
+  A replacement that might leave the old timer or reminder running too gives `partly`.
+  Its private result includes `old_kept: true`.
+- A refusal ends with `dropped` and a code such as `not_found`, `conflict` or `bad_arguments`.
+  An unavailable service or an uncertain result ends with `failed`. Neither carries an effect.
 - Only the private result has `thing`, `was` and `now` in words. For example, the tea timer
   might go from “5 min, 4 min left” to “8 min, 8 min left”. A replacement names the old id
   in `was` and the current one in `thing`. A new timer starts from “none” and a cancelled one
@@ -138,9 +141,6 @@ Until 25 December 2026 `pai-actions` did.
   reads (`get` on a pending item and `list` with `pending_only`) carry the setter's `person` as
   `schedule/next` already does. The talker uses it locally to describe the people at the lamp.
   The id stays out of model prompts, tool results, `schedule/due` and ordinary socket replies.
-- **How it ended:** `did`; `dropped` when nothing was changed, with the tool's code (`not_found`,
-  `conflict`, `bad_arguments`, …), or `no_one_match` and `not_moved`; `failed` with `unavailable`, `uncertain`, or
-  `old_kept` when a move set the new one and couldn't take the old one away.
 - **How long it takes:** setting a timer took 20 ms asked of `pai-schedule` itself and 22 ms through
   `pai-act`, nearly all of it the store's write to disk; the list took 1.7 ms (medians of 100 each;
   the worst 43, 47 and 4 ms). That was an unoptimised build on a busy Mac; a lamp's disk is not in it.
