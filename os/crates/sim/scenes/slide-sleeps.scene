@@ -1,9 +1,22 @@
-# The privacy slide: closed, the lamp is asleep, lies down and hears nothing; opened, it is awake and answers again. Nobody
-# says or touches anything for it. Run it with `pai-sim run DIR --brain --mind-script slide-sleeps.model.json`.
+# For this branch alone: the slide to and fro, for a moment, and opened while the lamp still folds.
 0:05 arrive
 0:08 sit
 0:15 say Hey Lamp, what's the time?
 0:25 slide closed
-0:45 slide open
-0:55 say Hey Lamp, what day is it?
-1:08 end
+0:25.4 slide open
+0:25.8 slide closed
+0:26.2 slide open
+0:26.6 slide closed
+0:27 slide open
+0:27.4 slide closed
+0:27.8 slide open
+0:28.2 slide closed
+0:28.6 slide open
+0:38 slide closed
+0:38.2 slide open
+0:48 slide closed
+0:50 slide open
+1:02 slide closed
+1:05 slide open
+1:18 say Hey Lamp, what day is it?
+1:28 end
