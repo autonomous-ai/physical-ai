@@ -61,8 +61,7 @@ struct Config {
     opt_in_folder_given: bool,
     state_folder: PathBuf,
     /// `--say-socket`, which units from before pass:
-    /// taken and ignored, said once. The line said back goes on the voice's
-    /// `voice/say` action.
+    /// taken and ignored, said once. The line said back goes to `pai-act`.
     say_socket_given: bool,
     /// The eyes' folder for `camera/image`'s file: the frames (#10152).
     camera_image: Option<PathBuf>,
