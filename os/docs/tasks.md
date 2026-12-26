@@ -10633,7 +10633,7 @@ one; `--lock-holder` and `--lock-session`, or `PAI_LOCK_HOLDER` and
 ### What an agent's job does (`agent/step`)
 
 Each step of a job is said on one topic, `agent/step`
-([`AgentStep`](msgs.md), contract [0.339](contract/0.339.md)), by whoever did
+([`AgentStep`](msgs.md), contract [0.340](contract/0.340.md)), by whoever did
 it, and Robot Monitor shows it: which job, what it did in its order, and where
 its seconds went. `pai-tasks serve` says, always (no switch,
 `crates/tasks/src/agent_steps.rs`):

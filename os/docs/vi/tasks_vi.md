@@ -6655,7 +6655,7 @@ trong khi các binary test đã thay vào file cài đặt vẫn còn, nên hãy
 ## Một việc của agent làm những gì (`agent/step`)
 
 Mỗi bước của một việc được báo trên một topic duy nhất, `agent/step`
-([`AgentStep`](../msgs.md), contract [0.339](../contract/0.339.md)), bởi phần
+([`AgentStep`](../msgs.md), contract [0.340](../contract/0.340.md)), bởi phần
 đã làm bước đó, và Robot Monitor cho xem: việc nào, đã làm gì theo thứ tự, và
 thời gian đi đâu. `pai-tasks serve` luôn báo (không có công tắc,
 `crates/tasks/src/agent_steps.rs`):

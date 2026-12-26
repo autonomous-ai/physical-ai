@@ -1,4 +1,4 @@
-//! What an agent's job does, said on `agent/step` (contract 0.339) by the program that hands it over: the
+//! What an agent's job does, said on `agent/step` (contract 0.340) by the program that hands it over: the
 //! four direct engines' turns ([`crate::direct`]) and the jobs on a computer ([`crate::harness::Cli`]).
 //! Never on the job's path: a step only tries a bounded queue once it is done (`pai_ipc::receipts`), and a
 //! full queue, a slow bus or none at all drops it. Numbers, ids and codes only.

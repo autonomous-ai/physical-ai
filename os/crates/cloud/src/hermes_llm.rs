@@ -758,7 +758,7 @@ struct Request {
     _running: OwnedSemaphorePermit,
 }
 
-/// What `agent/step` says of one request (contract 0.339): its
+/// What `agent/step` says of one request (contract 0.340): its
 /// route, the status answered, its body's bytes. Never a body, a query, a
 /// token or a key.
 #[derive(Default)]

@@ -1,4 +1,4 @@
-//! What an agent's job does, step by step (`agent/step`, contract 0.339): handed over, each tool it takes
+//! What an agent's job does, step by step (`agent/step`, contract 0.340): handed over, each tool it takes
 //! up, each call of a model and of a skill, a question for leave, a stop, its end. Said by whoever did the
 //! step, once it is done, and read by Robot Monitor. Numbers, ids and codes only: never a word handed over
 //! or answered, a tool's arguments or its result.

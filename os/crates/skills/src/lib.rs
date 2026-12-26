@@ -174,7 +174,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// exchange with the model, its tools' names and times (its words never go
 /// on the bus), shown by the owner's dev monitor only. `tasks/engines`
 /// is the fifth (#10724): the engines' readiness is the owner's brain state.
-/// `agent/step` is what an agent's job does (contract 0.339), the same kind of data as
+/// `agent/step` is what an agent's job does (contract 0.340), the same kind of data as
 /// `tasks/step`, and a skill's own `do.task` makes such steps, so a skill
 /// triggered by them would be triggered by its own runs. `humans/seems` (#1671):
 /// how the near face seems is read on the lamp for Mood, and a skill can send
