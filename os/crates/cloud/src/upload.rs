@@ -600,6 +600,12 @@ impl Uploads {
         if let Some(socket) = &self.pages {
             // The paired app supplies the page only. In particular the
             // manifest of a package can never give the page a grant.
+            if toml
+                .as_deref()
+                .is_some_and(|text| !pai_services::skill_secrets::needed_of_toml(text).is_empty())
+            {
+                return Err(pai_services::skill_secrets::PAGE_NEEDS_KEY.into());
+            }
             let reply = exchange(socket, &json!({"keep_page":card}))?;
             let mut page = reply
                 .get("done")
