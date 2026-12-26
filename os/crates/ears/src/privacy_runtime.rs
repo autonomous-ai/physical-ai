@@ -14,11 +14,12 @@ use pai_ears::{
     classes::{Classified, Model},
     own_sound::OwnSound,
     privacy::{Capture, CaptureOwner, Emission, PublicationGate, SensesGate},
+    room_input::RoomInput,
     somebody,
 };
 use pai_msgs::{
-    Audio, Diagnostic, GateSenses, Level, RoomSound, Somebody, SoundClasses, SpeakerPlayed,
-    SuddenSound, Voice, VoiceState,
+    Audio, Diagnostic, GateSenses, Level, OwnVoiceEvidence, RoomSound, Somebody, SoundClasses,
+    SpeakerPlayed, SuddenSound, Voice, VoiceState,
 };
 use std::{
     io,
@@ -140,6 +141,8 @@ enum Output {
     },
     Health {
         open: bool,
+        /// Whether the room's sound comes off the bus, where it is heard by that.
+        room: Option<bool>,
         failures: u64,
         observed_us: u64,
     },
@@ -415,6 +418,7 @@ fn connected(
                 }
                 Ok(Output::Health {
                     open,
+                    room,
                     failures,
                     observed_us,
                 }) => {
@@ -429,6 +433,10 @@ fn connected(
                         .with("capture_observed_us", observed_us)
                         .with("capture_clock_id", clock_id)
                         .with("capture_failures", failures);
+                    let report = match room {
+                        Some(comes) => report.with("mic2", if comes { "comes" } else { "none" }),
+                        None => report,
+                    };
                     health.publish_json(observed_us, &report)?;
                     sudden.alive()?;
                 }
@@ -770,13 +778,15 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let clock_id = pai_bus::kernel_boot_id()
         .ok_or_else(|| io::Error::other("this system's boot id cannot be read"))?
         .to_owned();
-    let mut owner = CaptureOwner::<Device>::new(
-        clock_id.clone(),
-        Settings {
-            rise_db: arguments.rise_db,
-            ..Settings::default()
-        },
-    );
+    let settings = Settings {
+        rise_db: arguments.rise_db,
+        ..Settings::default()
+    };
+    let mut owner = CaptureOwner::<Device>::new(clock_id.clone(), settings);
+    let mut room = match arguments.room {
+        true => Some(RoomInput::on(&bus, settings)?),
+        false => None,
+    };
     let export = pai_ears::pcm::export_enabled(
         pai_env::var("PAI_BUS_AUDIO").ok().as_deref(),
         pai_env::var("PAI_PRIVACY_CONTROLS").ok().as_deref(),
@@ -819,6 +829,9 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
             )
         })?;
     log("privacy controls on; microphone waits for the gate's word that the senses are open");
+    if arguments.room {
+        log("the room is heard by mic2/audio; the microphone here is only passed on");
+    }
     if export {
         log(
             "PAI_BUS_AUDIO=on: raw mic1/audio export enabled while the gate keeps the senses open; bus recorders may retain PCM",
@@ -898,12 +911,17 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                             stamp,
                             pai_ipc::monotonic_us(),
                         );
-                        if let Some(classes) = &classes {
+                        if let Some(classes) = classes.as_ref().filter(|_| !arguments.room) {
+                            // Its own sound isn't known to be in it is no word that it isn't.
+                            let own = match shared.own(pai_ipc::monotonic_us()) {
+                                true => OwnVoiceEvidence::Present,
+                                false => OwnVoiceEvidence::Unknown,
+                            };
                             classes.offer(
                                 samples,
                                 &shared.publication,
                                 stamp,
-                                shared.own(pai_ipc::monotonic_us()),
+                                own,
                                 pai_ipc::monotonic_us(),
                             );
                         }
@@ -912,11 +930,13 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                     Ok(Some(emission)) => {
                         let permit = owner.maintain(pai_ipc::monotonic_us())?;
                         shared.publication.update(permit, seen_fence);
-                        if shared.publication.allows(
-                            emission.permit,
-                            seen_fence,
-                            pai_ipc::monotonic_us(),
-                        ) {
+                        if !arguments.room
+                            && shared.publication.allows(
+                                emission.permit,
+                                seen_fence,
+                                pai_ipc::monotonic_us(),
+                            )
+                        {
                             let _ = output.try_send(Output::Sound {
                                 emission,
                                 fence: seen_fence,
@@ -934,10 +954,51 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                     }
                 }
             }
+            if let Some(room) = room.as_mut() {
+                let permit = owner.maintain(pai_ipc::monotonic_us())?;
+                match permit.filter(|_| seen_fence == shared.publication.generation()) {
+                    Some(permit) => {
+                        let mut came = Vec::new();
+                        room.blocks(pai_ipc::monotonic_us(), |block| came.push(block))?;
+                        for mut block in came {
+                            // Nobody knows whose it is: by what leaves for the loudspeaker.
+                            if block.own == OwnVoiceEvidence::Unknown && shared.own(block.at_us) {
+                                block.own = OwnVoiceEvidence::Present;
+                            }
+                            if let Some(classes) = &classes {
+                                let stamp = pai_ears::pcm::CaptureStamp {
+                                    permit,
+                                    fence: seen_fence,
+                                    sequence: block.sequence,
+                                    captured_at_us: block.at_us,
+                                };
+                                let now_us = pai_ipc::monotonic_us();
+                                classes.offer(
+                                    &block.samples,
+                                    &shared.publication,
+                                    stamp,
+                                    block.own,
+                                    now_us,
+                                );
+                            }
+                            let heard = room.hear(&block);
+                            if heard.level.is_some() || heard.sudden.is_some() {
+                                let _ = output.try_send(Output::Sound {
+                                    emission: Emission { heard, permit },
+                                    fence: seen_fence,
+                                    at_us: block.at_us,
+                                });
+                            }
+                        }
+                    }
+                    None => room.shut()?,
+                }
+            }
             if pai_ipc::monotonic_us().saturating_sub(reported) >= 950_000 {
                 reported = pai_ipc::monotonic_us();
                 let _ = output.try_send(Output::Health {
                     open: owner.is_open(),
+                    room: room.as_ref().map(|room| room.comes(reported)),
                     failures,
                     observed_us: reported,
                 });

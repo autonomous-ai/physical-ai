@@ -58,7 +58,16 @@ a living thing. One of the 52 rose more than 30 dB (-18.1 dBFS out of
 
 ## On the lamp
 
-    pai-ears --device plug:device_micro1 --rise-db 30 --bus-root /run/pai-bus
+    pai-ears --device plug:device_micro1 --room bus:mic2 --rise-db 30 --bus-root /run/pai-bus
+
+**Two microphones.** The one in the base (`--device`) is the ears' own to open, and is only passed on as `mic1/audio`:
+`pai-hear` takes a line's words from it. **The room is heard by the one in the head** (`--room bus:mic2`, `mic2/audio` from
+`pai-sound`): `ears/level`, `ears/sudden` and `ears/classes` are of that one. Its quiet lies far under the other's (-89
+against -53 dBFS on one lamp, 26 Dec 2026), and the lamp's own sound is taken out of it, so a knock while the lamp talks is
+heard too. `pai-sound` says of each block whether what is left in it is the lamp's own (`own`): then it is no sound of the
+room's. Where it can't say, `speaker/played` decides, as before. `own_voice` on `ears/classes` is `clear` only by that word.
+While no `mic2/audio` comes nothing of the room is told, and the ears say so on `diagnostics` (`mic2: none`). Without
+`--room` the room is heard by `--device`, as on a developer's computer.
 
 Unit `pai-ears.service`. **The capture level is pinned** in the product's
 unit (`deploy/product/pai-ears.service`; lamp-4ace's own does not) before

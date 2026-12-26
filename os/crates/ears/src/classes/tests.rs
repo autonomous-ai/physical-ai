@@ -44,7 +44,7 @@ fn block(signal: &[i16], index: usize, stamp: CaptureStamp) -> Block {
             .try_into()
             .unwrap(),
         stamp,
-        own: false,
+        own: OwnVoiceEvidence::Unknown,
     }
 }
 
@@ -135,7 +135,13 @@ fn capture_handoff_is_bounded_and_never_waits_for_a_slow_classifier() {
     let mut times = Vec::new();
     for sequence in 0..1000 {
         let started = Instant::now();
-        assert!(handoff.offer(&samples, &gate, stamp(1, sequence, 1), false, 2));
+        assert!(handoff.offer(
+            &samples,
+            &gate,
+            stamp(1, sequence, 1),
+            OwnVoiceEvidence::Unknown,
+            2
+        ));
         times.push(started.elapsed().as_nanos());
         assert!(intake.receiver.try_recv().is_ok());
     }
@@ -143,7 +149,13 @@ fn capture_handoff_is_bounded_and_never_waits_for_a_slow_classifier() {
     let mut stalled = Vec::new();
     for sequence in 0..(QUEUE as u64 + 100) {
         let started = Instant::now();
-        let kept = handoff.offer(&samples, &gate, stamp(1, sequence, 1), false, 2);
+        let kept = handoff.offer(
+            &samples,
+            &gate,
+            stamp(1, sequence, 1),
+            OwnVoiceEvidence::Unknown,
+            2,
+        );
         stalled.push(started.elapsed().as_nanos());
         assert_eq!(kept, sequence < QUEUE as u64);
     }
@@ -166,10 +178,28 @@ fn capture_handoff_is_bounded_and_never_waits_for_a_slow_classifier() {
 fn unauthorized_or_future_blocks_are_never_copied() {
     let (handoff, intake) = handoff();
     let gate = gate(1);
-    assert!(!handoff.offer(&[1; BLOCK], &gate, stamp(2, 0, 1), false, 2));
-    assert!(!handoff.offer(&[1; BLOCK], &gate, stamp(1, 0, 3), false, 2));
+    assert!(!handoff.offer(
+        &[1; BLOCK],
+        &gate,
+        stamp(2, 0, 1),
+        OwnVoiceEvidence::Unknown,
+        2
+    ));
+    assert!(!handoff.offer(
+        &[1; BLOCK],
+        &gate,
+        stamp(1, 0, 3),
+        OwnVoiceEvidence::Unknown,
+        2
+    ));
     gate.fence();
-    assert!(!handoff.offer(&[1; BLOCK], &gate, stamp(1, 0, 1), false, 2));
+    assert!(!handoff.offer(
+        &[1; BLOCK],
+        &gate,
+        stamp(1, 0, 1),
+        OwnVoiceEvidence::Unknown,
+        2
+    ));
     assert!(matches!(
         intake.receiver.try_recv(),
         Err(TryRecvError::Empty)
@@ -324,13 +354,19 @@ fn the_worker_publishes_scores_then_unavailable_and_the_pump_rechecks_authority(
             )
         })
     };
-    let signal = tone(74);
-    for index in 0..74 {
+    let signal = tone(128);
+    for index in 0..128 {
         let at = pai_ipc::monotonic_us();
         let samples: &[i16; BLOCK] = signal[index * BLOCK..(index + 1) * BLOCK]
             .try_into()
             .unwrap();
-        assert!(handoff.offer(samples, &gate, stamp(1, index as u64, at), false, at));
+        assert!(handoff.offer(
+            samples,
+            &gate,
+            stamp(1, index as u64, at),
+            OwnVoiceEvidence::Unknown,
+            at
+        ));
         thread::sleep(Duration::from_millis(1));
     }
     let mut scored = Vec::new();
@@ -392,24 +428,30 @@ fn a_window_the_lamp_spoke_into_is_its_own_and_the_next_is_unknown() {
         })
     };
     // The first patch is blocks 0 to 48 and the second begins at block 24:
-    // the lamp speaks in blocks 0 to 20 only.
+    // the lamp speaks in blocks 0 to 20 only. From block 72 on somebody knows that nothing of it is there.
     let signal = tone(74);
     for index in 0..74 {
         let at = pai_ipc::monotonic_us();
         let samples: &[i16; BLOCK] = signal[index * BLOCK..(index + 1) * BLOCK]
             .try_into()
             .unwrap();
-        assert!(handoff.offer(samples, &gate, stamp(1, index as u64, at), index <= 20, at));
+        let own = match index {
+            0..=20 => OwnVoiceEvidence::Present,
+            21..=71 => OwnVoiceEvidence::Unknown,
+            _ => OwnVoiceEvidence::Clear,
+        };
+        assert!(handoff.offer(samples, &gate, stamp(1, index as u64, at), own, at));
         thread::sleep(Duration::from_millis(1));
     }
     let mut own = Vec::new();
-    while own.len() < 2 {
+    while own.len() < 4 {
         let classified = received.recv_timeout(Duration::from_secs(5)).unwrap();
         if let SoundClasses::Scored { own_voice, .. } = classified.classes {
             own.push(own_voice);
         }
     }
-    assert_eq!(own, [OwnVoiceEvidence::Present, OwnVoiceEvidence::Unknown]);
+    use OwnVoiceEvidence::{Clear, Present, Unknown};
+    assert_eq!(own, [Present, Unknown, Unknown, Clear]);
     stop.store(true, Ordering::Release);
     worker.join().unwrap();
 }
@@ -437,7 +479,10 @@ fn the_styles_are_an_order_over_the_last_music_and_never_one_second() {
             end_us: at_us + 960_000,
             capture_epoch: 1,
             fence: 0,
-            own,
+            own: match own {
+                true => OwnVoiceEvidence::Present,
+                false => OwnVoiceEvidence::Unknown,
+            },
         };
         styles.told(&heard, &patch)
     };
@@ -517,7 +562,7 @@ fn the_model_hears_a_quiet_patch_as_it_hears_a_loud_one() {
                 .unwrap()
         };
         let stamp = stamp(1, index as u64, at);
-        assert!(handoff.offer(&samples, &gate, stamp, false, at));
+        assert!(handoff.offer(&samples, &gate, stamp, OwnVoiceEvidence::Unknown, at));
         thread::sleep(Duration::from_millis(1));
     }
     let mut scored = Vec::new();

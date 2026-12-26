@@ -11,6 +11,7 @@ pub mod named;
 pub mod own_sound;
 pub mod pcm;
 pub mod privacy;
+pub mod room_input;
 pub mod somebody;
 
 /// Samples a second.

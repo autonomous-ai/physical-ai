@@ -54,7 +54,7 @@ fn main() -> Result<(), String> {
                 end_us: at_us(window.end_sample),
                 capture_epoch: 1,
                 fence: 1,
-                own: false,
+                own: pai_msgs::OwnVoiceEvidence::Unknown,
             };
             let told = styles.told(&heard, &patch);
             if !told.is_empty() {
