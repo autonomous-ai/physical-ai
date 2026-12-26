@@ -164,12 +164,12 @@ impl Lines {
         said
     }
 
-    /// The open line's id.
     /// Who hears the open line.
     pub fn open_by(&self) -> Option<HeardBy> {
         self.open.as_ref().map(|told| told.by)
     }
 
+    /// The open line's id.
     pub fn open(&self) -> Option<&str> {
         self.open.as_ref().map(|told| told.line.as_str())
     }

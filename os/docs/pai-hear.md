@@ -22,7 +22,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
 | `world/state` | `pai-world` | whether a talk with the lamp is open: who hears the next line |
-| `name/heard` | `pai-name` | something like the lamp's name in the open line: it is read again from its pause on |
+| `name/heard` | `pai-name` | something like the lamp's name in the open line: it is read again from its pause on, or at once if it pauses |
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | the sound such a word was heard in, and for nothing else |
 | `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
@@ -151,6 +151,11 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
   so that an answer is begun on the words that count.
 - **A sound like the name** (`name/heard`, however unsure) begins the second reading at the line's pause too. It calls
   nothing and is told to nobody: it is there without waiting if something calls the line.
+- **Called in the middle of a pause** (the first words have to say it, as the name wasn't sure by its sound), the line is
+  read again from that moment on, not once it is over. Better words that are there already are told at once.
+- **The better reader doesn't listen live from the name on.** It would be given a second and more in one burst, and works
+  through that hardly faster than it was spoken: its last words came 0.84 s after the person's, or 0.59 s when asked twice
+  (hear-m2, 24 Dec). The whole line in one request at the pause is there after about 0.7 s, with no connection to open.
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
 - **The mind reads both ways:** `mind/hear` from the old voice, and `again` on `hearing/line`, which nobody says there
   before the change-over. It says `had` once the line is settled and how it went is handed to who answers. A mind that
