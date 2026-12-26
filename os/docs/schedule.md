@@ -95,12 +95,27 @@ Until 25 December 2026 `pai-actions` did.
 
 | Asked | Way | Answered |
 |---|---|---|
-| A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one `robot/outcome` from `pai-schedule` (`who: "schedule"`) |
+| A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder`, `change_timer`, `skip_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one `robot/outcome` from `pai-schedule` (`who: "schedule"`) |
 | A developer's program's own line of a change (`set`, `cancel`, `snooze`, …), through `pai-bridge` | `act/ask` as `schedule_change`, the line whole | the same, with the schedule's own reply |
 | A developer's program, through `pai-bridge`: a change | `act/ask`, as an app asks, for nobody by name | the same |
 | A developer's program, written for the kit's `schedule/call`: any line but a read | `act/ask`, `call` `schedule_change`, the line whole in `args`; `pai-bridge` puts it there | the reply the line has on `schedule/call`, whole as the act's `result`, and one `robot/outcome` named `schedule_change` |
 | The list: `list_reminders` | `schedule/call` | in the same turn; it is no act, so it has no outcome |
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
+
+- **What changed.** A named change reports `effect` in the private result. The same code
+  travels on a successful `robot/outcome`. A timer can be `changed`, `already` (the same timer
+  was set), `partly` (the old timer might still ring as well), or `nothing` (no single match).
+  Failure and uncertainty carry no effect.
+- Only the private result has `thing`, `was` and `now` in words. For example, the tea timer
+  might go from “5 min, 4 min left” to “8 min, 8 min left”. A replacement names the old id
+  in `was` and the current one in `thing`. A new timer starts from “none” and a cancelled one
+  ends with “cancelled”. Each side includes the set and due times when the clock is known.
+  Read the list again for any detail omitted to fit the result limit.
+- A list keeps its returned order and gives a timer's duration in `seconds`. When a timer
+  changes, the replacement keeps `first_set_unix_ms` in the store, on the lamp's existing
+  `schedule/next` item and in the list. Its own `set_unix_ms` dates the change. The human
+  `set_day` and `set_clock` still describe the first setting. The optional time is absent
+  for older items and when the change happened without a trusted clock.
 
 - **On `schedule/call`** a tool is `{"op":"call","name","args"}`, with `caller`, `id` and `cause` beside
   it if known. Its callers are `pai-act`, `pai-mind`, `pai-tasks`, `pai-cloud`, `pai-skills` and

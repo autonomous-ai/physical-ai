@@ -283,6 +283,99 @@ fn published_catalog_routes_relative_reminders_to_elapsed_timers() {
 }
 
 #[test]
+fn private_timer_receipts_connect_both_ids_and_keep_list_order() {
+    let schedule = Schedule::new();
+    let a = schedule.actions();
+    let mine = |name: &str, args: Value| a.call_as(name, args, caller(Some(ANN), false));
+    let args = json!({"text":"Tea","seconds":300});
+    let set = mine("set_timer", args.clone());
+    let first = &set["result"]["now"];
+    assert_eq!(set["result"]["effect"], "changed", "{set}");
+    assert_eq!(set["result"]["was"], "none");
+    assert_eq!(set["result"]["thing"], r#"the timer "Tea" (id 1)"#);
+    assert_eq!(
+        first, "5 min, 5 min left, set 2026-10-14 08:00:00, due 2026-10-14 08:05:00",
+        "{set}"
+    );
+    assert!(!set.to_string().contains(ANN));
+    let duplicate = mine("set_timer", args);
+    assert_eq!(duplicate["result"]["effect"], "already");
+    assert_eq!(duplicate["result"]["was"], *first);
+    assert_eq!(duplicate["result"]["now"], *first);
+    mine("set_reminder", json!({"text":"Bins","time":"20:00"}));
+    *schedule.clock.0.lock().unwrap() = sample(60_000);
+    let changed = mine("change_timer", json!({"id":1,"left_seconds":480}));
+    let new = &changed["result"]["now"];
+    let was = changed["result"]["was"].as_str().unwrap();
+    assert!(
+        was.contains("(id 1)") && was.contains("5 min, 4 min left"),
+        "{changed}"
+    );
+    assert_eq!(changed["result"]["thing"], r#"the timer "Tea" (id 3)"#);
+    assert_eq!(
+        new,
+        "8 min, 8 min left, first set 2026-10-14 08:00:00, changed 2026-10-14 08:01:00, due 2026-10-14 08:09:00",
+        "{changed}"
+    );
+    let list = mine("list_reminders", json!({}));
+    assert_eq!(texts(&list), ["Bins", "Tea"]);
+    assert!(list["result"].get("effect").is_none());
+    let listed = &list["result"]["items"][1];
+    assert_eq!(listed["seconds"], 480);
+    assert_eq!(listed["set_unix_ms"], WALL + 60_000);
+    assert_eq!(listed["first_set_unix_ms"], WALL);
+    assert_eq!(listed["due_unix_ms"], WALL + 540_000);
+    let bo = a.call_as("cancel_reminder", json!({"id":3}), caller(Some(BO), false));
+    assert!(!bo.to_string().contains("Tea"));
+    assert!(bo["result"].get("was").is_none());
+    let no_match = mine("cancel_reminder", json!({"text":"coffee"}));
+    assert_eq!(no_match["result"]["effect"], "nothing", "{no_match}");
+    assert!(no_match["result"]["was"].is_null());
+    let cancel = mine("cancel_reminder", json!({"id":3}));
+    assert_eq!(cancel["result"]["was"], *new);
+    assert_eq!(cancel["result"]["now"], "cancelled");
+    assert_eq!(texts(&mine("list_reminders", json!({}))), ["Bins"]);
+}
+
+#[test]
+fn private_timer_receipt_without_a_wall_clock_knows_the_duration_only() {
+    let schedule = Schedule::new();
+    schedule.clock.0.lock().unwrap().wall_trusted = false;
+    let a = schedule.actions();
+    let set = a.call("set_timer", json!({"text":"Toast","seconds":120}));
+    let receipt = &set["result"]["now"];
+    assert_eq!(receipt, "2 min, 2 min left", "{set}");
+    let list = a.call("list_reminders", json!({}));
+    assert!(list["result"]["items"][0].get("set_unix_ms").is_none());
+}
+
+#[test]
+fn private_series_receipts_describe_which_day_changed() {
+    let schedule = Schedule::new();
+    let a = schedule.actions();
+    let set = a.call(
+        "repeat_reminder",
+        json!({"text":"Water","time":"10:00","every":"daily"}),
+    );
+    let skip = a.call("skip_reminder", json!({"id":1,"day":"today"}));
+    assert_eq!(skip["result"]["was"], set["result"]["now"]);
+    let now = skip["result"]["now"].as_str().unwrap();
+    assert!(
+        now.contains("skipping 2026-10-14") && now.contains("daily at 10:00"),
+        "{skip}"
+    );
+    let again = a.call("skip_reminder", json!({"id":1,"day":"today"}));
+    assert_eq!(again["result"]["effect"], "nothing");
+    assert_eq!(again["result"]["now"], skip["result"]["now"]);
+    let back = a.call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","restore":true}),
+    );
+    assert_eq!(back["result"]["was"], skip["result"]["now"]);
+    assert_eq!(back["result"]["now"], set["result"]["now"]);
+}
+
+#[test]
 fn skip_one_series_by_text_or_id_and_show_whats_left_out() {
     let schedule = Schedule::new();
     let a = schedule.actions();
@@ -577,6 +670,8 @@ fn a_timer_that_runs_is_given_another_end() {
         assert_eq!(result["due_unix_ms"], WALL + due_ms, "{how}: {changed}");
         id = result["id"].clone();
         let list = call("list_reminders", json!({}));
+        assert_eq!(list["result"]["items"][1]["first_set_unix_ms"], WALL);
+        assert_eq!(list["result"]["items"][1]["set_clock"], "08:00");
         assert_eq!(texts(&list), ["Call Mom", "Pasta"], "never both: {list}");
     }
     // Less than nothing left, a reminder, and one that isn't there: told so, and nothing changes.
@@ -1887,6 +1982,19 @@ fn a_reminder_just_said_is_snoozed_and_set_again_n_minutes_later() {
     );
     assert_eq!(snoozed["result"]["status"], "committed", "{snoozed}");
     assert_eq!(snoozed["result"]["snoozed"], true);
+    assert!(
+        snoozed["result"]["thing"]
+            .as_str()
+            .unwrap()
+            .contains("Call the plumber")
+    );
+    assert!(snoozed["result"]["was"].as_str().unwrap().contains("due"));
+    assert!(
+        snoozed["result"]["now"]
+            .as_str()
+            .unwrap()
+            .contains("snoozed to")
+    );
     assert_eq!(snoozed["result"]["clock"], "08:25");
     let list = actions.call_as("list_reminders", json!({}), ann.clone());
     assert_eq!(texts(&list), ["Call the plumber"], "{list}");

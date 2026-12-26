@@ -1068,6 +1068,27 @@ impl Ask {
         }
     }
 
+    /// Only a change of timer length makes a replacement timer. The
+    /// tool authorizes the selected timer before asking for a new one.
+    pub(crate) fn replaced_timer(&self) -> Option<u64> {
+        match &self.what {
+            What::Tool {
+                name: CHANGE_TIMER,
+                args,
+                ..
+            } => args["id"].as_u64(),
+            _ => None,
+        }
+    }
+
+    /// Only a person's named change gets private before and after details.
+    pub(crate) fn changing_for(&self) -> Option<&Caller> {
+        match &self.what {
+            What::Tool { name, caller, .. } if changes(name) => Some(caller),
+            _ => None,
+        }
+    }
+
     /// Done on the store `ask` reaches.
     pub fn answer(&self, ask: &dyn Fn(&Request) -> Value) -> Value {
         let tools = Tools {
@@ -1118,6 +1139,23 @@ pub(crate) fn unanswered(may_have: bool) -> Value {
 /// The answer to arguments no tool takes.
 pub(crate) fn bad_arguments() -> Value {
     failure(Failure::BadArguments)
+}
+
+/// A confirmed result, whether returned to a person or carried for a program.
+pub(crate) fn effect(result: &Value) -> Option<pai_msgs::Effect> {
+    use pai_msgs::Effect;
+    match result["status"].as_str() {
+        Some("committed") if result["old_kept"] == true => Some(Effect::Partly),
+        Some("committed") => Some(Effect::Changed),
+        Some("already_set") => Some(Effect::Already),
+        _ if ["cancelled", "changed", "moved", "skipped"]
+            .iter()
+            .any(|key| result[*key] == false) =>
+        {
+            Some(Effect::Nothing)
+        }
+        _ => None,
+    }
 }
 
 /// Whether the tool `name` changes what is set, so that it ends with a `robot/outcome`: every one
@@ -1979,6 +2017,19 @@ fn page(
         let mut one = json!({"id":i.id,"kind":i.kind,"text":i.text,"state":i.state,"local":i.local,"clock":clock_of(&i.local),"due_unix_ms":i.due_unix_ms,"repeat":i.repeat,"snoozed":i.snoozed,"late":i.late});
         if let Some(skipped) = value.get("skipped") {
             one["skipped"] = skipped.clone();
+        }
+        if reply["wall_trusted"] != false
+            && let Some(set) = value["set_unix_ms"].as_i64()
+        {
+            if let Some(first) = value["first_set_unix_ms"].as_i64() {
+                one["first_set_unix_ms"] = json!(first);
+            }
+            one["set_unix_ms"] = json!(set);
+            if i.kind == "timer"
+                && let Some(end) = value["original_due_unix_ms"].as_i64()
+            {
+                one["seconds"] = json!(end.saturating_sub(set) / 1000);
+            }
         }
         let (set_day, set_clock) = set_at(&i);
         one["set_day"] = json!(set_day);

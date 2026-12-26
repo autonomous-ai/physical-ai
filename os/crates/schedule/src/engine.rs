@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeSet, fmt, io};
 
 use time::skips::{self, Omission};
+mod deeds;
 mod installed;
 mod stored;
 
@@ -227,6 +228,10 @@ struct Item {
     missed: Option<Missed>,
     id: u64,
     text: Content,
+    /// When the original timer was set. A change creates a replacement,
+    /// whose own creation time still measures its new duration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    first_set_unix_ms: Option<i64>,
     created_unix_ms: i64,
     request_id: String,
     // Keep the ordinary deadline readable on a downgrade. The next
@@ -1312,9 +1317,17 @@ impl<P: Persistence> Engine<P> {
         if item.wake {
             view["wake"] = json!(true);
         }
-        let set = time::set_at(item.created_unix_ms, now, &self.zone).ok();
+        let set = time::set_at(
+            item.first_set_unix_ms.unwrap_or(item.created_unix_ms),
+            now,
+            &self.zone,
+        )
+        .ok();
         // When exactly, for the voice's adapter to tell the same timer
         // asked for twice in a moment (29e7's ids 8 and 9).
+        if let Some(first) = item.first_set_unix_ms {
+            view["first_set_unix_ms"] = json!(first);
+        }
         view["set_unix_ms"] = json!(item.created_unix_ms);
         view["set_local"] = json!(set.as_ref().map(|(local, _)| local));
         view["set_day"] = json!(set.as_ref().map(|(_, day)| day));
@@ -1417,6 +1430,7 @@ impl<P: Persistence> Engine<P> {
             },
             text: item.text.label().to_owned(),
             person: item.person.clone(),
+            first_set_unix_ms: item.first_set_unix_ms,
             set_unix_ms: item.created_unix_ms,
             due_unix_ms: item.effective().unix_ms,
             due_local: item.effective().local.chars().take(LOCAL_MINUTE).collect(),
@@ -1440,6 +1454,16 @@ impl<P: Persistence> Engine<P> {
         request: Request,
         now: &ClockSample,
         with_setter: bool,
+    ) -> Result<Value, Error> {
+        self.read_replacing(request, now, with_setter, None)
+    }
+
+    fn read_replacing(
+        &mut self,
+        request: Request,
+        now: &ClockSample,
+        with_setter: bool,
+        first_set_unix_ms: Option<i64>,
     ) -> Result<Value, Error> {
         // `ListSet` is `List` whose items also say when each was set.
         // With an asker, only the items that line may see (#4527's P2).
@@ -1769,6 +1793,7 @@ impl<P: Persistence> Engine<P> {
                     id,
                     text: content,
                     missed: None,
+                    first_set_unix_ms,
                     created_unix_ms: now.unix_ms,
                     request_id: guard.request_id.clone(),
                     skipped: Vec::new(),

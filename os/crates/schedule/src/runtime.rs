@@ -14,7 +14,6 @@ use pai_bus::{
 use pai_msgs::{ClockStamp, Diagnostic, Level, ScheduleDue, ScheduleNext};
 use serde_json::Value;
 use std::{
-    cell::RefCell,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     os::unix::{
@@ -339,29 +338,25 @@ fn report<P: crate::engine::Persistence>(
 /// Tells how `ask` ended on `robot/outcome` (Brain v3: every act ends with one); a read is no act.
 fn tell(ask: &Ask, reply: &Value, began_us: u64) {
     let Some(act) = ask.act() else { return };
-    use pai_msgs::Went;
-    // Asked by words that name no one item, or an item with no clock time: nothing was changed.
-    // A program's own line has its whole reply as the result, so its result is one further in.
-    let inner = &reply["result"]["result"];
-    let result = if inner.is_object() {
-        inner
-    } else {
-        &reply["result"]
-    };
-    let nothing = |done: &str| result[done] == false;
-    let (went, why) = match reply["code"].as_str() {
-        _ if nothing("cancelled") => (Went::Dropped, Some("no_one_match")),
-        // Set again at the new time, with the old one still there.
-        _ if nothing("moved") && result["old_kept"] == true => (Went::Failed, Some("old_kept")),
-        _ if nothing("moved") => (Went::Dropped, Some("not_moved")),
-        _ if reply["ok"] == true => (Went::Did, None),
-        Some(why @ ("unavailable" | "uncertain")) => (Went::Failed, Some(why)),
-        // Its own no, by its own code: nothing was changed.
-        Some(why) => (Went::Dropped, Some(why)),
-        None => (Went::Failed, Some("uncertain")),
-    };
+    let (went, why, effect) = outcome(reply);
     pai_ipc::robot_outcome::begin_at(act, ask.id.as_deref(), ask.cause.as_deref(), began_us)
+        .with_effect(effect)
         .end(went, why, None);
+}
+
+fn outcome(reply: &Value) -> (pai_msgs::Went, Option<&str>, Option<pai_msgs::Effect>) {
+    use pai_msgs::Went;
+    if reply["ok"] == true {
+        // A program's own line has its whole reply as the result.
+        let result = &reply["result"];
+        let inner = result.get("result").unwrap_or(result);
+        return (Went::Did, None, crate::tools::effect(inner));
+    }
+    match reply["code"].as_str() {
+        Some(why @ ("unavailable" | "uncertain")) => (Went::Failed, Some(why), None),
+        Some(why) => (Went::Dropped, Some(why), None),
+        None => (Went::Failed, Some("uncertain"), None),
+    }
 }
 
 fn work<C: Clock>(
@@ -383,18 +378,8 @@ fn work<C: Clock>(
                         ask.unanswered(false)
                     } else {
                         let now = clock.sample()?;
-                        let store = RefCell::new(&mut engine);
                         requests = requests.saturating_add(1);
-                        ask.answer(&|request| {
-                            store
-                                .borrow_mut()
-                                .read_for(
-                                    request.clone(),
-                                    &now,
-                                    matches!(request, Request::ListSet { .. }),
-                                )
-                                .unwrap_or_else(|error| refusal(error.code, error.message))
-                        })
+                        engine.answer_tool(ask, &now)
                     };
                     // Told here, where it is done: an asker that waited no longer still has how
                     // its act ended.
@@ -1028,6 +1013,45 @@ fn serve_bound<C: Clock>(
 mod tests {
     use super::*;
     use std::cell::RefCell;
+
+    #[test]
+    fn answered_timer_requests_report_what_changed_for_people_and_programs() {
+        use pai_msgs::{Effect, Went};
+        use serde_json::json;
+        for (result, expected) in [
+            (json!({"changed":false}), Effect::Nothing),
+            (json!({"moved":false}), Effect::Nothing),
+            (json!({"cancelled":false}), Effect::Nothing),
+            (json!({"skipped":false}), Effect::Nothing),
+            (
+                json!({"status":"committed","changed":false,"old_kept":true}),
+                Effect::Partly,
+            ),
+            (
+                json!({"status":"committed","moved":false,"old_kept":true}),
+                Effect::Partly,
+            ),
+            (json!({"status":"already_set"}), Effect::Already),
+            (
+                json!({"status":"committed","changed":true}),
+                Effect::Changed,
+            ),
+        ] {
+            let line = json!({"ok":true,"result":result});
+            let program = json!({"ok":true,"result":line});
+            for reply in [&line, &program] {
+                assert_eq!(outcome(reply), (Went::Did, None, Some(expected)), "{reply}");
+            }
+        }
+        assert_eq!(
+            outcome(&json!({"ok":false,"code":"uncertain"})),
+            (Went::Failed, Some("uncertain"), None)
+        );
+        assert_eq!(
+            outcome(&json!({"ok":false,"code":"not_found"})),
+            (Went::Dropped, Some("not_found"), None)
+        );
+    }
 
     #[test]
     fn a_reply_may_be_written_for_as_long_as_the_request_was_allowed() {

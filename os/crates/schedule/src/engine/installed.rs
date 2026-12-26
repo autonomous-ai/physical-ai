@@ -81,6 +81,7 @@ impl<P: Persistence> Engine<P> {
                 wake: false,
                 id,
                 text: Content::Installed { skill, schedule },
+                first_set_unix_ms: None,
                 created_unix_ms: now.unix_ms,
                 request_id: format!("installed-{id}"),
                 deadline,

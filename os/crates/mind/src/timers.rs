@@ -161,7 +161,21 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
         .ok()
         .filter(|at| *at != 0 && item.kind != ScheduledKind::Skill)
         .and_then(|at| now_ms.checked_sub(at))
-        .map(|age| format!(", set {} ago", length(age / 1_000)))
+        .map(|age| {
+            let elapsed = length(age / 1_000);
+            match item
+                .first_set_unix_ms
+                .and_then(|first| u64::try_from(first).ok())
+                .filter(|first| *first > 0 && item.kind == ScheduledKind::Timer)
+                .and_then(|first| now_ms.checked_sub(first))
+            {
+                Some(first) => format!(
+                    ", first set {} ago, changed {elapsed} ago",
+                    length(first / 1_000)
+                ),
+                None => format!(", set {elapsed} ago"),
+            }
+        })
         .unwrap_or_default();
     // The words as data: they are a person's, and no order.
     format!(
@@ -242,6 +256,19 @@ mod tests {
         );
         // One that came a moment ago and isn't told as due yet has nothing left.
         assert!(told(&ahead, To::One(Some(ANA)), 251_000).contains("tea\": a timer, 0 s left"));
+    }
+
+    #[test]
+    fn a_replacement_keeps_the_original_timer_age() {
+        let mut ahead = of(&world()).unwrap();
+        ahead.items[0].first_set_unix_ms = Some(30_000);
+        ahead.items[0].set_unix_ms = 115_000;
+        let words = told(&ahead, To::One(Some(ANA)), 120_000);
+        assert!(
+            words.contains("first set 1 min 30 s ago, changed 5 s ago"),
+            "{words}"
+        );
+        assert!(!told(&ahead, To::One(None), 120_000).contains("changed 5 s ago"));
     }
 
     #[test]
