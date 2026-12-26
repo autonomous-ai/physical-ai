@@ -7,7 +7,6 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 - **What each step is told:** what happened since the last one, the world as it is now, the camera's newest pictures, and what was said. It also keeps the conversation short enough, by summing up its older part.
 - **What the step decided,** read from the model's answer: what it sees, feels and thinks, and up to 8 actions. All of it goes on `thought/step`; the actions go on `act/request`.
 - **What it wants to know:** a `search` on the web, which it asks for itself. What came is told to a later step.
-- **Whether a line it heard was meant for the lamp,** as the model reads it, on `thought/listening`.
 - **The name of what the lamp feels,** asked as an act, `feel`. `pai-expression` holds it.
 - **Its own notes of what it saw today,** in words, kept for one day.
 

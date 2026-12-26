@@ -123,7 +123,6 @@
             if (i < 0) v.push([at, { line: l.line, called: l.called || null, untold: untold(body, l), waited_ms: l.took_ms, turn: body.id }]);
           }
         }
-        else if (topic === "thought/listening") this.line(body.line).listening = [at, body];
       } else if (kind === "j") {
         insert(this.journal, [at, body]);
         if (body.k === "tstep" || body.k === "tend") this.ends.set(body.id, Object.assign(this.ends.get(body.id) || {}, { [body.k]: body, at }));
@@ -133,7 +132,7 @@
       if (at > this.newest) this.newest = at;
     }
     line(id) {
-      if (!this.lines.has(id)) this.lines.set(id, { line: null, verdicts: [], listening: null, model: null });
+      if (!this.lines.has(id)) this.lines.set(id, { line: null, verdicts: [], model: null });
       return this.lines.get(id);
     }
 
@@ -275,7 +274,7 @@
       return { id, at, start, text: (l.line && l.line[1].words && l.line[1].words + (l.line[1].final === false ? " …" : "")) || (near && near.text) || null,   // " …": still being said (contract 0.158)
                called: !!(called && called.open), why: called ? called.why || null : null,
                kind: verdict ? verdict.kind || null : null, score: verdict && verdict.score != null ? verdict.score : null, waited: verdict ? verdict.waited_ms : null,
-               unsure: !!(verdict && verdict.unsure), unknown: verdict && !verdict.called ? verdict.untold || UNTOLD : null, by: l.listening ? { step: l.listening[1].step || null, for_me: l.listening[1].for_me } : null,
+               unsure: !!(verdict && verdict.unsure), unknown: verdict && !verdict.called ? verdict.untold || UNTOLD : null,
                who: l.line ? l.line[1].who : null, model: l.model };
     }
 
