@@ -479,7 +479,7 @@ mod tests {
     fn a_permission_run_out_during_the_open_closes_the_camera() {
         let root = Root::new();
         let (permit, _voice) = permitted(&root);
-        // An open of 3.1 s outlives a permission of 3 s.
+        // An open 100 ms longer than a permission outlives it.
         *permit.at.lock().unwrap() = Instant::now().checked_sub(STALE + OPENING);
         let mut closed = false;
         assert_eq!(permit.opened("port", |_| closed = true), None);
@@ -492,7 +492,7 @@ mod tests {
         let (permit, mut gate) = permitted(&root);
         // About 40 ms into an open of 1.6 s comes the last renewal: the gate
         // service then stops. When the open returns, that renewal is over
-        // 3 s old, however late the eyes read it.
+        // [`STALE`] old, however late the eyes read it.
         std::thread::sleep(Duration::from_millis(40));
         say(&mut gate, true);
         std::thread::sleep(STALE + OPENING);
