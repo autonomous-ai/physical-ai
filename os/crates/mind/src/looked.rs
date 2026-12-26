@@ -229,7 +229,7 @@ impl Mind {
     }
 
     /// Tells the world which lines something is still looked up for, when that has changed
-    /// (`talk/state`, contract 0.314): the thinking answered them itself, not knowing of it.
+    /// (`talk/state`, contract 0.315): the thinking answered them itself, not knowing of it.
     fn tell_looking(&self, looked: std::sync::MutexGuard<'_, Vec<Looked>>) {
         let mut looking: Vec<pai_msgs::TalkLook> = Vec::new();
         for one in looked.iter() {
@@ -240,11 +240,13 @@ impl Mind {
                 });
             }
         }
-        drop(looked);
         let told = |talk: &pai_msgs::TalkState| talk.looking == looking;
         if !self.talk.lock().is_ok_and(|talk| told(&talk)) {
             self.talk(|talk| talk.looking = looking);
         }
+        // Held until it is written: else a look that ends meanwhile is told of first, and this one,
+        // older, stays for good.
+        drop(looked);
     }
 
     /// Begins to look `query` up: whether it did.
@@ -840,7 +842,7 @@ mod tests {
     }
 
     /// The world is told for which line it looks something up, and since when: from the call, past "let
-    /// me look" and another look, until what came is told, or a person ends it (contract 0.314).
+    /// me look" and another look, until what came is told, or a person ends it (contract 0.315).
     #[tokio::test]
     async fn the_world_is_told_of_a_look_until_what_came_is_told_or_let_go_of() {
         for stopped in [false, true] {

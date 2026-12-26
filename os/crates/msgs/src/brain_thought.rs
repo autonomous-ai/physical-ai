@@ -670,7 +670,7 @@ pub struct TalkState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forgot_us: Option<u64>,
     /// What it looks up on the web for somebody, by the line that asked it, the oldest first (contract
-    /// 0.314): from the look's start until what came is told, or let go of. "Let me look" is an answer
+    /// 0.315): from the look's start until what came is told, or let go of. "Let me look" is an answer
     /// that is over; this isn't.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub looking: Vec<TalkLook>,

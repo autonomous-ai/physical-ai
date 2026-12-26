@@ -87,7 +87,7 @@ pub struct WorldSignals {
     /// The line of a person's the lamp answers now (contract 0.162). Absent while it answers nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub talk: Option<WorldTalk>,
-    /// What the talk looks up on the web for somebody (`talk/state`'s `looking`, contract 0.314).
+    /// What the talk looks up on the web for somebody (`talk/state`'s `looking`, contract 0.315).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub looking: Vec<crate::TalkLook>,
 }
