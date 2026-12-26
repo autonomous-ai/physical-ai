@@ -918,6 +918,52 @@ async fn a_forget_asks_memory_and_its_own_line_is_not_journalled() {
     }
 }
 
+/// Memory forgets by the words themselves, so the model is told what is still kept that comes closest
+/// by meaning, found or not, and may forget that too before it says it is done: also when it has
+/// spoken already. Where memory refused, nothing was looked for.
+#[tokio::test]
+async fn a_forget_is_told_what_is_still_kept_that_comes_closest() {
+    let kept = "They are allergic to nuts.";
+    for (first, looked) in [
+        (json!({"ok": true, "removed": 0}), true),
+        (json!({"ok": true, "removed": 1}), true),
+        (json!({"ok": false, "error": "too_much"}), false),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&["Of course."]).calling("forget", json!({"words": ["nut allergy"]})),
+            Turn::says(&[]).calling("forget", json!({"words": ["allergic", "nuts"]})),
+            Turn::says(&["It's forgotten."]),
+        ]);
+        let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(first.clone())));
+        let senses = Given {
+            world: Some(standing()),
+            recalled: vec![kept.to_owned()],
+            recall_wait: Duration::ZERO,
+        };
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hear(&mind, line("l-9", "Forget my nut allergy")).await;
+        let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        let ask = |words: Value| json!({"op": "forget_about", "about": [words]});
+        assert_eq!(
+            asked,
+            [
+                ask(json!(["nut", "allergy"])),
+                ask(json!(["allergic", "nuts"]))
+            ],
+            "{first}"
+        );
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        let closest = if looked { json!([kept]) } else { Value::Null };
+        assert_eq!(told[acts::CLOSEST], closest, "{told}");
+    }
+}
+
 /// The day's record (contract 0.124): what the model was given and all it answered, each act's
 /// result under the act's own id and the words said, by the decision's id. Of a care turn, and of
 /// an answer told what was said in it, the ids and times alone.
