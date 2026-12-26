@@ -297,7 +297,7 @@ impl Tools {
         let Some(library) = self.acts.library() else {
             return failed("away");
         };
-        let there = |name: &str| pai_msgs::stand_move(name).is_some() || library.has(name);
+        let there = |name: &str| pai_msgs::stand_move(name).is_some() || library.has_move(name);
         if let Some(name) = row.iter().find(|name| !there(name)) {
             let mut said = failed("unknown_act");
             said["result"] =
@@ -882,14 +882,14 @@ pub(crate) mod tests {
                 .publisher_declared(ActLibrary::TOPIC, &ActLibrary::declaration(), "act")
                 .unwrap();
             let acts_there = ActLibrary {
-                acts: ["nod", "bob", "headshake", "happy_wiggle"]
+                acts: ["nod", "bob", "headshake", "happy_wiggle", "whisper"]
                     .map(|name| NamedAct {
                         name: name.into(),
                         line: format!("What {name} shows."),
                         digest: "0".repeat(64),
                         open: false,
                         voice: None,
-                        voice_only: false,
+                        voice_only: name == "whisper",
                         says: Vec::new(),
                     })
                     .into(),
@@ -1046,7 +1046,7 @@ pub(crate) mod tests {
     }
 
     /// The body has a `peek` and a `recoil` of its own: with no act of that name in the library no agent
-    /// has them, and it is told what there is.
+    /// has them, and it is told what there is. `whisper` is only how words are said, and no move.
     #[test]
     fn a_move_the_library_does_not_have_moves_nothing() {
         let act = Act::new(Duration::ZERO, given, did);
@@ -1061,7 +1061,7 @@ pub(crate) mod tests {
             "happy_wiggle",
         ];
         assert_eq!(there, json!(all));
-        for name in ["peek", "recoil", "fold", "aim_desk", "backflip"] {
+        for name in ["peek", "recoil", "fold", "aim_desk", "backflip", "whisper"] {
             let row = json!({"moves": [{"name": "nod"}, {"name": name}]});
             assert_eq!(
                 act.call(Some(7), "move", &row),

@@ -15,16 +15,14 @@ pub const SETTINGS: &str = "settings";
 pub const COMPUTER: &str = "computer";
 pub const ACCOUNTS: &str = "accounts";
 pub const OF: [&str; 4] = [ACCOUNTS, COMPUTER, REPORTS, SETTINGS];
-/// And by an agent, which isn't told them by themselves: the acts of the library (contract 0.323).
+/// And by an agent, which isn't told them by themselves: the acts of the library (contract 0.340).
 pub const MOVES: &str = "moves";
 
 /// The moves an agent can make: its height, and each act of `library`'s. By their names alone: what one shows can
 /// hold what a person said, and stays with the minds.
 pub fn moves(library: &ActLibrary) -> Value {
     let height = ["stand", "lower", "sit"].into_iter();
-    let names: Vec<&str> = height
-        .chain(library.acts.iter().map(|act| act.name.as_str()))
-        .collect();
+    let names: Vec<&str> = height.chain(library.moves()).collect();
     json!({"ok": true, "moves": names})
 }
 
