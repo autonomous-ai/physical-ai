@@ -210,11 +210,11 @@ the first build that has it, asked of git: `7-h` is `first/build-7-h`. The state
 | What | Head | In | Who |
 |---|---|---|---|
 | Skills that fit the moment: water, stretching, the morning's agenda | `third/fits-7` `7c14e6f69e` | no | Builder 3 |
-| What was set for a time: "every weekday at half past eight" | `playground-rooms/schedule-7g` `e896e25b06` | no | Rooms 16 |
+| What was set for a time: "every weekday at half past eight" | `playground-rooms/schedule-7g` `79d421d770` | no | Rooms 16 |
 | "Make me a skill that …"; skills typed or uploaded in the app | `customize/skill-pages` `62caede552` | 7-f | Customize |
 | A skill's own words, like "movie time"; a program's phrase, its live line | `third/program-phrases` `f5a7ff37db` | 6-b | Builder 3 |
 | Any skill on or off, by voice | `third/turn-skills` `ea3608221e` | 6-b | Builder 3 |
-| Mail and calendar: reading them; "send it", "put it in my calendar" | `second/agent-asks` `8816a19bb9`; the writing: none pushed | no | Builder 2b |
+| Mail and calendar: reading them; "send it", "put it in my calendar" | `welcome/joined-7` `4ef2eab0b3` | no | Builder 2b |
 | "Go to sleep"; mute from the button, the head, the app or a computer; the slide puts it to sleep and wakes it | `quiet-2/slide-is-sleep` `6e68778049` over `quiet-2/gate-owns-it` | 7-f | Quiet 2 |
 | The night's work on its memory | `fd83542c4f` | 7-f | Builder #2 |
 | "Forget everything about me" | `stage/forget-me` `080ec3e4be` | 7-f | Stage |
@@ -258,11 +258,11 @@ the first build that has it, asked of git: `7-h` is `first/build-7-h`. The state
 | That two or more voices spoke in the last minute (`voices_recent`) | `world/where-they-went` `f22a27c8d6` | no | World |
 | How the air is, dust and all; that it has no air sensor, or can't feel the air now | `results/air` `ec70dcf77c` (0.362) | no | the Playground's results |
 | Which part of it is unwell, all of them, in words for people; that it can't get up by itself and what it needs: with the one door the body asks for no line, so nobody else says it | `bus/what-is-not-well-7` `c2c55eb492` | no | Bus |
-| What it lately read or wrote in somebody's mail and calendar: it is the agent's work now, told with all other work (`tasks/progress`), until the lamp starts again | with "Mail and calendar" above | no | Builder 2b |
+| What it lately read or wrote in somebody's mail and calendar: it is the agent's work now, told with all other work (`tasks/progress`), until the lamp starts again | `welcome/joined-7` `4ef2eab0b3` | no | Builder 2b |
 | How a feeling sounds, in its sentence | `hearing-dec-22/for-build-7-feeling` `8719830d49` | no | Mood 2, Hearing |
-| Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | none yet | no | World, Brain Loop |
+| Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | `world/signed-out-7` `d79f1e3c59`; its sentence is in since 7-e | no | World, Brain Loop |
 | "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | `f4cbac26a9` (0.263) | 7-f | Builder #2 |
-| The body keeps still beside somebody after words of self-harm: the talk asks `pai-act` for stillness, and nobody else gets the body meanwhile | none yet | no | Brain Loop, Bus |
+| The body keeps still beside somebody after words of self-harm: the talk asks `pai-act` for stillness, and nobody else gets the body meanwhile | `brain-loop/in-need-7g` `e5cb02ad84` | no | Brain Loop, Bus |
 | How long its answers take, in the reports: `pai-cloud` works it out from `hearing/line` and `speaker/played` | none yet | last of all | Bus |
 | A program's note doesn't cut the lamp's answer, and after "good night" it sleeps | none yet over `quiet-2/gate-owns-it` | 7-f | Quiet 2 |
 
