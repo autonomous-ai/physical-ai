@@ -1538,8 +1538,8 @@ pub struct Stream {
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
     skills: (Vec<crate::fits::Skill>, String),
-    /// When it last started each skill an agent does by its page: `pai-skills` knows the others' (`did_ms`).
-    did_skill: std::collections::HashMap<String, u64>,
+    /// When it last asked to start each skill an agent does by its page: `pai-skills` knows the others' (`did_ms`).
+    asked_skill: std::collections::HashMap<String, u64>,
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
     /// record may not have, the newest forget it knows of, and its rows there.
     fitting: Option<Asking>,
@@ -1688,7 +1688,7 @@ impl Stream {
             attended: std::collections::VecDeque::new(),
             finding: None,
             skills: (Vec::new(), String::new()),
-            did_skill: std::collections::HashMap::new(),
+            asked_skill: std::collections::HashMap::new(),
             fitting: None,
             fitted: (String::new(), 0),
             recent: std::collections::VecDeque::new(),
@@ -2840,7 +2840,8 @@ impl Stream {
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
         let since_us = |skill: &crate::fits::Skill| {
-            let here = (self.did_skill.get(&skill.name)).map(|at_us| now_us.saturating_sub(*at_us));
+            let here =
+                (self.asked_skill.get(&skill.name)).map(|at_us| now_us.saturating_sub(*at_us));
             let kept = (skill.did_ms.zip(view.wall_ms))
                 .and_then(|(at_ms, now_ms)| now_ms.checked_sub(at_ms));
             here.or(kept.map(|ms| ms * 1_000))
@@ -2852,7 +2853,7 @@ impl Stream {
             .min();
         if let Some((us, name)) = last {
             text.push_str(&format!(
-                "The last of these you did was {name}, {}.\n",
+                "The most recent of these was {name}, {}.\n",
                 ago(us)
             ));
         }
@@ -2951,7 +2952,7 @@ impl Stream {
         let words = format!("skill {}{step}", fit.skill.name);
         self.asked.push_back((fit.ask(), words.clone()));
         if fit.skill.page {
-            self.did_skill.insert(fit.skill.name.clone(), now_us);
+            self.asked_skill.insert(fit.skill.name.clone(), now_us);
             self.starting.push(Starting {
                 ask: fit.ask(),
                 skill: fit.skill.name.clone(),

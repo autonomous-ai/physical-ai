@@ -28,8 +28,9 @@ pub struct Skill {
     pub steps: Vec<String>,
     /// An agent does it by its page, so `pai-tasks` starts it.
     pub page: bool,
-    /// When it last did what it is for, by the wall clock.
+    /// When it last ran, by the wall clock.
     pub did_ms: Option<u64>,
+    pub did_parts: Vec<(pai_msgs::DidWhat, pai_msgs::Went)>,
 }
 
 /// The skills the lamp may start by itself: those that are on and say when they are for (`when`), but
@@ -51,9 +52,27 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
                 steps: listed.on,
                 page: listed.page,
                 did_ms: listed.did_ms,
+                did_parts: listed.did_parts,
             })
         })
         .collect()
+}
+
+fn part((what, went): &(pai_msgs::DidWhat, pai_msgs::Went)) -> String {
+    use pai_msgs::{DidWhat, Went};
+    let name = match what {
+        DidWhat::Spoke => "speech",
+        DidWhat::Moved => "movement",
+        DidWhat::Lit => "light",
+        DidWhat::StartedTask => "handover",
+    };
+    let end = match went {
+        Went::Did => "completed",
+        Went::Dropped => "did not start",
+        Went::Failed => "failed",
+        Went::Cut => "was stopped",
+    };
+    format!("{name} {end}")
 }
 
 /// What the model is told before the moment: the skills, each with how long ago it was `last` done, then
@@ -61,6 +80,19 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
 pub fn opening(skills: &[Skill], last: impl Fn(&Skill) -> Option<String>, page: &str) -> String {
     let list: Vec<String> = (skills.iter())
         .map(|skill| match last(skill) {
+            Some(ago) if skill.page => format!(
+                "- {}: {} You last asked to start it {ago}.",
+                skill.name, skill.when
+            ),
+            Some(ago) if !skill.did_parts.is_empty() => {
+                let parts = skill
+                    .did_parts
+                    .iter()
+                    .map(part)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("- {}: {} Last run {ago}, {parts}.", skill.name, skill.when)
+            }
             Some(ago) => format!("- {}: {} You last did it {ago}.", skill.name, skill.when),
             None => format!("- {}: {}", skill.name, skill.when),
         })
@@ -237,6 +269,21 @@ mod tests {
     }
 
     #[test]
+    fn what_was_said_and_what_was_stopped_stand_beside_the_same_time() {
+        let listed = serde_json::json!({"skills": [{
+            "skill": "water", "does": "Drink.", "when": "Thirsty.", "asked": false, "page": false,
+            "did_ms": 42, "did_parts": [["spoke","did"],["moved","cut"]]
+        }]});
+        let skills = skills(&listed);
+        let told = opening(&skills, |_| Some("3 min ago".into()), "");
+        assert!(
+            told.contains("Last run 3 min ago, speech completed, movement was stopped."),
+            "{told}"
+        );
+        assert!(!told.contains("You last did it"));
+    }
+
+    #[test]
     fn each_question_names_its_place_once() {
         assert_eq!(PROMPT.matches("SKILLS").count(), 1);
         assert_eq!(STEP.matches("SKILL").count(), 1);
@@ -261,11 +308,12 @@ mod tests {
         assert_eq!(names, ["sip-of-water", "posture", "morning-mail"]);
         assert_eq!(skills[1].steps, ["neck", "trunk"]);
         assert!(skills[2].page && !skills[0].page);
-        let last = |skill: &Skill| (skill.name == "sip-of-water").then(|| "17 min ago".to_owned());
+        let last = |skill: &Skill| (skill.name != "posture").then(|| "17 min ago".to_owned());
         let told = opening(&skills, last, "What they asked of you:\n1. No water.");
         assert!(told.contains(
             "\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"
         ));
+        assert!(told.contains("Once a morning. You last asked to start it 17 min ago."));
         assert!(told.ends_with("or with: none\n\nWhat they asked of you:\n1. No water."));
     }
 }
