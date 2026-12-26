@@ -1,0 +1,40 @@
+[
+  {
+    "call": "start",
+    "running_at_followup": true,
+    "marks": [
+      "one",
+      "one"
+    ],
+    "jobs": 2,
+    "distinct_ids": 2,
+    "prior_live_at_each_start": [
+      0,
+      1
+    ],
+    "close_exits": [],
+    "tool_answers": [
+      "started",
+      "started"
+    ]
+  },
+  {
+    "call": "stop",
+    "running_at_followup": true,
+    "marks": [
+      "one"
+    ],
+    "jobs": 1,
+    "distinct_ids": 1,
+    "prior_live_at_each_start": [
+      0
+    ],
+    "close_exits": [
+      -15
+    ],
+    "tool_answers": [
+      "started",
+      "stopped"
+    ]
+  }
+]

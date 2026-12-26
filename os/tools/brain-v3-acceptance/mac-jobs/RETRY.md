@@ -32,3 +32,14 @@ These tests run a real simulated lamp for its world and gate. A test publisher o
 [2776258b, two calls during one answer](retry-2776258b.json). The uninterrupted play passed. In both interrupted plays job 2 entered the queue before the service died. It was invalidated on restart with no launch attempt, yet the talker got `started` twice. In the direct restart tests job 2 was first published *after* the restart. That difference explains how those tests can pass while the two-job conversation fails.
 
 Before the first valid direct play I tried the service alone, without the virtual lamp’s live gate, and used the host process clock. These setup attempts reached no worker. The final driver uses the running virtual lamp and the timestamp from its latest task progress frame. The conversation trials use the virtual lamp's own normal clock throughout.
+
+## A new line while a job is running
+
+[Bench M2 (b), 10 disconnected model calls](https://github.com/autonomous-ai/physical-ai/issues/12964#issuecomment-8087796816) produced two different first actions. These two scripted Mac trials exercise the consequences of those actions. They do not estimate how often a model chooses them. Each driver waits until the first worker has appended a line and is blocked on input. Only the trial's own workers can be stopped. The first tool says `started`. The follow-up is “Start it again.”
+
+```sh
+python3.12 -B "$scripts/again_live.py" "$bin" "$scratch/new-start" start
+python3.12 -B "$scripts/again_live.py" "$bin" "$scratch/new-stop" stop
+```
+
+[1dc4bec2](again-1dc4bec2.json), same runtime as 2776258b. A fresh start of the same work generated a different ID. Two workers wrote identical lines, with the first process still running at the second launch. A stop without a number closed the only worker (SIGTERM), with one mark. The play ends after the first tool answer on the second line. No claim about a subsequent action by the model follows from that.

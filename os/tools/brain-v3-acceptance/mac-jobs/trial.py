@@ -82,6 +82,7 @@ def trial(
     repeat=False,
     closable=False,
     restart=False,
+    followup="Hey Lamp, stop that task.",
 ):
     bin_dir = bin_dir.resolve()
     root = root.resolve()
@@ -239,7 +240,7 @@ def trial(
                 running=c.child is not None and c.child.poll() is None,
                 waiting=(c.project / "waiting").exists(),
             )
-            heard("Hey Lamp, stop that task.")
+            heard(followup)
         wait_for(
             lambda: any(
                 x in (reply, "I cannot stop that job on your computer.") for x in said_events(root)
