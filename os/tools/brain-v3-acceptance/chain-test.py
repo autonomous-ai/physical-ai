@@ -724,6 +724,21 @@ class Chain(unittest.TestCase):
         # A topic the recording never took is unseen, not missing.
         self.assertEqual(called(without(CALL, "mind/decision"))[5], (chain.UNSEEN, "no mind/decision in here"))
 
+    def test_a_lamps_message_on_a_clock_of_its_own(self):
+        import base64
+        import tempfile
+        def row(n, topic, recv, at, **header):
+            return json.dumps({"n": n, "recv_us": recv * S, "header": {"topic": topic, "at_us": at * S, "source": "x", "boot": "b1", **header},
+                               "payload_b64": base64.b64encode(b"{}").decode()}) + "\n"
+        sound = {"n": 4, "recv_us": 9003 * S, "header": {"topic": "mic1/audio", "at_us": 7 * S, "source": "ears", "boot": "b1"}, "payload_skipped": True}
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as out:
+            out.write(row(1, "world/state", 9000, 8999, clock="6a1c") + row(2, "air/state", 9001, 40) + row(3, "voice/state", 9002, 9001) + json.dumps(sound) + "\n")
+        try:
+            told = {m.topic: m.at_us / S for m in chain.recording(out.name)[0].told}
+        finally:
+            os.unlink(out.name)
+        self.assertEqual(told, {"world/state": 8999, "air/state": 9001, "voice/state": 9002, "mic1/audio": 9003})
+
     def test_a_scene_tells_what_was_said(self):
         import tempfile
         with tempfile.NamedTemporaryFile("w", suffix=".scene", delete=False) as out:

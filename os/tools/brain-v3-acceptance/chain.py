@@ -1125,15 +1125,22 @@ def recording(path):
             # `check.read` has a person's stop under a name of its own. On the bus it is an ask like any other.
             if topic == check.STOPS:
                 topic, body = "act/request", {**body, "from": m.source, "action": {"kind": "stop", "what": body.get("by")}}
-            told.append(Told(now if scene else m.at_us, topic, m.source, body))
+            told.append(Told(now if scene else on_the_bus(m.clock, m.at_us, m.recv_us), topic, m.source, body))
     # Sound and pictures are never in it: only that each came, and when.
     for line in () if scene else open(path, encoding="utf-8"):
-        header = json.loads(line).get("header") if '"payload_skipped"' in line else None
-        if header and header.get("topic") in GAPS:
-            told.append(Told(header.get("at_us") or 0, header["topic"], header.get("source"), {}))
+        row = json.loads(line) if '"payload_skipped"' in line else {}
+        header = row.get("header") or {}
+        if header.get("topic") in GAPS:
+            told.append(Told(on_the_bus(header.get("clock"), header.get("at_us"), row.get("recv_us")), header["topic"], header.get("source"), {}))
     bus = Bus(told)
     bus.scene = scene
     return bus, [m for m in told if m.topic == "room/presence"][:1]
+
+
+def on_the_bus(clock, at_us, recv_us):
+    """When a lamp's message was told, on the clock of the times inside them: by its own stamp where the header names the boot whose
+    clock it is (`clock`), else by when it was recorded. A program may stamp a time of its own, as `pai-air` does: since it started."""
+    return at_us if at_us and clock else recv_us or at_us or 0
 
 
 def scene_said(path, start_us=0):
