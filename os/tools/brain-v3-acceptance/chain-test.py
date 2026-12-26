@@ -305,16 +305,22 @@ class Chain(unittest.TestCase):
         self.assertEqual(follow(world(lambda m: put(m, privacy="closed")))[0][0], chain.UNSEEN)
 
     def test_a_lines_sound_breaks_where_it_breaks(self):
-        rows = [(n * .02, f"{mic}/audio", "voice", {}) for n in range(1000) for mic in ("mic1", "mic2")]
+        rows = [(n * .02, topic, "sound", {}) for n in range(1000) for topic in ("mic2/over_voice", "mic2/audio")]
         rows += [(12, "hearing/line", "hear", {"line": "l1", "final": True, "words": "what day is it", "start_us": 10 * S}), world(30)]
         def follow(these):
             messages = bus(these)
             return chain.follow(15, messages, chain.cases_of(messages, None, 0)[15][0])
-        self.breaks(15, follow(rows))
+        self.assertEqual([how for how, _ in follow(rows)], [chain.RIGHT, chain.RIGHT])
         hole = lambda topic, a, z: [m for m in rows if m[1] != topic or not a < m[0] < z]
-        self.breaks(15, follow(hole("mic1/audio", 9.6, 9.8)), "the first microphone's sound is whole, from half a second before it to its last word")
-        self.breaks(15, follow(hole("mic2/audio", 11, 11.2)), "the second's too")
+        words = "the sound for the words is whole, from half a second before the line to its last word"
+        timing = "the signal used to tell who spoke and when is whole too"
+        self.breaks(15, follow(hole("mic2/over_voice", 9.6, 9.8)), words)
+        self.breaks(15, follow(hole("mic2/audio", 11, 11.2)), timing)
         self.breaks(15, follow(hole("mic2/audio", 13, 15)))
+        # A diagnostic recording of the base cannot stand in for the head.
+        base = [(n * .02, "mic1/audio", "ears", {}) for n in range(1000)]
+        self.assertEqual([how for how, _ in follow(without(rows, "mic2/over_voice") + base)], [chain.UNSEEN, chain.RIGHT])
+        self.assertEqual([how for how, _ in follow(without(rows, "mic2/audio") + base)], [chain.RIGHT, chain.UNSEEN])
 
     def test_a_look_breaks_where_it_breaks(self):
         rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "what is this"}), (9.5, "camera/image", "eyes", {}),
