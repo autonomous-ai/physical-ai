@@ -1,12 +1,14 @@
 {
-  "build_run": 51911506485,
-  "build": "6e02e73e4ee4662151bb2f726159e464db9c0f18",
+  "build_run": 51913758392,
+  "build": "603055c5c76c4cdf19743985797f576e172ee57d",
   "row": "You set up a new lamp",
   "scene": "made-new-lamp",
   "machines": 4,
-  "plays_each": 11,
+  "plays_each": 15,
   "first_seed": 301,
   "independent": 20,
   "brief_yes": 20,
-  "control_yes": 4
+  "control_yes": 4,
+  "turned": 12,
+  "replacement": 4
 }
