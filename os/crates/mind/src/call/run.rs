@@ -243,7 +243,8 @@ impl Asking {
         let heard = Heard { sounds, ..heard };
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
-        let talk = self.talk.clone().zip(talk);
+        let mind = self.talk.clone();
+        let talk = mind.clone().zip(talk);
         self.runtime.spawn(async move {
             let began = Instant::now();
             let over = async {
@@ -271,6 +272,9 @@ impl Asking {
             let answer = match answer {
                 Ok(to) => {
                     eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
+                    if let Some(mind) = &mind {
+                        mind.was_said_to(&line, to);
+                    }
                     match to.asks() {
                         Some(kind) => Answer::Asks(kind),
                         None if to.for_lamp() => Answer::ForTheLamp,

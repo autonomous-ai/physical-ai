@@ -217,7 +217,11 @@ fn in_words(
 
 /// Whether `line` was said to the lamp, by the mind's last word on it, which may have come later as an
 /// entry of its own; none while nobody has said.
-fn said_to_it(entry: &Happened, line: &HappenedLine, list: &WorldHappened) -> Option<bool> {
+pub(crate) fn said_to_it(
+    entry: &Happened,
+    line: &HappenedLine,
+    list: &WorldHappened,
+) -> Option<bool> {
     let later = (list.entries.iter().rev())
         .filter(|one| one.r#ref.is_some() && one.r#ref == entry.r#ref)
         .find_map(|one| one.judged);
