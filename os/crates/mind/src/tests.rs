@@ -14502,6 +14502,42 @@ fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
     );
 }
 
+/// A line that waits, and whose own answer nobody heard, is told once: with who said it and what was asked for it.
+#[test]
+fn a_line_that_waits_with_its_answer_unheard_is_told_once() {
+    let mut newer = line("l-2", "what time is it?");
+    newer.earlier = vec![EarlierLine {
+        line: "l-1".into(),
+        words: "Set a timer.".into(),
+        who: None,
+        called: pai_msgs::Called {
+            open: true,
+            why: Some(pai_msgs::CalledWhy::Name),
+        },
+        start_us: 1,
+        early: false,
+        voice: None,
+        face: None,
+    }];
+    let open = held::StillOpen {
+        line: "l-1".into(),
+        words: String::new(),
+        waits: true,
+        by: Sayer::default(),
+        theirs: None,
+        at_us: 1,
+        asked_for: " (you have already asked for set_timer {})".into(),
+        care: false,
+    };
+    let words = newer.words.clone();
+    let told = all_said(&newer, &[open], words, None, 3_000_001, |_| None);
+    assert_eq!(
+        told,
+        "(3 s ago, someone, not answered yet:) Set a timer. (you have already asked for set_timer {})\n\
+         (now, someone:) what time is it?"
+    );
+}
+
 fn says_all() -> Stage {
     Stage {
         says_end: Some(Went::Did),
