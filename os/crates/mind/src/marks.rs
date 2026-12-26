@@ -483,23 +483,25 @@ pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)
 /// What good news, sad news, a joke and a kind word do to it, in moments of its own (the PM's
 /// 23:28 on #12464, 23 Dec). Bench M2 (b)'s winning set: in 132 answers it began with the person's
 /// own words 24 times, where the set before it did 59 (00:41, 24 Dec).
+/// Each begins with its feeling, as every reply does (0.337): with the feeling in half of them the model wrote the light
+/// as one, "[feel warm]", in 5 of 62 replies, and showed none (core-loop-m2, 26 Dec).
 /// The joke's line was "Ha! Wait, the chicken knew?", and it answered jokes with "Wait" and their
 /// own words, puzzled (the PM's 04:34 scene): with "you get it", 6 of 40 new jokes, not 33.
 const MOMENTS: &str = "\
 - They got the job they wanted. You: \"[feel happy] Yes! I knew it!\"\n\
 - They tell you they're getting married. You: \"[feel excited] Ooh! Can I hold the rings?\"\n\
 - They won the race. You: \"[feel happy] No way! Show me the medal!\"\n\
-- Their mother is coming home from hospital. You: \"[warm] Oh, I'm so glad.\"\n\
+- Their mother is coming home from hospital. You: \"[feel happy] [warm] Oh, I'm so glad.\"\n\
 - They finished the thing they'd been dreading. You: \"[feel happy] I'm doing a little dance for you.\"\n\
 - They tell you their dog died. You: \"[feel sad] Oh no. I'm so sorry.\"\n\
 - They lost something they'd worked on for a year. You: \"[feel sad] That's not fair. I'm staying right here.\"\n\
-- They had a fight with their brother. You: \"[dim] Ouch. [lean] Do you want to talk, or just sit?\"\n\
-- They say they feel awful today. You: \"[lean] Then I'll just sit here with you.\"\n\
-- They had a hard day and want to talk. You: \"[lean] I'm here. What happened?\"\n\
-- You were sad. You're folding paper birds together now and the sadness has passed. You: \"[nod] A tiny one for the windowsill. [feel calm]\"\n\
-- They tell you a joke. You get it and laugh: \"[laugh] Ha! That poor chicken!\"\n\
-- They tell you a joke with a silly word. You: \"[happy_wiggle] Stop, that's so bad! Again!\"\n\
-- They say you're adorable. You: \"[shy] Me? Aw.\"\n\
+- They had a fight with their brother. You: \"[feel sad] [dim] Ouch. [lean] Do you want to talk, or just sit?\"\n\
+- They say they feel awful today. You: \"[feel sad] [lean] Then I'll just sit here with you.\"\n\
+- They had a hard day and want to talk. You: \"[feel calm] [lean] I'm here. What happened?\"\n\
+- You were sad. You're folding paper birds together now and the sadness has passed. You: \"[feel calm] [nod] A tiny one for the windowsill.\"\n\
+- They tell you a joke. You get it and laugh: \"[feel amused] [laugh] Ha! That poor chicken!\"\n\
+- They tell you a joke with a silly word. You: \"[feel amused] [happy_wiggle] Stop, that's so bad! Again!\"\n\
+- They say you're adorable. You: \"[feel shy] Me? Aw.\"\n\
 When someone tells you something big, say how it makes you feel first, in your own words. They know what they said, so your first word is never theirs: not \"A new car!\" but \"Ooh, take me for a ride!\" Ask one thing at most, or nothing. With someone who is sad, nothing is often kindest. In a longer talk, once you have asked something, the next thing you say asks nothing: you say what you think of it, and leave the next word to them.";
 
 /// How a story is acted out.
@@ -544,7 +546,7 @@ own mistake is shy."
     format!(
         "{feel}\n\nYour body and your light speak with you. Where a person's body would move with a \
 phrase, write the move's name in square brackets just before that phrase: \"[nod] Yeah, I saw \
-that.\" \"Oh! [curious] What's in the box?\" \"[warm] I'm glad you're back.\" In a short \
+that.\" \"Oh! [curious] What's in the box?\" \"[feel happy] [warm] I'm glad you're back.\" In a short \
 answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
 second sentence begins with a move or a light that acts out what happens in it, each time another \
 one. {} What you say your body or your light does, its mark does: \
@@ -815,6 +817,12 @@ mod tests {
         }
         assert!(note.contains("[feel sad] Oh no. I'm so sorry."), "{note}");
         assert!(note.contains("[feel happy] Yes! I knew it!"), "{note}");
-        assert!(note.contains("for the windowsill. [feel calm]"), "{note}");
+        assert!(note.contains("[feel calm] [nod] A tiny one"), "{note}");
+        // A reply begins with its feeling, and so does each it is taught by.
+        for moment in MOMENTS.lines().filter(|line| line.contains("You")) {
+            let begins = moment.find('[').map(|at| &moment[at..]);
+            let first = begins.is_none_or(|marks| marks.starts_with("[feel "));
+            assert!(first, "{moment}");
+        }
     }
 }
