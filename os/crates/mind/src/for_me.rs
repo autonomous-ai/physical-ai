@@ -102,6 +102,8 @@ pub struct Sounds {
     pub nearly: Option<f32>,
     /// It sounded like "stop" or "wait", and the lamp went still for it.
     pub stop: bool,
+    /// Voice state at the start, even when no words of the lamp's are available.
+    pub over_words: bool,
 }
 
 /// The line, and the room as it was said.
@@ -117,6 +119,8 @@ pub struct Heard {
     pub sounds: Sounds,
     /// How sure the ears are that a person spoke in it, in hundredths (`hearing/line`'s `person_sure`).
     pub person_sure: Option<u8>,
+    /// Length of speech in the sound, if measured.
+    pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
     /// Nobody has said anything since, for so long: told only as the model is asked once more of a line that it took for
@@ -135,6 +139,7 @@ pub(crate) struct Room {
     before: Vec<(u64, Who)>,
     words: String,
     saying: Option<String>,
+    overlap: Option<String>,
     noise: Option<u8>,
     oldest: Option<u64>,
     forgot_us: Option<u64>,
@@ -161,6 +166,7 @@ impl Room {
         self.forgot_us == now.forgot_us
             && self.asked_with(&now.words)
             && self.noise == now.noise
+            && self.overlap == now.overlap
             && self.saying == now.saying
             && self.turned == now.turned
             && self.view == now.view
@@ -199,6 +205,23 @@ impl Room {
 }
 
 impl Heard {
+    fn while_speaking(&self) -> bool {
+        self.sounds.over_words || self.saying.is_some()
+    }
+
+    /// Compare exactly what the judge saw, including rounding. A duration
+    /// on its own changes nothing when the lamp was quiet.
+    fn overlap(&self) -> Option<String> {
+        self.while_speaking().then(|| {
+            let mut fact = "You were speaking when this sound came".to_owned();
+            if let Some(ms) = self.speech_ms {
+                let _ = write!(fact, " and {}", crate::held::speech_duration(ms));
+            }
+            fact.push('.');
+            fact
+        })
+    }
+
     pub(crate) fn room(&self, world: &WorldView) -> Room {
         let list = world.happened.as_ref();
         Room {
@@ -209,6 +232,7 @@ impl Heard {
             who: self.who.clone(),
             words: self.words.clone(),
             saying: self.saying.clone(),
+            overlap: self.overlap(),
             noise: noise_likelier(self.person_sure),
             turned: self.turned,
             view: self.view,
@@ -296,6 +320,7 @@ impl Heard {
             before: before.collect(),
             who,
             sounds: Sounds::default(),
+            speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
             unanswered: None,
@@ -479,13 +504,10 @@ pub fn told(heard: &Heard) -> String {
              something, put something right, or tell you when to go on. Your name said by itself can \
              sound like that too, and then it is lamp. ",
         );
-        if heard.saying.is_some() {
-            text.push_str(
-                "Your microphone hears you too: words out of what you yourself were saying just then \
-                 are your own, also with one written wrong, and then answer own. ",
-            );
-        }
         text.push_str("For anything else answer as ever.\n");
+    }
+    if let Some(fact) = heard.overlap() {
+        let _ = writeln!(text, "{fact}");
     }
     let who = voices.told(&heard.who);
     let words = quoted(&heard.words);
@@ -550,6 +572,15 @@ pub fn ask_of(heard: &Heard) -> Ask {
 /// The same, with the question in the words of `question`.
 fn asked_in(question: &str, heard: &Heard) -> Ask {
     let (question, text) = (question.trim_end(), told(heard));
+    let with_own;
+    let question = if heard.while_speaking() {
+        with_own = format!(
+            "{question} Your microphone hears you too. A short scrap of your own voice may be written as other words. If it was your own voice, answer own. A person may also speak over you, even briefly."
+        );
+        &with_own
+    } else {
+        question
+    };
     let Some(nobody) = noise_likelier(heard.person_sure) else {
         return Ask::line(question, &text, Vec::new());
     };
@@ -584,7 +615,7 @@ pub async fn ask_in(question: &str, model: &dyn Model, heard: &Heard) -> Result<
     let word = one_word(model, asked_in(question, heard)).await?;
     To::of(&word)
         .filter(|to| match to {
-            To::Own => heard.sounds.stop && heard.saying.is_some(),
+            To::Own => heard.while_speaking(),
             to => heard.sounds.stop || to.asks().is_none(),
         })
         .ok_or_else(|| NoAnswer(NoAnswer::ANOTHER_WORD.into()))
@@ -777,6 +808,7 @@ mod tests {
             ],
             sounds: Sounds::default(),
             person_sure: None,
+            speech_ms: None,
             saying: None,
             unanswered: None,
         }
@@ -1113,6 +1145,7 @@ mod tests {
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
             person_sure: None,
+            speech_ms: None,
             saying: None,
             unanswered: None,
         };
@@ -1140,7 +1173,7 @@ mod tests {
         let line = |nearly| Heard {
             sounds: Sounds {
                 nearly,
-                stop: false,
+                ..Sounds::default()
             },
             ..logo()
         };
@@ -1156,7 +1189,10 @@ mod tests {
     #[test]
     fn a_sound_like_a_stop_is_told_and_no_other_line_changes() {
         let line = |stop| Heard {
-            sounds: Sounds { nearly: None, stop },
+            sounds: Sounds {
+                stop,
+                ..Sounds::default()
+            },
             ..logo()
         };
         let (without, with) = (told(&line(false)), told(&line(true)));
@@ -1292,7 +1328,10 @@ mod tests {
     #[tokio::test]
     async fn a_stop_is_an_answer_only_where_the_sound_was_like_one() {
         let heard = |stop| Heard {
-            sounds: Sounds { nearly: None, stop },
+            sounds: Sounds {
+                stop,
+                ..Sounds::default()
+            },
             ..logo()
         };
         for (word, to, kind) in [
@@ -1308,21 +1347,68 @@ mod tests {
         assert_eq!(To::Lamp.asks(), None);
     }
 
+    #[tokio::test]
+    async fn voice_state_and_speech_length_are_evidence_even_without_a_quote() {
+        let world = world(look(1), serde_json::json!([]));
+        let hear = |words: &str, ms: u32, speaking| {
+            let mut line = line(None);
+            line.words = Some(words.into());
+            line.sound = serde_json::from_value(serde_json::json!({"for_ms": ms})).unwrap();
+            let mut heard = Heard::of(&line, 102 * S, &world).unwrap();
+            heard.sounds.over_words = speaking;
+            heard
+        };
+        let first = hear("Four.", 80, true);
+        assert!(told(&first).contains("You were speaking when this sound came and what sounded like speech in it lasted 0.1 s."));
+        for (ms, speaking, same) in [(100, true, true), (600, true, false), (80, false, false)] {
+            let now = hear("Four.", ms, speaking);
+            assert_eq!(
+                first.room(&world).still_applies(&now.room(&world), true),
+                same
+            );
+        }
+        assert_eq!(
+            told(&hear("Four.", 80, false)),
+            told(&hear("Four.", 600, false))
+        );
+        for (words, ms, reply, expected) in [
+            ("Four.", 80, "own", To::Own),
+            ("Yes please.", 580, "lamp", To::Lamp),
+            ("No.", 100, "lamp", To::Lamp),
+            ("Wait.", 260, "lamp", To::Lamp),
+        ] {
+            let heard = hear(words, ms, true);
+            for question in [YOURS_FIRST, QUESTION] {
+                let model = Scripted::new(vec![Turn::says(&[reply])]);
+                assert_eq!(ask_in(question, &*model, &heard).await, Ok(expected));
+            }
+        }
+    }
+
     /// Its own voice comes back by its microphone: "that was me" is an answer where it was speaking, and only there.
     #[tokio::test]
     async fn its_own_voice_is_an_answer_only_where_it_was_speaking() {
-        let own = "words out of what you yourself were saying";
         for (stop, saying, can) in [
             (true, Some("the fox crept closer".to_owned()), true),
             (true, None, false),
-            (false, Some("the fox crept closer".to_owned()), false),
+            (false, Some("the fox crept closer".to_owned()), true),
+            (false, None, false),
         ] {
             let heard = Heard {
-                sounds: Sounds { nearly: None, stop },
+                sounds: Sounds {
+                    stop,
+                    ..Sounds::default()
+                },
                 saying,
                 ..logo()
             };
-            assert_eq!(told(&heard).contains(own), can);
+            assert_eq!(
+                ask_of(&heard).messages[0]["content"]
+                    .as_str()
+                    .unwrap()
+                    .contains("answer own"),
+                can
+            );
             let model = Scripted::new(vec![Turn::says(&["own"])]);
             let other = NoAnswer("another word".into());
             let is = if can { Ok(To::Own) } else { Err(other) };

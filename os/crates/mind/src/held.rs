@@ -1154,19 +1154,24 @@ fn asked_for(asked: &Asked) -> String {
     }
 }
 
+/// The same measure whether or not the reader made words of it.
+pub(crate) fn speech_duration(for_ms: u32) -> String {
+    if for_ms == 0 {
+        "nothing in it went on like speech".to_owned()
+    } else {
+        format!(
+            "what sounded like speech in it lasted {:.1} s",
+            f64::from(for_ms) / 1_000.0
+        )
+    }
+}
+
 /// What is known of a sound with no words, for the model to judge by, with no judgment here: what
 /// `hearing/line` told of it (`line`), and what the lamp was at (`was`). Empty when nothing is.
 pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>) -> String {
     let mut known = Vec::new();
     if let Some(sound) = line.and_then(|line| line.sound.as_ref()) {
-        known.push(if sound.for_ms == 0 {
-            "nothing in it went on like speech".to_owned()
-        } else {
-            format!(
-                "what sounded like speech in it lasted {:.1} s",
-                f64::from(sound.for_ms) / 1_000.0
-            )
-        });
+        known.push(speech_duration(sound.for_ms));
         if let Some(over) = sound.over_room_db {
             known.push(format!("it was {over} dB louder than the room"));
         }
