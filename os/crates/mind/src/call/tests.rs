@@ -2157,6 +2157,63 @@ fn whether_a_pause_is_waited_for_is_its_own() {
     assert_eq!(asked[0].line, "l-2");
 }
 
+/// The words so far of a line that goes on are asked about as they come, one question at a time and always with the newest.
+/// A yes is told once and calls nothing; it stands until the line is settled, whatever that says. A no is never told.
+#[test]
+fn a_line_that_seems_for_the_lamp_says_so_once_until_it_is_settled() {
+    let goes_on = |call: &mut Call, words: &str| {
+        let open = serde_json::json!({"line": "l-1", "final": false, "called": {"open": false},
+            "start_us": 100 * S, "words": words, "opened": "person"});
+        call.words(&serde_json::from_value(open).unwrap(), 101 * S);
+    };
+    let asks = |call: &mut Call| -> Vec<String> {
+        let lines = call.so_far_to_ask().into_iter();
+        lines.map(|line| line.words.unwrap()).collect()
+    };
+    for (said, open) in [(Answer::NotForIt, false), (Answer::ForTheLamp, true)] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        goes_on(&mut call, "Can");
+        assert_eq!(asks(&mut call), ["Can"]);
+        goes_on(&mut call, "Can you");
+        goes_on(&mut call, "Can you make");
+        assert!(asks(&mut call).is_empty(), "one is asked already");
+        call.answered_so_far("l-1", false, 101 * S);
+        assert!(take(&mut call, 101 * S).is_empty(), "a no is not told");
+        assert_eq!(asks(&mut call), ["Can you make"]);
+        call.answered_so_far("l-1", true, 102 * S);
+        let told = take(&mut call, 102 * S);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].seems_for_it && !told[0].called.open && !told[0].settled);
+        goes_on(&mut call, "Can you make it warmer");
+        assert!(asks(&mut call).is_empty(), "it is said already");
+        assert!(call.to_ask().is_empty(), "the judge has not been asked");
+        // Over, and the judge is being asked: it still seems so.
+        words(
+            &mut call,
+            "l-1",
+            100 * S,
+            "Can you make it warmer?",
+            104 * S,
+        );
+        for early in take(&mut call, 104 * S) {
+            assert!(early.seems_for_it && !early.called.open, "{early:?}");
+        }
+        answer(&mut call, "l-1", said);
+        let settled = settled_of(&mut call, 105 * S);
+        assert_eq!((settled.called.open, settled.seems_for_it), (open, false));
+        // An answer that comes after that says nothing.
+        call.answered_so_far("l-1", true, 106 * S);
+        assert!(take(&mut call, 106 * S).is_empty());
+    }
+    // Called by its name already, nobody is asked.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    goes_on(&mut call, "Hey Lamp, make");
+    take(&mut call, 101 * S);
+    assert!(asks(&mut call).is_empty());
+}
+
 /// Whether they have finished matters only of a line that may be for the lamp. One that is nobody's is held open by no
 /// "no", whichever of the two answers comes first, and nobody is asked about it again.
 #[test]

@@ -18,6 +18,7 @@ pub(crate) fn verdict(line: &str, why: Option<CalledWhy>, kind: Option<CallKind>
         stop_sound: false,
         ended_us: None,
         name_confirmed: false,
+        seems_for_it: false,
         again: None,
     }
 }

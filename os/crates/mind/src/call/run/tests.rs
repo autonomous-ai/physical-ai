@@ -755,6 +755,38 @@ async fn the_talk_begins_beside_the_question() {
     );
 }
 
+/// While they still speak the talk's model is asked, not the judge: its yes is told on the bus as a sign that calls nothing,
+/// and the judge has the last word.
+#[tokio::test]
+async fn what_a_line_seems_is_told_while_they_speak_and_the_judge_settles_it() {
+    for (word, open) in [("person", false), ("lamp", true)] {
+        let judge = Scripted::new(vec![Turn::says(&[word])]);
+        let talker = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["Here you go."])]);
+        let name = format!("seems-{word}");
+        let mut lamp = Lamp::with_talker(&name, Some(judge.clone()), Some(talker.clone()));
+        lamp.room();
+        let so_far = json!({"line": "l-1", "final": false, "called": {"open": false},
+            "start_us": monotonic_us(), "words": "Can you make", "opened": "person"});
+        lamp.lines.publish_json(monotonic_us(), &so_far).unwrap();
+        let by = Instant::now() + Duration::from_secs(10);
+        let early = loop {
+            assert!(Instant::now() < by, "nothing was told while they spoke");
+            if let Some(message) = lamp.verdicts.recv(Duration::from_millis(1)).unwrap() {
+                break message.parse::<CallVerdict>().unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        };
+        assert_eq!(early.check(), Ok(()));
+        assert!(early.seems_for_it && !early.called.open && !early.settled);
+        assert!(judge.asked().is_empty(), "the judge waits for the line");
+        assert!(talker.asked()[0].words.ends_with("said: \"Can you make\""));
+        lamp.says("l-1", "Can you make it warmer?");
+        let settled = lamp.settled("l-1").await;
+        assert_eq!((settled.called.open, settled.seems_for_it), (open, false));
+        assert_eq!(judge.asked().len(), 1);
+    }
+}
+
 /// Waits until `talker` was asked.
 async fn talk_begun(talker: &Scripted) {
     let by = Instant::now() + Duration::from_secs(10);

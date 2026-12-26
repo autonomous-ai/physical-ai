@@ -1430,6 +1430,7 @@ moving too, which makes a sound of its own. "
             stop_sound: false,
             ended_us: None,
             name_confirmed: false,
+            seems_for_it: false,
             again: None,
         };
         let calls = Calls::default();

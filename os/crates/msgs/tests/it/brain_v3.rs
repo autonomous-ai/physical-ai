@@ -800,6 +800,15 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
             .get("name_confirmed")
             .is_none()
     );
+    let mut seems = read.clone();
+    seems.called = serde_json::from_value(json!({"open": false})).unwrap();
+    (seems.kind, seems.seems_for_it) = (None, true);
+    assert_eq!(seems.check(), Ok(()));
+    let mut known = seems.clone();
+    known.settled = true;
+    assert!(known.check().is_err(), "settled, it is known");
+    seems.called = serde_json::from_value(json!({"open": true, "why": "for_me"})).unwrap();
+    assert!(seems.check().is_err(), "called, it is known");
     let mut named = settled.clone();
     named.name_confirmed = true;
     assert_eq!(named.check(), Ok(()));

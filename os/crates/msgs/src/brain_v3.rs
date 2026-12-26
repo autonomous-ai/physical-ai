@@ -1372,6 +1372,11 @@ pub struct CallVerdict {
     /// A sound alone can give `why: name`, even on a settled verdict.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub name_confirmed: bool,
+    /// While it is still being said, its words so far sound as if they were for the lamp (contract 0.397): a sign for the
+    /// light alone, which shows it until the line is settled. It calls nothing: `called.open` is false, and nobody acts on
+    /// it. Said once for a line. That they don't sound so is never said.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seems_for_it: bool,
     /// The line's id, as `hearing/turn` carries it. Absent (empty) only with
     /// `kind` `stop` or `pause` (contract 0.56): the model can hear a stop
     /// before a line has begun. Kept a string, so a reader that keys on it
@@ -1454,6 +1459,9 @@ impl CallVerdict {
                 && !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause)))
         {
             return invalid("only a settled spoken call can confirm a name".into());
+        }
+        if self.seems_for_it && (self.settled || self.called.open || self.line.is_empty()) {
+            return invalid("what a line seems is said only until it is known".into());
         }
         // A computer's turn has no sound to judge early: only its settled
         // verdict says it (contract 0.114).
