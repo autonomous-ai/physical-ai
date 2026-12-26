@@ -27,13 +27,17 @@ impl Cut {
         (!rest.trim().is_empty()).then_some(rest)
     }
 
+    pub(crate) fn sentence_end(c: char) -> bool {
+        matches!(c, '.' | '!' | '?' | '。' | '！' | '？')
+    }
+
     /// A piece ends at the space after it, so that "3.5" stays whole.
     fn next(&mut self, c: char) -> Option<String> {
         let before = self.pending.chars().next_back();
         self.pending.push(c);
         let before = before.filter(|before| c.is_whitespace() && !before.is_whitespace())?;
         self.words += 1;
-        let sentence = matches!(before, '.' | '!' | '?' | '。' | '！' | '？');
+        let sentence = Self::sentence_end(before);
         if !sentence && (self.begun || self.words < FIRST_WORDS) {
             return None;
         }

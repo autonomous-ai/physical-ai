@@ -1530,6 +1530,7 @@ impl Actors for BusActors {
             "cause": cause, "claim": claim});
         if matches!(to, SaidFor::Due { .. }) {
             let piece = pai_msgs::TalkPiece {
+                unbroken: false,
                 talk: call_id.to_owned(),
                 n: 1,
                 text: text.to_owned(),

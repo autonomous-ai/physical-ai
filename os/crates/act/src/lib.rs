@@ -1075,8 +1075,8 @@ impl Act {
     fn more(&mut self, call: Request, id: String, piece: pai_msgs::TalkPiece, now_us: u64) {
         match self.pieces.later(id, piece) {
             pieces::Next::Goes { ask, later } => {
-                self.turns.talks_on(&ask, now_us);
                 let (id, piece) = *later;
+                self.turns.talks_on(&ask, now_us, piece.unbroken);
                 self.asking.push((id.clone(), call));
                 let piece = Box::new(piece);
                 self.parts.send(turns::Ask::More { id, piece });
@@ -1225,7 +1225,7 @@ impl Act {
             }
             // Whoever's words the voice has. A long talk's turn has run out while the voice still says
             // it: the voice has it until its end is told.
-            turns::Withdrawn::Holds(turns::Device::Voice)
+            turns::Withdrawn::Holds(turns::Device::Voice | turns::Device::BetweenSentences)
                 if turns::has_its_words(request.from) || self.pieces.sent(id) =>
             {
                 self.parts.send(turns::Ask::Hush {
@@ -1698,6 +1698,7 @@ impl Act {
                 Ok(voice) if voice.check().is_ok() => {
                     self.voice_at = now_us;
                     let line = voice.answers.as_deref();
+                    self.turns.answer_owed = voice.owed;
                     self.turns.answering(line.map(|line| (line, voice.at_us)));
                 }
                 Ok(_) => {}
@@ -1721,6 +1722,7 @@ impl Act {
         }
         if now_us.saturating_sub(self.voice_at) > STALE_US {
             // A voice gone answers nobody.
+            self.turns.answer_owed = false;
             self.turns.answering(None);
         }
         let gate = self.gate(now_us);
@@ -2082,6 +2084,7 @@ fn alone_request(line: &str, words: String, now_us: u64) -> ActRequest {
         forgot_us: None,
         drawn: None,
         piece: Some(pai_msgs::TalkPiece {
+            unbroken: false,
             talk: id.clone(),
             n: 1,
             text: words,
