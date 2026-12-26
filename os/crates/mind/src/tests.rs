@@ -17955,6 +17955,49 @@ async fn an_installed_skill_starts_with_its_owners_yes_alone() {
     }
 }
 
+/// Asked about a skill that wanted to start by itself, its owner's yes keeps it and starts nothing: its moment
+/// has passed. So does their no.
+#[tokio::test]
+async fn a_yes_to_a_skill_that_waited_starts_nothing() {
+    let files = "ab".repeat(32);
+    let needs = json!({"stands": "waiting", "sha256": files, "may": ["uses the camera"]});
+    for yes in [true, false] {
+        let mut turns = vec![
+            Turn::says(&["Okay."]),
+            Turn::says(&[if yes { "yes" } else { "no" }]),
+        ];
+        // Nothing was left out.
+        turns.extend(yes.then(|| Turn::says(&["no"])));
+        turns.push(Turn::says(&["Good."]));
+        let stage = Stage::default()
+            .answering(acts::SKILL_YES, Ok(needs.clone()))
+            .answering(acts::CHECK_OWNER, Ok(json!({"owner": true})));
+        let (mind, model, _, stage) = remembering(turns, stage);
+        let of: pai_msgs::SkillNeeds = serde_json::from_value(needs.clone()).unwrap();
+        let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
+        asked.question = "The skill photo-booth uses the camera. May it?".into();
+        mind.asked_first.lock().unwrap().push(asked);
+        mind.skill_files("photo-booth", Some(files.clone()));
+        hear(&mind, from("7", "Fine by me.")).await;
+        let asked = stage.asked();
+        let said: Vec<_> = (asked.iter().map(|(_, _, body)| body))
+            .filter(|body| body["op"] == "said")
+            .collect();
+        assert_eq!(said.len(), 1, "{asked:?}");
+        assert_eq!(
+            (&said[0]["yes"], &said[0]["sha256"]),
+            (&json!(yes), &json!(files))
+        );
+        assert!(
+            asked
+                .iter()
+                .all(|(service, ..)| *service != SKILLS_RUN.name)
+        );
+        let last = json!(model.asked().last().unwrap().messages).to_string();
+        assert_eq!(last.contains("It may run from now on"), yes, "{last}");
+    }
+}
+
 /// "I'm unplugging you" (contract 0.320): a skill that asks them once it began begins at once, and what
 /// they say to that, whoever they are, goes with its next run: a yes or a no. The model's own word never
 /// does, whatever it writes.

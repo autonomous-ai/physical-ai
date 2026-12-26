@@ -258,6 +258,7 @@ which isn't on the lamp yet; what isn't here and turns out to be missing gets a 
 | "Make me a skill that …"; skills typed or uploaded in the app | `customize/skill-pages` `62caede552` | 6 | Customize |
 | A skill's own words, like "movie time"; a program's phrase, its live line | `third/program-phrases` `f5a7ff37db` | 6-b | Builder 3 |
 | Any skill on or off, by voice | `third/turn-skills` `ea3608221e` | 6-b | Builder 3 |
+| The yes to what an installed skill may do | `welcome/skill-yes-7n` (0.385) | no | Welcome |
 | Mail and calendar: reading them; "send it", "put it in my calendar" | `second/agent-asks` `8816a19bb9`; the writing: none pushed | no | Builder 2b |
 | "Go to sleep"; mute from the button, the head, the app or a computer; the slide puts it to sleep and wakes it | `quiet-2/slide-is-sleep` `6e68778049` over `quiet-2/gate-owns-it` | 7 | Quiet 2 |
 | The night's work on its memory | `b2/night-in-learn-6` `f073be44f8` | 7 | Builder #2 |

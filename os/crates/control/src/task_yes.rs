@@ -27,7 +27,7 @@
 //! - **The one-run token** (#6304, [`KeptYes`]): pai-control mints it
 //!   from [`yes_for_token`] alone, for the folder hashed at that run.
 use crate::protocol::{Access, Grant, ServiceGrant};
-use pai_msgs::{SkillNeeds, SkillStands, SkillYesAsk};
+use pai_msgs::{SkillNeeds, SkillStands, SkillWaits, SkillYesAsk, SkillsWaiting};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
@@ -639,15 +639,96 @@ pub fn said(
 
 const NO_SKILL: &str = "no_skill";
 
-/// `control/skill_yes`, until `stop`: `pai-mind` alone is let in, by the unit the kernel names.
+/// The skills whose run was refused for want of a yes ([`CHECK`]) since this start, by name, each with the files
+/// its owner has heard the question about.
+#[derive(Default)]
+pub struct Wanted {
+    skills: Mutex<std::collections::BTreeMap<String, Option<String>>>,
+    /// Something changed in it, or in what was said.
+    changed: std::sync::atomic::AtomicBool,
+}
+
+impl Wanted {
+    /// A run of `name` was refused: it waits, until its owner has heard of it.
+    pub fn wants(&self, name: &str) {
+        let mut skills = self
+            .skills
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if skills.contains_key(name) || skills.len() < MOST {
+            skills.entry(name.to_owned()).or_default();
+        }
+        self.look();
+    }
+
+    fn heard(&self, name: &str, sha256: String) {
+        let mut skills = self
+            .skills
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        skills.insert(name.to_owned(), Some(sha256));
+        self.look();
+    }
+
+    fn look(&self) {
+        self.changed
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    /// Those that wait for a question now; one that has its yes or its no, or is gone, waits no more.
+    fn waiting(&self, state: &Path, skills: &Path) -> SkillsWaiting {
+        let mut wanted = self
+            .skills
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let mut waiting = Vec::new();
+        wanted.retain(|name, heard| {
+            let Ok(now) = needs(state, skills, name) else {
+                return false;
+            };
+            let waits = matches!(now.stands, SkillStands::Waiting | SkillStands::Changed);
+            if let Some(sha256) = now
+                .sha256
+                .filter(|now| waits && heard.as_ref() != Some(now))
+            {
+                waiting.push(SkillWaits {
+                    skill: name.clone(),
+                    sha256,
+                });
+            }
+            waits
+        });
+        SkillsWaiting { skills: waiting }
+    }
+}
+
+/// The longest an ask is waited for before it is looked whether a skill waits, or whether to stop.
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// `control/skill_yes`, until `stop`: `pai-mind` alone is let in, by the unit the kernel names. And
+/// `control/skills_waiting`, `said` as it changes.
 pub fn serve(
     mut server: pai_bus::service::Server,
     state: &Path,
     skills: &Path,
+    wanted: &Wanted,
+    mut say: impl FnMut(&SkillsWaiting),
     stop: &std::sync::atomic::AtomicBool,
 ) {
+    let mut told = None;
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-        let Ok(Some(request)) = server.recv(std::time::Duration::from_secs(1)) else {
+        if wanted
+            .changed
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
+            || told.is_none()
+        {
+            let now = wanted.waiting(state, skills);
+            if told.as_ref() != Some(&now) {
+                say(&now);
+                told = Some(now);
+            }
+        }
+        let Ok(Some(request)) = server.recv(LOOK_EVERY) else {
             continue;
         };
         let ask = serde_json::from_value::<SkillYesAsk>(request.body.clone()).ok();
@@ -666,7 +747,12 @@ pub fn serve(
                 );
                 let word = if yes { "yes" } else { "no" };
                 eprintln!("pai-control: the owner's {word} to {skill}: {kept:?}");
+                wanted.look();
                 kept.map(|()| json!({"ok": true}))
+            }
+            Some(SkillYesAsk::Heard { skill, sha256 }) => {
+                wanted.heard(&skill, sha256);
+                Ok(json!({"ok": true}))
             }
         };
         let _ = server.reply(request, answer.map_err(str::to_owned));
@@ -1290,6 +1376,47 @@ mod tests {
         // The kernel names the caller: the mind and nobody else.
         let callers = pai_msgs::SKILL_YES_CALLERS;
         assert_eq!(callers, [pai_bus::Writer::new("pai-mind.service", "pai")]);
+        pai_skills::set_no_yes_switch_here(None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A skill whose run was refused waits for a question until its owner has heard it, for the files it has;
+    /// with their yes or their no, or once it is gone, it waits no more.
+    #[test]
+    fn a_skill_waits_until_its_owner_has_heard_of_it() {
+        pai_skills::set_no_yes_switch_here(Some(false));
+        let dir = folder("waits");
+        let (state, skills) = (dir.join("state"), dir.join("skills"));
+        std::fs::create_dir_all(&state).unwrap();
+        let booth = task_skill(&skills, "photo-booth", r#"["camera"]"#);
+        task_skill(&skills, "desk-glow", r#"["light"]"#);
+        let wanted = Wanted::default();
+        let waiting = || -> Vec<String> {
+            let now = wanted.waiting(&state, &skills);
+            now.skills.into_iter().map(|one| one.skill).collect()
+        };
+        let files = |name: &str| needs(&state, &skills, name).unwrap().sha256.unwrap();
+        assert!(waiting().is_empty(), "nothing wanted to run");
+        for name in ["photo-booth", "desk-glow", "no-such-skill"] {
+            wanted.wants(name);
+        }
+        assert_eq!(waiting(), ["desk-glow", "photo-booth"]);
+        wanted.heard("photo-booth", files("photo-booth"));
+        wanted.wants("photo-booth");
+        assert_eq!(waiting(), ["desk-glow"], "it is asked once");
+        std::fs::write(booth.join("scripts/main.py"), "print('other')\n").unwrap();
+        wanted.wants("photo-booth");
+        assert_eq!(waiting(), ["desk-glow", "photo-booth"], "other files");
+        said(
+            &state,
+            &skills,
+            ("photo-booth", &files("photo-booth")),
+            false,
+            5,
+        )
+        .unwrap();
+        said(&state, &skills, ("desk-glow", &files("desk-glow")), true, 5).unwrap();
+        assert!(waiting().is_empty());
         pai_skills::set_no_yes_switch_here(None);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -580,14 +580,24 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         );
         match bound {
             Ok(server) => {
-                let state = state.clone();
+                use pai_msgs::SkillsWaiting;
+                let (state, wanted) = (state.clone(), shared.skills_wanted.clone());
+                let (topic, declared) = (SkillsWaiting::TOPIC, SkillsWaiting::declaration());
+                let mut waiting = bus
+                    .publisher_declared(topic, &declared, "control")
+                    .map_err(|error| format!("{topic}: {error}"))?;
+                let say = move |now: &SkillsWaiting| {
+                    if let Err(error) = waiting.publish_json(pai_ipc::monotonic_us(), now) {
+                        eprintln!("pai-control: {topic} not said: {error}");
+                    }
+                };
                 std::thread::Builder::new()
                     .name("skill-yes".into())
                     .spawn(move || {
                         static NEVER: std::sync::atomic::AtomicBool =
                             std::sync::atomic::AtomicBool::new(false);
                         let skills = Path::new(pai_control::task_yes::SKILLS);
-                        pai_control::task_yes::serve(server, &state, skills, &NEVER);
+                        pai_control::task_yes::serve(server, &state, skills, &wanted, say, &NEVER);
                     })
                     .map_err(|error| format!("{SKILL_YES}: {error}"))?;
             }

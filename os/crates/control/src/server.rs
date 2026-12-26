@@ -286,6 +286,8 @@ pub struct Shared {
     /// Where the owner's yeses to skills' tasks are kept (`--state-dir`,
     /// [`crate::task_yes`]): none, and the yes requests are refused.
     task_yes: Mutex<Option<PathBuf>>,
+    /// The skills that wanted to run and have no yes ([`crate::task_yes::Wanted`]).
+    pub skills_wanted: Arc<crate::task_yes::Wanted>,
     /// The owner's yeses to apps and what pai-control holds of them
     /// ([`crate::app_yes`]), in memory only.
     apps: Mutex<(crate::app_yes::Yeses, crate::app_yes::Live)>,
@@ -602,6 +604,7 @@ impl Shared {
             manage: Mutex::new(None),
             apps_manage: Mutex::new(None),
             task_yes: Mutex::new(None),
+            skills_wanted: Arc::default(),
             apps: Mutex::default(),
             apps_dir: Mutex::new(PathBuf::from(crate::app_yes::APPS_DIR)),
             took_sink: Mutex::new(None),
@@ -1052,6 +1055,7 @@ impl Shared {
                 manage: Mutex::new(None),
                 apps_manage: Mutex::new(None),
                 task_yes: Mutex::new(None),
+                skills_wanted: Arc::default(),
                 apps: Mutex::default(),
                 apps_dir: Mutex::new(PathBuf::from(crate::app_yes::APPS_DIR)),
                 took_sink: Mutex::new(None),
@@ -2923,6 +2927,16 @@ fn admin_answer(
         from_the_voice,
         wall_ms(),
     ) {
+        // Refused for want of a yes: its owner is asked, once they are there.
+        let name = asked
+            .get(crate::task_yes::CHECK)
+            .map(|check| &check["name"]);
+        if let Some(name) = name
+            .and_then(Value::as_str)
+            .filter(|_| answer["agreed"] == false)
+        {
+            shared.skills_wanted.wants(name);
+        }
         return answer;
     }
     // A removed app's kept settings, panel and notes go: the apps helper's

@@ -2,7 +2,7 @@
 //! keeps it, for exactly the files the skill has then, and `pai-mind` alone asks for it, after it has asked the
 //! owner. What somebody is told of a skill comes from here and never from the skill's own words.
 use crate::{Invalid, invalid};
-use pai_bus::Writer;
+use pai_bus::{Declaration, Kind, Writer};
 use serde::{Deserialize, Serialize};
 
 /// The service, private: its answer is what a grant is given for.
@@ -22,16 +22,50 @@ pub enum SkillYesAsk {
         sha256: String,
         yes: bool,
     },
+    /// The owner has heard the question about `skill` with these files: it is put to them by itself no more.
+    Heard { skill: String, sha256: String },
+}
+
+/// A skill that wanted to start by itself and may not yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillWaits {
+    pub skill: String,
+    /// The files it has now.
+    pub sha256: String,
+}
+
+/// The skills that wanted to start by themselves, wait for their owner's yes, and whose owner hasn't been asked
+/// (`control/skills_waiting`): names alone. Asked for by somebody, a skill is asked about then, and isn't here.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsWaiting {
+    pub skills: Vec<SkillWaits>,
+}
+
+impl SkillsWaiting {
+    pub const TYPE: &str = "pai_msgs/SkillsWaiting";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "control/skills_waiting";
+    pub const WRITERS: &'static [Writer] = &[Writer::new("pai-control.service", "pai")];
+
+    /// Kept, and said when it changes.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+}
+
+/// The topic of the skills that wait for a yes.
+pub fn skill_yes_topics() -> Vec<(&'static str, Declaration)> {
+    vec![(SkillsWaiting::TOPIC, SkillsWaiting::declaration())]
 }
 
 impl SkillYesAsk {
     pub fn check(&self) -> Result<(), Invalid> {
-        let (Self::Needs { skill } | Self::Said { skill, .. }) = self;
+        let (Self::Needs { skill } | Self::Said { skill, .. } | Self::Heard { skill, .. }) = self;
         if skill.is_empty() || skill.len() > 64 {
             return invalid("skill: a skill's name".into());
         }
         match self {
-            Self::Said { sha256, .. }
+            Self::Said { sha256, .. } | Self::Heard { sha256, .. }
                 if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) =>
             {
                 invalid("sha256: 64 hex digits".into())

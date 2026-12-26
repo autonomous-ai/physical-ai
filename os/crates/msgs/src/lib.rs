@@ -191,6 +191,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     SetupCharacter::TOPIC,
     MindState::TOPIC,
     TalkState::TOPIC,
+    SkillsWaiting::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -4042,6 +4043,7 @@ mod tests {
                 super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
                 super::TalkState::TOPIC,
+                super::SkillsWaiting::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");

@@ -43,6 +43,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | `pai-hear` |
 | `consent/state` | – | `pai-setup` |
+| `control/skills_waiting` | kept | `pai-control` |
 | `controls/touch` | – | `pai-controls` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
@@ -109,6 +110,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|
 | `act/ask` | `pai-act` |
 | `camera/glimpse` | `pai-eyes` |
+| `control/skill_yes` | `pai-control` |
 | `eyes/who` | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
 | `gate/mute` | `pai-gate` |
