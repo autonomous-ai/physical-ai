@@ -58,6 +58,8 @@ subtle = "2"
 # Only for reset's package-install and naming-contract tests: the reset itself
 # stays without the skills crate and the voice it brings (Third, 1 Nov 11:30).
 pai-skills = { path = "../skills" }
+# A test's `pai-speak` on `speak/say` (`pai_ipc::speak::fake_speak`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 tower = { version = "0.5", features = ["util"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 

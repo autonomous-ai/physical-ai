@@ -664,27 +664,31 @@ pub fn say_after(
     }
 }
 
-/// The voice's say service (`docs/speaking-first.md`, "the say service"):
-/// one line as `text`, or one recording by name, from the skill name
-/// `wifi`, kept a minute. With the say service off, nothing is said.
+/// The lamp's voice, `pai-speak`, asked on the bus (`docs/hear-and-speak.md`): one line as it is written, or one
+/// recording by its file, each kept a minute. With nobody there, nothing is said.
 pub struct SayService {
-    pub socket: PathBuf,
+    pub bus: Option<pai_bus::Bus>,
+    /// Where the recordings lie.
+    pub recordings: PathBuf,
 }
 
-/// How long a recording's ask waits for the voice's first answer: a
-/// recording that is not there is refused at once, and one the lamp cannot
-/// play now (speaking, listening, muted) at its next pass.
+/// How long a recording's ask waits to hear that it plays: one that is not there is refused at once, and one that
+/// waits for the lamp's own words is taken.
 pub const PLAY_ANSWER_WAIT: Duration = Duration::from_secs(2);
+/// How this part names itself on the bus.
+const SOURCE: &str = "setup";
 
 impl SayService {
     pub fn product() -> Self {
+        let bus = pai_bus::Bus::from_environment();
         Self {
-            socket: pai_env::var_os("PAI_SAY_SOCKET")
-                .map_or_else(|| "/run/pai-say/say.sock".into(), PathBuf::from),
+            bus: bus
+                .inspect_err(|error| eprintln!("pai-setup: nothing can be said, no bus: {error}"))
+                .ok(),
+            recordings: "/opt/pai/voice/notices".into(),
         }
     }
 }
-
 impl Mouth for SayService {
     fn say(&mut self, text: &str) {
         self.say_as("wifi", text);
@@ -702,62 +706,56 @@ impl Mouth for SayService {
 }
 
 impl SayService {
-    /// Words for the voice's model to say, from the skill name `skill`, kept
-    /// a minute: only while there is a network, and with the say service off
-    /// nothing is said. The outcome is not waited for.
-    pub fn say_as(&self, skill: &str, text: &str) {
-        use std::io::Write;
-        let ask = json!({"skill": skill, "text": text, "priority": 7, "expires_in_ms": 60_000});
-        let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&self.socket) else {
-            eprintln!("pai-setup: {skill}: the voice's say service is not there; nothing said");
-            return;
-        };
-        // A client gone before the outcome changes nothing for the say
-        // (`say::tests::a_ticket_dropped_unanswered_is_dropped_and_a_client_gone_is_nothing`),
-        // so the outcome is not waited for.
-        let _ = stream.write_all(format!("{ask}\n").as_bytes());
+    fn asked<T>(&self, ask: impl FnOnce(&pai_bus::Bus) -> std::io::Result<T>) -> Result<T, String> {
+        let bus = self.bus.as_ref().ok_or("no bus")?;
+        ask(bus).map_err(|error| error.to_string())
     }
 
-    /// Ask the voice to play `recording`, and wait at most
-    /// [`PLAY_ANSWER_WAIT`] for its first answer: the journal line when it
-    /// was not played (missing, refused, no voice), `None` once begun or
-    /// still waiting to be. A refusal after the wait is read by nobody and
-    /// not journalled (`docs/setup.md`). Never the line's words.
+    /// `text` as it is written, from the skill name `skill`: only while there is a network, as its sound is made there.
+    /// How it goes is not waited for.
+    pub fn say_as(&self, skill: &str, text: &str) {
+        let ask = json!({"skill": skill, "text": text, "exact": true, "expires_in_ms": 60_000});
+        match self.asked(|bus| pai_ipc::speak::leave(bus, SOURCE, &ask)) {
+            Ok(Ok(())) => {}
+            Ok(Err(why)) => eprintln!("pai-setup: {skill}: the voice refused the line: {why}"),
+            Err(why) => {
+                eprintln!("pai-setup: {skill}: the voice is not there ({why}); nothing said");
+            }
+        }
+    }
+
+    /// Ask the voice to play `recording`, and wait at most [`PLAY_ANSWER_WAIT`] to hear how it goes: the journal line
+    /// when it was not played (missing, refused, no voice), `None` once it plays or waits to. Never the line's words.
     pub fn play_recording(&self, recording: &str) -> Option<String> {
-        use std::io::{BufRead, BufReader, Write};
-        let ask = json!({"skill": "wifi", "recording": recording, "priority": 7,
-            "expires_in_ms": 60_000});
-        let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&self.socket) else {
-            return Some(format!(
-                "the voice's say service is not there; the recording {recording} was not played"
-            ));
+        let file = format!("{}.en-US.wav", recording.replace('_', "-"));
+        let file = self.recordings.join(file);
+        let ask = json!({"skill": "wifi", "file": file, "expires_in_ms": 60_000});
+        let until = std::time::Instant::now() + PLAY_ANSWER_WAIT;
+        let ended =
+            self.asked(|bus| pai_ipc::speak::ask(bus, SOURCE, &ask, until, &mut || (), &|| false));
+        let why = match ended {
+            Ok(ended) if ended.begun || ended.outcome == pai_ipc::speak::Ended::NOT_YET => {
+                return None;
+            }
+            Ok(ended) => ended.to_string(),
+            Err(why) => format!("the voice is not there ({why})"),
         };
-        if stream.write_all(format!("{ask}\n").as_bytes()).is_err()
-            || stream.set_read_timeout(Some(PLAY_ANSWER_WAIT)).is_err()
-        {
-            return Some(format!(
-                "the voice's say service did not take the ask; the recording {recording} was not played"
-            ));
-        }
-        let mut first = String::new();
-        if BufReader::new(stream).read_line(&mut first).is_err() || first.is_empty() {
-            // No answer yet: it waits in the voice, or the voice is gone.
-            return None;
-        }
-        let answer: Value = serde_json::from_str(first.trim_end()).unwrap_or(Value::Null);
-        match answer["outcome"].as_str() {
-            None if answer["event"] == "begun" => None,
-            Some("spoken") => None,
-            Some(outcome) => Some(format!(
-                "the recording {recording} was not played: {outcome}{}",
-                answer["why"]
-                    .as_str()
-                    .map(|why| format!(", {why}"))
-                    .unwrap_or_default()
-            )),
-            None => Some(format!(
-                "the voice's say service answered what it cannot be; the recording {recording} was not played"
-            )),
+        Some(format!("the recording {recording} was not played: {why}"))
+    }
+
+    /// `line` as it is written, said to its end `within` that long, or why it was not: the last words before the lamp
+    /// goes off, so whoever says them waits.
+    pub fn say_through(&self, line: &str, within: Duration) -> Result<(), String> {
+        let ask = json!({"skill": "shutdown", "text": line, "exact": true,
+            "expires_in_ms": within.as_millis() as u64});
+        let until = std::time::Instant::now() + within;
+        let ended = self
+            .asked(|bus| pai_ipc::speak::ask(bus, SOURCE, &ask, until, &mut || (), &|| false))
+            .map_err(|why| format!("the voice is not there: {why}"))?;
+        match ended.outcome.as_str() {
+            "spoken" => Ok(()),
+            pai_ipc::speak::Ended::NOT_YET => Err("not said in time".into()),
+            _ => Err(ended.to_string()),
         }
     }
 }

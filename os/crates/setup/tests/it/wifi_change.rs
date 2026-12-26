@@ -933,64 +933,79 @@ fn the_helpers_units_are_its_own_one_change_at_a_time() {
     assert!(socket.contains("Accept=yes\nMaxConnections=1\n"));
 }
 
-/// A say socket that reads one ask and answers `answers`, line by line;
-/// the ask comes back from the thread.
-fn say_socket(tag: &str, answers: &'static str) -> (SayService, std::thread::JoinHandle<String>) {
-    use std::io::{BufRead, BufReader, Write};
-    let dir = std::path::PathBuf::from(format!("/tmp/lsw-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let socket = dir.join("say.sock");
-    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    let served = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut asked = String::new();
-        BufReader::new(&stream).read_line(&mut asked).unwrap();
-        stream.write_all(answers.as_bytes()).unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
-        asked
-    });
-    (SayService { socket }, served)
+/// `pai-speak` on a bus of its own, that ends each ask as `end` says, and set-up's voice on that bus; its folder goes
+/// with the test.
+fn voice(
+    tag: &str,
+    end: &'static str,
+) -> (
+    SayService,
+    std::sync::mpsc::Receiver<serde_json::Value>,
+    Folder,
+) {
+    let root = Folder(format!("/tmp/lsw-{tag}-{}", std::process::id()).into());
+    std::fs::create_dir_all(&root.0).unwrap();
+    let bus = pai_bus::Bus::new(&root.0).unwrap();
+    let asked = pai_ipc::speak::fake_speak(&bus, "pai-setup-wifi@.service", move |_| end);
+    let voice = SayService {
+        bus: Some(bus),
+        recordings: "/opt/pai/voice/notices".into(),
+    };
+    (voice, asked, root)
 }
 
-/// #1959: with no Wi-Fi the lost line is the voice's recording, asked by
-/// name, never words for the model; one not there is said in the journal,
-/// with the voice's reason, and nothing is heard.
+struct Folder(std::path::PathBuf);
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// #1959: with no Wi-Fi the lost line is a recording, asked by its file, which needs no network; one not there is said
+/// in the journal, with the voice's reason, and nothing is heard.
 #[test]
 fn the_lost_line_is_the_recording_and_one_missing_is_journalled_not_said() {
     assert_eq!(RECORDING_LOST, "wifi_lost");
-    let (mut say, served) = say_socket(
-        "missing",
-        "{\"outcome\":\"refused\",\"why\":\"the recording is not there: not_provisioned\"}\n",
+    let (say, asked, _root) = voice("missing", "refused:not_played");
+    let not_played = say.play_recording(RECORDING_LOST).unwrap();
+    assert_eq!(
+        not_played,
+        "the recording wifi_lost was not played: refused (not_played)"
+    );
+    let file = "/opt/pai/voice/notices/wifi-lost.en-US.wav";
+    assert_eq!(
+        asked.recv().unwrap(),
+        json!({"skill":"wifi","file":file,"expires_in_ms":60_000})
+    );
+    let models: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../deploy/product/models.json")).unwrap();
+    assert!(models.to_string().contains(file), "the image has it there");
+    // Begun: nothing to journal. And a line is said as it is written, to its end or for as long as there is.
+    let (say, asked, _root) = voice("begun", "spoken");
+    assert_eq!(say.play_recording(RECORDING_LOST), None);
+    asked.recv().unwrap();
+    say.say_as("wifi", "I'm back on your old Wi-Fi.");
+    assert_eq!(
+        asked.recv().unwrap(),
+        json!({"skill":"wifi","text":"I'm back on your old Wi-Fi.","exact":true,"expires_in_ms":60_000})
     );
     assert_eq!(
-        say.play_recording(RECORDING_LOST),
-        Some(
-            "the recording wifi_lost was not played: refused, the recording is not there: \
-             not_provisioned"
-                .into()
-        )
+        say.say_through("Going to sleep.", Duration::from_secs(3)),
+        Ok(())
     );
-    let asked: serde_json::Value = serde_json::from_str(&served.join().unwrap()).unwrap();
+    let (say, _asked, _root) = voice("late", "expired");
     assert_eq!(
-        asked,
-        json!({"skill":"wifi","recording":"wifi_lost","priority":7,"expires_in_ms":60_000})
+        say.say_through("Going to sleep.", Duration::from_secs(3)),
+        Err("expired".into())
     );
-    assert!(asked.get("text").is_none() && asked.get("note").is_none());
-    // Begun: nothing to journal.
-    let (say_begun, served) = say_socket(
-        "begun",
-        "{\"event\":\"begun\",\"at_us\":5}\n{\"outcome\":\"spoken\"}\n",
-    );
-    assert_eq!(say_begun.play_recording(RECORDING_LOST), None);
-    served.join().unwrap();
-    // No say service at all: journalled, nothing said.
-    say.socket = "/tmp/lsw-nobody-here/say.sock".into();
-    assert_eq!(
-        say.play_recording(RECORDING_LOST),
-        Some("the voice's say service is not there; the recording wifi_lost was not played".into())
-    );
-    // The other two lines stay words for the model, said while online.
+    // Nobody there: journalled, nothing said.
+    let nobody = SayService {
+        bus: None,
+        recordings: "/opt/pai/voice/notices".into(),
+    };
+    let not_played = nobody.play_recording(RECORDING_LOST).unwrap();
+    assert!(not_played.ends_with("was not played: the voice is not there (no bus)"));
+    // The other two lines are words, said while online.
     for changed in [Changed::Joined, Changed::Back { why: String::new() }] {
         let mut fake = Fake::new(&[("Old Home", OLD)]);
         let mut heard = Heard::default();
