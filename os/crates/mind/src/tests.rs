@@ -1686,6 +1686,14 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
             "kept (number 2), from Lynn: has a cat"
         ]
     );
+    // Of the day that was asked for, and put right since: the words are today's, and it says so.
+    let changed = json!({"entries": [
+        {"kind": "kept", "id": 3, "at_unix_ms": 3, "text": "the dentist is on Monday", "changed": true},
+    ]});
+    assert_eq!(
+        bus_door::recalled_lines(&changed, None),
+        ["kept (number 3), changed since, now: the dentist is on Monday"]
+    );
     for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
         assert_eq!(
             entry(unknown),

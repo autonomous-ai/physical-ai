@@ -977,6 +977,9 @@ fn with_the_room(
         if let Some(whose) = whose {
             entry["speaker"] = json!(whose);
         }
+        if line.changed {
+            entry["changed"] = json!(true);
+        }
         words += line.entry.bytes();
         bytes += entry.to_string().len() + 1;
         if told.len() == asked.limit || words > asked.max_bytes || bytes > ROOM_ANSWER {
@@ -3424,6 +3427,63 @@ mod tests {
         );
         // With no day, the words alone find.
         assert_eq!(find(&mut store, sam, None, false), [talk]);
+    }
+
+    /// What was said again or put right later was kept on its first day too: that day finds it, in
+    /// the words it has now, and says when they are others. The old words are never told.
+    #[test]
+    fn a_kept_thing_is_found_by_the_day_of_every_version_of_it() {
+        const DAY: u64 = 86_400_000;
+        let (_scratch, mut store) = Scratch::new("kept-by-every-day");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let line = answer(store, request.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let yesterday = NOW - DAY;
+        let first = |store: &mut Days, text: &str| {
+            let keep = json!({"op":"remember","at_unix_ms":yesterday,"text":text});
+            send(store, keep)["id"].as_u64().unwrap()
+        };
+        let again = |store: &mut Days, text: &str, old: u64| {
+            let right =
+                json!({"op":"remember","at_unix_ms":NOW,"text":text,"replaces":old,"shown":[old]});
+            send(store, right);
+        };
+        let dentist = first(&mut store, "The dentist is on Friday");
+        let fern = first(&mut store, "Water the fern");
+        again(&mut store, "The dentist is on Monday", dentist);
+        again(&mut store, "water the fern", fern);
+        for (query, from, to, told) in [
+            ("remember", "2026-10-12", "2026-10-12", yesterday),
+            ("remember", "2026-10-13", "2026-10-13", NOW),
+            ("remember", "2026-10-12", "2026-10-13", NOW),
+            // With no question, a day is read as it was.
+            ("", "2026-10-13", "2026-10-13", NOW),
+        ] {
+            let ask = json!({"op":"recall","query":query,"with_room":true,"fused":true,"limit":200,
+                "max_bytes":32768,"recall_v2":true,"day_from":from,"day_to":to});
+            let found = send(&mut store, ask);
+            let entries = found["entries"].as_array().unwrap();
+            let kept: Vec<_> = entries
+                .iter()
+                .map(|entry| (&entry["text"], &entry["at_unix_ms"], &entry["changed"]))
+                .collect();
+            let changed = if told == NOW {
+                Value::Null
+            } else {
+                json!(true)
+            };
+            assert_eq!(
+                kept,
+                [
+                    (&json!("The dentist is on Monday"), &json!(told), &changed),
+                    (&json!("water the fern"), &json!(told), &Value::Null),
+                ],
+                "{query} {from} {to}"
+            );
+        }
     }
 
     #[test]
