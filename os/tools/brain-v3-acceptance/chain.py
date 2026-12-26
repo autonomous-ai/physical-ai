@@ -945,7 +945,8 @@ def kept(bus, case):
     before = [m for m in bus.of["mind/decision"] if m.body.get("said") and m.at_us < since]
     said_out = [end.at_us for i in (before[-1].body.get("says") or [] if before else []) for end in bus.ends[i] if end.at_us < decided.at_us]
     its = good(asked("memory/remember/done", max(said_out + [before[-1].at_us]), decided.at_us))[:1] if before else []
-    changes = sorted([m for m in good(asked("memory/remember/done", since, decided.at_us)) if m not in its] + forgets, key=lambda m: m.at_us)
+    # A wish is kept before its answer is told; one cut at once is kept in the instant it is told, on a scene's clock.
+    changes = sorted([m for m in good(asked("memory/remember/done", since, decided.at_us - 1)) if m not in its] + forgets, key=lambda m: m.at_us)
     news = bus.on("memory/today", changes[0].at_us, changes[-1].at_us + 2 * S) if changes else []
     steps.append((NOTHING, "nothing to keep or forget was asked for") if not changes else by_whom(news[:1], "memory") if news else (WRONG, "nothing new told"))
     return steps

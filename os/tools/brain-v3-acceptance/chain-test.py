@@ -817,6 +817,8 @@ class Chain(unittest.TestCase):
                    (3, "mind/decision", "mind", {"id": "d0", "cause": "line", "cause_id": "l0", "said": True, "says": ["d0-s1"]}), end(8.9, "speak", "d0-s1")]
         messages = bus(earlier + asked)
         self.assertEqual(chain.follow(8, messages, chain.cases_of(messages, None, 0)[8][1])[2][0], chain.NOTHING)
+        # Nor is this one's own keeping, cut in the instant it was told.
+        self.assertEqual(follow([done(10, "remember") if m[0] == 9.5 else m for m in asked])[2][0], chain.NOTHING)
         # A long story is kept as its last word is out.
         story = [(*m[:3], {**m[3], "says": ["d1-s1"]}) if m[1] == "mind/decision" else (55, *m[1:]) if m[0] == 14 else m for m in rows if m[1] != "world/state"]
         self.breaks(8, follow(story + [end(54, "speak", "d1-s1"), world(80)]))
