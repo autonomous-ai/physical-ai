@@ -6982,6 +6982,29 @@ fn turns(lines: Vec<Vec<Turn>>) -> Vec<Turn> {
     lines.into_iter().flatten().collect()
 }
 
+/// A job is announced once. Said as it is handed over, those words were the answer, and the model isn't asked again;
+/// with nothing said, or when nobody took the work, it is.
+#[tokio::test]
+async fn work_is_announced_once() {
+    let first = "My agent's writing your plan. I'll tell you when it's done!";
+    for (said, taken, rounds) in [
+        (first, Ok(()), 1),
+        ("", Ok(()), 2),
+        (first, Err("not_reached".to_owned()), 2),
+    ] {
+        let handed = Handed::answering(taken);
+        let script = vec![
+            Turn::says(&[said]).calling(START_TASK, json!({"task": "write me a plan"})),
+            Turn::says(&["Second."]),
+        ];
+        let (mind, model, _) = tasked(script, &handed);
+        let (_, out) = hear(&mind, said_by("l-20", "Write me a plan", Some(1))).await;
+        assert_eq!(handed.asks().len(), 1, "{said}");
+        assert_eq!(model.asked().len(), rounds, "{said} {out:?}");
+        assert_eq!(out.concat().contains("Second."), rounds == 2, "{out:?}");
+    }
+}
+
 /// Where a person said the work goes is asked with it; a place that is none is said back, and
 /// nothing is started anywhere else.
 #[tokio::test]
