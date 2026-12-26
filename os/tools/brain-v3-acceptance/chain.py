@@ -216,7 +216,7 @@ FLOWS = {
         ("the schedule tells that it is due, at its time", "schedule/next, schedule/due"),
         ("a turn is asked for and given", "act/turns"),
         ("the talk words it, once", "mind/decision"),
-        ("it begins within 10 s of its time", "voice/state"),
+        ("it begins within 10 s of its time, or once nobody speaks", "voice/state"),
         ("it is said to its end", "act/turns, act/progress"),
         ("the schedule knows it was told", "schedule/due"),
         ("the world knows it", "world/state"),
@@ -1090,7 +1090,12 @@ def due(bus, case):
     began = bus.on("voice/state", first, first + 20 * S, lambda b: b.get("state") == "speaking") if first else []
     if began:
         case["began_ms"] = (began[0].at_us - at) // 1000
-    steps.append((WRONG, "never") if not began else (WRONG, "later") if began[0].at_us - at > 10 * S else by_whom(began[:1], "voice/state"))
+    # It waits for whoever speaks, a person or its own answer: the 10 s begin once that is over.
+    busy = [m.at_us for m in bus.on("hearing/turn", at, began[0].at_us, lambda b: b.get("state") == "ended")] if began else []
+    own = [m for m in bus.on("voice/state", at - 2 * S, began[0].at_us)] if began else []
+    busy += [m.at_us for before, m in zip(own, own[1:]) if before.body.get("state") == "speaking" != m.body.get("state")]
+    since = max([at] + [when for when in busy if when < began[0].at_us]) if began else at
+    steps.append((WRONG, "never") if not began else (WRONG, "later") if began[0].at_us - since > 10 * S else by_whom(began[:1], "voice/state"))
     ends = [m for i in says for m in bus.ends[i]]
     steps.append((WRONG, "no end told") if not ends else (WRONG, "cut") if any(m.body.get("status") != "done" for m in ends) else by_whom(ends[:1], "end speech"))
     steps.append((RIGHT, "") if gone else (WRONG, "it stays due"))

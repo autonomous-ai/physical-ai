@@ -641,7 +641,12 @@ class Chain(unittest.TestCase):
             dues = [m for m in messages.of["schedule/due"] if m.body.get("oldest")]
             return chain.follow(9, messages, {"item": (1, 1), "told": dues, "from": 10 * S, "id": "due"})
         self.breaks(9, follow(rows))
-        self.breaks(9, follow([(at + 11 if topic == "voice/state" else at, topic, by, body) for at, topic, by, body in rows]), "it begins within 10 s of its time")
+        self.breaks(9, follow([(at + 11 if topic == "voice/state" else at, topic, by, body) for at, topic, by, body in rows]), "it begins within 10 s of its time, or once nobody speaks")
+        # Somebody was in the middle of their words: it waits for them.
+        late = [(at + 11 if at > 10 else at, topic, by, body) for at, topic, by, body in rows]
+        turn = lambda at, state: (at, "hearing/turn", "hear", {"line": "l5", "state": state, "since_us": 8 * S})
+        self.breaks(9, follow(late), "it begins within 10 s of its time, or once nobody speaks")
+        self.breaks(9, follow(late + [turn(8, "speaking"), turn(20, "ended")]))
         self.breaks(9, follow(without(rows, "schedule/due", lambda b: not b["pending"])), "the schedule knows it was told")
         # The thinking says it as well; another item, due soon after, is told on its own.
         line = lambda at, ask, text, **more: (at, "voice/line", "speak", {"ask": ask, "by": "lamp", "text": text, **more})
