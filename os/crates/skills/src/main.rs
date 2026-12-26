@@ -1681,6 +1681,7 @@ fn serve(
     }
     let mut subscribers: Vec<Subscriber> = Vec::new();
     let mut seen = None;
+    let mut published_off = engine.disabled_names().clone();
     let mut looked: Option<Instant> = None;
     let mut changed = match SkillsTold::on(&bus) {
         Ok(changed) => Some(changed),
@@ -1789,6 +1790,14 @@ fn serve(
             // The app's off and on (#2815), written by the manage helper.
             if engine.reread_off() {
                 eprintln!("pai-skills: the skills turned off read again: the app changed them");
+            }
+            // App and spoken switches change no package bytes. Publish the
+            // new set even when the folder itself has not changed.
+            if let Some(tools) = tools
+                && &published_off != engine.disabled_names()
+            {
+                write_tools(tools, &engine);
+                published_off.clone_from(engine.disabled_names());
             }
             // The owner's seen_more yeses (#6543), written by the same helper.
             if let Some(ends) = engine.reread_seen_more() {
@@ -5067,7 +5076,16 @@ fn tool_call(
 /// `call.sock` in `dir`, which the voice finds in the actions part's
 /// directory (`docs/tools.md`). No tool, no file.
 fn write_tools(dir: &Path, engine: &Engine) {
-    let file = tools_file(engine.skills());
+    let mut file = tools_file(engine.skills());
+    if let Some(phrases) = file
+        .get_mut("made_asks")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        phrases.retain(|id, _| !engine.disabled_names().contains(id));
+        if phrases.is_empty() {
+            file.as_object_mut().unwrap().remove("made_asks");
+        }
+    }
     let path = dir.join("tools.json");
     let written =
         if file["tools"].as_array().is_some_and(Vec::is_empty) && file["made_asks"].is_null() {

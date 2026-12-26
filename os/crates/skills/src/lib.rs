@@ -8911,6 +8911,11 @@ impl Engine {
                     .any(|loaded| loaded.name == skill && desk_covers(loaded)))
     }
 
+    /// Permanent switches published to the talk with the made skills' phrases.
+    pub fn disabled_names(&self) -> &BTreeSet<String> {
+        &self.off
+    }
+
     /// The skills turned off read again from where they are kept, which
     /// the app's off and on change there ([`package::turn`], #2815): true
     /// when they changed. Kept as they were when the file can't be read.
