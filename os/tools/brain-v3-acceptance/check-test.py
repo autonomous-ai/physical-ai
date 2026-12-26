@@ -3415,6 +3415,64 @@ def made_updates_test():
     expect("made-updates: a round that wasn't played is no count", run(rounds=()), 1, "FAIL every-update-played")
 
 
+def made_timers_whole_test():
+    def item(set_ms, due_ms, text="eggs"):
+        return {"text": text, "set_unix_ms": set_ms, "due_unix_ms": due_ms}
+
+    def run(case, items=((14.0, [item(1_000, 41_000)]), (54.2, [])), told=(55.0,), story=None, other=None, heard=None, ended=True, clock="10:01:00"):
+        r, told_now = Recording().world(4.0), []
+        for at_s, these in items:
+            r.add(at_s, "schedule/next", {"items": these})
+        if other:   # another ask's words, from when to when
+            r.add(other[0], "voice/state", {"state": "speaking"})
+            r.add(other[1], "act/progress", {"id": "other", "status": "done", "kind": "speech", "what": "say"})
+            if len(other) < 3:   # with a pause that shows
+                r.add(other[1] + 0.1, "voice/state", {"state": "resting"})
+        for number, at_s in enumerate(told):   # begun then, and over half a second later
+            if not other or len(other) < 3:
+                r.add(at_s, "voice/state", {"state": "speaking"})
+            r.add(at_s + 0.5, "voice/line", {"text": "Your eggs timer is done.", "by": "lamp", "ask": f"t{number}"})
+            if ended:
+                r.add(at_s + 0.5, "act/progress", {"id": f"t{number}", "status": "done" if heard is None else "stopped", "kind": "speech", "what": "say",
+                                                    **({} if heard is None else {"heard": heard})})
+            r.add(at_s + 0.6, "voice/state", {"state": "resting"})
+        for at_s, text, cut in story or ():
+            r.add(at_s, "voice/line", {"text": text, "by": "lamp", "cut": cut, "answers": "l-2"})
+        case = {"case": "eggs", "text": "eggs", "told": "Your eggs timer is done", "times": 1, **case}
+        told_due = 'Something the person asked you to tell them is due now: {"kind":"reminder","local":"2026-12-25T%s.000+00:00[Etc/UTC]","text":"eggs"}' % clock
+        r.files = {"cases.json": json.dumps({"cases": [case]}),
+                   "asked.jsonl": stream_asked([{"scene_us": int(54.5 * S), "body": {"messages": [{"role": "user", "content": told_due}]}}])}
+        return r.world(100.0).run("made-timers-whole", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+    expect("made-timers-whole: told once at its time passes", run({}), 0, "CASE ok eggs: told once, 1.0 s after its time")
+    expect("made-timers-whole: never told is bad", run({}, told=()), 1, "told 0 time(s), not 1")
+    expect("made-timers-whole: told twice is bad", run({}, told=(55.0, 70.0)), 1, "told 2 time(s), not 1")
+    expect("made-timers-whole: told late is bad", run({}, told=(70.0,)), 1, "told only 16.0 s after")
+    expect("made-timers-whole: told early is bad", run({}, told=(40.0,)), 1, "told 14.0 s too early")
+    longer = ((14.0, [item(1_000, 41_000)]), (24.0, [item(11_000, 61_000)]), (74.2, []))
+    expect("made-timers-whole: changed, told at its new end, passes", run({"later_s": 20}, longer, (75.0,)), 0, "CASE ok eggs: told once, 1.0 s after its time")
+    expect("made-timers-whole: a change that never came is bad", run({"later_s": 20}), 1, "its end moved by 0 s, not 20")
+    expect("made-timers-whole: moved with nobody asking is bad", run({}, longer, (75.0,)), 1, "its end moved by 20 s, not 0")
+    expect("made-timers-whole: given a new length passes", run({"length_s": 50}, longer, (75.0,)), 0, "CASE ok")
+    gone = ((14.0, [item(1_000, 41_000)]), (32.0, []))
+    expect("made-timers-whole: cancelled and never told passes", run({"times": 0}, gone, ()), 0, "CASE ok eggs: gone, and never told")
+    expect("made-timers-whole: cancelled and told all the same is bad", run({"times": 0}), 1, "told 1 time(s), not 0")
+    expect("made-timers-whole: a cancelling nobody saw is bad", run({"times": 0}, items=((14.0, [item(1_000, 41_000)]), (45.0, [item(1_000, 41_000)])), told=()), 1, "nobody saw it go")
+    expect("made-timers-whole: first set as asked passes", run({"set_s": 40}), 0, "CASE ok")
+    expect("made-timers-whole: set for half of what was asked is bad", run({"set_s": 40}, items=((14.0, [item(1_000, 21_000)]), (34.2, [])), told=(35.0,)), 1, "first set for 20 s, not 40")
+    expect("made-timers-whole: due at the clock's time that was asked passes", run({"clock": "10:01"}), 0, "CASE ok")
+    expect("made-timers-whole: due at another time of the day is bad", run({"clock": "10:02"}), 1, "due at 10:01:00, not 10:02")
+    expect("made-timers-whole: another's words begun in time don't make a late one right", run({}, told=(70.5,), other=(55.0, 70.2)), 1, "told only 16.5 s after")
+    expect("made-timers-whole: nor with no pause between the two", run({}, told=(70.5,), other=(55.0, 70.2, "on")), 1, "told only 16.2 s after")
+    expect("made-timers-whole: a telling cut before it was out is bad", run({}, heard=4), 1, "cut before it was out")
+    expect("made-timers-whole: one cut after its last word passes", run({}, heard=19), 0, "CASE ok")
+    expect("made-timers-whole: a telling with no end shows nothing", run({}, ended=False), 1, "isn't in the recording")
+    tale, rest = "Once there was a lamp. It liked the sea.", "It liked the sea."
+    expect("made-timers-whole: in a story that goes on passes", run({"story": True}, story=((54.8, tale, True), (58.0, rest, False))), 0, "the story went on to its end")
+    expect("made-timers-whole: a story that was over before it is bad", run({"story": True}, story=((33.0, tale, True), (36.0, rest, False))), 1, "the story was over before it was told")
+    expect("made-timers-whole: a story that never goes on is bad", run({"story": True}, story=((54.8, tale, True),)), 1, "the story never went on")
+    expect("made-timers-whole: a story that makes no room is bad", run({"story": True}, story=((80.0, tale, False),)), 1, "the story made no room for it")
+
+
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
@@ -4663,6 +4721,7 @@ def main():
     made_company_test()
     made_timers_steps_test()
     made_asleep_test()
+    made_timers_whole_test()
     made_mutes_test()
     made_updates_test()
     restarts_test()
