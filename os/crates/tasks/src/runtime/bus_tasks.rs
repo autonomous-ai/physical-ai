@@ -152,6 +152,8 @@ struct RunAsk {
     id: String,
     cause: Option<String>,
     began_us: u64,
+    /// The work it became, by its number, once there is one.
+    task: Option<u64>,
 }
 enum Active {
     Task {
@@ -215,7 +217,7 @@ fn tell(out: &mut Option<ActEnds>, ask: &RunAsk, went: Went, why: Option<&str>) 
         heard: None,
     };
     if outcome.check().is_ok() {
-        let _ = out.tell(at_us, &outcome);
+        let _ = out.tell_for(at_us, &outcome, ask.task);
     }
 }
 
@@ -476,6 +478,7 @@ impl Bridge {
             id: goal.call_id.clone(),
             cause: None,
             began_us: pai_bus::monotonic_us(),
+            task: None,
         };
         if goal.caller.unit.as_deref() == Some(SKILLS) {
             let job = self
@@ -547,7 +550,7 @@ impl Bridge {
         })();
         match result {
             Ok((id, cause, wait)) => {
-                ask.cause = cause;
+                (ask.cause, ask.task) = (cause, Some(id));
                 self.confirmations.push(Confirmation {
                     goal: Some(goal),
                     id: Some(id),
@@ -572,6 +575,7 @@ impl Bridge {
             id: asked.id.clone(),
             cause: asked.cause.clone(),
             began_us: pai_bus::monotonic_us(),
+            task: None,
         };
         let sent = may.and_then(|()| {
             if !self.watch {
@@ -641,33 +645,37 @@ impl Bridge {
         for i in (0..self.confirmations.len()).rev() {
             if let Some(answer) = self.confirmations[i].wait.take() {
                 let Confirmation { goal, id, ask, .. } = self.confirmations.swap_remove(i);
+                let mut ask = ask;
                 // The owner committed a confirm it answered `ok`: if the goal can't be
                 // taken then, the work may run anyway, so it is `failed`, `uncertain`.
                 let refused = match answer {
                     // No goal is told how a skill goes: its key is no goal's.
-                    Ok(v) if v["ok"] == true => match goal.map_or_else(
-                        || Ok(format!("{}/{}", TasksRequest::TOPIC, ask.id)),
-                        |goal| self.run.accept(goal),
-                    ) {
-                        Ok(key) => {
-                            self.asks.insert(key.clone(), ask.clone());
-                            self.active.insert(
-                                key,
-                                Active::Task {
-                                    id: id.or(v["id"].as_u64()).unwrap_or_default(),
-                                    begun: v["revision"].as_u64().unwrap_or_default(),
-                                    last: Value::Null,
-                                    stop: None,
-                                },
-                            );
-                            None
+                    Ok(v) if v["ok"] == true => {
+                        ask.task = ask.task.or(v["id"].as_u64());
+                        match goal.map_or_else(
+                            || Ok(format!("{}/{}", TasksRequest::TOPIC, ask.id)),
+                            |goal| self.run.accept(goal),
+                        ) {
+                            Ok(key) => {
+                                self.asks.insert(key.clone(), ask.clone());
+                                self.active.insert(
+                                    key,
+                                    Active::Task {
+                                        id: id.or(v["id"].as_u64()).unwrap_or_default(),
+                                        begun: v["revision"].as_u64().unwrap_or_default(),
+                                        last: Value::Null,
+                                        stop: None,
+                                    },
+                                );
+                                None
+                            }
+                            Err(_) => {
+                                let why = Some("uncertain");
+                                tell(&mut self.outcomes, &ask, Went::Failed, why);
+                                None
+                            }
                         }
-                        Err(_) => {
-                            let why = Some("uncertain");
-                            tell(&mut self.outcomes, &ask, Went::Failed, why);
-                            None
-                        }
-                    },
+                    }
                     Err(code) => {
                         let _ = goal.map(|goal| self.run.refuse(goal, &code));
                         // As `actions/done` tells it (runtime.rs): a storage error can follow

@@ -2323,7 +2323,7 @@ impl ImpulseSide {
             pending_direct: HashMap::new(),
             pending: Vec::new(),
             running: HashMap::new(),
-            heard: bus.subscribe(pai_msgs::ActProgress::TOPIC, "skills_impulses")?,
+            heard: pai_ipc::act_ends::subscribe(bus, "skills_impulses")?,
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
             decided: HashMap::new(),
             offered: HashMap::new(),
@@ -4108,7 +4108,14 @@ fn mark_words(bus: &Bus) -> [Option<Subscriber>; 3] {
     [
         subscribe(LightOutranked::TOPIC, LightOutranked::TYPE),
         subscribe(LightReached::TOPIC, LightReached::TYPE),
-        subscribe(ActProgress::TOPIC, ActProgress::TYPE),
+        pai_ipc::act_ends::subscribe(bus, "skills_watch")
+            .map_err(|error| {
+                eprintln!(
+                    "pai-skills: {} not subscribed to: {error}",
+                    ActProgress::TOPIC
+                )
+            })
+            .ok(),
     ]
 }
 

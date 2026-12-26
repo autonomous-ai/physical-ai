@@ -472,7 +472,7 @@ impl Outcomes {
     ) -> bool {
         let at_us = self.scene.as_ref().map_or(now_us, SceneClock::now_us);
         let took_ms = now_us.saturating_sub(asked_us) / 1_000;
-        let act = ActProgress::started(ask, Actor::Light, what, at_us.max(1), took_ms);
+        let act = ActProgress::started(ask, pai_msgs::ActSort::Light, what, at_us.max(1), took_ms);
         act.check().is_ok() && self.ends.goes_on(&act).is_ok()
     }
 }

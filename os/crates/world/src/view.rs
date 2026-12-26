@@ -11,13 +11,13 @@ use crate::contract::{
     WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
     WorldTouch, WorldTurn, WorldView, to_code,
 };
-use crate::outcome::Outcomes;
+use crate::under_way::UnderWay;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, HappenedFace,
-    Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
-    MusicStyle, SelfUnwell, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing,
-    WorldHappened, WorldLight, WorldSignals, WorldState, consent,
+    AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, HappenedFace, Health,
+    HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
+    SelfUnwell, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened,
+    WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -143,14 +143,12 @@ struct MusicSeen {
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
-    pub(crate) outcomes: Outcomes,
+    pub(crate) under_way: UnderWay,
     last: VecDeque<LastAct>,
     /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
     acts: VecDeque<String>,
     /// The asks that never began, apart from what the lamp did.
     passed: VecDeque<LastAct>,
-    /// Outcomes made by the bridge, for the program to publish.
-    made: Vec<RobotOutcome>,
     posture: Option<(u64, BodyPosture)>,
     /// The time zone a person gave the lamp.
     zone: Option<String>,
@@ -356,7 +354,7 @@ impl Grown {
             && outcome
                 .what
                 .strip_prefix("move.")
-                .is_some_and(|name| crate::outcome::REST_MOVES.contains(&name))
+                .is_some_and(|name| crate::under_way::REST_MOVES.contains(&name))
         {
             return;
         }
@@ -383,20 +381,6 @@ impl Grown {
             outcome.at_us,
             Some(outcome.ask.clone()),
         );
-    }
-
-    /// The bridge's new outcomes taken into the moment, and kept to be
-    /// published.
-    fn settle(&mut self) {
-        for outcome in self.outcomes.take() {
-            self.outcome(&outcome);
-            self.made.push(outcome);
-        }
-        // Taken each look by the program; a reader that never takes them
-        // (a replay) keeps only the newest.
-        if self.made.len() > EVENTS_KEPT {
-            self.made.drain(..self.made.len() - EVENTS_KEPT);
-        }
     }
 
     /// The eyes had stopped looking: somebody may have been here since the last one left.
@@ -954,7 +938,7 @@ impl World {
         if !sound.short {
             return "not told: it went on";
         }
-        if self.grown.outcomes.gesturing(began, at_us) {
+        if self.grown.under_way.gesturing(began, at_us) {
             return "not told: the lamp's own move";
         }
         let apart = self
@@ -1307,7 +1291,6 @@ impl World {
     /// `happened` alone, as [`World::view`] gives it.
     #[cfg(test)]
     pub fn happened(&mut self) -> WorldHappened {
-        self.grown.settle();
         self.grown.happened.told()
     }
 
@@ -1316,16 +1299,9 @@ impl World {
         self.grown.happened.after(n);
     }
 
-    /// `body/gesture`, through the bridge.
+    /// `body/gesture`: what the body plays now.
     pub fn gesture(&mut self, gesture: &BodyGesture, at_us: u64) {
-        self.grown.outcomes.gesture(gesture, at_us);
-        self.grown.settle();
-    }
-
-    /// `actions/done`, through the bridge.
-    pub fn action(&mut self, done: &ActionDone, at_us: u64) {
-        self.grown.outcomes.action(done, at_us);
-        self.grown.settle();
+        self.grown.under_way.gesture(gesture, at_us);
     }
 
     /// `act/turns`: an act of the library's begins, or will once what has the body ends: `pai-act` says
@@ -1346,7 +1322,7 @@ impl World {
 
     /// `act/progress`: how each of the lamp's own acts goes, and what it came to.
     pub fn act_goes(&mut self, act: &pai_msgs::ActProgress) {
-        self.grown.outcomes.act_goes(act);
+        self.grown.under_way.act_goes(act);
         if let Some(end) = act.end() {
             self.outcome(&end);
         }
@@ -1354,30 +1330,22 @@ impl World {
 
     /// `pai-act` began again.
     pub fn acts_gone(&mut self) {
-        self.grown.outcomes.acts_gone();
+        self.grown.under_way.acts_gone();
     }
 
-    /// `mind/decision`: the cause of the reply to the line it answers.
+    /// `mind/decision`: what the talk made of a line.
     pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
-        self.grown.outcomes.decision(decision);
         self.grown.happened.decision(decision);
     }
 
-    /// What an act came to, a skill's run, work or an app's tool among them.
+    /// What an act came to, a skill's run or work among them.
     fn outcome(&mut self, outcome: &RobotOutcome) {
-        self.grown.outcomes.moved(outcome);
+        self.grown.under_way.moved(outcome);
         self.grown.outcome(outcome);
-    }
-
-    /// The bridge's outcomes made since the last take, to be published.
-    pub fn take_outcomes(&mut self) -> Vec<RobotOutcome> {
-        self.grown.settle();
-        std::mem::take(&mut self.grown.made)
     }
 
     /// The events since the last take, oldest first.
     pub fn take_events(&mut self) -> Vec<WorldEvent> {
-        self.grown.settle();
         std::mem::take(&mut self.grown.events)
     }
 
@@ -1386,8 +1354,6 @@ impl World {
     pub fn view(&mut self, now_us: u64, quiet_hours: bool) -> WorldView {
         let begun_at = *self.begun_at.get_or_insert(now_us);
         let state = self.snapshot(now_us, quiet_hours);
-        self.grown.outcomes.tick(now_us);
-        self.grown.settle();
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let grown = &self.grown;
         let posture = grown
@@ -1563,7 +1529,7 @@ impl World {
             here,
             turn,
             lamp: Some(WorldSelf {
-                doing: grown.outcomes.doing(),
+                doing: grown.under_way.doing(),
                 last: grown.last.iter().cloned().collect(),
                 passed: grown.passed.iter().cloned().collect(),
                 mood,
@@ -1702,7 +1668,7 @@ impl World {
                     .collect()
             })
             .unwrap_or_default();
-        if let Some(since) = self.grown.outcomes.voice_since(Voice::Thinking) {
+        if let Some(since) = self.grown.under_way.voice_since(Voice::Thinking) {
             waiting.push(Waiting {
                 kind: "answer".into(),
                 since_us: since,

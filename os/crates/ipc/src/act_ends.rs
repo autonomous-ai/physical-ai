@@ -1,6 +1,6 @@
 //! Where a part tells how its acts go: `act/progress`, and each end on `robot/outcome` too for as long
 //! as somebody still reads that. One end goes in and both are made from it.
-use pai_bus::{Bus, Publisher};
+use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{ActProgress, RobotOutcome};
 use std::io;
 
@@ -50,12 +50,24 @@ impl ActEnds {
         task: Option<u64>,
     ) -> io::Result<()> {
         let old = self.outcome.publish_json(at_us, end).map(drop);
-        let progress = ActProgress {
-            task,
-            ..ActProgress::of(end)
-        };
+        let act = ActProgress::of(end).ok_or(io::ErrorKind::InvalidInput)?;
+        let progress = ActProgress { task, ..act };
         old.and(self.progress.publish_json(at_us, &progress).map(drop))
     }
+}
+
+/// `act/progress` as `name` reads it: on a lamp, only from the parts that do the acts, as the kernel
+/// names them.
+#[cfg(all(target_os = "linux", not(any(test, feature = "test-seam"))))]
+pub fn subscribe(bus: &Bus, name: &str) -> io::Result<Subscriber> {
+    let (topic, kind) = (ActProgress::TOPIC, ActProgress::TYPE);
+    bus.subscribe_from(topic, name, kind, ActProgress::WRITERS)
+}
+
+/// Off Linux, and in a test, no sender is named, so a writer list would take nothing.
+#[cfg(not(all(target_os = "linux", not(any(test, feature = "test-seam")))))]
+pub fn subscribe(bus: &Bus, name: &str) -> io::Result<Subscriber> {
+    bus.subscribe_typed(ActProgress::TOPIC, name, ActProgress::TYPE)
 }
 
 #[cfg(test)]
@@ -64,8 +76,7 @@ mod tests {
     use pai_msgs::{ActStatus, Actor, Went};
     use std::time::Duration;
 
-    /// One end in, one on each topic, of the same act and the same moment: a skill's run, work and an
-    /// app's tool too.
+    /// One end in, one on each topic, of the same act and the same moment: a skill's run and work too.
     #[test]
     fn one_end_is_told_on_both_topics_whoever_did_it() {
         let root = std::env::temp_dir().join(format!("act-ends-{}", std::process::id()));
@@ -93,7 +104,6 @@ mod tests {
             end(Actor::Body, "a-2", Went::Dropped, Some("held")),
             end(Actor::Tasks, "a-3", Went::Did, None),
             end(Actor::Skills, "a-4", Went::Cut, Some("stopped")),
-            end(Actor::Apps, "a-5", Went::Did, None),
         ];
         for (n, end) in told.iter().enumerate() {
             ends.tell_for(90, end, (n == 0).then_some(7)).unwrap();

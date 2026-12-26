@@ -534,6 +534,7 @@ fn a_skill_asked_for_ends_once_as_its_work_does() {
     let mut outcomes = bus
         .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
         .unwrap();
+    let mut acts = pai_ipc::act_ends::subscribe(&bus, "test").unwrap();
     let mut end = |within: Duration| {
         let message = outcomes.recv(within).unwrap()?;
         let end: RobotOutcome = message.parse().unwrap();
@@ -568,4 +569,11 @@ fn a_skill_asked_for_ends_once_as_its_work_does() {
     bridge.tick(&owner, &current);
     assert_eq!(end(WAIT), Some(("d-1".into(), Went::Did, None)));
     assert_eq!(end(Duration::from_millis(20)), None);
+    // On `act/progress` each end has the number of the work it was for: none of one that never began.
+    let mut task = || -> (String, Option<u64>) {
+        let act: pai_msgs::ActProgress = acts.recv(WAIT).unwrap().unwrap().parse().unwrap();
+        (act.id, act.task)
+    };
+    assert_eq!(task(), ("d-2".to_owned(), None));
+    assert_eq!(task(), ("d-1".to_owned(), Some(12)));
 }

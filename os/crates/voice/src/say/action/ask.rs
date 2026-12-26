@@ -360,7 +360,7 @@ impl Teller {
     pub(super) fn started(&self, ask: &Ask, asked_us: u64, at_us: u64) {
         let took_ms = at_us.saturating_sub(asked_us) / 1_000;
         let ids = (ask.id.as_str(), ask.cause.as_deref());
-        let act = ActProgress::started(ids, Actor::Voice, WHAT.into(), at_us, took_ms);
+        let act = ActProgress::started(ids, pai_msgs::ActSort::Speech, WHAT.into(), at_us, took_ms);
         self.hand(Told::Started(act));
     }
 

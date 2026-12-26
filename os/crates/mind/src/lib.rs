@@ -2386,8 +2386,7 @@ impl Mind {
         }
     }
 
-    /// One piece of text to the door. Before the first words, the decision is said: pai-world
-    /// gives a reply to the decision said before it began (`world/src/outcome.rs`). Text after
+    /// One piece of text to the door. Before the first words, the decision is said. Text after
     /// the acts that would run on from the words before them gets a space. False: the caller
     /// stopped reading.
     async fn send(&self, answer: &mut Answer, text: String) -> bool {

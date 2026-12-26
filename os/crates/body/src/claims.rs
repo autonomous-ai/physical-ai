@@ -857,7 +857,7 @@ impl Outcomes {
         let at = self.scene.as_ref().map_or(since, |scene| scene.now().0);
         let took_ms = since.saturating_sub(active.start) / 1000;
         let what = named(active.name);
-        let act = ActProgress::started(ask, Actor::Body, what, at, took_ms);
+        let act = ActProgress::started(ask, pai_msgs::ActSort::Move, what, at, took_ms);
         if act.check().is_err() || self.ends.goes_on(&act).is_err() {
             eprintln!("pai-body: a move's start can't be said");
         }

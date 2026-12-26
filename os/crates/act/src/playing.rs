@@ -462,9 +462,12 @@ impl Act {
             ActionKind::Talk => pai_msgs::Actor::Voice,
             _ => act.who,
         };
+        let Some(kind) = pai_msgs::ActSort::of(who) else {
+            return;
+        };
         let took_ms = now_us.saturating_sub(playing.begun_us) / 1_000;
         let ask = (act.ask.as_str(), act.cause.as_deref());
-        let started = ActProgress::started(ask, who, act.what, now_us, took_ms);
+        let started = ActProgress::started(ask, kind, act.what, now_us, took_ms);
         self.going(started, playing.request.asked_by.clone());
     }
 

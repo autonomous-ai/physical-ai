@@ -462,12 +462,7 @@ impl Act {
                 pai_msgs::CallVerdict::TYPE,
                 pai_msgs::CallVerdict::WRITERS,
             )?,
-            outcomes: one_writer(
-                bus,
-                pai_msgs::ActProgress::TOPIC,
-                pai_msgs::ActProgress::TYPE,
-                pai_msgs::ActProgress::WRITERS,
-            )?,
+            outcomes: pai_ipc::act_ends::subscribe(bus, BUS_NAME)?,
             // The body's lease (`pai-body` alone): while a paired computer
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
@@ -1211,7 +1206,10 @@ impl Act {
     /// An act taken that can't go yet: only here is it known.
     fn waits(&mut self, act: Ended, asked_by: Option<String>, now_us: u64) {
         let ask = (act.ask.as_str(), act.cause.as_deref());
-        let waits = ActProgress::waits(ask, act.who, act.what, now_us);
+        let Some(kind) = pai_msgs::ActSort::of(act.who) else {
+            return;
+        };
+        let waits = ActProgress::waits(ask, kind, act.what, now_us);
         self.going(waits, asked_by);
     }
 

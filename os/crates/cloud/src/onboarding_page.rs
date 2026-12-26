@@ -158,9 +158,7 @@ impl Heard {
     /// again on the next tick.
     fn listen(&mut self, bus: &pai_bus::Bus) {
         if self.acts.is_none() {
-            self.acts = bus
-                .subscribe_typed(ActProgress::TOPIC, ACTS_NAME, ActProgress::TYPE)
-                .ok();
+            self.acts = pai_ipc::act_ends::subscribe(bus, ACTS_NAME).ok();
         }
         if self.turns.is_none() {
             self.turns = bus

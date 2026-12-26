@@ -115,7 +115,7 @@ impl Acts {
     pub fn ends(&self) -> io::Result<Ends> {
         let bus = &self.bus;
         Ok(Ends {
-            acts: bus.subscribe_typed(ActProgress::TOPIC, SOURCE, ActProgress::TYPE)?,
+            acts: pai_ipc::act_ends::subscribe(bus, SOURCE)?,
             alive: bus.subscribe_typed(ActNow::TOPIC, SOURCE, ActNow::TYPE)?,
         })
     }

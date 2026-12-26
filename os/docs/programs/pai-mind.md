@@ -33,7 +33,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|---|
 | `act/library` | – | `pai-act` |
 | `act/now` | – | `pai-act` |
-| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-tasks`, `pai-voice`; by the design, not seen in the code: `pai-speak` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
 | `apps/help` | – | `pai-control` |

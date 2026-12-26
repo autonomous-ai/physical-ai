@@ -4292,8 +4292,7 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
 }
 
 /// The decision goes out with the first words, not at the end, however long the answer. It is
-/// handed to the decisions' thread as they go (#11952), so it may land just after them; pai-world
-/// gives a reply its decision within 5 s either way (`world/src/outcome.rs`).
+/// handed to the decisions' thread as they go (#11952), so it may land just after them.
 #[tokio::test]
 async fn the_decision_is_said_with_the_first_words() {
     let (mind, _, kept) = lamp(vec![
@@ -7176,7 +7175,7 @@ async fn the_line_after_a_cut_in_is_told_of_it_once() {
     assert!(first.said);
     stage
         .outcomes
-        .keep(words_ended(&first.id, repair::REPLY, Went::Cut, None));
+        .keep(words_ended(&first.id, "say", Went::Cut, Some("person")));
     hear(&mind, line("l-162", "wait, wait")).await;
     hear(&mind, line("l-163", "what time is it")).await;
     let asked = model.asked();
@@ -7400,7 +7399,7 @@ async fn a_line_after_the_lamp_went_on_is_not_told_of_the_cut() {
         let (first, _) = hear(&mind, line("l-1", "tell me a story")).await;
         stage
             .outcomes
-            .keep(words_ended(&first.id, repair::REPLY, Went::Cut, None));
+            .keep(words_ended(&first.id, "say", Went::Cut, Some("person")));
         let sound = Line {
             cut: Some(CutHeard {
                 line: "l-1".into(),
@@ -7493,8 +7492,8 @@ fn a_pause_on_the_bus_reaches_the_mind() {
 async fn only_the_persons_cut_in_on_the_minds_own_words_is_told() {
     for (n, ended) in [
         words_ended("", "say.mind", Went::Cut, Some("skill:reminders")),
-        words_ended("", repair::REPLY, Went::Did, None),
-        words_ended("d-not-the-minds", repair::REPLY, Went::Cut, None),
+        words_ended("", "say", Went::Did, None),
+        words_ended("d-not-the-minds", "say", Went::Cut, Some("person")),
     ]
     .into_iter()
     .enumerate()
@@ -7517,19 +7516,16 @@ async fn only_the_persons_cut_in_on_the_minds_own_words_is_told() {
     }
 }
 
-/// A story that made room for a timer was cut there by the mind, which `pai-world`'s reply can't say. Its
-/// rest was said to the end, so nobody cut in. One whose rest they talked over, or never heard, was cut.
+/// A story that made room for a timer was cut there by the mind, and its end says so: nobody cut in, however
+/// far its rest came. One whose rest they talked over was cut.
 #[tokio::test]
 async fn a_story_that_made_room_and_was_said_to_its_end_was_not_cut_in_on() {
     let own = |went, by| words_ended("", "say.mind", went, by);
-    let parted = [
-        own(Went::Cut, Some("pai-mind")),
-        words_ended("", repair::REPLY, Went::Cut, None),
-    ];
+    let parted = [own(Went::Cut, Some("pai-mind"))];
     for (rest, cut) in [
         (Some(own(Went::Did, None)), false),
         (Some(own(Went::Cut, Some("person"))), true),
-        (None, true),
+        (None, false),
     ] {
         let (mind, model, _, stage) = acting(
             vec![Turn::says(&["A long story."]), Turn::says(&["Okay."])],

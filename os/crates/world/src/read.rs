@@ -7,12 +7,12 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
-    CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged,
-    GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
-    Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
+    ActProgress, ActTurn, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict,
+    ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged, GateSenses,
+    Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light,
+    LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
     RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone,
-    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
+    SoundClasses, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
     TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -62,7 +62,6 @@ pub enum Input {
     /// `controls/pet`.
     Pat,
     VoiceState,
-    Said,
     Line,
     Playout,
     Mute,
@@ -70,10 +69,8 @@ pub enum Input {
     Tasks,
     Due,
     Sound,
-    /// Brain v3: the body's gestures, for the outcome bridge.
+    /// Brain v3: the body's gestures.
     Gesture,
-    /// Brain v3: the command servers' receipts, for the outcome bridge.
-    Action,
     /// Brain v3: `body/posture`.
     Posture,
     /// Brain v3: `controls/touch`.
@@ -147,7 +144,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 61] = [
+    pub const ALL: [Input; 59] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -166,7 +163,6 @@ impl Input {
         Input::StoodUp,
         Input::Pat,
         Input::VoiceState,
-        Input::Said,
         Input::Line,
         Input::Playout,
         Input::Mute,
@@ -175,7 +171,6 @@ impl Input {
         Input::Due,
         Input::Sound,
         Input::Gesture,
-        Input::Action,
         Input::Posture,
         Input::Touch,
         Input::Air,
@@ -266,7 +261,6 @@ impl Input {
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
-            Input::Action => (ActionDone::TOPIC, ActionDone::TYPE),
             Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
             Input::Air => (AirState::TOPIC, AirState::TYPE),
             Input::Hand => (Hand::TOPIC, Hand::TYPE),
@@ -293,7 +287,6 @@ impl Input {
             Input::NameNearing => (NameHeard::NEARING_TOPIC, NameHeard::TYPE),
             Input::NameHeard => (NameHeard::TOPIC, NameHeard::TYPE),
             Input::VoiceState => (VoiceState::TOPIC, VoiceState::TYPE),
-            Input::Said => (Speech::TOPICS[1], Speech::TYPE),
             Input::Line => (SaidLine::TOPIC, SaidLine::TYPE),
             Input::Playout => (VoicePlayout::TOPIC, VoicePlayout::TYPE),
             Input::Mute => (VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
@@ -421,7 +414,6 @@ pub fn feed(
         Input::VoiceState => message
             .parse::<VoiceState>()
             .map(|v| world.voice_state(&v, at)),
-        Input::Said => message.parse::<Speech>().map(|v| world.said(&v, at)),
         Input::Line => message.parse::<SaidLine>().map(|v| world.line(&v, at)),
         Input::Playout => message
             .parse::<VoicePlayout>()
@@ -439,16 +431,6 @@ pub fn feed(
         Input::Gesture => message
             .parse::<BodyGesture>()
             .map(|v| world.gesture(&v, at)),
-        Input::Action => match ActionDone::from_message(message) {
-            Ok(done) => {
-                world.action(&done, at);
-                Ok(())
-            }
-            Err(_) => {
-                counts.unreadable += 1;
-                return;
-            }
-        },
         Input::Posture => message
             .parse::<BodyPosture>()
             .map(|v| world.posture(&v, at)),
@@ -606,8 +588,6 @@ pub fn feed(
                 world.act_turn(&turn);
             }
         }),
-        // What pai-world published itself it took in as it made it.
-        Input::Progress if message.header.source == crate::OUTCOMES => return,
         Input::Progress => match message.parse::<ActProgress>() {
             Ok(act) if act.check().is_ok() => {
                 world.act_goes(&act);
