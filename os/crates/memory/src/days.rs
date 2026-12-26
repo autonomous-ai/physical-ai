@@ -1484,6 +1484,7 @@ impl Days {
         ask: &Ask<'_>,
         wider: Wider,
         words_first: bool,
+        vector_wait: &mut Option<std::time::Duration>,
     ) -> Result<(Vec<Numbered>, bool)> {
         let room = Person::everyone();
         let mut scopes = vec![person];
@@ -1500,7 +1501,7 @@ impl Days {
                 let first = ask.day.map(|day| day.to_string());
                 let last = wider.last_day.or(ask.day).map(|day| day.to_string());
                 let days = first.as_deref().zip(last.as_deref());
-                self.meant_in(&scopes, query, days, ask.limit)
+                self.meant_in(&scopes, query, days, ask.limit, vector_wait)
             }
             _ => vec![Vec::new(); scopes.len()],
         };

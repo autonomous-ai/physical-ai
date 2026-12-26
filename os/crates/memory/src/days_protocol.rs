@@ -820,8 +820,10 @@ fn with_the_room(
     wider: crate::days::Wider,
     strength: bool,
     words_first: bool,
+    vector_wait: &mut Option<std::time::Duration>,
 ) -> Result<Value> {
-    let (found, mut more) = store.recall_with_room(person, asked, wider, words_first)?;
+    let (found, mut more) =
+        store.recall_with_room(person, asked, wider, words_first, vector_wait)?;
     // Each scope's days, tasks and guests are read once for all its lines.
     let mut dressed = std::collections::HashMap::new();
     let room = Person::everyone();
@@ -1480,7 +1482,20 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
                 };
                 asked.limit = most(limit, asked.limit, ROOM_LINES);
                 asked.max_bytes = most(max_bytes, asked.max_bytes, ROOM_BYTES);
-                return with_the_room(store, &person, &asked, wider, strength, words_first);
+                let mut vector_wait = None;
+                let mut answer = with_the_room(
+                    store,
+                    &person,
+                    &asked,
+                    wider,
+                    strength,
+                    words_first,
+                    &mut vector_wait,
+                )?;
+                if let Some(wait) = vector_wait {
+                    answer["vector_wait_us"] = json!(wait.as_micros());
+                }
+                return Ok(answer);
             }
             let (entries, more) = store.recall_wider_more(&person, &asked, wider)?;
             let mut recalled =
@@ -2163,6 +2178,10 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             let count = listed.map_or(0, Vec::len);
             let mut outcome = format!("ok entries={count}");
             outcome.push_str(&entry_ids_field(listed.map_or(&[], Vec::as_slice)));
+            // Even when the caller has already gone on with the words alone.
+            if let Some(wait) = response["vector_wait_us"].as_u64() {
+                outcome.push_str(&format!(" vector_wait_us={wait}"));
+            }
             // Reads, maintenance and successful no-op removals must not
             // clear an earlier failure to add a record.
             let wrote = matches!(

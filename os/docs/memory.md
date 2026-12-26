@@ -1756,6 +1756,13 @@ sends, which has no voice lookup line, can be scored strict. Ids only, never
 a word (`days_protocol::tests::a_lookup_log_line_names_its_entry_ids_and_no_words`).
 The legacy store's line (`… entries=N bytes=B`) is unchanged.
 
+For a fused recall, the local model's wait also appears as `vector_wait_us=N`
+in that line and the private reply. It runs from asking for the query vector
+to its return or failure, excluding work already completed during the words
+pass and the subsequent search over stored vectors. Memory records this even
+when the caller has stopped waiting. A missing field means there was no
+measurement. A measured zero is valid.
+
 The told drop trace (`told drop id=… rule=…`) stays tests only. Tested in
 `remember::tests::a_lookup_is_logged_with_ids_and_no_entry_text` and the
 exact-line asserts beside `told_ids_text`, `note_ids_line` and
