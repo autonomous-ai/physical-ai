@@ -479,7 +479,7 @@ pub struct RobotOutcome {
     /// makes one.
     pub what: String,
     pub outcome: Went,
-    /// Why, as a short code. Always given for `failed`.
+    /// Why, as a short code. Always given for `failed`; of one that was done, [`RobotOutcome::ALREADY`].
     #[serde(default)]
     pub why: Option<String>,
     /// Who cut or outranked it: the claim's source (a part's name, or a
@@ -515,6 +515,14 @@ impl RobotOutcome {
     pub fn heard_when_cut(&self) -> Option<u32> {
         let cut = self.who == Actor::Voice && self.outcome == Went::Cut;
         self.heard.filter(|_| cut)
+    }
+
+    /// The `why` of an act that was done and changed nothing: it was so before, or as far as it goes (0.419).
+    pub const ALREADY: &str = "already";
+
+    /// Whether it was done, and all is as it was before.
+    pub fn changed_nothing(&self) -> bool {
+        self.outcome == Went::Did && self.why.as_deref() == Some(Self::ALREADY)
     }
 
     /// The voice's `why` of words cut by the button's stop.

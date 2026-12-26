@@ -60,7 +60,7 @@ struct Waiting {
     request: Request,
     began_us: u64,
     wanted: Light,
-    said: String,
+    then: Outcome,
 }
 
 pub struct Calls {
@@ -167,7 +167,7 @@ impl Calls {
         }
         if let Some(waiting) = self.waiting.take() {
             let outcome = if self.shown().as_ref() == Some(&waiting.wanted) {
-                Outcome::Done(waiting.said)
+                waiting.then
             } else if since(waiting.began_us, now_us) >= CONFIRM_WAIT {
                 Outcome::Failed(jobs::UNCONFIRMED.into())
             } else {
@@ -215,7 +215,7 @@ impl Calls {
             return false;
         }
         match job {
-            Job::Ask { light, said } => {
+            Job::Ask { light, then } => {
                 if self.wanted.publish_json(now_us, &light).is_err() {
                     let failed = Outcome::Failed("I could not ask for my light to change.".into());
                     self.answer(request, &failed, now_us, now_us);
@@ -225,7 +225,7 @@ impl Calls {
                     request,
                     began_us: now_us,
                     wanted: light,
-                    said,
+                    then,
                 });
                 true
             }
@@ -341,6 +341,7 @@ impl Calls {
         let (went, why) = match (&to, outcome) {
             (None, _) => (Went::Dropped, Some("unknown_operation")),
             (_, Outcome::Failed(_)) => (Went::Failed, Some("uncertain")),
+            (_, Outcome::Already(_)) => (Went::Did, Some(RobotOutcome::ALREADY)),
             _ => (Went::Did, None),
         };
         let told = self.outcomes.publish(now_us, |at_us| RobotOutcome {

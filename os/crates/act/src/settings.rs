@@ -392,8 +392,11 @@ mod tests {
         assert!(went.accepted);
         assert_eq!(went.ends, Some(Went::Did));
         assert_eq!(went.result, Some(off("usage_reports")));
+        assert_eq!(went.why_it_ended(), "");
         // Off already: said so, and nothing is asked.
-        let again = set(&bus).result.unwrap();
+        let again = set(&bus);
+        assert_eq!(again.why_it_ended(), pai_msgs::RobotOutcome::ALREADY);
+        let again = again.result.unwrap();
         assert_eq!(
             again,
             json!({"name": "usage_reports", "value": "off", "already": true})

@@ -356,6 +356,9 @@ impl<M: Mixer> Speaker<M> {
         self.refresh(now, false);
         if act {
             let (went, why) = match (reply["ok"] == true, reply["code"].as_str()) {
+                (true, _) if reply["result"]["already"] == true => {
+                    (Went::Did, Some(pai_msgs::RobotOutcome::ALREADY))
+                }
                 (true, _) => (Went::Did, None),
                 (_, Some(why @ ("bad_request" | "not_allowed"))) => (Went::Dropped, Some(why)),
                 (_, why) => (Went::Failed, Some(why.unwrap_or("uncertain"))),

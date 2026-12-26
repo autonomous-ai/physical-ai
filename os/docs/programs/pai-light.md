@@ -61,7 +61,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 - **On a lamp:** `os/deploy/product/pai-light.service`
 - **Tests:** beside the code and in `os/crates/light/tests/full_log.rs`, `os/crates/light/tests/one_breath.rs`, `os/crates/light/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-light`
-- **Scenes that check a topic it writes:** `act-two-marks`, `thought-tools`
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `thought-gave-way`, `thought-tools`
 
 <!-- /facts -->
 

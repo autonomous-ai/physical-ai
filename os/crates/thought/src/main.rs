@@ -448,7 +448,9 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         return;
     }
     let mut went = named(&outcome.outcome);
-    if let Some(why) = &outcome.why {
+    if outcome.changed_nothing() {
+        went.push_str(", and nothing changed: it was so already");
+    } else if let Some(why) = &outcome.why {
         went.push_str(&format!(", {why}"));
     }
     if let Some(by) = &outcome.by {
@@ -1893,6 +1895,7 @@ mod tests {
                 "dropped",
                 Some("busy"),
             ),
+            ended("run-6-9", "light", "light.dimmer", "did", Some("already")),
             ended("run-5-0", "skills", "dance", "cut", Some("stop")),
             ended("run-5-1", "voice", "say", "dropped", Some("not_said")),
             ended("run-5-2", "voice", "say", "did", None),
@@ -1917,6 +1920,10 @@ mod tests {
                 ("light.blue", "did, your ask"),
                 ("light.pink", "did"),
                 ("move.look_at_face", "dropped, busy, your ask"),
+                (
+                    "light.dimmer",
+                    "did, and nothing changed: it was so already, your ask",
+                ),
                 ("dance", "cut, stop, your ask"),
                 ("say", "dropped, not_said, your ask"),
                 ("set_timer", "failed, no_answer"),
@@ -1965,7 +1972,7 @@ mod tests {
         for _ in 0..2 {
             outcome_told(&danced, "run", 9, &mut fresh);
         }
-        assert_eq!(fresh.did.len(), 8);
+        assert_eq!(fresh.did.len(), 9);
         assert_eq!(
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"

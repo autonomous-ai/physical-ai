@@ -53,7 +53,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "first-hold-silent", "first-hold-wait", "first-hold-stop", "first-hold-new-wish",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
-SCENES += ("reminder-asked", "asked-while-writing")
+SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
 SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
@@ -1232,6 +1232,25 @@ def scene_asked_while_writing(messages, report, args, requests):
     said_to_it = [(m.payload.get("words") or "").lower() for m in heard[:3]]
     twice = [r for r in requests or [] for t in texts(r, newest=True) if any(w and t.count(w) > 1 for w in said_to_it)]
     report.check(not twice, "each-told-once", f"{len(twice)} request(s) have a line twice")
+
+
+def scene_light_at_its_lowest(messages, report, args, requests):
+    """A light at its lowest, asked to go lower after "There, a bit dimmer." was said: its end says that nothing changed, and the lamp
+    puts its words right. The step up that follows changes it, and nothing more is said."""
+    heard = heard_lines(messages)
+    if not need(report, heard[2:], "lines", "the person's three lines"):
+        return
+    ends = [m for m in on(messages, "act/progress") if m.payload.get("status") == "done" and str(m.payload.get("what")).startswith("light.")]
+    spoken = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
+    until = [m.recv_us for m in heard[1:]] + [float("inf")]
+    def of(found, n):
+        return [m for m in found if heard[n].recv_us < m.recv_us < until[n]]
+    whys = [[m.payload.get("why") for m in of(ends, n)] for n in range(3)]
+    said = [" ".join(str(m.payload.get("text")) for m in of(spoken, n)).lower() for n in range(3)]
+    report.check(whys[1] == ["already"], "end-says-so", f"the light at its lowest ended done, why: {whys[1] or 'no end'}")
+    report.check("a bit dimmer" in said[1] and "as dim as i go" in said[1], "put-right", f"said: {said[1] or 'nothing'}")
+    report.check(whys[2] == [None], "a-step-is-a-step", f"the light a step up ended done, why: {whys[2] or 'no end'}")
+    report.check("a bit brighter" in said[2] and "as dim" not in said[2] and "okay" not in said[2], "no-more-words", f"said: {said[2] or 'nothing'}")
 
 
 def own_impulses(messages, skill):
