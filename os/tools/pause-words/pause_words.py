@@ -16,6 +16,7 @@ import base64
 import glob
 import json
 import os
+import select
 import socket
 import ssl
 import statistics
@@ -78,9 +79,19 @@ class Socket:
         with self.lock:
             self.sock.sendall(head + mask + body)
 
+    def _some(self):
+        """What has come. One thread writes while another reads, and one encrypted connection bears only one at a time
+        (Pipeline, on the lamp's Python 3.11)."""
+        while True:
+            select.select([self.sock], [], [], 0.05)
+            with self.lock:
+                buffered = isinstance(self.sock, ssl.SSLSocket) and self.sock.pending()
+                if buffered or select.select([self.sock], [], [], 0)[0]:
+                    return self.sock.recv(65536)
+
     def _read(self, n):
         while len(self.pending) < n:
-            chunk = self.sock.recv(65536)
+            chunk = self._some()
             if not chunk:
                 raise ConnectionError("closed")
             self.pending += chunk
