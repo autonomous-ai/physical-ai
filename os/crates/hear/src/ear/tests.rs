@@ -9,7 +9,10 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
 };
-use tokio_tungstenite::tungstenite::Message as Frame;
+use tokio_tungstenite::tungstenite::{
+    Message as Frame,
+    handshake::server::{Request, Response},
+};
 
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
@@ -30,15 +33,29 @@ impl Classifier for NoJudge {
 /// The byte a loud block of the plain microphone is made of; the other's is 1.
 const FROM_MIC1: u8 = 2;
 
+/// The language a request asks for.
+fn language_of(asked: &str) -> String {
+    let language = asked.split("language=").nth(1).unwrap_or_default();
+    language
+        .chars()
+        .take_while(|one| one.is_alphabetic())
+        .collect()
+}
+
 /// Speech to text that hears each piece as "words", and as "plain words" when all its speech is the plain microphone's.
-async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
+async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
     while let Ok((socket, _)) = listener.accept().await {
         let opened = opened.clone();
         tokio::spawn(async move {
-            let Ok(mut socket) = tokio_tungstenite::accept_async(socket).await else {
+            let mut language = String::new();
+            let asked = |request: &Request, answer: Response| {
+                language = language_of(&request.uri().to_string());
+                Ok(answer)
+            };
+            let Ok(mut socket) = tokio_tungstenite::accept_hdr_async(socket, asked).await else {
                 return;
             };
-            let _ = opened.send(());
+            let _ = opened.send(language);
             let (mut samples, mut from) = (0_u32, 0.0);
             let mut speech = Vec::new();
             while let Some(Ok(frame)) = socket.next().await {
@@ -75,7 +92,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
 }
 
 /// Reads a whole recording: as the same words, and more of them when it is longer than two seconds.
-async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<usize>) {
+async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, String)>) {
     let answer = |words: &str| {
         let body = format!(
             r#"{{"results":{{"channels":[{{"alternatives":[{{"transcript":"{words}"}}]}}]}}}}"#
@@ -93,7 +110,7 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<usize>) {
                 Some(head.len() + 4 + length.parse::<usize>().ok()?)
             });
             if whole.is_some_and(|whole| got.len() >= whole) {
-                let _ = asked.send(got.len());
+                let _ = asked.send((got.len(), language_of(&text)));
                 let longer = got.len() > 2 * 32_000 + 1_000;
                 let words = if longer {
                     "better words and more"
@@ -124,9 +141,10 @@ struct Room {
     pauses: Publisher,
     lines: Subscriber,
     turns: Subscriber,
-    opened: mpsc::UnboundedReceiver<()>,
-    /// How much each second reading was sent.
-    asked: mpsc::UnboundedReceiver<usize>,
+    /// The language of each connection.
+    opened: mpsc::UnboundedReceiver<String>,
+    /// How much each second reading was sent, and its language.
+    asked: mpsc::UnboundedReceiver<(usize, String)>,
     sequence: u64,
     open: bool,
 }
@@ -216,11 +234,11 @@ impl Room {
         }
     }
 
-    fn opens(&mut self) {
+    fn opens(&mut self) -> String {
         let _inside = self.runtime.enter();
         let within = tokio::time::timeout(Duration::from_secs(5), self.opened.recv());
         let within = self.runtime.block_on(within);
-        assert_eq!(within, Ok(Some(())));
+        within.expect("a connection in time").expect("its language")
     }
 
     /// `ms` of sound, as fast as it is taken, that isn't the lamp's own.
@@ -312,6 +330,19 @@ impl Room {
                 }
             }
         }
+    }
+
+    /// The mind calls `line`.
+    fn called(&mut self, line: &str) -> CallVerdict {
+        let verdict: CallVerdict = serde_json::from_value(serde_json::json!({
+            "line": line, "called": {"open": true, "why": "name"},
+            "waited_ms": 1, "at_us": 1, "settled": true,
+        }))
+        .unwrap();
+        self.verdicts
+            .publish_json(monotonic_us(), &verdict)
+            .unwrap();
+        verdict
     }
 
     /// The final message of the next line.
@@ -453,6 +484,7 @@ fn a_line_called_already_is_read_again_from_its_pause_on() {
             .block_on(next)
             .expect("no second reading yet")
             .unwrap()
+            .0
     };
     room.hears(500, true);
     room.hears(300, false);
@@ -546,14 +578,7 @@ fn a_line_called_is_read_again_and_told_until_the_mind_has_it() {
     room.hears(700, false);
     let first = room.over();
     assert_eq!((first.words.as_deref(), first.again), (Some("words"), None));
-    let mut verdict: CallVerdict = serde_json::from_value(serde_json::json!({
-        "line": first.line, "called": {"open": true, "why": "name"},
-        "waited_ms": 1, "at_us": 1, "settled": true,
-    }))
-    .unwrap();
-    room.verdicts
-        .publish_json(monotonic_us(), &verdict)
-        .unwrap();
+    let mut verdict = room.called(&first.line);
     let coming = room.over();
     assert_eq!(coming.again, Some(ReadAgain::Coming));
     assert_eq!(coming.words, first.words);
@@ -577,6 +602,39 @@ fn a_line_called_is_read_again_and_told_until_the_mind_has_it() {
             .unwrap()
             .is_none()
     );
+}
+
+/// The owner chooses Spanish while the lamp runs: the next line is heard in it, live and read again, though a
+/// connection stood ready in the language before. With none chosen, or English, it is the settings file's.
+#[test]
+fn lines_are_heard_in_the_language_the_owner_chose() {
+    let mut room = Room::new("language");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut setup = bus
+        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+        .unwrap();
+    let mut chosen = |code: &str| {
+        let set = SetupLanguage::of_text(Some(code));
+        setup.publish_json(monotonic_us(), &set).unwrap();
+    };
+    chosen("vi");
+    room.open = true;
+    room.gate();
+    // Chosen before it heard anything, or just as it opened its first connection.
+    while room.opens() != "vi" {}
+    chosen("es");
+    assert_eq!(room.opens(), "es");
+    room.hears(1_000, true);
+    assert_eq!(room.opens(), "es", "the one after");
+    room.hears(700, false);
+    let line = room.over().line;
+    room.called(&line);
+    let again = room
+        .runtime
+        .block_on(async { tokio::time::timeout(Duration::from_secs(3), room.asked.recv()).await });
+    assert_eq!(again.unwrap().unwrap().1, "es");
+    chosen("en");
+    assert_eq!(room.opens(), "en");
 }
 
 #[test]
