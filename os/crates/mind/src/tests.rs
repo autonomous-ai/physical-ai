@@ -12528,10 +12528,10 @@ fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
         early: false,
         face: None,
     }];
-    let told = earlier_note(&newer, None, 3_000_001, |_| None);
-    assert!(
-        told.ends_with("3 s ago, someone called you, and no words of it came to you"),
-        "{told}"
+    let told = all_said(&newer, newer.words.clone(), None, 3_000_001, |_| None);
+    assert_eq!(
+        told,
+        "(3 s ago, someone called you, and no words of it came to you)\n(now:) what time is it?"
     );
 }
 
@@ -14449,8 +14449,8 @@ async fn a_missing_name_leaves_the_request_intact() {
     }
 }
 
-/// A request the next line began over comes beside it: the model is told both, with who said the
-/// first and how long ago, it is asked once, and its decision names both.
+/// A request the next line began over stands before it in the talk: the model has both to answer, with
+/// who said the first and how long ago, it is asked once, and its decision names both.
 #[tokio::test]
 async fn a_line_with_an_earlier_one_answers_both() {
     let (mind, model, kept) = lamp(vec![Turn::says(&["Eight degrees, and Lan's at three."])]);
@@ -14472,10 +14472,10 @@ async fn a_line_with_an_earlier_one_answers_both() {
     let (decision, _) = hear(&mind, line).await;
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].words, "when does Lan come?");
-    let told = "ago, someone: \"what's the weather?\" (as first heard: some words may be wrong or \
-                missing)";
-    assert!(asked[0].system.contains(told), "{}", asked[0].system);
+    let told = " s ago, someone, not answered yet:) what's the weather? (as first heard: some words \
+                may be wrong or missing)\n(now:) when does Lan come?";
+    assert!(asked[0].words.ends_with(told), "{}", asked[0].words);
+    assert!(!asked[0].system.contains("what's the weather?"));
     assert!(!asked[0].system.contains("The words of this line"));
     assert_eq!(decision.cause_id, "l-2");
     assert_eq!(decision.also, ["l-1"]);
@@ -14562,15 +14562,23 @@ async fn two_peoples_lines_with_one_answer_are_kept_as_each_ones_own() {
 /// people in view are two; and of anything else nothing is said.
 #[tokio::test]
 async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
-    let another = "ago, another person, not the one speaking to you now: ";
+    let another = "ago, another person, not the one speaking to you now, not answered yet:) ";
     for (theirs, now, told) in [
-        (Some("f1"), Some("f1"), "ago, the same person: "),
-        (Some("f1"), Some("f4"), "ago, the same person: "),
+        (
+            Some("f1"),
+            Some("f1"),
+            "ago, the same person, not answered yet:) ",
+        ),
+        (
+            Some("f1"),
+            Some("f4"),
+            "ago, the same person, not answered yet:) ",
+        ),
         (Some("f1"), Some("f2"), another),
         // Out of view by now, or their id let go: it may be the same one, come back.
-        (Some("f1"), Some("f9"), "ago, someone: "),
-        (None, Some("f1"), "ago, someone: "),
-        (None, None, "ago, someone: "),
+        (Some("f1"), Some("f9"), "ago, someone, not answered yet:) "),
+        (None, Some("f1"), "ago, someone, not answered yet:) "),
+        (None, None, "ago, someone, not answered yet:) "),
     ] {
         let mut world = standing();
         world["people"] = json!([{"track": "f1", "ids": ["f1", "f4"], "face": {"n": 1, "ids": ["f1", "f4"]}},
@@ -14603,8 +14611,8 @@ async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
         };
         hear(&mind, line).await;
         let asked = model.asked();
-        let system = &asked[0].system;
-        assert!(system.contains(told), "{theirs:?} {now:?}: {system}");
+        let words = &asked[0].words;
+        assert!(words.contains(told), "{theirs:?} {now:?}: {words}");
     }
 }
 

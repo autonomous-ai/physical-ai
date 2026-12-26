@@ -11,8 +11,8 @@ use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
-    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, name_note, over_note, person_of, prompt_remembering, repair, rules,
+    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
+    care, clock, early_note, name_note, over_note, person_of, prompt_remembering, repair, rules,
     set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
@@ -715,9 +715,6 @@ impl Mind {
             false => self.hard_note(&now, world),
         };
         system.push_str(&hard);
-        system.push_str(&earlier_note(line, world, clock::now_us(), |line| {
-            self.held.moved_for(line)
-        }));
         let told = left
             .held
             .as_ref()
@@ -811,6 +808,8 @@ impl Mind {
             let heard = self.senses.heard_sound(&line.line);
             held::called_no_words(line.why, &held::sound(heard.as_ref(), line.was.as_ref()))
         };
+        let moved_for = |line: &str| self.held.moved_for(line);
+        let words = all_said(line, words, world, clock::now_us(), moved_for);
         First {
             ask: Ask::line(&system, &words, tools),
             settings: read.settings,
