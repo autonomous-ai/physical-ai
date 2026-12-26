@@ -128,18 +128,6 @@ pub(crate) fn check_unit(what: &str, value: f32) -> Result<(), Invalid> {
 /// memory's person id.
 pub type PersonSlot = u8;
 
-/// The face of who said a line, beside their slot: a code, and never without one.
-pub(crate) fn check_face(face: Option<&str>, who: Option<PersonSlot>) -> Result<(), Invalid> {
-    let Some(face) = face else {
-        return Ok(());
-    };
-    check_code("face", face)?;
-    if who.is_none() {
-        return invalid("a line has the face of who said it only with who".into());
-    }
-    Ok(())
-}
-
 /// Where the lamp's body is between folded and standing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -876,8 +864,8 @@ pub struct HearingLine {
     pub who: Option<PersonSlot>,
     /// The eyes' own id of the face `who` is (`humans/faces/tracked`' `id`, as `pai-world` makes a
     /// code of it): `who` is a place, nearest first, and can be somebody else's by the time the
-    /// line is over; this can't. A passing id, never a name. Absent with no `who`, and from a
-    /// writer before it.
+    /// line is over; this can't. A passing id, never a name. Without `who` once they have left:
+    /// their place is somebody else's then (contract 0.354). Absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
     /// Someone was turned to the lamp as it was said ([`crate::FacedLooks`]), said with the final
@@ -1007,8 +995,8 @@ impl HearingLine {
         let who = seen["who"]
             .as_u64()
             .and_then(|who| PersonSlot::try_from(who).ok());
-        if let (None, Some(face), Some(who)) = (&self.face, seen["face"].as_str(), who) {
-            (self.face, self.who) = (Some(face.to_owned()), Some(who));
+        if let (None, Some(face)) = (&self.face, seen["face"].as_str()) {
+            (self.face, self.who) = (Some(face.to_owned()), who);
         }
         self.faced |= self.r#final && seen["faced"] == true;
         self
@@ -1024,7 +1012,9 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
-        check_face(self.face.as_deref(), self.who)?;
+        if let Some(face) = &self.face {
+            check_code("face", face)?;
+        }
         if !self.r#final && (self.sound.is_some() || self.faced) {
             return invalid("a line has its sound and faced only once it is final".into());
         }
