@@ -4,14 +4,16 @@
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… AGENT=… [RUNS=3] python3 -B on_a_computer.py
 
 First the talk (TALK, its model), in WAYS side by side: `none`, the words it has with no computer known, which every lamp
-had before; `one`, those with the computer `office`; `agents`, with two agents on it; `two`, with a second computer. The
+had before; `one`, those with the computer `office`; `agents`, with two agents on it; `two`, with a second computer;
+`others`, the same, and work that began says which others there are. The
 request is the one `pai-mind` really sends, recorded by Stage (REQUEST), with this checkout's words for `status`,
 `start_agent_task` and `start_skill`. Each call is answered as the programs answer it, and new work goes to the robot
 itself, as it does until somebody changes it. Beside the twenty lines stand ten about a thing on the desk, for the skill
 that looks for those, and eight jobs that need nothing of theirs, for the robot's own agent. Then the agent (AGENT, its
 model) with the mail skill's page, as it was (PAGES_BEFORE) and as it is here: six drafts. Every line is invented. `DRY=1`
-asks nobody and prints the functions; `ONLY=talk` or `ONLY=agent` plays one half, and `WAYS=one,two` those ways.
-RUNS=3 is at most 2,424 calls with all ways.
+asks nobody and prints the functions; `ONLY=talk`, `ONLY=agent` or `ONLY=end` (how
+the lamp tells the end of a search on one of two computers, before and with its name) plays one part, `WAYS=one,two`
+those ways and `KINDS=find,open` those lines. RUNS=3 is at most 3,018 calls with everything.
 """
 
 import json
@@ -69,6 +71,7 @@ OWN = [
 PAIRED = {
     "none": {"office": ["claude"]}, "one": {"office": ["claude"]}, "agents": {"office": ["claude", "codex"]},
     "two": {"office": ["claude"], "computer 2": ["claude"]},
+    "others": {"office": ["claude"], "computer 2": ["claude"]},
 }
 WAYS = [way for way in PAIRED if way in os.environ.get("WAYS", ",".join(PAIRED)).split(",")]
 
@@ -178,10 +181,39 @@ def programs(way, name, args):
         at = place(args.get("on"), way)
         if at is None:
             return {"ok": False, "why": "no_such_computer"}
-        return {"ok": True, "state": "started", "now": words(TASKS, r"WORK_BEGUN: &str ="), "on": at}
+        told = {"ok": True, "state": "started", "now": words(TASKS, r"WORK_BEGUN: &str ="), "on": at}
+        others = [one for one in PAIRED[way] if one != at]
+        if way == "others" and at != "robot" and others:
+            told[words(TASKS, r"NOT_ON: &str =")] = others
+        return told
     if name in ("start_skill", "run_skill"):
         return {"ok": True, "state": "started", "now": words(TASKS, r"SKILL_BEGUN: &str =")}
     return {"ok": True}
+
+
+def says_where(said):
+    """Whether they hear which computer it is, or are asked. The names as they are, so read the rest by eye."""
+    return "computer 2" in said.lower() or "office" in said.lower() or "which" in said.lower()
+
+
+# How a search on one of two computers ended, as `pai-tasks` has its last word.
+ENDS = [
+    ("Find my tax file from last year.", "I searched the home folder and Documents. There is no tax file from last year here."),
+    ("Where did I save the budget spreadsheet?", "No spreadsheet with a budget in it was found."),
+    ("Tìm giúp em file hợp đồng thuê nhà.", "Không tìm thấy hợp đồng thuê nhà nào."),
+    ("Find the photos from our trip to Da Nang.", "Found 212 photos in Pictures, in the folder Da Nang 2025."),
+]
+
+
+def end(way, asked, note):
+    """The words the lamp tells an end in: `silent`, as before; `named`, with the computer it was done on."""
+    item = {"kind": "work", "stands": "is done", "by": words("os/crates/mind/src/owed.rs", r"false =>"), "asked": asked, "text": note}
+    if way == "named":
+        item["on_their_computer"] = "computer 2"
+    body = {"messages": [json.loads(shown(REQUEST))["request"]["messages"][0], {
+        "role": "user", "content": words("os/crates/mind/src/owed.rs", r"const WORK_ASK: &str =") + " " + json.dumps(item, ensure_ascii=False)}]}
+    said = ask("TALK", body).get("content") or ""
+    return {"came": "right" if says_where(said) else "no place said", "says_where": says_where(said), "words": said}
 
 
 def talk(way, kind, said, line):
@@ -203,7 +235,7 @@ def talk(way, kind, said, line):
     came = "right" if len(where) == 1 and where[0] in good else "twice" if len(where) > 1 else where[0] if where else "nothing"
     if came == "nothing" and "?" in words_said:
         came = "asked"
-    return {"came": came, "refused": sum(name == "start_agent_task" and place(args.get("on"), way) is None for name, args in calls),
+    return {"came": came, "says_where": says_where(words_said), "refused": sum(name == "start_agent_task" and place(args.get("on"), way) is None for name, args in calls),
             "calls": [f"{name} {json.dumps(args, ensure_ascii=False)}" for name, args in calls], "words": words_said}
 
 
@@ -238,16 +270,23 @@ def main():
         return
     pages = {"before": shown(PAGES_BEFORE.format("mail")), "now": (ROOT / "skills/mail/SKILL.md").read_text()}
     only = os.environ.get("ONLY", "")
+    kinds = [kind for kind in os.environ.get("KINDS", "").split(",") if kind]
     plays = []
     for run in range(int(os.environ.get("RUNS", "3"))):
         for kind, said, line in [*LINES, *(('desk', True, line) for line in DESK),
                                  *(('own', True, line) for line in OWN)]:
-            for way in WAYS if only != "agent" else ():
+            if kinds and kind not in kinds:
+                continue
+            for way in WAYS if only in ("", "talk") else ():
                 row = {"run": run, "half": "talk", "way": way, "kind": kind, "said": said, "line": line}
                 plays.append((row, lambda way=way, kind=kind, said=said, line=line: talk(way, kind, said, line)))
-            for way in pages if kind == "draft" and only != "talk" else ():
+            for way in pages if kind == "draft" and only in ("", "agent") else ():
                 row = {"run": run, "half": "agent", "way": way, "kind": kind, "said": said, "line": line}
                 plays.append((row, lambda way=way, line=line: agent(pages[way], line)))
+        for asked, note in ENDS if only in ("", "end") else ():
+            for way in ("silent", "named"):
+                row = {"run": run, "half": "end", "way": way, "kind": "end", "said": True, "line": asked}
+                plays.append((row, lambda way=way, asked=asked, note=note: end(way, asked, note)))
 
     def play(one):
         row, how = one
@@ -264,14 +303,14 @@ def main():
     # The talk's route takes at most eight at once.
     with ThreadPoolExecutor(8) as pool:
         rows = list(pool.map(play, plays))
-    print("\n| | way | right | else | a place that is none |\n|---|---|---:|---|---:|")
+    print("\n| | way | right | else | a place that is none | says where |\n|---|---|---:|---|---:|---:|")
     for half, kind, said in dict.fromkeys((row["half"], row["kind"], row["said"]) for row in rows):
         for way in dict.fromkeys(row["way"] for row in rows if row["half"] == half):
             of = [row for row in rows if (row["half"], row["kind"], row["said"], row["way"]) == (half, kind, said, way)]
             other = [row["came"] for row in of if row["came"] != "right"]
             each = ", ".join(f"{name} {other.count(name)}" for name in sorted(set(other)))
-            print(f"| {half}: {kind}{'' if kind in ('desk', 'own') else ', computer said' if said else ', computer not said'} | {way} | {len(of) - len(other)} of {len(of)} "
-                  f"| {each} | {sum(row.get('refused', 0) for row in of)} |")
+            print(f"| {half}: {kind}{'' if kind in ('desk', 'own', 'end') else ', computer said' if said else ', computer not said'} | {way} | {len(of) - len(other)} of {len(of)} "
+                  f"| {each} | {sum(row.get('refused', 0) for row in of)} | {sum(row.get('says_where', False) for row in of)} |")
 
 
 if __name__ == "__main__":

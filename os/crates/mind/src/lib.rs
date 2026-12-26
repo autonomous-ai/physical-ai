@@ -3805,6 +3805,14 @@ impl Mind {
                 let mut told =
                     serde_json::json!({"ok": true, "state": "started", "now": tasks::WORK_BEGUN});
                 if let Some(on) = on {
+                    if on != pai_msgs::ROBOT {
+                        let places = self.places().await;
+                        let others = tasks::computers(&places).filter(|other| **other != on);
+                        let others: Vec<&String> = others.collect();
+                        if !others.is_empty() {
+                            told[tasks::NOT_ON] = serde_json::json!(others);
+                        }
+                    }
                     told["on"] = on.into();
                 }
                 ("accepted".to_owned(), told)

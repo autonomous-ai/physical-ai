@@ -359,6 +359,9 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
     let by = by(work.skill.is_some());
     let mut item = json!({"kind": WORK, "stands": stands, "by": by, "asked": words(&work.goal),
         "text": words(&work.note)});
+    if let Some(on) = crate::work::computer(work) {
+        item["on_their_computer"] = json!(on);
+    }
     if let Some(why) = work
         .why
         .as_ref()
@@ -3425,6 +3428,15 @@ mod tests {
         };
         let own = work_item(&skill, true).to_string();
         assert!(own.contains("your own body and light") && !own.contains("agent"));
+        // Where it was done is said of a computer, and not of the lamp itself.
+        let mut there = of(None);
+        for (on, told) in [
+            (pai_msgs::ROBOT, Value::Null),
+            ("computer 2", json!("computer 2")),
+        ] {
+            there.on = Some(on.to_owned());
+            assert_eq!(work_item(&there, false)["on_their_computer"], told);
+        }
         let never = TaskWork {
             status: WorkStatus::Failed,
             note: None,

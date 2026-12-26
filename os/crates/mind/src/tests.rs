@@ -7689,21 +7689,23 @@ async fn work_goes_where_the_person_said_or_nowhere() {
     assert_eq!(told["content"], why.to_string());
 }
 
+/// The places `pai-tasks` has computers at.
+struct Paired(Vec<String>);
+impl Senses for Paired {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn places(&self) -> Vec<String> {
+        self.0.clone()
+    }
+}
+
 /// The computers `pai-tasks` knows as a line comes are the places its work can be sent to.
 #[tokio::test]
 async fn work_is_offered_to_the_computers_there_are() {
-    struct Paired(Vec<String>);
-    impl Senses for Paired {
-        fn world(&self) -> Option<Value> {
-            Some(standing())
-        }
-        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
-            Vec::new()
-        }
-        fn places(&self) -> Vec<String> {
-            self.0.clone()
-        }
-    }
     /// Keeps the places it was offered, and answers from its script.
     struct Offered(Arc<Scripted>, Mutex<Vec<Value>>);
     impl Model for Offered {
@@ -7784,6 +7786,32 @@ async fn work_starts_on_the_line_that_asks_for_it() {
     assert_eq!(told["content"], begun.to_string());
     let published = serde_json::to_string(&kept.all()).unwrap();
     assert!(!published.contains("weather"), "no words");
+}
+
+/// Begun on one of several computers, the talk is told of the others too: they may have meant one of those.
+#[tokio::test]
+async fn work_begun_on_one_computer_says_which_others_there_are() {
+    for (paired, others) in [
+        (
+            &["office", "claude on office", "codex on office"][..],
+            Value::Null,
+        ),
+        (&["office", "computer 2"], json!(["computer 2"])),
+    ] {
+        let model = Scripted::new(handing("Find my tax file").into());
+        let paired = paired.iter().map(|&place| place.to_owned()).collect();
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Paired(paired)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            Handed::answering(Ok(())),
+        );
+        hear(&mind, said_by("l-20", "Find my tax file", Some(1))).await;
+        let told = &told_of_acts(&model)[0];
+        assert_eq!(told["on"], "office");
+        assert_eq!(told[tasks::NOT_ON], others);
+    }
 }
 
 /// Work that didn't start is told so, with why: the talk never says that it is being done.
