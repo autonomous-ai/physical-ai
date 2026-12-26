@@ -180,9 +180,6 @@ pub struct Part {
     pub env: &'static [(&'static str, &'static str)],
 }
 
-/// `pai-mind`'s switches, as its product unit has them.
-pub const MIND_ENVIRONMENT: &[(&str, &str)] = &[("PAI_PRIVATE_ROOM", "on")];
-
 /// `pai-mind` on the lamp's bus, listening on `mind`, its model from `second_config` (the second route's settings file), as
 /// its product unit starts it, with the tools of the lamp in `dir`, when its binary is in `bin`; else nothing and the line that says so.
 pub fn parts(
@@ -221,7 +218,7 @@ pub fn parts(
             name: MIND_PROGRAM,
             program,
             args,
-            env: MIND_ENVIRONMENT,
+            env: &[],
         }],
         Vec::new(),
     )
@@ -472,6 +469,12 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
         &format!("{THOUGHT_PROGRAM} {name} {origin}{path}\n"),
     )
     .map_err(|why| format!("the stream's door: {why}"))?;
+    let seen = model.second_config.with_file_name("seen");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&seen)
+        .map_err(|why| format!("the stream's own folder: {why}"))?;
     Ok(Part {
         name: THOUGHT_PROGRAM,
         program,
@@ -482,6 +485,9 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
             &model.second_config.display().to_string(),
             "--models",
             &models.display().to_string(),
+            // Where it keeps what it saw in a day.
+            "--seen-dir",
+            &seen.display().to_string(),
         ]),
         env: &[],
     })
@@ -1435,6 +1441,8 @@ mod tests {
                 &model.second_config.display().to_string(),
                 "--models",
                 &models.display().to_string(),
+                "--seen-dir",
+                &dir.join("brain/seen").display().to_string(),
             ])
         );
         let path = door_path().unwrap();
