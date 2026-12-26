@@ -5388,6 +5388,25 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
             "distance": 0.0, "speed": 0.0}),
     );
     assert_eq!(head(&mut run, tap), (Some(false), Some(tap)));
+    // A hand that pats: the pads' own state counts no hand then, one pad or the other.
+    let pets = tap + 100 * MS;
+    let pat = |now: u64, ended: bool| {
+        json!({"stamp": {"clock_id": "c", "at_us": now, "sequence": 9}, "session_id": "s",
+            "reader_session_id": "r", "enabled": true, "contact_id": 4, "began_us": pets,
+            "petted_us": pets, "observed_us": now, "swaps": 3, "swaps_per_second": 2.0,
+            "resting": ended, "ended": ended})
+    };
+    for (ms, active) in [(0, true), (100, false), (200, true)] {
+        let now = pets + ms * MS;
+        let state = pads(now, true, true, Some(active), false);
+        run.feed(Input::Hands, "controls", now, state);
+        run.feed(Input::Pat, "controls", now, pat(now, false));
+        assert_eq!(head(&mut run, now), (Some(true), Some(pets)));
+    }
+    let gone = pets + 300 * MS;
+    run.feed(Input::Hands, "controls", gone, free(gone));
+    run.feed(Input::Pat, "controls", gone, pat(gone, true));
+    assert_eq!(head(&mut run, gone), (Some(false), Some(gone)));
     assert_eq!(run.counts.unreadable, 0);
 }
 
