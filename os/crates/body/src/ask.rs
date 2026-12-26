@@ -1,6 +1,6 @@
 //! What a body let go for its pose asks of a person (#2602, #2938), or a
 //! running body that will not stand (#6834), as its diagnostic carries it,
-//! readable on any host: the voice says it aloud (`pai_voice::body_ask`).
+//! readable on any host. The mind words help from `pai_msgs::BodyHelp`.
 use pai_msgs::{Diagnostic, Level};
 
 /// The name the body reports under on `diagnostics`.
@@ -31,7 +31,9 @@ pub const STAND_NO_HOME: &str = "I don't know where my resting place is, so I wo
 /// will not stand, its [`ASKS`] fact; or a body let go for its pose, the
 /// body's own error while it starts or is paused. Never one it stopped with.
 pub fn asks(report: &Diagnostic) -> Option<&str> {
-    if report.name != SOURCE {
+    // A structured request belongs to the mind. Keep the legacy reader
+    // for earlier reports so the voice cannot repeat the same request.
+    if report.name != SOURCE || pai_msgs::BodyHelp::read(report).is_some() {
         return None;
     }
     if let Some(ask) = report.values.iter().find(|value| value.key == ASKS) {

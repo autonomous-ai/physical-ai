@@ -909,7 +909,11 @@ may not need it.
 
 **An add-on's quoted line (#2530 part 2)** went with the add-ons (#11935, #11957), and `PAI_ADDON_SAY` with it: `quoted` is the lamp's agent's answer alone, and any other skill's is refused.
 
-**The body’s ask (#2938, with `PAI_SAY=on` and `PAI_BUS=on`).**
+**The body’s ask.** For reports with `body_help`, [the mind](mind.md) words
+one request from the reported facts. The body library leaves these reports to
+the mind, clearing the legacy voice's saved line.
+
+**Older body reports only (#2938, with `PAI_SAY=on` and `PAI_BUS=on`).**
 A body that refuses to start for its pose
 lets go and says on `diagnostics` what it needs a person to do
 ([body.md](body.md), `--refused-let-go`); a body that runs but will not stand

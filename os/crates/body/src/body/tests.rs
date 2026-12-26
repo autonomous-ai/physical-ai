@@ -11254,6 +11254,56 @@ fn an_arm_found_off_its_way_with_a_flagged_elbow_is_not_folded_and_the_lamp_runs
     assert!(report.woke.is_none());
 }
 
+/// A flag on the shoulder must not hide heat there or at the elbow.
+/// The original refusal is still recorded for diagnosis.
+#[test]
+fn an_arm_fault_does_not_ask_to_restart_a_hot_arm() {
+    for joint in ARM {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(2));
+        lamp.servos[1].status = 0x01;
+        lamp.servos[joint.index()].temperature = Standing::TEMPERATURE;
+        let mut report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits::FOLDED,
+            Some(HOME),
+            Some(standing(100, 60)),
+            || None,
+            |_| {},
+        );
+        assert!(report.standing.is_none());
+        assert!(
+            report
+                .standing_refused
+                .as_deref()
+                .unwrap()
+                .contains("status")
+        );
+        assert_eq!(
+            report.stand_help,
+            Some((part(joint), BodyNeed::ArmHotCoolBeforePowerCycle))
+        );
+        assert_eq!(report.stand_ask, Some(STAND_WARM));
+        let mut readings = report.last.unwrap();
+        readings[joint.index()].temperature = crate::bus_out::WARM;
+        report.refresh_arm_help(&readings);
+        assert_eq!(report.stand_ask, Some(STAND_WARM));
+        readings[joint.index()].temperature -= 1;
+        report.refresh_arm_help(&readings);
+        assert_eq!(report.stand_ask, Some(STAND_FAULT));
+        assert_eq!(
+            report.stand_help,
+            Some((BodyPart::Shoulder, BodyNeed::ArmFaultPowerCycle))
+        );
+        readings[joint.index()].temperature = Standing::TEMPERATURE;
+        report.refresh_arm_help(&readings);
+        assert_eq!(
+            report.stand_help,
+            Some((part(joint), BodyNeed::ArmHotCoolBeforePowerCycle))
+        );
+    }
+}
+
 /// #6834: a customer lamp's body ran, moved its head and never stood, and
 /// the only why was in a report nobody read. A run that will not stand says
 /// on the body's diagnostic what the owner can do, as a let-go body's ask
@@ -20762,7 +20812,15 @@ fn refused_for_its_pose_it_lets_go_says_so_and_stays_let_go_while_out_of_range()
         let_go_when_refused(),
         Some(HOME),
         || None,
-        |glimpse| said.push(glimpse.waiting),
+        |glimpse| {
+            if glimpse.waiting.is_some() {
+                assert_eq!(
+                    glimpse.help,
+                    Some((BodyPart::HeadPitch, BodyNeed::GentlyCenter))
+                );
+            }
+            said.push(glimpse.waiting);
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.refused_let_go, Some(SET_STRAIGHT[0]));
@@ -20807,7 +20865,15 @@ fn refused_with_its_head_tipped_up_it_keeps_holding_the_head() {
         let_go_when_refused(),
         Some(HOME),
         || None,
-        |glimpse| said.push(glimpse.waiting),
+        |glimpse| {
+            if glimpse.waiting.is_some() {
+                assert_eq!(
+                    glimpse.help,
+                    Some((BodyPart::HeadPitch, BodyNeed::HeadHeldUpNeedsSupport))
+                );
+            }
+            said.push(glimpse.waiting);
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.refused_let_go, Some(PROPPED));
@@ -20880,7 +20946,15 @@ fn a_shoulder_that_stops_short_while_lowered_is_let_go_and_waited_for() {
             Some([1_771, 2_035, 2_035]),
             Some(up),
             || None,
-            |glimpse: &Glimpse| said.push(glimpse.waiting),
+            |glimpse: &Glimpse| {
+                if glimpse.waiting == Some(ARM_FOLD) {
+                    assert_eq!(
+                        glimpse.help,
+                        Some((BodyPart::Shoulder, BodyNeed::GentlyFoldArm))
+                    );
+                }
+                said.push(glimpse.waiting);
+            },
         );
         (report, lamp, said)
     };
@@ -21046,7 +21120,10 @@ fn nobody_setting_it_straight_it_stops_asking_and_reads_less() {
         let_go_when_refused(),
         Some(HOME),
         || None,
-        |glimpse| said.push(glimpse.waiting),
+        |glimpse| {
+            assert_eq!(glimpse.help_quiet, glimpse.waiting == Some(STOPPED_ASKING));
+            said.push(glimpse.waiting);
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let asking = said

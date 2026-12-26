@@ -87,6 +87,8 @@ pub use app_help::{AppHelps, AppsHelp, app_help_topics};
 /// owner's ask of 30 Nov).
 pub mod app_installed;
 pub use app_installed::{InstalledApp, InstalledApps, app_installed_topics};
+mod body_help;
+pub use body_help::*;
 mod body_sound;
 /// What Lamp Doctor's app is told of a turn and may send out (#8726).
 pub mod doctor;
