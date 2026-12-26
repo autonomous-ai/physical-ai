@@ -524,11 +524,13 @@ impl Marks {
             .as_object()
             .is_some_and(|body| self.because(topic, body))
         {
-            // It says again and again whom the lamp answers: nobody, then.
+            // It says again and again whom the lamp answers: nobody, then, and nobody is owed an answer.
             if topic != VoiceNow::TOPIC {
                 return None;
             }
-            took |= body.as_object_mut()?.remove("answers").is_some();
+            let body = body.as_object_mut()?;
+            took |= body.remove("answers").is_some();
+            took |= body.remove("owed").is_some();
         }
         took |= self.takes_out(&mut body);
         if took {
@@ -1188,6 +1190,9 @@ mod tests {
                 assert_eq!(told("act/progress", act.clone()), Some(act), "{other}");
             }
         }
+        // Whom the lamp answers is nobody, and that an answer is owed would say that there was a line.
+        let owed = json!({"answers": "l1", "at_us": 1, "owed": true});
+        assert_eq!(told(VoiceNow::TOPIC, owed), Some(json!({"at_us": 1})));
         // "Wait" was a word, in whichever line it was said: nothing is held, and that is all.
         for line in ["l1", "l2"] {
             let waits = json!({"scopes": [], "told_to_wait": {"line": line, "since_us": 1}});

@@ -8602,7 +8602,6 @@ unless `PAI_SERVICE_RECORDS_TASKS=on`. Beside `PAI_SERVICE_RECORDS`, on
 the second route only, work handed over
 on the lamp owner's heard yes is kept in their Days memory as one linked
 record, through the voice's linked outbox
-([memory-days.md](memory-days.md#the-voices-linked-outbox-slice-2-under-pai_service_records))
 (`pai-voice` `service_records::task_rows`):
 
 - **Whose.** The person whose yes started it, as the services find the

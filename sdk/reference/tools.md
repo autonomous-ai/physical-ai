@@ -217,6 +217,7 @@ Timers and reminders. `seconds` is how long from now, ten minutes is 600; `time`
 - `fold` (may be left out): `earlier`, `later`, `reject`. Which, when the clocks go back and the time comes twice.
 - `from` (may be left out): string. For interval, when it begins each day. Local time, HH:MM.
 - `id` (may be left out): integer. As list gave it. Never guess one.
+- `more_seconds` (may be left out): integer. With change, for a timer: so much longer than now, less than 0 for shorter.
 - `op`: `set`, `change`, `cancel`, `snooze`, `list`.
 - `seconds` (may be left out): integer. From now.
 - `text` (may be left out): string. What it is for, in a few of their words.

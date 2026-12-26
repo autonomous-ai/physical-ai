@@ -313,10 +313,10 @@ says how the switch is counted:
 To see the counts, by table and in all:
 
 ```sh
-cargo test -p pai-voice-eval --test it switches:: -- --nocapture
+cargo test -p pai-env --test switches -- --nocapture
 ```
 
-`pai-voice-eval`'s `tests/it/switches.rs` fails if a row in the four tables
+`pai-env`'s `tests/switches.rs` fails if a row in the four tables
 below has no **Counted as**, or one that isn't one of the five. `now` and
 `until` are only for a switch the product leaves off: `lampos-promote`'s
 notes test fails on one that a product file `lamp-update install` places,

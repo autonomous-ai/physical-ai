@@ -6004,8 +6004,8 @@ fn what_else_they_were_seen_at_is_told_with_the_yes_and_ends_with_the_sitting() 
 
 /// Somebody says something to the lamp from out of its picture: they are at the lamp by their voice,
 /// though the eyes see nobody, and a body of theirs in view holds them on. A line that wasn't for the
-/// lamp shows nobody, nor does one typed or from a computer; and whoever the eyes saw saying it is the
-/// eyes' to follow, so that they are gone as they leave.
+/// lamp shows nobody, nor does one typed; and whoever the eyes saw saying it is the eyes' to follow, so
+/// that they are gone as they leave.
 #[test]
 fn who_says_something_to_the_lamp_from_out_of_sight_is_at_the_lamp() {
     let mut run = Replay::new();
@@ -6029,13 +6029,11 @@ fn who_says_something_to_the_lamp_from_out_of_sight_is_at_the_lamp() {
         assert_eq!(run.counts.unreadable, 0);
     };
     assert!(!see(&mut run, T0, 100).someone);
-    // To somebody else, typed, or from a computer: nobody.
+    // To somebody else, or typed: nobody.
     let no = json!({"called": {"open": false}});
     says(&mut run, T0 + S, "l-1", json!({}), no);
-    for opened in ["typed", "computer"] {
-        let line = json!({"opened": opened});
-        says(&mut run, T0 + S, &format!("l-{opened}"), line, json!({}));
-    }
+    let typed = json!({"opened": "typed"});
+    says(&mut run, T0 + S, "l-typed", typed, json!({}));
     assert!(!see(&mut run, T0 + S, 101).someone);
     // To the lamp, by somebody it doesn't see.
     says(&mut run, T0 + 2 * S, "l-2", json!({}), json!({}));
