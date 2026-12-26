@@ -166,6 +166,7 @@ struct Report {
     items: usize,
     /// Stored reminders this build can't read, kept and not sounded (#1680).
     unread: usize,
+    unplaced: usize,
     /// The zone asked for and the one used, when this build doesn't know
     /// the one asked for (#1680).
     zone_fallback: Option<(String, String)>,
@@ -326,6 +327,7 @@ fn report<P: crate::engine::Persistence>(
         next: engine.next(),
         items: engine.counts(&sample).0,
         unread: engine.unread(),
+        unplaced: engine.unplaced_count(),
         zone_fallback: engine
             .zone_fallback()
             .map(|(asked, zone)| (asked.to_owned(), zone.to_owned())),
@@ -364,6 +366,7 @@ fn tell(ask: &Ask, reply: &Value, began_us: u64) {
 
 fn work<C: Clock>(
     mut engine: Engine<Store>,
+    mut pages: crate::pages::Pages,
     clock: C,
     incoming: Receiver<Work>,
     current: Arc<Mutex<Report>>,
@@ -421,6 +424,7 @@ fn work<C: Clock>(
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
         let now = clock.sample()?;
+        pages.apply(&mut engine, &now)?;
         engine.tick(&now).map_err(io::Error::other)?;
         let next = report(&engine, now, requests)?;
         *current
@@ -509,7 +513,7 @@ fn serve_client(
         return;
     }
     let answer = match read_line(&mut stream, accepted + READ_DEADLINE) {
-        Ok(line) => answer(&line, accepted + request_deadline, owner),
+        Ok(line) => answer(&line, accepted + request_deadline, owner, None),
         Err(e) if e.kind() == io::ErrorKind::InvalidInput => too_long_request(),
         Err(_) => refusal(
             "incomplete",
@@ -527,7 +531,20 @@ fn too_long_request() -> Value {
     refusal("too_long", "Request exceeds 8192 bytes.")
 }
 
-fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
+// The raw socket has no service identity. A skill is never made out of a reminder.
+fn permits(unit: Option<&str>, request: &Request) -> bool {
+    match request {
+        Request::SetSkill { .. } | Request::SkillNews { .. } | Request::SkillTold { .. } => {
+            unit == Some("pai-mind.service")
+        }
+        Request::GetSkill { .. } | Request::SkillBlocked { .. } | Request::AckSkill { .. } => {
+            unit == Some("pai-tasks.service")
+        }
+        _ => unit != Some("pai-tasks.service"),
+    }
+}
+
+fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>, unit: Option<&str>) -> Value {
     if line.len() > MAX_LINE_BYTES {
         return too_long_request();
     }
@@ -535,9 +552,13 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
         .ok()
         .and_then(|line| Ask::of(&line));
     let job = match asked {
+        Some(_) if unit == Some("pai-tasks.service") => {
+            return refusal("not_allowed", "Only scheduled work.");
+        }
         Some(ask) => Job::Tool(ask),
         None => match Request::parse(line) {
-            Ok(request) => Job::Store(request),
+            Ok(request) if permits(unit, &request) => Job::Store(request),
+            Ok(_) => return refusal("not_allowed", "Wrong caller for that work."),
             Err(code) => {
                 return refusal(
                     code,
@@ -601,6 +622,7 @@ use crate::client::{SERVICE, TYPE};
 const CALLERS: &[Writer] = &[
     Writer::new("pai-act.service", "pai"),
     Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-tasks.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
@@ -610,6 +632,7 @@ const CALLERS: &[Writer] = &[
 const CALLERS: &[Writer] = &[
     Writer::new("pai-act.service", "pai"),
     Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-tasks.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
@@ -651,7 +674,16 @@ fn serve_calls(
             }
         };
         let deadline = Instant::now() + budget(&call.header, bus.now(), limit);
-        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner);
+        let unit = call.caller.unit.as_deref();
+        // A developer's simulator has no systemd. The private server has
+        // checked the same-user caller. Never trust a source name on a lamp.
+        #[cfg(not(target_os = "linux"))]
+        let unit = unit.or(match call.header.source.as_str() {
+            "mind" => Some("pai-mind.service"),
+            "tasks" => Some("pai-tasks.service"),
+            _ => None,
+        });
+        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner, unit);
         if serde_json::to_vec(&reply)?.len() > MAX_REPLY_BYTES {
             reply = too_long_reply();
         }
@@ -756,11 +788,15 @@ fn serve_bound<C: Clock>(
     let server = bind_calls(&bus)?;
     let (owner_tx, owner_rx) = mpsc::sync_channel(REQUEST_QUEUE);
     let _stop_on_drop = StopOnDrop(stop.clone());
+    let pages = crate::pages::Pages::watch(&bus, stop.clone()).unwrap_or_else(|why| {
+        eprintln!("schedule: installed page times unavailable: {why}");
+        crate::pages::Pages::default()
+    });
     let owner_current = current.clone();
     let owner_stop = stop.clone();
     let owner = thread::Builder::new()
         .name("schedule-store".into())
-        .spawn(move || work(engine, clock, owner_rx, owner_current, owner_stop))?;
+        .spawn(move || work(engine, pages, clock, owner_rx, owner_current, owner_stop))?;
     let (clients_tx, clients_rx) = mpsc::sync_channel::<(UnixStream, Instant)>(CLIENT_QUEUE);
     let clients_rx = Arc::new(Mutex::new(clients_rx));
     let rejected = Arc::new(AtomicU64::new(0));
@@ -836,6 +872,8 @@ fn serve_bound<C: Clock>(
                 state.ready = ready;
                 if !ready {
                     state.oldest = None;
+                    state.skill = None;
+                    state.missed_skill = false;
                 }
                 // The value's own stamp stays the schedule's clock; the
                 // message is stamped on the scene's when it runs on one.
@@ -866,6 +904,11 @@ fn serve_bound<C: Clock>(
                         Level::Warn,
                         "Schedule kept stored reminders from a newer build that this build can't read; they will not sound",
                     )
+                } else if report.unplaced > 0 {
+                    (
+                        Level::Warn,
+                        "Schedule is full. Read unscheduled_skills for the pages without a time",
+                    )
                 } else if report.zone_fallback.is_some() {
                     (
                         Level::Warn,
@@ -894,6 +937,9 @@ fn serve_bound<C: Clock>(
                 };
                 if report.unread > 0 {
                     report_out = report_out.with("unread", report.unread);
+                }
+                if report.unplaced > 0 {
+                    report_out = report_out.with("unscheduled_skills", report.unplaced);
                 }
                 if let Some((asked, zone)) = &report.zone_fallback {
                     report_out = report_out.with("zone_asked", asked).with("zone", zone);
@@ -1006,6 +1052,68 @@ mod tests {
                 boot_id: "test-boot".into(),
                 wall_trusted: true,
             })
+        }
+    }
+
+    #[test]
+    fn scheduled_skills_require_the_right_private_caller_for_each_half() {
+        let guard = crate::protocol::Guard {
+            store_id: "0123456789abcdef0123456789abcdef".into(),
+            revision: 1,
+            request_id: "line-1".into(),
+        };
+        let set = Request::SetSkill {
+            guard: guard.clone(),
+            skill: "agenda".into(),
+            text: "Read my calendar".into(),
+            when: crate::time::When::After { seconds: 30 },
+            cause: "line-1".into(),
+            person: None,
+        };
+        let get = Request::GetSkill {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+        };
+        let news = Request::SkillNews {
+            store_id: guard.store_id.clone(),
+            after_id: 0,
+        };
+        let told = Request::SkillTold {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+        };
+        let blocked = Request::SkillBlocked {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+            why: "no_harness".into(),
+        };
+        let ack = Request::AckSkill {
+            guard,
+            id: 1,
+            delivery: 1,
+        };
+        for unit in [
+            None,
+            Some("pai-act.service"),
+            Some("pai-skills.service"),
+            Some("pai-control.service"),
+            Some("pai-voice.service"),
+            Some("pai-mind.service"),
+            Some("pai-tasks.service"),
+        ] {
+            for call in [&set, &news, &told] {
+                assert_eq!(permits(unit, call), unit == Some("pai-mind.service"));
+            }
+            for call in [&get, &blocked, &ack] {
+                assert_eq!(permits(unit, call), unit == Some("pai-tasks.service"));
+            }
+            assert_eq!(
+                permits(unit, &Request::Get { id: 1 }),
+                unit != Some("pai-tasks.service")
+            );
         }
     }
 

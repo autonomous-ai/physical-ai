@@ -178,7 +178,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 `SKILL.md` as the page to go by, the person's words, and the robot's own tools (`move`, `look`,
 `light` and the rest). `SKILL.md`'s `description` says when the skill is for, and what stands
 below the front matter says how to do it, in plain words. `skill.toml` then has only `format`,
-`enabled`, `needs`, `kind`, `version`, `page` and `permissions`. With `camera = true` it waits for
+`enabled`, `needs`, `kind`, `version`, `page`, `permissions` and an optional `schedule`. With `camera = true` it waits for
 the owner's yes to its camera, as any skill that looks. It is started as work
 (`tasks/request {skill}`), and `skills/run` answers `not_runnable`.
 
@@ -191,6 +191,25 @@ version = "1.0.0"
 [permissions]
 camera = true
 ```
+
+#### A page’s own time
+
+To run an agent page every weekday at 08:30, include this in `skill.toml`.
+
+```toml
+page = true
+
+[schedule]
+kind = "weekdays"
+time = "08:30"
+```
+
+Use the lamp’s local clock in 24-hour `HH:MM`. Use `daily` for every day.
+For a single day each week use `kind = "weekly"` and add, for example, `weekday = "monday"`.
+The page itself tells the agent what to do. Turning the skill on enables its time.
+When the lamp is off at that time, it skips that run and tells someone what it missed when they return.
+Turning it off or removing it withdraws that time. A time someone gave the lamp
+in conversation is a separate request. The camera and other permissions still apply.
 
 Any other skill needs a trigger or a tool, and at least one step (a core `own_move` skill has
 neither: the lamp's choice starts it). It says, sounds
