@@ -7,6 +7,7 @@ skills/grants.rs SERVICE_GRANT_CODES	safety	Existing service identifiers allowed
 skills/grants.rs hears its own phrases, never the words around them	safety	Describes the privacy boundary of the declared sensor grant.
 skills/grants.rs hears kinds of sound, never words	safety	Describes the privacy boundary of the declared sensor grant.
 skills/grants.rs knows when someone is there, never who	safety	Describes the privacy boundary of the declared sensor grant.
+skills/impulses.rs PENDING_SPEECH	plumbing	The existing 64 places for unpaired speech decisions now hold either half until the matching decision or ending arrives.
 skills/installed.rs MANNERS_MOST_A_DAY	plumbing	Recognize the daily field written by the retired writer when reading a saved folder in loose mode. An explicitly requested bound stays in place.
 skills/installed.rs MANNERS_PER_HOUR	plumbing	Recognize the original wellbeing budget in stored packages, preserving the explicit limits marker.
 skills/installed.rs MOST_TASK_CHARS	plumbing	Character limit of a saved task field, unchanged from the writer.
