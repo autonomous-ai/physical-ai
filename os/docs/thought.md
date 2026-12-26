@@ -390,6 +390,11 @@ followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); 
 it, so it holds from the next step. Beside somebody else only the name, and how long they
 were away, is told. Of somebody whose face was added from a photo (`people[].photo`, contract 0.300), that is told, and
 whether they were asked if the lamp may remember them; the voice asks that by itself. These are facts; whether it says hello is the model's.
+The reader checks each person's page against the latest `forgot` mark on
+`memory/pages`. A different mark invalidates an old page even if the
+forget event never arrived. Late topic messages and replies to earlier
+requests cannot replace a page bearing the current mark. Memory keeps
+the same mark across a restart unless something was forgotten.
 
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
