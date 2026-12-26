@@ -1,0 +1,8 @@
+# A timer that rings while the lamp tells a long story: the eggs are done 7 s into it. Somebody who tells a story would stop at the
+# end of a sentence, say it, and go on. How long do they wait here, and is the story told to its end?
+# Run it with `run-scene.py story-due`, at real time (the stand-in voice says 30 s of a line at most).
+0:00 remind 0:24 Take the eggs off.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me a long story.
+1:10 end

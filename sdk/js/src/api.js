@@ -148,6 +148,8 @@ export const topics = Object.freeze({
   gate_ask_stop_request: new Topic("gate/ask_stop/request"),
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   gate_hold: new Topic("gate/hold"),
+  /** What the lamp may say (0.367): `may` (`nothing`, `set`, `all`), and `ends_before_us` where a person asked for less */
+  gate_may_say: new Topic("gate/may_say"),
   /** `muted`, the mute as it now is, and `kept`, whether it is on the disk: a mute that isn't yet still shuts the senses, and the gate goes on trying. */
   gate_mute_reply: new Topic("gate/mute/reply"),
   /** The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… */

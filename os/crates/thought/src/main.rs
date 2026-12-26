@@ -439,6 +439,9 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         quiet::ON_A_CALL => Some("not said: they are on the phone"),
         // The guest's question at the wording (core-loop-m2): nothing is said into others' talk.
         "others_are_talking" => Some("not said: they are talking with each other"),
+        quiet::ASKED_BEFORE => {
+            Some("not said: you have brought this up before, and they left it open")
+        }
         _ => None,
     }
 }
@@ -1805,6 +1808,10 @@ mod tests {
             (
                 "others_are_talking",
                 "not said: they are talking with each other",
+            ),
+            (
+                "asked_before",
+                "not said: you have brought this up before, and they left it open",
             ),
             ("on_a_call", "not said: they are on the phone"),
             ("late", "dropped, late, your ask"),
