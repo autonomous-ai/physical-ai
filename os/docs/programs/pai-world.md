@@ -26,6 +26,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `account/state` | – | `pai-cloud` |
 | `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-voice` |
 | `act/turns` | event | `pai-act` |
 | `actions/done` | – | – |

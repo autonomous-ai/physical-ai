@@ -6150,7 +6150,7 @@ Health, heat, power, updates and the lamp's own state.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
-| [`account/state`](#topic-account-state) | `pai_msgs/AccountState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept vo… |
+| [`account/state`](#topic-account-state) | `pai_msgs/AccountState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.si`… |
 | [`board/heat`](#topic-board-heat) | `pai_msgs/BoardHeat` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | How hot the board is for the work that can wait (#7879, health.md): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where tha… |
 | [`board/state`](#topic-board-state) | `pai_msgs/BoardState` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked |
 | [`diagnostics`](#topic-diagnostics) | `pai_msgs/Diagnostic` | event | at least every 1 s | 19 a second | — |
@@ -6171,7 +6171,7 @@ Health, heat, power, updates and the lamp's own state.
 
 **Type** `pai_msgs/AccountState` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 15 s · **Seen** 2 in 4 s
 
-Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept voice print on sign-out (cloud.md, "Signed out"). Past its lifespan or absent means signed in
+Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.signed_out_since_us` (contract 0.343), and by the voice to remove the owner's kept voice print on sign-out (cloud.md, "Signed out"). Past its lifespan or absent means signed in
 
 - **Published by:** `pai-cloud`, with `PAI_SERVICES=on`
 - **Listened to by:** not said in docs/bus.md
@@ -7321,9 +7321,7 @@ Fields of `GateHold` (`crates/msgs/src/brain_world.rs`):
 | `scopes` | list of string | — | What is held, by `GateScope`'s names (`own`, `speak`, `move`, `light`, `all`); none when nothing is. |
 | `why` | string (may be absent) | — | Why, as a short code; always given when anything is held. |
 | `word_us` | integer (may be absent) | µs | With `GateHold::MAYBE_STOP`, the newest word it holds for (`crate::StopHeard::word_us`, contract 0.338), until `stop/settled` has reached it. |
-| `told_to_wait` | `ToldToWait` (may be absent) | — | The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.346). Nothing is held for it: what it was at is over (`StopBy::Wait`), and whoever acts knows why. |
-| `told_to_wait.line` | string | — | The line it was said in, or, before any line began, `said-<at_us>` as `GateStop.id` has it. |
-| `told_to_wait.since_us` | integer | µs | When it was said. |
+| `told_to_wait` | object, see [`ToldToWait`](#type-toldtowait) (may be absent) | — | The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.346). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7333,7 +7331,11 @@ Example values (made up from the type, not from a lamp):
     "example"
   ],
   "why": "example",
-  "word_us": 1
+  "word_us": 1,
+  "told_to_wait": {
+    "line": "example",
+    "since_us": 1
+  }
 }
 ```
 
@@ -9495,6 +9497,17 @@ What the lamp attends to when nothing asks for its head (contract 0.143): kept u
 | `said_at_us` | integer (may be absent) | µs | When the newest step that said it again began, on the same clock: what it knew by then, it knew as it chose this again. |
 | `seen_at_us` | integer (may be absent) | µs | When the newest picture that step was shown was taken, on the same clock; with a place, the picture that place is in, which a later step that says it again may move on. |
 | `at` | object, see [`brain_thought::Place`](#type-brain_thought-place) (may be absent) | — | Where the thing is in that picture (contract 0.134): the head looks there. |
+
+<a id="type-toldtowait"></a>
+
+### `ToldToWait`
+
+A "wait" said to the lamp (`gate/hold`, and `world/state`'s signals).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `line` | string | — | The line it was said in, or, before any line began, `said-<at_us>` as `GateStop::id` has it. |
+| `since_us` | integer | µs | When it was said. |
 
 <a id="type-touchevent"></a>
 
