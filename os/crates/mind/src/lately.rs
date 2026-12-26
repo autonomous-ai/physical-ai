@@ -76,7 +76,11 @@ impl Mind {
             spoke: true,
             ..Told::default()
         };
-        let Some((before, said)) = just_said(own, &told, Some(self)) else {
+        // One that came from a picture is told so, in the list alone: as plain words the talk copied it and left out
+        // the look ([`crate::held::you`]).
+        let last = just_said(own, &told, Some(self));
+        let Some((before, said)) = last.filter(|(_, said)| !self.held.from_a_picture(&said.of))
+        else {
             return Vec::new();
         };
         let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
@@ -197,7 +201,8 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
     let words = quoted(&line.text);
     if !line.theirs {
         let pictured = mind.is_some_and(|mind| mind.held.from_a_picture(&line.of));
-        let said = crate::held::you_said_from(pictured, &words, &quoted(&line.unheard), line.cut);
+        let unheard = quoted(&line.unheard);
+        let said = crate::held::you_said_from(pictured, &words, &unheard, line.cut);
         return match is_question(line) {
             true => said.replacen("you said: ", "you asked: ", 1),
             false => said,
