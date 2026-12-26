@@ -1387,6 +1387,11 @@ impl Senses for BusSenses {
         set.filter(|set| set.check().is_ok())?.name
     }
 
+    fn character(&self) -> Option<String> {
+        let set = self.kept::<pai_msgs::SetupCharacter>(pai_msgs::SetupCharacter::TOPIC);
+        set?.told()
+    }
+
     fn status(&self, of: &str) -> Value {
         use crate::status::{self, why};
         match of {

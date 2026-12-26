@@ -884,10 +884,8 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
     // answer_holding serializes Local Agent enablement and any account
     // creation with migration, releasing the lock before Control restarts.
     // Developer access changes select kit/legacy behavior under the updater
-    // lock and finish service operations before replying. Every other change is answered first, and a new
-    // language, voice or character waits for lamp-update's lock (at most
-    // 8 s) and holds it through the voice's restart.
-    let (reply, done, _lock) = match change::close_before_answer(
+    // lock and finish service operations before replying. Every other change is answered first.
+    let (reply, done) = match change::close_before_answer(
         &line,
         &config,
         enabled,
@@ -895,7 +893,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         &mut change::Clock::default(),
         &mut change::Systemctl,
     ) {
-        Some((reply, done)) => (reply, done, None),
+        Some((reply, done)) => (reply, done),
         None => change::answer_holding(
             &line,
             &config,
@@ -924,7 +922,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
             ),
             Err(error) => {
                 eprintln!(
-                    "pai-setup: change: the place, language, voice and time zone not published: {error}"
+                    "pai-setup: change: the place, language, voice, character and time zone not published: {error}"
                 );
             }
         }
@@ -962,24 +960,14 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         );
         eprintln!("pai-setup: change: {said}");
     }
-    let Some(done) = done.filter(|done| done.restart_schedule || done.restart_voice) else {
+    if !done.is_some_and(|done| done.restart_schedule) {
         return Ok(true);
-    };
+    }
     let bus = match bus_root {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
     let mut ears = change::BusEars::new(&bus, &mut |line| eprintln!("pai-setup: change: {line}"));
-    // New character words (#5394): the voice begins its conversations with
-    // them, so it restarts once it rests between turns, as the app's restart
-    // waits. A language or a voice it takes while it runs.
-    if done.restart_voice {
-        let said = change::when_rested(&mut ears, pai_setup::keys::VOICE_UNIT, || {
-            change::restart_voice_asked(&mut change::Systemctl)
-        });
-        eprintln!("pai-setup: change: {said}");
-        return Ok(true);
-    }
     // Quiet, and no update at work: held to the end, so no round's watch
     // sees pai-schedule change process and puts its build back.
     match change::quiet_and_unlocked(

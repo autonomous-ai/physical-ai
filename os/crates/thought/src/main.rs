@@ -9,8 +9,8 @@ use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision, Online,
-    RobotOutcome, SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep,
-    Went, WorldEvent, WorldEventKind, WorldState,
+    RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn, TasksRequest,
+    ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -166,6 +166,19 @@ fn hand_over(bus: &Bus, ready: &moment::Ready) -> Result<(), String> {
         Err(why) => eprintln!("pai-thought: step {id}: its moment not kept: {why}"),
     }
     handed
+}
+
+/// `opening` with how a person would like the lamp to be ([`SetupCharacter::told`]) right after who it
+/// is, as the talk has it.
+fn with_character(opening: &str, told: Option<&str>) -> String {
+    let Some(told) = told else {
+        return opening.to_owned();
+    };
+    let (who, rest) = match opening.strip_prefix(pai_mind::CHARACTER) {
+        Some(rest) => (pai_mind::CHARACTER, rest),
+        None => ("", opening),
+    };
+    format!("{who}{told}\n{rest}")
 }
 
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
@@ -687,9 +700,18 @@ fn run(args: Args) -> Result<(), String> {
     // On the topics' clock, as every topic: on the asks' a scene's list would be dropped without a word.
     let library = pai_mind::library::Library::read(&bus, SOURCE);
     let mut acts_told = library.now();
+    // How a person would like the lamp to be, from the app: taken as they change it.
+    let mut wishes = bus
+        .subscribe_typed(SetupCharacter::TOPIC, SOURCE, SetupCharacter::TYPE)
+        .map_err(|error| format!("{}: {error}", SetupCharacter::TOPIC))?;
+    let kept = bus.latest(SetupCharacter::TOPIC).ok().flatten();
+    let mut character = kept.and_then(|kept| kept.parse::<SetupCharacter>().ok()?.told());
     let opening_alone = opening;
     let mut base_opening = with_acts(
-        &with_skills(&opening_alone, skills_told.as_deref()),
+        &with_skills(
+            &with_character(&opening_alone, character.as_deref()),
+            skills_told.as_deref(),
+        ),
         &acts_told,
     );
     let (opening, first_day) = opening_with_day(&asks, &base_opening);
@@ -1134,8 +1156,18 @@ fn run(args: Args) -> Result<(), String> {
                 );
                 acts_told = now;
             }
+            if let Some(wish) = take(&mut wishes).pop()
+                && let Ok(wish) = wish.parse::<SetupCharacter>()
+                && wish.told() != character
+            {
+                eprintln!("pai-thought: the opening takes how a person would like the lamp to be");
+                character = wish.told();
+            }
             let with = with_acts(
-                &with_skills(&opening_alone, skills_told.as_deref()),
+                &with_skills(
+                    &with_character(&opening_alone, character.as_deref()),
+                    skills_told.as_deref(),
+                ),
                 &acts_told,
             );
             if with != base_opening {
@@ -1599,6 +1631,28 @@ mod tests {
         std::fs::write(&b, "  person  ").unwrap();
         assert_eq!(opening(&[a, b]).unwrap(), "character\n\nperson");
         assert!(opening(&[dir.path().join("none")]).is_err());
+    }
+
+    /// How a person would like the lamp to be stands right after who it is, and is gone once cleared.
+    #[test]
+    fn a_wished_character_stands_after_who_the_lamp_is() {
+        let told = SetupCharacter {
+            words: Some("calm, a bit cheeky".into()),
+        }
+        .told();
+        let with = with_character(DEFAULT_OPENING, told.as_deref());
+        let after = with.strip_prefix(pai_mind::CHARACTER).unwrap();
+        let rest = after.strip_prefix(told.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            format!(
+                "{}{}",
+                pai_mind::CHARACTER,
+                rest.strip_prefix('\n').unwrap()
+            ),
+            DEFAULT_OPENING
+        );
+        assert_eq!(with_character(DEFAULT_OPENING, None), DEFAULT_OPENING);
+        assert_eq!(with_character("own", Some("told")), "told\nown");
     }
 
     /// A list given late makes the same opening as one given at start, the day's parts kept.
