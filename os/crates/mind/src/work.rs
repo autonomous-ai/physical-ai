@@ -41,6 +41,12 @@ pub(crate) fn tool() -> Value {
     }})
 }
 
+/// The computer `work` is done on, as `status` names it: none on the lamp itself, or on one that is paired
+/// no more. "It isn't there" is true of that computer alone, and they may have several.
+pub(crate) fn computer(work: &TaskWork) -> Option<&str> {
+    work.on.as_deref().filter(|on| *on != pai_msgs::ROBOT)
+}
+
 /// Whether `one` is theirs to hear of, who said the line.
 fn is_theirs(one: &TaskWork, to: To<'_>) -> bool {
     match to {
@@ -200,12 +206,13 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
         None => (stands, note.or_else(|| quoted(&why))),
     };
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
+    let on = computer(work).map_or_else(String::new, |on| format!(", on their computer \"{on}\""));
     let more = match theirs && work.goes_on() {
         true => format!(" (its beginning: {READ} has all of it)"),
         false => String::new(),
     };
     format!(
-        "- {whose} (number {}), asked for {since}: {stands}{note}{more}",
+        "- {whose} (number {}), asked for {since}{on}: {stands}{note}{more}",
         work.id
     )
 }
@@ -251,6 +258,24 @@ mod tests {
             said.contains("asked for before you last started: done"),
             "{said}"
         );
+    }
+
+    /// Where it is done is said of a computer, and not of the lamp itself.
+    #[test]
+    fn work_on_a_computer_says_which() {
+        let mut work = work().remove(2);
+        for (on, told_so) in [
+            (None, "6 min ago: done"),
+            (Some(pai_msgs::ROBOT), "6 min ago: done"),
+            (
+                Some("computer 2"),
+                "6 min ago, on their computer \"computer 2\": done",
+            ),
+        ] {
+            work.on = on.map(str::to_owned);
+            let said = told(std::slice::from_ref(&work), To::Room, 12 * MIN_US, None);
+            assert!(said.contains(told_so), "{said}");
+        }
     }
 
     /// Its agent never had it, so there is no last word of its own: the lamp knows why.

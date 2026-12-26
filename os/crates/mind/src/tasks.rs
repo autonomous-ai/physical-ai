@@ -22,6 +22,15 @@ pub const START_TASK: &str = "start_agent_task";
 /// What the talk is told of work it has just handed over.
 pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it is over, with what \
                               came of it.";
+/// Beside the computer such work goes on at: the others of theirs, where nothing is done. They may have meant
+/// one of those.
+pub const NOT_ON: &str = "not_on_their_other_computers";
+
+/// Their computers in `places` ([`pai_msgs::places`]) without their agents.
+pub(crate) fn computers(places: &[String]) -> impl Iterator<Item = &String> {
+    places.iter().filter(|place| !place.contains(" on "))
+}
+
 /// What it is told of work `pai-tasks` hasn't answered for yet.
 pub const WORK_ASKED: &str = "Your agent has been asked, and hasn't said yet that it began. Once it \
                               has, it is among the work you are told of; if it can't, you are told \
@@ -168,8 +177,7 @@ fn on(places: &[String]) -> Value {
             done: \"robot\" for yourself, or a computer as your status names it \
             (\"office\", \"claude on computer 2\"). Leave it out otherwise."});
     }
-    let computers: Vec<String> = (places.iter())
-        .filter(|place| !place.contains(" on "))
+    let computers: Vec<String> = computers(places)
         .map(|place| format!("\"{place}\""))
         .collect();
     let (whose, there) = match computers.len() {
