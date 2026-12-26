@@ -25,7 +25,6 @@ pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 pai-robot-file = { path = "../robot-file" }
 # The actions part's functions, as the voice tells and reads them.
-pai-actions = { path = "../actions" }
 pai-volume = { path = "../volume" }
 # A made skill's read (#5288): the services it may read and how it is
 # said, from pai-services' own catalogue (`pai_services::spoken`).

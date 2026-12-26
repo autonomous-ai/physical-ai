@@ -35,7 +35,6 @@ macro_rules! eprintln {
 #[allow(dead_code)] // The program's own tests use the rest.
 #[path = "../tests/it/act_stand_in.rs"]
 mod act_stand_in;
-pub mod actions;
 pub mod acts;
 pub mod app_package;
 pub mod app_views;
@@ -75,10 +74,8 @@ pub const UNIT: pai_bus::Writer = pai_bus::Writer::new("pai-skills.service", "pa
 
 /// Whether the parts that take this program's asks on the bus only from
 /// its unit can name it: the one check that gates every such ask, so they
-/// move together. It gates the actions part's calls (`actions/call`,
-/// [`actions::Actions`]: a skill's reminders, its output caps) and those
-/// of `pai-act` ([`acts::Acts`]). They take them only from a
-/// sender the kernel names as [`UNIT`]
+/// move together. It gates its calls of `pai-act` ([`acts::Acts`]), which takes
+/// them only from a sender the kernel names as [`UNIT`]
 /// (`pai-skills.service` as `pai`), which the kernel names only on Linux
 /// and in that system service. The simulator, the virtual lamp and a Mac
 /// run pai-skills as no such unit, so there the actions part's socket is the
@@ -1964,16 +1961,8 @@ impl SkillKind {
 }
 
 /// What `light = true` lets a skill call: the `light` tool, which a light it
-/// keeps for the person asks for, and the actions part's functions its light
-/// steps call (a colour, a step brighter or dimmer) with its give-back (off
-/// again).
-pub const LIGHT_ACTIONS: [&str; 5] = [
-    "light",
-    "light_colour",
-    "light_brighter",
-    "light_dimmer",
-    "light_off",
-];
+/// keeps for the person asks for.
+pub const LIGHT_ACTIONS: [&str; 1] = ["light"];
 
 /// The most entries of each `[permissions]` list.
 const MOST_PERMITTED: usize = 32;
@@ -3551,7 +3540,7 @@ pub enum Call {
         name: String,
         frames: Vec<Frame>,
     },
-    /// Steps dimmer, to the actions part's `light_dimmer`; with
+    /// Steps dimmer, asked of `pai-act` as each light step is; with
     /// `until_ends`, held until the trigger stops holding, then given back.
     Dim {
         steps: u8,

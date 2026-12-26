@@ -5,7 +5,7 @@
 import type { Service, Topic } from "./names.js";
 
 export declare const topics: {
-  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept vo… */
+  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.si`… */
   readonly account_state: Topic<"account/state", AccountState>;
   /** `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. */
   readonly act_ask_reply: Topic<"act/ask/reply", ActAskReply>;
@@ -177,7 +177,7 @@ export declare const topics: {
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
-  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
+  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
   readonly light_command: Topic<"light/command", Light>;
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
   readonly light_drawn: Topic<"light/drawn", Light>;
@@ -195,7 +195,7 @@ export declare const topics: {
   readonly light_show: Topic<"light/show", LightShow>;
   /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. */
   readonly light_state: Topic<"light/state", Light>;
-  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
+  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
   readonly light_test: Topic<"light/test", unknown>;
   /** One bounded operational summary. */
   readonly logs: Topic<"logs", Log>;
@@ -568,11 +568,14 @@ export type AheadState = "recalling" | "ready" | "none";
 /** Where the head points, in radians from the body's home: yaw turns the base (left positive), pitch tips the head (up positive). */
 export type Aim = { yaw_rad: number; pitch_rad: number };
 
+/** What stands out about the fine dust alone (the bands in `docs/air.md`). */
+export type AirDust = "not_elevated" | "dusty";
+
 /** How stuffy the air is, from its carbon dioxide. */
 export type AirFeel = "fresh" | "fine" | "stuffy" | "very_stuffy" | "unknown";
 
 /** What the air sensor read last (`air/state`). */
-export type AirState = { pm1_0?: number | null; pm2_5?: number | null; pm4_0?: number | null; pm10?: number | null; humidity?: number | null; temperature?: number | null; co2_ppm?: number | null; feel: AirFeel };
+export type AirState = { pm1_0?: number | null; pm2_5?: number | null; pm4_0?: number | null; pm10?: number | null; humidity?: number | null; temperature?: number | null; co2_ppm?: number | null; feel: AirFeel; dust?: AirDust | null };
 
 /** How an answer that was said ended (`MindDecision::over`). */
 export type AnswerOver = "whole" | "cut";
@@ -1184,7 +1187,7 @@ export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; wha
 export type Room = "unknown" | "quiet" | "busy";
 
 /** What the person at the lamp is doing, said by the eyes. */
-export type RoomActivity = { state: Activity; for_s: number; sitting_s: number; baseline: boolean; yawns?: number };
+export type RoomActivity = { state: Activity; for_s: number; sitting_s: number; baseline: boolean; yawns?: number; left_by?: Side | null };
 
 /** Someone at the lamp, or nobody for how long, as the eyes judge it. */
 export type RoomPresence = { someone: boolean; someone_now?: boolean | null; nobody_s: number; by?: SeenBy | null };

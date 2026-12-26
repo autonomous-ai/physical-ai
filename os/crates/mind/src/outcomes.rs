@@ -158,7 +158,6 @@ impl Said {
 #[cfg_attr(any(not(target_os = "linux"), test), allow(dead_code))]
 const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-body.service", "pai"),
-    pai_bus::Writer::new("pai-actions.service", "pai"),
     pai_bus::Writer::new("pai-schedule.service", "pai"),
     pai_bus::Writer::new("pai-skills.service", "pai"),
     pai_bus::Writer::new("pai-tasks.service", "pai"),
@@ -290,10 +289,6 @@ mod tests {
             (
                 "pai-body",
                 include_str!("../../../deploy/product/pai-body.service"),
-            ),
-            (
-                "pai-actions",
-                include_str!("../../../deploy/product/pai-actions.service"),
             ),
             (
                 "pai-schedule",

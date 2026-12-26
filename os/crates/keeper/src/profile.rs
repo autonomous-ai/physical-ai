@@ -35,14 +35,13 @@ pub const MODEL_GAZE: &str = "755,555";
 const MICROPHONES: [(&str, &str); 1] = [("device_micro2", "mic2")];
 const SPEAKER: (&str, &str) = ("allwinnerhdmi", "Speaker");
 const VOICE_OPTIONS: &str = "--noise-suppression off --turn-taking duplex --microphone {mic} --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --end-silence-ms 600 --endpoint smart-turn-fast --call-wait-ms 2000";
-const PARTS: [&str; 8] = [
+const PARTS: [&str; 7] = [
     "voice",
     "eyes",
     "body",
     "name",
     "controls",
     "expression",
-    "actions",
     "memory",
 ];
 /// The generic controls run without `--touch`, which refuses these keys, and
@@ -93,12 +92,11 @@ const SETTINGS: [(&str, &str, u32); 3] = [
     ),
 ];
 /// The runtime directories: path, mode, and whether the parts' account owns it.
-const DIRECTORIES: [(&str, u32, bool); 8] = [
+const DIRECTORIES: [(&str, u32, bool); 7] = [
     ("/var/lib/pai", 0o755, false),
     ("/var/lib/pai/voice", 0o700, false),
     ("/var/lib/pai/voice/sessions", 0o700, false),
     ("/var/lib/pai-memory", 0o700, true),
-    ("/var/lib/pai-actions", 0o755, true),
     ("/var/lib/pai-locks", 0o755, false),
     ("/var/lib/pai-locks/motor", 0o700, true),
     ("/var/lib/pai-locks/camera", 0o700, true),
@@ -370,7 +368,6 @@ pub fn profile(unit_id: &str, hardware: &Hardware, poses: Option<&str>) -> serde
             "FAST_CPUS": hardware.fast_cpus,
             "MEMORY_DIR": "/var/lib/pai-memory",
             "MEMORY_SOCKET": "/var/lib/pai-memory/memory.sock",
-            "ACTIONS_DIR": "/var/lib/pai-actions",
             "MIXER_CARD": hardware.mixer.0,
             "MIXER_CONTROL": hardware.mixer.1,
             "HEALTH_EXPECT": health_expect.join(" "),

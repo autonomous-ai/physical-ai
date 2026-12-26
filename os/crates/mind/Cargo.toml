@@ -16,8 +16,6 @@ pai-expression = { path = "../expression" }
 pai-msgs = { path = "../msgs" }
 # The voice's way of reading `PAI_TASKS_TARGET`.
 pai-env = { path = "../pai-env" }
-# pai-actions' catalog of settings, as a library: no other program's file is read.
-pai-actions = { path = "../actions" }
 pai-volume = { path = "../volume" }
 # pai-schedule's catalog of timers and reminders, and the names of its service.
 pai-schedule = { path = "../schedule" }
@@ -26,7 +24,7 @@ pai-care = { path = "../care" }
 # The light's own, the same way.
 pai-light = { path = "../light" }
 # The lamp's zone for the time in the model's call, and the kernel's word on whether the clock is
-# set: both already built for pai-actions and pai-world, so no new package.
+# set: both already built for pai-world, so no new package.
 pai-local-time = { path = "../local-time" }
 pai-ipc = { path = "../ipc" }
 # The process's user for the settings' owner check, O_NOFOLLOW, the wait for memory's pages, and whose a socket's

@@ -41,7 +41,7 @@ BIN = "/opt/pai-brain-trial/bin"
 # pai-name is swapped so a build's own ears are tested: on 23 Dec a build with #12674 ran beside the
 # lamp's pai-name of 20 Dec, and its loudness test measured the old one (#12464).
 SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
-        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
+        "pai-voice", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
         "pai-name", "pai-schedule"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
@@ -55,9 +55,10 @@ NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai
        "pai-thought", "pai-act", "pai-stop", "pai-search"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
 # pai-mood, whose feeling is pai-expression's (contract 0.175), and
-# pai-call, the judge as a program of its own, which runs inside pai-mind (24 Dec 2026). The
+# pai-call, the judge as a program of its own, which runs inside pai-mind (24 Dec 2026), and
+# pai-actions, whose volume, light and timers are their own programs' (25 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
-STOP = ["pai-policy", "pai-mood", "pai-call"]
+STOP = ["pai-policy", "pai-mood", "pai-call", "pai-actions"]
 # What does the old voice's job without it (docs/hear-and-speak.md): its microphone and speaker, its hearing, its
 # speech, and whose voice said a line, which pai-hear asks (contract 0.332); that one reads the model of the lamp's own
 # pai-voice folder. With --new-voice they are added and it is stopped, as both want the same devices and topics.

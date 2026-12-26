@@ -434,6 +434,12 @@ impl Ids {
     pub fn index_of(&self, id: u32) -> Option<usize> {
         self.last.iter().position(|seen| *seen == id)
     }
+
+    /// The passing id the last look gave the face at `index`, in the detector's order: also of a new one,
+    /// which [`message`] leaves out until it is found again.
+    pub fn id_at(&self, index: usize) -> Option<u32> {
+        self.last.get(index).copied()
+    }
 }
 
 /// A face's box as fractions of the picture: (xmin, ymin, xmax, ymax).
@@ -1182,7 +1188,7 @@ impl BusOut {
 
     /// The passing id the last look gave the face at `index`.
     pub fn id_at(&self, index: usize) -> Option<u32> {
-        self.ids.last.get(index).copied()
+        self.ids.id_at(index)
     }
 
     /// Whether the face `id` (`f3`) is in the last look.
