@@ -78,7 +78,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `voice/saying` | event | `pai-speak` |
 | `voice/sentence` | event | `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
-| `voice/turn` | – | `pai-voice` |
 | `world/doing` | kept | `pai-world` |
 | `world/state` | kept | `pai-world` |
 

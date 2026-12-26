@@ -28,7 +28,7 @@
 //! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
 //!   So it is while the voice's own service is away (`voice/link`): those are rendered already.
 use crate::acts::{SCHEDULE_CALL, WORK_TOLD};
-use crate::held::split;
+use crate::held::{SaidTo, split};
 use crate::model::Ask;
 use crate::timers::To;
 use crate::work::GOES_ON;
@@ -633,15 +633,13 @@ impl Mind {
     /// is one to wait for (`answer_counts`, by the line's id).
     pub(crate) fn line_to_come(&self, answer_counts: impl Fn(&str) -> bool) -> bool {
         let line = self.senses.voice_line();
-        let verdict = (line.as_ref().and_then(|(turn, _)| turn.request))
-            .and_then(|request| self.senses.voice_verdict(request));
         line.is_some_and(|(turn, lapsed)| {
             let ended = turn.state == pai_msgs::TurnState::Ended;
             let ago = clock::now_us().saturating_sub(turn.since_us);
             let soon = ago < crate::NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
-            match verdict {
-                Some(pai_msgs::TurnVerdict::HeldBack) => false,
-                Some(pai_msgs::TurnVerdict::Answered) => soon && answer_counts(&turn.line),
+            match self.senses.said_to(&turn.line) {
+                Some(SaidTo::Others | SaidTo::ToHalt) => false,
+                Some(SaidTo::TheLamp) => soon && answer_counts(&turn.line),
                 None if ended => soon && turn.words != Some(false),
                 None => !lapsed,
             }
@@ -1028,9 +1026,9 @@ mod tests {
         no_call: AtomicBool,
         /// What `pai-tasks` reads of a work's words.
         whole: Mutex<Option<Value>>,
-        /// The voice's newest line, and its verdict on it.
+        /// The newest line, and whom it was said to.
         line: Mutex<Option<pai_msgs::HearingTurn>>,
-        verdict: Mutex<Option<pai_msgs::TurnVerdict>>,
+        said_to: Mutex<Option<SaidTo>>,
         /// What `pai-act` says has the voice's turn or waits for it.
         voice_asks: Mutex<Vec<String>>,
     }
@@ -1055,8 +1053,8 @@ mod tests {
         fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
             Some((self.0.line.lock().unwrap().clone()?, false))
         }
-        fn voice_verdict(&self, _: u64) -> Option<pai_msgs::TurnVerdict> {
-            *self.0.verdict.lock().unwrap()
+        fn said_to(&self, _: &str) -> Option<SaidTo> {
+            *self.0.said_to.lock().unwrap()
         }
         fn doing(&self) -> Option<(String, f32)> {
             (!self.0.no_call.load(Ordering::SeqCst)).then(|| ("on_a_call".into(), 1.0))
@@ -1486,7 +1484,6 @@ mod tests {
     /// answer about something else leaves it to be told.
     #[tokio::test]
     async fn a_line_said_as_it_falls_due_is_answered_first() {
-        use pai_msgs::TurnVerdict::Answered;
         for (says, judged, had) in [
             ("Yes, call Ana now!", "yes", true),
             ("It's Oslo.", "no", false),
@@ -1504,7 +1501,7 @@ mod tests {
             assert_eq!(asked(), 0, "the line is open");
             *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
             assert_eq!(asked(), 0, "not judged yet");
-            *room.verdict.lock().unwrap() = Some(Answered);
+            *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
             let line = crate::tests::line("l-1", "Is it time?");
             tokio::join!(mind.hear_aloud(line), async {
                 tokio::time::sleep(Duration::from_millis(300)).await;
@@ -1793,7 +1790,7 @@ mod tests {
         mind.due(&one(1));
         assert_eq!(room.asked.lock().unwrap().len(), 1);
         *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
-        *room.verdict.lock().unwrap() = Some(pai_msgs::TurnVerdict::HeldBack);
+        *room.said_to.lock().unwrap() = Some(SaidTo::Others);
         mind.due(&one(1));
         let next = room.asked.lock().unwrap().last().unwrap().clone();
         assert_ne!(next.id, first.id);

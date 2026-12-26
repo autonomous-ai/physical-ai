@@ -125,7 +125,7 @@ From the hardware: microphone 2.
 | `voice/state` | – | `pai-body`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |
 | `voice/timing` | – | `pai-expression` |
-| `voice/turn` | – | `pai-mind` |
+| `voice/turn` | – | no program |
 | `voice/turn_record` | – | `pai-control` |
 | `voice/turn_time` | – | `pai-cloud` |
 
