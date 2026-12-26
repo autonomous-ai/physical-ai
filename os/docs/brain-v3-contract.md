@@ -101,7 +101,7 @@ Every ask to an actor carries `{id, cause: id | null, claim}`. An actor that tak
 
 **The mind says a talk through `pai-act`** (0.160): each piece is a `talk` on `act/ask` with `piece`, the same `{talk, n, text, marks, ended, why, back_at, withheld}`. The first one's request is the whole talk's: `action.answers` is the line, `cause` what it is for, `args.start_before_us` when its words must have begun, if its asker says so. Its reply is `given`, or `waits` while others go before it, and then the later pieces wait with it. A refusal passes the voice's code on; `cut` says nobody will hear more. How the talk went is on `robot/outcome` under the first one's id: by `pai-voice`, or by `pai-act` when the voice never took it. A `withdraw` of that id stops it.
 
-**A line the voice says for a claimed `voice/say` ask names that ask** on `voice/line` (`ask`), and the voice's own `robot/outcome` for it is the only one: no other part tells an outcome for that line.
+**A line the voice says for a claimed `voice/say` ask names that ask** on `voice/line` (`ask`), and the voice's own `robot/outcome` for it is the only one: no other part tells an outcome for that line. So it is when the voice says no to the ask, whatever the reason (0.336): `dropped`, with that reason.
 
 **The claim is the one the code already has:** `pai_msgs::arbitration::Claim`, `{source, priority, clock_id, until_us}`. No second kind of claim is added.
 

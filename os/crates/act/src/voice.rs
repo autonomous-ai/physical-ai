@@ -126,7 +126,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     }
                     Replied::taken()
                 }
-                Ok(Err(why)) => Replied::refused(&why),
+                Ok(Err(why)) => Replied::told(&why),
                 // Whether the voice has it isn't known, nor its goal. The same call asked again is
                 // answered as the first one was, and one it never had is past its time to begin.
                 Err(error) if error.kind() == io::ErrorKind::TimedOut => {
@@ -134,10 +134,10 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     match voice.goal(bus, &id, &body) {
                         // The voice tells the end of what it says is over; else its asker is told here.
                         Ok(Ok(goal)) if voice.take_back(bus, &id, &goal) => {
-                            Replied::refused(TAKEN_BACK)
+                            Replied::told(TAKEN_BACK)
                         }
                         Ok(Ok(_)) => Replied::failed(&error),
-                        Ok(Err(why)) => Replied::refused(&why),
+                        Ok(Err(why)) => Replied::told(&why),
                         Err(_) => Replied::failed(&error),
                     }
                 }
@@ -166,7 +166,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     voice.sounds.push((id, goal));
                     Replied::taken()
                 }
-                Ok(Err(why)) => Replied::refused(&why),
+                Ok(Err(why)) => Replied::told(&why),
                 Err(error) => Replied::failed(&error),
             }
         }

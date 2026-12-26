@@ -257,7 +257,7 @@ impl Lines {
         gate: &Gate,
     ) -> Option<Pending> {
         if too_late(goal.deadline, Instant::now()) {
-            let _ = server.refuse(goal, TOO_LATE);
+            ask::refuse(server, goal, TOO_LATE, teller);
             return None;
         }
         let read_at_us = pai_ipc::monotonic_us();
@@ -281,7 +281,7 @@ impl Lines {
         let (mut request, ask, kept) = match taken {
             Ok(taken) => taken,
             Err(why) => {
-                let _ = server.refuse(goal, why);
+                ask::refuse(server, goal, why, teller);
                 return None;
             }
         };
@@ -306,30 +306,25 @@ impl Lines {
         }
         let expires_at_us = request.expires_at_us(read_at_us);
         if expires_at_us <= read_at_us {
-            let _ = server.refuse(goal, "expired");
+            ask::refuse(server, goal, "expired", teller);
             return None;
         }
         if kept {
-            let _ = server.refuse(goal, gate::HELD);
-            if let Some(ask) = &ask {
-                teller.tell(ask.ended(End::held(), read_at_us, pai_ipc::monotonic_us()));
-            }
+            ask::refuse_as(server, goal, gate::HELD, End::held(), teller);
             return None;
         }
         if let Some(ask) = &ask
             && let Some(holder) =
                 ask.outranked_by(held.iter().filter_map(|p| p.ask.as_ref()), read_at_us)
         {
-            let end = End::outranked(holder);
-            let _ = server.refuse(goal, "outranked");
-            teller.tell(ask.ended(end, read_at_us, pai_ipc::monotonic_us()));
+            ask::refuse_as(server, goal, "outranked", End::outranked(holder), teller);
             return None;
         }
         let Some(slot) = Slot::take(&self.open) else {
-            let _ = server.refuse(goal, "busy");
+            ask::refuse(server, goal, "busy", teller);
             return None;
         };
-        let id = server.accept(goal).ok()?;
+        let id = ask::accept(server, goal, teller)?;
         let (answer, events) = mpsc::channel();
         let cancel = Cancel::default();
         let asked = Asked {

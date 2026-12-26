@@ -92,10 +92,8 @@ const TALK_ANSWER_GRACE_MS: u64 = 1_500;
 const NO_ANSWER: &str = "no_answer";
 /// The talker answered, and left the talk unsaid.
 const NOT_SAID: &str = "not_said";
-/// The refusals of a talk's first piece the voice tells the end of itself, on `robot/outcome`.
-/// What the voice says under an ask of its own, by name, on `robot/outcome`.
+/// What the voice says under an ask of its own, by name, on `act/progress`.
 const SAY: &str = "say";
-const VOICE_TELLS: [&str; 3] = ["held", "outranked", TAKEN_BACK];
 /// The voice had a talk's first piece after all, too late to tell: the talk was taken back from it.
 const TAKEN_BACK: &str = "taken_back";
 /// How long a part has to take or refuse an ask.
@@ -144,6 +142,8 @@ struct Replied {
     /// Of work for the agent, a setting, or a move the body was never asked: how the ask ended, when
     /// its program tells no end of it.
     ends: Option<Went>,
+    /// The part said no itself, so it tells the end.
+    told: bool,
 }
 
 impl Replied {
@@ -164,6 +164,14 @@ impl Replied {
         Self {
             why: why.into(),
             ..Self::default()
+        }
+    }
+
+    /// The voice's own no, whose end it tells itself.
+    fn told(why: &str) -> Self {
+        Self {
+            told: true,
+            ..Self::refused(why)
         }
     }
 
@@ -1609,7 +1617,7 @@ impl Act {
             }
             if let Some(say) = say.filter(|_| !replied.accepted) {
                 self.pieces.over(&id);
-                if !VOICE_TELLS.contains(&replied.why.as_str()) {
+                if !replied.told {
                     self.end(say, Went::Dropped, &replied.why, now_us);
                 }
             }

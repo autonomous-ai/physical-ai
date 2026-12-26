@@ -232,12 +232,18 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
         ),
         ("d-2-s1", Went::Dropped, Some("expired"))
     );
-    // A claim on another clock is refused at the door, with no outcome: never taken.
+    // A claim on another clock is refused at the door, which tells that end (contract 0.336).
     let mut other = minds_words("d-3", minds_claim("skill", 10_000_000), 3_000_000);
     other["claim"]["clock_id"] = json!("pai-sim-scene");
     assert_eq!(
         mind.goal("d-3-s1", &other, Duration::from_secs(3)).unwrap(),
         Err("claim_other_clock".to_owned())
+    );
+    let end = outcomes.recv(Duration::from_secs(5)).unwrap().unwrap();
+    let end: RobotOutcome = end.parse().unwrap();
+    assert_eq!(
+        (end.ask.as_str(), end.outcome, end.why.as_deref()),
+        ("d-3-s1", Went::Dropped, Some("claim_other_clock"))
     );
     // Today's say, with neither a cause nor a claim, is said as before and tells no outcome.
     let today = json!({"skill": "mind", "text": "Hi.", "exact": true});

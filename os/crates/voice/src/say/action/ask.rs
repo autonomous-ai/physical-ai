@@ -69,6 +69,48 @@ pub(super) fn split(body: &Value) -> Result<(Value, Option<String>, Option<Claim
     Ok((Value::Object(rest), cause, claim))
 }
 
+/// Refuses `goal`. The part that says no to an ask tells its end, whatever the reason: its asker may
+/// have stopped waiting for the answer (contract 0.336).
+pub(super) fn refuse(
+    server: &mut pai_bus::action::Server,
+    goal: pai_bus::action::Goal,
+    why: &str,
+    teller: &Teller,
+) {
+    refuse_as(server, goal, why, End::refused(why), teller);
+}
+
+/// [`refuse`], with who or what stood in its way.
+pub(super) fn refuse_as(
+    server: &mut pai_bus::action::Server,
+    goal: pai_bus::action::Goal,
+    why: &str,
+    end: End,
+    teller: &Teller,
+) {
+    let ask = Ask::named(&goal);
+    let _ = server.refuse(goal, why);
+    if let Some(ask) = ask {
+        let now_us = pai_ipc::monotonic_us();
+        teller.tell(ask.ended(end, now_us, now_us));
+    }
+}
+
+/// Takes `goal`, or tells that the server had no room for it.
+pub(super) fn accept(
+    server: &mut pai_bus::action::Server,
+    goal: pai_bus::action::Goal,
+    teller: &Teller,
+) -> Option<String> {
+    let ask = Ask::named(&goal);
+    let taken = server.accept(goal).ok();
+    if let Some(ask) = ask.filter(|_| taken.is_none()) {
+        let now_us = pai_ipc::monotonic_us();
+        teller.tell(ask.ended(End::refused("busy"), now_us, now_us));
+    }
+    taken
+}
+
 /// Whether `unit`, by the name the kernel gives it, may claim `priority`,
 /// with a cause or not, as `pai-body` takes a claim
 /// (`crates/body/src/claims.rs`, `admitted`): the mind up to
@@ -142,6 +184,22 @@ impl Ask {
             cause,
             claim,
         }))
+    }
+
+    /// The ask of a goal that is refused, by the name its asker knows it by, however little of the
+    /// rest can be read. None without a cause or a claim, or with no id to name it by.
+    fn named(goal: &pai_bus::action::Goal) -> Option<Self> {
+        let given = |field| goal.body.get(field).filter(|value| !value.is_null());
+        let cause = given("cause");
+        (pai_msgs::is_id(&goal.call_id) && (cause.is_some() || given("claim").is_some())).then(
+            || Self {
+                id: goal.call_id.clone(),
+                cause: (cause.and_then(Value::as_str))
+                    .filter(|cause| pai_msgs::is_id(cause))
+                    .map(str::to_owned),
+                claim: None,
+            },
+        )
     }
 
     /// Its claim, while it holds at `now_us`.
@@ -247,6 +305,11 @@ impl End {
         Self::new(outcome, "stopped", None)
     }
 
+    /// Not taken, for the reason its asker is given.
+    pub(super) fn refused(why: &str) -> Self {
+        Self::new(Went::Dropped, reason(why, "refused"), None)
+    }
+
     /// A claimed ask below a claim held now: not taken, by its holder.
     pub(super) fn outranked(holder: &Claim) -> Self {
         Self::new(Went::Dropped, "outranked", Some(holder.source.clone()))
@@ -283,6 +346,8 @@ fn reason(why: &str, fallback: &str) -> String {
         "a reminder is said first" => "reminder_first",
         "the lamp spoke a moment ago" => "spoke_just_now",
         "the voice has gone" => "voice_gone",
+        "not allowed" => "not_allowed",
+        "invalid say line" => "invalid_line",
         why if pai_msgs::is_code(why) => why,
         _ => fallback,
     };

@@ -392,7 +392,8 @@ before that.
     last one's talk ends as its first words do. One the talker
     gave no answer for may still be said: it ends as `mind/decision`, which
     names it as its cause, and the voice tell.
-  - An ask whose part never had it: `dropped`, `not_there`, `not_allowed` or `busy`.
+  - An ask whose part never had it: `dropped`, `not_there`, `not_allowed` or `busy`. One the
+    voice says no to, the voice ends.
   - What the last `pai-act` left open, by the `act/now` it kept: `not_known`, what waited
     `dropped`, a talk or an act under way `failed`.
   - A light that could not be sent: `failed`, `not_sent`.

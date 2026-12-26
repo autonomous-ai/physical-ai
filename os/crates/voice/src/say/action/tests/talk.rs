@@ -255,6 +255,10 @@ fn a_piece_missing_or_from_another_part_is_refused() {
     endless.as_object_mut().unwrap().remove("start_before_us");
     let refused = lamp.client.goal("e-4", &endless, WAIT);
     assert_eq!(refused.unwrap().unwrap_err(), "invalid_piece");
+    // A talk's piece that is refused has no end of its own: the talk has it. The first is its ask.
+    let end = lamp.outcome();
+    let told = (end.ask.as_str(), end.outcome, end.why.as_deref());
+    assert_eq!(told, ("e-4", Went::Dropped, Some("invalid_piece")));
 
     let mut other = Fixture::new();
     let refused = other.client.goal("f-1", &first("One."), WAIT);
