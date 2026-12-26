@@ -332,9 +332,7 @@ mod tests {
     /// gone alone, it is not.
     #[test]
     fn a_gone_and_a_back_in_one_look_are_a_source_that_began_again() {
-        let voice = VoiceState {
-            state: Voice::Listening,
-        };
+        let voice = VoiceState::of(Voice::Listening);
         let mut live_world = World::new();
         live_world.voice_state(&voice, 1_000);
         let live = serde_json::to_value(live_world.view(2_000, false)).unwrap();
