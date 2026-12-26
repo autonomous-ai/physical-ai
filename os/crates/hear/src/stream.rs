@@ -210,9 +210,9 @@ impl Stream {
         let (out, sounds) = mpsc::channel(QUEUE);
         let (says, said) = mpsc::unbounded_channel();
         let carries = tokio::spawn(async move {
-            let mut lines = vec![(0.0, says)];
+            let mut lines = Lines(vec![(0, says)]);
             let why = carry(socket, sounds, &mut lines).await;
-            for (_, says) in lines {
+            for (_, says) in lines.0 {
                 let _ = says.send(Said::Gone(why.clone()));
             }
         });
@@ -286,26 +286,48 @@ fn told(error: tungstenite::Error) -> io::Error {
     })
 }
 
-/// Carries sound out and results in until either side ends; why it ended. `lines` are those whose results still come, each
-/// with the second at which it began.
+/// The lines whose results still come, the oldest first, each with the sample at which it began.
+struct Lines(Vec<(usize, mpsc::UnboundedSender<Said>)>);
+
+impl Lines {
+    /// Tells `heard` to the line it belongs to. All of a line has been asked for before the next one's sound goes in, so a
+    /// result lies in one of them: the one its middle is in, as its ends are only as exact as the service rounds. One with no
+    /// length, just between two, is the older one's answer.
+    fn tell(&mut self, heard: Heard) {
+        let middle = f64::midpoint(heard.from, heard.to);
+        let began = |(from, _): &(usize, _)| *from as f64 / 16_000.0;
+        let Some(at) = self.0.iter().rposition(|line| began(line) < middle) else {
+            return;
+        };
+        let from = began(&self.0[at]);
+        let _ = self.0[at].1.send(Said::Heard(heard.since(from)));
+        // Results come in the order of the sound, so a line that nobody reads any more gets no other.
+        let mut seen = 0;
+        self.0.retain(|(_, says)| {
+            seen += 1;
+            seen > at || !says.is_closed()
+        });
+    }
+}
+
+/// Carries sound out and results in until either side ends; why it ended.
 async fn carry(
     socket: WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
     mut sounds: mpsc::Receiver<Out>,
-    lines: &mut Vec<(f64, mpsc::UnboundedSender<Said>)>,
+    lines: &mut Lines,
 ) -> String {
     let (mut write, mut read) = socket.split();
-    let mut heard_s = 0.0;
+    let mut samples = 0;
     loop {
         tokio::select! {
             out = timeout(KEEP_ALIVE, sounds.recv()) => {
                 let message = match out {
                     Ok(Some(Out::Sound(bytes))) => {
-                        heard_s += (bytes.len() / 2) as f64 / 16_000.0;
+                        samples += bytes.len() / 2;
                         Message::binary(bytes)
                     }
                     Ok(Some(Out::Line(says))) => {
-                        lines.retain(|(_, says)| !says.is_closed());
-                        lines.push((heard_s, says));
+                        lines.0.push((samples, says));
                         continue;
                     }
                     Ok(Some(Out::Ask)) => Message::text(r#"{"type":"Finalize"}"#),
@@ -323,11 +345,8 @@ async fn carry(
             }
             message = read.next() => match message {
                 Some(Ok(Message::Text(text))) => {
-                    if let Some(heard) = words::heard(&text)
-                        && let Some((from, says)) =
-                            lines.iter().rev().find(|(from, _)| *from < heard.to)
-                    {
-                        let _ = says.send(Said::Heard(heard.since(*from)));
+                    if let Some(heard) = words::heard(&text) {
+                        lines.tell(heard);
                     }
                 }
                 Some(Ok(Message::Close(_))) | None => return "speech to text closed it".to_owned(),
@@ -357,9 +376,16 @@ mod tests {
         }
     }
 
+    const SAID: [&str; 3] = ["Hey Lamp.", "What time is it?", "Thanks."];
+
     /// A service that answers a `Finalize` with how much sound it had, and ends after `answers` of them. What it was
     /// asked as it opened comes back too.
     async fn listener(answers: usize) -> (String, Arc<Mutex<Vec<String>>>) {
+        late(answers, 1).await
+    }
+
+    /// The same, which answers none before it was asked `behind` times.
+    async fn late(answers: usize, behind: usize) -> (String, Arc<Mutex<Vec<String>>>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("ws://{}/ws/listen", listener.local_addr().unwrap());
         let got = Arc::new(Mutex::new(Vec::new()));
@@ -377,6 +403,7 @@ mod tests {
                 .await
                 .unwrap();
             let (mut bytes, mut answered) = (0, 0);
+            let (mut from, mut waits) = (0.0, Vec::new());
             while answered < answers
                 && let Some(Ok(message)) = socket.next().await
             {
@@ -388,13 +415,20 @@ mod tests {
                         let seconds = bytes as f64 / 2.0 / 16_000.0;
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
-                            "start": 0.0, "duration": seconds,
-                            "channel": {"alternatives": [{"transcript": "Hey Lamp."}]},
+                            "start": from, "duration": seconds - from,
+                            "channel": {"alternatives": [{"transcript": SAID[answered - 1]}]},
                         });
+                        from = seconds;
+                        waits.push(result);
+                        if answered < behind {
+                            continue;
+                        }
                         let started = r#"{"type":"SpeechStarted","timestamp":0.0}"#;
                         socket.send(Message::text(started)).await.unwrap();
-                        let result = Message::text(result.to_string());
-                        socket.send(result).await.unwrap();
+                        for result in waits.drain(..) {
+                            let result = Message::text(result.to_string());
+                            socket.send(result).await.unwrap();
+                        }
                     }
                     _ => {}
                 }
@@ -445,20 +479,49 @@ mod tests {
         let soon = Duration::from_millis(50);
         assert!(timeout(soon, talk.line(&service)).await.is_err());
         assert!(first.ask());
+        says(&mut first, SAID[0], 1.0).await;
+        first.close();
         let mut second = talk.line(&service).await.unwrap();
         assert!(second.hear(&[7; 8_000]) && second.ask());
-        for (line, to) in [(&mut first, 1.0), (&mut second, 0.5)] {
-            let Some(Said::Heard(heard)) = line.said().await else {
-                panic!("no words")
-            };
-            assert_eq!((heard.words.as_str(), heard.to), ("Hey Lamp.", to));
-        }
-        first.close();
-        assert!(second.there());
+        says(&mut second, SAID[1], 0.5).await;
         assert_eq!(got.lock().unwrap().len(), 1);
         second.failed("no last words in time");
         assert!(matches!(second.said().await, None | Some(Said::Gone(_))));
         assert!(talk.line(&service).await.is_none());
+    }
+
+    /// The answer about a line comes when the next one has begun, at lengths whose sum of hundredths falls short. Of a line
+    /// that was cut nobody gets it.
+    #[tokio::test]
+    async fn a_late_answer_goes_to_the_line_it_is_about() {
+        for (length, cut) in [(33_280, false), (80_000, false), (33_280, true)] {
+            let (address, _) = late(2, 2).await;
+            let (service, talk) = (service(address), talk::Talk::default());
+            let mut first = talk.line(&service).await.unwrap();
+            assert!(first.hear(&vec![7; length]));
+            let first = if cut {
+                drop(first);
+                None
+            } else {
+                assert!(first.ask());
+                Some(first)
+            };
+            let mut second = talk.line(&service).await.unwrap();
+            assert!(second.hear(&[7; 8_000]) && second.ask());
+            if let Some(mut first) = first {
+                says(&mut first, SAID[0], length as f64 / 16_000.0).await;
+            }
+            says(&mut second, SAID[1], 0.5).await;
+        }
+    }
+
+    /// The next result is these words, up to `to` seconds of the line.
+    async fn says(line: &mut Stream, words: &str, to: f64) {
+        let Some(Said::Heard(heard)) = line.said().await else {
+            panic!("no words")
+        };
+        assert_eq!(heard.words, words);
+        assert!((heard.to - to).abs() < 0.001, "{} for {to}", heard.to);
     }
 
     /// A service that reads nothing until the line's stream has ended, given `most` bytes of sound or as much as is

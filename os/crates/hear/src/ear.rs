@@ -500,14 +500,19 @@ impl Ear {
                 None => None,
             };
             // One kept open while nobody spoke may have gone meanwhile.
-            let at_pauses = match kept.filter(Stream::there) {
-                Some(live) => Some(live),
-                None => open(service.clone()).await,
+            let at_pauses = async {
+                match kept.filter(Stream::there) {
+                    Some(live) => Some(live),
+                    None => open(service.clone()).await,
+                }
             };
-            let in_one = match by {
-                HeardBy::Nova => talk.line(&service).await,
-                HeardBy::Parakeet => None,
+            let in_one = async {
+                match by {
+                    HeardBy::Nova => talk.line(&service).await,
+                    HeardBy::Parakeet => None,
+                }
             };
+            let (at_pauses, in_one) = tokio::join!(at_pauses, in_one);
             let live = Live { at_pauses, in_one };
             let tell = |told| {
                 let _ = tells.send((line.clone(), Heard::First(told)));
