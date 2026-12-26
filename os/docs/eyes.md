@@ -4186,7 +4186,7 @@ face is out of view: standing at the desk, a back turned) and the gestures
 (a raised hand) (`crates/eyes/src/bodies.rs`).
 
 - **While someone is at the lamp,** and once a second after them until the place is
-  seen empty (contract 0.389, `Away::asks`): the eyes' own `room/presence`
+  seen empty (contract 0.390, `Away::asks`): the eyes' own `room/presence`
   says `someone`, or `world/state`'s `here` does, of one the lamp only heard
   (contract 0.324), so that who calls from out of the picture is looked for;
   and the camera open. A sure body holds `someone` as a face
