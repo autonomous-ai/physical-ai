@@ -5698,7 +5698,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SkillsTurnReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`skills` gives each switch’s current state. A write also reports the previous state of each named switch and whether it was saved. `until_restart` means saving failed and a reload may undo the change. Refused `no_skill` or `part_of_the_robot`, and then none is turned
+`skills` gives each switch’s current state. A write also reports the previous state of each named switch and whether it was saved. `until_restart` means saving failed and the change lasts until restart or a new choice. Refused `no_skill` or `part_of_the_robot`, and then none is turned
 
 Fields of `SkillsTurnReply` (`crates/msgs/src/skills_turn.rs`):
 
