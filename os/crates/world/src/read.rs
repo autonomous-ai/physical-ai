@@ -8,12 +8,12 @@ use crate::contract::{
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
-    CallVerdict, CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces,
-    FacesAged, GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar,
-    HumanGesture, Light, LightShow, MemoryForgot, MemoryForgotOne, MindState, NameHeard,
-    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting,
-    SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged,
+    GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
+    Light, LightShow, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
+    RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone,
+    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn, TaskStatus, TasksProgress,
+    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -230,7 +230,7 @@ impl Input {
             Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
             Input::Progress if cfg!(target_os = "linux") => Some(ActProgress::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
-            Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
+            Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
             Input::Senses if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             _ => None,
@@ -283,7 +283,7 @@ impl Input {
             Input::Press => (ControlGesture::TOPIC, ControlGesture::TYPE),
             Input::Hands => (TouchState::TOPIC, TouchState::TYPE),
             Input::StopHeard => (StopHeard::TOPIC, StopHeard::TYPE),
-            Input::Camera => (CameraPermit::TOPIC, CameraPermit::TYPE),
+            Input::Camera => (GateSenses::TOPIC, GateSenses::TYPE),
             Input::OwnLight => (Light::TOPICS[0], Light::TYPE),
             Input::BodyNow => (BodyNow::TOPIC, BodyNow::TYPE),
             Input::Desk => (RoomActivity::TOPIC, RoomActivity::TYPE),
@@ -465,8 +465,9 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             }
         }),
         Input::Camera => message
-            .parse::<CameraPermit>()
-            .map(|v| world.signals.camera(&v, at)),
+            .parse::<GateSenses>()
+            .map(|v| world.signals.camera(&v, at))
+            .inspect_err(|_| world.signals.camera_gone()),
         Input::BodyNow => message.parse::<BodyNow>().map(|v| {
             if v.check().is_ok() {
                 world.signals.body_now(&v, at);

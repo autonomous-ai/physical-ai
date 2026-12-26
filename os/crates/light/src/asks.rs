@@ -9,8 +9,8 @@ use crate::{
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, Claim, DrawnLight, GateHold, GateSenses, GateStop, Light,
-    LightOutranked, LightReached, LightRequest, LightShow, RobotOutcome, is_code,
+    ActProgress, ActRequest, Actor, Claim, DrawnLight, GateHold, GateStop, Light, LightOutranked,
+    LightReached, LightRequest, LightShow, RobotOutcome, is_code,
 };
 use std::{
     io,

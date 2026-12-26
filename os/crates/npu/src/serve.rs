@@ -128,10 +128,11 @@ mod tests {
         assert!(conditions(root.path()).private);
         said(&mut lasting, true, None);
         assert!(!conditions(root.path()).private);
-        // The same word, its life over.
+        // The same word, its life and the bus's grace over.
         let short = std::time::Duration::from_millis(1);
         said(&mut gate(short), true, None);
-        std::thread::sleep(short * 50);
+        let grace = std::time::Duration::from_millis(pai_bus::EXPIRY_GRACE_MS);
+        std::thread::sleep(short + 2 * grace);
         assert!(conditions(root.path()).private, "its last word has run out");
     }
 }

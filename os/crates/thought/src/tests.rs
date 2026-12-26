@@ -3725,21 +3725,57 @@ fn a_failure_is_told_without_the_services_words() {
     assert_eq!(without_words("no answer in time"), "no answer in time");
 }
 
-/// The camera's permission as the stream holds it: shut until a yes, a yes good for its
-/// lifespan, a no shutting it at once.
+/// The camera's permission as the stream holds it: shut until the gate says open, an open good
+/// for its life, a shut ending it at once, and a word that can't be read too.
 #[test]
-fn the_cameras_permission_holds_only_while_the_voice_says_yes() {
+fn the_cameras_permission_holds_only_while_the_gate_says_open() {
     use crate::glimpse::Permit;
-    use pai_msgs::CameraPermit;
+    use pai_msgs::GateSenses;
+    let word = |payload: serde_json::Value| pai_bus::Message {
+        header: pai_bus::Header {
+            topic: GateSenses::TOPIC.into(),
+            kind: pai_bus::Kind::Latest,
+            enc: pai_bus::JSON.into(),
+            type_name: Some(GateSenses::TYPE.into()),
+            source: "gate".into(),
+            boot: "0123456789abcdef".into(),
+            seq: 1,
+            at_us: 1,
+            at_unix_ms: 1,
+            expires_ms: None,
+            clock: None,
+        },
+        payload: payload.to_string().into_bytes(),
+        gap: 0,
+        publisher_restarted: false,
+        expired: false,
+    };
+    let clock = pai_bus::Now {
+        unix_ms: 1,
+        monotonic_us: 1_200_001,
+        boot_id: Some("this-boot"),
+    };
     let at = Instant::now();
     let mut permit = Permit::default();
     assert!(!permit.open(at));
-    permit.said(true, at);
-    assert!(permit.open(at + CameraPermit::LIFESPAN / 2));
-    assert!(!permit.open(at + CameraPermit::LIFESPAN));
-    permit.said(true, at);
-    permit.said(false, at);
-    assert!(!permit.open(at));
+    let open = word(json!({"open": true}));
+    permit.said(&open, &clock, at);
+    assert!(permit.open(at + GateSenses::LASTS / 2));
+    assert!(!permit.open(at + GateSenses::LASTS));
+    for shut in [
+        json!({"open": false, "why": "slide"}),
+        json!({"allowed": true}),
+    ] {
+        permit.said(&open, &clock, at);
+        permit.said(&word(shut.clone()), &clock, at);
+        assert!(!permit.open(at), "{shut}");
+    }
+    // One that waited 1.2 s to be read is good for the 0.3 s it has left, not for its life again.
+    let mut late = word(json!({"open": true}));
+    late.header.clock = Some("this-boot".into());
+    permit.said(&late, &clock, at);
+    assert!(permit.open(at + Duration::from_millis(200)));
+    assert!(!permit.open(at + Duration::from_millis(400)));
 }
 
 /// A new picture is told beside what the stream last said it saw, and a moment with one never

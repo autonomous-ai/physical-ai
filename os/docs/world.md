@@ -150,7 +150,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `held` | `[{source, name, contact_id, began_us}]`: where a hand is on the lamp now | `controls/touch_state` |
 | `sudden`, `due` | the newest sudden sound; the reminder that is due | `ears/sudden`, `schedule/due` |
 | `mute` | who muted the lamp, and why | `gate/muted` |
-| `camera` | whether the camera may be open now: false unless the voice says so | `voice/camera_permit`, from `pai-voice` alone |
+| `camera` | whether the camera may be open now: false unless the gate says so | `gate/senses`, from `pai-gate` alone |
 | `own_light` | the light a person set, also while a feeling or a skill has the ring | `light/command` |
 | `sits_since_us` | since when the body sits at rest the way it sits now; absent while it is folded, moving or held | `body/now` |
 | `desk` | `{state, since_us, sitting_since_us}`: what the person at the lamp's face shows (`leaning_in`, `head_down`, `at_desk`, `away`) and since when; and since when they have sat there, a look away under 2 minutes forgiven, absent while nobody sits (contract 0.170). The eyes begin it again when somebody else sits down | `room/activity` |

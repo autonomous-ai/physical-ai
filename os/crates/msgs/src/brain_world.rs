@@ -948,7 +948,7 @@ impl GateSenses {
     /// `gate/senses` takes nothing in (contract, "A sense with no gate takes
     /// nothing in").
     /// The one bound for every reader: a camera, a picture that leaves the
-    /// lamp, a microphone. Two words in a row may be lost within it.
+    /// lamp, a microphone. One word may be lost within it, not two.
     pub const LASTS: Duration = Duration::from_millis(1_500);
     /// Said again this often while nothing changes, and at once on a change.
     pub const EVERY: Duration = Duration::from_millis(500);
