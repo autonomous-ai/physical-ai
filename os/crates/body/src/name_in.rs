@@ -154,7 +154,7 @@ mod tests {
         let bus = Bus::new(&root).unwrap();
         let mut input = NameIn::on(&bus, bus.clone()).unwrap();
         let mut mind = bus
-            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "pai-mind")
+            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
             .unwrap();
         let now = bus.now().monotonic_us;
         let mut takes = |line: &str, why: Option<&str>, at_us: u64| {
