@@ -17231,6 +17231,82 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
     }
 }
 
+/// The room went quiet between the first question and the next wish. What
+/// matters for both copies of the question is who came, not when.
+#[tokio::test]
+async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
+    struct Desk(Value);
+    impl Senses for Desk {
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_remarks(&self, since_us: u64) -> Vec<Own> {
+            if since_us == 0 {
+                self.own_lines()
+            } else {
+                Vec::new()
+            }
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            vec![Own {
+                ago: Duration::from_secs(240),
+                theirs: false,
+                by: Sayer::default(),
+                text: "Is that your bag?".into(),
+                cut: false,
+                as_is: false,
+                of: vec!["ask-1".into()],
+                unheard: String::new(),
+            }]
+        }
+    }
+    let face = |n, who: &str| json!([{"face":{"n":n},"person":who,"here_s":0}]);
+    for (what, people, new) in [
+        ("out of view", json!([]), false),
+        ("known again", face(2, ANA), false),
+        ("somebody else", face(3, "p-000000000000000b"), true),
+    ] {
+        let mut world = standing();
+        world["here"] = json!({"someone":true,"since_us":clock::now_us()});
+        world["people"] = people;
+        let mut turns = vec![Turn::says(&["What's in that bag?"])];
+        if !new {
+            for answer in ["bag: 1", "yes", "no", "bag: 1", "no"] {
+                turns.push(Turn::says(&[answer]));
+            }
+        }
+        let model = Scripted::new(turns);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Desk(world)),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        mind.company
+            .lock()
+            .unwrap()
+            .observe(&json!({"people":face(1,ANA)}), 0, 0);
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id":"s-7-1","what":"ask about the bag"})).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| ()).await;
+        assert_eq!(decision.said, new, "{what}");
+        assert_eq!(
+            decision.quiet.as_deref(),
+            (!new).then_some(moment::quiet::ASKED_BEFORE),
+            "{what}"
+        );
+        let asked = model.asked();
+        assert_eq!(asked.len(), if new { 1 } else { 6 }, "{what}");
+        if !new {
+            assert_eq!(asked[1].words.matches("Is that your bag?").count(), 1);
+        }
+    }
+}
+
 /// The lamp asked something eleven minutes ago, and its last lines are gone. Whoever is there has answered it, or
 /// was silent. What they answered then is asked about, and it may be spoken of further; what they left open stays
 /// unsaid, with nobody asked. What they said after its next remark is no answer to the first.
