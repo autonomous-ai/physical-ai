@@ -6276,6 +6276,7 @@ fn piecemeal(listening: &str, actions: &str) -> Turn {
         calls: Vec::new(),
         every: Duration::from_millis(150),
         end: End::Done,
+        undone: false,
     }
 }
 

@@ -871,14 +871,20 @@ impl Mind {
         // What still waits for its answer is in the talk below, and what nobody heard was never said.
         let mut own = read.own;
         own.retain(|one| !left.open.iter().any(|open| one.of.contains(&open.line)));
-        system.push_str(&self.lately(&own, &now, world, &answering));
-        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
-        system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         // Such words themselves come with how to answer them.
         let hard = match line.care {
             true => String::new(),
             false => self.hard_note(&now, world),
         };
+        // What their words may be to a question that something waits for is told below.
+        let spoke = !line.is_note() && !line.care && hard.is_empty() && left.questions.is_empty();
+        system.push_str(&self.lately(&own, &now, world, &answering, spoke));
+        let as_talk = match spoke {
+            true => self.as_talk(&own, &now, world),
+            false => Vec::new(),
+        };
+        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&hard);
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
         system.push_str(&over_note(line, told));
@@ -989,8 +995,11 @@ impl Mind {
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
+        let mut ask = Ask::line(&system, &words, tools);
+        // Between the system message and the line itself.
+        ask.messages.splice(1..1, as_talk);
         First {
-            ask: Ask::line(&system, &words, tools),
+            ask,
             settings: read.settings,
             skills: read.skills,
             apps,
