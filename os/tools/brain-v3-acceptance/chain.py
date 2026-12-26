@@ -863,6 +863,9 @@ def touched(bus, case):
     ids = [a.body["id"] for a in asks]
     given = [i for i in ids if any(t.body.get("turn") == "given" for t in bus.turns[i])]
     steps = [by_whom([m], "controls/touch"), by_whom(tells[:1], "world/state") if tells else (WRONG, "not told")]
+    hold = bus.on("gate/hold", at - 2 * S, at - 1)[-1:]
+    if not asks and hold and hold[0].body.get("why") == "stop" and "all" in (hold[0].body.get("scopes") or []):
+        return steps + [(NOTHING, "a stop holds it still")] * 4
     steps.append(by_whom(asks[:1], "act/request light") if asks else (WRONG, "nothing asked for"))
     steps.append(by_whom([t for i in given for t in bus.turns[i]][:1], "act/turns") if given else (WRONG, "none given"))
     does = [m for i in given for m in bus.starts[i] + bus.ends[i] if m.body.get("status") in ("started", "done")]
@@ -945,7 +948,8 @@ def kept(bus, case):
     before = [m for m in bus.of["mind/decision"] if m.body.get("said") and m.at_us < since]
     said_out = [end.at_us for i in (before[-1].body.get("says") or [] if before else []) for end in bus.ends[i] if end.at_us < decided.at_us]
     its = good(asked("memory/remember/done", max(said_out + [before[-1].at_us]), decided.at_us))[:1] if before else []
-    changes = sorted([m for m in good(asked("memory/remember/done", since, decided.at_us)) if m not in its] + forgets, key=lambda m: m.at_us)
+    # A wish is kept before its answer is told; one cut at once is kept in the instant it is told, on a scene's clock.
+    changes = sorted([m for m in good(asked("memory/remember/done", since, decided.at_us - 1)) if m not in its] + forgets, key=lambda m: m.at_us)
     news = bus.on("memory/today", changes[0].at_us, changes[-1].at_us + 2 * S) if changes else []
     steps.append((NOTHING, "nothing to keep or forget was asked for") if not changes else by_whom(news[:1], "memory") if news else (WRONG, "nothing new told"))
     return steps
