@@ -285,6 +285,7 @@ fn talk(n: u32, text: &str, more: Value) -> Value {
 #[test]
 fn a_talk_is_heard_and_ends_once() {
     let mut lamp = Lamp::new();
+    let mut handed = lamp.bus.subscribe(SpeakerPlay::TOPIC, "test").unwrap();
     let mark = json!({"marks": [{"id": "m-1", "at": 9}]});
     lamp.goal("c-1", talk(1, "Hello. I", mark)).unwrap();
     // Asked twice: it is one talk.
@@ -336,6 +337,19 @@ fn a_talk_is_heard_and_ends_once() {
     }
     states.dedup();
     assert_eq!(states.last(), Some(&Voice::Resting));
+    // Each piece of its sound was handed over once.
+    let mut from = Vec::new();
+    while let Some(message) = handed.recv(Duration::ZERO).unwrap() {
+        let (header, _) = SpeakerPlay::split(&message.payload).unwrap();
+        from.extend(header.of.map(|_| header.from));
+    }
+    let pieces = from.len();
+    from.dedup();
+    assert!(
+        pieces > 20 && from.len() == pieces,
+        "{} of {pieces}",
+        from.len()
+    );
     assert!(lamp.outcomes.recv(Duration::ZERO).unwrap().is_none());
 }
 

@@ -108,6 +108,9 @@ pub struct Serve {
     recordings: Vec<PathBuf>,
     /// `pai-sound` has let go of what one that ran before had said and not ended.
     begun: bool,
+    /// When `pai-sound` last told something, or was last handed something: until this passes, what it was handed is
+    /// under way.
+    under_way_until: u64,
     /// Whose voice it speaks in now.
     voices: Box<dyn Fn() -> Vec<Setting>>,
     services: Vec<(Setting, Arc<Service>)>,
@@ -132,12 +135,18 @@ pub struct Serve {
     passed: Option<(Provider, Fault)>,
 }
 
-/// The messages that wait on `subscriber`.
 /// The end of what holds for `long` from now.
 fn lasts(long: Duration) -> u64 {
     monotonic_us() + long.as_micros() as u64
 }
 
+/// By when `pai-sound` has told more of what it plays: it does so all the while, and what it told last holds this long.
+fn tells_by() -> u64 {
+    let holds = SpeakerPlayed::declaration().lifespan_ms.unwrap_or_default();
+    lasts(Duration::from_millis(holds))
+}
+
+/// The messages that wait on `subscriber`.
 fn waiting(subscriber: &mut Subscriber) -> impl Iterator<Item = Message> + '_ {
     std::iter::from_fn(|| subscriber.recv(Duration::ZERO).ok().flatten())
 }
@@ -179,6 +188,7 @@ impl Serve {
             passed: None,
             recordings: Vec::new(),
             begun: false,
+            under_way_until: 0,
         })
     }
 
@@ -255,6 +265,7 @@ impl Serve {
                 && played.check().is_ok()
             {
                 self.begun |= played.of.is_none();
+                self.under_way_until = tells_by();
                 self.desk.played(&played);
             }
         }
@@ -407,7 +418,11 @@ impl Serve {
 
     /// Hand the speaker what is due of the ask that sounds.
     fn sound(&mut self) -> io::Result<()> {
+        let nothing_told = monotonic_us() >= self.under_way_until;
         if !self.begun {
+            if !nothing_told {
+                return Ok(());
+            }
             // One that died in the middle of an ask left it without an end, and what comes after it would
             // wait behind it for ever. Said until it is answered; with no `pai-sound` there is none.
             let all = SpeakerPlay {
@@ -417,14 +432,15 @@ impl Serve {
             let sent =
                 (self.play).publish_bytes(monotonic_us(), Audio::ENCODING, &all.block(&[])?)?;
             if sent.delivered + sent.dropped > 0 {
+                self.under_way_until = tells_by();
                 return Ok(());
             }
         }
         let Some(talk) = self.desk.sounding() else {
             return Ok(());
         };
-        let mut last = None;
-        while let Some(block) = talk.way.due().filter(|due| Some(due) != last.as_ref()) {
+        let mut handed = false;
+        while let Some(block) = talk.way.due() {
             let payload = block.header.block(&block.samples)?;
             let sent = self
                 .play
@@ -433,10 +449,22 @@ impl Serve {
                 if sent.dropped == 0 {
                     talk.way.nobody();
                 }
-                break;
+                return Ok(());
             }
-            talk.way.taken(block.clone());
-            last = Some(block);
+            talk.way.taken(block);
+            handed = true;
+        }
+        if nothing_told
+            && !handed
+            && let Some(block) = talk.way.again()
+        {
+            let payload = block.header.block(&block.samples)?;
+            self.play
+                .publish_bytes(monotonic_us(), Audio::ENCODING, &payload)?;
+            handed = true;
+        }
+        if handed {
+            self.under_way_until = tells_by();
         }
         Ok(())
     }

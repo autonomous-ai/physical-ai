@@ -72,9 +72,8 @@ acts on those; only the comparison reads them.
 
 The canceller leaves scraps of it in the sound, and the detector hears them as speech. A block that `pai-sound` says is
 the lamp's own counts as none: it begins no line and keeps none open, and nothing else changes. While the lamp speaks and
-the canceller hasn't lined up the speaker with the microphone yet, and for 0.3 s after its last word, nobody knows whose
-the sound is. Then nobody knows that a person spoke: such sound begins no line, and only keeps one open that a person
-began. The old voice counted it so too.
+the canceller hasn't lined up the speaker with the microphone yet, nobody knows whose the sound is. Then nobody knows that
+a person spoke: such sound begins no line, and only keeps one open that a person began. The old voice counted it so too.
 
 A lamp that speaks so quietly that its own microphone doesn't hear it is never lined up. That is known as well: once it
 has spoken for one to two seconds, every delay has been tried and its voice explains the microphone's sound at none
@@ -95,7 +94,8 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 |---|---:|---:|
 | 32 answers of about 8 s, each as the first after a start, nobody else in the room: how many open a line | 8 | 6 |
 | Of those lines, 150 ms and longer | 5 | 2 |
-| Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 57 |
+| Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 59 |
+| "Yes", "no", "stop" and "okay" by six voices, begun with its last word: how many of 24 have a line. From 0.1 s after it all have one | 24 | 24 |
 | It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
 
 ## Two microphones

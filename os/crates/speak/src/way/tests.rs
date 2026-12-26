@@ -10,29 +10,37 @@ fn bytes(samples: &[i16]) -> Vec<u8> {
     samples.iter().flat_map(|n| n.to_le_bytes()).collect()
 }
 
+/// The steps for which what `pai-sound` told holds: 200 ms.
+const HOLDS: usize = 10;
+
 /// Steps of 20 ms until it ends, or for at most `steps`. `lost(step)`: whether what goes to
-/// `pai-sound`, and what it tells, is lost at that step. More is handed over at each step, as many
-/// blocks as are due.
+/// `pai-sound` doesn't arrive at that step, and whether what it tells is lost. More is handed over at
+/// each step, as many blocks as are due, each once; the newest goes again only after nothing was told
+/// for as long as the last word holds.
 fn run(way: &mut Way, sound: &mut Sound, steps: usize, lost: impl Fn(usize) -> [bool; 2]) -> usize {
+    let mut nothing = 0;
     for step in 0..steps {
         let [to_sound, from_sound] = lost(step);
         let mut told = Vec::new();
-        while let Some(block) = way.due() {
-            let again = way.newest.as_ref() == Some(&block) || block.header.drop;
-            if to_sound {
-                break;
-            }
+        while let Some(block) = way.due().filter(|_| !to_sound) {
+            assert!(way.newest.as_ref() != Some(&block), "said twice");
             told.extend(sound.comes(&block));
             way.taken(block);
+            nothing = 0;
             assert!(way.sent - way.heard <= AHEAD, "too much is ahead");
-            if again {
-                break;
-            }
+        }
+        if nothing >= HOLDS
+            && let Some(block) = way.again().filter(|_| !to_sound)
+        {
+            told.extend(sound.comes(&block));
+            nothing = 0;
         }
         told.extend(sound.plays());
+        nothing += 1;
         for told in told.iter().filter(|_| !from_sound) {
             told.check().unwrap();
             way.played(told);
+            nothing = 0;
         }
         if way.ended().is_some() {
             return step;
@@ -100,7 +108,7 @@ fn a_late_piece_leaves_a_pause_and_loses_nothing() {
     way.sound(&given[..LEAD]);
     let mut speaker = Sound::default();
     for _ in 0..100 {
-        while let Some(block) = way.due().filter(|block| Some(block) != way.newest.as_ref()) {
+        while let Some(block) = way.due() {
             speaker.comes(&block);
             way.taken(block);
         }
@@ -124,12 +132,8 @@ fn a_stop_ends_it_at_once_and_says_how_much_was_heard() {
         let mut speaker = Sound::default();
         for _ in 0..20 {
             while let Some(block) = way.due() {
-                let again = way.newest.as_ref() == Some(&block);
                 speaker.comes(&block);
                 way.taken(block);
-                if again {
-                    break;
-                }
             }
             speaker.plays().iter().for_each(|told| way.played(told));
         }
@@ -156,18 +160,18 @@ fn it_ends_as_failed_where_the_speaker_started_anew_or_is_gone() {
     way.sound(&sound(240_000));
     let mut speaker = Sound::default();
     while way.heard() < 24_000 {
-        while let Some(block) = way.due().filter(|block| Some(block) != way.newest.as_ref()) {
+        while let Some(block) = way.due() {
             speaker.comes(&block);
             way.taken(block);
         }
         speaker.plays().iter().for_each(|told| way.played(told));
     }
     // As much as may be is handed over, so nothing new is due.
-    while let Some(block) = way.due().filter(|block| Some(block) != way.newest.as_ref()) {
+    while let Some(block) = way.due() {
         way.taken(block);
     }
     let took = run(&mut way, &mut Sound::default(), 50, |_| [false; 2]);
-    assert_eq!((took, way.ended()), (0, Some(PlayedEnd::Failed)));
+    assert_eq!((took, way.ended()), (HOLDS, Some(PlayedEnd::Failed)));
     let mut alone = Way::new("say-2");
     alone.sound(&sound(LEAD));
     alone.nobody();
