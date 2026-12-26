@@ -672,14 +672,26 @@ impl Act {
         }
     }
 
-    /// One turn of the loop at `now_us`, never blocking: reads what came,
-    /// gives each new request its turn or passes it over, and sends a step's
-    /// next move when its turn comes.
-    pub fn poll(&mut self, now_us: u64) {
-        for (ended, went) in self.left.take().iter().flat_map(Ended::left) {
-            // The last one's own list knows better, if it came to write that end.
+    /// The ends the last `pai-act` left untold, each unless somebody knows better.
+    fn end_what_was_left(&mut self, now_us: u64) {
+        let Some(last) = self.left.take() else {
+            return;
+        };
+        let mut again = false;
+        for (ended, went) in Ended::left(&last) {
+            // Its own list, if it came to write that end.
             if self.ended.holds().knows_the_end_of(&ended.ask) {
                 continue;
+            }
+            // Its part's: a line whose words came with the ask is the voice's, which is still saying it
+            // or has told its end.
+            match act_ends::find(&self.lists, lists_of(ended.who), &ended.ask) {
+                Where::Held | Where::Ended(_) => continue,
+                Where::Unreadable => {
+                    again = true;
+                    continue;
+                }
+                Where::Nobody | Where::NoList => {}
             }
             (self.note)(format!(
                 "act/request {}: left by the last pai-act",
@@ -687,6 +699,15 @@ impl Act {
             ));
             self.end(ended, went, "not_known", now_us);
         }
+        // What is ended by now is on its own list, so none is told twice.
+        self.left = again.then_some(last);
+    }
+
+    /// One turn of the loop at `now_us`, never blocking: reads what came,
+    /// gives each new request its turn or passes it over, and sends a step's
+    /// next move when its turn comes.
+    pub fn poll(&mut self, now_us: u64) {
+        self.end_what_was_left(now_us);
         self.read(now_us);
         self.look_at_library(now_us);
         let gate = self.gate(now_us);
@@ -5581,6 +5602,75 @@ mod tests {
             ("9-1", Some("late"))
         );
         assert!(heard.recv(Duration::ZERO).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A line whose words came with the ask (the updater's, a skill's) is the voice's own, and goes on
+    /// while `pai-act` begins again: the voice tells its end, and the next `pai-act` tells none.
+    #[test]
+    fn a_line_the_voice_still_says_is_not_ended_by_the_next_pai_act() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-lv-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut heard = bus
+            .subscribe_typed(ActProgress::TOPIC, "test", ActProgress::TYPE)
+            .unwrap();
+        let mut voice = act_ends::ActEnds::on(&bus, "voice").unwrap();
+        let soon = std::time::Instant::now() + Duration::from_secs(9);
+        for id in ["said", "over"] {
+            assert!(voice.holds().takes(has(id, pai_msgs::Actor::Voice), soon));
+        }
+        let over = pai_msgs::RobotOutcome {
+            ask: "over".to_owned(),
+            cause: None,
+            who: pai_msgs::Actor::Voice,
+            what: "say".to_owned(),
+            outcome: Went::Did,
+            why: None,
+            by: None,
+            by_ask: None,
+            from: None,
+            at_us: 5,
+            took_ms: 2_400,
+            undone: Vec::new(),
+            heard: None,
+        };
+        voice.tell(5, &over).unwrap();
+        let of = |id: &str| pai_msgs::ActHeld {
+            id: id.to_owned(),
+            from: pai_msgs::ActFrom::Part,
+            kind: Some(pai_msgs::ActionKind::Talk),
+            asked_by: None,
+            cause: None,
+            what: None,
+            since_us: 1,
+        };
+        assert!(heard.recv(Duration::ZERO).unwrap().is_some(), "the voice's");
+        for (id, why) in [
+            ("said", None),
+            ("over", None),
+            ("nobodys", Some("not_known")),
+        ] {
+            let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+            act.left = Some(ActNow {
+                voice: pai_msgs::ActQueue {
+                    now: Some(of(id)),
+                    waiting: Vec::new(),
+                },
+                ..ActNow::default()
+            });
+            act.end_what_was_left(9);
+            act.end_what_was_left(10);
+            let told = heard.recv(Duration::ZERO).unwrap();
+            let told = told.map(|message| message.parse::<ActProgress>().unwrap());
+            assert_eq!(
+                told.as_ref().and_then(|end| end.why.as_deref()),
+                why,
+                "{id}"
+            );
+            assert!(heard.recv(Duration::ZERO).unwrap().is_none(), "{id}, once");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
