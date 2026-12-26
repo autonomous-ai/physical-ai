@@ -911,12 +911,12 @@ fn main() -> io::Result<()> {
             }
             thread::sleep(Duration::from_millis(5));
         };
-        // Until its answer is over and the speaker is quiet; whatever comes, 16 s.
+        // Until its answer is over and the speaker is quiet; whatever comes, 24 s: a care answer takes 13.
         let mut began = None;
         let mut quiet = (Instant::now(), sound_us.load(Ordering::Relaxed));
         // When it was stopped, and what had sounded by then.
         let mut stopped: Option<(Instant, u64)> = None;
-        while ended.elapsed() < Duration::from_secs(16) {
+        while ended.elapsed() < Duration::from_secs(24) {
             thread::sleep(Duration::from_millis(10));
             let sound = sound_us.load(Ordering::Relaxed);
             if sound != quiet.1 {
