@@ -32608,3 +32608,26 @@ fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
         );
     }
 }
+
+/// The last bound is on the sum, independent of a move's own reach. A
+/// cut is reported once until the goal comes back inside. A bad encoder
+/// count is still a fault, as it is for the head.
+#[test]
+fn the_combined_arm_goal_is_bounded_by_the_active_window() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(1));
+    let mut bus = Bus::new(&mut lamp, &mut clock, Some(lamp_4ace_standing()));
+    for (joint, window) in ARM.into_iter().zip(bus.arm_windows) {
+        let (low, high) = window;
+        for (wanted, edge) in [(low - 1, low), (high + 1, high)] {
+            assert_eq!(bus.bound_goal(joint, wanted, window), edge);
+            assert_eq!(bus.bound_goal(joint, edge, window), edge);
+            assert!(bus.cutting[joint.index()]);
+            assert_eq!(bus.bound_goal(joint, low + 1, window), low + 1);
+            assert!(!bus.cutting[joint.index()]);
+        }
+        assert_eq!(
+            bus.bound_goal(joint, ENCODER_MAX + 1, window),
+            ENCODER_MAX + 1
+        );
+    }
+}
