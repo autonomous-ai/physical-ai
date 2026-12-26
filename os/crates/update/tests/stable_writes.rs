@@ -1130,6 +1130,11 @@ const EDITED: &[(&str, &str, &str)] = &[
         "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
         "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): the app can't reach the lamp while it is gone.\nStartLimitIntervalSec=0\n",
     ),
+    (
+        "product/pai-health.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody says which part is down while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.

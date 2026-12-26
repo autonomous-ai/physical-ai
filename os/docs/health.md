@@ -141,8 +141,8 @@ time go in, a `Health` comes out):
   another process each time, and systemd says that it started it after a fall
   (`NRestarts`; a start or a restart somebody asks for is none). From the
   second fall on it is `warn` at least, `keeps falling, started again N
-  times`, until its present run has outlived the longest of those that ended
-  so. One that falls before it can say anything is stale or missing.
+  times`, until its present run has outlived the longest of those between its
+  falls. How long it had run before the first doesn't count. One that falls before it can say anything is stale or missing.
 - **Stale.** A part that was well and is not heard from for longer than
   the stale time (more than 5000 ms, to the millisecond) is `stale`, and
   its message is `not heard from for N s`, in whole seconds, not rounded

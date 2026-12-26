@@ -3,8 +3,8 @@
 //!
 //! A part's reports coming from another process than before show a new start, and systemd tells one
 //! after a fall from one that was asked for, as at an update ([`after_a_fall`]). A part that fell,
-//! and fell again, keeps falling until its present run has outlived the longest of those that ended
-//! so. No time is set for it.
+//! and fell again, keeps falling until its present run has outlived the longest of those between its
+//! falls. How long it had run well before the first says nothing of that. No time is set for it.
 use crate::parts::{one_line, relevel};
 use pai_msgs::{Health, Level};
 use std::{
@@ -27,7 +27,8 @@ struct Run {
     /// How long the run before took up to this one's start, while it isn't known yet whether it
     /// ended in a fall.
     before: Option<(Duration, Receiver<bool>)>,
-    /// The runs before this one that ended in a fall, and the longest of them, up to the next start.
+    /// How often it has fallen, and the longest run between two falls, up to the next start; after the
+    /// first fall alone, the run before it, which the present one outlives to be well again.
     fell: u64,
     longest: Duration,
 }
@@ -38,6 +39,8 @@ impl Run {
             return;
         };
         match fell.try_recv() {
+            // The run that ended in the first fall was a good one: it doesn't count from the second on.
+            Ok(true) if self.fell < 2 => (self.fell, self.longest) = (self.fell + 1, *took),
             Ok(true) => (self.fell, self.longest) = (self.fell + 1, self.longest.max(*took)),
             Ok(false) | Err(mpsc::TryRecvError::Disconnected) => {
                 (self.fell, self.longest) = (0, Duration::ZERO);
@@ -220,6 +223,26 @@ mod tests {
             Some("pai-ears.service")
         );
         assert_eq!(unit("0::/user.slice/session-1.scope\n"), None);
+    }
+
+    /// Reviewer 5's case: ten good hours, two falls three seconds apart, and well from then on.
+    #[test]
+    fn a_long_good_run_before_the_first_fall_does_not_count() {
+        let start = Instant::now();
+        let at = |s: u64| start + Duration::from_secs(s);
+        let mut falls = Falls::default();
+        falls.heard("eyes", "a", at(0), || Some(10), |_| after(true));
+        falls.heard("eyes", "b", at(36_000), || Some(11), |_| after(true));
+        falls.heard("eyes", "b", at(36_003), || None, |_| after(true));
+        falls.heard("eyes", "c", at(36_008), || Some(12), |_| after(true));
+        assert_eq!(told(&mut falls, Level::Ok, "").0, Level::Warn);
+        falls.heard("eyes", "c", at(36_017), || None, |_| after(true));
+        assert_eq!(told(&mut falls, Level::Ok, "").0, Level::Ok);
+        // One fall in a while, and well for longer than before it: the next is a first one again.
+        falls.heard("eyes", "d", at(80_000), || Some(13), |_| after(true));
+        falls.heard("eyes", "d", at(130_000), || None, |_| after(true));
+        falls.heard("eyes", "e", at(130_005), || Some(14), |_| after(true));
+        assert_eq!(told(&mut falls, Level::Ok, "").0, Level::Ok);
     }
 
     #[test]
