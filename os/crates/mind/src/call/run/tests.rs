@@ -1332,6 +1332,40 @@ async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
     assert_eq!(finished.asked().len(), 3);
 }
 
+/// With `--judge talk` the stream's model is asked first whether they have finished, and once it has said no, the talk's is
+/// asked whether to go on waiting.
+#[tokio::test]
+async fn after_middle_the_talks_model_says_how_long_to_wait() {
+    let asks = |to_whom: &[&str], finished: &[&str]| {
+        let script =
+            |words: &[&str]| Scripted::new(words.iter().map(|word| Turn::says(&[*word])).collect());
+        Arc::new(AtAPause {
+            to_whom: script(to_whom),
+            finished: script(finished),
+        })
+    };
+    let (streams, talks) = (asks(&[], &["middle"]), asks(&["lamp"], &["wait", "done"]));
+    let mut lamp = Lamp::looking_for_answers(
+        "pause-talks",
+        Some(streams.clone()),
+        Some(talks.clone()),
+        None,
+        None,
+    );
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, first) = paused(&mut lamp, &mut pauses).await;
+    let mut said = vec![first.finished];
+    let by = Instant::now() + Duration::from_secs(10);
+    while said.last() != Some(&Finished::Yes) {
+        assert!(Instant::now() < by, "{said:?}");
+        said.extend(answer(&mut pauses).map(|said| said.finished));
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert_eq!(said, [Finished::No, Finished::No, Finished::Yes]);
+    let asked = [&streams, &talks].map(|model| model.finished.asked().len());
+    assert_eq!(asked, [1, 2]);
+}
+
 /// The model takes longer than a pause may last by its sound: until its answer is there the mind says that it is asking,
 /// so often that one lost message cuts nobody off.
 #[tokio::test]

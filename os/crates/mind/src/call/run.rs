@@ -311,8 +311,9 @@ pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
 pub struct Asking {
     pub model: Arc<dyn Model>,
     /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
-    /// ([`for_me::YOURS_FIRST`]). `model` is asked all else, and this too where the sound was like a stop, as the
-    /// question has more words there, counted on that one.
+    /// ([`for_me::YOURS_FIRST`]), and of a pause at which `model` said that they hadn't finished, whether to go on waiting.
+    /// `model` is asked all else, and whom too where the sound was like a stop, as the question has more words there,
+    /// counted on that one.
     pub talks: Option<Arc<dyn Model>>,
     pub runtime: tokio::runtime::Handle,
     /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
@@ -565,7 +566,10 @@ impl Asking {
         let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
             return false;
         };
-        let (model, told) = (Arc::clone(&self.model), told.clone());
+        // The model that took whole words for the middle of a sentence went on saying so, up to 17 times in a row, and the
+        // line stayed open for 13 s (the PM on #12992, 26 Dec).
+        let again = (self.talks.as_ref()).filter(|_| !pause.waited.is_empty());
+        let (model, told) = (Arc::clone(again.unwrap_or(&self.model)), told.clone());
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
         let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
         let waited = pause.waited.clone();
