@@ -1315,16 +1315,35 @@ async fn a_line_over_before_no_answer_came_is_asked_once_more() {
 /// finished was asked once.
 #[tokio::test]
 async fn an_answer_is_begun_on_the_better_words_of_its_pause() {
-    let (first, better) = ("Hey Lamp, what dime is it?", "Hey Lamp, what time is it?");
+    better_at_pause(
+        "better",
+        "Hey Lamp, what dime is it?",
+        "Hey Lamp, what time is it?",
+        true,
+        0,
+    )
+    .await;
+}
+
+/// An ordinary line needs another judgment on the new words, but its
+/// corrected reply should survive whether the first reading comes back or not.
+#[tokio::test]
+async fn the_better_reply_waits_for_the_new_judgment() {
+    for (name, coming) in [("better-end", false), ("better-coming", true)] {
+        better_at_pause(name, "What dime is it?", "What time is it?", coming, 2).await;
+    }
+}
+
+async fn better_at_pause(name: &str, first: &str, better: &str, coming: bool, judgments: usize) {
     let model = Arc::new(AtAPause {
-        to_whom: Scripted::new(vec![]),
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]); judgments]),
         finished: Scripted::new(vec![Turn::says(&["answer"])]),
     });
     let talker = Scripted::new(vec![
         Turn::says(&["Ten."]),
         Turn::says(&["Half past nine."]),
     ]);
-    let mut lamp = Lamp::with_talker("better", Some(model.clone()), Some(talker.clone()));
+    let mut lamp = Lamp::with_talker(name, Some(model.clone()), Some(talker.clone()));
     let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
     let answering = lamp.answering();
     lamp.room();
@@ -1344,9 +1363,15 @@ async fn an_answer_is_begun_on_the_better_words_of_its_pause() {
     let by = Instant::now() + Duration::from_secs(10);
     let decision = loop {
         assert!(Instant::now() < by, "never answered");
-        for (words, again, reader) in [(first, "coming", "parakeet"), (better, "better", "nova")] {
+        let two = [
+            (first, Some("coming"), "parakeet"),
+            (better, Some("better"), "nova"),
+        ];
+        let one = [(better, None, "nova")];
+        let readings = if coming { &two[..] } else { &one[..] };
+        for &(words, again, reader) in readings {
             line["words"] = words.into();
-            line["again"] = again.into();
+            line["again"] = json!(again);
             line["sound"]["heard_by"] = reader.into();
             lamp.lines.publish_json(monotonic_us(), &line).unwrap();
         }
@@ -1358,6 +1383,7 @@ async fn an_answer_is_begun_on_the_better_words_of_its_pause() {
     assert_eq!(decision.cause_id, "l-1");
     assert_eq!(asked_of(&talker, 2).await, [first, better]);
     assert_eq!(model.finished.asked().len(), 1);
+    assert_eq!(model.to_whom.asked().len(), judgments, "{name}");
     lamp.stop.store(true, Ordering::Relaxed);
     answering.join().unwrap().unwrap();
 }
@@ -1367,9 +1393,10 @@ async fn an_answer_is_begun_on_the_better_words_of_its_pause() {
 /// whole line.
 #[tokio::test]
 async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
-    for (name, whole, asks) in [
-        ("pause-talk", "What time is it?", 1),
-        ("pause-more", "What time is it in London?", 2),
+    for (name, whole, sure, judgments, asks) in [
+        ("pause-talk", "What time is it?", None, 1, 1),
+        ("pause-sure", "What time is it?", Some(99), 2, 1),
+        ("pause-more", "What time is it in London?", None, 2, 2),
     ] {
         let model = Arc::new(AtAPause {
             to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
@@ -1377,14 +1404,14 @@ async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
         });
         let turns = vec![Turn::says(&["Half past nine."]); 2];
         let talker = Scripted::new(turns);
-        let mut lamp = Lamp::with_talker(name, Some(model), Some(talker.clone()));
+        let mut lamp = Lamp::with_talker(name, Some(model.clone()), Some(talker.clone()));
         let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
         let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
         let answering = lamp.answering();
         let (until_us, _) = paused(&mut lamp, &mut pauses).await;
         talk_begun(&talker).await;
         let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
-            "who": null, "start_us": until_us - 900_000, "words": whole});
+            "who": null, "start_us": until_us - 900_000, "words": whole, "person_sure": sure});
         lamp.lines.publish_json(monotonic_us(), &over).unwrap();
         let by = Instant::now() + Duration::from_secs(10);
         let decision = loop {
@@ -1395,12 +1422,48 @@ async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
             tokio::time::sleep(Duration::from_millis(2)).await;
         };
         assert_eq!(decision.cause_id, "l-1");
+        assert_eq!(model.to_whom.asked().len(), judgments, "{name}");
         let asked = talker.asked();
         assert_eq!(asked.len(), asks, "{whole}");
         assert!(crate::aloud::same_words(&asked[asks - 1].words, whole));
         lamp.stop.store(true, Ordering::Relaxed);
         answering.join().unwrap().unwrap();
     }
+}
+
+/// The provisional yes cannot release the waiting reply when a late
+/// voice changes the judge's mind.
+#[tokio::test]
+async fn a_final_no_lets_the_waiting_reply_go_unsaid() {
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["person"])]),
+        finished: Scripted::new(vec![Turn::says(&["done"])]),
+    });
+    let talker = Scripted::new(vec![Turn::says(&["Half past nine."])]);
+    let mut lamp = Lamp::with_talker("pause-unsaid", Some(model.clone()), Some(talker.clone()));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
+    let answering = lamp.answering();
+    let (until_us, _) = paused(&mut lamp, &mut pauses).await;
+    talk_begun(&talker).await;
+    let over = json!({"line":"l-1", "final":true, "called":{"open":false},
+        "start_us":until_us - 900_000, "words":"what time is it?",
+        "sound":{"for_ms":900, "voice":61}});
+    lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+    assert!(!lamp.settled("l-1").await.called.open);
+    let by = Instant::now() + Duration::from_secs(10);
+    while lamp.mind.as_ref().unwrap().has_a_talk_begun("l-1") {
+        assert!(
+            Instant::now() < by,
+            "reply still waiting after a settled no"
+        );
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    lamp.stop.store(true, Ordering::Relaxed);
+    answering.join().unwrap().unwrap();
+    assert_eq!(model.to_whom.asked().len(), 2);
+    assert_eq!(talker.asked().len(), 1);
+    assert!(decisions.recv(Duration::from_millis(1)).unwrap().is_none());
 }
 
 /// A judge that began after the line was judged: nobody had how its reading went, so it is judged by the

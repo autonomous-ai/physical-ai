@@ -166,6 +166,26 @@ struct Pause {
     taken: bool,
 }
 
+impl Pause {
+    /// The final line can repeat the first reading while the second one is on
+    /// its way. Keep the reply already begun for that second reading too.
+    fn answered_words(&self, end: &HearingLine) -> bool {
+        let Some(words) = end.words.as_deref() else {
+            return false;
+        };
+        self.heard
+            .words
+            .as_deref()
+            .is_some_and(|before| same_words(before, words))
+            || (self.heard.again == Some(ReadAgain::Better)
+                && end.again == Some(ReadAgain::Coming)
+                && self
+                    .room
+                    .as_ref()
+                    .is_some_and(|room| room.asked_with(words)))
+    }
+}
+
 /// A pause to ask the model about ([`Call::pauses_to_ask`]).
 #[derive(Debug, PartialEq, Eq)]
 pub struct AtAPause {

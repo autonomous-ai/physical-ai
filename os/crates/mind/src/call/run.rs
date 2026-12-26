@@ -680,6 +680,7 @@ pub fn serve(
             }
         });
         own.read();
+        let mut keep_begun = Vec::new();
         any |= take(&mut lines, &mut counts, |message| {
             match message.parse::<HearingLine>() {
                 Ok(line) if line.check().is_ok() => {
@@ -692,13 +693,16 @@ pub fn serve(
                     }
                     let before = call.stop_stands(&line.line).filter(|_| line.r#final);
                     let now_us = clock_now();
-                    let provisional = line.r#final
+                    if line.r#final
                         && call
                             .lines
                             .iter()
                             .find(|known| known.id == line.line && !known.heard)
                             .and_then(|known| known.pause.as_ref())
-                            .is_some_and(|pause| pause.room.is_some());
+                            .is_some_and(|pause| pause.answered_words(&line))
+                    {
+                        keep_begun.push(line.line.clone());
+                    }
                     let sounds = call.sounds(&line.line);
                     call.words_in(&line, now_us, || {
                         let seen = as_seen(bus, line.clone());
@@ -709,12 +713,6 @@ pub fn serve(
                         heard.sounds = sounds;
                         Some(heard.room(&world))
                     });
-                    if provisional
-                        && call.over_as_it_paused(&line.line).is_none()
-                        && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
-                    {
-                        mind.drop_begun(&line.line, "changed_at_end");
-                    }
                     // Why a near hearing called or didn't: how its words open, by
                     // kind, never which words (hear-m2, #12464, 24 Dec: 0.899 and
                     // 0.843 didn't, and nothing told why).
@@ -961,7 +959,12 @@ pub fn serve(
                     .is_some()
             });
             if let Some((asking, _)) = asked {
-                if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {
+                // A fresh judgment needn't cost the reply too. A settled no
+                // drops it, and first_of checks who spoke and what changed
+                // before a settled yes can use it.
+                if let Some((mind, talk)) = asking.talk.as_ref().zip(talk)
+                    && !(keep_begun.contains(&id) && mind.has_a_talk_begun(&id))
+                {
                     mind.begin(talk, &asking.runtime);
                 }
             } else {

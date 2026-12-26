@@ -135,6 +135,10 @@ impl Sounds {
 }
 
 impl Room {
+    pub(crate) fn asked_with(&self, words: &str) -> bool {
+        crate::aloud::same_words(&self.words, words)
+    }
+
     /// Only the shared window and new speech count. A head turn can evict
     /// an old utterance from a full list without changing the conversation.
     pub(crate) fn still_applies(&self, now: &Self, same_source: bool) -> bool {
@@ -142,7 +146,7 @@ impl Room {
             .before
             .partition_point(|(event, _)| now.oldest.is_some_and(|oldest| *event < oldest));
         self.forgot_us == now.forgot_us
-            && crate::aloud::same_words(&self.words, &now.words)
+            && self.asked_with(&now.words)
             && self.person_sure == now.person_sure
             && self.saying == now.saying
             && self.turned == now.turned
