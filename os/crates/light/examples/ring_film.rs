@@ -20,9 +20,18 @@ use std::time::Duration;
 
 struct Film(Arc<File>);
 
+/// In one write, as three threads write here.
+fn line(film: &File, text: &str) -> io::Result<()> {
+    let mut film = film;
+    film.write_all(format!("{text}\n").as_bytes())
+}
+
 impl FrameSink for Film {
     fn write_frame(&mut self, frame: &EncodedFrame) -> io::Result<()> {
-        writeln!(&*self.0, "frame\t{}\t{}", monotonic_us(), frame.peak())
+        line(
+            &self.0,
+            &format!("frame\t{}\t{}", monotonic_us(), frame.peak()),
+        )
     }
 }
 
@@ -40,7 +49,10 @@ fn main() -> io::Result<()> {
             if let Ok(Some(message)) = voice.recv(Duration::from_secs(1))
                 && let Ok(said) = message.parse::<VoiceState>()
             {
-                let _ = writeln!(&*says, "voice\t{}\t{:?}", monotonic_us(), said.state);
+                let _ = line(
+                    &says,
+                    &format!("voice\t{}\t{:?}", monotonic_us(), said.state),
+                );
             }
         }
     });
@@ -51,11 +63,8 @@ fn main() -> io::Result<()> {
                 && let Ok(one) = message.parse::<SpeakerPlayed>()
             {
                 let (now, level) = (monotonic_us(), one.level);
-                let _ = writeln!(
-                    &*sounds,
-                    "played\t{now}\t{}\t{}\t{level}",
-                    one.start_us, one.end_us
-                );
+                let sounded = format!("{}\t{}\t{level}", one.start_us, one.end_us);
+                let _ = line(&sounds, &format!("played\t{now}\t{sounded}"));
             }
         }
     });
