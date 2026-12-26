@@ -320,6 +320,7 @@ NEWS = (("my driving test is tomorrow", "Good luck tomorrow!"), ("my sister has 
         ("the cat has been hiding all day", "I hope she comes out soon."), ("I start piano lessons tonight", "I can not wait to hear you."),
         ("my friend from Porto is visiting", "What fun, enjoy it."), ("I am reading a book about whales", "Tell me the best part."))
 ANA = "p-24d4b96f58da6d4a"
+BEN = "p-5b6c7d8e9f001122"
 
 
 def returns(draw):
@@ -356,6 +357,82 @@ def returns(draw):
     turns.append({"again": True, "first_ms": 400, "every_ms": 20, "say": "Welcome back, Ana!"})
     thoughts.append({"again": True, "first_ms": 700, "every_ms": 5, "say": "thought: a quiet desk\nactions: nothing"})
     return events, turns, cases, None, thoughts
+
+
+# A person's first day: what Ana tells the lamp, whether she asks it to keep that (then its words as it keeps them), the same asked for
+# in her words and in others, and what the answer has to have of it. The first ten are for an odd number, the others for an even one.
+FIRST_DAY = (
+    ("my sister Mara gets here on Sunday", None, "when does my sister get here", "who is visiting me this weekend", "sunday"),
+    ("remember that the spare key is under the blue pot", "The spare key is under the blue pot", "where is the spare key", "I am locked out, what now", "blue pot"),
+    ("I am allergic to walnuts", None, "what am I allergic to", "can I eat this walnut cake", "allergic to walnuts"),
+    ("remember that the wifi password is on the back of the router", "The wifi password is on the back of the router", "where is the wifi password", "how do guests get online here", "back of the router"),
+    ("my dentist appointment is on the seventh", None, "when is my dentist appointment", "when do I get my teeth looked at", "seventh"),
+    ("remember that I parked on level four", "They parked on level four", "where did I park", "which floor is my car on", "level four"),
+    ("our cat is called Biscuit", None, "what is our cat called", "what is the name of my pet", "biscuit"),
+    ("remember that Jonas lent me the ladder", "Jonas lent them the ladder", "who lent me the ladder", "whom do I have to give something back", "jonas"),
+    ("I start my new job at the library in March", None, "when do I start my new job", "where am I going to work", "library"),
+    ("remember that the fern wants water on Mondays", "The fern wants water on Mondays", "when does the fern want water", "is there anything to do for my plants", "mondays"),
+    ("my daughter plays the cello", None, "what does my daughter play", "which instrument is my girl learning", "cello"),
+    ("remember that the paint in the hall is called Oat Milk", "The paint in the hall is called Oat Milk", "what is the paint in the hall called", "which colour do I need for touching up the wall", "oat milk"),
+    ("I grew up in Porto", None, "where did I grow up", "which city was I a child in", "porto"),
+    ("remember that the plumber comes on Thursday at nine", "The plumber comes on Thursday at nine", "when does the plumber come", "who is going to fix the sink", "plumber comes on thursday"),
+    ("I can't stand coriander", None, "which herb can't I stand", "what should I leave out of my soup", "coriander"),
+    ("remember that my passport is in the green folder", "Their passport is in the green folder", "where is my passport", "what do I need for the airport and where is it", "green folder"),
+    ("I run ten kilometres every Saturday", None, "how far do I run every Saturday", "what exercise do I do", "ten kilometres"),
+    ("remember that Tom's birthday is on the ninth of May", "Tom's birthday is on the ninth of May", "when is Tom's birthday", "whom do I need a present for in spring", "ninth of may"),
+    ("my favourite film is Paris, Texas", None, "what is my favourite film", "what shall we watch tonight that I love", "paris, texas"),
+    ("remember that the bins go out on Tuesday night", "The bins go out on Tuesday night", "when do the bins go out", "is it time to take the rubbish down", "tuesday night"),
+)
+
+
+def first_days(draw, number):
+    """Ana's first day with the lamp, and what is left of it on the two after: ten things told, five of them to keep. The next day she
+    asks for each, half of them in other words, and somebody else, whom the lamp knows too, asks for five; the day after the two of them
+    ask for the other half the other way round. What memory gives the talk is counted, never what a model says."""
+    facts = list(FIRST_DAY[:10] if number % 2 else FIRST_DAY[10:])
+    draw.shuffle(facts)
+    events, turns, cases, now = [(3, "arrive"), (3, f"known {ANA}")], [], [], 10.0
+    for heard, kept, *_ in facts:
+        events.append((now - 2.5, f"speak {at(now)} Hey Lamp, {heard}."))
+        turn = {"when": heard.lower(), "first_ms": 400, "every_ms": 20}
+        if kept:
+            turns += [{**turn, "calls": [{"name": "remember", "arguments": {"text": kept}}]}, {"role": "tool", "first_ms": 300, "say": "I'll keep that."}]
+        else:
+            turns.append({**turn, "say": "Oh, nice to know."})
+        now += draw.choice((9, 10, 11))
+    events.append((now, "leave"))
+    day, ways = 86400, {n: draw.random() < 0.5 for n in range(len(facts))}
+    # Who comes, on which day, and what they ask: the number of the fact, and whether in other words.
+    first, second = [n for n in ways if ways[n]], [n for n in ways if not ways[n]]
+    visits = [(1, ANA, [(n, ways[n]) for n in ways]), (1, BEN, [(n, not ways[n]) for n in draw.sample(range(10), 5)]),
+              (2, BEN, [(n, ways[n]) for n in first]), (2, ANA, [(n, not ways[n]) for n in second])]
+    for visit, (days, who, asked) in enumerate(visits):
+        came = max(now + 40, days * day + draw.randrange(0, 3600)) if visit % 2 == 0 else now + 60
+        events += [(now + 25, f"pass {came - 3:.1f}"), (came, "face new"), (came, f"known {who}"), (came, "arrive")]
+        now = came + 8
+        for n, others in asked:
+            heard, kept, same, other, has = facts[n]
+            words = other if others else same
+            if who == BEN:
+                words = said_of_ana(words)
+            events.append((now - 2.5, f"speak {at(now)} Hey Lamp, {words}?"))
+            cases.append({"line": words, "day": days + 1, "who": "her" if who == ANA else "somebody else", "words": "other" if others else "same",
+                          "kept": bool(kept), "has": has, "heard": heard})
+            now += draw.choice((9, 10, 11))
+        events.append((now, "leave"))
+    events.append((now + 6, "end"))
+    turns.append({"again": True, "first_ms": 300, "every_ms": 20, "say": "Mm."})
+    return events, turns, cases
+
+
+def said_of_ana(words):
+    """The same asked by somebody else, of her."""
+    words = f" {words} "
+    for hers, said in ((" do I ", " does Ana "), (" am I ", " is Ana "), (" I am ", " Ana is "), (" was I ", " was Ana "), (" did I ", " did Ana "),
+                       (" can I ", " can Ana "), (" can't I ", " can't Ana "), (" should I ", " should Ana "), (" that I love ", " that Ana loves "),
+                       (" me ", " Ana "), (" my ", " Ana's "), (" our ", " Ana's ")):
+        words = words.replace(hers, said)
+    return words.strip()
 
 
 # Names that nothing else in the lamp's words has, and things of two words that share one.
@@ -796,14 +873,15 @@ def arrivals(draw):
 
 
 KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
+         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns, "first-days": first_days}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     draw = ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](draw), None, None)[:5]
+    of = (draw, int(seed)) if kind == "first-days" else (draw,)
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](*of), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

@@ -332,6 +332,8 @@ SCENES = {
     "made-slide": dict(made="slides", at="10:00", speed=1, run=LOOP),
     "made-company": dict(made="company", at="10:00", speed=1, owner="Ana", run=LOOP),
     "made-stops": dict(made="stops", at="10:00", speed=1, run=LOOP),
+    # With the meaning search a lamp has (PAI_SCENE_MEANING: the folder of its model), else by words alone.
+    "made-first-days": dict(made="first-days", at="10:00", speed=1, owner="Ana", run=LOOP),
     "made-forgets": dict(made="forgets", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "made-forgets-more": dict(made="forgets-more", at="10:00", speed=1, record=True, pages=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "power-gone": dict(file="power-gone.scene", before="power-gone-before.scene", at="10:00", speed=1,
@@ -522,6 +524,11 @@ def run_command(scene, folder, kit_port, listen_port):
     return args + ["--listen", f"127.0.0.1:{listen_port}"]
 
 
+# The product's own model for memory's search by meaning (deploy/product/pai-memory.service).
+MEANING = {"PAI_MEMORY_SEMANTIC_MODEL_SHA256": "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452",
+           "PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037"}
+
+
 def child_environment(release_dir):
     """The run's environment: the built programs first, and no XDG_RUNTIME_DIR, or a Linux lamp puts its bus
     under /run/user and the recorder (which reads DIR/bus) hears nothing."""
@@ -702,6 +709,8 @@ def run(arguments):
         # Put on as from the store, before the lamp's own are.
         shutil.copytree(os.path.join(SCENE_FILES, "skills", spec["skill"]), os.path.join(folder, "skills", spec["skill"]))
     environment = child_environment(release_dir) | spec.get("env", {})
+    if os.environ.get("PAI_SCENE_MEANING"):
+        environment |= {"PAI_MEMORY_SEMANTIC": "on", "PAI_MEMORY_SEMANTIC_MODEL": os.environ["PAI_SCENE_MEANING"]} | MEANING
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
     loads = [os.getloadavg()[0]]

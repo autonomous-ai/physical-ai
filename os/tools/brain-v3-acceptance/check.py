@@ -53,7 +53,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("made-asleep",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("made-first-days", "come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
@@ -5727,6 +5727,28 @@ ARRIVAL_TOLD_US, SECOND_TOLD_US = 2_000_000, 6_000_000
 RETURN_QUIET_US = 13_000_000
 AWAY_TOLD = re.compile(r"you had not seen them for (?:less than )?(a|\d+) (s|min|h|days)\b")
 UNITS_S = {"s": 1, "min": 60, "h": 3600, "days": 86400}
+
+
+def scene_made_first_days(messages, report, args, requests):
+    """What somebody told the lamp on their first day is in what the talk is given when they ask for it on the next two, and when somebody
+    else does: the fact itself, with whose it is. What memory brings is counted here, whatever a model makes of it."""
+    lines = heard_lines(messages)
+    for number, case in enumerate(the_cases(report, args), 1):
+        name = f"{number}-day{case['day']}-{case['who'].replace(' ', '-')}-{'kept' if case['kept'] else 'told'}-{case['words']}"
+        line = next((m for m in lines if case["line"].lower() in m.payload["text"].lower()), None)
+        if line is None:
+            one_case(report, name, ["the question was never heard: not played"], "")
+            continue
+        asked = [r for r in requests or [] if line.at_us - 1_000_000 <= request_us(r) < line.at_us + 8_000_000
+                 and any(case["line"].lower() in t for t in texts(r, newest=True))]
+        # The lines memory gave: a question asked before has none of the answer.
+        found = [part.strip() for r in asked for t in texts(r) for part in t.splitlines() if case["has"] in part and case["line"].lower() not in part]
+        given = [part for part in found if part.startswith("- ")]
+        wrong = [] if given else [f"\"{case['heard']}\" isn't in any of {len(asked)} request(s)"]
+        hers = [part for part in given if "the person here now" in part]
+        if given and case["who"] != "her" and hers:
+            wrong.append(f"told as theirs who ask: {hers[0][:90]}")
+        one_case(report, name, wrong, given[0][:110] if given else "")
 
 
 def scene_made_returns(messages, report, args, requests):
