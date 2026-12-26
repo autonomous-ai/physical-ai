@@ -3357,6 +3357,63 @@ fn the_lamps_mood_and_health_show_while_fresh() {
     );
 }
 
+/// Each part that isn't well is told with its own words and since when, however its words change, until
+/// it is well; one never heard from too. All of it goes when nobody says the lamp's health any more.
+#[test]
+fn each_part_that_is_not_well_is_told_with_its_words_and_since_when() {
+    let mut run = Replay::new();
+    let item = |name: &str, level: &str, message: &str, age_ms: u64| json!({"name": name, "level": level, "message": message, "age_ms": age_ms});
+    let mut told = |at: u64, level: &str, items: Vec<Value>, missing: Vec<&str>| {
+        let said = json!({"level": level, "message": "", "items": items, "missing": missing});
+        run.feed(Input::Health, "health", at, said);
+        let me = run.world.view(at, false).lamp.clone().unwrap();
+        let unwell = me.unwell.into_iter();
+        (unwell.map(|one| (one.part, one.says, one.since_us))).collect::<Vec<_>>()
+    };
+    let eyes = |says: &str| ("eyes".to_owned(), says.to_owned(), T0);
+    let light = item("light", "ok", "", 100);
+    let first = item("eyes", "warn", "the camera does not open", 0);
+    assert_eq!(
+        told(T0, "warn", vec![first, light.clone()], vec![]),
+        [eyes("the camera does not open")]
+    );
+    let quiet = "the camera does not open; not heard from for 6 s";
+    assert_eq!(
+        told(
+            T0 + 6 * S,
+            "warn",
+            vec![
+                item("eyes", "warn", quiet, 6_000),
+                item("light", "stale", "not heard from for 5 s", 5_000)
+            ],
+            vec!["learn"]
+        ),
+        [
+            eyes(quiet),
+            (
+                "light".to_owned(),
+                "not heard from for 5 s".to_owned(),
+                T0 + S
+            ),
+            (
+                "learn".to_owned(),
+                "has never reported".to_owned(),
+                T0 + 6 * S
+            )
+        ]
+    );
+    let well = item("eyes", "ok", "", 0);
+    assert_eq!(told(T0 + 8 * S, "ok", vec![well, light], vec![]), []);
+    // Ill anew is since then, and with nobody to say it nothing is known.
+    let again = item("eyes", "error", "two\nlines", 0);
+    assert_eq!(
+        told(T0 + 10 * S, "error", vec![again], vec![]),
+        [("eyes".to_owned(), "two lines".to_owned(), T0 + 10 * S)]
+    );
+    let later = run.world.view(T0 + 26 * S, false).lamp.clone().unwrap();
+    assert!(later.unwell.is_empty() && later.health.is_none());
+}
+
 #[test]
 fn the_lamp_waits_on_each_impulse_it_holds_and_on_the_minds_answer() {
     let mut run = Replay::new();

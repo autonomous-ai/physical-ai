@@ -7199,6 +7199,28 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
         !told.contains("folded") && !told.contains(", for "),
         "{told}"
     );
+    // What it needs is the body's to say, once: a head that is propped wants no help to stand up.
+    let warm =
+        json!({"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 0});
+    let body = json!({"part": "body", "level": "error", "says": "Please fold my arm gently down.", "since_us": 0});
+    fell["self"]["unwell"] = json!([body, warm]);
+    let told = now_note(&fell);
+    assert!(
+        told.contains("as you would say it: Please fold my arm gently down.\n"),
+        "{told}"
+    );
+    assert_eq!(told.matches("fold my arm").count(), 1, "{told}");
+    assert!(
+        !told.contains("sets you upright") && told.contains("the camera does not open"),
+        "{told}"
+    );
+    // Standing, what isn't right with the body is told among the rest.
+    fell["self"]["posture"] = json!({"stand": "standing", "share": 100});
+    let told = now_note(&fell);
+    assert!(
+        told.contains("Not working in you now: body, for "),
+        "{told}"
+    );
     assert!(now_note(&at(0, 100)).contains("with you for 0 s."));
     // Back from a short walk, or here for the first time today: told apart by how long nobody was.
     let mut back = at(0, 100);
@@ -7376,8 +7398,19 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
         "\nYou have not yet learned anybody's face, had your head touched, or been called by your name."
     );
     assert_eq!(now_note(&json!({"at_ms": 100_000, "self": {}})), "");
-    let world = json!({"self": {"meeting": {"updating": false}, "health": "ok"}});
-    assert_eq!(told_world(&world), json!({"self": {"health": "ok"}}));
+    let world = json!({"self": {"meeting": {"updating": false}, "health": "ok",
+        "needs": {"rest": 1}}});
+    assert_eq!(told_world(&world), json!({"self": {"needs": {"rest": 1}}}));
+    // What isn't well with it is told in the part's own words, once.
+    let world = json!({"at_ms": 200_000, "self": {"unwell": [
+        {"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 20_000_000},
+        {"part": "light", "level": "stale", "says": "", "since_us": 188_000_000}]}});
+    assert_eq!(
+        now_note(&world),
+        "\nNot working in you now: light, for 12 s.\n\
+         Working in you, but not as it should: eyes, for 3 min: the camera does not open."
+    );
+    assert_eq!(told_world(&world)["self"], json!({}));
     // Whose a face is, and how long they had been away before (0.245), is for the programs and the
     // thinking.
     let world = json!({"people": [{"track": "f1", "ids": ["f1"], "near": true,

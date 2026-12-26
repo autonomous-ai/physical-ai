@@ -46,6 +46,8 @@ pub struct Now {
     pub waiting: Vec<Waiting>,
     /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
     pub meeting: Option<pai_msgs::SetupMeeting>,
+    /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
+    pub unwell: Vec<pai_msgs::SelfUnwell>,
 }
 
 /// An act that waits for the body, the voice or a skill's turn.
@@ -147,6 +149,7 @@ impl Now {
             light: crate::light_of(world),
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
+            unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
         }
     }
 
@@ -225,11 +228,20 @@ impl Now {
                 text.push_str(&format!("Someone {what}, for {}.\n", long(*since)));
             }
         }
-        if self.posture.as_ref().is_some_and(|now| now.waits_for_hand) {
-            text.push_str(
-                "Your body lies as it fell or was left. You can't get up or move by yourself. What you need is \
-                 somebody who sets you upright with their hands.\n",
-            );
+        // What it waits for the body itself says: that is told here, and not once more among what is unwell.
+        let waits = self.posture.as_ref().is_some_and(|now| now.waits_for_hand);
+        let its_own =
+            |one: &pai_msgs::SelfUnwell| waits && one.part == "body" && !one.says.is_empty();
+        if waits {
+            let needs = match self.unwell.iter().find(|one| its_own(one)) {
+                Some(body) => format!("What you need, as you would say it: {}", body.says),
+                None => {
+                    "What you need is somebody who sets you upright with their hands.".to_owned()
+                }
+            };
+            text.push_str(&format!(
+                "Your body lies as it fell or was left. You can't get up or move by yourself. {needs}\n"
+            ));
         } else if let Some(posture) = &self.posture {
             text.push_str(&format!(
                 "Your body: {}, {}% up",
@@ -257,6 +269,27 @@ impl Now {
                 "A hand is pushing your body, for {}.\n",
                 long(since)
             ));
+        }
+        let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
+        let unwell = self.unwell.iter().filter(|one| !its_own(one));
+        let (off, down): (Vec<_>, Vec<_>) = unwell.partition(works);
+        for (what, parts) in [
+            ("Not working in you now", down),
+            ("Working in you, but not as it should", off),
+        ] {
+            let parts: Vec<String> = (parts.iter())
+                .map(|one| {
+                    let says = if one.says.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {}", one.says)
+                    };
+                    format!("{}, for {}{says}", one.part, long(one.since_us))
+                })
+                .collect();
+            if !parts.is_empty() {
+                text.push_str(&format!("{what}: {}.\n", parts.join("; ")));
+            }
         }
         if let Some(light) = &self.light {
             text.push_str(&crate::light_now(light, now_us));

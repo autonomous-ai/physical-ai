@@ -18,8 +18,8 @@ use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
-    LightShow, LipsRead, MusicStyle, OpenedBy, SeenLight, SpeakingState, SuddenSound, TouchEvent,
-    Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
+    LightShow, LipsRead, MusicStyle, OpenedBy, SeenLight, SelfUnwell, SpeakingState, SuddenSound,
+    TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -255,6 +255,8 @@ pub(crate) struct Grown {
     eyes_boot: String,
     mood: Option<(u64, pai_msgs::Mood)>,
     health: Option<(u64, String)>,
+    /// The parts that aren't well, as `health` came with them.
+    unwell: Vec<SelfUnwell>,
     impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
     /// The eyes' newest reading of what the person at the desk is doing:
@@ -1116,7 +1118,8 @@ impl World {
     }
 
     /// `robot/health`, as a short code: `ok`, or the level and the worst
-    /// part.
+    /// part. And each part that isn't well, with its own words. Its `since_us`
+    /// is when the first report of it came, and stays while it isn't well.
     pub fn health(&mut self, health: &Health, at_us: u64) {
         let level = health.level.as_str();
         let code = match health.items.first() {
@@ -1126,6 +1129,33 @@ impl World {
             _ => level.into(),
         };
         self.grown.health = Some((at_us, code));
+        let before = std::mem::take(&mut self.grown.unwell);
+        let one = |name: &str, level: Level, says: &str, heard_us: u64| {
+            let part = to_code(name)?;
+            let since_us = before
+                .iter()
+                .find(|one| one.part == part)
+                .map_or(heard_us, |one| one.since_us);
+            let says = says.replace(char::is_control, " ");
+            Some(SelfUnwell {
+                part,
+                level,
+                says: pai_msgs::cut_whole_chars(&says, WorldSelf::SAYS_MOST).to_owned(),
+                since_us,
+            })
+        };
+        let items = health.items.iter().filter(|item| item.level != Level::Ok);
+        self.grown.unwell = items
+            .filter_map(|item| {
+                let heard_us = at_us.saturating_sub(item.age_ms.saturating_mul(1_000));
+                one(&item.name, item.level, &item.message, heard_us)
+            })
+            .chain(
+                (health.missing.iter())
+                    .filter_map(|name| one(name, Level::Stale, "has never reported", at_us)),
+            )
+            .take(WorldSelf::LIST_MOST)
+            .collect();
     }
 
     /// `skills/impulses`: what the lamp holds to start.
@@ -1748,6 +1778,10 @@ impl World {
             .as_ref()
             .filter(|(at, _)| fresh(*at, HEALTH_US))
             .map(|(_, code)| code.clone());
+        let unwell = match health {
+            Some(_) => grown.unwell.clone(),
+            None => Vec::new(),
+        };
         let hold = grown
             .hold
             .as_ref()
@@ -1828,6 +1862,7 @@ impl World {
                 passed: grown.passed.iter().cloned().collect(),
                 mood,
                 health,
+                unwell,
                 posture,
                 waiting,
                 hand,
