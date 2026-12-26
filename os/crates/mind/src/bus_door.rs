@@ -1000,6 +1000,8 @@ pub enum Recalling {
 /// under it what was said and kept that day. Told with each entry, the days were a third of all
 /// the model was given (Bench M2, 25 Dec). Each says whose it is or that the speaker was unidentified.
 /// What the lamp itself answered then is told as that, and only where it thinks back (`why`).
+/// What was kept that day and isn't here is told as so many: what fits a line can be a part of a day,
+/// and "what did you keep that day?" was answered with that part (core-loop-m2, 26 Dec).
 pub fn recalled_lines(
     reply: &Value,
     now: Option<(&LocalTime, u64)>,
@@ -1007,6 +1009,15 @@ pub fn recalled_lines(
 ) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut under = None;
+    // Of the day at hand: how many kept things aren't told, and how many are.
+    let (mut left_out, mut told_of_it) = (0, 0);
+    let says_so = |last: Option<&mut String>, left_out: u64| {
+        if let Some(last) = last.filter(|_| left_out > 0) {
+            last.push_str(&format!(
+                "\n  - {left_out} more that you kept that day, not told here"
+            ));
+        }
+    };
     for entry in reply["entries"].as_array().into_iter().flatten() {
         let Some(line) = recalled_line(entry, why) else {
             continue;
@@ -1014,6 +1025,14 @@ pub fn recalled_lines(
         let day = now
             .zip(entry["at_unix_ms"].as_u64())
             .map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        if day != under {
+            says_so(lines.last_mut(), left_out);
+            (left_out, told_of_it) = (0, 0);
+        }
+        if let Some(many) = entry["kept_that_day"].as_u64().filter(|_| day.is_some()) {
+            told_of_it += 1;
+            left_out = many.saturating_sub(told_of_it);
+        }
         match (&day, lines.last_mut()) {
             (Some(_), Some(last)) if day == under => last.push_str(&format!("\n  - {line}")),
             (Some(day), _) => lines.push(format!("on {day}:\n  - {line}")),
@@ -1022,6 +1041,7 @@ pub fn recalled_lines(
         }
         under = day;
     }
+    says_so(lines.last_mut(), left_out);
     lines
 }
 

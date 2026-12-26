@@ -9,6 +9,7 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -810,7 +811,8 @@ pub(crate) const ROOM_ANSWER: usize = pai_bus::MOST_BYTES - 4 * 1024;
 /// A `with_room` recall ([`Days::recall_with_room`]): the best lines that fit,
 /// by time. `id` is the line's number in the whole store, which `correct`
 /// takes; `speaker` is `this` for the one asked for, `other` for another one
-/// memory knows, and absent when nobody knows.
+/// memory knows, and absent when nobody knows. `kept_that_day` stands with a kept one: how many were
+/// kept that day in all, as a question finds the ones that fit it.
 fn with_the_room(
     store: &mut Days,
     person: &Person,
@@ -823,7 +825,19 @@ fn with_the_room(
     // Each scope's days, tasks and guests are read once for all its lines.
     let mut dressed = std::collections::HashMap::new();
     let room = Person::everyone();
+    let kept_day = |entry: &Entry| match entry {
+        Entry::Kept(kept) => Day::at(kept.at_unix_ms, &store.local).map(|day| day.to_string()),
+        Entry::Exchange(_) => None,
+    };
+    let days: Vec<Option<String>> = found.iter().map(|line| kept_day(&line.entry)).collect();
+    let asked_of: BTreeSet<String> = days.iter().flatten().cloned().collect();
+    let mut kept_on: BTreeMap<String, u64> = BTreeMap::new();
     for scope in std::iter::once(person).chain((person != &room).then_some(&room)) {
+        if !asked_of.is_empty() {
+            for (day, many) in store.how_many_kept(scope, &asked_of)? {
+                *kept_on.entry(day).or_default() += many;
+            }
+        }
         let its: Vec<_> = found.iter().filter(|line| line.scope == *scope).collect();
         if its.is_empty() {
             continue;
@@ -838,9 +852,12 @@ fn with_the_room(
     let mut speakers = store.speakers_of_lines(&found)?;
     let (mut words, mut bytes) = (0, 0);
     let mut told = Vec::new();
-    for line in found {
+    for (line, day) in found.into_iter().zip(days) {
         let mut entry = dressed.remove(&line.number).unwrap_or_default();
         entry["id"] = json!(line.number);
+        if let Some(many) = day.and_then(|day| kept_on.get(&day)) {
+            entry["kept_that_day"] = json!(many);
+        }
         let whose = if line.scope.as_str() != Person::EVERYONE {
             Some("this")
         } else {
@@ -3386,6 +3403,55 @@ mod tests {
                 ],
                 "{query} {from} {to}"
             );
+        }
+    }
+
+    /// What a question finds of a day can be a part of it: each kept thing says how many were kept that
+    /// day, theirs and the room's, and never what another person has of their own.
+    #[test]
+    fn a_kept_thing_says_how_many_were_kept_that_day() {
+        const DAY: u64 = 86_400_000;
+        let (_scratch, mut store) = Scratch::new("how-many-that-day");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let line = answer(store, request.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let (sam, other) = ("p-0123456789abcdef", "p-fedcba9876543210");
+        let yesterday = NOW - DAY;
+        let mut keep = |person: Option<&str>, at: u64, text: &str| {
+            let mut ask = json!({"op":"remember","at_unix_ms":at,"text":text});
+            if let Some(person) = person {
+                ask["person"] = person.into();
+            }
+            send(&mut store, ask)["id"].as_u64().unwrap()
+        };
+        keep(None, yesterday, "The walnuts are in the blue tin");
+        keep(None, yesterday, "The bus leaves at nine");
+        keep(Some(sam), yesterday, "The spare key is under the pot");
+        keep(Some(other), yesterday, "The ladder is at the neighbour's");
+        let paint = keep(None, NOW, "The paint is dry on Friday");
+        let right = json!({"op":"remember","at_unix_ms":NOW,"text":"The paint is dry on Sunday",
+            "replaces":paint,"shown":[paint]});
+        send(&mut store, right);
+        for (person, query, many) in [
+            (Some(sam), "walnuts", 3),
+            (None, "walnuts", 2),
+            (Some(sam), "paint", 1),
+        ] {
+            let mut ask = json!({"op":"recall","query":query,"with_room":true,"fused":true,
+                "limit":200,"max_bytes":32768,"recall_v2":true,"stem":true});
+            if let Some(person) = person {
+                ask["person"] = person.into();
+            }
+            let found = send(&mut store, ask);
+            let entries = found["entries"].as_array().unwrap();
+            let one = entries
+                .iter()
+                .find(|one| one["text"].as_str().unwrap().contains(query))
+                .unwrap();
+            assert_eq!(one["kept_that_day"], many, "{person:?} {query} {found}");
         }
     }
 
