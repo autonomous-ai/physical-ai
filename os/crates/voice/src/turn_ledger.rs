@@ -1795,8 +1795,8 @@ mod tests {
                 checked += 1;
             }
         }
-        // 8 since the voice's own look turns and the old setup walk went (Brain v3).
-        assert!(checked >= 8, "{checked}");
+        // 7 since the voice's own look turns, the old setup walk and its photo question went (Brain v3).
+        assert!(checked >= 7, "{checked}");
         for name in ["crate::run_write_yes::BASIS", "crate::long_make::BASIS"] {
             assert!(COORDINATOR.contains(name));
         }
