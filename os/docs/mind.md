@@ -109,6 +109,9 @@ no stop: the person may want the rest.
 - **To go on, it writes `[go_on]`,** a mark taught in that note alone. The mind then says the rest as it was written, its
   gestures with it, from the phrase it was cut in, and drops what the model writes after the mark. So it is known when the rest
   has been said. Until then each line is given the note, also after a question in between.
+- **The rest is for whom the answer was.** Somebody known to be another is neither told of it nor can they have it said on, and it
+  stays for the first one. Where nobody can tell, it is offered, but what was said to somebody in need only to the very next line.
+  Whoever cuts such an answer by speaking over it, and is known to be another, isn't told its words either.
 - Only an answer that was cut is held, and only by a pause judged after it began. It is let go once its rest is said, by a stop
   after it (said or pressed), a forget, a newer answer cut by a "wait", or after 10 minutes. An answer cut while still being
   written has only what was written: the note, given once, says there was more to say, and the model goes on in its own words. A

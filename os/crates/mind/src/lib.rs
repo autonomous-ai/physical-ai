@@ -1984,7 +1984,7 @@ impl Mind {
             lines.push_back(LineKept {
                 id: line.line.clone(),
                 words: line.words.clone(),
-                by,
+                by: by.clone(),
                 misnamed: misnamed(line.why, &line.words),
                 at_us: clock::now_us(),
             });
@@ -2004,8 +2004,9 @@ impl Mind {
         }
         // A sound with no words asks nothing of its own, unless the lamp was called by it.
         if line.worded() || line.why.is_some() {
-            self.held
-                .answering(&line.line, &line.all_words(), clock::now_us());
+            let care = line.care;
+            let whose = held::Whose { by, care };
+            (self.held).answering(&line.line, whose, &line.all_words(), clock::now_us());
         }
         let asked = std::time::Instant::now();
         let mut answer = Answer {

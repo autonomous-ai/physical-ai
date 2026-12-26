@@ -561,8 +561,10 @@ impl Mind {
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
         let stopped_us = self.senses.stopped_us();
         // Taken with it.
-        let last = [self.held.decision(), self.held.paused()];
-        let cut_told = self.held.for_the_next(judged.as_ref(), stopped_us);
+        let cut_off = self.held.decision();
+        let speaks = held::Speaks::of(line, world);
+        let cut_told = (self.held).for_the_next(judged.as_ref(), stopped_us, &speaks);
+        let last = [cut_off, self.held.paused()];
         let held = Held::of(cut_told.filter(|cut| for_this(cut, line)), unheard);
         // Told of the words a person cut, to go on with them.
         if held.is_some()
@@ -607,6 +609,7 @@ impl Mind {
             line.cut.as_ref(),
             judged.as_ref(),
             self.senses.stopped_us(),
+            &held::Speaks::of(line, world),
         );
         let held = Held::of(held.filter(|cut| for_this(cut, line)), unheard);
         let act = held::act_ended(world, judged.as_ref(), &self.senses.acts());
