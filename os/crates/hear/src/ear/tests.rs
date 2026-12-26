@@ -563,7 +563,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     room.hears(1_000, true);
     room.hears(1_000, false);
     paused(&mut room);
-    let _another = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    let mut another = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
     drop(judge);
     thread::sleep(Duration::from_millis(300));
     assert_eq!(room.over_in_quiet().line, "run-line-2");
@@ -574,11 +574,20 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     let knock = room.over_in_quiet();
     assert_eq!((knock.line.as_str(), knock.words), ("run-line-3", None));
 
-    // A judge that hangs says neither: over without it.
+    // A judge that says it is asking is waited for. Then it hangs, and says neither: over without it.
     room.hears(1_000, true);
     room.hears(1_000, false);
-    assert_eq!(paused(&mut room).line, "run-line-4");
-    room.hears(1_000, false);
+    let asked = paused(&mut room);
+    assert_eq!(asked.line, "run-line-4");
+    for _ in 0..3 {
+        // It reads on, or it would count as gone.
+        while another.recv(Duration::ZERO).unwrap().is_some() {}
+        // Its word is good for 1.5 s of sound, and the sound here comes faster than it is said.
+        says(&mut room, &asked, Finished::Asked);
+        room.hears(500, false);
+        nothing(&mut room);
+    }
+    room.hears(2_000, false);
     assert_eq!(room.over().line, "run-line-4");
     // Over by its quiet, and not because the gate's word had lapsed: it hears on.
     room.hears(1_000, true);

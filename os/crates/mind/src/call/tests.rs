@@ -1991,6 +1991,113 @@ fn what_is_told_before_the_answer_ends_no_asking() {
     assert_eq!(call.pauses_to_ask().len(), 1);
 }
 
+/// While the model is asked it is said so, at once and again, until it has answered: the line waits for it. Not of a line
+/// that goes on or is over, nor once it said "no", as the line stays open for that.
+#[test]
+fn that_a_pause_is_being_asked_about_is_said_again_until_there_is_an_answer() {
+    let every = CallPause::EVERY.as_micros() as u64;
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let at = 102 * S;
+    at_a_pause(&mut call, "l-1", "Can you set a timer for", at);
+    assert!(call.being_asked(at).is_empty(), "nobody was asked yet");
+    assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+    let said = call.being_asked(at + 1);
+    assert_eq!(said.len(), 1);
+    assert_eq!((said[0].finished, said[0].until_us), (Finished::Asked, at));
+    assert_eq!(said[0].check(), Ok(()));
+    // Its service hasn't taken the question: it may not be there at all.
+    assert!(call.being_asked(at + 1 + every).is_empty());
+    call.taken("l-1", at - 1);
+    assert!(call.being_asked(at + 1 + every).is_empty(), "another pause");
+    call.taken("l-1", at);
+    assert!(call.being_asked(at + every).is_empty(), "too soon");
+    assert_eq!(call.being_asked(at + 1 + every).len(), 1);
+    // They go on: another pause is asked about for itself.
+    call.turn("l-1", TurnState::Resumed, 103 * S);
+    assert!(call.being_asked(at + 9 * every).is_empty());
+    let next = 104 * S;
+    at_a_pause(&mut call, "l-1", "Can you set a timer for ten", next);
+    assert_eq!(call.pauses_to_ask().len(), 1);
+    assert_eq!(call.being_asked(next + 1)[0].until_us, next);
+    assert!(call.being_asked(next + 9 * every).is_empty(), "taken anew");
+    call.taken("l-1", next);
+    call.finished("l-1", next, QUIET, Finished::No, next + 2);
+    assert_eq!(
+        call.pauses_to_ask().len(),
+        1,
+        "quiet still, it is asked again"
+    );
+    assert!(call.being_asked(next + 9 * every).is_empty());
+}
+
+/// Whether a pause is waited for is settled as it is asked about: a model that had failed by then holds nobody, and a
+/// failure that comes later, of another pause, cuts nobody off.
+#[test]
+fn whether_a_pause_is_waited_for_is_its_own() {
+    let mut call = Call::new();
+    for (line, at) in [("l-1", 102 * S), ("l-2", 104 * S)] {
+        begun(&mut call, line, at - 2 * S);
+        at_a_pause(&mut call, line, "Can you set a timer for", at);
+    }
+    assert_eq!(call.pauses_to_ask().len(), 2);
+    let told = call.no_answer_yet("l-1", 102 * S, 104 * S).unwrap();
+    assert_eq!(told.finished, Finished::NotKnown);
+    let asked = call.being_asked(104 * S + 1);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].line, "l-2");
+}
+
+/// Whether they have finished matters only of a line that may be for the lamp. One that is nobody's is held open by no
+/// "no", whichever of the two answers comes first, and nobody is asked about it again.
+#[test]
+fn a_line_for_nobody_is_not_held_open() {
+    let at = 102 * S;
+    let paused = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "And then she told me", at);
+        assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+        call
+    };
+    let no = |call: &mut Call| {
+        let said = call.finished("l-1", at, QUIET, Finished::No, at + 2);
+        said.unwrap().finished
+    };
+    // Said to nobody first: nobody waits for the other answer, which would hold it for as long as the model takes.
+    let mut call = paused();
+    assert_eq!(call.being_asked(at + 1).len(), 1);
+    call.taken("l-1", at);
+    assert!(call.answered_at_a_pause("l-1", at, Answer::NotForIt));
+    let said = call.is_nobodys("l-1", at, at + 1).unwrap();
+    assert_eq!(said.finished, Finished::NotKnown);
+    assert!(call.being_asked(at + 9 * S).is_empty());
+    assert_eq!(no(&mut call), Finished::NotKnown);
+    assert!(call.pauses_to_ask().is_empty());
+    // The other way round it is let go as that is known, also while it is being asked again.
+    for asked_again in [false, true] {
+        let mut call = paused();
+        assert_eq!(no(&mut call), Finished::No);
+        if asked_again {
+            assert_eq!(call.pauses_to_ask().len(), 1);
+        }
+        assert!(call.answered_at_a_pause("l-1", at, Answer::NotForIt));
+        let said = call.is_nobodys("l-1", at, at + 3).unwrap();
+        assert_eq!((said.finished, said.check()), (Finished::NotKnown, Ok(())));
+        assert!(call.pauses_to_ask().is_empty(), "nobody is asked again");
+        assert_eq!(no(&mut call), Finished::NotKnown);
+        assert!(call.pauses_to_ask().is_empty());
+    }
+    // One for the lamp waits for whoever thinks, and so does one of which nobody knows.
+    for answer in [Answer::ForTheLamp, Answer::NobodyKnows] {
+        let mut call = paused();
+        call.answered_at_a_pause("l-1", at, answer);
+        assert_eq!(no(&mut call), Finished::No);
+        assert_eq!(call.is_nobodys("l-1", at, at + 3), None);
+        assert_eq!(call.pauses_to_ask().len(), 1);
+    }
+}
+
 /// More was said after the pause: the answer for its words is not the line's.
 #[test]
 fn a_line_with_more_words_than_at_its_pause_is_asked_about_anew() {

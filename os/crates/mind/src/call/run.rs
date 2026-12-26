@@ -243,7 +243,11 @@ enum Told {
         until_us: u64,
         quiet: Duration,
         finished: Finished,
+        /// Whether the model answered at all.
+        in_reach: bool,
     },
+    /// The model's service has the question whether they have finished.
+    Taken { line: String, until_us: u64 },
 }
 
 /// `line` and the room as it was said, by `now_us`. None with no words, or no world view.
@@ -491,8 +495,14 @@ impl Asking {
         let waited = pause.waited.clone();
         self.runtime.spawn(async move {
             let began = Instant::now();
-            let said = for_me::finished(&*model, &heard, &waited, quiet).await;
+            let (to, of) = (told.clone(), line.clone());
+            let taken = Arc::new(move || {
+                let line = of.clone();
+                let _ = to.send(Told::Taken { line, until_us });
+            });
+            let said = for_me::finished(&*model, &heard, &waited, quiet, taken).await;
             let took = began.elapsed().as_millis();
+            let in_reach = said.as_ref().err().is_none_or(for_me::NoAnswer::in_reach);
             let finished = match said {
                 Ok(true) => Finished::Yes,
                 Ok(false) => Finished::No,
@@ -510,6 +520,7 @@ impl Asking {
                 until_us,
                 quiet,
                 finished,
+                in_reach,
             });
         });
         true
@@ -585,8 +596,8 @@ pub fn serve(
         diagnostics.stamp_monotonic_clock();
     }
     let mut call = Call::new();
-    // The model answered the last time it was asked about a pause.
-    let mut in_reach = true;
+    // When the newest question of a pause that is answered was asked, and whether the model answered it.
+    let mut reach = (0, true);
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut voice_seq = 0;
@@ -802,7 +813,12 @@ pub fn serve(
                     answer,
                 } => {
                     // Of a pause before, the talk begun since is another.
-                    if call.answered_at_a_pause(&line, until_us, answer)
+                    let newest = call.answered_at_a_pause(&line, until_us, answer);
+                    let now_us = clock_now();
+                    if let Some(said) = call.is_nobodys(&line, until_us, now_us) {
+                        let _ = pauses.publish_json(now_us, &said);
+                    }
+                    if newest
                         && answer == Answer::NotForIt
                         && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
                     {
@@ -820,14 +836,20 @@ pub fn serve(
                     let said = whose(line, until_us, said, now_us);
                     let _ = pauses.publish_json(now_us, &said);
                 }
+                Told::Taken { line, until_us } => call.taken(&line, until_us),
                 Told::Word { word_us, answer } => call.word_judged(word_us, answer, clock_now()),
                 Told::Finished {
                     line,
                     until_us,
                     quiet,
                     finished,
+                    in_reach,
                 } => {
-                    in_reach = finished != Finished::NotKnown;
+                    // What a later question has shown isn't undone by an earlier one's.
+                    let asked_us = until_us + quiet.as_micros() as u64;
+                    if asked_us >= reach.0 {
+                        reach = (asked_us, in_reach);
+                    }
                     let now_us = clock_now();
                     let said = call.finished(&line, until_us, quiet, finished, now_us);
                     if let Some(said) = said {
@@ -940,7 +962,7 @@ pub fn serve(
             let said = if !asked {
                 let (quiet, nobody) = (Duration::ZERO, Finished::NotKnown);
                 call.finished(&line.line, until_us, quiet, nobody, now_us)
-            } else if !in_reach {
+            } else if !reach.1 {
                 call.no_answer_yet(&line.line, until_us, now_us)
             } else {
                 None
@@ -949,6 +971,10 @@ pub fn serve(
                 eprintln!("pai-call: line {}: no answer at a pause", line.line);
                 let _ = pauses.publish_json(now_us, &said);
             }
+        }
+        // A model that takes a moment cuts nobody off (contract 0.377), and one that isn't there holds nobody.
+        for asked in call.being_asked(now_us) {
+            let _ = pauses.publish_json(now_us, &asked);
         }
         // An answer begun at that pause gives way to one for the better words.
         for line in call.read_better() {

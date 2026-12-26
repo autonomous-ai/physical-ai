@@ -3906,10 +3906,7 @@ dependencies = [
  "pai-ipc",
  "pai-msgs",
  "pai-ring-loop",
- "pai-turn-owner",
- "pai-voice",
  "pai-volume",
- "serde_json",
  "signal-hook",
  "thread-priority",
 ]
@@ -3936,7 +3933,6 @@ dependencies = [
  "pai-ipc",
  "pai-msgs",
  "pai-sound",
- "pai-voice",
  "reqwest",
  "rustix",
  "rustls",

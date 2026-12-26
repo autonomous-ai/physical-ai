@@ -7140,7 +7140,7 @@ Fields of `CallPause` (`crates/msgs/src/brain_v3.rs`):
 |---|---|---|---|
 | `line` | string | — | The line's id, as `hearing/line` carries it. |
 | `until_us` | integer | µs | The pause it is of, as it came. |
-| `finished` | one of `yes`, `no`, `not_known` | — | — |
+| `finished` | one of `yes`, `no`, `not_known`, `asked` | — | — |
 | `theirs` | list [integer, integer] (may be absent) | — | Of a line told with `HearingLine::since_name`: which of its `words` whoever called the lamp said, from the first of them up to, not with, the second number. |
 | `at_us` | integer | µs | — |
 
