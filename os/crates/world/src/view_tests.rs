@@ -8,7 +8,9 @@ use crate::contract::{
 };
 use crate::read::{Clock, Counts, Input, feed};
 use pai_bus::{Header, Kind, Message};
-use pai_msgs::{AirFeel, ClockStamp, Room, SelfHand, TouchGesture, TouchIntent, TouchSource};
+use pai_msgs::{
+    AirFeel, ClockStamp, LastSeen, Room, SelfHand, TouchGesture, TouchIntent, TouchSource,
+};
 use serde_json::{Value, json};
 
 const S: u64 = 1_000_000;
@@ -5167,6 +5169,225 @@ fn leaning_in_standing_up_and_a_pat_are_told_while_they_last() {
     assert_eq!(after.desk.unwrap().since_us, at + S);
     let later = run.world.view(at + 10 * S, false).signals.unwrap();
     assert_eq!((later.desk, later.stood_up), (None, None));
+}
+
+/// Whether they sit down for the first time today, and when anybody sat there before: known from what
+/// the lamp saw, and not told where it can't know (contract 0.314).
+#[test]
+fn whether_somebody_sits_down_for_the_first_time_today_is_told_as_far_as_the_lamp_looked() {
+    let h = 3_600 * S;
+    // Today began ten hours before `at`.
+    let sat = |run: &mut Replay, at: u64, today: u64, state: &str, sitting_s: u32| {
+        let seen = json!({"state": state, "for_s": 0, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        run.world.today(today);
+        let desk = run.world.view(at, false).signals.unwrap().desk.unwrap();
+        (desk.first_today, desk.sat_until_us)
+    };
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let today = T0 + 10 * h;
+    let first = today + 9 * h;
+    assert_eq!(
+        sat(&mut run, first, today, "at_desk", 0),
+        (Some(true), None)
+    );
+    // It stays the first through the sitting, a short look away in it too.
+    let on = first + 60 * S;
+    assert_eq!(sat(&mut run, on, today, "at_desk", 60), (Some(true), None));
+    let away = on + S;
+    assert_eq!(sat(&mut run, away, today, "away", 0), (None, Some(on)));
+    let back = on + 30 * S;
+    assert_eq!(
+        sat(&mut run, back, today, "at_desk", 90),
+        (Some(true), None)
+    );
+    // Another sitting the same day, then the first of the next.
+    let again = first + 2 * h;
+    let told = sat(&mut run, again, today, "at_desk", 0);
+    assert_eq!(told, (Some(false), Some(back)));
+    let tomorrow = today + 24 * h;
+    let next = tomorrow + 8 * h;
+    let told = sat(&mut run, next, tomorrow, "at_desk", 0);
+    assert_eq!(told, (Some(true), Some(again)));
+    // One that goes on past midnight didn't begin today.
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let night = T0 + 2 * h;
+    let told = sat(&mut run, night, night - 60 * S, "at_desk", 600);
+    assert_eq!(told, (Some(false), None));
+    // A lamp that began to look only today can't know who sat there this morning.
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let told = sat(&mut run, T0 + S, T0 - 60 * S, "at_desk", 0);
+    assert_eq!(told, (None, None));
+}
+
+/// When they were last seen drinking or eating is told only while the owner's yes holds and the eyes
+/// look for it, as one time and not a new one each time it is said, and never of what wasn't seen.
+#[test]
+fn when_they_last_drank_is_told_with_the_yes_alone_and_never_of_what_was_not_seen() {
+    let mut run = Replay::new();
+    let doing = |drank_s: u32, seen: Value| {
+        let mut said = json!({"drank_s_ago": drank_s, "ate_s_ago": 600, "break_s_ago": 600,
+            "last": "drinking", "confidence": 0.8});
+        if !seen.is_null() {
+            said["seen"] = seen;
+        }
+        said
+    };
+    let drank = json!({"looked_s": 120, "drank": true, "ate": false, "break": false});
+    let told = |run: &mut Replay, at: u64, yes: bool, said: Option<Value>| {
+        run.feed(Input::Consent, "voice", at, consents(yes));
+        let seen = json!({"state": "at_desk", "for_s": 0, "sitting_s": 0, "baseline": true});
+        if run.world.view(at, false).signals.unwrap().desk.is_none() {
+            run.feed(Input::Desk, "eyes", at, seen);
+        }
+        if let Some(said) = said {
+            run.feed(Input::Doing, "seen", at, said);
+        }
+        assert_eq!(run.counts.unreadable, 0);
+        run.world
+            .view(at, false)
+            .signals
+            .unwrap()
+            .desk
+            .unwrap()
+            .last_seen
+    };
+    let sip = |at: u64, since_us: u64| {
+        Some(LastSeen {
+            since_us,
+            drank_us: Some(at),
+            ..Default::default()
+        })
+    };
+    let from = T0 - 120 * S;
+    let said = |seconds: u32, seen: &Value| Some(doing(seconds, seen.clone()));
+    assert_eq!(told(&mut run, T0, false, said(5, &drank)), None, "no yes");
+    assert_eq!(
+        told(&mut run, T0, true, None),
+        None,
+        "nothing is kept of it"
+    );
+    assert_eq!(told(&mut run, T0, true, said(5, &Value::Null)), None);
+    assert_eq!(
+        told(&mut run, T0, true, said(5, &drank)),
+        sip(T0 - 5 * S, from)
+    );
+    let on = T0 + S + 400 * MS;
+    let mut later = drank.clone();
+    later["looked_s"] = json!(121);
+    assert_eq!(
+        told(&mut run, on, true, said(6, &later)),
+        sip(T0 - 5 * S, from)
+    );
+    // Another sip, then the owner's no.
+    let next = T0 + 2 * S;
+    assert_eq!(
+        told(&mut run, next, true, said(0, &drank)),
+        sip(next, next - 120 * S)
+    );
+    assert_eq!(told(&mut run, next, false, None), None);
+    assert_eq!(told(&mut run, next, true, None), None, "gone for good");
+}
+
+/// They drink, get up for a minute and sit down again, or only look up under a new passing id:
+/// `pai-seen` counts anew, and the sitting goes on. What wasn't seen is then told from the first picture
+/// of the new count alone, and never of the whole sitting, in which they drank. A forget takes all of it.
+#[test]
+fn after_a_minute_on_their_feet_what_was_not_seen_is_told_from_the_next_picture_on() {
+    let mut run = Replay::new();
+    run.feed(Input::Consent, "voice", T0, consents(true));
+    let desk = |run: &mut Replay, at: u64, state: &str, sitting_s: u32| {
+        run.feed(Input::Consent, "voice", at, consents(true));
+        let seen = json!({"state": state, "for_s": 0, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        run.world.view(at, false).signals.unwrap().desk.unwrap()
+    };
+    let doing = |run: &mut Replay, at: u64, drank_s: u32, seen: Value| {
+        run.feed(Input::Consent, "voice", at, consents(true));
+        let mut said = json!({"drank_s_ago": drank_s, "ate_s_ago": 600, "break_s_ago": 600,
+            "last": "none", "confidence": 0.0});
+        if !seen.is_null() {
+            said["seen"] = seen;
+        }
+        run.feed(Input::Doing, "seen", at, said);
+        assert_eq!(run.counts.unreadable, 0);
+    };
+    let began = Some(T0 - 600 * S);
+    let drank = json!({"looked_s": 540, "drank": true, "ate": false, "break": false});
+    doing(&mut run, T0, 30, drank.clone());
+    assert_eq!(desk(&mut run, T0, "at_desk", 600).sitting_since_us, began);
+    doing(&mut run, T0, 30, drank.clone());
+    let last = desk(&mut run, T0, "at_desk", 600).last_seen.unwrap();
+    assert_eq!(last.drank_us, Some(T0 - 30 * S));
+    desk(&mut run, T0 + S, "away", 0);
+    let back = T0 + 60 * S;
+    let sits = desk(&mut run, back, "at_desk", 660);
+    assert_eq!(sits.sitting_since_us, began);
+    doing(&mut run, back, 660, Value::Null);
+    assert_eq!(desk(&mut run, back, "at_desk", 660).last_seen, None);
+    let picture = back + 40 * S;
+    let nothing = json!({"looked_s": 0, "drank": false, "ate": false, "break": false});
+    doing(&mut run, picture, 700, nothing);
+    let sits = desk(&mut run, picture, "at_desk", 700);
+    let since = LastSeen {
+        since_us: picture,
+        ..Default::default()
+    };
+    assert_eq!(
+        (sits.sitting_since_us, sits.last_seen),
+        (began, Some(since))
+    );
+    run.feed(Input::Forgot, "memory", picture, json!({"forgot": 1}));
+    assert_eq!(desk(&mut run, picture, "at_desk", 700).last_seen, None);
+}
+
+/// A yawn, work and how they sit reach `signals.desk` under the same yes, with the time of each and
+/// not of what wasn't seen; celebrating, of which only a count is said, when the count goes up. The
+/// next sitting begins with none of it.
+#[test]
+fn what_else_they_were_seen_at_is_told_with_the_yes_and_ends_with_the_sitting() {
+    let mut run = Replay::new();
+    let more = |yawns: u32, yawn_s: u32, cheers: u32| {
+        json!({"tired_s_ago": yawn_s, "tired_seen": yawns, "drank_seen": 0, "ate_seen": 0,
+            "desk_work_s_ago": 20, "desk_work": "computer", "desk_s": 600,
+            "celebrate_seen": cheers, "yawn_seen": yawns, "yawn_s_ago": yawn_s,
+            "stretch_seen": 0, "stretch_s_ago": 900})
+    };
+    let sits = json!({"window_s": 60, "bad_share": 0.5, "region": "neck"});
+    let desk = |run: &mut Replay, at: u64, sitting_s: u32| {
+        let seen =
+            json!({"state": "at_desk", "for_s": 0, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        run.world.view(at, false).signals.unwrap().desk.unwrap()
+    };
+    desk(&mut run, T0, 900);
+    run.feed(Input::Consent, "voice", T0, consents(false));
+    run.feed(Input::DoingMore, "seen", T0, more(1, 60, 0));
+    run.feed(Input::HowTheySit, "seen", T0, sits.clone());
+    let told = desk(&mut run, T0, 900);
+    assert_eq!((told.seen_more, told.posture), (None, None), "no yes");
+    run.feed(Input::Consent, "voice", T0, consents(true));
+    run.feed(Input::DoingMore, "seen", T0, more(1, 60, 2));
+    run.feed(Input::HowTheySit, "seen", T0, sits);
+    assert_eq!(run.counts.unreadable, 0);
+    let told = desk(&mut run, T0, 900);
+    assert_eq!(told.posture.unwrap().bad_share, 0.5);
+    let seen = told.seen_more.unwrap();
+    assert_eq!(seen.yawned_us, Some(T0 - 60 * S));
+    assert_eq!((seen.stretched_us, seen.celebrated_us), (None, None));
+    let work = seen.work.unwrap();
+    assert_eq!((work.last_us, work.for_s), (T0 - 20 * S, 600));
+    let at = T0 + 2 * S;
+    run.feed(Input::DoingMore, "seen", at, more(1, 62, 3));
+    let seen = desk(&mut run, at, 902).seen_more.unwrap();
+    assert_eq!(seen.yawned_us, Some(T0 - 60 * S), "the same yawn");
+    assert_eq!(seen.celebrated_us, Some(at));
+    // Somebody else sits down.
+    let next = desk(&mut run, T0 + 4 * S, 0);
+    assert_eq!((next.seen_more, next.posture), (None, None));
 }
 
 /// Since when somebody sits is one time through a sitting, whatever their face shows and though the

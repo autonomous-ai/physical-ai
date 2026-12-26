@@ -9,11 +9,12 @@ use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
     CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged,
-    GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
-    Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
-    RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone,
-    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
+    GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoing, HumanDoingMore, HumanDoingNow,
+    HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow, MemoryForgot, MemoryForgotOne,
+    MicrophonePrivacy, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine, ScheduleDue,
+    ScheduleNext, SetupMeeting, SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound,
+    TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow,
+    VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -111,6 +112,12 @@ pub enum Input {
     /// Brain v3: `humans/doing_now`, for `open` and `world/doing` only
     /// (contract 0.5, #10529).
     DoingNow,
+    /// `humans/doing`: when the one at the desk was last seen drinking, eating or on a break, for
+    /// `signals.desk` alone (contract 0.314).
+    Doing,
+    /// `humans/doing_more` and `humans/posture`, for the same.
+    DoingMore,
+    HowTheySit,
     /// `setup/zone`: the time zone a person gave the lamp.
     Zone,
     /// `setup/meeting`: what a new lamp has met.
@@ -149,7 +156,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 62] = [
+    pub const ALL: [Input; 65] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -197,6 +204,9 @@ impl Input {
         Input::GateHold,
         Input::Focus,
         Input::DoingNow,
+        Input::Doing,
+        Input::DoingMore,
+        Input::HowTheySit,
         Input::Zone,
         Input::Meeting,
         Input::Next,
@@ -262,6 +272,9 @@ impl Input {
             Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
             Input::Mood => (ExpressionState::TOPIC, ExpressionState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
+            Input::Doing => (HumanDoing::TOPIC, HumanDoing::TYPE),
+            Input::DoingMore => (HumanDoingMore::TOPIC, HumanDoingMore::TYPE),
+            Input::HowTheySit => (HumanPosture::TOPIC, HumanPosture::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
             Input::Meeting => (SetupMeeting::TOPIC, SetupMeeting::TYPE),
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
@@ -570,6 +583,19 @@ pub fn feed(
         Input::DoingNow => message
             .parse::<HumanDoingNow>()
             .map(|v| world.doing_now(&v, at)),
+        Input::Doing => message.parse::<HumanDoing>().map(|v| {
+            if v.check().is_ok() {
+                world.last_seen_doing(&v, at);
+            }
+        }),
+        Input::DoingMore => message
+            .parse::<HumanDoingMore>()
+            .map(|v| world.seen_doing_more(&v, at)),
+        Input::HowTheySit => message.parse::<HumanPosture>().map(|v| {
+            if v.check().is_ok() {
+                world.how_they_sit(&v, at);
+            }
+        }),
         Input::Zone => message.parse::<SetupZone>().map(|v| {
             if v.check().is_ok() {
                 world.zone(v);

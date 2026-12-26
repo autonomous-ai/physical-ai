@@ -285,15 +285,15 @@ lamp also says once when the opt-in is turned off.
   > stretch, what you're working on at the desk, and if you're
   > celebrating. I keep none of the pictures.
   >
-  > On, with both: the same, then "…and now and then how you're sitting,
-  > so I can remind you to sit back. I keep none of the pictures."
+  > On, with both: "I'll glance over now and then, to see if you eat, drink, take a break, yawn,
+  > stretch or celebrate, how you sit, and what you're working on. I don't keep the pictures."
 
   The posture line is **awaiting the PM's wording**: the proposed clause
   is "…and now and then how you're sitting, so I can remind you to sit
   back." It is one constant, `said_back::POSTURE_ON_LINE`. The more
-  doings' lines (`said_back::MORE_ON_LINE`, `POSTURE_MORE_ON_LINE`) name
+  doings' line (`said_back::MORE_ON_LINE`) names
   everything the lamp then reads, the first builder's condition on #6543,
-  and await the PM's wording too.
+  and awaits the PM's wording too. The one with both (`POSTURE_MORE_ON_LINE`) is the PM's (26 Dec 2026).
 
   - Once the voice has begun a line (`{"event":"begun"}`) it counts as
     said, and what it said is kept in `pai-seen`'s own state folder
@@ -530,7 +530,11 @@ that one too, aborts a burst under way.
     30 s beat goes on from that saying.
     It goes out whether or not frames do (the opt-in off, the server busy,
     the slide shut, no account given), so a skill's `[[while]] above` on a
-    timer runs on the clock as it would without this part;
+    timer runs on the clock as it would without this part. `seen` `{looked_s, drank, ate, break}` says which of the
+    three count from something seen, and for how long it has looked (contract 0.314): from the first
+    burst answered since the count began, which is again after a stand-up, a forget or a start. It is
+    absent until then: so nobody reads a timer that runs from the arrival as a drink. `pai-world` tells the
+    thinking and the talk by it when they last drank or ate ([world.md](world.md), `signals.desk`);
   - `humans/doing_seen` (`DoingSeen`): once for each kind newly seen, not
     seen in the burst before that answered;
   - with `PAI_SEEN_MORE_DOINGS=on` only, `humans/doing_more`
