@@ -641,6 +641,9 @@ export type Claim = { source: string; priority: Priority; clock_id: string; unti
 /** Microseconds on this machine's CLOCK_MONOTONIC, never a publisher's private process clock or Unix time. */
 export type ClockStamp = { clock_id: string; at_us: number; sequence: number };
 
+/** How a feeling comes over time (contract 0.327), whatever it is. */
+export type Comes = "steady" | "around" | "in_bursts";
+
 /** One consent as `consent::allowed` reads its file, and what a reader needs beside it: who kept it, when, and whether there is a file at all. */
 export type Consent = { allowed: boolean; no?: boolean; by?: string | null; at_unix_s?: number | null; gone?: boolean };
 
@@ -700,7 +703,7 @@ export type DevicesEvent = { device_id: string; device_type: DeviceType; event: 
 export type Diagnostic = { level: Level; name: string; message: string; values: Array<KeyValue> };
 
 /** What a feeling is made of (the living lamp, #12872): the movement and the light read the same three, so that they say one thing. */
-export type Dials = { energy: number; warmth: number; direction: number };
+export type Dials = { energy: number; warmth: number; direction: number; comes?: Comes };
 
 /** What the person was last seen doing, as a coarse kind: never the raw label ("eating burger"). */
 export type Doing = "drinking" | "eating" | "break" | "none";

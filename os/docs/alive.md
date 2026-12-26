@@ -170,9 +170,10 @@ living lamp, #12872).
 | Dial | The head | The ring |
 |---|---|---|
 | Height: the energy, but low for a feeling that pulls away | Up or down | Up to two levels brighter or dimmer |
-| Energy | How fast it comes in, 0.6 to 4.5 s | One breath in 4 to 12 s |
+| Energy | How fast it comes in, 0.6 to 4.5 s | One breath in 4 to 12 s, and above the energy at rest beats in its place: wholly from 0.8 on, about one a second, and up to two with all of it |
 | Warmth | | Amber, white, or for a cold one a cool white |
-| Direction: toward somebody or away | How near it leans | A wide bright side goes round, the breath draws in to the ring's foot, or with neither the whole ring breathes as one |
+| Direction: toward somebody or away | How near it leans | Away, the breath draws in to the ring's foot; else the whole ring moves as one |
+| How it comes (`comes`) | | `around`: a wide bright side goes round; `in_bursts`: four quick beats, then a rest as long |
 
 **Their work light is theirs.** Over a light above level 2 (`glow::LOW`) a
 feeling asks once, for 2 s, eased in over 1 s: one level up, or white to warm. It
