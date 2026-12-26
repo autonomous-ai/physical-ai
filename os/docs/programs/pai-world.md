@@ -9,7 +9,6 @@ The one shared picture of now. It joins what every sense and actor says into `wo
 - **What the person is doing,** on `world/doing`, for `pai-mind` alone.
 - **What the senses said,** in `signals`: the newest of each, as it was said, for the programs that move or stop the lamp by it. It stays on the lamp too.
 - **What happened,** in `world/state`'s `happened`: one numbered list of what was heard, what the lamp said, what its acts came to and what changed in the room, which stays on the lamp.
-- **A bridge, for now:** it writes `robot/outcome` for the voice's lines and some command receipts, until each actor writes its own.
 
 Everywhere but in `happened` it says times, counts and states only: never a word someone said. No name and no picture is on either. The docs say it "decides nothing". It never says whether now is a good moment, but a few fields are small judgments made with timers (see "Rules to go").
 

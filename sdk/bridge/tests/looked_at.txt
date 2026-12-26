@@ -17,7 +17,6 @@ light/request: claim light pattern fade_ms pixels drawn id cause
 light/show: person person_at_ms request taken_at_us
 mind/decision: id cause cause_id also acts said says quiet withheld over
 relay/near: read_us chat speech listening
-robot/outcome: ask cause who what outcome effect changes why by by_ask from at_us took_ms undone heard
 speaker/played: of from to start_us end_us level coming ended
 voice/activity: stamp session_id turn request speaking
 voice/decision: request kind tools task engine stage first_reply_ms host_request error

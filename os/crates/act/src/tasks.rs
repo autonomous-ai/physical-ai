@@ -568,8 +568,7 @@ mod tests {
             works(what, id, ["working", "working", "working"])
         });
         let mut act = crate::Act::open(&agent.bus, Box::new(|_| {})).unwrap();
-        let (topic, kind) = (pai_msgs::RobotOutcome::TOPIC, pai_msgs::RobotOutcome::TYPE);
-        let mut ends = agent.bus.subscribe_typed(topic, "world", kind).unwrap();
+        let mut ends = pai_ipc::act_ends::ends(&agent.bus, "world").unwrap();
         let now = pai_ipc::monotonic_us();
         let all = pai_msgs::GateMaySay::of(pai_msgs::MaySay::All);
         (act.may_say_at, act.hold_at) = (Some((now, all)), Some((now, Vec::new())));

@@ -53,7 +53,7 @@ pub fn is_name(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-./:".contains(&b))
 }
 
-/// An act's name on `robot/outcome` (contract 0.10): a name ([`is_name`])
+/// An act's name on `act/progress` (contract 0.10): a name ([`is_name`])
 /// that is the verb, then, where it names what it acted on, a dot and that:
 /// `say`, `say.<skill>`, `move.<move>`, or an action's own name such as
 /// `set_reminder`. Neither the verb nor what follows its dot is empty.
@@ -598,9 +598,9 @@ impl Change {
     }
 }
 
-/// How one act went (`robot/outcome`): an actor that takes an ask ends it
-/// with exactly one of these, whose `ask` is that ask's id. Every program
-/// reads the same end on `act/progress` ([`crate::ActProgress`], 0.336).
+/// How one act went: an actor that takes an ask ends it with exactly one of
+/// these, whose `ask` is that ask's id. It is told on `act/progress`
+/// ([`crate::ActProgress`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RobotOutcome {
     /// The ask's id.
@@ -722,18 +722,11 @@ pub enum OutcomeFrom {
 }
 
 impl RobotOutcome {
-    pub const TYPE: &str = "pai_msgs/RobotOutcome";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "robot/outcome";
     /// The verb of a line the voice says, for the mind or for itself; and
     /// of a skill's say, as `say.<skill>`.
     pub const SAY: &str = "say";
     /// The verb of a body move, as `move.<move>`.
     pub const MOVE: &str = "move";
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
 
     /// An act's name (contract 0.10): `verb`, then `.on` where it names
     /// what it acted on. None when that is no act's name, so a writer
@@ -1654,7 +1647,7 @@ impl CallVerdict {
 #[serde(rename_all = "snake_case")]
 pub enum ImpulseKind {
     /// Something the lamp owes a person: a reminder, a timer, a task's
-    /// news. Renewed until a `robot/outcome` says it was said.
+    /// news. Renewed until an end on `act/progress` says it was said.
     Owed,
     /// Something that fits a moment: a hello, a glance.
     Moment,
@@ -2046,7 +2039,7 @@ pub enum MindCause {
     Line,
     /// An opening with impulses, by `mind/moment`.
     Moment,
-    /// An act that went wrong, by its `robot/outcome`.
+    /// An act that went wrong, by its end on `act/progress`.
     Repair,
 }
 
@@ -2232,7 +2225,6 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (BodyLease::TOPIC, BodyLease::declaration()),
         (BodyNow::TOPIC, BodyNow::declaration()),
         (BodyMotors::TOPIC, BodyMotors::declaration()),
-        (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (crate::ActProgress::TOPIC, crate::ActProgress::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingHeard::TOPIC, HearingHeard::declaration()),

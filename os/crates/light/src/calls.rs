@@ -360,7 +360,7 @@ impl Calls {
         format!("{}{over}", light.in_words())
     }
 
-    /// The answer to `request`, and the act's one end on `robot/outcome` under
+    /// The answer to `request`, and the act's one end on `act/progress` under
     /// the asker's id and cause. `change`: the light before and after, told where it was done.
     fn answer(
         &mut self,

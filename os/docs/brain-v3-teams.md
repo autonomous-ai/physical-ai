@@ -75,7 +75,7 @@ How the lamp acts is the same for every program, so that one act can be followed
 - **The gate's hold.** Before the lamp does something of its own, ask `GateHold::holds(act, output)` with what `gate/hold` says. `act` is `Own`, `Owed` or `Person`, and `output` is `Speak`, `Move` or `Light`.
   - Never read the scopes yourself. What is owed (a reminder, a timer, an agent's news) and what a person asked are never held.
   - **An act is weighed once, by the part that starts it.** An actor doesn't weigh again what a run or a go already weighed.
-- **An actor ends each ask it takes with exactly one `robot/outcome`.**
+- **An actor ends each ask it takes with exactly one end on `act/progress`.**
   - Its `ask` is the ask's id, its `cause` the ask's cause, and `what` the act's name (`say`, `move.nod`, `set_reminder`).
   - Its `outcome` is `did`, `dropped`, `failed` or `cut`. `why` is a short code, and `by` names who cut or outranked it.
   - Not two outcomes, and not none. A higher claim ends the act it takes over as `cut`.

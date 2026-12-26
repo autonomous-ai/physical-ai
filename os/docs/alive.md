@@ -297,7 +297,7 @@ the light answers first (`crates/expression/src/notice.rs`).
   feeling's light can be asked for (`with_feeling_light`), on the same
   publisher.
 - **Measured:** each lift carries its own `id` (`notice-<boot>-<time>`), so
-  `pai-light` ends it with one `robot/outcome` (`who: light`, `did`, how long
+  `pai-light` ends it with one end on `act/progress` (`who: light`, `did`, how long
   it took): the virtual lamp's `first-arrival` and `first-look` read that.
   The journal also says `pai-expression: the light lifts for an arrival` (or
   `a look`) with its time.

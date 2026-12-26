@@ -5,7 +5,7 @@
 //! established, in words the lamp can say. A command that was tried is finished: nothing is retried.
 //!
 //! `pai-voice` runs [`service`] on a thread of its own, the one writer of the speaker's control.
-//! Every change is asked through `pai-act` and ends on `robot/outcome`.
+//! Every change is asked through `pai-act` and ends on `act/progress`.
 pub mod caps;
 pub mod caps_service;
 pub mod kept_volume;
@@ -40,7 +40,7 @@ pub fn setting_asked(args: &Value) -> Option<(&'static str, Value)> {
     })
 }
 
-/// What the change's end is told as on `robot/outcome`: `set_setting.volume` when it was asked as a
+/// What the change's end is told as on `act/progress`: `set_setting.volume` when it was asked as a
 /// setting, as `pai-act` names the others, so that the record says which it was; else its own name.
 pub fn told_as(name: &str, args: &Value) -> String {
     (name == pai_msgs::SET_SETTING && setting_asked(args).is_some())

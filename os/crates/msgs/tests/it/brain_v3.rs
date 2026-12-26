@@ -493,8 +493,6 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         by_ask("the red one", Some("mind")).check().is_err(),
         "words"
     );
-    assert_eq!(RobotOutcome::declaration().kind, Kind::Event);
-    declared("robot/outcome", RobotOutcome::declaration());
 }
 
 #[test]

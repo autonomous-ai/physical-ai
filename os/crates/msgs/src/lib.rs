@@ -1601,7 +1601,7 @@ pub struct SaidLine {
     pub scope: Option<LineScope>,
     /// The Brain v3 ask this line says, when the voice took it as one
     /// (`voice/say`'s call id, asked with a claim; contract 0.4): the voice
-    /// ends that ask with its own `robot/outcome`, so no reader tells
+    /// ends that ask with its own end on `act/progress`, so no reader tells
     /// another for the line. An id ([`is_id`]); absent for every other line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,

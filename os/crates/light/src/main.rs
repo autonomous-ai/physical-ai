@@ -1,6 +1,6 @@
 //! pai-light: reads `light/command` and `light/request` and says which light
 //! the ring shows at rest on `light/show`, when it changes and once a second,
-//! on `light/outranked` whose light is not shown, and on `robot/outcome` how
+//! on `light/outranked` whose light is not shown, and on `act/progress` how
 //! each ask with an `id` ended (`docs/light.md`). It answers `light/call`,
 //! what a person asks of the light by name. It draws nothing. It runs
 //! until SIGTERM or SIGINT, and then says that it stops on purpose.
@@ -21,7 +21,7 @@ const USAGE: &str = "usage: pai-light [--bus-root ABSOLUTE_DIR] [--draws CEILING
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --draws       draw the ring itself, each channel at most CEILING (0 to 120), once\n\
                 the voice that did is gone; without it the voice draws it\n\
-  --clock-file  with --boot-id: the virtual lamp's scene clock, which robot/outcome\n\
+  --clock-file  with --boot-id: the virtual lamp's scene clock, which act/progress\n\
                 and a stop alone follow; every claim on a light stays on the host's";
 /// It looks at least this often with nothing asked: a value the bus only
 /// keeps wakes nobody.

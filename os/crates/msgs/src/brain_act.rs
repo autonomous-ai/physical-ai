@@ -348,7 +348,7 @@ impl ActHeld {
 /// What `act/ask` answers at once (stage 1, seam 1). The request is an
 /// [`crate::ActRequest`], as on `act/request`; the service is for an ask that
 /// answers a person, whose asker words its next line from the answer. How the
-/// act ended comes on `robot/outcome` under the request's id. Private: a
+/// act ended comes on `act/progress` under the request's id. Private: a
 /// part's answer may hold words.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActAskReply {

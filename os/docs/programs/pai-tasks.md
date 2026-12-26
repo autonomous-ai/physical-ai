@@ -26,7 +26,6 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | Topic | Kind | Written by |
 |---|---|---|
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
-| `gate/hold` | kept | `pai-gate` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `schedule/due` | – | `pai-schedule` |

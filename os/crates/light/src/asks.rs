@@ -1,6 +1,6 @@
 //! What is asked of the light, and what is shown for it: `light/command`,
 //! `light/request`, what the ring drew (`light/reached`) and a person's stop in, `light/show`,
-//! `light/outranked` and each ask's end (`act/progress`, `robot/outcome`) out.
+//! `light/outranked` and each ask's end (`act/progress`) out.
 use crate::{
     SOURCE, SceneClock,
     calls::Lit,
@@ -548,7 +548,7 @@ fn holds(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_from(GateHold::TOPIC, SOURCE, GateHold::TYPE, GateStop::WRITERS)
 }
 
-/// Where the asks' outcomes go: `act/progress` and `robot/outcome`, stamped on the host's clock,
+/// Where the asks' outcomes go: `act/progress`, stamped on the host's clock,
 /// or on a scene's.
 pub(crate) struct Outcomes {
     ends: ActEnds,
@@ -699,9 +699,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut asks = Asks::on(&bus, "boot").unwrap();
-        let mut told = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-            .unwrap();
+        let mut told = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let mut ring = bus
             .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "voice")
             .unwrap();
@@ -1100,9 +1098,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let mut told = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-            .unwrap();
+        let mut told = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let mut asks = Asks::on(&bus, "boot").unwrap();
         for (id, source) in [("a-1", SOURCE), ("a-2", "agent:7"), ("a-3", "agent:8")] {
             let light = Light::new(true, "blue", 3).unwrap();
@@ -1370,9 +1366,7 @@ mod tests {
         let mut read = bus
             .subscribe_typed(LightRequest::TOPIC, "test", LightRequest::TYPE)
             .unwrap();
-        let mut outcomes = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-            .unwrap();
+        let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let mut sender = bus
             .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "test")
             .unwrap();

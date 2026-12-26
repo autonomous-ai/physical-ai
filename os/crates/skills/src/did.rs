@@ -263,7 +263,7 @@ pub fn parts(dids: &[LampDid], run: &crate::impulses::RunWent) -> Vec<(DidWhat, 
         .collect()
 }
 
-/// A did as Brain v3's `robot/outcome` names it (`docs/brain-v3-contract.md`):
+/// A did as Brain v3's `act/progress` names it (`docs/brain-v3-contract.md`):
 /// the act, `say`, `move`, `light` or `task`, and the skill that did it when
 /// its name is one (`say.sip-of-water`); a made skill, whose name may be
 /// anything, is `say.made`. Done is `did`, refused `dropped`, cut `cut`.

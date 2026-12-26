@@ -181,7 +181,7 @@ struct Lamp {
     bus: Bus,
     heard: Heard,
     client: Client,
-    outcomes: Subscriber,
+    outcomes: pai_ipc::act_ends::Ends,
     lines: Subscriber,
     states: Subscriber,
     phrases: Subscriber,
@@ -220,7 +220,7 @@ impl Lamp {
         let is = Arc::new(Mutex::new(Diagnostic::ok(NAME)));
         let mut lamp = Self {
             client: Client::asking_private(&bus, SAY, "pai_msgs/Say", "act").unwrap(),
-            outcomes: bus.subscribe(RobotOutcome::TOPIC, "test").unwrap(),
+            outcomes: pai_ipc::act_ends::ends(&bus, "test").unwrap(),
             lines: bus.subscribe(SaidLine::TOPIC, "test").unwrap(),
             states: bus.subscribe(VoiceState::TOPIC, "test").unwrap(),
             phrases: bus.subscribe(VoicePhrase::TOPIC, "test").unwrap(),

@@ -219,7 +219,7 @@ fn last_judged(happened: &WorldHappened) -> Option<bool> {
 }
 
 /// The ask for `light`, for `lasts_us` from now. It has an id, so the ring tells its one
-/// `robot/outcome` (`who: light`, `did` with how long it took, contract 0.23 and 0.28): the
+/// `act/progress` (`kind: light`, `done` with how long it took, contract 0.23 and 0.28): the
 /// measure of the first second, on a lamp and on the virtual lamp alike.
 fn lift(cause: &str, light: &Light, clock_id: &str, now_us: u64, lasts_us: u64) -> ActRequest {
     let id = glow::ask_id(cause, clock_id, now_us);

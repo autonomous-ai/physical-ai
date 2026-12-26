@@ -80,7 +80,7 @@ struct Arguments {
     /// safety with no person there; no product unit passes it.
     sleep_from: Option<PathBuf>,
     /// `--clock-file FILE --boot-id ID`: a virtual lamp's scene clock (`pai-sim scene-clock`). The body's
-    /// `robot/outcome` follows it (`claims::SceneClock`), and the aims and moods it reads are judged by it too
+    /// `act/progress` follows it (`claims::SceneClock`), and the aims and moods it reads are judged by it too
     /// (`Targets::on_scene`); its door, claims, pose and joints stay the host's. Refused
     /// on a real port, so no product unit can carry it.
     scene_clock: Option<(PathBuf, String)>,
@@ -1753,7 +1753,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         }
         Some((file, boot)) => {
             eprintln!(
-                "pai-body: robot/outcome on the scene's clock {} ({boot}), and its aims, moods, who is at the lamp and the gate's stop and hold judged by it too; its door, pose and joints on the host's",
+                "pai-body: act/progress on the scene's clock {} ({boot}), and its aims, moods, who is at the lamp and the gate's stop and hold judged by it too; its door, pose and joints on the host's",
                 file.display()
             );
             Some(pai_body::claims::SceneClock::new(file, boot)?)

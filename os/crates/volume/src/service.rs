@@ -1,7 +1,7 @@
 //! `volume/call`, served: one call at a time, since two changes to one control must not cross.
 //!
 //! A change comes from `pai-act` alone, which gave it its turn and weighed what holds the lamp, and
-//! ends with one `robot/outcome` under its ask's id. The level read and the night's limits
+//! ends with one end on `act/progress` under its ask's id. The level read and the night's limits
 //! ([`crate::caps_service`]) are no acts and have none.
 use crate::{
     caps_service, changes,
@@ -316,7 +316,7 @@ impl<M: Mixer> Speaker<M> {
         let _ = health.publish_json(pai_ipc::monotonic_us(), &said);
     }
 
-    /// One call: done, told on `robot/outcome` when it was an act, and answered.
+    /// One call: done, told on `act/progress` when it was an act, and answered.
     fn answer(&mut self, server: &mut Server, request: Request, now: &dyn Fn() -> Instant) {
         let began_us = pai_ipc::robot_outcome::now_us();
         let started = Instant::now();

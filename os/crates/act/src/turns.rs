@@ -1725,7 +1725,7 @@ impl Turns {
         }
     }
 
-    /// An act ended (`robot/outcome` names its id, and how it went), at
+    /// An act ended (`act/progress` names its id, and how it went), at
     /// `now_us`: its device is free. A move that didn't end done (cut,
     /// dropped, failed) ends its step's plan, so what waited after it is
     /// passed over; one that did lets the next go. Returns the next move to
