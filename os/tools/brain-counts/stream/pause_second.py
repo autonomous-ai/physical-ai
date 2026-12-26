@@ -9,9 +9,9 @@ MORE = ["Hi Lamp. How many people are in the room?", "Hey Lamp. What is on the t
 LINES["whole"] = LINES["whole"] + [(x, None) for x in MORE]
 Q = open(os.environ.get("ASKS", "../opening/pause_second.md")).read().rstrip(); BASE, KEY = os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"]; assert "/qwen/v1/" in BASE
 WAY = {"qwen": (BASE, "qwen/qwen4-35b-a3b", {"chat_template_kwargs": {"enable_thinking": False}}), "deepseek": (BASE.replace("/qwen/v1/", "/deepseek/"), "deepseek-flash", {"thinking": {"type": "disabled"}})}
-def ask(side, text):
+def ask(side, text, question=None):
     url, model, more = WAY[side]
-    body = {"model": model, "temperature": 0, "max_tokens": 8, "messages": [{"role": "system", "content": Q}, {"role": "user", "content": text}], **more}
+    body = {"model": model, "temperature": 0, "max_tokens": 8, "messages": [{"role": "system", "content": question or Q}, {"role": "user", "content": text}], **more}
     q = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + KEY, "User-Agent": "bench/1"})
     for n in range(2):
         try: return json.load(urllib.request.urlopen(q, timeout=20))["choices"][0]["message"]["content"].strip("*\". \n").split()[0].strip(".,").lower()
