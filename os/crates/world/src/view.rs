@@ -289,6 +289,8 @@ pub(crate) struct Grown {
     sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
     spoke_at: Option<u64>,
+    /// The latest change the eyes or touch attributed to somebody, even between two views.
+    stirred_at: Option<u64>,
     /// The light at rest and whose it is, and when that was said: none while
     /// `pai-light` has heard nobody ask since it began.
     light: Option<(u64, Option<WorldLight>)>,
@@ -358,6 +360,27 @@ impl Grown {
         since_us: u64,
         face: Option<HappenedFace>,
     ) {
+        use WorldEventKind as Event;
+        // A gesture of the lamp itself, a change of light and an anonymous sound are no
+        // evidence that somebody got up. A hand or a turn of a person is.
+        if matches!(
+            kind,
+            Event::Touch
+                | Event::HandOn
+                | Event::HandOff
+                | Event::HandRaised
+                | Event::Near
+                | Event::MovedBack
+                | Event::Facing
+                | Event::FacingAway
+                | Event::Arrived
+                | Event::Left
+                | Event::Talking
+                | Event::Called
+                | Event::Laughed
+        ) {
+            self.stirred_at = self.stirred_at.max(Some(since_us.min(at_us)));
+        }
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
             self.news.push_back((kind, at_us));
@@ -415,6 +438,8 @@ impl Grown {
         if told.any(|act| act.ask == outcome.ask) {
             return;
         }
+        // The voice told its words even when the ask was one piece of a larger act.
+        self.happened.finish_say(outcome);
         // A piece of an act (contract 0.197): what the lamp did is the act, which has its own end.
         let of_an_act = outcome.cause.as_ref();
         if of_an_act.is_some_and(|cause| self.acts.contains(cause)) {
@@ -1583,6 +1608,10 @@ impl World {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
+        let last = self.grown.stirred_at.max(self.grown.spoke_at);
+        signals.rang = signals
+            .rang
+            .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
         if let Some(line) = signals.line.as_mut()
             && let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line)
         {
@@ -2183,22 +2212,14 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
     }
 }
 
-/// The same entries: each has its own number, and none changes once told but to say who said it, or that nobody in view
-/// did. A forget that took none of them is a change too: whoever waits for it learns that it is known here.
+/// A second reading or a cut can change the words without changing the entry's number.
+/// A forget matters even when it took no entries. The camera clock alone is no news.
 fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
-    let numbers = |list: Option<&WorldHappened>| {
-        let by = |told: &pai_msgs::Happened| {
-            let heard = told.heard.as_ref();
-            heard.map(|heard| (heard.face.is_some(), heard.unseen))
-        };
-        list.map(|list| {
-            (list.entries.iter())
-                .map(|told| (told.n, by(told)))
-                .collect::<Vec<_>>()
-        })
-    };
-    let forgot = |list: Option<&WorldHappened>| list.and_then(|list| list.forgot_us);
-    numbers(a) == numbers(b) && forgot(a) == forgot(b)
+    match (a, b) {
+        (Some(a), Some(b)) => a.entries == b.entries && a.forgot_us == b.forgot_us,
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 /// The same was heard: everything but how long ago, or for how long, and in

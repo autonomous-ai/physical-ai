@@ -10,7 +10,7 @@ use super::{
 };
 use crate::bus_door::as_seen;
 use crate::clock::now_us as clock_now;
-use crate::for_me::{self, Heard, NoAnswer, Room, Sounds};
+use crate::for_me::{self, AtPause, Heard, NoAnswer, Room, Sounds};
 use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
@@ -250,6 +250,8 @@ enum Told {
         until_us: u64,
         quiet: Duration,
         finished: Finished,
+        /// The line as it was asked about, where the model said that they are done with it.
+        done: Option<Box<HearingLine>>,
         /// Whether the model answered at all.
         in_reach: bool,
     },
@@ -313,7 +315,7 @@ pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
 pub struct Asking {
     pub model: Arc<dyn Model>,
     /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
-    /// ([`for_me::YOURS_FIRST`]), and of a pause at which `model` said that they hadn't finished, whether to go on waiting.
+    /// ([`for_me::YOURS_FIRST`]), and whether they have finished at a pause ([`for_me::AT_A_PAUSE_YOURS`]).
     /// `model` is asked all else, and whom too where the sound was like a stop, as the question has more words there,
     /// counted on that one.
     pub talks: Option<Arc<dyn Model>>,
@@ -564,10 +566,14 @@ impl Asking {
         let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
             return false;
         };
-        // The model that took whole words for the middle of a sentence went on saying so, up to 17 times in a row, and the
-        // line stayed open for 13 s (the PM on #12992, 26 Dec).
-        let again = (self.talks.as_ref()).filter(|_| !pause.waited.is_empty());
-        let (model, told) = (Arc::clone(again.unwrap_or(&self.model)), told.clone());
+        // With the room's earlier lines before it, `model` took whole questions for the middle of a sentence, and then went
+        // on saying so, up to 20 times in a row (the PM on #12992, 27 Dec).
+        let (model, first) = match &self.talks {
+            Some(talks) => (Arc::clone(talks), for_me::AT_A_PAUSE_YOURS),
+            None => (Arc::clone(&self.model), for_me::AT_A_PAUSE),
+        };
+        let told = told.clone();
+        let asked = pause.line.clone();
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
         let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
         let waited = pause.waited.clone();
@@ -578,12 +584,13 @@ impl Asking {
                 let line = of.clone();
                 let _ = to.send(Told::Taken { line, until_us });
             });
-            let said = for_me::finished(&*model, &heard, &waited, quiet, taken).await;
+            let said = for_me::finished(&*model, first, &heard, &waited, quiet, taken).await;
             let took = began.elapsed().as_millis();
             let in_reach = said.as_ref().err().is_none_or(for_me::NoAnswer::in_reach);
+            let done = matches!(said, Ok(AtPause::Finished)).then(|| Box::new(asked));
             let finished = match said {
-                Ok(true) => Finished::Yes,
-                Ok(false) => Finished::No,
+                Ok(AtPause::Finished | AtPause::SaySomething) => Finished::Yes,
+                Ok(AtPause::Middle) => Finished::No,
                 Err(why) => {
                     eprintln!("pai-call: line {line} at a pause: no answer ({})", why.0);
                     Finished::NotKnown
@@ -598,6 +605,7 @@ impl Asking {
                 until_us,
                 quiet,
                 finished,
+                done,
                 in_reach,
             });
         });
@@ -980,6 +988,7 @@ pub fn serve(
                     until_us,
                     quiet,
                     finished,
+                    done,
                     in_reach,
                 } => {
                     // What a later question has shown isn't undone by an earlier one's.
@@ -988,6 +997,9 @@ pub fn serve(
                         reach = (asked_us, in_reach);
                     }
                     let now_us = clock_now();
+                    if let Some(asked) = done {
+                        call.done_with(&asked, until_us);
+                    }
                     let said = call.finished(&line, until_us, quiet, finished, now_us);
                     if let Some(said) = said {
                         let _ = pauses.publish_json(now_us, &said);

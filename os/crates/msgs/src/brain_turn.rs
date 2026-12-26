@@ -1,6 +1,6 @@
 //! The mind's one message for each thing it takes up (`mind/turn`, contract 0.155,
 //! `docs/brain-v3-contract.md`): one mind, step 3 of #12831. It takes the place of `call/verdict`,
-//! `thought/listening`, `thought/step` and `mind/decision`, which told one thing in four parts.
+//! `thought/step` and `mind/decision`, which tell one thing in parts.
 use crate::brain_v3::{check_code, check_id};
 use crate::{Called, Invalid, StepFelt, invalid};
 use pai_bus::{Declaration, Kind};

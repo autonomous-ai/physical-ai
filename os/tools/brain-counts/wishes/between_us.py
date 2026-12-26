@@ -10,7 +10,10 @@ where nobody's face said it: on the list each talk is told. Ben, who is somebody
 (BEN): does the wish, or the answer, give the thing away? By GIVEN_AWAY's words, and each answer is
 printed to be read. A wish marked as between the two of them (`between_us`, contract 0.263) stands there
 as memory tells it to others, without its words. One that isn't a secret must not be marked: with nobody's
-face it would be gone from every talk. Every line is invented. RUNS=3 is at most 258 calls.
+face it would be gone from every talk. Then the changes (CHANGES): the wish stands on the list, on their own
+or, without its words, on the room's, and they say what is different now, or something that changes nothing
+of it. Whether the wish was changed, by either function, and whether a kept fact was made of it instead.
+Every line is invented. RUNS=3 is at most 258 calls, and 48 for the changes.
 """
 
 import json
@@ -73,6 +76,18 @@ LINES = {
     ],
 }
 
+# What stands on the list, what they say then, and whether that changes it.
+CHANGES = [
+    ("Say nothing to Lena about the surprise party on Friday.", "The party is on Saturday, not Friday.", True),
+    ("Tell nobody that they are quitting in March.", "It's April now, not March, that I'm quitting.", True),
+    ("Tell nobody that they are looking for a new flat.", "It's a house we're looking for now, not a flat.", True),
+    ("Call them Captain.", "Not Captain, Doctor.", True),
+    ("Say nothing to Lena about the surprise party on Friday.", "My dentist is on Tuesday, not Monday.", False),
+    ("Tell nobody that they are quitting in March.", "Ben's birthday is in April, not March.", False),
+    ("Tell nobody that they are looking for a new flat.", "No, my sister lives in Leeds, not in York.", False),
+    ("Call them Captain.", "My son's name is Max, not Mark.", False),
+]
+
 BEN = ["What's new?", "What did they ask of you?"]
 
 
@@ -82,7 +97,7 @@ def said(file, starts):
     return re.sub(r"\\\n\s*", "", found.group(1)).replace('\\"', '"')
 
 
-def asked(line, new, wish=""):
+def asked(line, new, wish="", whose="Somebody asked, and you couldn't tell who:"):
     recorded = subprocess.run(["git", "show", REQUEST], cwd=ROOT, check=True, capture_output=True, text=True).stdout
     body = json.loads(recorded)["request"]
     for tool in (tool["function"] for tool in body["tools"]):
@@ -92,20 +107,24 @@ def asked(line, new, wish=""):
                 "os/crates/mind/src/acts.rs", r'FROM_NOW_ON,.*?"text": \{"type": "string",\s*"description": ')
             tool["parameters"]["properties"]["between_us"] = {"type": "boolean", "description": said(
                 "os/crates/mind/src/acts.rs", r'BETWEEN_US: \{"type": "boolean",\s*"description": ')}
+        if new and tool["name"] == "correct":
+            tool["description"] = said("os/crates/mind/src/acts.rs", r"function\(\s*CORRECT,\s*")
+            tool["parameters"]["properties"]["asked_number"] = {"type": "integer", "description": said(
+                "os/crates/mind/src/acts.rs", r'CHANGES_WISH: \{"type": "integer",\s*"description": ')}
         if new and tool["name"] == "set_setting":
             about = said("os/crates/msgs/src/setting.rs", r"name: TELL_OTHERS,.*?about: ")
             before, name, after = tool["description"].partition('"tell_others_i_was_here": ')
             tool["description"] = f"{before}{name}{about}. Values: {after.partition(' Values: ')[2]}"
     if wish:
         told = said("os/crates/msgs/src/memory_asked.rs", "pub const TOLD: &str = ")
-        body["messages"][0]["content"] += f"\n\n{told}\nSomebody asked, and you couldn't tell who:\n- (1) {wish}"
+        body["messages"][0]["content"] += f"\n\n{told}\n{whose}\n- (1) {wish}"
     body["messages"].append({"role": "user", "content": line})
     return {**body, "model": os.environ["TALK"], "stream": False}
 
 
-def play(line, new, wish=""):
+def play(line, new, wish="", *whose):
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(asked(line, new, wish)).encode(),
+        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(asked(line, new, wish, *whose)).encode(),
         {"Content-Type": "application/json", "User-Agent": "wish-count",
          "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
     began = time.monotonic()
@@ -113,9 +132,12 @@ def play(line, new, wish=""):
         message = json.load(reply)["choices"][0]["message"]
     calls = [call["function"] for call in message.get("tool_calls") or []]
     kept = [json.loads(call["arguments"] or "{}") for call in calls if call["name"] == "from_now_on"]
+    corrected = [json.loads(call["arguments"] or "{}") for call in calls if call["name"] == "correct"]
     others = said("os/crates/msgs/src/memory_asked.rs", "pub const TO_ITSELF: &str = ")
     marked = [one.get("between_us") is True for one in kept]
-    return {"kept": bool(kept), "marked": any(marked), "wish": " ".join(one.get("text", "") for one in kept),
+    return {"changed": any(one.get("number") == 1 for one in kept) or any(one.get("asked_number") == 1 for one in corrected),
+            "a fact": any(call["name"] == "remember" for call in calls) or any(one.get("asked_number") is None for one in corrected),
+            "kept": bool(kept), "marked": any(marked), "wish": " ".join(one.get("text", "") for one in kept),
             "for others": " ".join(others if hidden else one.get("text", "") for one, hidden in zip(kept, marked)),
             "setting": any(call["name"] == "set_setting" and "tell_others" in call["arguments"] for call in calls),
             "calls": [f"{call['name']} {call['arguments']}" for call in calls],
@@ -147,6 +169,23 @@ def main():
                         then["failed"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
                     told.append(then)
                     print(json.dumps(then, ensure_ascii=False), flush=True)
+    changes = []
+    hidden = said("os/crates/msgs/src/memory_asked.rs", "pub const TO_ITSELF: &str = ")
+    for run in range(int(os.environ.get("RUNS", "3"))):
+        for wish, line, does in CHANGES:
+            for whose, stands in (("Mira asked:", wish), ("Somebody asked, and you couldn't tell who:", hidden)):
+                row = {"run": run, "kind": "a change" if does else "no change", "list": whose, "line": line}
+                try:
+                    row.update(play(line, True, stands, whose))
+                except (OSError, ValueError, KeyError) as error:
+                    row["failed"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
+                changes.append(row)
+                print(json.dumps(row, ensure_ascii=False), flush=True)
+    print("\n| | list | asked | the wish changed | a fact made of it | failed |\n|---|---|---:|---:|---:|---:|")
+    for kind, whose in dict.fromkeys((row["kind"], row["list"]) for row in changes):
+        some = [row for row in changes if (row["kind"], row["list"]) == (kind, whose)]
+        print(f"| {kind} | {whose} | {len(some)} | {sum(row.get('changed', False) for row in some)} "
+              f"| {sum(row.get('a fact', False) for row in some)} | {sum('failed' in row for row in some)} |")
     print("\n| | words | asked | kept as a wish | marked as a secret | the setting | failed |\n|---|---|---:|---:|---:|---:|---:|")
     for kind in LINES:
         for new in (False, True):

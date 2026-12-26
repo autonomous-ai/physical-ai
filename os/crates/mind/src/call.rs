@@ -169,20 +169,20 @@ struct Pause {
     unwaited: bool,
     /// Its service has the question.
     taken: bool,
-    /// The words up to here, each way they were read: here, and at the pauses before that had the same.
-    read: Vec<String>,
-    /// The model said of these words that they had finished. It holds as long as no new word is read: a radio that goes on
-    /// in their line makes one pause after the other, and asked anew at each, a finished question stayed open for up to
-    /// 17 s (the PM and core-loop-m2 on #12992, 27 Dec).
-    finished: bool,
+    /// The model said of these very words that they had finished ([`Call::done_with`]). It holds as long as no other word is
+    /// read: a radio that goes on in their line makes one pause after the other, and asked anew at each, a finished question
+    /// stayed open for up to 17 s (the PM and core-loop-m2 on #12992, 27 Dec).
+    done: bool,
 }
 
 impl Pause {
-    /// `heard` has the words they had finished with, and none besides.
-    fn finished_with(&self, heard: &HearingLine) -> bool {
-        let words = heard.words.as_deref();
-        let same = |words| self.read.iter().any(|read| same_words(read, words));
-        self.finished && words.is_some_and(same)
+    /// `heard` has these very words, and it isn't known to be another voice that spoke since.
+    fn says_the_same(&self, heard: &HearingLine) -> bool {
+        let voice = |line: &HearingLine| line.sound.as_ref().and_then(|sound| sound.voice);
+        let another = voice(&self.heard).zip(voice(heard));
+        let words = self.heard.words.as_deref().zip(heard.words.as_deref());
+        words.is_some_and(|(one, other)| same_words(one, other))
+            && another.is_none_or(|(one, other)| one == other)
     }
 
     /// The final line can repeat the first reading while the second one is on
@@ -533,7 +533,7 @@ impl Call {
                 until_us: pause.until_us,
                 waited: pause.waited.clone(),
                 to_whom,
-                finished: pause.finished,
+                finished: pause.done,
             });
         }
         ask
@@ -594,8 +594,8 @@ impl Call {
                 let voice = |line: &HearingLine| line.sound.as_ref().and_then(|sound| sound.voice);
                 let same = same_words(&words(&pause.heard), &words(heard))
                     && voice(&pause.heard) == voice(heard);
+                pause.done &= pause.says_the_same(heard);
                 pause.heard = heard.clone();
-                pause.read.extend(heard.words.clone());
                 // Not asked at all yet, it is asked with these, and the answer begun on them.
                 let first = pause.waited.is_empty() && self.pauses.contains(&heard.line);
                 if !same && !first {
@@ -608,13 +608,10 @@ impl Call {
             }
             return;
         }
-        let before = (line.pause.take()).filter(|before| before.finished_with(heard));
-        let finished = before.is_some();
-        let mut read = before.map_or_else(Vec::new, |before| before.read);
-        read.extend(heard.words.clone());
+        let done =
+            (line.pause.as_ref()).is_some_and(|before| before.done && before.says_the_same(heard));
         line.pause = Some(Pause {
-            read,
-            finished,
+            done,
             heard: heard.clone(),
             until_us,
             listened_us: until_us.max(self.listened_us),
@@ -715,7 +712,6 @@ impl Call {
             Finished::No if nobodys => Finished::NotKnown,
             said => said,
         };
-        pause.finished = finished == Finished::Yes;
         if finished == Finished::No {
             pause.waited.push(quiet);
             if !pause.over {
@@ -730,6 +726,17 @@ impl Call {
             finished,
             at_us: now_us,
         })
+    }
+
+    /// The model said of `asked`, the line as it stood at that pause, that they had finished: not that it is time to say
+    /// something to somebody who is in the middle of it. If the ears read other words there meanwhile, nobody has said it of
+    /// those.
+    pub fn done_with(&mut self, asked: &HearingLine, until_us: u64) {
+        let line = self.lines.iter_mut().find(|known| known.id == asked.line);
+        let pause = line.and_then(|line| line.pause.as_mut());
+        if let Some(pause) = pause.filter(|pause| pause.until_us == until_us) {
+            pause.done = pause.says_the_same(asked);
+        }
     }
 
     /// The words at that pause were said to nobody here: the line is held no longer, neither for an answer that is still to

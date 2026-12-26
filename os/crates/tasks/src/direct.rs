@@ -817,6 +817,10 @@ impl Inner {
     fn going(&self) -> usize {
         self.runs.iter().filter(|run| run.in_flight()).count()
     }
+    fn full(&self) -> bool {
+        self.full_at
+            .is_some_and(|full| full > 0 && self.going() >= full)
+    }
     /// A turn whose stop is unresolved and not yet expired: its run may be
     /// going in the kept conversation, untracked.
     fn unresolved(&self) -> bool {
@@ -1341,7 +1345,7 @@ impl Direct {
             }
             let next = {
                 let inner = self.lock();
-                let full = (inner.full_at).is_some_and(|full| full > 0 && inner.going() >= full);
+                let full = inner.full();
                 // Spoken tasks go ahead of skill runs and makes, as in the
                 // one session's queue; else the oldest first.
                 // One task's turns go in the order they were asked.
@@ -2750,7 +2754,23 @@ impl Direct {
     /// Whether `agent`'s turn is here and hasn't begun: another is before it, or the agent has no room.
     /// One whose hand-over may have reached the agent isn't: nobody can say that it didn't begin.
     pub fn waits(&self, agent: &str) -> bool {
-        self.lock().find(agent).is_some_and(Run::safely_queued)
+        self.queued_turn(agent).is_some()
+    }
+
+    fn queued_turn(&self, agent: &str) -> Option<Queued> {
+        let inner = self.lock();
+        let turn = inner.find(agent).filter(|run| run.safely_queued())?;
+        let full = !side_by_side(self.engine) || inner.full();
+        let blocked_by = inner.runs.iter().find_map(|run| {
+            (run.in_flight()
+                && run.work != turn.work
+                && !run.stop_asked
+                && matches!(run.question, Some(Question::Waiting))
+                && (full || run.name == turn.name))
+                .then_some(run.work)
+                .flatten()
+        });
+        Some(Queued { blocked_by })
     }
 
     /// Every turn here as `harness ps` rows.
@@ -3506,9 +3526,14 @@ pub fn lamp_owns(agent: &str) -> Option<Arc<Direct>> {
     lamps().into_iter().find(|direct| direct.owns(agent))
 }
 
-/// Whether the lamp's own agent has yet to begin with `agent`'s turn ([`Direct::waits`]).
-pub fn lamp_waits(agent: &str) -> bool {
-    lamp_owns(agent).is_some_and(|direct| direct.waits(agent))
+/// A turn the agent has not taken yet. Only a question occupying
+/// a place this turn needs can hold it up.
+pub(crate) struct Queued {
+    pub blocked_by: Option<u64>,
+}
+
+pub(crate) fn lamp_queue(agent: &str) -> Option<Queued> {
+    lamp_owns(agent)?.queued_turn(agent)
 }
 
 fn tokens_in(text: &str) -> u64 {

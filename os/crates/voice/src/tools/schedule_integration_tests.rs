@@ -111,6 +111,7 @@ impl Schedule {
             engine
                 .answer(
                     Request::Set {
+                        wake: false,
                         person: None,
                         guard,
                         text: text.into(),

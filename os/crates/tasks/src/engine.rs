@@ -494,6 +494,10 @@ pub(crate) struct OpenAsk {
     pub line_us: u64,
 }
 
+/// A task's phase and observation key, plus the dispatch refusal for
+/// the actor's outcome. No answer text goes into the action.
+pub(crate) type ActionState = (&'static str, Option<u64>, Option<String>);
+
 /// When the line that asked for work ended (now, when no line is named), who
 /// said it, and the ask that started it.
 fn asked_by(
@@ -2388,9 +2392,7 @@ impl<P: Persistence> Engine<P> {
 
     /// A public action carries only state and a private lookup key. Take
     /// these together at the same revision as the rest of the report.
-    pub(crate) fn action_states(
-        &self,
-    ) -> std::collections::BTreeMap<u64, (&'static str, Option<u64>)> {
+    pub(crate) fn action_states(&self) -> std::collections::BTreeMap<u64, ActionState> {
         self.state
             .tasks
             .iter()
@@ -2413,7 +2415,13 @@ impl<P: Persistence> Engine<P> {
                     DispatchState::Prepared => "prepared",
                     _ => "failed",
                 };
-                (task.id, (state, latest.map(|o| o.id)))
+                let why = task
+                    .dispatch
+                    .code
+                    .as_ref()
+                    .filter(|why| state == "failed" && pai_msgs::is_code(why))
+                    .cloned();
+                (task.id, (state, latest.map(|o| o.id), why))
             })
             .collect()
     }
@@ -3133,6 +3141,7 @@ impl<P: Persistence> Engine<P> {
                     id,
                     status: WorkStatus::Started,
                     waits_for: None,
+                    blocked_by: None,
                     ask: None,
                     line_us,
                     cause: Some(cause),
@@ -4391,6 +4400,7 @@ impl<P: Persistence> Engine<P> {
             id: task.id,
             status,
             waits_for,
+            blocked_by: None,
             ask: asked.ask.clone(),
             line_us: if before {
                 TaskWork::BEFORE_THIS_START
@@ -4476,13 +4486,25 @@ impl<P: Persistence> Engine<P> {
 
     /// Work that was handed to its agent and hasn't begun there, as the agent is at other work (`waits`,
     /// by the agent's id), waits for its turn just as work does that is still in this queue.
-    pub fn waits_at_its_agent(&self, told: &mut TasksProgress, waits: impl Fn(&str) -> bool) {
+    pub(crate) fn waits_at_its_agent(
+        &self,
+        told: &mut TasksProgress,
+        waits: impl Fn(&str) -> Option<crate::direct::Queued>,
+    ) {
+        // Only link questions still visible in this report, even across a stop or forget.
+        let open: BTreeSet<_> = told
+            .tasks
+            .iter()
+            .filter(|work| work.waits_with().is_some() && work.waits_for == Some(WaitsFor::Person))
+            .map(|work| work.id)
+            .collect();
         for work in &mut told.tasks {
             let task = self.state.tasks.iter().find(|task| task.id == work.id);
             let agent = task.and_then(|task| task.dispatch.agent_id.as_deref());
             let under_way = work.status == WorkStatus::Started && work.waits_for.is_none();
-            if under_way && agent.is_some_and(&waits) {
+            if under_way && let Some(queued) = agent.and_then(&waits) {
                 work.waits_for = Some(WaitsFor::Turn);
+                work.blocked_by = queued.blocked_by.filter(|id| open.contains(id));
             }
         }
     }
@@ -5573,6 +5595,7 @@ mod tests {
             id,
             status: WorkStatus::Started,
             waits_for: Some(WaitsFor::Turn),
+            blocked_by: None,
             ask: Some("ask-1".into()),
             line_us: 7,
             cause: Some("line-1".into()),
@@ -6235,6 +6258,53 @@ mod tests {
         assert_eq!(told(&engine), both);
     }
 
+    /// Neither the first computer in the list nor an agent's alias decides where a named job goes.
+    /// The name in progress is the one the lamp can tell the person once the job starts.
+    #[test]
+    fn work_goes_where_named_and_progress_names_that_computer_in_either_order() {
+        for names in [
+            ["Mira's MacBook Air", "Studio"],
+            ["Studio", "Mira's MacBook Air"],
+        ] {
+            for (which, name) in names.iter().enumerate() {
+                let mut engine = opened().0;
+                let mut paired = targets();
+                paired.insert(
+                    "office".into(),
+                    Target {
+                        machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+                        ..paired["desk"].clone()
+                    },
+                );
+                engine.set_targets(paired).unwrap();
+                engine.set_names(BTreeMap::from([
+                    ("office".into(), names[0].into()),
+                    ("desk".into(), names[1].into()),
+                ]));
+                let missing = start(&engine, "a-1", "find the file", Some("My laptop"));
+                assert_eq!(
+                    engine
+                        .handle(&missing, &clock(1_000), true)
+                        .unwrap_err()
+                        .code,
+                    pai_msgs::NO_COMPUTER
+                );
+                assert!(engine.state.tasks.is_empty());
+
+                let ask = start(&engine, "a-2", "find the file", Some(name));
+                engine.handle(&ask, &clock(2_000), true).unwrap();
+                assert_eq!(engine.state.tasks.len(), 1);
+                assert_eq!(
+                    engine.state.tasks[0].target_alias,
+                    ["office", "desk"][which]
+                );
+                let told = engine.progress(&clock(2_000), &BTreeSet::new(), None);
+                assert_eq!(told.tasks.len(), 1);
+                assert_eq!(told.tasks[0].on.as_deref(), Some(*name));
+            }
+        }
+    }
+
     /// Work asked for again under its number is that work, whatever was asked since: never a second,
     /// and nobody else's. It goes where they said or nowhere.
     #[test]
@@ -6350,6 +6420,32 @@ mod tests {
         assert!(engine.begin_launch(&late).unwrap().is_none());
     }
 
+    #[test]
+    fn queued_work_names_only_an_open_question_in_the_same_report() {
+        let mut engine = opened().0;
+        let id = accepted(&mut engine, 10);
+        let mut told = engine.progress(&clock(11), &BTreeSet::new(), None);
+        let mut other = told.tasks[0].clone();
+        other.id = id + 1;
+        other.ask = None;
+        other.waits_for = Some(WaitsFor::Person);
+        other.asks = Some(5);
+        let queued = |_: &str| {
+            Some(crate::direct::Queued {
+                blocked_by: Some(id + 1),
+            })
+        };
+        engine.waits_at_its_agent(&mut told, queued);
+        assert_eq!(told.tasks[0].blocked_by, None);
+        told.tasks[0].waits_for = None;
+        told.tasks.push(other);
+        engine.waits_at_its_agent(&mut told, queued);
+        assert_eq!(told.tasks[0].blocked_by, Some(id + 1));
+        told.check().unwrap();
+        told.tasks[1].asks = None;
+        assert!(told.check().is_err());
+    }
+
     /// Its agent has it and is still at other work: it hasn't begun, and that is told. Once it is over,
     /// or a person stopped it, whatever the agent's queue says is of no matter.
     #[test]
@@ -6359,7 +6455,9 @@ mod tests {
         let none = BTreeSet::new();
         let stands = |engine: &Engine<Memory>, stopped: &BTreeSet<u64>, waits: bool| {
             let mut told = engine.progress(&clock(11), stopped, None);
-            engine.waits_at_its_agent(&mut told, |agent| waits && agent == AGENT);
+            engine.waits_at_its_agent(&mut told, |agent| {
+                (waits && agent == AGENT).then_some(crate::direct::Queued { blocked_by: None })
+            });
             told.check().unwrap();
             (told.tasks[0].status, told.tasks[0].waits_for)
         };
@@ -6470,10 +6568,24 @@ mod tests {
     }
 
     #[test]
+    fn a_page_refused_at_launch_keeps_its_reason_for_the_actor() {
+        let (mut engine, _) = opened();
+        let ask = start(&engine, "a-1", "find a thing", Some("computer 1"));
+        engine.handle(&ask, &clock(1000), true).unwrap();
+        let id = engine.begin_launch(&clock(1000)).unwrap().unwrap().task_id;
+        let refused = LaunchOutcome::NotSent {
+            code: "no_skill".into(),
+        };
+        engine.finish_launch(id, refused, &clock(1001)).unwrap();
+        let state = &engine.action_states()[&id];
+        assert_eq!(state, &("failed", None, Some("no_skill".into())));
+    }
+
+    #[test]
     fn bus_tasks_only_finishes_after_the_answer_and_keeps_words_private() {
         let (mut engine, _) = opened();
         let id = accepted(&mut engine, 10);
-        assert_eq!(engine.action_states()[&id], ("working", None));
+        assert_eq!(engine.action_states()[&id], ("working", None, None));
         let job = request_read(&mut engine, id, 20);
         let mut question = data("");
         question.state = "needs-input".into();
@@ -6481,11 +6593,14 @@ mod tests {
         engine
             .finish_observation(&job, question, &clock(20))
             .unwrap();
-        let (phase, key) = engine.action_states()[&id];
+        let (phase, key, _) = engine.action_states()[&id];
         assert_eq!(phase, "question");
         assert!(key.is_some());
         let answer = observe(&mut engine, id, "private answer", 30);
-        assert_eq!(engine.action_states()[&id], ("answered", Some(answer)));
+        assert_eq!(
+            engine.action_states()[&id],
+            ("answered", Some(answer), None)
+        );
         let read = engine
             .handle(
                 &Request::GetObservation {

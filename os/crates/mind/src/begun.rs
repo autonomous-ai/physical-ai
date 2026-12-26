@@ -64,8 +64,8 @@ pub(crate) struct First {
     pub forgot_us: u64,
     /// The kept things it tells, by memory's number.
     pub kept: Vec<(u64, String)>,
-    /// What takes back each wish it tells, and whether that is between the two of them.
-    pub wishes: Vec<(pai_msgs::memory_asked::TakeBack, bool)>,
+    /// Each wish it tells, in its order.
+    pub wishes: Vec<crate::remembered::Wish>,
     /// What it tells that no record may have.
     pub unwritten: String,
     /// Which of the first reads gave nothing.
@@ -571,6 +571,7 @@ impl Mind {
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running, (phrases, helps), listed, search, places) = offered.0;
         let settings = rules::settings(&offered);
+        let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
             aware: self.aware(world.0.as_ref()),
             world: world.0,
@@ -579,7 +580,7 @@ impl Mind {
             time: time.0,
             recalled: recalled.0,
             remembered,
-            skills: acts::skill_functions(&catalog, &settings),
+            skills: acts::skills_for(&catalog, &settings, owner),
             settings,
             running,
             phrases,
@@ -871,14 +872,20 @@ impl Mind {
         // What still waits for its answer is in the talk below, and what nobody heard was never said.
         let mut own = read.own;
         own.retain(|one| !left.open.iter().any(|open| one.of.contains(&open.line)));
-        system.push_str(&self.lately(&own, &now, world, &answering));
-        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
-        system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         // Such words themselves come with how to answer them.
         let hard = match line.care {
             true => String::new(),
             false => self.hard_note(&now, world),
         };
+        // What their words may be to a question that something waits for is told below.
+        let spoke = !line.is_note() && !line.care && hard.is_empty() && left.questions.is_empty();
+        system.push_str(&self.lately(&own, &now, world, &answering, spoke));
+        let as_talk = match spoke {
+            true => self.as_talk(&own, &now, world),
+            false => Vec::new(),
+        };
+        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&hard);
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
         system.push_str(&over_note(line, told));
@@ -996,8 +1003,11 @@ impl Mind {
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
+        let mut ask = Ask::line(&system, &words, tools);
+        // Between the system message and the line itself.
+        ask.messages.splice(1..1, as_talk);
         First {
-            ask: Ask::line(&system, &words, tools),
+            ask,
             settings: read.settings,
             skills: read.skills,
             apps,

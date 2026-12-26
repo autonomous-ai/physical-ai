@@ -68,6 +68,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+/// How the message begins that shows the talk's model, behind its words, that it has done nothing (`pai-mind`'s
+/// `undone.rs`). No script knows of it, so the stand-in answers it by itself and keeps no word of it.
+const UNDONE: &str = "What you have done with this so far: nothing";
 /// The most a request head and body may be: a mind's prompt with the world
 /// view and its tools is tens of kilobytes.
 const MOST_HEAD_BYTES: usize = 16 * 1024;
@@ -319,6 +322,14 @@ impl Shared {
             .unwrap_or_else(PoisonError::into_inner)
             .as_deref()
             .map_or(path.ends_with("/chat/completions"), |at| path == at)
+    }
+
+    /// Whether a turn names what the talk is shown after its words ([`UNDONE`]).
+    fn waits_for_undone(&self) -> bool {
+        let used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        (self.script.turns.iter().enumerate()).any(|(i, turn)| {
+            (turn.again || !used[i]) && turn.when.as_deref().is_some_and(|w| w.starts_with(UNDONE))
+        })
     }
 
     /// The turn that answers `last`, marked used unless it fits again.
@@ -622,6 +633,14 @@ fn one(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
                 Err(error) => return answer(stream, 400, &format!("not JSON: {error}")),
             };
             let last = Last::of(&body);
+            // Whether the talk's words left anything undone: nothing, unless a turn is for that.
+            if last.text.starts_with(UNDONE) && !shared.waits_for_undone() {
+                let nothing = Turn {
+                    say: "nothing".to_owned(),
+                    ..Turn::default()
+                };
+                return reply(stream, shared, 0, &nothing, body["stream"] == true);
+            }
             let Some(at) = shared.take(&last) else {
                 let text: String = last.text.chars().take(120).collect();
                 shared.keep(None, body);

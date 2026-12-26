@@ -521,6 +521,13 @@ whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-sc
 the record stands, as a loose body move is. A step that fails the check is said as refused. A refused
 answer isn't kept in the history.
 
+**Did the wake-up call work?** When a scheduled call finishes, World reports `signals.rang` while
+it has seen no movement from anyone and heard no one speak since the call. The stream pairs the speaker's completion time
+with the words it heard on `voice/line`. The next step that has both facts can choose
+`- talk: wake_again`. For example, a person who asked to wake up at seven may need a second call.
+A reminder to take out the bins can be left alone. The model can wait and consider the same unanswered call on a later step.
+If someone moves or answers while it thinks, the step loses the chance to call again.
+
 **The opening asks one question at each step: "would a curious kid do something now?"** (the
 product owner's point 1, the PM's 22:30 on #12464). If so it does it, several actions together
 when they fit; if not it takes no action, which is what the prompt says in place of "rest". The
@@ -672,29 +679,14 @@ parser gives the note `args.keep`.
 - **Asked once:** a memory that isn't there or refuses loses the picture; the journal says why, never
   its words.
 
-## `thought/listening`
+## Which line was said to the lamp
 
-Every line `pai-thought` is given gets one answer on `thought/listening`
-(`pai_msgs::ThoughtListening`, contract 0.53 and 0.114), yes or no: `{step, line, for_me, at_us}`. No
-words. `pai-mind` calls the line on a yes.
+`pai-mind`'s judge says it, on `call/verdict` ([call.md](call.md)), and the thinking is told that verdict beside the line. A
+step's own `listening` answer (`stream::listened`) serves the step alone:
 
-- **A yes:** the step's `listening` answer starts with `for me` (`stream::listened`), and the line is the
-  only one the step was told, one it names, or one a `talk` or an act marked `(asked)` of the step
-  answers. It is a yes whether the step then talks or not: he says thanks, and the lamp nods.
+- **`for me`** leaves what the step would do for that line to the talk, which has the same line.
 - **Which of several:** a moment numbers its lines when it tells more than one, and the model names
-  those that were for it: `for me (1, 3): ...`. A `talk` that names no line answers the newest of them.
-- **A no:** the step's `listening` answer says anything else.
-- **Not judged:** a "for me" that leaves a line out says nothing of it, and neither does a record with no
-  `listening` line. Its answer names no `step`, so a reader can tell it from the model's no.
-- **When:** just before the step's record. A yes for the line that started the step goes out sooner
-  (the PM's 17:34 plan on #12464, A3): the call watches its answer as it streams in, and says it as
-  soon as the `listening` line is whole. One said by someone turned to the lamp starts a step, called
-  or not. It can't be taken back, and needn't be: `pai-mind`'s judge settles the line on it and `pai-mind`
-  starts its answer on that verdict, whatever becomes of the step.
-- **A step that failed on the way** keeps its lines, and nothing is said of them until the next step
-  answers.
-- **A line no step will see** gets its no with no `step`: heard while it can't think, let go by a forget, or
-  let go as too many waited.
+  those that were for it: `for me (1, 3): ...`. The step is about the newest of them.
 
 ## What the lamp feels is asked for
 
@@ -783,7 +775,7 @@ Which skill runs by itself, and when, is one question (contract 0.326), a short 
 - **What it is given:** each skill's own sentence on what it does and for whom (`skills/brief`'s `when`), how long ago it was last done, whoever asked for it (`did_ms`, kept by `pai-skills`; of a page's work since this program started), which of them came last and when, the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, whether their head is down and since when, for how long music has played, that somebody has just left the desk and after how long, that somebody is in need, whether the one in view is alone, which accounts are linked by name (`linked.rs`: `services/linked`, once a minute while somebody is there), how the air feels and since when, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that says no `when` (the smoke warning starts itself, others only when a person asks, and the lamp's own small acts are the step's own), nor one that still waits for its owner's yes to the camera (`camera_waits`).
 - **No clock stands in a sentence:** a skill's `when` says what it does and for whom that is good, never after how many minutes or between which hours. With such numbers in them the model checked them as thresholds, and argued with itself where two met, until its time was over.
 - **Of several that fit** any is right. How soon one hint may follow another isn't written as an hour: the question says that one soon after another is nagging, and when each was last done.
-- **When it is asked:** when something about the people, the room or a routine has changed since the last time, one question at a time (`Stream::changed`). How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. The time of day, and the lamp's own doing (its body, its moves, its own light) are told, but they are no change: the body's share alone moved in nearly every step, and each asked again. With nobody there each minute counts while a light burns for nobody, so that `light-out` can be picked; once that is out, time alone asks nothing. There is no clock behind it, no pause after a skill and no count of a day.
+- **When it is asked:** when something about the people, the room or a routine has changed since the last time, one question at a time (`Stream::changed`). How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. The time of day, and the lamp's own doing (its body, its moves, its light, what any act of its came to, and work it began by itself) are told, but they are no change: the body's share alone moved in nearly every step, and each asked again. With the end of an act a change too, `not-feeling-well` was picked 27 times in an evening with the body off, 20 of them within a minute of the one before, for the droop and the pale light it had just brought. Work that a person asked for is a change. With nobody there each minute counts while a light burns for nobody, so that `light-out` can be picked; once that is out, time alone asks nothing. There is no clock behind it, no pause after a skill and no count of a day.
 - **How it is asked:** the same model as the steps, but it thinks a little before it answers (`reasoning_effort: "low"`, `route::thinking_first`), as nobody waits for it. In the count that took 1.4 s in the middle. No clock ends it (`Call::as_long_as_it_takes`).
 - **When its moment is over** the question is let go and asked anew at once: something of the above has changed, or somebody spoke. That time has passed is no change, so an answer that takes a minute still counts while all is as it was. The day's record has such a one as `moment_over`.
 - **What takes a pick back:** something said while the question was out. The answer was given without those words, so it is nobody's, and the question is asked anew with them. The pick carries the time it was asked at, so a stop by a hand holds it too.

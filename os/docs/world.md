@@ -171,6 +171,8 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 - **Each once, in order, numbered.** `n` only grows, also across a restart, so a reader keeps the last one it took. What one look read is put in the order of its times. A line said again is told once, and a say that was done is told by its words alone.
 - **Cut off, when and by whom** (contract 0.234): from the cut on as an `outcome` with `by`, `why` and `heard`, how much of it was played. The words come from the voice later; their `said` then takes its place, with the same in `ended` and the time of the cut.
+- **An announcement** comes at its start. A cut of that ask marks the same entry as cut. When the voice counts the characters heard, only those words stay. With no whole word heard only the outcome remains. A reader already past the announcement gets its end as a separate outcome, except for a piece of an act.
+- **A second reading** corrects the same heard entry in place. The new view keeps its speaker, time, number and judgment. A successful reading that found no words clears them. A failed reading leaves the first words.
 - **A line never waits for its judgment,** since `pai-mind` may be waiting for the stream to read that line.
 - **How a line was spoken isn't in it:** `talking`, `talking_over`, `paused` and `faced_line` stay on `world/events`. `heard.faced` says that someone was turned to the lamp.
 - **A line nobody in view said** says so: `heard.unseen` (contract [0.373](contract/0.373.md)). The eyes looked all through it, and nobody was there, or everybody who came into view was read and their lips didn't fit it. With neither that nor `face`, it isn't known who said it. Until the line's last second is read it may come, and go again.
