@@ -820,6 +820,10 @@ impl Mind {
         }
         let several = Several::of(line, world, read.forgot_us);
         several.declared(&mut tools);
+        // Somebody in need asks for themselves, and a program's note asks nothing.
+        if !line.care && !line.is_note() && self.theirs_to_tell(&read.own, &now, world) {
+            system.push_str(care::ASK_THEM);
+        }
         let words = if line.worded() {
             line.words.clone()
         } else {
