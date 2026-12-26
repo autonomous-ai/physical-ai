@@ -157,5 +157,13 @@ fn a_mute_is_asked_until_it_is_taken_and_a_lift_only_of_the_mute_it_found() {
         &mut said,
         &stood(true, Some(MutedBy::Button), false),
     );
+
+    // This program begun again, the gate still there: its first mute is a new one, not the old answer.
+    let mut asker = Asker::start(&bus).unwrap();
+    said.publish_json(1, &open).unwrap();
+    asker.felt(&felt("primary", "hold", "software_mute", 1));
+    let (request, muted) = next(&mut gate, &mut said, &open);
+    assert!(muted);
+    gate.reply(request, kept(true)).unwrap();
     let _ = std::fs::remove_dir_all(&root);
 }

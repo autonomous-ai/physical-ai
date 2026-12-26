@@ -6,7 +6,7 @@
 //! state and status, the network and the host from `/proc` and `/sys`. Nothing here
 //! needs root.
 use crate::answer::{Lamp, Mic, PREVIEW_HOLDS, Volume};
-use pai_bus::{Bus, Publisher, Subscriber};
+use pai_bus::{Bus, Publisher, Subscriber, service::call_id};
 use pai_ipc::{
     act_ask::{self, NotDone},
     volume_call,
@@ -23,24 +23,6 @@ use std::time::{Duration, Instant};
 /// How long the volume may take, asked and answered.
 const VOLUME_WAIT: Duration = Duration::from_secs(2);
 const NO_VOICE: &str = "the lamp's voice is not running";
-/// A call id no other call has, this process's or an earlier one's with
-/// the same pid: a part keeps its last answers by caller and id, and a
-/// reused id would be given the old answer.
-fn call_id() -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static CALLS: AtomicU64 = AtomicU64::new(0);
-    static STARTED: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
-    let started = STARTED.get_or_init(|| {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos())
-    });
-    format!(
-        "cloud.{}.{started}.{}",
-        std::process::id(),
-        CALLS.fetch_add(1, Ordering::Relaxed)
-    )
-}
 /// The name `pai-cloud` asks under.
 pub const SOURCE: &str = "cloud";
 /// The only server `act/ask`'s answers are taken from.
@@ -672,7 +654,7 @@ impl Real {
         let reply = (self.places.act)(bus)
             // A call of its own each time: a drag asks again under the one ask's id, and the bus
             // answers a call id it has seen by itself.
-            .and_then(|mut act| act.call(&call_id(), &json!(request), ANSWERED_WITHIN))
+            .and_then(|mut act| act.call(&call_id(SOURCE), &json!(request), ANSWERED_WITHIN))
             .map_err(|_| NO_RING)?;
         let reply: ActAskReply =
             serde_json::from_value(reply).map_err(|_| "the lamp's light said nonsense")?;
@@ -817,7 +799,7 @@ impl Lamp for Real {
             pai_msgs::GateMuteRequest::STEM,
         );
         pai_bus::service::Client::new_private(bus, name, stem, SOURCE)
-            .and_then(|mut gate| gate.call(&call_id(), &json!(ask), ANSWERED_WITHIN))
+            .and_then(|mut gate| gate.call(&call_id(SOURCE), &json!(ask), ANSWERED_WITHIN))
             .map(|_| ())
             .map_err(|error| format!("the lamp is still muted: {error}"))
     }
@@ -862,14 +844,14 @@ impl Lamp for Real {
     fn set_light(&mut self, light: &Light) -> Result<Light, String> {
         self.ring.previewing = None;
         let args = json!({ "light": light });
-        self.act(&call_id(), ActionKind::Call, "light", args)?;
+        self.act(&call_id(SOURCE), ActionKind::Call, "light", args)?;
         Ok(light.clone())
     }
 
     /// A light with a claim, renewed as the finger drags.
     fn preview_light(&mut self, light: &Light) -> Result<(), String> {
         let going = (self.ring.previewing.take()).filter(|(_, at)| at.elapsed() < PREVIEW_HOLDS);
-        let id = going.map_or_else(call_id, |(id, _)| id);
+        let id = going.map_or_else(|| call_id(SOURCE), |(id, _)| id);
         let what = if light.on {
             light.colour.as_str()
         } else {

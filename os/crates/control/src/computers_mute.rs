@@ -5,7 +5,10 @@
 use crate::parts::{Events, MUTE_BEING_TAKEN, NO_MUTE};
 use crate::protocol::{Error, ErrorCode};
 use crate::session::Reply;
-use pai_bus::{Bus, Subscriber, service::Client};
+use pai_bus::{
+    Bus, Subscriber,
+    service::{Client, call_id},
+};
 use pai_msgs::{GateMuteBy, GateMuteReply, GateMuteRequest, VoiceMute};
 use serde_json::json;
 use std::{
@@ -41,7 +44,7 @@ pub struct ComputersMute {
     bus: Bus,
     state: Arc<Mutex<State>>,
     /// One ask at a time, in the order they came: the lock is held until the gate has answered.
-    asking: Arc<Mutex<u64>>,
+    asking: Arc<Mutex<()>>,
 }
 
 impl ComputersMute {
@@ -113,9 +116,9 @@ impl ComputersMute {
     }
 
     fn take(&self, client: &str, re: u64) -> Result<serde_json::Value, Error> {
-        let mut number = self.asking.lock().expect("one ask at a time");
+        let asking = self.asking.lock().expect("one ask at a time");
         self.state.lock().expect("computers' mute").said = false;
-        let asked = self.ask(&mut number, true);
+        let asked = self.ask(true);
         let mut state = self.state.lock().expect("computers' mute");
         let ours = (state.holds.get_mut(client)).filter(|hold| hold.re == re && !hold.taken);
         match (asked, ours) {
@@ -127,7 +130,7 @@ impl ComputersMute {
                 // Gone while the gate took it.
                 state.let_go = state.holds.is_empty();
                 drop(state);
-                drop(number);
+                drop(asking);
                 let _ = self.let_go();
                 Err(Error::new(
                     ErrorCode::Refused,
@@ -145,17 +148,16 @@ impl ComputersMute {
 
     /// The lift, unless a computer holds a mute again.
     fn let_go(&self) -> io::Result<()> {
-        let mut number = self.asking.lock().expect("one ask at a time");
+        let _asking = self.asking.lock().expect("one ask at a time");
         if !self.state.lock().expect("computers' mute").let_go {
             return Ok(());
         }
-        self.ask(&mut number, false)?;
+        self.ask(false)?;
         self.state.lock().expect("computers' mute").let_go = false;
         Ok(())
     }
 
-    fn ask(&self, number: &mut u64, muted: bool) -> io::Result<GateMuteReply> {
-        *number += 1;
+    fn ask(&self, muted: bool) -> io::Result<GateMuteReply> {
         let ask = GateMuteRequest {
             muted,
             reason: None,
@@ -171,7 +173,7 @@ impl ComputersMute {
             GateMuteRequest::STEM,
             NAME,
         )?;
-        let reply = client.call(&number.to_string(), &serde_json::to_value(ask)?, good_for)?;
+        let reply = client.call(&call_id(NAME), &serde_json::to_value(ask)?, good_for)?;
         Ok(serde_json::from_value(reply)?)
     }
 

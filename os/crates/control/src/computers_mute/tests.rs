@@ -97,7 +97,7 @@ fn a_computers_mute_is_the_gates_and_goes_with_the_last_that_holds_it() {
     let events: Events =
         Arc::new(move |client, event| kept.lock().unwrap().push((client.to_owned(), event)));
     let said = (bus.subscribe_typed(VoiceMute::GATE_TOPIC, "control", VoiceMute::TYPE)).unwrap();
-    let mute = ComputersMute::start(&bus, said, events).unwrap();
+    let mute = ComputersMute::start(&bus, said, events.clone()).unwrap();
     let same = |got: Result<serde_json::Value, Error>, word: &str| {
         assert_eq!(got.unwrap(), json!({"mute": word}))
     };
@@ -163,5 +163,11 @@ fn a_computers_mute_is_the_gates_and_goes_with_the_last_that_holds_it() {
     assert_eq!(gate.asked.len(), before, "no lift on its own");
     same(gate.answer(mute.listen("c_1", 12, true).unwrap()), "lifted");
     assert!(!gate.held);
+
+    // This program begun again, the gate still there: its first mute reaches the gate.
+    let said = (bus.subscribe_typed(VoiceMute::GATE_TOPIC, "control", VoiceMute::TYPE)).unwrap();
+    let again = ComputersMute::start(&bus, said, events).unwrap();
+    same(gate.answer(again.listen("c_3", 1, false).unwrap()), "held");
+    assert!(gate.held);
     let _ = std::fs::remove_dir_all(&root);
 }

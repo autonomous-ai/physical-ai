@@ -1,6 +1,9 @@
 //! What a hand on the head or the button asks of a person's mute, which `pai-gate` keeps: asked on
 //! `gate/mute` (contract 0.19), by the mute as `gate/muted` says it when the hand came.
-use pai_bus::{Bus, service::Client};
+use pai_bus::{
+    Bus,
+    service::{Client, call_id},
+};
 use pai_msgs::{
     GateMuteBy, GateMuteReply, GateMuteRequest, MuteReason, MutedBy, TouchEvent, TouchGesture,
     TouchIntent, TouchSource, VoiceMute,
@@ -110,12 +113,10 @@ fn ask_each(bus: &Bus, asks: &Receiver<Ask>) {
         .lifespan()
         .expect("gate/muted is good for a time");
     let mut client: Option<Client> = None;
-    let mut number = 0_u64;
     while let Ok(ask) = asks.recv() {
         let (mut ask, mut stood) = asks.try_iter().last().unwrap_or(ask);
         loop {
-            number += 1;
-            match ask_gate(bus, &mut client, number, &ask, good_for) {
+            match ask_gate(bus, &mut client, &ask, good_for) {
                 Ok(reply) => {
                     eprintln!(
                         "pai-controls: {:?} asked muted={}: the gate has muted={}{}",
@@ -168,7 +169,6 @@ fn next_word(bus: &Bus, good_for: Duration) -> Option<VoiceMute> {
 fn ask_gate(
     bus: &Bus,
     client: &mut Option<Client>,
-    number: u64,
     ask: &GateMuteRequest,
     limit: Duration,
 ) -> io::Result<GateMuteReply> {
@@ -181,7 +181,7 @@ fn ask_gate(
             NAME,
         )?),
     };
-    let reply = client.call(&number.to_string(), &serde_json::to_value(ask)?, limit)?;
+    let reply = client.call(&call_id(NAME), &serde_json::to_value(ask)?, limit)?;
     Ok(serde_json::from_value(reply)?)
 }
 
