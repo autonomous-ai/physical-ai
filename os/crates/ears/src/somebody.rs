@@ -7,7 +7,9 @@ use pai_msgs::Somebody;
 use std::{io, time::Duration};
 
 /// The surest second in `sound`: a patch each half second from its begin, and the last one at its
-/// end, so that no part is left out. A sound shorter than a patch has silence before it.
+/// end, so that no part is left out. A sound shorter than a patch is heard at its end, in its
+/// middle and at its begin, with silence around it: where in the second a short word lies changes
+/// what the model makes of it.
 pub fn surest(
     frontend: &Frontend,
     sound: &[i16],
@@ -16,12 +18,18 @@ pub fn surest(
     // Any patch but an era's first one: its samples are all real.
     let patch = bounds(PATCH_HOP);
     let long = patch.end_sample - patch.start_sample;
-    let mut samples = vec![0.0; long.saturating_sub(sound.len())];
+    let silence = long.saturating_sub(sound.len());
+    let mut samples = vec![0.0; silence];
     samples.extend(sound.iter().map(|&x| f32::from(x) / 32768.0));
+    samples.resize(samples.len() + silence, 0.0);
     let last = samples.len() - long;
-    let half_second = bounds(2 * PATCH_HOP).start_sample - patch.start_sample;
+    let step = if silence > 0 {
+        silence.div_ceil(2)
+    } else {
+        bounds(2 * PATCH_HOP).start_sample - patch.start_sample
+    };
     let mut most: f32 = 0.0;
-    for from in (0..last).step_by(half_second).chain([last]) {
+    for from in (0..last).step_by(step).chain([last]) {
         let mut features =
             frontend.features(&samples[from..from + long], patch.start_sample, patch)?;
         let sure = score(&features);

@@ -13,6 +13,11 @@ name = "pai-same-voice"
 path = "src/main.rs"
 
 [dependencies]
+pai-bus = { path = "../bus" }
+pai-env = { path = "../pai-env" }
+pai-msgs = { path = "../msgs" }
+serde_json.workspace = true
+signal-hook = "0.4"
 hound.workspace = true
 # Pinned as in pai-name and pai-turn-end.
 tract-onnx = { version = "=0.23.8", default-features = false }
@@ -21,6 +26,9 @@ rustfft = "=6.4.1"
 # The child leaves the voice's real-time policy (#1445).
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+
+[dev-dependencies]
+pai-bus = { path = "../bus", features = ["test-seam"] }
 
 [lints]
 workspace = true

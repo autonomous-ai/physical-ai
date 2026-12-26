@@ -160,6 +160,8 @@ class topics:
     """Whether the voice's software mute is on (`muted`), and why: `reason: 'sleep'` when a hold (the head's, the button's or the base's, #9036) or a spoken 'go to sleep' put the lamp to sleep, absent for…"""
     gate_senses = Topic("gate/senses")
     """Whether the senses may take anything in: `open`, `why` (always when shut)"""
+    hearing_heard = Topic("hearing/heard")
+    """Up to which moment `pai-hear` has decided about what it hears (0.338): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is."""
     hearing_turn = Topic("hearing/turn")
     """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known."""
     humans_bodies_tracked = Topic("humans/bodies/tracked")
@@ -270,7 +272,7 @@ class topics:
     room_activity = Topic("room/activity")
     """What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7…"""
     room_presence = Topic("room/presence")
-    """Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm throug…"""
+    """Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm through a glance away,…"""
     room_state = Topic("room/state")
     """Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`…"""
     room_stood_up = Topic("room/stood_up")
@@ -330,7 +332,7 @@ class topics:
     speaker1_play = Topic("speaker1/play")
     """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…"""
     stop_heard = Topic("stop/heard")
-    """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab…"""
+    """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o…"""
     tasks_engines = Topic("tasks/engines")
     """The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a…"""
     tasks_status = Topic("tasks/status")

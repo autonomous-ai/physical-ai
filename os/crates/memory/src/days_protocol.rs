@@ -3407,7 +3407,7 @@ mod tests {
     /// #3987: a recall, legacy or with #2176's fields, carries a kept
     /// thing's day as `kept` does, and none on an undated one.
     /// "What did I tell you to remember yesterday?" shares no word with what it asks for: what was
-    /// kept is found by its day, beside the talk that has the word. By no other day, by no words
+    /// kept is found by its day, beside the talk that has the word, and also when its words are too common to find anything. By no other day, by no words
     /// alone, and never what is another person's own.
     #[test]
     fn what_was_kept_is_found_by_its_day_whatever_the_words() {
@@ -3431,7 +3431,7 @@ mod tests {
         let yesterday = NOW - DAY;
         for request in [
             kept(None, yesterday - DAY, "The plumber has the spare key"),
-            said(yesterday, "remember that the blue box is Lan's"),
+            said(yesterday, "put on your list that the blue box is Lan's"),
             kept(None, yesterday + 1, "The blue box is Lan's"),
             kept(Some(sam), yesterday + 2, "Water the fern on Sundays"),
             kept(Some(mia), yesterday + 3, "The gift is under the stairs"),
@@ -3440,8 +3440,8 @@ mod tests {
         ] {
             send(&mut store, request);
         }
-        let find = |store: &mut Days, person: &str, days: Option<(&str, &str)>, first: bool| {
-            let mut ask = json!({"op":"recall","person":person,"query":"remember","fused":true,
+        let find = |store: &mut Days, query: &str, days: Option<(&str, &str)>, first: bool| {
+            let mut ask = json!({"op":"recall","person":sam,"query":query,"fused":true,
                 "with_room":true,"limit":200,"max_bytes":32768,"recall_v2":true,"stem":true,
                 "told_first":true,"words_first":first});
             if let Some((from, to)) = days {
@@ -3456,19 +3456,25 @@ mod tests {
             let entries = found["entries"].as_array().unwrap();
             entries.iter().map(words).collect::<Vec<_>>()
         };
-        let talk = "remember that the blue box is Lan's";
+        let talk = "put on your list that the blue box is Lan's";
         let (rooms, sams) = ("The blue box is Lan's", "Water the fern on Sundays");
         let one = Some(("2026-10-12", "2026-10-12"));
         // At once by words, and again with the meaning.
         for first in [true, false] {
-            assert_eq!(find(&mut store, sam, one, first), [talk, rooms, sams]);
+            assert_eq!(find(&mut store, "list", one, first), [talk, rooms, sams]);
+            assert_eq!(find(&mut store, "remember", one, first), [rooms, sams]);
         }
         assert_eq!(
-            find(&mut store, sam, Some(("2026-10-12", "2026-10-13")), false),
+            find(
+                &mut store,
+                "list",
+                Some(("2026-10-12", "2026-10-13")),
+                false
+            ),
             [talk, rooms, sams, "Buy oat milk"]
         );
         // With no day, the words alone find.
-        assert_eq!(find(&mut store, sam, None, false), [talk]);
+        assert_eq!(find(&mut store, "list", None, false), [talk]);
     }
 
     /// What was said again or put right later was kept on its first day too: that day finds it, in

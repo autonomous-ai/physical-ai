@@ -5,7 +5,7 @@
       "when": ": arrived",
       "first_ms": 300,
       "every_ms": 10,
-      "say": "seeing: someone came in at the side\nlistening: he said my name\nthe people: one, alone\nthe mood: calm\nawareness: he is back\nthought: a nod for him\nhabits: nothing\naction selection: a nod\nlearning: nothing\nactions:\n- body: nod"
+      "say": "seeing: someone came in at the side\nlistening: he said my name\nthe people: one, alone\nthe mood: calm\nawareness: he is back\nthought: a nod for him\nhabits: nothing\naction selection: a nod\nlearning: nothing\nactions:\n- act: nod"
     },
     {
       "again": true,

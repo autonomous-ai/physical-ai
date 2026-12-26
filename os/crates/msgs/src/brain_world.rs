@@ -167,6 +167,19 @@ pub struct SelfMotors {
     pub folds_at_c: u8,
 }
 
+/// A part of the lamp that isn't well (`self.unwell`, contract 0.321), as `robot/health` said it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfUnwell {
+    /// The part, as it names itself on `diagnostics`.
+    pub part: String,
+    /// `warn` for one that works, though something is off; any other for one that doesn't.
+    pub level: crate::Level,
+    /// What is the matter, in the part's own words or `pai-health`'s for one that says nothing.
+    pub says: String,
+    /// Since when, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
 /// Something the lamp is waiting on: an impulse held, an answer from the
 /// mind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,6 +207,9 @@ pub struct WorldSelf {
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
+    /// Each part that isn't well, the worst first, at most [`Self::LIST_MOST`]. For the mind alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unwell: Vec<SelfUnwell>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<SelfPosture>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -299,6 +315,8 @@ impl WorldSelf {
     pub const LAST_MOST: usize = 8;
     /// The most acts under way, and things waited on.
     pub const LIST_MOST: usize = 16;
+    /// The most bytes of what a part says is the matter: `pai-health`'s own bound.
+    pub const SAYS_MOST: usize = 160;
 
     pub fn check(&self) -> Result<(), Invalid> {
         if self.doing.len() > Self::LIST_MOST || self.waiting.len() > Self::LIST_MOST {
@@ -349,6 +367,18 @@ impl WorldSelf {
         }
         if let Some(health) = &self.health {
             check_code("self.health", health)?;
+        }
+        if self.unwell.len() > Self::LIST_MOST {
+            return invalid(format!("self.unwell: at most {}", Self::LIST_MOST));
+        }
+        for one in &self.unwell {
+            check_code("self.unwell.part", &one.part)?;
+            if one.says.len() > Self::SAYS_MOST || one.says.contains(char::is_control) {
+                return invalid(format!(
+                    "self.unwell.says: one line of at most {} bytes",
+                    Self::SAYS_MOST
+                ));
+            }
         }
         if let Some(posture) = &self.posture
             && posture.share > 100
@@ -413,8 +443,8 @@ pub struct WorldFocus {
     pub line: Option<String>,
 }
 
-/// Whether someone is at the lamp, as `room/presence` says it, held a minute
-/// past its nobody: out of the camera's view is not a leaving, and one stay
+/// Whether someone is at the lamp, seen (`room/presence`) or heard saying something to it, held a
+/// minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
@@ -425,6 +455,20 @@ pub struct WorldHere {
     /// when that isn't known: nobody left since `pai-world` started, or the eyes had stopped looking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody_since_us: Option<u64>,
+    /// With someone here: when somebody last said something to the lamp whom the eyes didn't see
+    /// saying it, so that they may still be there beside whoever is in view. Absent when nobody did
+    /// since someone came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard_us: Option<u64>,
+    /// With nobody in view: when the eyes last saw somebody. Absent while they see somebody. Told from
+    /// their first word of it on: a look away is told so too, and is no leaving.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unseen_since_us: Option<u64>,
+    /// With nobody in view and nobody heard who may still be there (`heard_us`): the last sign of
+    /// anybody, seen or heard. `someone` goes on for as long as a stay is held, so whoever has to know of
+    /// an empty desk goes by this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sign_us: Option<u64>,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says
@@ -608,6 +652,8 @@ impl WorldView {
     pub const TASKS: &str = "self.tasks";
     /// How far signing a person's computer in has come (contract 0.235).
     pub const SIGN_IN: &str = "self.sign_in";
+    /// What is the matter with which of its parts, in words.
+    pub const UNWELL: &str = "self.unwell";
 
     /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
@@ -623,6 +669,7 @@ impl WorldView {
             Self::TIMERS,
             Self::TASKS,
             Self::SIGN_IN,
+            Self::UNWELL,
         ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
@@ -1000,15 +1047,6 @@ impl GateSenses {
             .lasting(Self::LASTS)
     }
 
-    /// Whether somebody shut them: the slide, a mute, or a lamp put to sleep. Any other reason is a fault, or a gate that
-    /// doesn't know yet, and nobody asked for silence.
-    pub fn shut_by_a_person(&self) -> bool {
-        matches!(
-            self.why.as_deref(),
-            Some("slide" | "muted" | "put_to_sleep")
-        )
-    }
-
     pub fn check(&self) -> Result<(), Invalid> {
         match &self.why {
             Some(why) => check_code("why", why),
@@ -1372,6 +1410,10 @@ pub struct GateHold {
     /// Why, as a short code; always given when anything is held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// With [`GateHold::MAYBE_STOP`], the newest word it holds for ([`crate::StopHeard::word_us`],
+    /// contract 0.338), until `stop/settled` has reached it. `pai-mind` finds here a word it never read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word_us: Option<u64>,
 }
 
 impl GateHold {
@@ -1407,6 +1449,9 @@ impl GateHold {
         // reader drop the whole hold (contract 0.9).
         for scope in &self.scopes {
             check_code("scope", scope)?;
+        }
+        if self.word_us.is_some() && self.why.as_deref() != Some(Self::MAYBE_STOP) {
+            return invalid("only what may be a stop is held for a word".into());
         }
         match &self.why {
             Some(why) => check_code("why", why),

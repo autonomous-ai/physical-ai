@@ -75,6 +75,8 @@ TASK_STOP_LATE = os.path.join(SCENE_FILES, "task-stop-late.model.json")
 TASK_TWO = os.path.join(SCENE_FILES, "task-two.model.json")
 TASK_WRITE = os.path.join(SCENE_FILES, "task-write.model.json")
 TASK_PLAN = os.path.join(SCENE_FILES, "task-plan.model.json")
+TASK_LONG = os.path.join(SCENE_FILES, "task-long.model.json")
+TASK_LONG_ANSWER = os.path.join(SCENE_FILES, "task-long.answer.txt")
 TASK_FAILS = os.path.join(SCENE_FILES, "task-fails.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
@@ -124,9 +126,9 @@ ACT_NOD_CALLED = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-nod
                   "--thought-script", os.path.join(SCENE_FILES, "act-nod-called.thought.json"))
 SKILL_START = ("--kit", *SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
-SKILL_DANCE_MOVES = ("skill-moves.py", "bob", "tilt", "music_groove", "bob")
-# Moves first, so that the lamp's own "Here I go." is over; its work lasts as long as the ten acts.
-ACT_SOUNDS_MOVES = ("skill-moves.py", "bob", "bob", "bob", "bob", *("act.four_sounds",) * 10)
+SKILL_DANCE_MOVES = ("skill-moves.py", "act.bob", "act.tilt", "act.music_groove", "act.bob")
+# Moves first, so that his yes and the lamp's own "Here I go." are over; its work lasts as long as the ten acts.
+ACT_SOUNDS_MOVES = ("skill-moves.py", *("act.bob",) * 4, *("act.four_sounds",) * 10)
 ACT_SOUNDS = (*SKILL_DANCE[:2], "--tasks-for", "150", *SKILL_DANCE[4:])
 SKILL_LOOK_MOVES = ("skill-moves.py", "aim_desk", "aim_left", "aim_right")
 CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
@@ -219,6 +221,9 @@ SCENES = {
                      run=("--brain", "--tasks", "--tasks-for", "60", "--mind-script", TASK_TWO)),
     "task-fails": dict(file="task-fails.scene", at="10:00", speed=1,
                        run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-fail", "--mind-script", TASK_FAILS)),
+    "task-long": dict(file="task-long.scene", at="10:00", speed=1,
+                      run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-answer", TASK_LONG_ANSWER,
+                           "--mind-script", TASK_LONG)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
     "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_STEP)),
@@ -417,6 +422,7 @@ SCENES = {
                               run=("--brain", "--mind-script", FIRST_PAUSE, "--thought-script", THOUGHT_NONSTOP)),
     "first-hold-wait": dict(file="first-hold-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
     "first-hold-stop": dict(file="first-hold-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
+    "first-hold-new-wish": dict(file="first-hold-new-wish.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-mood": dict(file="thought-mood.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_MOOD)),
     "first-stop-word": dict(file="first-stop-word.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-said": dict(file="thought-said.scene", at="10:00", speed=1, run=("--brain", "--mind-script", THOUGHT_SAID)),

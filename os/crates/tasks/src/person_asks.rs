@@ -5,7 +5,6 @@
 //!
 //! In memory alone: a question lives as long as the call that asked it.
 use crate::direct::{STUCK_AFTER, TOOL_QUIET_TIMES};
-use crate::engine::shown;
 use pai_msgs::{TaskWork, TasksProgress, WaitsFor, WorkStatus};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -137,7 +136,7 @@ impl Asks {
             if let Some(asked) = asked.filter(|_| kept) {
                 *work = TaskWork {
                     waits_for: Some(WaitsFor::Person),
-                    note: shown(&asked.question),
+                    note: pai_msgs::TaskWork::shown(&asked.question),
                     untold: (!asked.told).then_some(asked.word),
                     asks: Some(asked.word),
                     ..work.clone()
@@ -200,7 +199,7 @@ mod tests {
             (work.waits_for, work.untold),
             (Some(WaitsFor::Person), Some(100))
         );
-        assert!(work.note_is_cut(), "{:?}", work.note);
+        assert!(work.goes_on(), "{:?}", work.note);
         let whole = json!({"ask": long, "say": ["ben@example.test"]});
         assert_eq!(asks.whole(7, 100).unwrap()["data"], whole);
         assert!(!asks.told(7, 99) && asks.told(7, 100));

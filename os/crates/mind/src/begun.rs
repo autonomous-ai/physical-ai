@@ -136,6 +136,137 @@ fn whose(line: &Line, world: Option<&Value>) -> Whose {
     (person_of(line, world), told)
 }
 
+/// One face in view, and memory's id of whom it knows by it.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct InView {
+    face: Option<u64>,
+    known: Option<String>,
+}
+
+/// What the model was told of the room, as the world keeps it and not in words: a light has a "since"
+/// and a timer an hour it is due, so that time alone changes nothing here. How far up the lamp is on its
+/// way, its own small moves, which way they look and what its eyes noticed last change all the time, and
+/// what was begun outlives them.
+#[derive(Debug, PartialEq, Eq)]
+struct Room {
+    /// Without when it came to be so, and of which ask.
+    light: Option<pai_msgs::WorldLight>,
+    timers: Option<pai_msgs::ScheduleNext>,
+    work: Option<Vec<pai_msgs::TaskWork>>,
+    sign_in: Option<pai_msgs::TaskSignIn>,
+    set: Vec<(&'static str, bool)>,
+    /// How many are in view, and which faces these are, with memory's id of those it knows.
+    people: (Option<u64>, Vec<InView>),
+    /// Up, or on its way there; folded, or on its way there.
+    up: Option<bool>,
+    /// What it does because a person asked: who carries it out, and what.
+    asked: Vec<(String, String)>,
+    /// A hand pushes its body, and whether one is on its head, as far as anybody can say.
+    hand: (bool, Option<bool>),
+    /// Whether its eyes and ears are shut in, as the world says it.
+    privacy: Option<Value>,
+}
+
+impl Room {
+    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>) -> Self {
+        let light = world.and_then(crate::light_of);
+        let faces = world.and_then(|world| world["people"].as_array());
+        let mut faces: Vec<_> = (faces.into_iter().flatten())
+            .map(|person| {
+                let known = person["person"].as_str().map(str::to_owned);
+                InView {
+                    face: person["face"]["n"].as_u64(),
+                    known,
+                }
+            })
+            .collect();
+        faces.sort();
+        let body = world.map(crate::now::Now::of).unwrap_or_default();
+        let asked = body.doing.into_iter().filter(|(.., asked)| *asked);
+        Self {
+            light: light.map(|light| pai_msgs::WorldLight {
+                since_us: None,
+                ask: None,
+                drawn: true,
+                ..light
+            }),
+            timers: world.and_then(timers::of),
+            work: world.and_then(work::of),
+            sign_in: world.and_then(sign_in::of),
+            set,
+            people: (
+                world.and_then(|world| world["people_in_view"].as_u64()),
+                faces,
+            ),
+            up: (body.posture).map(|body| matches!(&*body.stand, "standing" | "rising")),
+            asked: asked.map(|(who, what, ..)| (who, what)).collect(),
+            hand: (
+                body.hand.is_some(),
+                world.and_then(|world| world["signals"]["head"]["hand"].as_bool()),
+            ),
+            privacy: world.and_then(|world| world.get("privacy").cloned()),
+        }
+    }
+
+    /// Which part of it is no longer so in the room `now`, as the journal names it.
+    fn told_otherwise(&self, now: &Self) -> Option<&'static str> {
+        let Self {
+            light,
+            timers,
+            work,
+            sign_in,
+            set,
+            people,
+            up,
+            asked,
+            hand,
+            privacy,
+        } = self;
+        [
+            ("the_light", *light != now.light),
+            ("a_timer", *timers != now.timers),
+            ("the_work", *work != now.work),
+            ("a_sign_in", *sign_in != now.sign_in),
+            ("a_setting", *set != now.set),
+            ("who_is_in_view", *people != now.people),
+            ("how_it_stands", *up != now.up),
+            ("what_was_asked_of_it", *asked != now.asked),
+            ("a_hand", *hand != now.hand),
+            ("its_privacy", *privacy != now.privacy),
+        ]
+        .into_iter()
+        .find_map(|(what, changed)| changed.then_some(what))
+    }
+}
+
+/// Whether an answer begun for a line's words as first heard answers its better reading too. By its
+/// letters 90 of 136 were thrown away, 50 of them for nothing but the lamp's name misheard (the test
+/// lamp, 26 Dec; #12964).
+const SAME_ASK: &str = "Somebody said one thing to a small lamp called Lamp, and it was written down twice by ear, \
+first roughly and then better. Do both say the same request, so that whoever answers the \
+first has answered the second too? How they called the lamp at the beginning is often \
+misheard and doesn't matter. A different number, name, day, place, thing, colour or wish \
+does, and so does a word that turns the sense round, or anything asked for in only one of \
+them: when, how much, for whom, on what condition. Answer with one word: yes or no.";
+
+/// `came`, and then what `rest` still brings.
+fn after(came: Option<Piece>, mut rest: mpsc::Receiver<Piece>) -> mpsc::Receiver<Piece> {
+    let (out, pieces) = mpsc::channel(rest.max_capacity());
+    tokio::spawn(async move {
+        let mut next = came;
+        while let Some(piece) = next {
+            if out.send(piece).await.is_err() {
+                return;
+            }
+            next = tokio::select! {
+                piece = rest.recv() => piece,
+                () = out.closed() => return,
+            };
+        }
+    });
+    pieces
+}
+
 /// A first ask already with the model.
 struct Begun {
     line: Line,
@@ -145,6 +276,7 @@ struct Begun {
     care: String,
     own: Vec<Own>,
     whose: Whose,
+    room: Room,
     first: First,
     pieces: mpsc::Receiver<Piece>,
     /// What the line is to the question that waits for an answer, asked beside it.
@@ -215,6 +347,7 @@ impl Mind {
         let read = self.read_for(&line).await;
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());
+        let room = Room::of(read.world.as_ref(), self.senses.set_now());
         let left = self.look_at_left(&line);
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
@@ -238,9 +371,32 @@ impl Mind {
             care,
             own,
             whose,
+            room,
             first,
             pieces,
             judging,
+        }
+    }
+
+    /// Whether `line` is the same request in the better reading as in `before`, the words its answer was
+    /// begun for ([`SAME_ASK`]). Without a clear yes it isn't.
+    async fn same_ask(&self, line: &Line, before: &str) -> bool {
+        let quoted = |words: &str| words.trim().replace('"', "'");
+        let asked = format!(
+            "First: \"{}\"\nThen: \"{}\"",
+            quoted(before),
+            quoted(&line.words)
+        );
+        let ask = Ask::line(SAME_ASK, &asked, Vec::new());
+        match crate::for_me::one_word(&*self.model, ask).await {
+            Ok(word) => word.eq_ignore_ascii_case("yes"),
+            Err(why) => {
+                eprintln!(
+                    "pai-mind: line {}: whether it asks the same isn't known: {}",
+                    line.line, why.0
+                );
+                false
+            }
         }
     }
 
@@ -293,10 +449,18 @@ impl Mind {
         let (own, world) = tokio::join!(self.last_lines(&answering), self.world());
         let left = self.take_left(line, answer);
         let care = self.care_for(line);
+        // Its words were heard once more since, and better.
+        let as_heard_now = Line {
+            words: line.words.clone(),
+            ..begun.line.clone()
+        };
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
-        } else if !begun.line.tells_as(line) {
-            Some("another_line")
+        } else if name_note(&begun.line) != name_note(line) {
+            // Told that its name wasn't there, it greeted the word that stood for it: "Halen! That's me."
+            Some("called_otherwise")
+        } else if let Some(what) = as_heard_now.told_otherwise(line) {
+            Some(what)
         } else if begun.whose != whose(line, world.as_ref()) {
             Some("who_said_it")
         } else if begun.left != left || !nothing_new(&begun.own, &own) {
@@ -304,12 +468,49 @@ impl Mind {
         } else if begun.care != care {
             Some("the_care_line")
         } else {
-            None
+            let now = Room::of(world.as_ref(), self.senses.set_now());
+            begun.room.told_otherwise(&now)
         };
         if let Some(why) = changed {
             thrown_away(&line.line, why);
             let read = self.read_for(line).await;
             return anew(self.first(line, read, &left, &care), left, care);
+        }
+        let mut anew_now = None;
+        if !crate::aloud::same_words(&begun.line.words, &line.words) {
+            // Asked anew at once, and beside it whether that is needed: nobody waits for the question.
+            let same = self.same_ask(line, &begun.line.words);
+            let anew = async {
+                let read = self.read_for(line).await;
+                let first = self.first(line, read, &left, &care);
+                let mut pieces = self.model.ask(first.ask.clone());
+                let came = pieces.recv().await;
+                (first, came, pieces)
+            };
+            tokio::pin!(same, anew);
+            let (same, anew_came) = tokio::select! {
+                biased;
+                same = &mut same => (same, None),
+                // The new answer wins with words or a call alone: one that failed is no better.
+                came = &mut anew => match &came.1 {
+                    Some(Piece::Text(_) | Piece::Calls(_)) => (false, Some(came)),
+                    _ => (same.await, Some(came)),
+                },
+            };
+            if !same {
+                let (first, came, rest) = match anew_came {
+                    Some(came) => came,
+                    None => anew.await,
+                };
+                thrown_away(&line.line, "other_words");
+                anew_now = Some((first, after(came, rest)));
+            }
+        }
+        if let Some((first, pieces)) = anew_now {
+            return Asking {
+                pieces: Some(pieces),
+                ..anew(first, left, care)
+            };
         }
         eprintln!(
             "pai-mind: line {}: its talk was begun beside the question, {} ms ago",
@@ -357,7 +558,7 @@ impl Mind {
                     self.apps_running(),
                     self.app_phrases(),
                     self.skills_listed(),
-                    self.search_tool()
+                    self.search_tool(true)
                 )
             }),
             timed(self.last_lines(&answering)),
@@ -601,10 +802,12 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&looked);
         }
+        let mut work_to_read = false;
         if let Some(work) = world.and_then(work::of) {
             system.push_str("\n\n");
             let answered = left.answered.as_ref();
             system.push_str(&work::told(&work, to, clock::now_us(), answered));
+            work_to_read = !line.is_note() && work::to_read(&work, to);
         }
         // A program's note can't change one.
         if !line.is_note() {
@@ -634,7 +837,9 @@ impl Mind {
             false => self.hard_note(&now, world),
         };
         system.push_str(&hard);
-        system.push_str(&earlier_note(line, world, clock::now_us()));
+        system.push_str(&earlier_note(line, world, clock::now_us(), |line| {
+            self.held.moved_for(line)
+        }));
         let told = left
             .held
             .as_ref()
@@ -667,19 +872,27 @@ impl Mind {
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
+        if work_to_read {
+            tools.push(work::tool());
+        }
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             tools.push(crate::forget_me::tool());
             tools.extend(crate::see::tool());
             tools.extend(acts::turn_skills(&read.turnable));
-            tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
+            // In a care turn the lamp answers the person itself: nothing of a program is offered.
+            if !line.care {
+                tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
+            }
             // A call with nothing in it that can be read is offered nothing, below.
             if !line.all_words().trim().is_empty() {
                 system.push_str(crate::see::TOLD);
             }
         }
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
-        let apps = {
+        let apps = if line.care {
+            Vec::new()
+        } else {
             let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();
             let named = self
                 .app_named

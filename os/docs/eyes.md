@@ -1900,7 +1900,8 @@ this room" until someone asks to be recognised.
   | Request | Who may ask | Why |
   |---|---|---|
   | `remember` (plain) | the kit's bridge | the kit's documented `eyes/who` remember |
-  | `remember` with `one_face` | the kit's bridge; pai-act | `remember_face`, asked of pai-act (contract 0.202) |
+  | `remember` with `one_face` and `of` | pai-act | `remember_face` (contract 0.202), for the face of whoever said the line, by its print read as they did: no other face is kept (contract 0.351) |
+  | `remember` with `one_face` alone | the kit's bridge | a program's, of whoever is there |
   | `theirs` with `do`: `forget`, `tell` or `dont_tell` | pai-act | `forget_face` and `tell_others_i_was_here`, for whoever said the line, by memory's id; no name is sent |
   | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
   | `photo_here` | pai-mind; pai-act | under which name to ask, and whose answer it is |
@@ -2897,7 +2898,12 @@ gives the model their answer, and with a refusal the words for what to ask.
   said it in, so that a model fills in a name it remembers less often; a name
   without them asks the eyes nothing either.
 - **One name for one face.** `pai-act` asks the eyes
-  `{"remember":"Jim","one_face":true}`. Prints already someone's under
+  `{"remember":"Jim","one_face":true,"of":{"face":"f3","from_us":N,"to_us":M}}`,
+  `of` being the passing id of the face that said the line, and from when to
+  when it did (contract 0.351). The eyes go by the print they read of it in
+  that time, as the voice began, never by the id or the place: with another there instead nothing is
+  kept, `{"error":"not_them"}`, and when nobody can tell who said it the eyes are
+  asked nothing. Prints already someone's under
   another name are refused with `{"error":"known_as","known_as":"A"}`
   (every name they are known by: "A and C", since `replace` forgets
   them all), and the model is told to ask whether they want to be called by
@@ -3955,7 +3961,7 @@ switched on, a kind and a confidence, good for 15 s.
 
 With `PAI_PRESENCE=on` beside `PAI_BUS=on`, the eyes also say on
 `room/presence` (`pai_msgs::RoomPresence`) whether anyone is at the lamp:
-`someone` while a face was seen or a voice heard within 20 s, else
+`someone` while a face was seen within 20 s, else
 `nobody_s`, how long nobody has been there; and `someone_now`, the same
 within 5 s only, the exact reading the presence goal is measured on
 (`someone` holds it so that what readers do on a leaving stays calm,
@@ -3966,15 +3972,16 @@ when `someone` or `someone_now` changes, each good for 3 s
 `humans/faces/tracked` that the detector is at least 0.70 sure of or that
 is at least 0.10 of the picture tall by its own height, before the
 picture's edge cuts it (`away::face_counts`): a far face it is
-unsure of, as the empty desk's evenings found them, is nobody; a voice is
-any line with words on `hearing/line`, which the eyes
-subscribe to as `eyes_presence`, timed by when the voice heard it. A sure
+unsure of, as the empty desk's evenings found them, is nobody. Who is only
+heard is not on it: `pai-world` adds them, in `world/state`'s `here`
+(contract 0.324), which the eyes read as `eyes_presence` to look for their
+body. A sure
 body in view (both shoulders, `bodies::sure`) on `humans/bodies/tracked`,
 the eyes' own runs read back off the bus as `eyes_presence`, holds someone
-a face or a voice showed, as a face would: head down writing, or turned
+a face showed, as a face would: head down writing, or turned
 away. It never begins anyone: it counts only while `someone` holds, and for
-at most 10 minutes after the last face or voice (`away::Away::body_run`,
-`away::BODY_HOLDS_AT_MOST_US`); `by` stays that face or voice ("The body
+at most 10 minutes after the last face (`away::Away::body_run`,
+`away::BODY_HOLDS_AT_MOST_US`) ("The body
 in view", below). A run that finds no sure body is the body looked for and
 nobody found: after 3 such runs at least 1 s apart since the newest
 evidence (`away::LOOKED_RUNS`), the room is seen empty and `someone` ends
@@ -4148,12 +4155,14 @@ face is out of view: standing at the desk, a back turned) and the gestures
 (a raised hand) (`crates/eyes/src/bodies.rs`).
 
 - **Only while someone is at the lamp:** the eyes' own `room/presence`
-  says `someone`, the camera open. A sure body holds `someone` as a face
-  would, for at most 10 minutes after the last face or voice, so a person
+  says `someone`, or `world/state`'s `here` does, of one the lamp only heard
+  (contract 0.324), so that who calls from out of the picture is looked for;
+  and the camera open. A sure body holds `someone` as a face
+  would, for at most 10 minutes after the last face, so a person
   who turned their back or bent over a page and is silent is still
   followed, and runs that find nobody end `someone`'s pause sooner (3.5 s
   after a face that left with no body seen after it, 5 s after a body seen
-  after the face or a voice, none after a body that held them alone for 3 s
+  after the face, none after a body that held them alone for 3 s
   or in a dark picture, `Away::seen_empty_ends`); that is decided once, in `away.rs` (`Away::body_run`), from
   the body said on this topic, and the runs read it (`bodies::Worker::offer`).
   Until 16 Dec the body's own gate held the runs the same way (a sure body
@@ -4462,6 +4471,15 @@ the score is on that one's scale: the corners' in eye distances a look
 with the known face's id the eyes give with the name
 ([Who is known, asked](#who-is-known-asked-10152)).
 
+**Beside it, `lips`** (contract [0.354](contract/0.354.md)):
+`{"fit":-0.42,"end_us":7000000}`, how well this face's lips fit the sound in
+its newest second read by Light-ASD (`PAI_EYES_SPEAKING_ASD`, below), as it
+was read, whatever `state` says. A line's begin and end are not the eyes' to
+know: whoever has them puts the seconds of the line together, and of two faces
+the one whose lips fit better said it. It stays on the face until its next
+second is read, for a minute at most; `end_us` says which second it is. Absent
+with none read under this passing id, and once the camera closed.
+
 - **The shape:** the mouth's width over the distance between the eyes.
   Moving, coming closer, turning and tilting scale both alike. A nod
   shortens only what runs up and down, and both of these run across, so it
@@ -4687,9 +4705,10 @@ with the known face's id the eyes give with the name
     the desk reads as the owner's, unless the veto below says no. A `yes` is
     `no` (reason `asd_veto`) when the face's Light-ASD reads since the line
     began average under -1.75 over all their frames
-    (`asd::Verdicts::running_mean`; for the one near face, every passing id's
-    reads, so a track found again mid-line keeps the line's mean); a face
-    with no read yet is not vetoed. Light-ASD's own verdict is not used while
+    (`asd::Verdicts::running_mean`; for the one near face, the reads of each
+    passing id it had, by its print or as the one it `follows`, so a face
+    found again mid-line keeps the line's mean, and never those of somebody
+    who left the picture); a face with no read yet is not vetoed. Light-ASD's own verdict is not used while
     it is on. With it on, every frame of a near face goes to Light-ASD's crop
     thread (a read without the voice's sound asks pai-npu nothing), so a
     line's first second can be read at once: the thread decodes frames and

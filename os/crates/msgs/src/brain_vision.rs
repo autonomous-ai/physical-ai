@@ -419,6 +419,9 @@ impl FacesSpeaking {
             if !face.speaking.score.is_finite() || face.speaking.score < 0.0 {
                 return invalid(format!("face {:?}'s score is not a number from 0", face.id));
             }
+            if face.speaking.lips.is_some_and(|lips| !lips.fit.is_finite()) {
+                return invalid(format!("how face {:?}'s lips fit is not a number", face.id));
+            }
         }
         Ok(())
     }

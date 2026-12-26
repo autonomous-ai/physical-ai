@@ -1,6 +1,6 @@
-# The hold (PM 13:16; World c7982162668, #12618's scene word; Hearing's #12617): while the lamp answers a long question,
-# a stop or a wait is heard in the sound with no word named (`stop sound`: `stop/heard` with no `word`). The body is held
-# at once (`gate/hold` move), and with no words after it the hold lifts by itself about 3 s later. Run it with
+# The hold (PM 13:16, 26 Dec 11:43): while the lamp answers a long question, a stop or a wait is heard in the sound with
+# no word named (`stop sound`: `stop/heard` with no `word`), and nobody spoke. The lamp is held at once (`gate/hold` move),
+# and goes on as soon as the ears have decided that no line began there, not when a clock runs out. Run it with
 # `pai-sim run DIR --brain --mind-script first-pause.model.json`.
 0:05 arrive
 0:08 sit

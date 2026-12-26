@@ -929,8 +929,9 @@ def skill_reads(root: Path) -> list[Use]:
         if not manifest.get("enabled", True):
             continue
         for name in manifest.get("permissions", {}).get("topics", []):
-            # The subscription loop in pai-skills excludes LOCAL_CLOCK_TOPIC.
-            if NAME.match(name) and name != "clock/local":
+            # The subscription loop in pai-skills excludes LOCAL_CLOCK_TOPIC, and it tells `room/presence`
+            # out of the world (`as_presence`).
+            if NAME.match(name) and name not in ("clock/local", "room/presence"):
                 out.append(Use("read", name, "pai-skills", str(path.relative_to(above))))
     return out
 

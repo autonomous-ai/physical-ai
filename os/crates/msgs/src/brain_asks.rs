@@ -534,11 +534,8 @@ pub struct BodyMoveRequest {
         deserialize_with = "said_or_null"
     )]
     pub instead: Option<Option<String>>,
-    /// How lively the move is, 1 to 5 (contract 0.64, piece Q): the
-    /// asker's choice for this move alone, sized and paced as the energy
-    /// level sizes and paces a built-in clip. Taken by the curious moves
-    /// (`peek`, `tilt`, `perk_up`, `bob`; absent, as drawn: 1) and v1's
-    /// recorded moves (contract 0.65; absent, as recorded: 5).
+    /// How far a look goes, 1 to 5, the asker's choice for this one: 1 is
+    /// a glance, and absent it goes far enough to see the thing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
     /// Who asks, as `pai-act` was asked by them (contract 0.194). It names the asker from the
@@ -627,106 +624,39 @@ impl BodyMoveRequest {
     /// Out of the way it sits at rest, and into another (contract 0.148).
     pub const SHIFT: &str = "shift";
     /// The words a step may ask the body for in its own way, first in what it says ("glance at the
-    /// door"); `pai-act` reads them.
-    pub const WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"];
-    /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
-    /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
-    /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
-    /// says so), and a small lean toward the person (`lean`, contract 0.39: how it looks is the
-    /// body's), and a curious kid's moves (contract 0.64, piece Q): a quick `peek` toward
-    /// something new, a listener's `tilt`, a `perk_up` when someone comes and a playful `bob`,
-    /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
-    /// played as recorded without a `level`. A body's own recorded moves may add more, but none
-    /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
-    /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
-    /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
-    pub const NAMED: [&str; 55] = [
+    /// door"); `pai-act` reads them, and asks for one of [`Self::NAMED`].
+    pub const WORDS: [&str; 3] = ["turn away", "glance", "look"];
+    /// The body's own moves, all that `body/move` plays by name: how it stands ([`Self::STAND`] and
+    /// [`Self::FOLD`], contract 0.119, each done when the lamp is there and kept until another changes
+    /// it) and sits ([`Self::SHIFT`], 0.148), a look each way and at the person (`look_at_face`: the
+    /// head turned to the largest face in view; with none in view, its outcome says so), and the
+    /// whole-arm looks (0.71): down at a page on the desk, at the person, at the wall ahead, to either
+    /// side, high up, and down ahead. They go by where the lamp stands and who is there, which no
+    /// file can hold.
+    ///
+    /// Every other move is an act of the library (`act/library`), asked for by its name there and
+    /// sent here drawn: the library is the only list of moves (contract 0.357).
+    pub const NAMED: [&str; 15] = [
         Self::STAND,
         Self::FOLD,
         Self::SHIFT,
-        "nod",
-        "headshake",
         "look_left",
         "look_right",
         "look_up",
         "look_down",
         "look_at_face",
-        "lean",
-        "peek",
-        "tilt",
-        "perk_up",
-        "bob",
-        // v1's recorded moves by v1's own names (contract 0.65, piece Q): the body's clip cut from
-        // each recording, at the asker's `level`, or as recorded (5) without one.
-        "acknowledge",
-        "confused",
-        "curious",
-        "excited",
-        "fear",
-        "greeting",
-        "happy_wiggle",
-        "laugh",
-        "listening",
-        "sad",
-        "scanning",
-        "shock",
-        "shy",
-        "sleepy",
-        "stretching",
-        // v1's `goodbye` and `playful` (contract 0.69), never mood-socket gestures.
-        "goodbye",
-        "playful",
-        // v1's `idle` (contract 0.86), the calm feeling's move.
-        "idle",
-        // v1's eight music dances.
-        "music_chill",
-        "music_classical",
-        "music_groove",
-        "music_hiphop",
-        "music_hype",
-        "music_jazz",
-        "music_rock",
-        "music_waltz",
-        // Whole-arm looks shaped like v1's aim presets (contract 0.71, piece Q; `pai-body`'s `aim`):
-        // down at a page on the desk, at the person, up at the wall ahead, and to either side.
         "aim_desk",
         "aim_user",
         "aim_wall",
         "aim_left",
         "aim_right",
-        // And high up, and down ahead (0.197).
         "aim_up",
         "aim_down",
-        Self::FELT[0],
-        Self::FELT[1],
-        Self::FELT[2],
-        Self::FELT[3],
-        Self::FELT[4],
-        Self::FELT[5],
-        Self::FELT[6],
     ];
-    /// Whether `name` is the body's own word: how it stands and sits, its looks, and its head's small
-    /// turns. They go by where the lamp stands and who is there, which no file can hold. Every other
-    /// move is an act of the library (`act/library`), asked for by its name there.
+    /// Whether `name` is the body's own: one of its moves, or a word for one.
     pub fn is_own(name: &str) -> bool {
-        [
-            Self::STAND,
-            Self::FOLD,
-            Self::SHIFT,
-            "glance",
-            "turn away",
-            "look",
-        ]
-        .contains(&name)
-            || (Self::NAMED.contains(&name)
-                && (name.starts_with("look_") || name.starts_with("aim_")))
+        Self::NAMED.contains(&name) || Self::WORDS.contains(&name)
     }
-    /// What a surprise, a fright, shyness, a deep sadness, a great surprise, a great joy and a terror each do by themselves (contract 0.164), drawn for one
-    /// feeling each and asked by `pai-expression`. No model is offered them: it names the
-    /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.
-    pub const FELT: [&str; 7] = [
-        "recoil", "shrink", "hide", "droop", "startle", "delight", "cower",
-    ];
 
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)

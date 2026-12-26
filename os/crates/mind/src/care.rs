@@ -145,6 +145,13 @@ impl Mind {
         if !line.is_note() {
             self.keep_hard(line);
         }
+        // The body keeps still from now on.
+        self.talk(|talk| talk.in_need_us = Some(line.said_us().max(1)));
+    }
+
+    /// Somebody said words a while ago that may mean they might harm themselves ([`pai_care::HOLD`]).
+    pub(crate) fn somebody_in_need(&self) -> bool {
+        self.place.holds(Instant::now())
     }
 
     /// The line with a place to turn, and who says it: the voice's word, or with no voice the
@@ -156,7 +163,7 @@ impl Mind {
                 line: self.place.line(),
                 follows: self.place.owes(now),
                 said: self.place.said_lately(now),
-                // Only the voice holds the body still.
+                // The body has it from `talk/state`.
                 still: false,
                 at_us: crate::clock::now_us(),
             }
