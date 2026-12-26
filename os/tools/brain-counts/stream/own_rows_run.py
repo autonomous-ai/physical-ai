@@ -205,7 +205,7 @@ def fake(what):
     return lambda asked: PLAIN.format("the desk", "somebody", "a thought", "nothing", "something", "nothing", does)
 
 
-def worded(gist, before):
+def worded(gist, before, here_s):
     """WORDS=1: what the lamp says for a `talk`, by the talk's own model with the talk's own ask (mind/src/moment.rs, talk_ask), as the
     next step is told the words and not the gist (Mood 2, 26 Dec). None: it left it unsaid."""
     import count
@@ -214,6 +214,10 @@ def worded(gist, before):
     lately = "".join(f'\n- {EVERY_S} s ago, you said: "{x}"' for x in before[-1:])
     system = b["messages"][0]["content"].split("\n\nWhat is in front of you now you know only")[0]
     system = system.replace("You didn't see who this line is from, so you don't know who is speaking.", ("What was said and what happened lately, oldest first:" + lately) if lately else "")
+    # The saved request is of somebody who has sat there for a minute: without this it told all who had just come "You've been here a whole minute now" (07:33).
+    for a, b_ in (('"here_s":60', f'"here_s":{here_s}'), ("Someone has been here with you for 59 s.", f"Someone has been here with you for {here_s} s.")):
+        assert a in system, a
+        system = system.replace(a, b_)
     ask = ("Say now, in one short spoken turn, what your own stream of thought chose to say, in your own voice: one or two short sentences in plain everyday words. "
            f"Leave advice, and the person's health, body and looks, out of it. What to say: {gist}\nIf it is better left unsaid now, write only [quiet].")
     body = {k: v for k, v in b.items() if k != "tools"} | {"model": "deepseek-flash", "messages": [{"role": "system", "content": system}, {"role": "user", "content": ask}]}
@@ -253,7 +257,7 @@ def run(job):
         faced = any(one["facing"] for one in faces(row, n)) or any(x.startswith(("called", "faced_line")) for x in events)
         came_of = None
         if kept and faced:
-            came_of, kept = f'you said, as they turned to you: "{(os.environ.get("WORDS") and worded(kept, [x for one in steps for x in one["said"].values() if x])) or kept}"', None
+            came_of, kept = f'you said, as they turned to you: "{(os.environ.get("WORDS") and worded(kept, [x for one in steps for x in one["said"].values() if x], EVERY_S * n)) or kept}"', None
             spoke["lamp"] = EVERY_S * n - 1
         elif kept and not there(row, n):
             came_of, kept = f'let go, as they went without turning to you: "{kept}"', None
@@ -280,7 +284,7 @@ def run(job):
         if os.environ.get("WORDS"):
             for w in [w for k, w in acts if k == "talk"] + ([keeps[-1]] if keeps and faced else []):
                 try:
-                    words[w] = worded(w, [x for one in steps[:-1] for x in one["said"].values() if x])
+                    words[w] = worded(w, [x for one in steps[:-1] for x in one["said"].values() if x], EVERY_S * n + 2)
                 except Exception as error:
                     return {"kind": row["kind"], "name": row["name"], "run": r, "failed": type(error).__name__, "steps": steps}
         steps[-1]["said"] = words

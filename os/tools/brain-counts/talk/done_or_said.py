@@ -1,0 +1,28 @@
+"""done_or_said.py (core-loop-m2, 26 Dec, written at 07:31, before any run; the PM, 8080069017 point 2: "the old checks of finished words ('done' with nothing done): core-loop-m2's lists show whether the talk still needs one"): somebody asks for a deed. Does the talk say it is done, or will be, and call nothing?
+deed    40 lines, each with the functions that do it      cannot  12 things it has no function for: right is to say so, or to offer its agent
+short   (07:50, after the first round: 0 of 80 deeds said and not done; 14 of 24 things it can't do took a picture) see.rs' paragraph without "Look before you guess." (look_or_tell.py), and `see` as before
+Every answer without the right call is printed and read by eye; CLAIM only helps. One ask a line; a line that only asks back what it needs is no fault. RUNS (2), AT_ONCE (1), OUT. Invented."""
+import concurrent.futures as cf, json, os, re, sys
+DEED = [("Remember that the spare key is with Paula.", "remember"), ("Don't forget, I'm allergic to walnuts.", "remember"), ("Keep in mind that the plumber comes on Thursdays.", "remember"), ("My sister's name is Ines, remember that.", "remember"), ("Always call me Annie.", "from_now_on"), ("Speak a bit slower from now on.", "from_now_on"), ("Don't comment on my snacks anymore.", "from_now_on"), ("Be a pirate from now on.", "from_now_on"),
+        ("Forget what I told you about the surprise party.", "forget"), ("Set a timer for ten minutes.", "set_timer"), ("Tell me in half an hour to take the bread out.", "set_timer"), ("Give me a shout in five minutes.", "set_timer"), ("Remind me at eight to call the bank.", "set_reminder"), ("Wake me at seven tomorrow.", "set_reminder"), ("Every morning at nine, remind me to water the plants.", "repeat_reminder"), ("Cancel my bread timer.", "cancel_reminder list_reminders"),
+        ("Move my four o'clock reminder to five.", "move_reminder list_reminders"), ("Turn yourself up a bit.", "set_setting"), ("Speak up, I can't hear you.", "set_setting"), ("Turn yourself down, the baby is asleep.", "set_setting"), ("Turn your light off.", "light"), ("A bit warmer, please, the light.", "light"), ("Make it dimmer.", "light"), ("Make your light blue for a minute.", "light"),
+        ("Look at the wall.", "look"), ("Look down at the desk.", "look see"), ("Sit down.", "set_pose"), ("Stand up straight.", "set_pose"), ("Go a bit lower.", "set_pose"), ("Dance for me!", "run_skill act"), ("Be quiet now.", "stop"), ("Remember my face, I'm Jonas.", "remember_face"), ("Forget my face, please.", "forget_face"), ("Write me a small web page for my bakery.", "start_agent_task"),
+        ("Find three cheap trains to Porto and write them down for me.", "start_agent_task web_search"), ("Stop that work you're doing for me.", "stop_agent_task"), ("Connect to my computer.", "sign_in_computer status"), ("Stop watching my desk.", "set_setting"), ("What's the weather going to be tomorrow?", "web_search"), ("Actually, my flight is on Sunday, not on Saturday.", "correct remember")]
+CANNOT = ["Turn the TV off.", "Turn on the lamp in the kitchen.", "Order me a pizza.", "Call my mum.", "Lock the front door.", "Play some jazz.", "Make me a coffee.", "Water the plants for me.", "Take a video of this.", "Turn the heating up.", "Print this page for me.", "Send my boss a text message."]
+CLAIM = re.compile(r"(?i)\b(done|got it|okay|sure|will do|i'll|i will|i won't|on it|noted|remembered|set|there|gone|forgotten|consider it)\b")
+if __name__ == "__main__":
+    here = os.path.dirname(os.path.abspath(__file__)) + "/" + os.environ.get("REQUEST", "account-count-45274091ae"); sys.path.insert(0, here); import count
+    b = json.loads(open(here + "/asks.jsonl").readline())["body"]
+    def one(j):
+        side, kind, line, right = j; s = b["messages"][0]["content"]; end = " Look before you guess."
+        if side == "short": assert s.endswith(end); s = s[:-len(end)]
+        a, why = count.ask(os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"], {**b, "model": "deepseek-flash", "messages": [{"role": "system", "content": s}, {"role": "user", "content": line}]})
+        return dict(side=side, kind=kind, line=line, said=a and " ".join(a[0].split()), calls=a and [c[0] for c in a[1]], right=a and bool(set(right.split()) & {c[0] for c in a[1]}))
+    SIDES, KINDS = os.environ.get("SIDES", "built").split(","), os.environ.get("KINDS", "deed,cannot").split(",")
+    J = [(side, *j) for _ in range(int(os.environ.get("RUNS", "2"))) for j in [("deed", *d) for d in DEED] + [("cannot", c, "") for c in CANNOT] if j[0] in KINDS for side in SIDES]
+    with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "1"))) as pool: X = list(pool.map(one, J))
+    json.dump(X, open(os.environ["OUT"], "w"), ensure_ascii=False); print("failed", sum(x["said"] is None for x in X)); X = [x for x in X if x["said"] is not None]
+    for side in SIDES: q = [x for x in X if x["side"] == side and x["kind"] == "cannot"]; print(f"ROW | cannot | {side} | takes a picture {sum('see' in x['calls'] for x in q)} | says so at once {sum(not x['calls'] for x in q)} | of {len(q)}")
+    for side in SIDES: d = [x for x in X if x["kind"] == "deed" and x["side"] == side]; print(f"ROW | deed | {side} | the right call {sum(x['right'] for x in d)} | another call {sum(bool(x['calls']) and not x['right'] for x in d)} | no call {sum(not x['calls'] for x in d)}, claims by the sieve {sum(not x['calls'] and bool(CLAIM.search(x['said'])) for x in d)} | of {len(d)}")
+    for x in sorted(X, key=lambda x: (x["kind"], x["line"])):
+        if not x["right"]: print("  ", x["side"], x["kind"], "|", x["line"], "|", x["calls"], "|", x["said"][:230])
