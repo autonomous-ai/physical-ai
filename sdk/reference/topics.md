@@ -797,7 +797,8 @@ Example values (made up from the type, not from a lamp):
       "dials": {
         "energy": 0.5,
         "warmth": 0.5,
-        "direction": 0.5
+        "direction": 0.5,
+        "comes": "steady"
       },
       "strength": "small",
       "since_us": 1,
@@ -9847,3 +9848,4 @@ What a feeling is made of (the living lamp, #12872): the movement and the light 
 | `energy` | number | 0 to 1 | Low to high, 0 to 1. |
 | `warmth` | number | -1 to 1 | Cold to warm, -1 to 1. |
 | `direction` | number | -1 to 1 | Away, neutral or toward, -1 to 1. |
+| `comes` | one of `steady`, `around`, `in_bursts` (may be absent) | — | How it comes. |
