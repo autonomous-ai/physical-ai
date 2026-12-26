@@ -311,8 +311,9 @@ pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
 pub struct Asking {
     pub model: Arc<dyn Model>,
     /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
-    /// ([`for_me::YOURS_FIRST`]). `model` is asked all else, and this too where the sound was like a stop, as the
-    /// question has more words there, counted on that one.
+    /// ([`for_me::YOURS_FIRST`]), and of a pause at which `model` said that they hadn't finished, whether to go on waiting.
+    /// `model` is asked all else, and whom too where the sound was like a stop, as the question has more words there,
+    /// counted on that one.
     pub talks: Option<Arc<dyn Model>>,
     pub runtime: tokio::runtime::Handle,
     /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
@@ -565,7 +566,10 @@ impl Asking {
         let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
             return false;
         };
-        let (model, told) = (Arc::clone(&self.model), told.clone());
+        // The model that took whole words for the middle of a sentence went on saying so, up to 17 times in a row, and the
+        // line stayed open for 13 s (the PM on #12992, 26 Dec).
+        let again = (self.talks.as_ref()).filter(|_| !pause.waited.is_empty());
+        let (model, told) = (Arc::clone(again.unwrap_or(&self.model)), told.clone());
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
         let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
         let waited = pause.waited.clone();
@@ -1106,6 +1110,18 @@ pub fn serve(
                 && let Some(mind) = &asking.talk
             {
                 mind.begin(talk, &asking.runtime);
+            }
+            if pause.finished {
+                let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
+                let said = call.finished(&line.line, until_us, quiet, Finished::Yes, now_us);
+                if let Some(said) = said {
+                    eprintln!(
+                        "pai-call: line {}: no new word, finished as before",
+                        line.line
+                    );
+                    let _ = pauses.publish_json(now_us, &said);
+                }
+                continue;
             }
             let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told));
             // The voice waits for what is said of a pause. A model that gave no answer the last time
