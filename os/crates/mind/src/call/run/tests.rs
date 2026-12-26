@@ -258,27 +258,26 @@ async fn a_line_nobody_answers_is_asked_about_once_more_and_told_so() {
     );
 }
 
-/// With `--judge talk` the talk's model says first whom a line was for, and the stream's once nobody has answered it.
+/// With `--judge talk` the talk's model is asked both times, and the stream's not at all.
 #[tokio::test]
-async fn the_streams_model_is_asked_once_nobody_answered_what_the_talks_let_go() {
-    let model = Scripted::new(vec![Turn::says(&["lamp"])]);
+async fn the_talks_model_is_asked_both_times() {
+    let model = Scripted::new(Vec::new());
     let talks = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["lamp"])]);
     let within = Some(Duration::from_millis(200));
     let (streams, first) = (
         Some(model.clone() as Arc<dyn Model>),
         Some(talks.clone() as Arc<dyn Model>),
     );
-    let mut lamp = Lamp::looking_for_answers("two-judges", streams, first, None, within);
+    let mut lamp = Lamp::looking_for_answers("talks-judge", streams, first, None, within);
     lamp.room();
     lamp.says("l-1", "Can it fly?");
     assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::ForMe));
-    lamp.says("l-2", "And swim?");
-    assert_eq!(lamp.settled("l-2").await.called.why, Some(CalledWhy::ForMe));
-    let (streams, first) = (model.asked(), talks.asked());
-    assert_eq!((streams.len(), first.len()), (1, 2));
-    assert!(streams[0].words.contains("Nobody has answered it"));
-    assert_eq!(streams[0].system, crate::for_me::NOBODY_ANSWERED.trim_end());
-    assert_eq!(first[0].system, crate::for_me::YOURS_FIRST.trim_end());
+    let asked = talks.asked();
+    assert_eq!((model.asked().len(), asked.len()), (0, 2));
+    assert!(asked[1].words.contains("Nobody has answered it"));
+    for one in asked {
+        assert_eq!(one.system, crate::for_me::YOURS_FIRST.trim_end());
+    }
 }
 
 /// Only the judge sees the ambiguous transcript. The same spelling can address
