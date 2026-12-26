@@ -310,6 +310,8 @@ pub struct AskedBy {
     /// Memory's id of who said that line, as `world/state` tells it when the call is sent. None
     /// when nobody can tell.
     pub person: Option<String>,
+    /// The eyes' passing id of their face, as it is now (contract 0.351). None when nobody can tell.
+    pub face: Option<String>,
 }
 
 /// What is asked about signing a person's computer in ([`ActRequest::SIGN_IN`]).
@@ -2104,6 +2106,7 @@ impl Turns {
                 by: AskedBy {
                     line: heard_line(request),
                     person: None,
+                    face: None,
                 },
                 priority,
             }),
@@ -2120,6 +2123,7 @@ impl Turns {
                 by: AskedBy {
                     line: heard_line(request),
                     person: None,
+                    face: None,
                 },
                 priority,
                 // A written line has no end: as it is asked, then.

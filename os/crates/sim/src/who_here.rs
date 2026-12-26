@@ -53,9 +53,12 @@ pub fn forget_all(dir: &Path) -> std::io::Result<bool> {
 /// How long a known face is said to be at the lamp after the last match, as the eyes say it.
 const KNOWN_FOR: Duration = Duration::from_secs(3);
 
-/// What one look gives the recognition: the faces' heights as shares of the picture's and, only if asked for, the print of the largest.
+/// What one look gives the recognition: the faces' heights as shares of the picture's, the passing id of the largest and the one it
+/// follows, and, only if asked for, its print.
 pub struct Seen<'a> {
     pub heights: &'a [f32],
+    pub nearest: Option<&'a str>,
+    pub follows: Option<&'a str>,
     pub print: &'a mut dyn FnMut() -> Option<Vec<f32>>,
 }
 
@@ -200,7 +203,7 @@ impl Recognition {
             None
         };
         if let Some((mut taking, call)) = self.taking.take() {
-            taking.look(look.heights, print.clone());
+            taking.look(look.heights, look.nearest, look.follows, print.clone());
             let now_us = pai_ipc::monotonic_us();
             if let Some(prints) = taking.taken() {
                 let now = unix_now();
@@ -291,7 +294,8 @@ impl Recognition {
                 replace,
                 apart,
                 known_only,
-            }) => return self.take(name, Some((replace, known_only)), apart, call),
+                of,
+            }) => return self.take(name, Some((replace, known_only, of)), apart, call),
             // The waits are `eyes/known`'s, as on a lamp.
             Some(Ask::KnownWait(_)) => serde_json::json!({"error": "not_understood"}),
             // The speaker-bound, photo and visits asks are the product's; the simulator keeps none of them.
@@ -300,7 +304,13 @@ impl Recognition {
         reply(&mut self.asks, call, answer);
     }
 
-    fn take(&mut self, name: String, one_face: Option<(bool, bool)>, apart: bool, call: Request) {
+    fn take(
+        &mut self,
+        name: String,
+        one_face: Option<(bool, bool, Option<String>)>,
+        apart: bool,
+        call: Request,
+    ) {
         let Some(name) = plain_name(&name) else {
             reply(
                 &mut self.asks,
@@ -310,8 +320,10 @@ impl Recognition {
             return;
         };
         let mut taking = Taking::new(name, pai_ipc::monotonic_us());
-        taking.one_face = one_face.map(|(replace, _)| replace);
-        taking.known_only = one_face.is_some_and(|(_, known_only)| known_only);
+        if let Some((replace, known_only, of)) = one_face {
+            taking.one_face = Some(replace);
+            (taking.known_only, taking.of) = (known_only, of);
+        }
         taking.apart = apart;
         self.taking = Some((taking, call));
     }
@@ -387,6 +399,8 @@ mod tests {
             recognition.turn(
                 Some(Seen {
                     heights: &[0.3],
+                    nearest: Some("f1"),
+                    follows: None,
                     print: &mut give,
                 }),
                 true,
