@@ -59,6 +59,16 @@ use std::{
 pub const OWN_UNIT: &str = "lamp-update.service";
 /// The voice: its restart boundary must still be quiet.
 pub const VOICE_UNIT: &str = "lamp-voice.service";
+/// The unit that says on `voice/state` whether the lamp is in a talk, without the old voice.
+const SPEAKS: &str = "pai-speak.service";
+/// The units a talk goes through without the old voice, each of which ends it as it restarts: what
+/// hears, what answers, and what says and plays it.
+const TALK_UNITS: [&str; 4] = [
+    "pai-hear.service",
+    "pai-mind.service",
+    SPEAKS,
+    "pai-sound.service",
+];
 /// Recovery: enabled by a round that adds it, never watched, started once
 /// after a round's watch passed.
 pub const RECOVER_UNIT: &str = "lamp-setup-recover.service";
@@ -3094,12 +3104,13 @@ impl Run<'_, '_> {
     /// known counts as running.
     fn voice_running(&mut self) -> bool {
         let voice = self.installed_name(VOICE_UNIT, "pai-voice.service");
+        let said_by = [voice.to_owned(), SPEAKS.to_owned()];
         self.world
             .systemd
-            .states(&[voice.to_owned()])
+            .states(&said_by)
             .map(|states| {
                 states.iter().any(|state| {
-                    state.unit == voice
+                    said_by.contains(&state.unit)
                         && !matches!(state.active.as_str(), "inactive" | "failed" | "")
                 })
             })
@@ -4282,6 +4293,21 @@ impl Run<'_, '_> {
             }
             _ => false,
         };
+        // Without the old voice a talk goes through several parts. The quiet moment is judged once,
+        // before the first part of the round restarts, and they all restart in it.
+        let ends_a_talk = |back: &Back| {
+            TALK_UNITS.contains(&back.unit.as_str())
+                && back.was_active
+                && !unrestarted.contains(&back.unit)
+        };
+        if voice_at.is_none() && backs.iter().any(ends_a_talk) {
+            self.listen(Duration::ZERO);
+            if let Err(why) =
+                self.wait_quiet(self.quiet_needed(), self.config.quiet_wait, false, false)
+            {
+                return self.put_back(state, &build, &backs, None, why, String::new());
+            }
+        }
         let mut watches = Vec::new();
         for at in 0..backs.len() {
             if !backs[at].was_active || unrestarted.contains(&backs[at].unit) {
@@ -4928,6 +4954,7 @@ impl Run<'_, '_> {
         };
         troubles.extend(skills.err());
         let mut watches = Vec::new();
+        let mut talk_judged = failed.is_some_and(|unit| TALK_UNITS.contains(&unit));
         for back in again {
             // Recovery's journal truthfully retains was_active, even when
             // Setup completed while fetching. Recheck its restored product
@@ -4939,9 +4966,13 @@ impl Run<'_, '_> {
                 self.say("setup is complete; restoring its files needs no restart");
                 continue;
             }
-            if matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
-                && failed != Some(back.unit.as_str())
-            {
+            let voice = matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
+                && failed != Some(back.unit.as_str());
+            // The parts of a talk are put back in one quiet moment. With one of them failed there is
+            // no talk to cut.
+            let talk = TALK_UNITS.contains(&back.unit.as_str())
+                && !std::mem::replace(&mut talk_judged, true);
+            if voice || talk {
                 // A voice that is well is not cut off mid-sentence.
                 self.listen(Duration::ZERO);
                 let within = self.config.quiet_wait;
