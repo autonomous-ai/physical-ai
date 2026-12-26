@@ -377,6 +377,9 @@ pub struct View {
     pub waits_for: Option<pai_msgs::TalkWait>,
     /// The timers and reminders its voice keeps, in words ([`timers_told`]).
     pub timers: String,
+    /// When a scheduled call finished and the local time it was for. Gone as soon
+    /// as World has a sign of someone since then.
+    pub rang: Option<(u64, String)>,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
@@ -397,6 +400,18 @@ pub struct View {
 }
 
 impl View {
+    /// A time of day, never a person's reminder text. The words actually said are
+    /// already in the conversation, even after the schedule has dropped the item.
+    pub fn scheduled_call(&mut self, zone: &pai_local_time::LocalTime) {
+        let signal = self.world["signals"]["rang"].clone();
+        self.rang = serde_json::from_value::<pai_msgs::Rang>(signal)
+            .ok()
+            .map(|rang| {
+                let due = u64::try_from(rang.due_unix_ms).unwrap_or_default();
+                (rang.at_us, time_told(due, zone))
+            });
+    }
+
     /// The newest forget that all of this view knows of. The world lets go of what was forgotten a
     /// moment after memory does, and says when it has.
     fn forgot_us(&self) -> u64 {
@@ -465,6 +480,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         owes: Owed::of(state),
         waits_for: Option::deserialize(&state["signals"]["waits_for"]).unwrap_or_default(),
         timers: String::new(),
+        rang: None,
         time: String::new(),
         due: Vec::new(),
         asked: Vec::new(),
@@ -1363,6 +1379,8 @@ async fn whole(
 }
 
 struct Running {
+    /// The actual playback this step was told of, if any.
+    rang_us: Option<u64>,
     id: u64,
     cause: Cause,
     cause_id: Option<String>,
@@ -1542,6 +1560,8 @@ pub struct Stream {
     words_us: Option<u64>,
     /// When the lamp's own words were last said: known also once the page of the day has them.
     spoke_us: Option<u64>,
+    /// The newest scheduled call a step has already considered.
+    considered_us: u64,
     /// When a line with words was last heard, so the stream knows whether it spoke last.
     heard_us: Option<u64>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
@@ -1684,6 +1704,7 @@ impl Stream {
             recent: std::collections::VecDeque::new(),
             words_us: None,
             spoke_us: None,
+            considered_us: 0,
             heard_us: None,
             once: Vec::new(),
             asked: std::collections::VecDeque::new(),
@@ -2449,6 +2470,21 @@ impl Stream {
         self.past.retain(|past| past.came_us > until_us);
     }
 
+    /// The stream must have the words. After a restart a time alone doesn't
+    /// say what they were for. The room can change while the model is answering.
+    fn unanswered(&self, view: &View, now_us: u64) -> Option<u64> {
+        let (at, _) = view.rang.as_ref()?;
+        (*at > self.considered_us
+            && *at <= now_us
+            && self.spoke_us == Some(*at)
+            && self.heard_us.is_none_or(|heard| heard < *at)
+            && self.over.is_none_or(|over| over.at_us < *at)
+            && !view.world["signals"]["due"].is_object()
+            && !view.world["signals"]["line"].is_object()
+            && view.talk.is_none())
+        .then_some(*at)
+    }
+
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64, shown: usize) -> String {
         let mut text = format!("A new moment ({}).\n", cause_name(cause));
@@ -2980,11 +3016,25 @@ impl Stream {
             })
             .collect();
         let images: Vec<&str> = urls.iter().map(String::as_str).collect();
-        let ask = self.conversation.ask_seeing(
-            &self.history(),
-            &self.moment(cause, view, now_us, shown),
-            &images,
-        );
+        let mut moment = self.moment(cause, view, now_us, shown);
+        let rang_us = self.unanswered(view, now_us);
+        if let Some(at) = rang_us
+            && let Some((_, when)) = &view.rang
+        {
+            let when = if when.is_empty() {
+                String::new()
+            } else {
+                format!(" for {when}")
+            };
+            moment.push_str(&format!(
+                "\nYou finished saying what they set{when}, {}. You haven't seen anyone stir or heard anyone speak since. \
+                Were they counting on you to wake them? If they still need waking, you can call again with this action:\n- talk: wake_again\n",
+                ago(now_us - at)
+            ));
+        }
+        let ask = self
+            .conversation
+            .ask_seeing(&self.history(), &moment, &images);
         let seeing = shown > 0;
         let seen_at_us = (self.recent.back())
             .filter(|frame| seeing && frame.at_us > 0)
@@ -3026,6 +3076,7 @@ impl Stream {
         };
         let listen = early_line.is_some();
         self.running = Some(Running {
+            rang_us,
             id,
             cause,
             cause_id,
@@ -3333,7 +3384,37 @@ impl Stream {
                         }
                         theirs = left_out;
                         // A glance goes left, then right, as a person's would.
-                        record::packaged(record, running.id % 2 == 1)
+                        let mut record = record::packaged(record, running.id % 2 == 1);
+                        // Only the receipt this step saw may travel back. A second copy
+                        // of the action or a receipt written by the model counts for nothing.
+                        let mut still = running
+                            .rang_us
+                            .filter(|at| self.unanswered(view, now_us) == Some(*at));
+                        if let Some(at) = running.rang_us {
+                            self.considered_us = self.considered_us.max(at);
+                        }
+                        record.actions.retain_mut(|action| {
+                            if action.kind != ActionKind::Talk {
+                                return true;
+                            }
+                            action.args.remove(pai_msgs::MindTalk::RANG_US);
+                            if action.what != pai_msgs::MindTalk::WAKE_AGAIN {
+                                return true;
+                            }
+                            let Some(at) = still.take() else {
+                                return false;
+                            };
+                            action.args.clear();
+                            action
+                                .args
+                                .insert(pai_msgs::ActRequest::RINGS.into(), json!(true));
+                            action.answers = None;
+                            action
+                                .args
+                                .insert(pai_msgs::MindTalk::RANG_US.into(), json!(at));
+                            true
+                        });
+                        record
                     });
                     // Its history shows none of them either, or it writes them again.
                     let text = record::without(&text, &theirs);

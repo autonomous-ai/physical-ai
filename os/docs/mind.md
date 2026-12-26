@@ -300,6 +300,12 @@ of are said at the next ask as they were written, but not past a forget or a mut
 (`voice/link`), the plain words are said, which it has rendered already. Until it was heard to its end, a line's own call
 is told that it is due, so "is my tea ready?" has an answer.
 
+**When a wake-up call goes unanswered**, the speaker's completion time and the time the person set
+travel on `talk/state` as `rang`. A cut or an unheard call leaves no such record. The original
+reminder is acknowledged as usual. If the thinking chooses to call again, the talk checks the same
+completion time against its own record and `world/state` before wording the call and again before
+speaking. It can use that record once. The second call has no schedule entry to set it off again.
+
 **What the lamp does itself at a time** (`yours.rs`; contract [0.382](contract/0.382.md)): "at seven, look up what's on at eight".
 The functions that set a timer or a reminder have `yours`, for when it is the lamp who does it then. Such a call goes to
 `schedule/call` (`set_yours`) from the mind itself. Come due (`yours` on `schedule/due`), its words are answered as the

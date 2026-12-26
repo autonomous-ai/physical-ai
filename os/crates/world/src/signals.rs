@@ -558,6 +558,7 @@ impl Signals {
         if holds(self.talk_at, us(TalkState::LASTS)) {
             now.looking.clone_from(&self.talk.looking);
             now.waits_for.clone_from(&self.talk.waits_for);
+            now.rang = self.talk.rang;
         }
         // The talk's last word of it stands until it says another, or the time is over: a mind that begins
         // again goes on with it, and until then nobody has said that they are well.
