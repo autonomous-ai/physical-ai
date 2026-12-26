@@ -92,6 +92,8 @@ pub struct Ids {
     pub mouths: Option<speaking::Mouths>,
     /// The last look's ids, in the detector's order.
     last: Vec<u32>,
+    /// When that look was.
+    looked_us: u64,
     /// The last look's message: its faces, and those of them read speaking
     /// `yes`, whoever's guess (SPAN's from the voice too), as
     /// `humans/faces/tracked` says them: the activity read's call cue
@@ -132,6 +134,8 @@ pub fn follows_on(known_hold: bool, refound: bool) -> bool {
 struct Here {
     /// Their newest id.
     id: u32,
+    /// Each id they were printed under, and when that was.
+    ids: Vec<(u32, u64)>,
     /// The sum of one print from each time they came.
     print: Vec<f32>,
     /// Those of [`Ids::prints`] who were in one look with them, by their newest ids: other people,
@@ -212,6 +216,7 @@ impl Ids {
             ids.push(id);
         }
         self.last.clone_from(&ids);
+        self.looked_us = now_us;
         self.together();
         let seen = &self.seen;
         self.again
@@ -299,6 +304,7 @@ impl Ids {
         alike.sort_by(|a, b| b.0.total_cmp(&a.0));
         let mut here = Here {
             id,
+            ids: vec![(id, self.looked_us)],
             print: one_long(print),
             beside: Vec::new(),
         };
@@ -321,6 +327,7 @@ impl Ids {
                 *all += one;
             }
             here.beside.extend(kept.beside);
+            here.ids.extend(kept.ids);
             for other in &mut self.prints {
                 for beside in &mut other.beside {
                     if *beside == was {
@@ -329,6 +336,7 @@ impl Ids {
                 }
             }
         }
+        here.ids.truncate(who::PRINTED_IDS_KEPT);
         if let Some(was) = first {
             self.again.push((id, was));
         }
@@ -342,6 +350,13 @@ impl Ids {
         }
         self.prints.push_back(here);
         self.together();
+    }
+
+    /// [`Ids::printed`], of the face at `index` of the last look.
+    pub fn printed_at(&mut self, index: usize, print: &[f32]) {
+        if let Some(id) = self.last.get(index) {
+            self.printed(*id, print);
+        }
     }
 
     /// Whoever of those kept are in the last look together are different people from now on.
@@ -366,6 +381,17 @@ impl Ids {
             .filter(|(_, (id, height))| **height >= who::NEAR_ENOUGH && !had(id))
             .max_by(|a, b| a.1.1.total_cmp(b.1.1))
             .map(|(index, _)| index)
+    }
+
+    /// The print of whoever had this passing id when they said something at `said_us`. An id is handed
+    /// on by place, so it may be somebody else's by now, and only a print read before that is theirs.
+    pub fn print_of(&self, said: &who::SaidBy) -> Option<Vec<f32>> {
+        let id: u32 = said.face.strip_prefix('f')?.parse().ok()?;
+        let theirs = |here: &&Here| {
+            (here.ids.iter()).any(|(had, at_us)| *had == id && *at_us <= said.said_us)
+        };
+        let here = self.prints.iter().find(theirs)?;
+        Some(one_long(&here.print))
     }
 
     /// The id the face `new` had when it was here before ([`Self::printed`]).
@@ -806,6 +832,11 @@ impl BusOut {
         if let Some(id) = self.id_at(index) {
             self.ids.printed(id, print);
         }
+    }
+
+    /// The print of whoever said something ([`Ids::print_of`]).
+    pub fn print_of(&self, said: &who::SaidBy) -> Option<Vec<f32>> {
+        self.ids.print_of(said)
     }
 
     /// The face of the last look to print next, if one is due ([`Ids::unprinted`]).
@@ -1574,6 +1605,37 @@ mod tests {
         assert_eq!(ids.of(&[at(0.3), at(0.7)], 66_250_000), [5, 6]);
         ids.printed(6, &print_of(1));
         assert_eq!(ids.was(6), None);
+    }
+
+    /// Whose yes it was is asked by the id they had as they said it. Somebody who took their place, and
+    /// with it their id, has another print, and one first read after the line may be anybody's.
+    #[test]
+    fn whoever_said_it_is_told_by_the_print_from_before_it() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        let said = |face: &str, said_us| who::SaidBy {
+            face: face.into(),
+            said_us,
+        };
+        let alike =
+            |print: Option<Vec<f32>>, to: usize| who::likeness(&print.unwrap(), &print_of(to));
+        let mut ids = Ids::default();
+        assert_eq!(ids.of(&[at(0.1)], 1_000_000), [1]);
+        ids.printed(1, &print_of(1));
+        // Another leans in over their place: the same id, and the print stays the first one's.
+        assert_eq!(ids.of(&[at(0.12)], 2_000_000), [1]);
+        ids.printed(1, &print_of(2));
+        assert!(alike(ids.print_of(&said("f1", 1_500_000)), 1) > 0.99);
+        // Back under a new id: both ids are theirs, each from when it was printed.
+        assert_eq!(ids.of(&[at(0.6)], 9_000_000), [2]);
+        ids.printed(2, &print_of(1));
+        assert!(alike(ids.print_of(&said("f1", 1_500_000)), 1) > 0.99);
+        assert!(alike(ids.print_of(&said("f2", 9_000_000)), 1) > 0.99);
+        assert_eq!(ids.print_of(&said("f2", 8_000_000)), None);
+        // Never printed, no id at all, or the camera closed since.
+        assert_eq!(ids.print_of(&said("f9", 9_000_000)), None);
+        assert_eq!(ids.print_of(&said("x", 9_000_000)), None);
+        ids.forget_prints();
+        assert_eq!(ids.print_of(&said("f1", 9_000_000)), None);
     }
 
     /// Who came in turned away once is still known by the looks before it.
