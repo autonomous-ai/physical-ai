@@ -81,6 +81,15 @@ impl Travel {
         }
     }
 
+    /// Has this joint broken loose on this move? Neither a moving goal
+    /// alone nor the motion of the pose underneath is enough.
+    pub(crate) fn followed(&self, index: usize, slack: u16) -> bool {
+        let slack = f32::from(slack);
+        wide(self.asked[index]) > slack
+            && moved(self.sent[index]) > slack
+            && moved(self.went[index]) > slack
+    }
+
     /// The move as not made, when every joint it asked something of went
     /// less than half of that. One that went is enough: a nod whose head
     /// cannot lift still goes down.

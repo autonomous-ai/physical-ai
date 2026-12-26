@@ -6161,14 +6161,22 @@ impl KeptStop {
 
 /// Stall already checks travel, jitter and the arm's carried load.
 /// Use the head and base's own bounds and the arm lead's hand load.
-fn blocked_move(stalls: &[Stall; 5], samples: &[Sample; 5], bounds: [u16; 3]) -> Option<usize> {
+fn blocked_move(
+    stalls: &[Stall; 5],
+    samples: &[Sample; 5],
+    bounds: [u16; 3],
+    travel: &crate::travel::Travel,
+) -> Option<usize> {
     crate::travel::ORDER
         .into_iter()
         .enumerate()
         .position(|(i, joint)| {
             let stall = &stalls[i];
             let read = samples[joint.index()];
+            // On lamp-dbda pitch can load up at rest before its first
+            // step. Only a joint already on its way can be stopped short.
             stall.steps >= u16::from(CONTACT_STEPS)
+                && travel.followed(i, STALL_SLACK)
                 && read.load > bounds.get(i).copied().unwrap_or(LEAD_HAND_LOAD)
         })
 }
@@ -13121,7 +13129,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && !slumped
             && playing_by.0 != Priority::Safety
             && let Some((clip, _)) = playing
-            && let Some(index) = blocked_move(&stalls, &samples, limits.load)
+            && let Some(index) = blocked_move(&stalls, &samples, limits.load, &travel)
         {
             stopped_pushing[crate::travel::ORDER[index].index()] = true;
             stalled_hand = STALL_HAND_STEPS;

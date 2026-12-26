@@ -4546,8 +4546,10 @@ than 12 under the joint. A joint that follows comes down onto its fold; one
 that does not move for half a second keeps its stop.
 
 **When a gesture meets an obstruction.** With give-way on, a standing
-lamp ends an ordinary gesture if a joint stalls for the contact interval
-and its load exceeds that joint's hand limit. The shoulder and elbow use
+lamp ends an ordinary gesture if a joint has moved with it, then stalls
+for the contact interval above its hand load. A motor can build up that
+much load before it starts moving. Until the joint follows the move,
+the usual overload protections still apply. The shoulder and elbow use
 the same hand limit as the arm lead. The body reports contact on that
 step, clears the lead and eases back from the measured positions of all
 five joints. This leaves safety moves, rising and folding alone. A rim
