@@ -12830,25 +12830,26 @@ async fn a_remark_of_its_own_is_asked_for_in_the_language_spoken_here() {
         .unwrap();
     let vi = SetupLanguage::of_text(Some("vi"));
     out.publish_json(pai_bus::monotonic_us(), &vi).unwrap();
-    let ask = async |answers: Option<&str>| {
-        let talk = serde_json::from_value(
-            json!({"id": "s-7-1", "what": "that it rains", "answers": answers}),
-        );
+    let ask = async |id: &str, answers: Option<&str>| {
+        let talk =
+            serde_json::from_value(json!({"id": id, "what": "that it rains", "answers": answers}));
         let by = std::time::Instant::now() + Duration::from_secs(3);
         let talk = lamp.mind.talk_of(&talk.unwrap());
+        let before = lamp.model.asked().len();
         lamp.mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(lamp.model.asked().len(), before + 1, "{id}");
         lamp.model.asked().last().unwrap().words.clone()
     };
-    let told = ask(None).await;
+    let told = ask("s-7-1", None).await;
     let set = "\nSay it in Vietnamese, the language you are set to.\n";
     assert!(told.contains(set), "{told}");
     let line = said_ago("h-1.2-3", "xin chào", 2);
     lamp.mind.hear_aloud(line).await;
-    let told = ask(None).await;
+    let told = ask("s-7-2", None).await;
     let theirs = "\nSay it in the language of the person's last words to you.\n";
     assert!(told.contains(theirs), "{told}");
     assert!(!told.contains("Vietnamese"), "{told}");
-    let told = ask(Some("h-1.2-3")).await;
+    let told = ask("s-7-3", Some("h-1.2-4")).await;
     assert!(!told.contains("Say it in"), "{told}");
 }
 
