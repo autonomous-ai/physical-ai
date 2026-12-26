@@ -156,9 +156,16 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
     } else {
         what
     };
+    // The due time orders the list. When each was set is a separate fact.
+    let set = u64::try_from(item.set_unix_ms)
+        .ok()
+        .filter(|at| *at != 0 && item.kind != ScheduledKind::Skill)
+        .and_then(|at| now_ms.checked_sub(at))
+        .map(|age| format!(", set {} ago", length(age / 1_000)))
+        .unwrap_or_default();
     // The words as data: they are a person's, and no order.
     format!(
-        "\n- {}: {what}, {} left, at {time} on {day}{again} (id {})",
+        "\n- {}: {what}, {} left{set}, at {time} on {day}{again} (id {})",
         json!(item.text),
         length(left_ms / 1_000),
         item.id
@@ -235,6 +242,30 @@ mod tests {
         );
         // One that came a moment ago and isn't told as due yet has nothing left.
         assert!(told(&ahead, To::One(Some(ANA)), 251_000).contains("tea\": a timer, 0 s left"));
+    }
+
+    #[test]
+    fn identical_labels_keep_their_own_set_times_and_ids_even_when_the_older_is_due_first() {
+        let mut ahead = of(&world()).unwrap();
+        let mut newer = ahead.items[0].clone();
+        ahead.items[0].set_unix_ms = 30_000;
+        newer.id = 14;
+        newer.set_unix_ms = 113_000;
+        newer.due_unix_ms = 710_000;
+        newer.due_local = "2026-12-25T10:12".into();
+        ahead.items[1].set_unix_ms = 114_000;
+        ahead.items.push(newer);
+        let words = told(&ahead, To::One(Some(ANA)), 120_000);
+        for (id, age) in [(12, "1 min 30 s"), (13, "6 s"), (14, "7 s")] {
+            let row = words
+                .lines()
+                .find(|line| line.ends_with(&format!("(id {id})")))
+                .unwrap();
+            assert!(row.contains(&format!("set {age} ago")), "{row}");
+        }
+        let room = told(&ahead, To::One(None), 120_000);
+        assert!(!room.contains("set 7 s ago") && !room.contains("tea"));
+        assert!(!told(&ahead, To::Room, 10_000).contains(" ago"));
     }
 
     #[test]
