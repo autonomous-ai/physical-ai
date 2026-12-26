@@ -160,9 +160,10 @@ fn bind(path: &Path) -> io::Result<UnixListener> {
 
 fn answer(mut stream: UnixStream, from: u32, say: &mut impl FnMut(String) -> Outcome) {
     let _ = stream.set_read_timeout(Some(ASKED_WITHIN));
+    // Read also when it is refused: a socket closed on words still in it takes the answer with it.
+    let mut line = String::new();
+    let read = BufReader::new((&stream).take(MOST_BYTES)).read_line(&mut line);
     let outcome = if is_from(&stream, from) {
-        let mut line = String::new();
-        let read = BufReader::new((&stream).take(MOST_BYTES)).read_line(&mut line);
         let text = read.ok().and_then(|_| text_of(&line));
         text.map_or_else(|| Outcome::refused("bad_text"), say)
     } else {
