@@ -11604,40 +11604,58 @@ async fn the_line_with_a_place_to_turn_is_in_the_lamps_language() {
 /// in the one it is set to where nobody has said any. An answer has its own line to go by.
 #[tokio::test]
 async fn a_remark_of_its_own_is_asked_for_in_the_language_spoken_here() {
-    use pai_msgs::SetupLanguage;
-    let turns = vec![
+    struct SetToVietnamese;
+    impl Senses for SetToVietnamese {
+        fn world(&self) -> Option<Value> {
+            None
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn place(&self) -> (Option<String>, String) {
+            (None, "vi".to_owned())
+        }
+    }
+    let model = Scripted::new(vec![
         Turn::says(&["[quiet]"]),
-        Turn::says(&["Chào bạn."]),
+        Turn::says(&["¡Hola!"]),
         Turn::says(&["[quiet]"]),
         Turn::says(&["[quiet]"]),
-    ];
-    let lamp = OnABus::new(says_all(), turns).await;
-    let mut out = (lamp.bus)
-        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
-        .unwrap();
-    let vi = SetupLanguage::of_text(Some("vi"));
-    out.publish_json(pai_bus::monotonic_us(), &vi).unwrap();
-    let ask = async |answers: Option<&str>| {
-        let talk = serde_json::from_value(
-            json!({"id": "update-7-1", "what": "that you are being updated", "answers": answers}),
-        );
-        let by = std::time::Instant::now() + Duration::from_secs(3);
-        let talk = lamp.mind.talk_of(&talk.unwrap());
-        lamp.mind.talk_by(talk, by, |_| {}).await;
-        lamp.model.asked().last().unwrap().words.clone()
-    };
-    let told = ask(None).await;
-    assert!(
-        told.contains("\nSay it in Vietnamese, the language you are set to.\n"),
-        "{told}"
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(SetToVietnamese),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
     );
-    let line = said_ago("h-1.2-3", "xin chào", 2);
-    lamp.mind.hear_aloud(line).await;
-    let told = ask(None).await;
-    let theirs = "Say it in the language of the person's last words to you.";
+    let ask = async |id: &str, answers: Option<moment::Answers>| {
+        let talk = moment::Talk {
+            id: id.into(),
+            what: "that you are being updated".into(),
+            answers,
+            with: String::new(),
+            chosen_us: None,
+            task: None,
+            forgot_us: None,
+        };
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        mind.talk_by(talk, by, |_| {}).await;
+        model.asked().last().unwrap().words.clone()
+    };
+    let told = ask("s-1-1", None).await;
+    let set = "\nSay it in Vietnamese, the language you are set to.\n";
+    assert!(told.contains(set), "{told}");
+    hear(&mind, line("l-1", "hola")).await;
+    let told = ask("s-2-1", None).await;
+    let theirs = "\nSay it in the language of the person's last words to you.\n";
     assert!(told.contains(theirs), "{told}");
     assert!(!told.contains("Vietnamese"), "{told}");
-    let told = ask(Some("h-1.2-3")).await;
+    let line = moment::Answers {
+        line: "l-2".into(),
+        words: "qué tal".into(),
+    };
+    let told = ask("s-3-1", Some(line)).await;
+    assert!(told.contains("qué tal"), "{told}");
     assert!(!told.contains("Say it in"), "{told}");
 }
 
