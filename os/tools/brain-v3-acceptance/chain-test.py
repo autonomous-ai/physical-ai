@@ -279,6 +279,11 @@ class Chain(unittest.TestCase):
         self.breaks(13, follow(world(lambda m: put(m, heard={}))), "a laugh is in the world")
         self.breaks(13, follow(world(lambda m: put(m, air={}))), "the air is in the world")
         self.breaks(13, follow(world(lambda m: put(m, self={"posture": {"stand": "folded"}}))), "how it stands is in the world")
+        # The air is told every 5 s, and each reading may be another one.
+        turns = lambda n: 640 + int(n // 5)
+        airs = [(*m[:3], {"co2_ppm": turns(m[0])}) if m[1] == "air/state" else m for m in rows]
+        self.breaks(13, follow([put(m, air={"co2_ppm": turns(m[0])}) if m[1] == "world/state" else m for m in airs]))
+        self.breaks(13, follow(airs), "the air is in the world")
         # The senses were shut: what they don't give shows nothing.
         self.assertEqual(follow(world(lambda m: put(m, privacy="closed")))[0][0], chain.UNSEEN)
 
@@ -466,7 +471,7 @@ class Chain(unittest.TestCase):
         self.assertEqual(last(asked("Speak softly after nine.", "speak softly after nine"))[1], "the same wish twice")
 
     def test_after_the_minds_no_no_talk_is_open(self):
-        world = lambda t, is_open: (t, "world/state", "lamp_world", {"to_me": {"conversation_open": is_open}})
+        world = lambda t, is_open: (t, "world/state", "lamp_world", {"conversation_open": is_open})
         rows = [world(7, False), (9, "hearing/turn", "hear", {"line": "l3", "state": "speaking"}), (9.4, "name/heard", "name", {"score": 0.95}), world(9.6, True),
                 (10, "hearing/line", "hear", {"line": "l3", "final": True, "words": "you just say hey lamp"}),
                 (10.2, "call/verdict", "call", {"line": "l3", "called": {"open": False}, "settled": True})]
@@ -474,7 +479,7 @@ class Chain(unittest.TestCase):
         last = lambda rows: chain.follow(5, bus(rows), case)[-1]
         self.assertEqual(last(rows + [world(11, True)])[-1], "a talk is open after the no")
         self.assertEqual(last(rows + [world(11, False)])[-1], "")
-        self.assertEqual(last(but(rows, "world/state", to_me={"conversation_open": True}) + [world(11, True)])[-1], "a talk was open before it")
+        self.assertEqual(last(but(rows, "world/state", conversation_open=True) + [world(11, True)])[-1], "a talk was open before it")
 
     def test_a_decision_with_no_list_says_what_was_asked_for_under_its_id(self):
         rows = [(1, "act/turns", "act", {"id": "x-1", "cause": "d1", "kind": "talk", "turn": "given"}), (1, "act/turns", "act", {"id": "x-2", "cause": "d1", "kind": "light", "turn": "given"})]
@@ -508,6 +513,16 @@ class Chain(unittest.TestCase):
         self.assertEqual(table[5][0][1][0], (chain.WRONG, "nobody said it"))
         answered = self.judged(CALL + noise + [(21, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l9", "said": True})], self.ASKED)
         self.assertEqual(answered[5][0][1][0][1], "nobody said it, and it answered")
+        # Flow 23 asks what the lamp did with them.
+        judged = lambda is_open: [(20.5, "call/verdict", "call", {"line": "l9", "called": {"open": is_open}, "settled": True})]
+        its = lambda more: self.broken(self.judged(CALL + noise + more, self.ASKED), 23)
+        self.assertEqual(its(judged(False)), [])
+        self.assertEqual(its(judged(True)), ["they aren't taken as for the lamp"])
+        self.assertEqual(its(judged(False) + [(21, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l9", "said": True})]), ["no word is said to them"])
+        lift = (20.2, "act/request", "expression", {"id": "called-1", "cause": "called", "from": "expression", "action": {"kind": "light", "args": {"line": "l9"}}})
+        self.assertEqual(its(judged(False) + [lift]), ["no light lifts for them"])
+        silent = [(*noise[0][:3], {**noise[0][3], "words": ""})]
+        self.assertEqual(self.judged(CALL + silent + judged(False), self.ASKED)[23], [])
 
     def test_a_stop_as_it_was_said(self):
         said = (9.7, 10, "Stop.", True)
@@ -662,6 +677,17 @@ class Chain(unittest.TestCase):
         self.breaks(7, follow(without(rows, "world/state", lambda b: b.get("tasks_running") == 0) + [goes(40.5, 1)]), "the world tells that it goes on, and that it is over")
         self.breaks(7, follow(rows + [(50, "mind/decision", "mind", {"id": "d3", "cause": "moment", "cause_id": "work-0a1b2c3d-1-2-9", "said": True, "says": ["d3-s1"]}),
                                       end(52, "speak", "d3-s1")]), "the talk words what came of it, once")
+        # What came of it, longer than the contract lets it be; and told by the thinking as well, or spoken of before it is there.
+        note = "Seventeen balls, three clubs and a juggling handbook for beginners"
+        came = lambda text: [(40, *told(40, "done", untold=2, note=text)[1:]) if m[0] == 40 else m for m in rows]
+        self.breaks(7, follow(came(note)))
+        self.breaks(7, follow(came(note + "…")), "what came of it is there whole, for whoever tells it")
+        says = lambda at, words: [(at, "mind/decision", "mind", {"id": "d9", "cause": "moment", "cause_id": "think-4", "said": True, "says": ["d9-s1"]}),
+                                  (at, "voice/line", "speak", {"ask": "d9-s1", "by": "lamp", "text": words}), end(at + 2, "speak", "d9-s1")]
+        self.breaks(7, follow(came(note) + says(50, "Your seventeen balls and the juggling handbook are ready")), "told by the talk alone, and only once it is there")
+        self.breaks(7, follow(came(note) + says(50, "It smells like coffee in here")))
+        # Whether it's true, a person has to read.
+        self.assertEqual(follow(came(note) + says(20, "Your file is ready"))[-1][0], chain.UNSEEN)
 
     def test_memory_around_an_answered_line(self):
         done = lambda at, what: (at, f"memory/{what}/done", "memory", {"unit": "pai-mind.service", "status": "ok"})
@@ -673,6 +699,16 @@ class Chain(unittest.TestCase):
             return chain.follow(8, messages, chain.cases_of(messages, None, 0)[8][0])
         self.breaks(8, follow(rows))
         self.breaks(8, follow([m for m in rows if m[0] != 14]), "what was said is kept, and a forget isn't")
+        # The answer before this one, kept only as this line comes, is no wish of this line's.
+        asked = [(30 if m[1] == "memory/today" else m[0], *m[1:]) for m in rows]
+        self.breaks(8, follow(asked), "a wish or a forget: memory tells the talk and the thinking what it holds now")
+        earlier = [(2, "hearing/line", "hear", {"line": "l0", "final": True, "words": "hello"}), done(2.1, "recall"),
+                   (3, "mind/decision", "mind", {"id": "d0", "cause": "line", "cause_id": "l0", "said": True, "says": ["d0-s1"]}), end(8.9, "speak", "d0-s1")]
+        messages = bus(earlier + asked)
+        self.assertEqual(chain.follow(8, messages, chain.cases_of(messages, None, 0)[8][1])[2][0], chain.NOTHING)
+        # A long story is kept as its last word is out.
+        story = [(*m[:3], {**m[3], "says": ["d1-s1"]}) if m[1] == "mind/decision" else (55, *m[1:]) if m[0] == 14 else m for m in rows if m[1] != "world/state"]
+        self.breaks(8, follow(story + [end(54, "speak", "d1-s1"), world(80)]))
         forgets = [(at, topic.replace("remember", "forget") if at == 9.5 else topic, by, body) for at, topic, by, body in rows]
         self.breaks(8, follow([m for m in forgets if m[0] != 14]))
         self.breaks(8, follow(forgets))
