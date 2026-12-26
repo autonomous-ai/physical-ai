@@ -689,9 +689,6 @@ fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
         to_others: others,
         at_us: S,
     };
-    // Long enough to be under way still as they speak to it.
-    let long = "One two three four five six seven eight nine ten.";
-    let words = piece("t-a", 1, long, Some(AnswerEnd::Whole));
     let mut room = Room::new();
     // Long enough that some of it is still to be said at the end.
     let long = "The first train leaves at seven, and the next one an hour later.";
