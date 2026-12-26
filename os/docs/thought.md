@@ -549,7 +549,12 @@ else nothing.
 The routines come from the night's tidy (Builder 2b's `## Routines` section of a person's page, read
 for the schedule alone). The stream sees which routine is due and decides whether to act.
 
-A `note` records an event on today's page. The parser strips `today:` and leaves the target unset.
+A `note` records an event on today's shared page. The opening asks for one note
+per new event, including visits, requests to remember something and promises.
+It distinguishes a visit from a mention and asks that private words stay off the
+page. The model sees recent notes with the next moment. It still decides what
+to write. A note about a request is separate from saving the requested fact.
+The parser strips `today:` and leaves the target unset.
 It drops a legacy `about them:` note or an explicit `about` target while keeping the rest of the
 step. A `to keep:` event still takes its picture. Only `pai-learn` writes the personal list.
 

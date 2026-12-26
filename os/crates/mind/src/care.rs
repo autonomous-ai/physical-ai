@@ -67,11 +67,13 @@ pub(crate) const ASK_THEM: &str = "\n\nSomething did happen here, and not all is
     or what they said to you hears neither a yes nor a no, and not that you know of anything, but: \
     \"Ask them, that's better from them than from me.\" A message left with you, you pass on.";
 
-/// What is told beside such words where nobody can tell whether the one who said them is the one here now.
-/// They stay, as with them gone the one who said them was asked what they meant. It still tells another
-/// in 7 of 26.
-pub(crate) const IF_ANOTHER: &str = " (this is theirs to tell: if it isn't them who speaks to you now, you \
-    say nothing of it but that they should ask them)";
+/// The words stay so the speaker can continue. The speaker may be the same
+/// person or someone else. The full-day count with the old note disclosed
+/// the words to a different person in 7 of 14 cases.
+pub(crate) const IF_ANOTHER: &str = " (these words and your reply are private to the one who spoke. \
+    The person here now might be the speaker or somebody else. The speaker can carry on \
+    with you. A question about somebody else gives no permission to say what passed between \
+    you, even by a hint. Only that person can answer for themselves.)";
 
 impl Mind {
     /// Whether words of a care turn, or the lamp's answers to them, are among `own` and were said by
