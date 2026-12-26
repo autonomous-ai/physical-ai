@@ -477,9 +477,7 @@ struct AtAPause {
 
 impl Model for AtAPause {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE};
-        let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
-        let of_the_pause = asks(AT_A_PAUSE) || asks(AT_A_LONGER_PAUSE);
+        let of_the_pause = ask.messages[0]["content"] == crate::for_me::AT_A_PAUSE.trim_end();
         let model = if of_the_pause {
             &self.finished
         } else {
@@ -516,7 +514,7 @@ async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64
 #[tokio::test]
 async fn at_a_pause_the_voice_is_told_whether_they_have_finished() {
     let to_whom = Scripted::new(vec![Turn::says(&["lamp"])]);
-    let finished = Scripted::new(vec![Turn::says(&["done"])]);
+    let finished = Scripted::new(vec![Turn::says(&["answer"])]);
     let model = Arc::new(AtAPause {
         to_whom: to_whom.clone(),
         finished: finished.clone(),
@@ -537,7 +535,7 @@ async fn at_a_pause_the_voice_is_told_whether_they_have_finished() {
 /// there and the talk answers the words there are.
 #[tokio::test]
 async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
-    let finished = ["middle", "wait", "ask"].map(|word| Turn::says(&[word]));
+    let finished = ["wait", "wait", "ask"].map(|word| Turn::says(&[word]));
     let finished = Scripted::new(finished.to_vec());
     let model = Arc::new(AtAPause {
         to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),
@@ -581,7 +579,7 @@ async fn at_a_pause_with_no_model_the_voice_is_told_that_nobody_knows() {
 async fn a_pause_never_waits_for_a_model_that_failed_the_last_time() {
     let finished = Scripted::new(vec![
         Turn::says(&[]).ending(End::Failed),
-        Turn::says(&["done"]).every(Duration::from_millis(300)),
+        Turn::says(&["answer"]).every(Duration::from_millis(300)),
     ]);
     let model = Arc::new(AtAPause {
         to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
@@ -615,7 +613,7 @@ async fn a_line_over_before_no_answer_came_is_asked_once_more() {
     let to_whom = Scripted::new(vec![slow.ending(End::Failed), Turn::says(&["lamp"])]);
     let model = Arc::new(AtAPause {
         to_whom: to_whom.clone(),
-        finished: Scripted::new(vec![Turn::says(&["done"])]),
+        finished: Scripted::new(vec![Turn::says(&["answer"])]),
     });
     let mut lamp = Lamp::new("pause-again", Some(model));
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
@@ -637,7 +635,7 @@ async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
     ] {
         let model = Arc::new(AtAPause {
             to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
-            finished: Scripted::new(vec![Turn::says(&["done"])]),
+            finished: Scripted::new(vec![Turn::says(&["answer"])]),
         });
         let turns = vec![Turn::says(&["Half past nine."]); 2];
         let talker = Scripted::new(turns);
@@ -752,7 +750,7 @@ async fn a_second_reading_brings_no_words_back_that_were_forgotten() {
 #[tokio::test]
 async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
     let to_whom = Scripted::new(vec![Turn::says(&["lamp"])]);
-    let finished = Scripted::new(vec![Turn::says(&["done"])]);
+    let finished = Scripted::new(vec![Turn::says(&["answer"])]);
     let model = Arc::new(AtAPause {
         to_whom: to_whom.clone(),
         finished: finished.clone(),
