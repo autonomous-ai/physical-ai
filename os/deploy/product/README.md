@@ -16,12 +16,10 @@ What is one lamp's own is outside them:
 - A switch a lamp must have off: a drop-in,
   `/etc/systemd/system/pai-<part>.service.d/<why>.conf`.
 
-The voice's folder holds two more binaries the voice starts from its own
-folder: `pai-turn-end`, always, and `pai-same-voice` when the build
-carries it ([same-voice.md](../../docs/same-voice.md)). The latter runs
-only when `PAI_SAME_VOICE_MODEL` is set, which `pai-voice.service` sets
-since 4 November with `PAI_SAME_VOICE_FOR=services`: the prints are for
-the linked services alone, and no conversation rule reads them.
+`pai-hear`'s folder holds two more binaries: `pai-turn-end`, always, which
+it starts itself, and `pai-same-voice` when the build carries it
+([same-voice.md](../../docs/same-voice.md)). Nothing starts the latter yet:
+the old voice did, for the linked services alone.
 
 | File | What |
 |---|---|
@@ -70,8 +68,12 @@ the linked services alone, and no conversation rule reads them.
 | `pai-play.service` | Inert compatibility unit. The executable exits successfully without listening. |
 | `pai-seen.service` | What the lamp sees for its skills (#6543, `docs/seen.md`): as `pai` in `pai-parts.slice`, installed and enabled on every lamp, before the eyes, with its held sitting and stand-up break switches (#6543's switch-on); nothing is sent until the owner's yes. It says on `seen/opt_in` whether the owner's opt-in stands, which the eyes take from this unit alone and count visits (`humans/familiar`) by; the visits file it kept for the eyes' unit, its start step and its runtime folder are gone (seen.md, "The opt-in on the bus"). It reads the camera from `camera/image` (`--camera-image /run/pai-eyes-image`, #10152); the eyes' private frame link for it is gone. It only reads the consent folder (`pai` group) and never writes it. Writes only its own state folder and the bus; setup's account and the voice's key come by `LoadCredential=` |
 | `pai-npu.service` | The NPU's one owner (#7415, `docs/npu.md`): as `pai` in `pai-parts.slice`, installed and enabled on every lamp (in `pai.target`, only once setup's marker exists), and on: `PAI_NPU=on` (the first builder's DEFAULT-ON of 20 Nov; unset, it idles, touching nothing: no socket, no file, no NPU, no network), the same line in `pai-control.service`, which asks a camera-grant client's `pose` on the bus's private call `npu/app`, the JPEG attached (#10152): pai-npu has no socket of its own for it. Its only device is `/dev/vipcore`, the `video` group's by the image's `99-lamp-device.rules` (`SupplementaryGroups=video`). The image carries no model: one is fetched from the Store's host (`--models-url https://cdn.autonomous.ai/production/skills-store/npu-models`, `--models-host cdn.autonomous.ai`) on first use and kept in its `StateDirectory=`, `/var/lib/pai-npu` (0700), only once the Store's signature and its SHA-256 are checked; the reset plan wipes it. With `PAI_EYES_NPU` (#8964; unset, nothing of it runs), the same line in both units, it fetches the eyes' pinned models from the same Store into the same folder and serves the bus's private calls `npu/look`, `npu/asd`, `npu/body` and `npu/activity` to `pai-eyes.service` alone, each frame, crop, face, picture or body input attached as a sealed memory file (#10152): no socket of its own |
+| `pai-sound.service` | The microphone and the speaker ([hear-and-speak.md](../../docs/hear-and-speak.md)): as `pai` in `pai-voice.slice` at real-time priority, the only program with both. It takes the lamp's own voice out of what the microphone hears, plays what `pai-speak` and the acts make, and keeps the volume (`PAI_MIXER_CARD`, `PAI_MIXER_CONTROL`) |
+| `pai-hear.service` | Words out of sound: where a line begins and ends, and what was said in it. The end of a turn is judged by `pai-turn-end` beside it |
+| `pai-speak.service` | Words into sound: what `pai-act` has the lamp say, in its voice or the person's own (`own_` credentials from `/etc/pai/voice/own`), and the spoken notices of `/opt/pai/speak/notices` |
+| `pai-stop.service` | The stop word ([stop-word.md](../../docs/stop-word.md)): hears "stop" by itself, also over the lamp's own voice, with no network |
 | `pai-phonon.service` | Phonon, the voice that runs on the lamp (`docs/phonon.md`): as `pai` in `pai-voice.slice`, held to two cores' time and `MemoryMax=600M`, installed and enabled on every lamp (in `pai.target`, only once setup's marker exists) but started only once a person chose it in the app: `ConditionPathExists=/etc/pai/voice/own/phonon.voice`, which root's keys helper writes and removes. The image carries no model: its first start fetches it (about 65 MB) into its `StateDirectory=`, `/var/lib/pai-phonon` (0700), kept only when every file's size and SHA-256 match the pins; kept by a reset (the model and voices only, no person's data). Its socket is `/run/pai-phonon/phonon.sock` (its `RuntimeDirectory=`, 0700), the voice's only |
-| `exit-note.conf` | Not a unit: `lamp-update install` writes this reserved drop-in at `/etc/systemd/system/UNIT.d/exit-note.conf` for the 59 fixed reporting services, including templates (`install::EXIT_NOTE_UNITS`). `pai-cloud exit-note %n` runs as their `ExecStopPost=` and keeps bounded local notes; Cloud’s reporting switches and consent still gate transmission (#1683, `docs/cloud.md`) |
+| `exit-note.conf` | Not a unit: `lamp-update install` writes this reserved drop-in at `/etc/systemd/system/UNIT.d/exit-note.conf` for the 62 fixed reporting services, including templates (`install::EXIT_NOTE_UNITS`). `pai-cloud exit-note %n` runs as their `ExecStopPost=` and keeps bounded local notes; Cloud’s reporting switches and consent still gate transmission (#1683, `docs/cloud.md`) |
 
 `lamp-update install` (docs/install.md) carries all of these inside it and puts them on a lamp.
 

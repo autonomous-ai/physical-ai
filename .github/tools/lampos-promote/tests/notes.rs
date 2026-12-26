@@ -367,7 +367,7 @@ fn on_this_repository_the_carried_update_switch_file_turns_switches_on() {
 #[test]
 fn a_file_with_an_installed_text_under_another_name_is_not_read() {
     let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
-    let voice = std::fs::read_to_string(lamp_os.join("deploy/product/pai-voice.service")).unwrap();
+    let voice = std::fs::read_to_string(lamp_os.join("crates/voice/pai-voice.service")).unwrap();
     let copy = tempfile::tempdir().unwrap();
     let product = copy.path().join("deploy/product");
     std::fs::create_dir_all(product.join("settings")).unwrap();

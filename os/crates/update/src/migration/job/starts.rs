@@ -64,15 +64,8 @@ fn plan(
     }
     let mut units = Vec::new();
     for old in running {
-        let suffix = old
-            .strip_prefix("lamp-")
-            .or_else(|| old.strip_prefix("lampos-"))
-            .ok_or("unexpected activation name")?;
-        units.push(if forward {
-            format!("pai-{suffix}")
-        } else {
-            old.clone()
-        });
+        let new = crate::unit::activation::new_name(old).ok_or("unexpected activation name")?;
+        units.push(if forward { new } else { old.clone() });
     }
     units.push(
         if forward {
@@ -365,7 +358,7 @@ mod tests {
             }
             if matches!(
                 name,
-                "lamp-broken.timer" | "pai-broken.timer" | "pai-voice.service"
+                "lamp-broken.timer" | "pai-broken.timer" | "pai-speak.service"
             ) && !self.0.contains("voice-ok")
             {
                 return Err("timer unavailable".into());
@@ -563,7 +556,7 @@ mod tests {
             "pai-records.timer",
             "pai-broken.timer",
             "pai-hermes-gateway.service",
-            "pai-voice.service",
+            "pai-speak.service",
         ] {
             assert!(manager.0.contains(&format!("queued-{unit}")), "{unit}");
         }
@@ -652,11 +645,13 @@ mod tests {
         for forward in [false, true] {
             let names = plan(&units, &units, forward).unwrap();
             let at = |end: &str| names.iter().position(|n| n.ends_with(end)).unwrap();
-            assert!(at("-voice.service") < at("-records.timer"), "{names:?}");
-            assert!(
-                at("-eyes-camera.socket") < at("-voice.service"),
-                "{names:?}"
-            );
+            let voice = if forward {
+                "pai-speak.service"
+            } else {
+                "lamp-voice.service"
+            };
+            assert!(at(voice) < at("-records.timer"), "{names:?}");
+            assert!(at("-eyes-camera.socket") < at(voice), "{names:?}");
             assert_eq!(names.last().map(|n| n.ends_with(".timer")), Some(true));
         }
     }

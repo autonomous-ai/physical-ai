@@ -41,7 +41,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `expression/unplug_state` | – | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `humans/doing` | – | `pai-seen` |
 | `humans/doing_more` | – | `pai-seen` |
@@ -67,7 +67,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `voice/heard` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 | `world/events` (not yet) | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 

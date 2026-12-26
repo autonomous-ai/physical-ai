@@ -186,6 +186,12 @@ pub fn with_reach(online: Online, verdict: Option<bool>) -> Online {
             from: "reach".into(),
             ..online
         },
+        // No part has a link that stays: the probe alone says it.
+        (None, Some(answers)) => Online {
+            online: Some(answers),
+            from: "reach".into(),
+            down_for_s: None,
+        },
         _ => online,
     }
 }
@@ -194,17 +200,10 @@ pub fn with_reach(online: Online, verdict: Option<bool>) -> Online {
 /// internet not answering is offline from `reach` with the link up too: on
 /// the second route as the only voice the link stays ready until a turn
 /// fails, so the lamp would say online through an outage nobody spoke in.
-/// With no part that says how its link is, as without the old voice, the
-/// probe alone knows, and what it found is the answer.
 pub fn with_idle_reach(online: Online, verdict: Option<bool>) -> Online {
     match (online.online, verdict) {
         (Some(true), Some(false)) => Online {
             online: Some(false),
-            from: "reach".into(),
-            down_for_s: None,
-        },
-        (None, Some(answered)) => Online {
-            online: Some(answered),
             from: "reach".into(),
             down_for_s: None,
         },
@@ -1805,7 +1804,7 @@ mod tests {
         let pending = with_reach(down.clone(), None);
         assert_eq!(pending.online, None);
         pending.check().unwrap();
-        // A link up, or nobody knowing: as given.
+        // A link up: as given.
         let up = Online {
             online: Some(true),
             from: "voice".into(),
@@ -1817,16 +1816,17 @@ mod tests {
             from: String::new(),
             down_for_s: None,
         };
-        assert_eq!(with_reach(unknown.clone(), Some(false)), unknown);
-        // Without the old voice nobody has a link: the probe of the internet says it.
-        for answered in [true, false] {
-            let found = with_idle_reach(unknown.clone(), Some(answered));
+        assert_eq!(with_reach(unknown.clone(), None), unknown);
+        // `pai-hear` and `pai-speak` open a link for each talk and keep none: the probe says it.
+        for answers in [false, true] {
+            let by_probe = with_reach(unknown.clone(), Some(answers));
             assert_eq!(
-                (found.online, found.from.as_str()),
-                (Some(answered), "reach")
+                (by_probe.online, by_probe.from.as_str()),
+                (Some(answers), "reach")
             );
+            by_probe.check().unwrap();
+            assert_eq!(with_idle_reach(unknown.clone(), Some(answers)), by_probe);
         }
-        assert_eq!(with_idle_reach(unknown.clone(), None), unknown);
     }
 
     #[test]

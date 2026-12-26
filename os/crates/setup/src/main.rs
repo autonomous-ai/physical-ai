@@ -1531,10 +1531,8 @@ impl pai_setup::shutdown::Host for Shutdown {
             .map(|state| state.position)
     }
     fn stop(&mut self) -> io::Result<()> {
-        // The voice first, while the switch it reads is still there; one
-        // that will not stop is left to the target's stop below.
-        if let Err(why) = System.run(&pai_setup::shutdown::VOICE_FIRST.map(str::to_owned)) {
-            eprintln!("pai-setup: shutdown: the voice did not stop first ({why}); stopping all");
+        if let Err(why) = System.run(&pai_setup::shutdown::TARGET_PATH_FIRST.map(str::to_owned)) {
+            eprintln!("pai-setup: shutdown: the set-up path did not stop ({why}); stopping all");
         }
         reset::stop_and_wait(&pai_setup::shutdown::STOP.map(str::to_owned), &mut System)
     }

@@ -38,6 +38,9 @@ pub(super) const ADDED: &[&str] = &[
     "lamp-mind.service",
     "lamp-thought.service",
     "lamp-search.service",
+    "lamp-sound.service",
+    "lamp-hear.service",
+    "lamp-stop.service",
     "lamp-setup-language.service",
     "lamp-setup-meeting.service",
     "lamp-setup-settings.service",
@@ -57,6 +60,9 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
     "lamp-mind.service",
     "lamp-thought.service",
     "lamp-search.service",
+    "lamp-sound.service",
+    "lamp-hear.service",
+    "lamp-stop.service",
     "lamp-setup-language.service",
     "lamp-setup-meeting.service",
     "lamp-setup-settings.service",
@@ -88,6 +94,7 @@ pub(super) fn retired_link(link: &str) -> bool {
     link.rsplit_once('/')
         .is_some_and(|(_, name)| RETIRED.contains(&name))
 }
+
 type Triple = (&'static str, &'static str, &'static str);
 
 pub(super) fn rows() -> Result<Vec<Triple>, String> {

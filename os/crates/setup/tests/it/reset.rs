@@ -2940,9 +2940,10 @@ fn a_refused_shutdown_leaves_the_next_hold_acted_on() {
 const SHUTDOWN_READERS: &[(&str, &[&str])] = &[
     ("cloud", &["pai-cloud.service"]),
     ("controls", &["pai-controls.service"]),
-    ("ring-loop", &["pai-voice.service"]),
+    // The old voice's, which no unit of the product runs.
+    ("ring-loop", &[]),
     ("setup", &["pai-setup-reset.service"]),
-    ("voice", &["pai-voice.service"]),
+    ("voice", &[]),
 ];
 
 /// The switch census for `PAI_SHUTDOWN` (the first builder, 22:1x on 30
