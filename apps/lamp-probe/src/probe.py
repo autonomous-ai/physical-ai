@@ -117,10 +117,12 @@ async def check_said(said: "asyncio.Future") -> None:
 
 
 async def check_mute(lamp: Lamp) -> None:
-    """Knows mute: asks for the volume state, which carries muted either way."""
+    """Knows mute: asks for the volume state (get("volume") answers {"volume": {"level",
+    "muted"}}, by name, not flat), which carries muted either way."""
     try:
         state = await lamp.get("volume")
-        if "muted" in state:
+        volume = state.get("volume", {})
+        if "muted" in volume:
             log("mute", True)
         else:
             log("mute", False, f"get(volume) answered with no muted field: {state}")
@@ -150,12 +152,16 @@ async def check_light(lamp: Lamp) -> None:
 
 
 async def check_gesture(lamp: Lamp) -> None:
-    """Asks for one gesture, and waits for its "done" event (how: finished, cut_short or
-    dropped, with why for the other two)."""
+    """Asks for one gesture. On a lamp that says motion_done it waits for that "done" event
+    (how: finished, cut_short or dropped, with why for the other two); on one that doesn't,
+    the door's own reply, with no "how" at all, IS the answer (the client ends its wait
+    there), and that alone counts as taken - what became of it after (the body may still
+    pass it over for something it judges more pressing, as a look) is the body's own log to
+    read, not this door's to say."""
     try:
-        done_event = await lamp.gesture(GESTURE_NAME, wait=True)
-        ok = done_event.get("how") == "finished"
-        log("gesture", ok, None if ok else f"{done_event.get('how')}: {done_event.get('why')}")
+        reply = await lamp.gesture(GESTURE_NAME, wait=True)
+        ok = reply.get("how") in (None, "finished")
+        log("gesture", ok, None if ok else f"{reply.get('how')}: {reply.get('why')}")
     except LampError as error:
         log("gesture", False, str(error))
 
