@@ -5224,6 +5224,10 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
         let head = run.world.view(at, false).signals.unwrap().head.unwrap();
         (head.hand, head.since_us)
     };
+    let left = |run: &mut Replay, at: u64| {
+        let head = run.world.view(at, false).signals.unwrap().head.unwrap();
+        head.left_us
+    };
     // Nothing heard of the pads yet.
     assert_eq!(head(&mut run, T0), (None, None));
 
@@ -5232,6 +5236,8 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
         run.feed(Input::Hands, "controls", T0 + ms * MS, free(T0 + ms * MS));
     }
     assert_eq!(head(&mut run, T0 + 9_900 * MS), (Some(false), Some(T0)));
+    // Free from the start is no hand that let go.
+    assert_eq!(left(&mut run, T0 + 9_900 * MS), None);
 
     // A hand comes, lifts for a moment in a pat, and goes.
     let on = T0 + 10 * S;
@@ -5250,9 +5256,11 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
         pads(gap, true, true, Some(false), true),
     );
     assert_eq!(head(&mut run, gap), (Some(true), Some(on)));
+    assert_eq!(left(&mut run, gap), None);
     let off = on + 200 * MS;
     run.feed(Input::Hands, "controls", off, free(off));
     assert_eq!(head(&mut run, off), (Some(false), Some(off)));
+    assert_eq!(left(&mut run, off), Some(off));
 
     // Nobody can say: the body pushes its own head, the pads don't settle, can't be read, or touch
     // is switched off.

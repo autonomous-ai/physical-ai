@@ -1279,11 +1279,8 @@ my desk. Is it raining?\"\n\
 /// for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
-    let mut now = now::Now::of(world);
-    if world["touch"]["source"].is_string() {
-        // The talk is told more of the touch below.
-        now.unseen = now.unseen.and_then(|_| not_seen(world));
-    }
+    // The talk is told more of the touch below.
+    let now = now::Now::of(world).without_the_touch(world);
     let words = now.words(now_us);
     // Only the talk is told these three. The thinking shares Now::words, never this addition.
     let words: String = words

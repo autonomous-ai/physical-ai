@@ -203,12 +203,8 @@ ever held two windows in a row over 0.3. In 16.8 minutes of people talking
 0.09. So Laugh glance takes **one window over 0.3**, no longer two over 0.5:
 5 of the 9 laughs, and none of the talk (the tables are on #1669).
 
-**Parked (21 Oct):** no skill reads `scores.laughter` now: the owner never
-asked to listen for other people laughing, so the laugh glance is off and
-kept (`skills/laugh-glance`, held out of the product by
-`install::NOT_PRODUCT_SKILLS`). The score is still published. Install never
-removes a skill, so a copy already put on a lamp by hand (#2399's trial) stays
-and still acts until its folder is removed.
+**No skill reads the scores now.** `pai-world` tells the thinking of a laugh and of music, and it decides
+what to do ([thought.md](thought.md#what-happens-at-the-desk)).
 
 **Through a lamp's microphone** (lamp-52e6, #2399, 21 Oct, `tools/joys-scores.sh`
 with `KEEP_DIR`, from a speaker beside the lamp in a talking office): laughs
@@ -221,20 +217,11 @@ on a jazz vocal (60 s and 22 s in), never on the empty office, and not on an
 upbeat track whose 60 s held under the bar too often. Each skill keeps one
 case made of that run's own scores.
 
-The first of them, the music sway (`skills/music-sway`, #2834), is on in
-the product since #5770. `pai-ears` scores the classes in the
-product since 9 Nov (#5748), with YAMNet's two files from our own
-conversion (below) in `models.json`. Music sway reads
-`scores.music` and does nothing without this topic. It never sways to the
-lamp's own music (#2833): a requested recording (#1757) plays while
-`voice/state` is `listening`, which its `resting` condition holds back, and
-that condition must have held 2 s, past the ears' last window of the music.
+`pai-ears` scores the classes in the product since 9 Nov (#5748), with YAMNet's two files from our own
+conversion (below) in `models.json`.
 
-Only after this evidence do the `kind = "core"` skills use the topic: a small
-rare music sway, and following a departing person with Nine's presence
-contract (#1677). A glance at laughter was dropped (the lead on #1711, 21 Oct:
-never asked for); `skills/laugh-glance` stays parked and off. None acts over the lamp's speech or a
-person addressing it. Departure is not inferred from sound classification.
+Until 26 December 2026 a music sway, a glance at a laugh and a look after whoever left were skills with
+triggers of their own. Departure is not inferred from sound classification.
 
 The offline voice-eval exporter recognizes `ears/classes` in its omitted-topic
 counts. It does not export score payloads or make them behavioral evidence.

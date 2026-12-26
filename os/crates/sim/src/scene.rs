@@ -59,10 +59,14 @@
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
 //!   for a laugh in the room (`world/events` `laughed`, `world/state`
 //!   `heard`; the Dec 22 build, piece 16).
+//! - `music UNTIL`: music plays in the room from now until then, as the ears say it (`ears/classes`).
 //! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
 //!   dropped.
 //! - `touch`: a hand laid on the lamp's head and, a look later, let go, as the controls say a tap (`controls/touch`, its
-//!   `touch` and then its `tap`). The hand held there (`controls/touch_state`) and a pet are not played.
+//!   `touch` and then its `tap`). The hand held there (`controls/touch_state`) is not played.
+//! - `pat UNTIL`: a hand laid there strokes to and fro until then (`controls/pet`, with the pads' `controls/touch_state` all scene long).
+//! - `does drink`, `does eat`, `does yawn`, `does stretch`, `does celebrate`: the eyes see them do it at the desk, once
+//!   (`humans/doing`, `humans/doing_more`). Said again every 30 s while they sit, as `pai-seen` does.
 //! - `camera open`, `camera shut`: the privacy slide opened or closed, which the gate goes by (`gate/senses`), and with it
 //!   the camera's newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the eyes' own code.
 //!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
@@ -115,11 +119,12 @@ use pai_eyes::known_now::{KnownNow, Of, Waiters};
 use pai_ipc::speak;
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
-    ActAskReply, ActProgress, ActRequest, ActStatus, Activity, BodyLimits, CallKind, EyesNear,
-    Face, Faces, FacesAged, GateMuteBy, GateMuteRequest, JointLimits, JointState, LipsRead,
-    MutedBy, NameHeard, OwnVoiceEvidence, RobotOutcome, RoomActivity, RoomPresence, SoundClasses,
-    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
-    SuddenSound, TouchEvent, UpdateRound, UpdateStatus, Voice, VoiceState, Went,
+    ActAskReply, ActProgress, ActRequest, ActStatus, Activity, BodyLimits, CallKind, DeskWork,
+    Doing, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest, HeadPet,
+    HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead, MusicStyle, MutedBy, NameHeard,
+    OwnVoiceEvidence, RobotOutcome, RoomActivity, RoomPresence, SoundClasses, SoundScores,
+    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
+    TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState, Went,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -377,6 +382,12 @@ pub enum Act {
     SoundOver,
     /// Laughing until this scene time.
     Laugh(Duration),
+    /// Music in the room until this scene time.
+    Music(Duration),
+    /// A hand that strokes the lamp's head to and fro until this scene time.
+    Pat(Duration),
+    /// The eyes see them do this at the desk, once.
+    Does(Seen),
     /// A short sudden sound in the room.
     Knock,
     /// A hand laid on the lamp's head for a moment.
@@ -419,6 +430,16 @@ pub enum Act {
     /// A reminder due at that scene time, of that text.
     Remind(Duration, String),
     End,
+}
+
+/// What the eyes can see somebody do at the desk, as `humans/doing` and `humans/doing_more` tell it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seen {
+    Drink,
+    Eat,
+    Yawn,
+    Stretch,
+    Celebrate,
 }
 
 /// One line of a scene: when, from the scene's start, and what.
@@ -514,6 +535,19 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Some(until) if until > at => Act::Laugh(until),
                 _ => return Err(bad("laugh takes the time the laugh ends, after its own")),
             },
+            ("music", until) => match time_of(until) {
+                Some(until) if until > at => Act::Music(until),
+                _ => return Err(bad("music takes the time the music ends, after its own")),
+            },
+            ("pat", until) => match time_of(until) {
+                Some(until) if until > at => Act::Pat(until),
+                _ => return Err(bad("pat takes the time the hand is gone, after its own")),
+            },
+            ("does", "drink") => Act::Does(Seen::Drink),
+            ("does", "eat") => Act::Does(Seen::Eat),
+            ("does", "yawn") => Act::Does(Seen::Yawn),
+            ("does", "stretch") => Act::Does(Seen::Stretch),
+            ("does", "celebrate") => Act::Does(Seen::Celebrate),
             ("remind", rest) => {
                 let (due, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
                 match (time_of(due), text.trim()) {
@@ -576,7 +610,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, touch, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -686,6 +720,8 @@ struct Person {
     lips: Lips,
     /// Laughing until then, by the scene's monotonic clock (us).
     laughing_until_us: Option<u64>,
+    /// What they were seen doing since they sat down.
+    done: Done,
     /// Turned away from the lamp (`look away`), until `look back`.
     looking_away: bool,
     /// Across the room (`far`), until `near` or until they arrive anew.
@@ -714,6 +750,73 @@ struct Person {
     photo: Option<(String, bool)>,
     /// The name it was kept under, once they said yes.
     named: Option<String>,
+}
+
+/// What somebody was seen doing in this sitting, as `pai-seen` counts it: when last, and how often.
+#[derive(Clone, Copy, Debug, Default)]
+struct Done {
+    drank: (u64, u32),
+    ate: (u64, u32),
+    yawned: (u64, u32),
+    stretched: (u64, u32),
+    celebrated: (u64, u32),
+}
+
+impl Done {
+    fn does(&mut self, what: Seen, now_us: u64) {
+        let one = match what {
+            Seen::Drink => &mut self.drank,
+            Seen::Eat => &mut self.ate,
+            Seen::Yawn => &mut self.yawned,
+            Seen::Stretch => &mut self.stretched,
+            Seen::Celebrate => &mut self.celebrated,
+        };
+        *one = (now_us, one.1 + 1);
+    }
+
+    /// The two messages of it, `now_us`, for somebody who sat down at `sat_us`.
+    fn told(&self, sat_us: u64, now_us: u64) -> (HumanDoing, HumanDoingMore) {
+        let ago = |at: u64| (now_us.saturating_sub(at) / 1_000_000) as u32;
+        // What wasn't seen counts from the sitting's beginning.
+        let since = |one: (u64, u32)| ago(if one.1 > 0 { one.0 } else { sat_us });
+        let kinds = [
+            (self.drank, Doing::Drinking),
+            (self.ate, Doing::Eating),
+            (self.stretched, Doing::Break),
+        ];
+        let last = (kinds.iter().filter(|((_, times), _)| *times > 0))
+            .max_by_key(|((at, _), _)| *at)
+            .map_or(Doing::Nothing, |(_, kind)| *kind);
+        let tired = self.yawned.max(self.stretched);
+        let doing = HumanDoing {
+            drank_s_ago: since(self.drank),
+            ate_s_ago: since(self.ate),
+            break_s_ago: since(self.stretched),
+            last,
+            confidence: if last == Doing::Nothing { 0.0 } else { 0.9 },
+            seen: Some(DoingsSeen {
+                looked_s: ago(sat_us),
+                drank: self.drank.1 > 0,
+                ate: self.ate.1 > 0,
+                broke: self.stretched.1 > 0,
+            }),
+        };
+        let more = HumanDoingMore {
+            tired_s_ago: since(tired),
+            tired_seen: self.yawned.1 + self.stretched.1,
+            drank_seen: self.drank.1,
+            ate_seen: self.ate.1,
+            desk_work_s_ago: ago(sat_us),
+            desk_work: DeskWork::Nothing,
+            desk_s: 0,
+            celebrate_seen: self.celebrated.1,
+            yawn_seen: self.yawned.1,
+            yawn_s_ago: since(self.yawned),
+            stretch_seen: self.stretched.1,
+            stretch_s_ago: since(self.stretched),
+        };
+        (doing, more)
+    }
 }
 
 /// Whose face it is, asked and answered on `eyes/known` as the eyes do it, by their own code: only for a scene with a `known` word.
@@ -869,6 +972,12 @@ struct Out {
     sudden: Option<Publisher>,
     /// `controls/touch`, only for a scene with a `touch`.
     touch: Option<Publisher>,
+    /// `controls/pet`, only for a scene with a `pat`.
+    pet: Option<Publisher>,
+    /// `controls/touch_state`, for the same scene: the head's pads, free or under that hand.
+    pads: Option<Publisher>,
+    /// `humans/doing` and `humans/doing_more`, only for a scene with a `does`.
+    doing: Option<(Publisher, Publisher)>,
     /// The camera, only for a scene with a `camera` word.
     camera: Option<Camera>,
     /// Who asks the gate for a mute, made at the first `mute` or `unmute`.
@@ -997,6 +1106,9 @@ impl Out {
             stop: None,
             sudden: None,
             touch: None,
+            pet: None,
+            pads: None,
+            doing: None,
             camera: None,
             name: stamped(bus.publisher_declared(
                 NameHeard::TOPIC,
@@ -1200,6 +1312,8 @@ pub struct Played {
     pub talking: u64,
     /// Looks with the ears hearing laughter.
     pub laughing: u64,
+    /// Looks with a hand stroking the head.
+    pub patting: u64,
     /// Reminders set in the schedule.
     pub reminders: u64,
 }
@@ -1382,7 +1496,30 @@ pub fn play_with(
             "ears",
         ))?);
     }
-    if events.iter().any(|event| event.act == Act::Touch) {
+    let pats = |event: &Event| matches!(event.act, Act::Pat(_));
+    if events.iter().any(pats) {
+        out.pet = Some(stamped(bus.publisher_declared(
+            HeadPet::TOPIC,
+            &HeadPet::declaration(),
+            "controls",
+        ))?);
+        out.pads = Some(stamped(bus.publisher_declared(
+            TouchState::TOPIC,
+            &TouchState::declaration(),
+            "controls",
+        ))?);
+    }
+    if (events.iter()).any(|event| matches!(event.act, Act::Does(_))) {
+        out.doing = Some((
+            stamped(bus.publisher_declared(HumanDoing::TOPIC, &HumanDoing::declaration(), "seen"))?,
+            stamped(bus.publisher_declared(
+                HumanDoingMore::TOPIC,
+                &HumanDoingMore::declaration(),
+                "seen",
+            ))?,
+        ));
+    }
+    if (events.iter()).any(|event| event.act == Act::Touch || pats(event)) {
         out.touch = Some(stamped(bus.publisher_declared(
             TouchEvent::TOPIC,
             &TouchEvent::declaration(),
@@ -1445,6 +1582,11 @@ pub fn play_with(
     // The hand on the head, let go at the next look, and how many there were.
     let mut hand_on: Option<TouchEvent> = None;
     let mut touches = 0;
+    // The hand that strokes the head, its contact and since when, until when.
+    let mut patting: Option<(u64, u64, u64)> = None;
+    let mut music_until_us = 0;
+    // When what they were seen doing was last told.
+    let mut doing_said: Option<u64> = None;
     let mut elapsed = Duration::ZERO;
     let mut passes_until: Option<Duration> = None;
     loop {
@@ -1465,7 +1607,11 @@ pub fn play_with(
                     person.arrived_us = Some(now_us);
                 }
                 Act::Another(here) => person.another = *here,
-                Act::Sit => person.sat_us = Some(now_us),
+                Act::Sit => {
+                    person.sat_us = Some(now_us);
+                    person.done = Done::default();
+                    doing_said = None;
+                }
                 // A muted lamp hears no line.
                 Act::Say(_)
                 | Act::StopSound(_)
@@ -1590,6 +1736,20 @@ pub fn play_with(
                         camera.set(*open);
                     }
                     clock.leave_slide(if *open { Slide::Open } else { Slide::Closed })?;
+                }
+                Act::Music(until) => music_until_us = start_us + until.as_micros() as u64,
+                // The controls tell a hand laid on first, and that it strokes after its third swap.
+                Act::Pat(until) => {
+                    if let Some(touch) = &mut out.touch {
+                        touches += 1;
+                        let laid = stimuli::laid_on(touches, 2 * touches - 1, now_us);
+                        touch.publish_json(now_us, &laid)?;
+                        patting = Some((touches, now_us, start_us + until.as_micros() as u64));
+                    }
+                }
+                Act::Does(what) => {
+                    person.done.does(*what, now_us);
+                    doing_said = None;
                 }
                 Act::Laugh(until) => {
                     person.laughing_until_us = Some(start_us + until.as_micros() as u64);
@@ -1844,7 +2004,8 @@ pub fn play_with(
         // While they talk, the ears hear speech in the window just ended; while
         // they laugh, laughter.
         let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
-        if talking || laughing {
+        let music = now_us < music_until_us;
+        if talking || laughing || music {
             let window = SoundWindow {
                 start_us: now_us.saturating_sub(960_000),
                 end_us: now_us,
@@ -1856,18 +2017,47 @@ pub fn play_with(
                 window,
                 scores: SoundScores {
                     speech: if talking { 0.9 } else { 0.0 },
-                    music: 0.0,
+                    music: if music { 0.9 } else { 0.0 },
                     laughter: if laughing { 0.9 } else { 0.0 },
                     door: 0.0,
                     footsteps: 0.0,
                 },
                 own_voice: OwnVoiceEvidence::Clear,
-                styles: Vec::new(),
+                styles: if music {
+                    vec![MusicStyle::Jazz]
+                } else {
+                    Vec::new()
+                },
                 kinds: Vec::new(),
             };
             out.ears.publish_json(now_us, &heard)?;
             played.talking += u64::from(talking);
             played.laughing += u64::from(laughing);
+        }
+        if let (Some((contact, began_us, until_us)), Some(pet)) = (patting, &mut out.pet) {
+            let ended = now_us >= until_us;
+            // Three swaps make it one, and they take most of a second.
+            if ended || now_us.saturating_sub(began_us) >= 800_000 {
+                played.patting += u64::from(!ended);
+                let stroked = stimuli::stroked(contact, played.patting, began_us, now_us, ended);
+                pet.publish_json(now_us, &stroked)?;
+            }
+            if ended {
+                patting = None;
+            }
+        }
+        if let Some(pads) = &mut out.pads {
+            let hand = patting.map(|(contact, began_us, _)| (contact, began_us));
+            pads.publish_json(now_us, &stimuli::pads(hand, played.looks, now_us))?;
+        }
+        if let (Some(sat_us), Some((doing, more))) = (person.sat_us, &mut out.doing)
+            && doing_said
+                .is_none_or(|at| now_us.saturating_sub(at) >= HumanDoing::EVERY.as_micros() as u64)
+        {
+            let (its, others) = person.done.told(sat_us, now_us);
+            doing.publish_json(now_us, &its)?;
+            more.publish_json(now_us, &others)?;
+            doing_said = Some(now_us);
         }
         if let Some(camera) = &mut out.camera {
             camera.look();

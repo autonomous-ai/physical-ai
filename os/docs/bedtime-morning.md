@@ -184,6 +184,9 @@ day. Missing, malformed or stale faces never count as an empty desk.
 
 ### One greeting after a rested night
 
+> Welcome back went on 26 December 2026: the hello to whoever comes back is the thinking's
+> ([thought.md](thought.md#what-happens-at-the-desk)). What follows is how the two were kept apart before.
+
 On lamp-06c1 on 22 Oct, after a night it rested, Welcome back said its
 hello at 06:01:14 (`it appeared on humans/faces/tracked after 7451 s
 without`) and the morning chance was dropped at 06:01:34: with both
