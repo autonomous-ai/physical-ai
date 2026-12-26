@@ -222,7 +222,10 @@ ask (`Stream::awaits_a_start`), for as long as `tasks/progress` is heard. One th
 `(act-it-out, your own idea, asked for 0 s ago, not begun yet)`: told only that, it asked again in 11 of 17 runs, and told that it
 began, in 1 of 20 (#12831 c8064839297). That it began is told once,
 where the acts' ends are: `your act: task be a storm (began, act-it-out, your ask)`; one that never began, there too,
-with why, also when `pai-tasks` lost it in a restart (`since_us` is after the ask). With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
+with why, also when `pai-tasks` lost it in a restart (`since_us` is after the ask). A refusal can leave no row in
+`tasks/progress`. While waiting for a start, the stream also reads the matching end from
+`act/holds/tasks` (contract 0.336). A late copy on `act/progress` tells it nothing twice.
+With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
 #12831 c8063165055).
 **What it asked its voice to say** is told among what has happened, in its own words, until it is said or let go
 (`Stream::not_said_yet`): `3 s ago, your talk: ask what the noise was (asked, not said yet)`. It is said once
