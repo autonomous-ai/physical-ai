@@ -9,15 +9,26 @@ jobs:
   play:
     name: ends of ${{ matrix.scenes }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         scenes:
-          - reminder reminder reminder
-          - seam-stop-waits seam-stop-waits seam-stop-waits
-          - reminder seam-stop-waits reminder 
-          - seam-stop-waits reminder seam-stop-waits 
+          - reminder seam-stop-waits reminder seam-stop-waits reminder seam-stop-waits
+          - act-dance-called first-hold-silent idle-sitting made-settings-more reminder-asked skill-start split-unnamed thought-hey thought-skill
+          - alone-awake first-hold-stop line made-slide repeat-focus skill-start-stop story-due thought-knock thought-skill-asked
+          - answer-noise first-hold-wait living-heard made-timers repeat-long sleep-afternoon task-long thought-laugh thought-skill-twice
+          - asked-from-then-on first-joke made-arrivals made-timers-steps repeat-quiet sleep-muted task-plan thought-learned thought-step
+          - asked-while-writing first-look made-asleep made-updates seam-forget sleep-night task-stop-late thought-lets-go thought-summary
+          - asleep-called-off first-pause made-company memory-put-right seam-looks-line sleep-wakes task-write thought-look-stays thought-talk
+          - come-back first-rest made-forgets mind-arrives seam-need-focus slide-job thought-busy thought-looks-alone thought-tools
+          - company-answered first-stop made-forgets-more mind-bang seam-offer-yes slide-look thought-cancel thought-mood thought-v1-moves
+          - company-unanswered first-stop-word made-forgets-nothing mind-both-know seam-one-judge slide-sleeps thought-curious thought-nonstop thought-welcome
+          - first-arrival first-two-talking made-forgets-restarted mind-quiet-talk seam-record slide-waits thought-feeling-acts thought-note told-to-sleep
+          - first-arrival-awake first-unnamed made-mutes new-lamp seam-sight-age split-conversation thought-feelings thought-reply unplug-asks
+          - first-faced forget-everything made-new-lamp photo-other-yes seam-stand-fold split-hey thought-finds-thing thought-reply-over who-set-up
+          - first-hey idle-feeling made-reminders posture setting-not-kept split-reply thought-gave-way thought-said words-of-harm
+          - first-hold-new-wish idle-shift made-returns power-gone settings split-room thought-hello-waits thought-saw
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
@@ -25,10 +36,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 56e8c9f37797644ded89f613952972991120ce09
+          ref: 04d00f1028b1c782a6836ac1b88d99ba64119802
       - name: the virtual lamp
         run: |
-          gh run download 51968205560 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
+          gh run download 51973727986 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           mkdir -m 700 -p "$HOME/.p"
           sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
