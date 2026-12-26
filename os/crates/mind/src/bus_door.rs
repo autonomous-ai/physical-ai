@@ -120,6 +120,7 @@ pub struct BusSenses {
     judged: Arc<crate::held::Calls>,
     said: Arc<Mutex<SaidLately>>,
     care: Arc<Mutex<Care>>,
+    sounds: Arc<Mutex<crate::sounding::Sounding>>,
 }
 
 /// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
@@ -625,6 +626,49 @@ impl Reads for Verdicts {
     }
 }
 
+/// Where the sentence that sounds now ends, by `voice/playout` and `voice/sentence`. Each is taken as
+/// it comes: a piece of sound is told as it plays and is good for a fifth of a second.
+fn keep_sounding(bus: &Bus) -> Arc<Mutex<crate::sounding::Sounding>> {
+    use pai_msgs::{VoicePlayout, VoiceSentence};
+    let sounds: Arc<Mutex<crate::sounding::Sounding>> = Arc::default();
+    let on = |topic: &str, kind: &str| {
+        let read = bus.subscribe_typed(topic, "mind", kind);
+        read.map_err(|error| eprintln!("pai-mind: {topic}: a talk makes no room: {error}"))
+            .ok()
+    };
+    if let Some(plays) = on(VoicePlayout::TOPIC, VoicePlayout::TYPE) {
+        keep(
+            plays,
+            "mind-playout",
+            Arc::clone(&sounds),
+            |sounds, told| {
+                let piece = told.parse::<VoicePlayout>().ok();
+                if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
+                    && let Ok(mut sounds) = sounds.lock()
+                {
+                    sounds.plays(&piece, told.gap);
+                }
+            },
+        );
+    }
+    if let Some(sentences) = on(VoiceSentence::TOPIC, VoiceSentence::TYPE) {
+        keep(
+            sentences,
+            "mind-sentences",
+            Arc::clone(&sounds),
+            |sounds, told| {
+                let one = told.parse::<VoiceSentence>().ok();
+                if let Some(one) = one.filter(|one| one.check().is_ok())
+                    && let Ok(mut sounds) = sounds.lock()
+                {
+                    sounds.sentence(one);
+                }
+            },
+        );
+    }
+    sounds
+}
+
 /// `voice/care`, from its one writer, checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
@@ -788,6 +832,7 @@ impl BusSenses {
             kept: VecDeque::new(),
         }));
         keep_reading(&verdicts, "mind-verdicts");
+        let sounds = keep_sounding(&bus);
         let pages = Arc::new(Mutex::new(crate::pages::Pages::new(&bus)));
         crate::pages::keep(&pages);
         let told = subscribe_care(&bus);
@@ -800,6 +845,7 @@ impl BusSenses {
         Self {
             said,
             care,
+            sounds,
             bus,
             recall: Mutex::new(None),
             page: Mutex::new(None),
@@ -1125,6 +1171,19 @@ impl BusSenses {
     }
 }
 
+impl BusSenses {
+    /// What has the voice's turn, and what waits for it (`act/now`).
+    fn at_voice(&self) -> Vec<pai_msgs::ActHeld> {
+        use pai_msgs::ActNow;
+        let said = self.bus.latest(ActNow::TOPIC).ok().flatten();
+        let now = said.filter(|message| !message.expired);
+        let now = now.and_then(|message| message.parse::<ActNow>().ok());
+        let voice = now.filter(|now| now.check().is_ok()).map(|now| now.voice);
+        let asks = voice.map(|voice| voice.now.into_iter().chain(voice.waiting));
+        asks.into_iter().flatten().collect()
+    }
+}
+
 impl Senses for BusSenses {
     fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
         self.library.now()
@@ -1164,13 +1223,18 @@ impl Senses for BusSenses {
         now.answers.filter(|_| good)
     }
     fn voice_asks(&self) -> Vec<String> {
-        use pai_msgs::ActNow;
-        let said = self.bus.latest(ActNow::TOPIC).ok().flatten();
-        let now = said.filter(|message| !message.expired);
-        let now = now.and_then(|message| message.parse::<ActNow>().ok());
-        let voice = now.filter(|now| now.check().is_ok()).map(|now| now.voice);
-        let asks = voice.map(|voice| voice.now.into_iter().chain(voice.waiting));
-        asks.into_iter().flatten().map(|ask| ask.id).collect()
+        self.at_voice().into_iter().map(|ask| ask.id).collect()
+    }
+    fn asked_beside(&self, line: &str) -> bool {
+        // The line the voice answers, or owes an answer, is shown there too, and is the mind's to answer.
+        let answers = self.answering_now();
+        let mine = |by: &String| by == line || answers.as_ref() == Some(by);
+        let mut asks = self.at_voice().into_iter();
+        asks.any(|ask| ask.asked_by.is_some_and(|by| !mine(&by)))
+    }
+    fn sentence_ends(&self) -> Option<(u32, Duration)> {
+        let sounds = self.sounds.lock().ok()?;
+        sounds.ends(self.bus.now().monotonic_us)
     }
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()
