@@ -250,7 +250,7 @@ impl Mind {
         }
         for (notice, line) in over {
             // What it looked up is told in a turn of its own, and until then it isn't done.
-            if !self.looks_for(&line) {
+            if self.looks_for(&line).is_empty() {
                 self.had(due, notice, &line);
             }
         }
