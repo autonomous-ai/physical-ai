@@ -206,7 +206,8 @@ def call(bus, case):
         steps.append((WRONG, f"answered {len(minds)} times"))
     else:
         steps.append(by_whom(decided[:1], "mind/decision"))
-    steps.append((WRONG, "it speaks too") if beside else (RIGHT, ""))
+    aloud = [m for m in beside if any(end.body.get("status") == "done" for end in bus.ends[m.body["id"]])]
+    steps.append((WRONG, "it speaks too") if aloud else (WRONG, "it asks to speak too, and isn't heard") if beside else (RIGHT, ""))
 
     talks = [i for i, turns in bus.turns.items() if any(t.body.get("cause") in minds and t.body.get("kind") == "talk"
                                                       and t.body.get("turn") == "given" for t in turns)]

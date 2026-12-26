@@ -122,6 +122,8 @@ class Chain(unittest.TestCase):
         ask = (12, "act/request", "thought", {"id": "t9-0", "cause": "t9", "from": "thought", "action": {"kind": "talk"}})
         turn = (12, "act/turns", "act", {"id": "t9-0", "cause": "t9", "from": "thought", "kind": "talk", "turn": "given"})
         self.breaks(4, called(CALL + [ask, turn]), "the thinking leaves it to the talk")
+        self.assertEqual(called(CALL + [ask, turn])[6][1], "it asks to speak too, and isn't heard")
+        self.assertEqual(called(CALL + [ask, turn, end(15, "act", "t9-0")])[6][1], "it speaks too")
         # What the shared action passed over was never a second answer.
         self.breaks(4, called(CALL + [ask, (12, "act/turns", "act", {**turn[3], "turn": "passed"})]))
         self.breaks(4, called(CALL + [(14, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l1", "said": False})]), "the talk takes it, once")
