@@ -455,6 +455,9 @@ impl Client {
             return;
         };
         let held = match channel.source {
+            Source::Bus if channel.topic == pai_msgs::ImageRef::TOPIC => {
+                self.shared.feeds.image(self.shared.camera()).map(Some)
+            }
             Source::Bus if channel.topic == pai_msgs::BodyGesture::TOPIC => self
                 .shared
                 .feeds

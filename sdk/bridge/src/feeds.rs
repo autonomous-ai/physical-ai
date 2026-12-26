@@ -249,6 +249,7 @@ impl Drop for Running {
 enum Held {
     Topic(String),
     Camera,
+    Image,
     Mood,
     Mute,
     Talk(&'static str),
@@ -424,19 +425,40 @@ impl Feeds {
     pub fn camera(&self, camera: Camera) -> io::Result<Arc<Feed>> {
         self.hold(Held::Camera, |_| {
             let heard = camera.gate.subscribe(&camera.bus)?;
-            let from = camera.gate;
             Ok(Box::new(move |told, stop| {
-                let gate = Gate::default();
-                let done = AtomicBool::new(false);
-                thread::scope(|scope| {
-                    for (subscriber, word) in heard.into_iter().zip([&gate.slide, &gate.mute]) {
-                        let done = &done;
-                        scope.spawn(move || word.follow(subscriber, from, done));
+                by_the_gate(heard, camera.gate, |gate| watch(&camera, gate, told, stop))
+            }))
+        })
+    }
+
+    /// The feed of `camera/image`, the eyes' word on each frame, behind the same gate as the frames:
+    /// while it isn't open nothing is told, and nothing said before is kept for who joins.
+    pub fn image(&self, camera: Camera) -> io::Result<Arc<Feed>> {
+        self.hold(Held::Image, |_| {
+            let heard = camera.gate.subscribe(&camera.bus)?;
+            let mut images = camera.bus.subscribe(pai_msgs::ImageRef::TOPIC, NAME)?;
+            Ok(Box::new(move |told, stop| {
+                by_the_gate(heard, camera.gate, |gate| {
+                    let mut was_open = false;
+                    while !stop.now() {
+                        let said = images.recv(WAIT);
+                        let is_open = open(&camera, gate);
+                        if !is_open {
+                            told.kept().take();
+                        } else if let Ok(Some(message)) = &said {
+                            told.tell(message);
+                        } else if !was_open
+                            && let Ok(Some(message)) = images.latest()
+                            && !message.expired
+                        {
+                            told.tell(&message);
+                        }
+                        was_open = is_open;
+                        if said.is_err() {
+                            thread::sleep(WAIT);
+                        }
                     }
-                    // However the looks end, a panic too, the two let go.
-                    let _done = Done(&done);
-                    watch(&camera, &gate, told, stop);
-                });
+                })
             }))
         })
     }
@@ -886,6 +908,21 @@ impl Word {
             }
         }
     }
+}
+
+/// `work`, with the gate's words `heard` followed for as long as it runs.
+fn by_the_gate(heard: [Subscriber; 2], from: GateFrom, work: impl FnOnce(&Gate)) {
+    let gate = Gate::default();
+    let done = AtomicBool::new(false);
+    thread::scope(|scope| {
+        for (subscriber, word) in heard.into_iter().zip([&gate.slide, &gate.mute]) {
+            let done = &done;
+            scope.spawn(move || word.follow(subscriber, from, done));
+        }
+        // However the work ends, a panic too, the two let go.
+        let _done = Done(&done);
+        work(&gate);
+    });
 }
 
 /// Sets its flag when it goes.
