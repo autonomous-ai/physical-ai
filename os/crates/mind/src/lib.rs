@@ -691,11 +691,23 @@ pub const OWN_CHARS: usize = 300;
 
 pub use pai_msgs::status::ago;
 
+/// The feeling the lamp holds, by the newest world view.
+fn holds(world: Option<&Value>) -> Option<pai_msgs::FeltKind> {
+    let world = world?;
+    let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
+    mood(world)?.felt_at(now_us).map(|felt| felt.kind)
+}
+
+fn mood(world: &Value) -> Option<pai_msgs::Mood> {
+    let mood: pai_msgs::Mood = serde_json::from_value(world.pointer("/self/mood")?.clone()).ok()?;
+    mood.check().ok()?;
+    Some(mood)
+}
+
 /// The feeling the lamp holds, and since when, as the talker is told it. The stream isn't: told its
 /// own word it names it again, and a small sadness no longer ends (contract 0.116).
 fn feeling(world: &Value, now_us: u64) -> Option<String> {
-    let mood: pai_msgs::Mood = serde_json::from_value(world.pointer("/self/mood")?.clone()).ok()?;
-    mood.check().ok()?;
+    let mood = mood(world)?;
     let Some(felt) = mood.felt_at(now_us) else {
         return Some("You feel calm.".into());
     };
@@ -707,12 +719,7 @@ fn feeling(world: &Value, now_us: u64) -> Option<String> {
         let ago = ago(Duration::from_micros(now_us.saturating_sub(start)));
         format!(", since {ago}")
     });
-    let release = if felt.by_talk {
-        " If that has passed, end this reply with [feel calm]."
-    } else {
-        ""
-    };
-    Some(format!("You feel {name}{since}.{release}"))
+    Some(format!("You feel {name}{since}."))
 }
 
 /// The light that shows at rest, in `world/state`'s words for it (`self.light`). None when it
@@ -1938,6 +1945,8 @@ impl Mind {
             marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
             feeling: None,
+            held: None,
+            feels: 0,
             marked: 0,
             begun: Vec::new(),
             sent_chars: 0,
@@ -2135,6 +2144,7 @@ impl Mind {
         let (first, mut begun) = self.first_of(line, answer).await;
         answer.reads = Some(first.took);
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
+        answer.held = holds(first.world.as_ref());
         answer.telling.leave_out(first.unwritten);
         self.talk_knows(&line.line, answer.telling.known());
         let (settings, skills, apps) = (first.settings, first.skills, first.apps);
@@ -2266,6 +2276,7 @@ impl Mind {
             self.may_say_a_sign_in(secret, answer);
         }
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
+        answer.held = holds(world.as_ref());
         self.talk_knows(&line.line, answer.telling.known());
         let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
         let now = Sayer::seen(line.face.as_deref(), world.as_ref());
@@ -2430,8 +2441,20 @@ impl Mind {
     /// character. A trailing feeling has no word to move with.
     fn ask_marked(&self, answer: &mut Answer, at: u32, worded: bool) {
         let mut waiting = std::mem::take(&mut answer.waiting);
-        if let Some(mark) = marks::at_word(&mut waiting, answer.marks.acts(), worded) {
+        let acts = answer.marks.acts();
+        let mut made = None;
+        if let Some((mark, act)) = marks::at_word(&mut waiting, acts, worded, &mut answer.held) {
+            made = act;
+            let heard = mark.heard(answer.feels + 1, at, answer.feels == 0);
             answer.feeling = Some(mark);
+            if worded
+                && answer.said
+                && let Some(heard) = heard
+                && let Some(Ok(mut out)) = answer.marks_out.as_ref().map(|out| out.lock())
+            {
+                answer.feels += 1;
+                out.push((heard, None));
+            }
         }
         for mark in waiting {
             if !mark.timed() {
@@ -2472,6 +2495,7 @@ impl Mind {
                     id: name,
                     at,
                     voice,
+                    holds: false,
                 };
                 out.push((mark, request.clone()));
             }
@@ -2480,6 +2504,8 @@ impl Mind {
                 answer.acts.extend(mark.act());
             }
         }
+        // The feeling's own move has begun as any act has: the first mark that names it is that one.
+        answer.begun.extend(made);
     }
 
     /// One piece of text to the door. Before the first words, the decision is said: pai-world
@@ -3686,6 +3712,10 @@ struct Answer {
     waiting: Vec<marks::Marked>,
     /// One feeling for the whole line. Its movement depends on what the line already asked.
     feeling: Option<marks::Marked>,
+    /// The feeling the lamp holds: by the world as this line came, then by this answer's own marks.
+    held: Option<pai_msgs::FeltKind>,
+    /// How many feelings the voice was told in this answer.
+    feels: usize,
     /// How many were asked.
     marked: u32,
     /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.

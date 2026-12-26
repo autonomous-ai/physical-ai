@@ -500,6 +500,8 @@ struct Wording<'a> {
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
     again: Option<crate::looked::AskedFor>,
+    /// The feeling the lamp holds as it is asked.
+    held: Option<pai_msgs::FeltKind>,
 }
 
 /// The id of the ask that says part `n` of decision `id`'s words.
@@ -655,6 +657,7 @@ impl Mind {
             to: SaidFor::Own,
             telling,
             again: None,
+            held: crate::holds(world.as_ref()),
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
         said.await
@@ -927,6 +930,7 @@ impl Mind {
             },
             telling,
             again,
+            held: crate::holds(world.as_ref()),
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
@@ -964,6 +968,7 @@ impl Mind {
             to,
             mut telling,
             again,
+            mut held,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
@@ -1135,8 +1140,9 @@ impl Mind {
             let decision = decide(false, Some(quiet::SUPERSEDED));
             return self.quiet(reply, nothing, decision).await;
         }
-        let mut feeling = marks::at_words(&words, &mut marked, &library);
-        let said = self.say(id, 1, words, &marked, to, within).await;
+        let voices = marks::voices(&words, &marked, None);
+        let mut feeling = marks::at_words(&words, &mut marked, &library, &mut held);
+        let said = (self.say(id, 1, words, (&marked, voices), to, within)).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
         // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
@@ -1184,8 +1190,9 @@ impl Mind {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
             let more = words.clone();
-            let last = marks::at_words(&words, &mut marked, &library);
-            let said = self.say(id, 2, words, &marked, to, within);
+            let voices = marks::voices(&words, &marked, feeling.as_ref());
+            let last = marks::at_words(&words, &mut marked, &library, &mut held);
+            let said = self.say(id, 2, words, (&marked, voices), to, within);
             let said = if worded {
                 said.await
             } else {
@@ -1259,7 +1266,7 @@ impl Mind {
         id: &str,
         n: u32,
         text: String,
-        marked: &[(Marked, usize)],
+        (marked, voices): (&[(Marked, usize)], Vec<pai_msgs::WordMark>),
         to: SaidFor<'_>,
         within: Duration,
     ) -> Result<String, String> {
@@ -1272,7 +1279,7 @@ impl Mind {
             SaidFor::Line(_) | SaidFor::Own => None,
         };
         let acts = self.senses.acts();
-        let marks: Vec<pai_msgs::WordMark> = marked
+        let mut marks: Vec<pai_msgs::WordMark> = marked
             .iter()
             .take(pai_msgs::WordMark::MOST)
             .enumerate()
@@ -1281,8 +1288,12 @@ impl Mind {
                 id: format!("m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
                 voice: mark.voice(&acts),
+                holds: false,
             })
+            .chain(voices)
             .collect();
+        marks.sort_by_key(|mark| mark.at);
+        marks.truncate(pai_msgs::WordMark::MOST);
         let said = crate::aloud::Asked {
             ask: call_id.clone(),
             at: Instant::now(),
