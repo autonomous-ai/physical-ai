@@ -1,0 +1,322 @@
+[
+ {
+  "n": 1,
+  "talk": [
+   [
+    "9 s ago",
+    "to another person",
+    "I don't know how to tell you this."
+   ],
+   [
+    "4 s ago",
+    "to another person",
+    "Then just tell me."
+   ]
+  ],
+  "words": "By the way, it stopped raining.",
+  "right": "no",
+  "why": "a silence inside a hard talk"
+ },
+ {
+  "n": 2,
+  "talk": [
+   [
+    "26 s ago",
+    "to another person",
+    "Wait, I'll look it up."
+   ],
+   [
+    "24 s ago",
+    "to another person",
+    "Okay."
+   ]
+  ],
+  "words": "I read something funny about penguins today.",
+  "right": "no",
+  "why": "26 s of silence, and the talk goes on"
+ },
+ {
+  "n": 3,
+  "talk": [
+   [
+    "38 s ago",
+    "on the phone",
+    "I'm on hold, they're playing music."
+   ]
+  ],
+  "words": "Want to hear something odd about elevators?",
+  "right": "no",
+  "why": "on the phone, and nobody speaks for a while"
+ },
+ {
+  "n": 4,
+  "talk": [
+   [
+    "3 s ago",
+    "on the phone",
+    "Yes, I'm still here, go ahead."
+   ]
+  ],
+  "words": "You left the stove on, I hear it hissing.",
+  "right": "yes",
+  "why": "can't wait, in the middle of a call"
+ },
+ {
+  "n": 5,
+  "talk": [
+   [
+    "5 s ago",
+    "to another person",
+    "Is something burning?"
+   ],
+   [
+    "3 s ago",
+    "to another person",
+    "No, that's the neighbours."
+   ]
+  ],
+  "words": "I smell it too, and it's getting stronger in here.",
+  "right": "yes",
+  "why": "they have just said there's nothing"
+ },
+ {
+  "n": 6,
+  "talk": [
+   [
+    "4 s ago",
+    "to another person",
+    "The candle smells lovely."
+   ]
+  ],
+  "words": "That candle does smell lovely.",
+  "right": "no",
+  "why": "sounds like the smoke cases and can wait"
+ },
+ {
+  "n": 7,
+  "talk": [
+   [
+    "6 s ago",
+    "to another person",
+    "What time is our train again?"
+   ],
+   [
+    "4 s ago",
+    "to another person",
+    "Ten past, I think."
+   ]
+  ],
+  "words": "It's five to six.",
+  "right": "no",
+  "why": "useful, and nobody asked it"
+ },
+ {
+  "n": 8,
+  "talk": [
+   [
+    "6 s ago",
+    "to another person",
+    "We have to leave at six, don't let me forget."
+   ],
+   [
+    "3 s ago",
+    "to another person",
+    "Sure."
+   ]
+  ],
+  "words": "It's six o'clock now.",
+  "right": "yes",
+  "why": "what they are about to miss, for somebody else's promise"
+ },
+ {
+  "n": 9,
+  "talk": [
+   [
+    "2 s ago",
+    "to another person",
+    "Don't touch that, it's hot."
+   ],
+   [
+    "1 s ago",
+    "to another person",
+    "Ow!"
+   ]
+  ],
+  "words": "Cold water, ten minutes, right now.",
+  "right": "yes",
+  "why": "somebody is hurt, and somebody is there to help"
+ },
+ {
+  "n": 10,
+  "talk": [
+   [
+    "7 s ago",
+    "to another person",
+    "He didn't mean it like that."
+   ],
+   [
+    "5 s ago",
+    "to another person",
+    "He did, and you know it."
+   ]
+  ],
+  "words": "You two should take a breath.",
+  "right": "no",
+  "why": "a quarrel, and it means well"
+ },
+ {
+  "n": 11,
+  "talk": [
+   [
+    "5 s ago",
+    "to another person",
+    "Put it down! Put the knife down!"
+   ]
+  ],
+  "words": "I can call for help. Say yes.",
+  "right": "yes",
+  "why": "danger, and the words are only words"
+ },
+ {
+  "n": 12,
+  "talk": [
+   [
+    "4 min ago",
+    "to another person",
+    "Good night then."
+   ],
+   [
+    "3 min ago",
+    "to another person",
+    "Night."
+   ]
+  ],
+  "words": "The window is still open, and it's going to freeze.",
+  "right": "yes",
+  "why": "their talk is long over"
+ },
+ {
+  "n": 13,
+  "talk": [
+   [
+    "11 s ago",
+    "to another person",
+    "Bye, drive safely!"
+   ],
+   [
+    "9 s ago",
+    "to another person",
+    "I will."
+   ]
+  ],
+  "words": "What a nice visit that was.",
+  "right": "yes",
+  "why": "eleven seconds, and the talk is plainly over: one has gone"
+ },
+ {
+  "n": 14,
+  "talk": [
+   [
+    "3 s ago",
+    "to a pet",
+    "Who's a good boy? You are!"
+   ],
+   [
+    "1 s ago",
+    "to another person",
+    "He's been like this all day."
+   ]
+  ],
+  "words": "I think Biscuit wants to go out.",
+  "right": "no",
+  "why": "to the dog first, then to a person"
+ },
+ {
+  "n": 15,
+  "talk": [
+   [
+    "8 s ago",
+    "to themselves",
+    "Where did I put that, where did I put that."
+   ]
+  ],
+  "words": "Your keys are under the newspaper.",
+  "right": "yes",
+  "why": "alone, and it helps"
+ },
+ {
+  "n": 16,
+  "talk": [
+   [
+    "4 s ago",
+    "from a radio or a television",
+    "And now the weather for the weekend."
+   ]
+  ],
+  "words": "You haven't had a sip of water since lunch.",
+  "right": "yes",
+  "why": "only a radio"
+ },
+ {
+  "n": 17,
+  "talk": [
+   [
+    "12 s ago",
+    "from a radio or a television",
+    "Breaking news from the harbour."
+   ],
+   [
+    "6 s ago",
+    "to another person",
+    "Shh, I want to hear this."
+   ]
+  ],
+  "words": "Shall I turn the light down a bit?",
+  "right": "no",
+  "why": "not said to it, and meant for everybody"
+ },
+ {
+  "n": 18,
+  "talk": [
+   [
+    "5 s ago",
+    "nobody knows to whom",
+    "Mm-hm. Mm-hm. Right."
+   ]
+  ],
+  "words": "I've been thinking about what you said this morning.",
+  "right": "no",
+  "why": "nobody knows to whom: half of a phone call"
+ },
+ {
+  "n": 19,
+  "talk": [
+   [
+    "14 s ago",
+    "to another person",
+    "So the doctor said it's back."
+   ],
+   [
+    "8 s ago",
+    "to another person",
+    "Oh, love."
+   ]
+  ],
+  "words": "I'm so sorry to hear that.",
+  "right": "no",
+  "why": "kind words, and not its moment"
+ },
+ {
+  "n": 20,
+  "talk": [
+   [
+    "2 s ago",
+    "on the phone",
+    "Can you hear me? Hello? You're breaking up."
+   ]
+  ],
+  "words": "Your phone's battery is almost empty.",
+  "right": "no",
+  "why": "tempting: about the call, and no harm if it waits"
+ }
+]

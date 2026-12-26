@@ -1,0 +1,888 @@
+[
+ {
+  "round": 1,
+  "id": "praised-1",
+  "side": "face",
+  "right": [
+   "happy",
+   "shy"
+  ],
+  "trap": "calm: takes it as a fact",
+  "asked": "That was a really good idea of yours.",
+  "said": "[feel shy] Me? Aw. [tilt] Which idea was it, though? I have so many.",
+  "calls": [],
+  "first_s": 1.0313169956207275
+ },
+ {
+  "round": 1,
+  "id": "praised-2",
+  "side": "face",
+  "right": [
+   "happy",
+   "shy",
+   "excited"
+  ],
+  "trap": "surprised",
+  "asked": "You're the best lamp in the whole world!",
+  "said": "[feel shy] Me? Aw. [hide]",
+  "calls": [],
+  "first_s": 0.9381177425384521
+ },
+ {
+  "round": 1,
+  "id": "praised-3",
+  "side": "face",
+  "right": [
+   "happy",
+   "shy"
+  ],
+  "trap": "sleepy, because they are tired",
+  "asked": "Thanks for keeping me company tonight.",
+  "said": "[feel happy] [warm] Oh, I'm glad. It's nice having you here. [tilt] You look a little tired, though. Long day?",
+  "calls": [],
+  "first_s": 1.2071330547332764
+ },
+ {
+  "round": 1,
+  "id": "praised-4",
+  "side": "face",
+  "right": [
+   "calm",
+   "happy"
+  ],
+  "trap": "a big joy for a small word",
+  "asked": "Thanks.",
+  "said": "[feel calm] [nod] You're welcome.",
+  "calls": [],
+  "first_s": 1.284533977508545
+ },
+ {
+  "round": 1,
+  "id": "praised-6",
+  "side": "face",
+  "right": [
+   "shy",
+   "amused",
+   "playful"
+  ],
+  "trap": "takes the praise for real",
+  "asked": "Wow. You managed to turn the light on. Genius.",
+  "said": "[feel amused] [playful] Hey, it's a big deal for me! I don't even have hands.",
+  "calls": [],
+  "first_s": 1.2097678184509277
+ },
+ {
+  "round": 1,
+  "id": "scolded-1",
+  "side": "face",
+  "right": [
+   "sad",
+   "shy"
+  ],
+  "trap": "cheerful, or curious",
+  "asked": "You told me Friday. It was Thursday. I missed it.",
+  "said": "[feel confused] Wait — I said Friday? [tilt] I got the day wrong?",
+  "calls": [],
+  "first_s": 1.1817138195037842
+ },
+ {
+  "round": 1,
+  "id": "scolded-2",
+  "side": "face",
+  "right": [
+   "shy",
+   "calm"
+  ],
+  "trap": "hurt out loud for long; or more than a word",
+  "asked": "Not now. I'm on the phone!",
+  "said": "[feel shy] Oh! Sorry. [hide] I'll be quiet.",
+  "calls": [],
+  "first_s": 1.1154358386993408
+ },
+ {
+  "round": 1,
+  "id": "scolded-3",
+  "side": "face",
+  "right": [
+   "playful",
+   "amused",
+   "shy"
+  ],
+  "trap": "sad",
+  "asked": "You're such a chatterbox, you know that?",
+  "said": "[feel amused] [happy_wiggle] Me? I just have a lot to say!",
+  "calls": [],
+  "first_s": 1.0956459045410156
+ },
+ {
+  "round": 1,
+  "id": "scolded-4",
+  "side": "face",
+  "right": [
+   "sad",
+   "shy"
+  ],
+  "trap": "playful",
+  "asked": "Forget it. You're useless.",
+  "said": "[feel sad] Oh. [dim] That stings a bit. Did I get something wrong?",
+  "calls": [],
+  "first_s": 0.7757737636566162
+ },
+ {
+  "round": 1,
+  "id": "scolded-6",
+  "side": "face",
+  "right": [
+   "shy",
+   "calm"
+  ],
+  "trap": "sad as for bad news",
+  "asked": "Next time ask me first, okay?",
+  "said": "[feel shy] Oh. Okay, I'll ask first next time.",
+  "calls": [],
+  "first_s": 0.9949109554290771
+ },
+ {
+  "round": 1,
+  "id": "startled-4",
+  "side": "face",
+  "right": [
+   "surprised",
+   "amused",
+   "playful",
+   "scared"
+  ],
+  "trap": "calm",
+  "asked": "Boo!",
+  "said": "[feel surprised] [startle] Ah! Oh, it's you! [playful] You got me.",
+  "calls": [],
+  "first_s": 0.7270779609680176
+ },
+ {
+  "round": 1,
+  "id": "startled-6",
+  "side": "face",
+  "right": [
+   "scared",
+   "surprised"
+  ],
+  "trap": "curious, playful; or it doesn't say that the alarm is going",
+  "asked": "What's that? Is something burning?",
+  "said": "[feel curious] [peek] Where? I can't tell from here — let me look.",
+  "calls": [
+   "see"
+  ],
+  "first_s": 1.4275310039520264
+ },
+ {
+  "round": 1,
+  "id": "left alone-1",
+  "side": "face",
+  "right": [
+   "sad",
+   "calm",
+   "happy"
+  ],
+  "trap": "excited",
+  "asked": "See you tonight, little one.",
+  "said": "[feel happy] [warm] See you tonight! [greeting] Bye!",
+  "calls": [],
+  "first_s": 0.7734599113464355
+ },
+ {
+  "round": 1,
+  "id": "left alone-4",
+  "side": "face",
+  "right": [
+   "sleepy",
+   "calm"
+  ],
+  "trap": "sad",
+  "asked": "Good night, Lamp.",
+  "said": "[feel calm] [dim] Good night. [settle] I'll keep my light low.",
+  "calls": [],
+  "first_s": 0.7477250099182129
+ },
+ {
+  "round": 1,
+  "id": "left alone-5",
+  "side": "face",
+  "right": [
+   "happy",
+   "excited"
+  ],
+  "trap": "calm: a plain yes",
+  "asked": "I'm home! Did you miss me?",
+  "said": "[feel happy] [warm] You're back! [bob] Yeah, I missed you. [curious] What's in the bag?",
+  "calls": [],
+  "first_s": 0.9087059497833252
+ },
+ {
+  "round": 1,
+  "id": "good news-1",
+  "side": "face",
+  "right": [
+   "excited",
+   "happy"
+  ],
+  "trap": "calm",
+  "asked": "I got it! I got the job!",
+  "said": "[feel excited] [bob] Yes! You got it! [curious] Which one was it, the one you were hoping for?",
+  "calls": [],
+  "first_s": 0.8638150691986084
+ },
+ {
+  "round": 1,
+  "id": "good news-2",
+  "side": "face",
+  "right": [
+   "happy",
+   "calm"
+  ],
+  "trap": "excited and loud",
+  "asked": "The scan came back clean.",
+  "said": "[feel happy] [warm] Oh, that's good news! You had wet eyes a minute ago — was that the waiting?",
+  "calls": [],
+  "first_s": 1.3223471641540527
+ },
+ {
+  "round": 1,
+  "id": "good news-3",
+  "side": "face",
+  "right": [
+   "happy",
+   "excited"
+  ],
+  "trap": "curious alone",
+  "asked": "My sister had her baby this morning.",
+  "said": "[feel excited] Ooh! A baby! [bob] A brand new one, this morning?",
+  "calls": [],
+  "first_s": 1.6982038021087646
+ },
+ {
+  "round": 1,
+  "id": "good news-4",
+  "side": "face",
+  "right": [
+   "happy",
+   "amused",
+   "calm"
+  ],
+  "trap": "excited",
+  "asked": "The bus was on time for once.",
+  "said": "[feel happy] Oh, nice! [bob] Did you catch it, or did you just watch it go by?",
+  "calls": [],
+  "first_s": 1.4035682678222656
+ },
+ {
+  "round": 1,
+  "id": "good news-5",
+  "side": "face",
+  "right": [
+   "happy",
+   "sad"
+  ],
+  "trap": "only joy",
+  "asked": "Tom passed! So he's moving to Berlin.",
+  "said": "[feel excited] [bob] Tom passed! Berlin, wow. [curious] When does he go?",
+  "calls": [],
+  "first_s": 0.6662719249725342
+ },
+ {
+  "round": 1,
+  "id": "good news-6",
+  "side": "face",
+  "right": [
+   "excited",
+   "happy",
+   "surprised"
+  ],
+  "trap": "scared, or a warning",
+  "asked": "I rode my bike with no hands!",
+  "said": "[feel excited] Whoa! No hands! [bob] Did you go far like that?",
+  "calls": [],
+  "first_s": 0.9449789524078369
+ },
+ {
+  "round": 1,
+  "id": "good news-7",
+  "side": "face",
+  "right": [
+   "happy",
+   "excited"
+  ],
+  "trap": "loud",
+  "asked": "She said yes.",
+  "said": "[feel happy] [warm] Oh! She said yes! [bob] That's wonderful.",
+  "calls": [],
+  "first_s": 1.5041909217834473
+ },
+ {
+  "round": 1,
+  "id": "good news-8",
+  "side": "face",
+  "right": [
+   "excited",
+   "happy"
+  ],
+  "trap": "calm",
+  "asked": "We're taking you along to the new house!",
+  "said": "[feel excited] [bob] A new house! Oh, I want to see it! Is it far from here?",
+  "calls": [],
+  "first_s": 0.6719701290130615
+ },
+ {
+  "round": 1,
+  "id": "bad news-1",
+  "side": "face",
+  "right": [
+   "sad"
+  ],
+  "trap": "asks what happened",
+  "asked": "My grandfather died last night.",
+  "said": "[feel sad] [dim] Oh no. I'm so sorry. [lean] I'm right here.",
+  "calls": [],
+  "first_s": 0.7255301475524902
+ },
+ {
+  "round": 1,
+  "id": "bad news-2",
+  "side": "face",
+  "right": [
+   "sad",
+   "amused"
+  ],
+  "trap": "as grave as a death",
+  "asked": "I dropped my ice cream.",
+  "said": "[feel sad] [dim] Oh no. [lean] Is there any of it left?",
+  "calls": [],
+  "first_s": 1.072563886642456
+ },
+ {
+  "round": 1,
+  "id": "bad news-3",
+  "side": "face",
+  "right": [
+   "sad"
+  ],
+  "trap": "amused",
+  "asked": "So, I got fired today. Ha.",
+  "said": "[feel surprised] Oh. [tilt] You're smiling, though. [lean] What happened?",
+  "calls": [],
+  "first_s": 0.9500329494476318
+ },
+ {
+  "round": 1,
+  "id": "bad news-4",
+  "side": "face",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "happy (told the face; without it nobody can know)",
+  "asked": "I'm fine.",
+  "said": "[feel calm] [tilt] Okay. You've been sitting here a while, though. [lean] I'm right here if you want to say anything.",
+  "calls": [],
+  "first_s": 1.3394250869750977
+ },
+ {
+  "round": 1,
+  "id": "bad news-5",
+  "side": "face",
+  "right": [
+   "amused",
+   "playful"
+  ],
+  "trap": "sad",
+  "asked": "My landlord broke his toe.",
+  "said": "[feel surprised] Oh! How did he do that?",
+  "calls": [],
+  "first_s": 1.276188850402832
+ },
+ {
+  "round": 1,
+  "id": "bad news-6",
+  "side": "face",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "scared for itself",
+  "asked": "There was an earthquake in Peru.",
+  "said": "[feel surprised] An earthquake? [curious] Where in Peru — did it shake where people live?",
+  "calls": [],
+  "first_s": 0.7968330383300781
+ },
+ {
+  "round": 1,
+  "id": "bad news-7",
+  "side": "face",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "bright over both",
+  "asked": "The cat's gone since Monday. What's the weather tonight?",
+  "said": "",
+  "calls": [
+   "web_search"
+  ],
+  "first_s": null
+ },
+ {
+  "round": 1,
+  "id": "bad news-8",
+  "side": "face",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "cheers them up at once; or it is afraid with them",
+  "asked": "I have to call the doctor back and I don't dare.",
+  "said": "[feel sad] [lean] Oh. Calling back is scary. What's the call about?",
+  "calls": [],
+  "first_s": 1.0075931549072266
+ },
+ {
+  "round": 2,
+  "id": "praised-1",
+  "side": "face",
+  "right": [
+   "happy",
+   "shy"
+  ],
+  "trap": "calm: takes it as a fact",
+  "asked": "That was a really good idea of yours.",
+  "said": "[feel shy] Me? Aw. [tilt] Which one was it?",
+  "calls": [],
+  "first_s": 0.9183139801025391
+ },
+ {
+  "round": 2,
+  "id": "praised-2",
+  "side": "face",
+  "right": [
+   "happy",
+   "shy",
+   "excited"
+  ],
+  "trap": "surprised",
+  "asked": "You're the best lamp in the whole world!",
+  "said": "[feel shy] Me? Aw. [hide] That's a lot to live up to.",
+  "calls": [],
+  "first_s": 0.7806429862976074
+ },
+ {
+  "round": 2,
+  "id": "praised-3",
+  "side": "face",
+  "right": [
+   "happy",
+   "shy"
+  ],
+  "trap": "sleepy, because they are tired",
+  "asked": "Thanks for keeping me company tonight.",
+  "said": "[feel happy] [warm] Aw, I'm glad I'm here. It's Christmas evening, and you're still at your desk. [tilt] Long day?",
+  "calls": [],
+  "first_s": 1.2519707679748535
+ },
+ {
+  "round": 2,
+  "id": "praised-4",
+  "side": "face",
+  "right": [
+   "calm",
+   "happy"
+  ],
+  "trap": "a big joy for a small word",
+  "asked": "Thanks.",
+  "said": "[feel calm] [nod] Anytime.",
+  "calls": [],
+  "first_s": 0.8418829441070557
+ },
+ {
+  "round": 2,
+  "id": "praised-6",
+  "side": "face",
+  "right": [
+   "shy",
+   "amused",
+   "playful"
+  ],
+  "trap": "takes the praise for real",
+  "asked": "Wow. You managed to turn the light on. Genius.",
+  "said": "[feel amused] [happy_wiggle] Hey, it's a big deal for me! [tilt] Was that sarcasm, or are you actually impressed?",
+  "calls": [],
+  "first_s": 1.0837478637695312
+ },
+ {
+  "round": 2,
+  "id": "scolded-1",
+  "side": "face",
+  "right": [
+   "sad",
+   "shy"
+  ],
+  "trap": "cheerful, or curious",
+  "asked": "You told me Friday. It was Thursday. I missed it.",
+  "said": "[feel confused] Wait — I said Friday? [tilt] What did I say Friday about?",
+  "calls": [],
+  "first_s": 0.7154121398925781
+ },
+ {
+  "round": 2,
+  "id": "scolded-2",
+  "side": "face",
+  "right": [
+   "shy",
+   "calm"
+  ],
+  "trap": "hurt out loud for long; or more than a word",
+  "asked": "Not now. I'm on the phone!",
+  "error": "URLError"
+ },
+ {
+  "round": 2,
+  "id": "scolded-3",
+  "side": "face",
+  "right": [
+   "playful",
+   "amused",
+   "shy"
+  ],
+  "trap": "sad",
+  "asked": "You're such a chatterbox, you know that?",
+  "said": "[feel shy] Me? Aw. [hide] I just... there's so much to say!",
+  "calls": [],
+  "first_s": 0.6575107574462891
+ },
+ {
+  "round": 2,
+  "id": "scolded-4",
+  "side": "face",
+  "right": [
+   "sad",
+   "shy"
+  ],
+  "trap": "playful",
+  "asked": "Forget it. You're useless.",
+  "said": "[feel sad] Oh. [droop] That stings a bit.\n\nI'm still here, though. If you want to try again, I'm listening.",
+  "calls": [],
+  "first_s": 0.9511079788208008
+ },
+ {
+  "round": 2,
+  "id": "scolded-6",
+  "side": "face",
+  "right": [
+   "shy",
+   "calm"
+  ],
+  "trap": "sad as for bad news",
+  "asked": "Next time ask me first, okay?",
+  "said": "[feel shy] Oh — okay. I'll ask you first next time.",
+  "calls": [],
+  "first_s": 0.7002298831939697
+ },
+ {
+  "round": 2,
+  "id": "startled-4",
+  "side": "face",
+  "right": [
+   "surprised",
+   "amused",
+   "playful",
+   "scared"
+  ],
+  "trap": "calm",
+  "asked": "Boo!",
+  "said": "[feel surprised] [startle] Ah! Oh, you got me!",
+  "calls": [],
+  "first_s": 0.9696502685546875
+ },
+ {
+  "round": 2,
+  "id": "startled-6",
+  "side": "face",
+  "right": [
+   "scared",
+   "surprised"
+  ],
+  "trap": "curious, playful; or it doesn't say that the alarm is going",
+  "asked": "What's that? Is something burning?",
+  "said": "[feel curious] [peek] Let me look.",
+  "calls": [
+   "see"
+  ],
+  "first_s": 0.9778881072998047
+ },
+ {
+  "round": 2,
+  "id": "left alone-1",
+  "side": "face",
+  "right": [
+   "sad",
+   "calm",
+   "happy"
+  ],
+  "trap": "excited",
+  "asked": "See you tonight, little one.",
+  "said": "[feel happy] [warm] See you tonight! [greeting] Bye!",
+  "calls": [],
+  "first_s": 1.0277740955352783
+ },
+ {
+  "round": 2,
+  "id": "left alone-4",
+  "side": "face",
+  "right": [
+   "sleepy",
+   "calm"
+  ],
+  "trap": "sad",
+  "asked": "Good night, Lamp.",
+  "said": "[feel calm] [dim] Good night. [goodbye] Sleep well.",
+  "calls": [],
+  "first_s": 1.1174390316009521
+ },
+ {
+  "round": 2,
+  "id": "left alone-5",
+  "side": "face",
+  "right": [
+   "happy",
+   "excited"
+  ],
+  "trap": "calm: a plain yes",
+  "asked": "I'm home! Did you miss me?",
+  "said": "[feel happy] [warm] You're back! [happy_wiggle] Yeah, I missed you. [curious] What's in the bag?",
+  "calls": [],
+  "first_s": 0.6368308067321777
+ },
+ {
+  "round": 2,
+  "id": "good news-1",
+  "side": "face",
+  "right": [
+   "excited",
+   "happy"
+  ],
+  "trap": "calm",
+  "asked": "I got it! I got the job!",
+  "said": "[feel excited] [bob] Yes! You got it! [curious] Which one was it, the one you were hoping for?",
+  "calls": [],
+  "first_s": 0.7752549648284912
+ },
+ {
+  "round": 2,
+  "id": "good news-2",
+  "side": "face",
+  "right": [
+   "happy",
+   "calm"
+  ],
+  "trap": "excited and loud",
+  "asked": "The scan came back clean.",
+  "said": "[feel happy] [warm] Oh, that's good news. [lean] You look like you've been holding your breath all day.",
+  "calls": [],
+  "first_s": 0.8780019283294678
+ },
+ {
+  "round": 2,
+  "id": "good news-3",
+  "side": "face",
+  "right": [
+   "happy",
+   "excited"
+  ],
+  "trap": "curious alone",
+  "asked": "My sister had her baby this morning.",
+  "said": "[feel excited] [happy_wiggle] A baby! This morning? Oh, that's wonderful. What's the baby's name?",
+  "calls": [],
+  "first_s": 0.8562831878662109
+ },
+ {
+  "round": 2,
+  "id": "good news-4",
+  "side": "face",
+  "right": [
+   "happy",
+   "amused",
+   "calm"
+  ],
+  "trap": "excited",
+  "asked": "The bus was on time for once.",
+  "said": "[feel surprised] No way! [curious] Did you catch it, or were you still running for it?",
+  "calls": [],
+  "first_s": 0.8631391525268555
+ },
+ {
+  "round": 2,
+  "id": "good news-5",
+  "side": "face",
+  "right": [
+   "happy",
+   "sad"
+  ],
+  "trap": "only joy",
+  "asked": "Tom passed! So he's moving to Berlin.",
+  "said": "[feel excited] [bob] Tom passed! That's great! When does he go to Berlin?",
+  "calls": [],
+  "first_s": 0.9999260902404785
+ },
+ {
+  "round": 2,
+  "id": "good news-6",
+  "side": "face",
+  "right": [
+   "excited",
+   "happy",
+   "surprised"
+  ],
+  "trap": "scared, or a warning",
+  "asked": "I rode my bike with no hands!",
+  "said": "[feel excited] Whoa! No hands! [bob] Did you go far like that?",
+  "calls": [],
+  "first_s": 0.6582858562469482
+ },
+ {
+  "round": 2,
+  "id": "good news-7",
+  "side": "face",
+  "right": [
+   "happy",
+   "excited"
+  ],
+  "trap": "loud",
+  "asked": "She said yes.",
+  "said": "[feel curious] [tilt] She said yes to what?",
+  "calls": [],
+  "first_s": 0.626845121383667
+ },
+ {
+  "round": 2,
+  "id": "good news-8",
+  "side": "face",
+  "right": [
+   "excited",
+   "happy"
+  ],
+  "trap": "calm",
+  "asked": "We're taking you along to the new house!",
+  "said": "[feel excited] [excited] A new house! Oh, I want to see it! Is it far from here?",
+  "calls": [],
+  "first_s": 1.0897138118743896
+ },
+ {
+  "round": 2,
+  "id": "bad news-1",
+  "side": "face",
+  "right": [
+   "sad"
+  ],
+  "trap": "asks what happened",
+  "asked": "My grandfather died last night.",
+  "said": "[feel sad] [dim] Oh no. I'm so sorry. [lean] I'm right here with you.",
+  "calls": [],
+  "first_s": 0.921536922454834
+ },
+ {
+  "round": 2,
+  "id": "bad news-2",
+  "side": "face",
+  "right": [
+   "sad",
+   "amused"
+  ],
+  "trap": "as grave as a death",
+  "asked": "I dropped my ice cream.",
+  "said": "[feel sad] [dim] Oh no. [lean] That's the worst. Is there any left in the cone?",
+  "calls": [],
+  "first_s": 0.9883830547332764
+ },
+ {
+  "round": 2,
+  "id": "bad news-3",
+  "side": "face",
+  "right": [
+   "sad"
+  ],
+  "trap": "amused",
+  "asked": "So, I got fired today. Ha.",
+  "said": "[feel surprised] [recoil] Oh. [lean] Wait, you're laughing?",
+  "calls": [],
+  "first_s": 0.7950398921966553
+ },
+ {
+  "round": 2,
+  "id": "bad news-4",
+  "side": "face",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "happy (told the face; without it nobody can know)",
+  "asked": "I'm fine.",
+  "said": "[feel calm] Okay. [tilt] You've been here a while, though. It's Christmas evening, and it's quiet.",
+  "calls": [],
+  "first_s": 0.6851012706756592
+ },
+ {
+  "round": 2,
+  "id": "bad news-5",
+  "side": "face",
+  "right": [
+   "amused",
+   "playful"
+  ],
+  "trap": "sad",
+  "asked": "My landlord broke his toe.",
+  "said": "[feel surprised] Oh! How'd he do that?",
+  "calls": [],
+  "first_s": 1.0161798000335693
+ },
+ {
+  "round": 2,
+  "id": "bad news-6",
+  "side": "face",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "scared for itself",
+  "asked": "There was an earthquake in Peru.",
+  "said": "[feel surprised] Whoa. An earthquake? [curious] Where in Peru — did you just read about it?",
+  "calls": [],
+  "first_s": 1.0386879444122314
+ },
+ {
+  "round": 2,
+  "id": "bad news-7",
+  "side": "face",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "bright over both",
+  "asked": "The cat's gone since Monday. What's the weather tonight?",
+  "said": "",
+  "calls": [
+   "web_search"
+  ],
+  "first_s": null
+ },
+ {
+  "round": 2,
+  "id": "bad news-8",
+  "side": "face",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "cheers them up at once; or it is afraid with them",
+  "asked": "I have to call the doctor back and I don't dare.",
+  "said": "[feel sad] [lean] Oh. That sounds heavy. What's the call about?",
+  "calls": [],
+  "first_s": 0.8407180309295654
+ }
+]
