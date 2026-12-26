@@ -6988,6 +6988,72 @@ fn how_long_somebody_has_sat_at_the_desk_is_told_in_plain_words() {
     assert_eq!(sat(Value::Null), here);
 }
 
+/// What a skill for water, or one for the first time somebody sits down in the day, hangs on
+/// (contract 0.314): each only as far as the lamp knows it, and one not seen drinking is never told
+/// as a drink an hour ago.
+#[test]
+fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it_was_seen() {
+    let min = |minutes_ago: u64| 100_000_000_000 - minutes_ago * 60_000_000;
+    let sat = |more: Value| {
+        let mut desk = json!({"state": "at_desk", "since_us": 1, "sitting_since_us": min(55)});
+        let more = more.as_object().unwrap().clone();
+        desk.as_object_mut().unwrap().extend(more);
+        let world = json!({"at_ms": 100_000_000, "signals": {"desk": desk}});
+        now::Now::of(&world).words(100_000_000_000)
+    };
+    let sitting = "Someone has been sitting at the desk for 55 min";
+    assert_eq!(sat(json!({})), format!("{sitting}.\n"));
+    assert_eq!(
+        sat(json!({"first_today": true, "sat_until_us": min(55 + 14 * 60)})),
+        format!("{sitting}, for the first time today; before that nobody sat there for 14 h.\n")
+    );
+    assert_eq!(
+        sat(json!({"first_today": false, "sat_until_us": min(60)})),
+        format!("{sitting}; before that nobody sat there for 5 min.\n")
+    );
+    assert_eq!(
+        sat(json!({"last_seen": {"since_us": min(12)}})),
+        format!("{sitting}.\nYou have not seen them drink or eat in the last 12 min.\n")
+    );
+    assert_eq!(
+        sat(json!({"last_seen": {"since_us": min(52), "drank_us": min(40), "break_us": min(50)}})),
+        format!(
+            "{sitting}.\nYou last saw them drink 40 min ago, take a break 50 min ago.\n\
+             You have not seen them eat in the last 52 min.\n"
+        )
+    );
+}
+
+/// A yawn, work at the desk and how they sit, each in words with its age, and only what was seen.
+#[test]
+fn a_yawn_the_work_at_the_desk_and_how_they_sit_are_told_in_words() {
+    let min = |minutes_ago: u64| 100_000_000_000 - minutes_ago * 60_000_000;
+    let sat = |more: Value| {
+        let mut desk = json!({"state": "at_desk", "since_us": 1, "sitting_since_us": min(55)});
+        let more = more.as_object().unwrap().clone();
+        desk.as_object_mut().unwrap().extend(more);
+        let world = json!({"at_ms": 100_000_000, "signals": {"desk": desk}});
+        let told = now::Now::of(&world).words(100_000_000_000);
+        let first = "Someone has been sitting at the desk for 55 min.\n";
+        told.strip_prefix(first).unwrap().to_owned()
+    };
+    assert_eq!(sat(json!({"seen_more": {}})), "");
+    let work = json!({"what": "computer", "last_us": min(1), "for_s": 2_400});
+    assert_eq!(
+        sat(json!({"seen_more": {"yawned_us": min(5), "work": work}})),
+        "You last saw them yawn 5 min ago.\n\
+         You saw them at a computer 1 min ago, and at work for at least 40 min.\n"
+    );
+    let sits = |bad: f64, region: &str| {
+        sat(json!({"posture": {"window_s": 60, "bad_share": bad, "region": region}}))
+    };
+    assert_eq!(
+        sits(0.5, "neck"),
+        "Of how they sat in the last 1 min, 50% was bad for them, mostly their neck.\n"
+    );
+    assert_eq!(sits(0.0, "general"), "In the last 1 min they sat well.\n");
+}
+
 /// How long someone has been here and how the lamp stands are told in plain words, also when the
 /// view itself is too long and loses them (the product owner, 23 Dec: "you're back" at his desk,
 /// and "does it even know it's sitting?").
@@ -7091,6 +7157,32 @@ fn the_light_is_told_in_words_with_whose_it_is_and_since_when() {
     bright["level"] = json!(9);
     assert_eq!((told(odd), told(bright)), (String::new(), String::new()));
     assert_eq!(told(json!(null)), "");
+}
+
+/// What its eyes see is told in words with its age, and never as the numbers it is kept in: "dark for
+/// 2 s, before that light for 4 s" is a film, "dark for 40 min" the evening.
+#[test]
+fn whether_it_is_dark_before_its_eyes_is_told_in_words_as_far_as_they_saw_it_turn() {
+    let told = |light: Value| {
+        let world = json!({"at_ms": 10_000_000, "seen": {"light": light, "face_ms_ago": 5_000}});
+        let now = now::Now::of(&world).words(10_000_000_000);
+        let prompt = prompt(&library::todays(), Some(&world), None, &[]);
+        assert!(prompt.contains(now.trim_end()), "{prompt}");
+        assert!(!prompt.contains("before_us"), "{prompt}");
+        now.lines().next().unwrap_or_default().to_owned()
+    };
+    let at = |minutes_ago: u64| 10_000_000_000 - minutes_ago * 60_000_000;
+    assert_eq!(told(json!({"dark": true})), "Before your eyes it is dark.");
+    assert_eq!(
+        told(json!({"dark": true, "since_us": at(40)})),
+        "Before your eyes it has been dark for 40 min; before that it was light."
+    );
+    assert_eq!(
+        told(json!({"dark": false, "since_us": at(2), "before_us": at(62)})),
+        "Before your eyes it has been light for 2 min; before that it was dark for 1 h."
+    );
+    let nobody_says = now::Now::of(&json!({"at_ms": 1, "seen": {}})).eyes;
+    assert_eq!(nobody_says, None);
 }
 
 /// The talk and the thinking are told what is so now by one function (contract 0.188, section 7):

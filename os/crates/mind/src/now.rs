@@ -1,6 +1,7 @@
 //! What is so now and for how long, in plain words: the one place that words it, for the talk and
 //! for the thinking (contract 0.188, section 7), so that the two never differ in what they know.
 
+use pai_msgs::{DeskWork, PostureRegion};
 use serde_json::Value;
 
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
@@ -9,7 +10,7 @@ use serde_json::Value;
 /// moment says these in words ("with you for 40 min"), so the stream doesn't greet someone who
 /// has been there all along, nor ask again for what it is already doing (the PM's 17:34 plan on
 /// #12464, B1 and C1).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Now {
     /// Since when someone has been here, while they are.
     pub here: Option<u64>,
@@ -31,6 +32,11 @@ pub struct Now {
     /// Since when somebody has sat at the desk (`signals.desk`, contract 0.170), a short look away
     /// forgiven by the eyes. Never whose sitting it is, as `signals` doesn't say.
     pub sitting: Option<u64>,
+    /// Whether that is the first time today, when anybody sat there before, and what they were last
+    /// seen doing since they sat down (contract 0.314).
+    pub desk: Option<pai_msgs::AtDesk>,
+    /// Whether what its eyes see is dark, and since when (`seen.light`, contract 0.301).
+    pub eyes: Option<pai_msgs::SeenLight>,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
@@ -132,6 +138,8 @@ impl Now {
             posture,
             sits: world["signals"]["sits_since_us"].as_u64(),
             sitting: world["signals"]["desk"]["sitting_since_us"].as_u64(),
+            desk: serde_json::from_value(world["signals"]["desk"].clone()).ok(),
+            eyes: serde_json::from_value(world["seen"]["light"].clone()).ok(),
             hand,
             light: crate::light_of(world),
             waiting: Vec::new(),
@@ -186,9 +194,16 @@ impl Now {
         }
         if let Some(since) = self.sitting {
             text.push_str(&format!(
-                "Someone has been sitting at the desk for {}.\n",
+                "Someone has been sitting at the desk for {}",
                 long(since)
             ));
+            text.push_str(&match &self.desk {
+                Some(desk) => at_the_desk(desk, since, now_us),
+                None => ".\n".to_owned(),
+            });
+        }
+        if let Some(light) = &self.eyes {
+            text.push_str(&before_its_eyes(light, now_us));
         }
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
@@ -347,6 +362,95 @@ fn face_gone(world: &Value) -> bool {
         Some(state) => state == "away",
         None => world["here"]["someone"] == false,
     }
+}
+
+/// What is known of a sitting begun at `since`, after how long it has lasted: whether it is the first
+/// today, how long nobody had sat there, and what they were last seen doing in it. The eyes look now
+/// and then, so it says what was seen, never that they didn't.
+fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
+    let mut text = String::new();
+    if desk.first_today == Some(true) {
+        text.push_str(", for the first time today");
+    }
+    if let Some(until) = desk.sat_until_us {
+        let empty = for_how_long(since.saturating_sub(until));
+        text.push_str(&format!("; before that nobody sat there for {empty}"));
+    }
+    text.push_str(".\n");
+    let ago = |at: u64| for_how_long(now_us.saturating_sub(at));
+    let seen = desk.last_seen.unwrap_or_default();
+    let more = desk.seen_more.unwrap_or_default();
+    let all = [
+        ("drink", seen.drank_us),
+        ("eat", seen.ate_us),
+        ("take a break", seen.break_us),
+        ("yawn", more.yawned_us),
+        ("stretch", more.stretched_us),
+        ("celebrate", more.celebrated_us),
+    ];
+    let told = (all.iter()).filter_map(|(what, at)| Some(format!("{what} {} ago", ago((*at)?))));
+    let told: Vec<String> = told.collect();
+    if !told.is_empty() {
+        text.push_str(&format!("You last saw them {}.\n", told.join(", ")));
+    }
+    let unseen = all[..2].iter().filter(|(_, at)| at.is_none());
+    let unseen: Vec<&str> = unseen.map(|(what, _)| *what).collect();
+    if desk.last_seen.is_some() && !unseen.is_empty() {
+        let unseen = unseen.join(" or ");
+        text.push_str(&format!(
+            "You have not seen them {unseen} in the last {}.\n",
+            ago(seen.since_us)
+        ));
+    }
+    if let Some(posture) = &desk.posture {
+        let over = for_how_long(u64::from(posture.window_s) * 1_000_000);
+        let bad = (posture.bad_share * 100.0).round();
+        let most = match posture.region {
+            PostureRegion::Neck => ", mostly their neck",
+            PostureRegion::Trunk => ", mostly their back",
+            PostureRegion::UpperArm => ", mostly their upper arms",
+            PostureRegion::LowerArm => ", mostly their lower arms",
+            PostureRegion::General => "",
+        };
+        text.push_str(&match bad > 0.0 {
+            true => format!("Of how they sat in the last {over}, {bad}% was bad for them{most}.\n"),
+            false => format!("In the last {over} they sat well.\n"),
+        });
+    }
+    if let Some(work) = &more.work {
+        let what = match work.what {
+            DeskWork::Computer => "at a computer",
+            DeskWork::Phone => "at their phone",
+            DeskWork::Reading => "reading",
+            DeskWork::Writing => "writing",
+            DeskWork::Nothing => return text,
+        };
+        text.push_str(&format!(
+            "You saw them {what} {} ago, and at work for at least {}.\n",
+            ago(work.last_us),
+            for_how_long(u64::from(work.for_s) * 1_000_000)
+        ));
+    }
+    text
+}
+
+/// What its eyes see is dark or light, and since when, as far as they saw it turn. With how long it
+/// was the other way before: a film on a screen turns it every few seconds, and that shows it.
+fn before_its_eyes(light: &pai_msgs::SeenLight, now_us: u64) -> String {
+    let [is, was] = match light.dark {
+        true => ["dark", "light"],
+        false => ["light", "dark"],
+    };
+    let Some(since) = light.since_us else {
+        return format!("Before your eyes it is {is}.\n");
+    };
+    let lasted = |us: u64| format!(" for {}", for_how_long(us));
+    let before = light.before_us.map(|at| lasted(since.saturating_sub(at)));
+    format!(
+        "Before your eyes it has been {is}{}; before that it was {was}{}.\n",
+        lasted(now_us.saturating_sub(since)),
+        before.unwrap_or_default()
+    )
 }
 
 /// A span in words: `4 s`, `12 min`, `2 h 5 min`.

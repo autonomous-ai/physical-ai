@@ -887,7 +887,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `expression/rest_state` | expression | — | kept value |
 | `expression/sleep_claim` | — | — | kept value |
 | `expression/state` | expression | lamp_seen, skills | kept value |
-| `eyes/light` | eyes | — | kept value |
+| `eyes/light` | eyes | world | kept value |
 | `eyes/near` | — | — | kept value |
 | `humans/bodies/tracked` | — | eyes_presence | kept value |
 | `humans/doing` | — | — | kept value |

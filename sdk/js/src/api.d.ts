@@ -752,6 +752,9 @@ export type Doing = "drinking" | "eating" | "break" | "none";
 /** One activity newly seen: an event, once each time, for Policy and logs. */
 export type DoingSeen = { what: Doing; confidence: number };
 
+/** What was seen since `pai-seen` began to count, for `HumanDoing::seen`. */
+export type DoingsSeen = { looked_s: number; drank: boolean; ate: boolean; break: boolean };
+
 /** A light over time, sent whole as a drawn move is, so that a script needn't send each picture in time: the ring at each step, blended from one to the next. */
 export type DrawnLight = { step_ms: number; frames: Array<Array<Array<number>>> };
 
@@ -807,7 +810,7 @@ export type ExpressionSleepClaim = { skill: string; on: boolean };
 export type ExpressionState = { stamp: ClockStamp; enabled: boolean; turn?: number | null; request?: number | null; behaviours: Array<string>; missing: Array<string>; warnings: Array<string>; body: boolean; light: boolean; asleep?: boolean | null; mood?: Mood | null };
 
 /** The mean luma of the eyes' picture (BT.601, 0 black to 255 white). */
-export type EyesLight = { luma: number };
+export type EyesLight = { luma: number; dark?: boolean | null };
 
 /** The near face's height as a share of the picture's, 0 to 1. */
 export type EyesNear = { size: number };
@@ -909,7 +912,7 @@ export type HeatLevel = "ok" | "warm" | "hot";
 export type HoldTier = "none" | "mute" | "extended_mute";
 
 /** The sitting's timers: how long the person has not been seen drinking, eating or taking a break, and the last thing seen. */
-export type HumanDoing = { drank_s_ago: number; ate_s_ago: number; break_s_ago: number; last: Doing; confidence: number };
+export type HumanDoing = { drank_s_ago: number; ate_s_ago: number; break_s_ago: number; last: Doing; confidence: number; seen?: DoingsSeen | null };
 
 /** The sitting's other timers (#6543): how long the person has not been seen tired or at desk work, the desk work last seen, and how often tiredness, a drink, eating and celebrating were newly seen. */
 export type HumanDoingMore = { tired_s_ago: number; tired_seen: number; drank_seen: number; ate_seen: number; desk_work_s_ago: number; desk_work: DeskWork; desk_s?: number; celebrate_seen?: number; yawn_seen?: number; yawn_s_ago?: number; stretch_seen?: number; stretch_s_ago?: number };
