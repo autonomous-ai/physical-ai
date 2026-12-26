@@ -41,9 +41,12 @@ pub const BESIDE: &str = "beside";
 pub const START_SKILL: &str = "start_skill";
 /// What the talk is told of a skill it has just started. With "ok" alone it played its own version
 /// beside the agent (the PM's test on the lamp, 25 Dec 17:21 to 17:48).
-pub const SKILL_BEGUN: &str = "The skill has begun. Its result will tell you what it did.";
-/// A skill may be gathering information without moving anything.
-pub const SKILL_HAS: &str = "The skill may use them while it runs.";
+pub const SKILL_BEGUN: &str = "Your agent is doing it now, as you. You are told when it is over, \
+                               with what you have to say then.";
+/// Who has the body and the light meanwhile, as `pai-act` keeps it: a field of its own, which halves
+/// the acts the talk marks beside its agent (core-loop-m2's count, 25 Dec).
+pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now is lost, and a \
+                             light of yours hides its own";
 /// Work under way stopped, when the person asks.
 pub const STOP_TASK: &str = "stop_agent_task";
 
@@ -568,6 +571,35 @@ pub struct TaskAsk {
     pub claim: Claim,
 }
 
+/// A job and the optional context sent with it have separate permissions.
+#[derive(Default)]
+pub(super) enum WorkPrivacy {
+    #[default]
+    Usual,
+    JobOnly,
+    BetweenUs,
+}
+
+impl WorkPrivacy {
+    pub(super) fn observe(&mut self, calls: &[crate::model::Call]) {
+        use crate::acts::{BETWEEN_US, FORGET, FORGET_ME};
+        if calls.iter().any(|c| c.args[BETWEEN_US] == true) {
+            *self = Self::BetweenUs;
+        } else if matches!(self, Self::Usual)
+            && calls
+                .iter()
+                .any(|c| matches!(c.name.as_str(), FORGET | FORGET_ME))
+        {
+            *self = Self::JobOnly;
+        }
+    }
+}
+
+pub(super) enum Omitted {
+    Private,
+    WishUnavailable,
+}
+
 impl crate::Mind {
     /// Resolve references against the very exchange and numbered wishes the talk
     /// saw. The model selects numbers, never supplies the contents of a wish.
@@ -577,24 +609,43 @@ impl crate::Mind {
         answer: &crate::Answer,
         call: &crate::model::Call,
         task: &str,
-    ) -> Option<pai_msgs::TaskHandover> {
-        if line.care || answer.private_work || answer.forgot || answer.telling.withheld().is_some()
+    ) -> Result<pai_msgs::TaskHandover, Omitted> {
+        if matches!(answer.work_privacy, WorkPrivacy::BetweenUs) {
+            return Err(Omitted::Private);
+        }
+        let chosen = |number: &serde_json::Value| {
+            let index = usize::try_from(number.as_u64()?.checked_sub(1)?).ok()?;
+            answer.wishes.get(index)
+        };
+        let numbers: &[serde_json::Value] = match call.args.get("wishes") {
+            None => &[],
+            Some(value) => value.as_array().ok_or(Omitted::WishUnavailable)?,
+        };
+        // Check every selection before falling back to the bare job. An
+        // invalid number must not mask a wish marked between_us.
+        if numbers.iter().filter_map(chosen).any(|wish| wish.secret) {
+            return Err(Omitted::Private);
+        }
+        // A record may still be withheld long after a care turn. It says
+        // nothing about whether the person asked us to start this job.
+        if line.care
+            || answer.forgot
+            || answer.telling.withheld().is_some()
+            || matches!(answer.work_privacy, WorkPrivacy::JobOnly)
         {
-            return None;
+            return Ok(Default::default());
         }
         let person = self.still_known(answer);
         let mut wishes = Vec::new();
         let now = crate::clock::wall_ms();
-        for number in call.args["wishes"].as_array().into_iter().flatten() {
-            let index = usize::try_from(number.as_u64()?.checked_sub(1)?).ok()?;
-            let wish = answer.wishes.get(index)?;
-            if wish.secret
-                || (wish.back.person.is_some() && wish.back.person != person)
+        for number in numbers {
+            let wish = chosen(number).ok_or(Omitted::WishUnavailable)?;
+            if (wish.back.person.is_some() && wish.back.person != person)
                 || wish
                     .until_unix_ms
                     .is_some_and(|until| now.is_none_or(|ms| ms >= until))
             {
-                return None;
+                return Err(Omitted::WishUnavailable);
             }
             if !wishes.contains(&wish.text) {
                 wishes.push(wish.text.clone());
@@ -608,7 +659,7 @@ impl crate::Mind {
         let said = (line.words.trim() != task && !line.words.trim().is_empty())
             .then(|| line.words.clone());
         let (_, language) = self.senses.place();
-        Some(pai_msgs::TaskHandover {
+        Ok(pai_msgs::TaskHandover {
             said,
             before,
             wishes,

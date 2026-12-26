@@ -2188,7 +2188,7 @@ impl Mind {
             kept: Vec::new(),
             wishes: Vec::new(),
             before: None,
-            private_work: false,
+            work_privacy: Default::default(),
             work_read: None,
             heard: false,
             stopped: None,
@@ -3149,8 +3149,8 @@ impl Mind {
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
         let mut ask_them = Vec::new();
-        // Look across this whole round, even if the secret is marked after the job.
-        answer.private_work |= calls.iter().any(|call| call.args[acts::BETWEEN_US] == true);
+        // A forget or privacy mark can come after the job in the same round.
+        answer.work_privacy.observe(calls);
         for (at, call) in calls.iter().enumerate() {
             answer.asking = at;
             if call.name == acts::STOP {
@@ -4093,10 +4093,18 @@ impl Mind {
         let Some(task) = given("task").filter(|_| skill.is_some() == is_skill) else {
             return (None, serde_json::json!({"ok": false, "why": "no_task"}));
         };
-        let Some(context) = self.handover(line, answer, call, &task) else {
-            return (None, serde_json::json!({"ok":false, "why":"private"}));
+        let missing_wish = match self.handover(line, answer, call, &task) {
+            Ok(context) => {
+                ask.handover = context;
+                false
+            }
+            Err(tasks::Omitted::Private) => {
+                return (None, serde_json::json!({"ok":false, "why":"private"}));
+            }
+            // Keep the original job and its true start result. There is no
+            // second attempt just because optional context could not be sent.
+            Err(tasks::Omitted::WishUnavailable) => true,
         };
-        ask.handover = context;
         if let Some((skill, when)) = skill.clone().zip(call.args.get("when").cloned()) {
             let pages = self.skills_listed().await.paged;
             if !pages
@@ -4193,6 +4201,9 @@ impl Mind {
                 (why, refused)
             }
         };
+        if missing_wish {
+            told["context_omitted"] = "wish_unavailable".into();
+        }
         if !is_skill {
             work::job_reply(&mut told, &call.args);
         }
@@ -4745,7 +4756,7 @@ struct Answer {
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<remembered::Wish>,
     before: Option<pai_msgs::TaskExchange>,
-    private_work: bool,
+    work_privacy: tasks::WorkPrivacy,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.

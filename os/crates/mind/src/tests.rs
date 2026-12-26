@@ -5319,7 +5319,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         lookup_started: false,
         handed_on: false,
         before: None,
-        private_work: false,
+        work_privacy: Default::default(),
         wishes: Vec::new(),
         work_read: None,
         names_it: false,
@@ -9083,12 +9083,18 @@ async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wish
             }
         }
     }
-    for (who, continues, wish) in [(1, true, 1), (2, true, 1), (1, false, 1), (1, true, 2)] {
+    for (who, continues, choices, private) in [
+        (1, true, vec![1], false),
+        (2, true, vec![1], false),
+        (1, false, vec![1], false),
+        (1, true, vec![2], true),
+        (1, true, vec![9, 2], true),
+    ] {
         let handed = Handed::answering(Ok(()));
         let ask = Turn::says(&[]).calling(
             START_TASK,
             json!({
-                "task":"Compare the books", "continues":continues, "wishes":[wish]
+                "task":"Compare the books", "continues":continues, "wishes":choices
             }),
         );
         let mind = Mind::with_tasks(
@@ -9100,7 +9106,7 @@ async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wish
         );
         hear(&mind, said_by("l-20", "Yes, please.", Some(who))).await;
         let asks = handed.asks();
-        if wish == 2 {
+        if private {
             assert!(asks.is_empty());
             continue;
         }
@@ -9111,6 +9117,132 @@ async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wish
             assert_eq!(before.they, "Something on bees.");
             assert_eq!(before.you, "Shall I find the shortest?");
         }
+    }
+}
+
+#[tokio::test]
+async fn handover_a_missing_wish_does_not_cancel_the_job_or_claim_it_is_private() {
+    for bad in [json!([1]), json!([0]), json!(["x"]), json!(2)] {
+        let handed = Handed::answering(Ok(()));
+        let ask = Turn::says(&[]).calling(
+            START_TASK,
+            json!({
+                "task":"Compare three books", "wishes":bad, "continues":true
+            }),
+        );
+        let (mind, model, _) = tasked(vec![ask, Turn::says(&["Okay."])], &handed);
+        hear(
+            &mind,
+            said_by("l-20", "Compare the books on my list.", Some(1)),
+        )
+        .await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), 1, "{bad}");
+        assert_eq!(asks[0].1.handover, Default::default());
+        let told = model
+            .asked()
+            .last()
+            .unwrap()
+            .messages
+            .iter()
+            .find(|m| m["role"] == "tool")
+            .unwrap()
+            .to_string();
+        assert!(
+            told.contains("wish_unavailable") && !told.contains("private"),
+            "{told}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn handover_during_and_after_care_starts_the_job_without_the_extra_facts() {
+    for during in [true, false] {
+        let handed = Handed::answering(Ok(()));
+        let mut turns = Vec::new();
+        if !during {
+            turns.push(Turn::says(&["I am here."]));
+        }
+        let task = if during {
+            "Find a nearby doctor"
+        } else {
+            "Find three recipes"
+        };
+        turns.extend(handing(task));
+        let (mind, _, _) = tasked(turns, &handed);
+        if !during {
+            hear(
+                &mind,
+                Line {
+                    care: true,
+                    ..line("l-1", "I need help.")
+                },
+            )
+            .await;
+            assert!(mind.withheld().is_some());
+        }
+        let words = if during {
+            "Please find me a doctor nearby."
+        } else {
+            "Look up three recipes for me."
+        };
+        hear(
+            &mind,
+            Line {
+                care: during,
+                ..line("l-2", words)
+            },
+        )
+        .await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), 1, "during care = {during}");
+        assert_eq!(asks[0].2, task);
+        assert_eq!(asks[0].1.handover, Default::default());
+    }
+}
+
+#[tokio::test]
+async fn handover_after_a_forget_sends_the_new_job_without_the_forgotten_words() {
+    let forget = || json!({"words":["old address"]});
+    let trains = || json!({"task":"Find trains", "continues":true});
+    for mut calls in [
+        vec![
+            Turn::says(&[]).calling("forget", forget()),
+            Turn::says(&[]).calling(START_TASK, trains()),
+        ],
+        vec![
+            Turn::says(&[])
+                .calling(START_TASK, trains())
+                .calling("forget", forget()),
+        ],
+    ] {
+        let handed = Handed::answering(Ok(()));
+        calls.push(Turn::says(&["Okay."]));
+        let model = Scripted::new(calls);
+        let stage = Arc::new(
+            Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok":true,"removed":1}))),
+        );
+        let mind = Mind::with_tasks(
+            model,
+            Arc::new(Given {
+                world: Some(standing()),
+                recalled: vec![],
+                recall_wait: Duration::ZERO,
+            }),
+            Arc::new(Kept::default()),
+            stage.clone(),
+            handed.clone(),
+        );
+        hear(
+            &mind,
+            line("l-3", "Forget my old address and look up trains."),
+        )
+        .await;
+        assert_eq!(stage.asked()[0].0, "memory/forget");
+        let asks = handed.asks();
+        assert_eq!(asks.len(), 1);
+        assert_eq!(asks[0].2, "Find trains");
+        assert_eq!(asks[0].1.handover, Default::default());
     }
 }
 
