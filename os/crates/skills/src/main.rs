@@ -41,7 +41,11 @@ use std::{
     },
     path::{Path, PathBuf},
     process::ExitCode,
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant, SystemTime},
 };
 
@@ -2118,6 +2122,63 @@ const GIVES_WAY_WITHIN: Duration = Duration::from_millis(800);
 struct AnsweredAsk {
     body: serde_json::Value,
     answer: mpsc::Sender<Result<serde_json::Value, String>>,
+    settled: Settled,
+}
+
+/// Set by the first of the two to reach an ask: the main loop, which then answers it, or its
+/// server, which gives it up and says `busy`. So one told as `busy` is never carried out.
+type Settled = Arc<AtomicBool>;
+
+/// The server's end of an [`AnsweredAsk`].
+struct WaitsForAnswer {
+    answered: mpsc::Receiver<Result<serde_json::Value, String>>,
+    settled: Settled,
+}
+
+impl WaitsForAnswer {
+    fn answer(self, within: Duration) -> Result<serde_json::Value, String> {
+        if let Ok(answer) = self.answered.recv_timeout(within) {
+            return answer;
+        }
+        let in_hand = self.settled.swap(true, Ordering::AcqRel);
+        // The main loop has it in hand: its answer is what became of it.
+        let late = in_hand.then(|| self.answered.recv().ok()).flatten();
+        late.unwrap_or_else(|| Err("busy".into()))
+    }
+}
+
+impl AnsweredAsk {
+    fn of(body: serde_json::Value) -> (Self, WaitsForAnswer) {
+        let (answer, answered) = mpsc::channel();
+        let settled = Settled::default();
+        let waits = WaitsForAnswer {
+            answered,
+            settled: settled.clone(),
+        };
+        let ask = Self {
+            body,
+            answer,
+            settled,
+        };
+        (ask, waits)
+    }
+
+    /// Answers it by `carry_out`, unless its asker was told that it is not done.
+    fn settle(
+        self,
+        service: &str,
+        carry_out: impl FnOnce(&serde_json::Value) -> Result<serde_json::Value, String>,
+    ) {
+        if self.settled.swap(true, Ordering::AcqRel) {
+            eprintln!("pai-skills: {service}: given up before its turn: not carried out");
+            return;
+        }
+        let answer = carry_out(&self.body);
+        if let Err(why) = &answer {
+            eprintln!("pai-skills: {service} refused: {why}");
+        }
+        let _ = self.answer.send(answer);
+    }
 }
 
 /// One `skills/run` ask, passed from its server's thread to the main loop,
@@ -2904,17 +2965,11 @@ fn serve_asks(
             loop {
                 match server.recv(Duration::from_millis(200)) {
                     Ok(Some(request)) => {
-                        let (answer, answered) = mpsc::channel();
-                        let ask = AnsweredAsk {
-                            body: request.body.clone(),
-                            answer,
-                        };
+                        let (ask, waits) = AnsweredAsk::of(request.body.clone());
                         if asks_in.send(ask).is_err() {
                             return;
                         }
-                        let answer = answered
-                            .recv_timeout(RUN_ANSWER_WITHIN)
-                            .unwrap_or_else(|_| Err("busy".into()));
+                        let answer = waits.answer(RUN_ANSWER_WITHIN);
                         if let Err(error) = server.reply(request, answer) {
                             eprintln!("pai-skills: {service} not answered: {error}");
                         }
@@ -3331,18 +3386,14 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             let _ = ask.answer.send(answer);
         }
         while let Ok(ask) = side.briefs.try_recv() {
-            let answer = brief_answer(engine, &ask.body);
-            if let Err(why) = &answer {
-                eprintln!("pai-skills: skills/brief refused: {why}");
-            }
-            let _ = ask.answer.send(answer);
+            ask.settle(pai_msgs::SkillsBriefRequest::SERVICE, |body| {
+                brief_answer(engine, body)
+            });
         }
         while let Ok(ask) = side.turns.try_recv() {
-            let answer = turn_answer(engine, &ask.body, clock::now_us());
-            if let Err(why) = &answer {
-                eprintln!("pai-skills: skills/turn refused: {why}");
-            }
-            let _ = ask.answer.send(answer);
+            ask.settle(pai_msgs::SkillsTurnRequest::SERVICE, |body| {
+                turn_answer(engine, body, clock::now_us())
+            });
         }
         // Turned off, by voice or in the app: what it had offered goes with it.
         if !side.offered.is_empty() {
@@ -9526,6 +9577,39 @@ mod tests {
         assert!(!stopped_on_its_way(&json!({"skill": "dance"}), "dance"));
         let warning = pai_skills::gate::WARNINGS[0];
         assert!(!stopped_on_its_way(&ask(json!(999)), warning));
+    }
+
+    /// Reviewer 5 on #12964: an ask told as `busy` stayed in the queue and was carried out all the
+    /// same, so a skill was off that the person had heard was not.
+    #[test]
+    fn an_ask_told_as_busy_is_never_carried_out() {
+        let turn = || AnsweredAsk::of(json!({"skills": ["sip-of-water"], "to": "off"}));
+        let off = || Ok(json!({"skills": {"sip-of-water": "off"}}));
+        let (ask, waits) = turn();
+        assert_eq!(waits.answer(Duration::from_millis(5)), Err("busy".into()));
+        ask.settle("skills/turn", |_| {
+            panic!("carried out after it was given up")
+        });
+
+        // One in hand as its time runs out is told as it went.
+        let (ask, waits) = turn();
+        let (begun_in, begun) = mpsc::channel();
+        let main_loop = std::thread::spawn(move || {
+            ask.settle("skills/turn", |body| {
+                begun_in.send(()).unwrap();
+                std::thread::sleep(Duration::from_millis(50));
+                assert_eq!(body["to"], "off");
+                off()
+            });
+        });
+        begun.recv().unwrap();
+        assert_eq!(waits.answer(Duration::from_millis(5)), off());
+        main_loop.join().unwrap();
+
+        // The main loop is gone: nobody waits for ever.
+        let (ask, waits) = turn();
+        drop(ask);
+        assert_eq!(waits.answer(Duration::from_millis(5)), Err("busy".into()));
     }
 
     /// Contract 0.115: the count moves when what `skills/brief` answers does, and is said again

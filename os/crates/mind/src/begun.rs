@@ -33,7 +33,7 @@ struct Read {
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
-    turnable: Vec<String>,
+    turnable: Vec<(String, String)>,
     running: Vec<pai_msgs::AppsTools>,
     /// The running apps' own phrases, and the installed ones' help ([`crate::app_phrases`]).
     phrases: Vec<pai_msgs::AppsTriggers>,
@@ -278,7 +278,13 @@ impl Mind {
         );
         let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
+<<<<<<< HEAD
         let (offered, catalog, running, (phrases, helps), (paged, turnable)) = offered.0;
+||||||| 1592641647
+        let (offered, catalog, running, (paged, turnable)) = offered.0;
+=======
+        let (offered, catalog, running, listed) = offered.0;
+>>>>>>> third/turn-skills
         let settings = rules::settings(&offered);
         Read {
             world: world.0,
@@ -290,10 +296,18 @@ impl Mind {
             skills: acts::skill_functions(&catalog, &settings),
             settings,
             running,
+<<<<<<< HEAD
             phrases,
             helps,
             paged,
             turnable,
+||||||| 1592641647
+            paged,
+            turnable,
+=======
+            paged: listed.paged,
+            turnable: listed.turnable,
+>>>>>>> third/turn-skills
             aware: aware.0,
             own: own.0,
             learned,
