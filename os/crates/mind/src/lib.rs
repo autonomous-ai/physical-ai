@@ -588,6 +588,9 @@ pub struct Act {
     pub verb: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setting: Option<String>,
+    /// [`pai_msgs::MindAct::looked_back`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looked_back: bool,
 }
 
 impl Act {
@@ -596,6 +599,7 @@ impl Act {
             actor: actor.to_owned(),
             verb: verb.to_owned(),
             setting,
+            looked_back: false,
         }
     }
 }
@@ -2475,9 +2479,13 @@ impl Mind {
                 }
             }
             self.whole_so_far(answer, told).await;
+            let before = answer.acts.len();
             let results = self
                 .act(turn, line, (&settings, &apps), (&calls, &asked), answer)
                 .await;
+            for act in &mut answer.acts[before..] {
+                act.looked_back = looks;
+            }
             for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
                 let ask = answer.ask_id(at);
                 answer.telling.result(&ask, &call.name, result);

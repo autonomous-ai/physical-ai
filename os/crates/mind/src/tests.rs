@@ -16130,6 +16130,31 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
     }
 }
 
+/// The decision says which acts a look back asked for, so that whoever counts them needn't guess (contract 0.414).
+#[tokio::test]
+async fn the_decision_says_which_acts_a_look_back_asked_for() {
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    }
+    .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+    .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let late = Turn::says(&["nothing"]).calling(acts::ACT, json!({"name": "nod"}));
+    let turns = vec![
+        Turn::says(&["Quieter, and a nod."]).calling("set_setting", quieter_asked()),
+        late.undone(),
+    ];
+    let (mind, ..) = acting(turns, stage);
+    let (decision, _) = hear(&mind, line("l-1", "Quieter please, and give me a nod.")).await;
+    let told: Vec<_> = (decision.acts.iter())
+        .map(|act| (act.actor.as_str(), act.looked_back))
+        .collect();
+    assert_eq!(told, [("actions", false), ("body", true)]);
+    let first = json!(decision.acts[0]);
+    assert!(first.get("looked_back").is_none(), "{first}");
+}
+
 /// A newer line, or the voice letting the answer go as at a stop or a mute, ends that look at once: nothing of it is
 /// done, and nobody waits its 3 s out (the PM's reader, 27 Dec).
 #[tokio::test]
@@ -19502,6 +19527,7 @@ fn a_personal_page_decision_names_the_operation_without_the_request() {
             actor: pai_msgs::Actor::Tasks,
             verb: verb.into(),
             setting: Some("accepted".into()),
+            looked_back: false,
         };
         act.check().unwrap();
     }

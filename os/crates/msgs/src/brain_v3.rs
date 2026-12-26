@@ -1909,6 +1909,10 @@ pub struct MindAct {
     pub verb: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setting: Option<String>,
+    /// A look back asked for it, once its words were out: they had said it, or it was asked, and nothing had been
+    /// called for it (contract 0.414).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looked_back: bool,
 }
 
 impl MindAct {
