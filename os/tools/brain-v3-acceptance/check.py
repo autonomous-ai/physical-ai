@@ -3960,17 +3960,10 @@ def scene_thought_gave_way(messages, report, args, requests):
     if not need(report, asked, "asked", "his question"):
         return
     ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice"]
-<<<<<<< ca31fd16d8de94354937acb14bc05ace03f39236
     gave = [m for m in ends if m.payload.get("outcome") == "dropped" and m.payload.get("why") == "user_interrupted"]
     # Its line comes while the mind still has the words: `pai-act` ends the talk, and the voice never hears of it.
     gave += [m for m in on(messages, "act/progress") if (m.payload.get("status"), m.payload.get("what"), m.payload.get("began"))
              == ("stopped", "talk", False) and m.payload.get("why") == "superseded"]
-=======
-    # Let go by the voice that had it, or by the mind that was still wording it: his line came first, the thinking is told the same.
-    gave = [m for m in ends if m.payload.get("outcome") == "dropped" and m.payload.get("why") in ("user_interrupted", "superseded")]
-    gave += [m for m in on(messages, "act/progress") if m.payload.get("kind") == "speech" and m.payload.get("status") == "stopped"
-             and m.payload.get("began") is False and m.payload.get("why") == "superseded"]
->>>>>>> 287ab25d8f88cc5ba7838be58da4d08511bc65a2
     if not report.check(bool(gave), "gave-way", "the remark was let go unheard as he spoke" if gave
                         else "no words let go as he spoke: the remark came too early or too late, or it was said"):
         return

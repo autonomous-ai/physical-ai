@@ -1260,16 +1260,11 @@ mod tests {
     /// heard at 0.59, and the model, told nothing of it, said the line was somebody else's.
     #[test]
     fn a_sound_near_its_name_is_told_and_no_other_line_changes() {
-<<<<<<< 44fc7268fb01051a4938f97ad72b2d591282ed27
-        let line = |nearly| Heard {
+        let line = |name| Heard {
             sounds: Sounds {
-                nearly,
+                name,
                 ..Sounds::default()
             },
-=======
-        let line = |name| Heard {
-            sounds: Sounds { name, stop: false },
->>>>>>> d4c8a34e87469a989ed00983510fdb08b3cd3d7b
             ..logo()
         };
         let without = told(&line(None));
@@ -1297,14 +1292,10 @@ mod tests {
     #[test]
     fn a_sound_like_a_stop_is_told_and_no_other_line_changes() {
         let line = |stop| Heard {
-<<<<<<< 44fc7268fb01051a4938f97ad72b2d591282ed27
             sounds: Sounds {
                 stop,
                 ..Sounds::default()
             },
-=======
-            sounds: Sounds { name: None, stop },
->>>>>>> d4c8a34e87469a989ed00983510fdb08b3cd3d7b
             ..logo()
         };
         let (without, with) = (told(&line(false)), told(&line(true)));
@@ -1440,14 +1431,10 @@ mod tests {
     #[tokio::test]
     async fn a_stop_is_an_answer_only_where_the_sound_was_like_one() {
         let heard = |stop| Heard {
-<<<<<<< 44fc7268fb01051a4938f97ad72b2d591282ed27
             sounds: Sounds {
                 stop,
                 ..Sounds::default()
             },
-=======
-            sounds: Sounds { name: None, stop },
->>>>>>> d4c8a34e87469a989ed00983510fdb08b3cd3d7b
             ..logo()
         };
         for (word, to, kind) in [
@@ -1534,14 +1521,10 @@ mod tests {
             (false, Some("the fox crept closer".to_owned()), false),
         ] {
             let heard = Heard {
-<<<<<<< 44fc7268fb01051a4938f97ad72b2d591282ed27
                 sounds: Sounds {
                     stop,
                     ..Sounds::default()
                 },
-=======
-                sounds: Sounds { name: None, stop },
->>>>>>> d4c8a34e87469a989ed00983510fdb08b3cd3d7b
                 saying,
                 ..logo()
             };

@@ -963,14 +963,9 @@ def first_minute_test():
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
     def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False, by_act=False):
         r = Recording().world(4.0)
-<<<<<<< ca31fd16d8de94354937acb14bc05ace03f39236
         if by_act:
             r.add(23.6, "act/progress", {"id": "s1-0", "status": "stopped", "kind": "speech", "what": "talk", "cause": "s1",
                                          "why": "superseded", "began": False, "at_us": int(23.6 * S), "took_ms": 0})
-=======
-        if let_go == "worded":
-            r.add(23.4, "act/progress", {"id": "s1-0", "status": "stopped", "kind": "speech", "what": "talk", "why": "superseded", "began": False})
->>>>>>> 287ab25d8f88cc5ba7838be58da4d08511bc65a2
         elif let_go:
             r.outcome(23.4, "d-1-s1", "d-1", who="voice", what="say.mind", outcome="dropped", why="user_interrupted")
         r.add(23.5, "voice/heard", {"text": "Hey Lamp, what time is it?", "finished": True})
@@ -1066,11 +1061,7 @@ def first_minute_test():
     expect("thought-reply-over: not called fails", reply_scene(over=True, why=None, answered=False), 1, "FAIL called-for-me")
 
     expect("thought-gave-way: let go, answered, told why and said after it, passes", gave_way_scene(), 0, "PASS said-after-s")
-<<<<<<< ca31fd16d8de94354937acb14bc05ace03f39236
     expect("thought-gave-way: let go before the voice had it passes", gave_way_scene(by_act=True), 0, "PASS gave-way")
-=======
-    expect("thought-gave-way: let go while it was worded, passes", gave_way_scene(let_go="worded"), 0, "PASS gave-way")
->>>>>>> 287ab25d8f88cc5ba7838be58da4d08511bc65a2
     expect("thought-gave-way: a remark that wasn't let go fails", gave_way_scene(let_go=False), 1, "FAIL gave-way")
     expect("thought-gave-way: a code in place of the reason fails", gave_way_scene(told=False), 1, "FAIL told-why")
     expect("thought-gave-way: a remark that is lost fails", gave_way_scene(remarks=0), 1, "FAIL said-after")

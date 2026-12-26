@@ -1681,10 +1681,7 @@ impl Call {
     pub fn sounds(&self, line: &str) -> Sounds {
         let known = self.lines.iter().find(|known| known.id == line);
         Sounds {
-<<<<<<< 44fc7268fb01051a4938f97ad72b2d591282ed27
             over_words: known.is_some_and(|line| line.over_words),
-            nearly: self.nearly_named(line),
-=======
             name: known.and_then(|line| {
                 let (at, score) = self.best_hearing(line)?;
                 // A detector may start before speech was noticed. Keep the
@@ -1692,7 +1689,6 @@ impl Call {
                 let offset = (i128::from(at) - i128::from(line.start_us)) / 1_000;
                 Some((i64::try_from(offset).ok()?, score))
             }),
->>>>>>> d4c8a34e87469a989ed00983510fdb08b3cd3d7b
             stop: known.is_some_and(|line| line.sound_open || line.reconsider.is_some()),
         }
     }

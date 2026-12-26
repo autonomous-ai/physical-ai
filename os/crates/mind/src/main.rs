@@ -269,15 +269,11 @@ fn run(args: Args) -> Result<(), String> {
     // Counted with the talk's model asked first, and not with the stream's alone, which takes nearly every line that
     // nobody answered (Bench M2 (b) on #12992, 26 Dec).
     let answered_within = (talks.is_some()).then_some(pai_mind::call::ANSWERED_WITHIN);
-<<<<<<< e66faf1d85eb1464aa4a8ba704f2ffa7d13ad3df
-    let asking = match stream {
-=======
     match thinks_first(&args) {
         Ok(model) => mind.thinks_first_with(model),
         Err(why) => eprintln!("pai-mind: nobody to ask what a line lets the lamp off: {why}"),
     }
-    let asking = match asked_model(&args) {
->>>>>>> f043dd40dac539ae22ce1ae10a559619076d7b1e
+    let asking = match stream {
         Ok(model) => Some(Asking {
             model: Arc::new(model.at_temperature(0.0)),
             talks,
@@ -451,11 +447,6 @@ async fn chat_door(listen: SocketAddr, mind: Arc<Mind>, login_callers: bool) {
     }
 }
 
-<<<<<<< e66faf1d85eb1464aa4a8ba704f2ffa7d13ad3df
-/// The stream's own model, by its line in the door: asked whom a line was said to, at temperature 0, as it was counted
-/// (`pai_mind::for_me`), and behind the talk's, as the talk's is.
-fn stream_model(args: &Args) -> Result<ChatModel, String> {
-=======
 /// The stream's own model, thinking a little before it answers.
 fn thinks_first(args: &Args) -> Result<Arc<dyn Model>, String> {
     let settings = args.second_config.as_deref().ok_or("no --second-config")?;
@@ -466,10 +457,9 @@ fn thinks_first(args: &Args) -> Result<Arc<dyn Model>, String> {
     Ok(Arc::new(chat))
 }
 
-/// The model asked whom a line was said to: the stream's own, by its line in the door, at
-/// temperature 0, as it was counted (`pai_mind::for_me`).
-fn asked_model(args: &Args) -> Result<Arc<dyn Model>, String> {
->>>>>>> f043dd40dac539ae22ce1ae10a559619076d7b1e
+/// The stream's own model, by its line in the door: asked whom a line was said to, at temperature 0, as it was counted
+/// (`pai_mind::for_me`), and behind the talk's, as the talk's is.
+fn stream_model(args: &Args) -> Result<ChatModel, String> {
     let settings = args.second_config.as_deref().ok_or("no --second-config")?;
     let (line, from) = door::line(door::PROGRAM, &args.models)?
         .ok_or_else(|| format!("no line for {} in the door", door::PROGRAM))?;

@@ -536,10 +536,6 @@ impl Asking {
             return false;
         };
         let sounds = Sounds {
-<<<<<<< 44fc7268fb01051a4938f97ad72b2d591282ed27
-=======
-            name: None,
->>>>>>> d4c8a34e87469a989ed00983510fdb08b3cd3d7b
             stop: true,
             ..Sounds::default()
         };
