@@ -8,6 +8,7 @@ a person spoke, so the question is the old one without "nobody", and whose voice
 it was said (speech to text; 0.5 for our own reader, up to 1.0 for Nova: Hearing, #12992), the next question goes out as soon as the last answer is back, with the words there are by then, if there are new ones, and
 each answer takes as long as it really took. The light is on from a yes to the next no. `at the end` is today: one question, `--pause` seconds after the last word.
 
+Once for each model, the talk's and `deepseek-flash` (--model deepseek-flash, with its own --url and --key-file): on the PM's lines between others the first is wrong in 28 of 77, the other in 6 to 9.
 No line's words are printed but with --each. With --dry it prints two asks and asks nobody."""
 import argparse, concurrent.futures, importlib, json, os, re, statistics, sys, time, urllib.request
 
@@ -112,8 +113,9 @@ def played(answers, count, lag, pause):
 
 
 def ask(given, key, asks, text):
-    body = {"model": given.model, "messages": [{"role": "system", "content": asks}, {"role": "user", "content": text}], "temperature": 0, "max_tokens": 8,
-            "chat_template_kwargs": {"enable_thinking": False}}
+    body = {"model": given.model, "messages": [{"role": "system", "content": asks}, {"role": "user", "content": text}], "temperature": 0, "max_tokens": 8}
+    # Each is told in its own way not to think first, as `pai-mind` tells it (`model.rs`).
+    body |= {"thinking": {"type": "disabled"}} if "deepseek" in given.model else {"chat_template_kwargs": {"enable_thinking": False}}
     request = urllib.request.Request(given.url, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + key})
     for turn in range(3):
         begun = time.time()
@@ -148,7 +150,8 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(given.at_once) as pool:
         said = dict(zip(texts, pool.map(lambda one: ask(given, key, asks[one[0]], one[1]), texts)))
     none = sum(word is None for word, _ in said.values())
-    print(f"{len(texts)} asks, {none} with no answer, the middle one {statistics.median(s for _, s in said.values()):.2f} s\n")
+    times = sorted(seconds for word, seconds in said.values() if word is not None) or [0.0]
+    print(f"{given.model}: {len(texts)} asks, {none} with no answer, the middle one {statistics.median(times):.2f} s, nine in ten within {times[int(0.9 * (len(times) - 1))]:.2f} s\n")
     print("Its light, for each kind of line: on at any time / the middle one's seconds after the first word / on and off more than once / on after the whole line\n")
     kinds = list(dict.fromkeys(one[0] for one in every))
     print("| way |", " | ".join(kinds), "|\n|---|" + "---:|" * len(kinds))
