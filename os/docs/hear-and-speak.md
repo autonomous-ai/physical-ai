@@ -245,7 +245,7 @@ the first build that has it, asked of git: `7-h` is `first/build-7-h`. The state
 | Its own voice begins no line; the volume's folder | `hearing-dec-22/not-known-is-nobody` `468522361e` | 7-f | Hearing |
 | Every word whole; is there a person in the sound | `hear-2/three-on-6` `ed9c3631f6` | 7-f | Hear 2, Sounds |
 | A line is one voice's words: the radio beside somebody, a second person | `hear-2/hearing-on-7` `a352ee5cf9`; the radio: `radio/whose-words` | no | Hear 2, Radio |
-| Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/where-they-went` `f22a27c8d6` | no | World |
+| Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/for-build-7-b` `86f1cc37a8` | no | World |
 | What people's own programs read: `voice/heard`, `voice/said`, `voice/mute`, `room/state`, the camera's picture | `blue/bridge-joined-2` | 7-f | the laptop team |
 | What people's own programs have it say | `blue/voice-say-7e` `46713df917` | no | the laptop team |
 | The half hour after somebody said that they are in need: no greeting, no news, no words of a skill or a program that nobody asked for | `brain-loop/in-need-7g` `e5cb02ad84` | no | Brain Loop |
@@ -255,12 +255,15 @@ the first build that has it, asked of git: `7-h` is `first/build-7-h`. The state
 | The connection to its voice is open before the first words | `hearing-dec-22/voice-ready-early` `0036615509` | 7-f | Hearing |
 | The character somebody wrote for it in the app (`/etc/pai/setup/character`) | `mood-2/character-from-the-app` `c373e1a900` | no | Mood 2 |
 | Which model and which agent it runs on, when asked | `stage/what-it-runs-on` `d246847af0` | no | Stage |
-| That two or more voices spoke in the last minute (`voices_recent`) | `world/where-they-went` `f22a27c8d6` | no | World |
 | How the air is, dust and all; that it has no air sensor, or can't feel the air now | `results/air` `ec70dcf77c` (0.362) | no | the Playground's results |
 | Which part of it is unwell, all of them, in words for people; that it can't get up by itself and what it needs: with the one door the body asks for no line, so nobody else says it | `bus/what-is-not-well-7` `c2c55eb492` | no | Bus |
 | What it lately read or wrote in somebody's mail and calendar: it is the agent's work now, told with all other work (`tasks/progress`), until the lamp starts again | `welcome/joined-7` `4ef2eab0b3` | no | Builder 2b |
-| How a feeling sounds, in its sentence | `hearing-dec-22/for-build-7-feeling` `8719830d49` | no | Mood 2, Hearing |
-| Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | `world/signed-out-7` `d79f1e3c59`; its sentence is in since 7-e | no | World, Brain Loop |
+| An answer doesn't wait 4 s for a line that was judged long ago: `pai-mind` looks for that verdict on `voice/turn`, which only the old voice says (`bus_door.rs`, `newer_line_pending`) | none yet | no | Brain Loop |
+| The code itself: `pai-skills` built on 106 places of `os/crates/voice` | `customize/skills-no-voice` | no | Customize |
+| The code itself: `pai-speak` and `pai-sound` compared themselves with it | `hearing-dec-22/without-the-old-voice` `3c6d605c37` | no | Hearing |
+| The code itself: the tests of `pai-memory`, `pai-control`, `pai-cloud`, `pai-update`, `pai-sim`, and `pai-voice-eval` | being written | no | Builder #2, voice-removals-b |
+| How a feeling sounds, in its sentence | `699c196a6f`, over 7-h | no | Mood 2, Hearing |
+| Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | `world/signed-out-7` `d79f1e3c59` (0.343) | no | World, Brain Loop |
 | "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | `f4cbac26a9` (0.263) | 7-f | Builder #2 |
 | The body keeps still beside somebody after words of self-harm: the talk asks `pai-act` for stillness, and nobody else gets the body meanwhile | `brain-loop/in-need-7g` `e5cb02ad84` | no | Brain Loop, Bus |
 | How long its answers take, in the reports: `pai-cloud` works it out from `hearing/line` and `speaker/played` | none yet | last of all | Bus |
