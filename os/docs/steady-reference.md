@@ -80,7 +80,8 @@ on lamp-4ace that day: 35 pauses for nothing against 3.
 
 **Not shown:** a running lamp; the lamp's own voice (a Mac's voice told these
 stories); another lamp; the cost on the lamp's processor. On an M-series Mac it is
-0.04 ms for a block of 10 ms, and about 1 ms for the block with the look.
+0.025 ms for a block of 10 ms, and 0.15 to 0.35 ms for the longest: a look is
+spread over three blocks.
 
 ## What exists and what we take
 
