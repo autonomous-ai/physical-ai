@@ -1799,12 +1799,12 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         Err(_) => make_clock(dir)?,
     };
     let bus = clock.bus(&root)?;
-    // The schedule takes a reminder only from pai-voice, and pai-gate a mute from pai-controls: a
+    // The schedule takes a reminder from the mind and a few others by name, and pai-gate a mute from pai-controls: a
     // scene with either goes in the parts' table as that part (units.rs), as it
     // must on Linux, where a process pai-sim did not start is in no row and is
     // refused.
     if sets_a_reminder(&events) {
-        crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
+        crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-mind")?;
     }
     if mutes(&events) {
         let button = &GateMuteRequest::CALLERS[0];
@@ -2071,13 +2071,12 @@ mod tests {
             "schedule/call",
             "pai_msgs/ScheduleCall",
             "schedule",
-            // The product's callers are pai-actions, pai-voice and pai-cloud;
             // `root` is a user every test machine has.
-            &[Writer::new("pai-voice.service", "root")],
+            &[Writer::new("pai-mind.service", "root")],
             Caller {
                 pid: 1,
                 uid: 0,
-                unit: Some("pai-voice.service".into()),
+                unit: Some("pai-mind.service".into()),
             },
         )
         .unwrap();

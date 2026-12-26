@@ -104,7 +104,7 @@ pub fn speaker_state_topics() -> Vec<(&'static str, Declaration)> {
 /// The speaker's volume as the person and every caller see it
 /// (`speaker/volume`): `volume` is 0 to 100 of what the lamp allows (its
 /// ceiling), as the app's slider and pai-control's `volume` op set it, and
-/// `muted` is a volume of nothing. pai-voice, the only writer of the
+/// `muted` is a volume of nothing. pai-sound, the only writer of the
 /// speaker's control, says it once it starts and after each change it makes,
 /// asked by the voice, the app or a paired computer, so a reader such as
 /// pai-control's `volume.changed` sees every change without reading the

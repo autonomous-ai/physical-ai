@@ -407,7 +407,7 @@ impl Actor {
     pub const SCHEDULE_CHANGE_MOST: usize = 8192;
 
     /// The changes of the speaker's volume, each asked by its name (an ask's `call`) and done by
-    /// `pai-voice`: the talker's, then the app's and a paired computer's.
+    /// `pai-sound`: the talker's, then the app's and a paired computer's.
     pub const VOLUME_CALLS: [&str; 7] = [
         "volume_up",
         "volume_down",
@@ -664,7 +664,7 @@ pub enum TurnState {
 }
 
 /// The turn (`hearing/turn`): where the line a person is saying is, so the
-/// body can nod at a pause and stop at a cut-in. Written by `pai-voice`
+/// body can nod at a pause and stop at a cut-in. Written by `pai-hear`
 /// every 100 ms while a line is open, and once as it ends; read by
 /// `pai-expression` and `pai-world`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -962,7 +962,7 @@ impl SttUse {
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
-/// said to it or not. Written by `pai-voice`, and by `pai-mind` for a line typed on the lamp; read by `pai-thought` and `pai-mind` (its
+/// said to it or not. Written by `pai-hear`, and by `pai-mind` for a line typed on the lamp; read by `pai-thought` and `pai-mind` (its
 /// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
 /// (for `world/state`'s `happened`, and that somebody spoke), `pai-attention` and `pai-memory` (never them).
 /// `pai-eyes`, `pai-setup` and `pai-update` go by it that somebody spoke, `pai-body` and `pai-skills` by a spoken yes too. `who` is null unless the eyes saw that person saying the line:
@@ -1242,7 +1242,7 @@ pub enum OverWhat {
 }
 
 /// Whether somebody who paused in a line still open has finished (`call/pause`), by their words so
-/// far: the answer to `hearing/line`'s `until_us`. Written by `pai-mind`; read by `pai-voice`, which
+/// far: the answer to `hearing/line`'s `until_us`. Written by `pai-mind`; read by `pai-hear`, which
 /// ends the line there or lets it stay open. A topic of its own, for `call/verdict` says of a line
 /// whether it was called, and here that may not be known yet. While they stay quiet, a `no` may be
 /// followed by another answer on the same pause.
@@ -1319,8 +1319,8 @@ pub enum Finished {
 /// its words are known: by the lamp's name heard in its sound, a tap on the
 /// head, or the conversation's window; or, with none of these, by the
 /// stream, which has read the words: that waits for its step. Written by `pai-mind`, once for each
-/// line; read by `pai-voice`, which sends a line to be transcribed only
-/// once it is called, and by `pai-attention`. A paired computer's turn has
+/// line; read by `pai-hear`, which has a line's sound read again whole
+/// once it is called, by `pai-gate` and by `pai-attention`. A paired computer's turn has
 /// its settled verdict alone (contract 0.114).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CallVerdict {

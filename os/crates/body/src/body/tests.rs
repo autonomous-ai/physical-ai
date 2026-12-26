@@ -832,7 +832,7 @@ fn a_servo_capped_at_50_runs_at_its_cap_and_the_start_goes_on() {
 
 /// Without the fix the same lamp stopped before moving, the read back
 /// naming the cap, as lamp-5ee8's did (`profile read back as …`): the test
-/// above is the one that fails on pai-voice before #7946. Here, a servo with
+/// above is the one that fails before #7946. Here, a servo with
 /// the usual cap runs at the 60 asked, and nothing is said.
 #[test]
 fn a_servo_with_the_usual_cap_runs_at_what_is_asked() {
@@ -16116,7 +16116,7 @@ fn a_joint_that_really_warms_still_stops_after_its_hot_steps() {
 
 /// A low first read does not hide real heat: the servo really at 70, only
 /// its first read 40. 70 stays, so after `temperature_steps` reads it is
-/// the good reading, and heat stops the run as on pai-voice.
+/// the good reading, and heat stops the run.
 #[test]
 fn a_joint_really_at_70_after_a_first_read_of_40_still_stops_on_heat() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
@@ -16132,7 +16132,7 @@ fn a_joint_really_at_70_after_a_first_read_of_40_still_stops_on_heat() {
 }
 
 /// A jump that stays is not dropped for ever: 45, then 70 from 1.5 s, and
-/// a steady 150, each end on heat as on pai-voice.
+/// a steady 150, each end on heat.
 #[test]
 fn a_jump_that_stays_becomes_the_reading_and_stops_on_heat() {
     for to in [70, 150] {
@@ -17062,7 +17062,7 @@ fn a_cool_joint_glitching_within_the_flap_window_runs_ten_minutes() {
 
 /// A sensor whose reads are all 4 to 10 from a stale good one is still
 /// unreadable: last good 60, then 64 and 70 by turns (a joint really at
-/// 70), ends on `BadTemperature` within about a second, as on pai-voice;
+/// 70), ends on `BadTemperature` within about a second;
 /// a flap holds only next to its good value. So does the 60/64 flap after
 /// a last good 55, which never reads 55 again.
 #[test]
@@ -17096,7 +17096,7 @@ fn reads_within_the_flap_window_of_a_stale_good_one_still_stop() {
 /// never repeat within 2 are bad reads, though the 60 comes back. A joint
 /// really near 70 read as 64 to 70 at random with its last good 60 again
 /// one read in 8, or as 64 and 70 by turns with 60 once in 3, 6, 8, 11 or
-/// 12, ends on `BadTemperature` within about 3 s, as on pai-voice.
+/// 12, ends on `BadTemperature` within about 3 s.
 #[test]
 fn lone_flaps_around_a_good_value_that_returns_still_stop() {
     let mut seed: u32 = 0x5eed_1e57;
@@ -27445,7 +27445,7 @@ fn a_kept_down_lamps_long_thinking_moves_nothing() {
     lamp.arm_moves = true;
     lamp.overload_clears = 3;
     // The elbow warms a degree each 0.1 s to one over the body's heat stop
-    // (46 to 63 under a stop of 62; #8828 moved the stop to 69 on pai-voice
+    // (46 to 63 under a stop of 62; #8828 moved the stop to 69
     // and lifted its own such climbs to 53 to 70), then cools a degree a
     // second from 62.
     let stop = Standing::TEMPERATURE;

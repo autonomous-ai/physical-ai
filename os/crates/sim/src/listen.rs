@@ -1,7 +1,7 @@
-//! A local speech-to-text service for the real voice's SECOND route on a
+//! A local speech-to-text service for the lamp's voice on a
 //! desktop (sim-3-P4 step 2; the first builder on #6811, 13 Nov 18:44). It
-//! speaks the part of Deepgram's streaming protocol the route uses
-//! (`crates/voice/src/second_provider/net/stt.rs`): a WebSocket on
+//! speaks the part of Deepgram's streaming protocol `pai-hear` uses
+//! (`crates/hear/src/stream.rs`): a WebSocket on
 //! `/ws/audio/transcriptions` (the route's path when `stt_base_url` is set)
 //! or `/v1/listen`, binary linear16 16 kHz mono audio in, the text messages
 //! `Finalize`, `CloseStream` and `KeepAlive`, and `Results` and
