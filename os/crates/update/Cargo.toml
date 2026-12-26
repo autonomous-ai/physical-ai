@@ -32,6 +32,8 @@ serde.workspace = true
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 serde_json = { workspace = true, features = ["raw_value"] }
 pai-bus = { path = "../bus" }
+# What the updater has to say, asked of `pai-act` (`pai_ipc::speak`).
+pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
 # Ed25519 signatures and SHA-256. Already in the workspace through rustls; no
 # other cryptography is taken in.
@@ -58,6 +60,8 @@ tempfile = "3"
 # A stand-in pai-tasks named in the kernel's place (openclaw_install's
 # bus test, #10152).
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# A test's `pai-act` (`speak::fake_act`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # Exercise the real reminder store across a move and return.
 pai-schedule = { path = "../schedule" }
 # Read installed Store records and stop marks across a migration.

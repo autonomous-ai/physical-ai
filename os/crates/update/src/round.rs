@@ -45,6 +45,7 @@ use crate::{
     unit::{self, Program},
     world::{Clock, Disk, Ears, Systemd},
 };
+use pai_msgs::ActStatus;
 use ring::digest;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -3042,11 +3043,15 @@ impl Run<'_, '_> {
         }
     }
 
-    /// An Update now's moment for the voice (#7517), once a round: up to
-    /// [`crate::update_now::GIVE_WAY_MOST`] for
-    /// [`crate::update_now::GIVE_WAY_QUIET`] of quiet, watched afresh, so a
-    /// voice talking with someone can say it is updating and end its turn.
-    /// A lamp asleep or muted is quiet at once. Past it, the switch goes on
+    /// The lamp's moment before the switch (#7517), once a round, up to
+    /// [`crate::update_now::GIVE_WAY_MOST`]. For a person's Update now the
+    /// lamp is asked to say that it is being updated, as any program asks it:
+    /// a line at `pai-act`, which tells how it goes. Said, the switch goes on
+    /// at once. Words once begun have the moment anew, to be said to their end, and
+    /// a lamp that isn't quiet as the moment ends gets it once more.
+    /// Not said (muted, the slide closed), or for Auto update, it goes on after
+    /// [`crate::update_now::GIVE_WAY_QUIET`] of quiet, watched afresh; a lamp
+    /// asleep or muted is quiet at once. Past the moment, the switch goes on
     /// anyway.
     fn give_way(&mut self) {
         if self.gave_way {
@@ -3061,12 +3066,77 @@ impl Run<'_, '_> {
         self.tell_waiting(Some(pai_msgs::UpdateRound::WAITING_GIVE_WAY));
         let start = self.world.clock.now_ms();
         self.quiet = Quiet::new(start);
-        let until = start + crate::update_now::GIVE_WAY_MOST.as_millis() as u64;
+        let most = crate::update_now::GIVE_WAY_MOST.as_millis() as u64;
+        let mut until = start + most;
+        // A lamp without the action layer has nobody to ask.
+        let mut telling = self.asked_now
+            && self.one_runs(&["pai-act.service"]) == Some(true)
+            && self.world.ears.ask_to_tell();
+        let (mut begun, mut longer) = (false, false);
         loop {
+            let now = self.world.clock.now_ms();
+            if telling {
+                // In the middle of an answer, its own turn comes as that one ends, and between the two the
+                // voice rests while the words are made: one moment more, by the quiet the switch asks anyway.
+                // A single one, as a broken voice may say for good that it speaks.
+                let quiet = self
+                    .quiet
+                    .for_at_least(crate::update_now::GIVE_WAY_QUIET, now);
+                if now >= until
+                    && self.quiet.seen(now)
+                    && quiet.is_err()
+                    && !std::mem::replace(&mut longer, true)
+                {
+                    until += most;
+                }
+                match self.world.ears.told() {
+                    Some(ActStatus::Done) => {
+                        self.say(&format!("{asked}: the lamp said so; switching"));
+                        break;
+                    }
+                    Some(ActStatus::Failed | ActStatus::Stopped) => telling = false,
+                    Some(ActStatus::Started) => {
+                        // The moment anew, to say it whole. Its last: a voice that broke in the middle tells no
+                        // end and is never quiet, and this update may be what mends it.
+                        if !std::mem::replace(&mut begun, true) {
+                            self.quiet = Quiet::new(now);
+                            until = now + most;
+                            longer = true;
+                        }
+                        // Silent though nobody told its end: there is no sentence left to cut.
+                        let quiet = crate::update_now::GIVE_WAY_QUIET;
+                        if self.quiet.for_at_least(quiet, now).is_ok() {
+                            self.say(&format!("{asked}: the lamp is silent; switching"));
+                            break;
+                        }
+                        if now >= until {
+                            self.world.ears.tell_no_more();
+                            self.say(&format!(
+                                "{asked}: begun, and no end of it in {} s; switching anyway",
+                                most / 1000
+                            ));
+                            break;
+                        }
+                        self.listen(LOOK_EVERY);
+                        continue;
+                    }
+                    Some(ActStatus::Waits) | None if now >= until => {
+                        self.world.ears.tell_no_more();
+                        self.say(&format!(
+                            "{asked}: not said in {} s; switching anyway",
+                            (until - start) / 1000
+                        ));
+                        break;
+                    }
+                    Some(ActStatus::Waits) | None => {
+                        self.listen(LOOK_EVERY);
+                        continue;
+                    }
+                }
+            }
             if !self.voice_running() {
                 break;
             }
-            let now = self.world.clock.now_ms();
             match self
                 .quiet
                 .for_at_least(crate::update_now::GIVE_WAY_QUIET, now)
@@ -3078,7 +3148,7 @@ impl Run<'_, '_> {
                 Err(why) if now >= until => {
                     self.say(&format!(
                         "{asked}: no quiet in {} s ({why}); switching anyway",
-                        crate::update_now::GIVE_WAY_MOST.as_secs()
+                        (until - start) / 1000
                     ));
                     break;
                 }

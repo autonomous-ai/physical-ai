@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-updates", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -2974,9 +2974,11 @@ def scene_act_turns(messages, report, args, requests):
             waited, given = (next((t for t in its if t.payload.get("turn") == turn), None) for turn in ("waits", "given"))
             looked = waited and next((m for m in on(messages, "robot/outcome") if m.n > waited.n
                                       and str(m.payload.get("ask", "")).startswith("attention-")), None)
-            report.check(bool(looked and given and looked.n < given.n), "glance-waits", f"the glance inside the turn to the arrival: {told(glance)}; "
+            # By their times: the turn's end and the next one given may be of one moment, recorded in either order.
+            after = bool(looked and given and looked.at_us <= given.at_us)
+            report.check(after, "glance-waits", f"the glance inside the turn to the arrival: {told(glance)}; "
                          + ("that turn's end not heard after it was asked" if not looked else
-                            "given once that turn ended" if given and looked.n < given.n else "not given after that turn's end")
+                            "given once that turn ended" if after else "not given after that turn's end")
                          + (f"; the look at who came was {looked.payload.get('outcome')} ({looked.payload.get('why')}) "
                             f"{(looked.payload.get('took_ms') or 0) / 1000:.1f} s after it was asked" if looked and looked.payload.get("outcome") != "did" else ""))
             end = went.get(glance.payload.get("id"))
@@ -5414,6 +5416,47 @@ def mutes_judged(messages, report, cases, restarts=False):
         one_case(report, f"mute-{number}", wrong, f"{case['when']}, {(end - start) / 1e6:.1f} s: shut, silent, and open again")
     if shut_after:
         report.say("INFO", "shut-after", f"longest {max(shut_after):.1f} s")
+
+
+def scene_made_updates(messages, report, args, requests):
+    """Each moment the updater gives the lamp: Update now pressed, the lamp says once, to its end and within that moment, that it goes;
+    muted, or for an update nobody asked for, not a word of it, nor any other word of its own. Stopped, it is cut and isn't said again; with the action layer started again meanwhile, once at most."""
+    cases, rounds = the_cases(report, args), []
+    for m in on(messages, "update/status"):
+        if m.payload.get("round"):
+            rounds.append([m.at_us, None, m.payload["round"].get("started_at_unix_ms")])
+        elif rounds and rounds[-1][1] is None:
+            rounds[-1][1] = m.at_us
+    if not report.check(len(rounds) == len(cases) and all(end for _, end, _ in rounds), "every-update-played",
+                        f"{len(rounds)} of {len(cases)} rounds on `update/status`"):
+        return
+    ended = on(messages, "robot/outcome")
+    for number, (case, (start, end, began)) in enumerate(zip(cases, rounds), 1):
+        its = [m for m in ended if str(m.payload.get("ask")).startswith(f"update-{began}-")]
+        told, wrong = [m for m in its if m.payload.get("outcome") == "did"], []
+        if not case["told"]:
+            if told or any(m.payload.get("heard") for m in its):
+                wrong.append("it told of it")
+            # A line is told as it ends: what it was saying already isn't said for this.
+            spoke = [m.payload.get("state") for m in on(messages, "voice/state") if m.at_us < start][-1:] == ["speaking"]
+            others = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and start <= m.at_us <= end]
+            if others[1 if spoke else 0:]:
+                wrong.append("it said something else")
+        elif case["told"] == "cut":
+            ends = [m.payload.get("outcome") for m in its]
+            if told or not {"stopped", "cut"} & set(ends):
+                wrong.append(f"not cut by the stop: its asks ended {ends}")
+        elif case["told"] == "once at most":
+            if len(told) > 1:
+                wrong.append(f"told {len(told)} times")
+        elif len(told) != 1:
+            ends = ", ".join(sorted({str(m.payload.get("why") or m.payload.get("outcome")) for m in its}))
+            wrong.append(f"told {len(told)} time(s), {'its asks ended: ' + ends if its else 'no ask of it ended'}")
+        elif told[0].at_us > end:
+            wrong.append(f"told to its end {(told[0].at_us - end) / 1e6:.1f} s after the lamp went")
+        one_case(report, f"update-{number}", wrong, f"{case['when']}: " +
+                 (f"told by {(told[0].at_us - start) / 1e6:.1f} s" if case["told"] and told
+                  else "cut by the stop" if case["told"] == "cut" else "not a word of it"))
 
 
 # How late an arrival may be told: they see at once whether the lamp noticed. A face beside another is told once it has stayed.
