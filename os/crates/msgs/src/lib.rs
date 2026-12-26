@@ -70,6 +70,7 @@ pub use services_linked::*;
 pub use services_read::*;
 
 mod act_holds;
+pub mod address;
 pub use act_holds::*;
 mod act_progress;
 pub use act_progress::*;
