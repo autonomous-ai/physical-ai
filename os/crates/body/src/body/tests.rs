@@ -426,22 +426,22 @@ impl Lamp {
             if let Some((costly, rest, turning)) = self.costs
                 && costly == index
             {
-                let mut load = rest;
+                let (mut load, mut pressed) = (rest, 0.0);
                 if let Some((_, _, more, share)) = self
                     .against
                     .filter(|(from, until, ..)| (*from..*until).contains(&now))
                 {
                     moved *= share;
-                    load += more;
+                    pressed = more;
                 }
                 if step > 0.0 {
                     let share = (step / TICK.as_secs_f32()).min(1.0);
                     self.turning += (moved.abs() / step - self.turning) * share;
                 }
                 load += turning * self.turning;
-                // On its way down the head's weight does the motor's work.
+                // On its way down the head's weight does the motor's work. A hand is felt either way.
                 let lowered = index == PITCH && wanted > servo.position;
-                servo.load = if lowered { rest } else { load } as u16;
+                servo.load = (pressed + if lowered { rest } else { load }) as u16;
             }
             servo.position += moved;
             for &(walled, at) in self.wall.iter().chain(&self.walls) {
@@ -19342,6 +19342,91 @@ fn a_hand_on_the_moving_head_stops_the_move() {
         match felt {
             Some(at) => assert!(hand && at >= from && at <= from + ms(220), "{at:?}"),
             None => assert!(!hand),
+        }
+    }
+}
+
+/// A hand on the head while the arm is in the middle of a quick swing (Reviewer 4 on #12964). Nobody touches the arm: its
+/// goal slows down as at the end of any move. It lags and sags behind its goal, so taken from where it is, it would jump
+/// back 65 to 140 counts in one step.
+#[test]
+fn a_hand_on_the_head_does_not_stop_the_arm_with_a_jerk() {
+    static SWINGS: Clip = Clip {
+        name: "swings",
+        step_ms: 400,
+        frames: &[
+            [0; 5],
+            [60, 0, 0, 40, 90],
+            [-60, 0, 0, -40, -90],
+            [60, 0, 0, 40, 90],
+            [-60, 0, 0, -40, -90],
+            [60, 0, 0, 40, 90],
+            [-60, 0, 0, -40, -90],
+            [0; 5],
+        ],
+    };
+    let ms = Duration::from_millis;
+    for hand_at in [12_000, 12_100, 12_200, 12_300, 12_400, 12_500] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(18));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        lamp.short = Some((Joint::ElbowPitch.index(), 35.0));
+        lamp.costs = Some((PITCH, 130.0, 0.29));
+        lamp.against = Some((ms(hand_at), ms(14_000), 150.0, 0.0));
+        let time = clock.time.clone();
+        let mut asked = false;
+        let (mut fates, mut arm) = (Vec::new(), Vec::new());
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                give_way: Some(GiveWay::Return),
+                force: Some(600),
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 0)),
+            move || {
+                let due = !asked && time.get() >= ms(11_500);
+                asked |= due;
+                let asked = Asked {
+                    gesture: due.then_some(&SWINGS),
+                    ..Asked::default()
+                };
+                (asked, Priority::Person)
+            },
+            |glimpse| {
+                if glimpse
+                    .gesture_fates
+                    .iter()
+                    .any(|(_, why)| why == crate::moves::ENDED_BY_HAND)
+                {
+                    fates.push(arm.len());
+                }
+                arm.push(glimpse.arm_goals.map(i32::from));
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let [ended] = fates[..] else {
+            panic!("{hand_at}: ended {fates:?} {report:?}");
+        };
+        for joint in 0..2 {
+            let steps: Vec<i32> = (arm.windows(2))
+                .map(|two| two[1][joint] - two[0][joint])
+                .collect();
+            let change = |from: usize, to: usize| {
+                let changes = steps[from..to]
+                    .windows(2)
+                    .map(|two| (two[1] - two[0]).abs());
+                changes.max().unwrap()
+            };
+            let (before, after) = (change(ended - 25, ended - 3), change(ended - 3, ended + 40));
+            assert!(
+                after <= before.max(4),
+                "{hand_at} joint {joint}: {before} {after}"
+            );
         }
     }
 }

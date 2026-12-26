@@ -13447,9 +13447,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             };
             let touched = limping && contact[index] >= CONTACT_STEPS;
             let resisted = over_load[index] >= limits.load_steps.max(1);
-            // Something is in the way of a move: the move ends there, whoever asked for it, and the lamp eases back
-            // from where its joints are. On at the speed it had, it would push into the hand again. A joint that
-            // gives way with no move playing does so below.
+            // Something is in the way of a move: the move ends there, whoever asked for it, and the lamp eases back. A
+            // joint that gives way with no move playing does so below.
             if in_a_hand
                 && resisted
                 && !held[index]
@@ -13472,16 +13471,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         },
                     );
                 }
-                arm_lead.clear();
-                gesture_now = std::array::from_fn(|slot| {
-                    let pose = if slot < 3 {
-                        under_move[slot]
-                    } else {
-                        arm_under[slot - 3]
-                    };
-                    f32::from(samples[crate::travel::ORDER[slot].index()].position) - pose
-                });
-                easing_out = Some((0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT));
+                // The joint in the hand stays where that has it. The others, the arm above all, are in nobody's: they
+                // lag behind their goals, and slow down from there as at the end of any move.
+                let mut speed = gesture_moved;
+                gesture_now[index] = f32::from(is.position) - under_move[index];
+                speed[index] = 0.0;
+                easing_out = Some((0, gesture_now, speed, GESTURE_STEP, EASE_OUT));
                 over_load[index] = 0;
                 off_track[index] = 0;
                 continue;
