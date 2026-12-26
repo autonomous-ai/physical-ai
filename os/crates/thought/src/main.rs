@@ -1374,7 +1374,8 @@ fn run(args: Args) -> Result<(), String> {
                 moments.came(&id, came);
             }
             let wall = pai_mind::clock::wall_ms();
-            view.asked = pai_thought::day::holds(&newest_day.timed, zone.as_ref(), wall);
+            let asked = newest_day.asked_beside(&view.world);
+            view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             view.kept = moments.told(now);
             view.kept_since_us = moments.since_us();
             if handing.as_ref().is_none_or(|task| task.is_finished())

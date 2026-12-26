@@ -6,7 +6,7 @@ use crate::pages::without;
 use crate::server::Memory;
 use pai_msgs::known;
 use pai_msgs::memory_asked::{Asked, Keep, TakeBack};
-use pai_msgs::memory_page::{Answer, Page, Timed, newest};
+use pai_msgs::memory_page::{Answer, One, Page, newest};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -121,9 +121,9 @@ pub fn page(
         theirs.extend(kept(store, Some(&id), now_unix_ms, Asked::of_kept)?);
     }
     theirs.sort_by_key(|(at_unix_ms, _)| *at_unix_ms);
-    let theirs = theirs.into_iter().map(|one| (OWNER.to_owned(), one));
+    let theirs = (theirs.into_iter()).map(|one| (OWNER.to_owned(), None, one));
     let rooms = kept(store, None, now_unix_ms, Asked::for_others)?;
-    let rooms = (rooms.into_iter()).map(|one| ("somebody here".to_owned(), one));
+    let rooms = (rooms.into_iter()).map(|one| ("somebody here".to_owned(), None, one));
     let lines = theirs.chain(rooms).collect();
     Some(written(&Page::Asked, lines, name_of(owner)))
 }
@@ -166,31 +166,41 @@ pub fn page_of_all(
             None if rules == "r-everyone" => "somebody you couldn't tell",
             None => "somebody you have no name for",
         };
+        let person = (whose != OWNER && rules != "r-everyone").then_some(id.clone());
         let theirs = kept_in(store, rules, now_unix_ms, Asked::for_others)?;
-        lines.extend(theirs.into_iter().map(|one| (whose.to_owned(), one)));
+        let theirs = theirs.into_iter();
+        lines.extend(theirs.map(|one| (whose.to_owned(), person.clone(), one)));
     }
     Some(written(&Page::AskedByAll, lines, name_of(owner)))
 }
 
-/// `page` of `lines`, each with whose it is, without the name of `owner`.
-fn written(page: &Page, lines: Vec<(String, (u64, Asked))>, owner: Option<&str>) -> Answer {
-    let (mut text, mut timed) = (String::new(), Vec::new());
-    for (by, (at_unix_ms, one)) in lines {
-        let line = Timed {
+/// `page` of `lines`, each with whose it is and memory's id for them, without the name of `owner`.
+fn written(
+    page: &Page,
+    lines: Vec<(String, Option<String>, (u64, Asked))>,
+    owner: Option<&str>,
+) -> Answer {
+    let (mut text, mut each) = (String::new(), Vec::new());
+    for (by, person, (at_unix_ms, one)) in lines {
+        let line = One {
             by,
-            text: owner.map_or_else(|| one.text.clone(), |name| without(&one.text, name)),
+            person,
+            text: match owner {
+                Some(name) => without(&one.text, name),
+                None => one.text,
+            },
             at_unix_ms,
-            until_unix_ms: one.until_unix_ms.unwrap_or_default(),
+            until_unix_ms: one.until_unix_ms,
         };
         text.push_str(&line.line());
-        timed.extend(one.until_unix_ms.map(|_| line));
+        each.push(line);
     }
     let text = newest(&text);
-    timed.retain(|one| text.contains(&one.line()));
+    each.retain(|one| text.contains(&one.line()));
     Answer {
         page: page.name().to_owned(),
         day: None,
         text,
-        timed,
+        each,
     }
 }
