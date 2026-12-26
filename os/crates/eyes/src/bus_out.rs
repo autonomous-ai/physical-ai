@@ -400,17 +400,21 @@ impl Ids {
         self.speaking = speaking;
     }
 
-    /// A face of the last look that speaks and is near enough for a print, with none read since its mouth
-    /// began to move, nor for as long as a check may take to come round: whoever says a line is printed
-    /// as they say it ([`Ids::print_of`]).
+    /// A face of the last look that may be saying a line and is near enough for a print, with none read
+    /// since the line began, nor for as long as a check may take to come round: so there is a print of
+    /// whoever says it, read as they do ([`Ids::print_of`]). While a voice is heard that may be anybody
+    /// near, whatever their mouth looks like. With none heard, as while the lamp itself speaks, it is
+    /// whoever's mouth moves.
     pub fn speaks_unread(&self, heights: &[f32]) -> Option<usize> {
         let every_us = who::RECOGNISE_EVERY.as_micros() as u64;
+        let voice_began = self.mouths.as_ref().and_then(speaking::Mouths::voice_began);
         let due = |id: &u32| {
-            let began = self.speaking.iter().find(|(speaks, _)| speaks == id);
+            let speaks = self.speaking.iter().find(|(speaks, _)| speaks == id);
+            let began = voice_began.or(speaks.map(|(_, since_us)| *since_us));
             let read = self.read.iter().rfind(|(read, ..)| read == id);
-            began.is_some_and(|(_, began_us)| {
+            began.is_some_and(|began_us| {
                 read.is_none_or(|(_, read_us, _)| {
-                    read_us < began_us || self.looked_us.saturating_sub(*read_us) >= every_us
+                    *read_us < began_us || self.looked_us.saturating_sub(*read_us) >= every_us
                 })
             })
         };
@@ -1716,6 +1720,22 @@ mod tests {
         assert_eq!(at(3 * S + 2 * S / 5, &[]), None);
         assert_eq!(at(3 * S + 3 * S / 5, &[1, 2]), Some(0));
         assert_eq!(at(3 * S + 4 * S / 5, &[1, 2]), Some(1));
+        // A voice is heard, and it may be either's: a mouth behind a cup isn't seen to move.
+        let mut mouths = speaking::Mouths::default();
+        mouths.set_span(Some(4 * S));
+        ids.mouths = Some(mouths);
+        let mut due = Vec::new();
+        for _ in 0..3 {
+            assert_eq!(ids.of(&two, 4 * S + S / 10), [1, 2]);
+            ids.speak(&[]);
+            let next = ids.speaks_unread(&near);
+            due.push(next);
+            if let Some(index) = next {
+                ids.printed(index as u32 + 1, &print_of(1));
+            }
+        }
+        assert_eq!(due, [Some(0), Some(1), None]);
+        ids.mouths = None;
         // Too far off for a print.
         ids.speak(&[1]);
         ids.read.clear();
