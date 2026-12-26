@@ -570,6 +570,10 @@ pub struct MindState {
     /// What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saw: Option<MindNotice>,
+    /// How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and
+    /// when that was taken. None when it said nothing of anybody. It goes as `saw` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<MindNotice>,
     /// The newest step told of words the record may not have (0.162): what the thinking says since
     /// then may say them again. Kept until a forget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -623,6 +627,7 @@ impl MindState {
             attends: None,
             aware: None,
             saw: None,
+            people: None,
             withheld: None,
         }
     }
@@ -635,7 +640,11 @@ impl MindState {
         if self.since_us == 0 || self.since_us > self.at_us {
             return invalid("since_us is 0 or after at_us".into());
         }
-        for (what, notice) in [("aware", &self.aware), ("saw", &self.saw)] {
+        for (what, notice) in [
+            ("aware", &self.aware),
+            ("saw", &self.saw),
+            ("people", &self.people),
+        ] {
             if let Some(notice) = notice {
                 if notice.at_us == 0 || notice.at_us > self.at_us {
                     return invalid(format!("{what} is at 0 or after at_us"));

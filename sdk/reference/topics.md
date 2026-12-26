@@ -7786,6 +7786,7 @@ Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 | `attends` | object, see [`ThoughtAttends`](#type-thoughtattends) (may be absent) | — | What it attends to. |
 | `aware` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | What it is aware of (0.162): the newest step's `awareness` that said anything, and when that step began. |
 | `saw` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken. |
+| `people` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and when that was taken. |
 | `withheld` | object, see [`MindWithheld`](#type-mindwithheld) (may be absent) | — | The newest step told of words the record may not have (0.162): what the thinking says since then may say them again. |
 
 Example values (made up from the type, not from a lamp):
@@ -7813,6 +7814,11 @@ Example values (made up from the type, not from a lamp):
     "forgot_us": 1
   },
   "saw": {
+    "at_us": 1,
+    "what": "example",
+    "forgot_us": 1
+  },
+  "people": {
     "at_us": 1,
     "what": "example",
     "forgot_us": 1

@@ -552,6 +552,7 @@ impl Signals {
             let after = |at_us: u64| at_us > self.forgot_us;
             mind.aware.take_if(|aware| !self.knows(aware.forgot_us));
             mind.saw.take_if(|saw| !self.knows(saw.forgot_us));
+            (mind.people).take_if(|people| !self.knows(people.forgot_us));
             mind.withheld.take_if(|told| !after(told.at_us));
         }
         now.talk = self.talk_at(now_us);
