@@ -490,7 +490,7 @@ export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: 
 export type ActQueue = { now?: ActHeld | null; waiting: Array<ActHeld> };
 
 /** What kind of act it is. */
-export type ActSort = "speech" | "move" | "light" | "timer" | "setting";
+export type ActSort = "speech" | "move" | "light" | "timer" | "setting" | "skill" | "work" | "tool";
 
 /** How an act stands. */
 export type ActStatus = "waits" | "started" | "done" | "failed" | "stopped";

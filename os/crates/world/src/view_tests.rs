@@ -731,6 +731,10 @@ fn a_line_that_says_an_ask_is_left_to_the_voices_own_outcome() {
         json!({ "text": "a", "by": "lamp", "source": "reply", "request": 9,
                 "answers": "line-1" }),
     );
+    // A reply that is an ask's is the voice's to end, as any line of an ask is.
+    let asked = json!({ "text": "a", "by": "lamp", "source": "reply", "request": 10,
+                        "answers": "line-1", "ask": "dec-1-s1" });
+    run.feed(Input::Line, "voice", T0 + 4 * S + 500 * MS, asked);
     let odd = json!({ "text": "x", "by": "lamp", "source": "cached", "ask": "no id" });
     run.voice(T0 + 5 * S, "speaking");
     run.feed(Input::Line, "voice", T0 + 5 * S, odd);

@@ -6898,7 +6898,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ActProgress` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `setting`), `what` as `RobotOutcome`'s, and where they are known `cause`, `from`, `task`, `heard`, `why`, `by`, `by_ask`, `undone`; `began` is false for one that never began, else absent; `at_us`, `took_ms`. One end for each id. It takes the place of `RobotOutcome`
+How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `setting`; `skill`, `work` and `tool` for a skill's run, a goal of an agent's and a tool of an app's, contract 0.328), `what` as `RobotOutcome`'s, and where they are known `cause`, `from`, `task`, `heard`, `why`, `by`, `by_ask`, `undone`; `began` is false for one that never began, else absent; `at_us`, `took_ms`. One end for each id. It takes the place of `RobotOutcome`, which no program reads any more
 
 Fields of `ActProgress` (`crates/msgs/src/act_progress.rs`):
 
@@ -6906,7 +6906,7 @@ Fields of `ActProgress` (`crates/msgs/src/act_progress.rs`):
 |---|---|---|---|
 | `id` | string | — | The ask's id; its part's own when nobody asked it by an id. |
 | `status` | one of `waits`, `started`, `done`, `failed`, `stopped` | — | — |
-| `kind` | one of `speech`, `move`, `light`, `timer`, `setting` | — | — |
+| `kind` | one of `speech`, `move`, `light`, `timer`, `setting`, `skill`, `work`, `tool` | — | — |
 | `what` | string | — | The act by its name, as `RobotOutcome::what`: never words. |
 | `cause` | string (may be absent) | — | — |
 | `asked_by` | string (may be absent) | — | The line, touch or app's ask in which a person asked for it, by `pai-act` as an act starts or waits. |

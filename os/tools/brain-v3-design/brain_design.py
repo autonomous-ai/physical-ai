@@ -556,7 +556,7 @@ def git(repo, *args):
 # "`reader` (only from the units it names: ...)", and every unit on it the topic's
 # writer by the contract. A new allow list gets a line here.
 ALLOW_LISTS = [
-    ("robot/outcome", "pai-mind", "os/crates/mind/src/outcomes.rs", "ACTORS"),
+    ("act/progress", "pai-mind", "os/crates/msgs/src/act_progress.rs", "WRITERS"),
     ("body/gaze_command", "pai-body", "os/crates/body/src/targets.rs", "GAZE"),
     ("gate/senses", "pai-voice", "os/crates/msgs/src/brain_world.rs", "WRITERS"),
 ]

@@ -362,9 +362,9 @@ impl Outcomes {
 
     /// `voice/line`: a reply when it played to its end or was cut, naming
     /// the line it answers (contract 0.124); any
-    /// other line as it begins. A line that says a Brain v3 ask (its `ask`)
-    /// is the voice's to end with its own outcome (#11909), so it is not
-    /// begun here, though the line before it still ends as it begins.
+    /// other line as it begins. A line that says a Brain v3 ask (its `ask`), a
+    /// reply too, is the voice's to end (#11909): two ends of the same words
+    /// would be two acts. The line before it still ends as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         if line.source == LineSource::Reply {
             let Some(request) = line.request else {
@@ -376,6 +376,9 @@ impl Outcomes {
                 .position(|(held, _)| *held == request)
                 .and_then(|at| self.replies.remove(at))
                 .map(|(_, began)| began);
+            if line.ask.as_deref().is_some_and(pai_msgs::is_id) {
+                return;
+            }
             // One of the voice's own lines is no decision of the mind's.
             let answers = line.answers.as_deref().filter(|_| line.own.is_none());
             let cause = answers.and_then(|line| self.cause(line));
