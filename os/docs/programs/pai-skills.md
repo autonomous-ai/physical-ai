@@ -42,7 +42,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `light/outranked` | – | `pai-light` |
 | `light/reached` | – | `pai-voice` |
@@ -53,6 +53,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `room/activity` | – | `pai-eyes` |
+| `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/folder` | – | – |

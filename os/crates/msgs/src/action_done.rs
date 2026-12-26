@@ -104,6 +104,7 @@ impl ActionServer {
                 "ask_person",
                 "asked",
                 "answer_ask",
+                "read",
                 "sign_in_start",
                 "sign_in_state",
                 "sign_in_take_code",

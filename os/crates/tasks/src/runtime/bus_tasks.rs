@@ -44,8 +44,9 @@ const ACT_OPS: &[&str] = &[
 /// what their work said last, before it tells them (contract 0.312).
 const MIND: &str = "pai-mind.service";
 const MIND_READS: &[&str] = &["targets", "get_observation"];
-/// And that somebody was told what came of their work, from the one who tells it.
-const MIND_TOLD: &str = "work_told";
+/// And that somebody was told what came of their work, from the one who tells it; and, to tell it,
+/// the whole of its words.
+const MIND_TELLS: &[&str] = &["work_told", "read"];
 /// What an agent asks the person whose work it does, from the door its calls come by
 /// ([`crate::person_asks`]), and what they answered, from the action layer.
 const PERSON_ASK: &[&str] = &["ask_person", "asked"];
@@ -278,7 +279,9 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
         Some(ACT) if request.name() == PERSON_ANSWER => Ok(Route::Voice),
         Some(CONTROL) if CONTROL_READS.contains(&request.name()) => Ok(Route::Public),
         Some(MIND) if MIND_READS.contains(&request.name()) => Ok(Route::Public),
-        Some(MIND) if [MIND_TOLD, MIND_FORGETS].contains(&request.name()) => Ok(Route::Voice),
+        Some(MIND) if MIND_TELLS.contains(&request.name()) || request.name() == MIND_FORGETS => {
+            Ok(Route::Voice)
+        }
         _ => Err("untrusted"),
     }
 }
@@ -293,7 +296,7 @@ fn writers(op: &str) -> Vec<Writer> {
     if SIGN_IN.contains(&op) || op == PERSON_ANSWER {
         return vec![Writer::new(ACT, "pai")];
     }
-    if op == MIND_TOLD {
+    if MIND_TELLS.contains(&op) {
         return vec![Writer::new(MIND, "pai")];
     }
     let mut writers = if APP.contains(&op) {
@@ -379,8 +382,9 @@ impl Bridge {
             .iter()
             .chain(VOICE_OPS)
             .chain(SIGN_IN)
-            .chain(&[MIND_TOLD, PERSON_ANSWER])
+            .chain(MIND_TELLS)
             .chain(PERSON_ASK)
+            .chain(&[PERSON_ANSWER])
             .chain(if app { APP } else { &[] })
             .chain(if port.is_some() { &["answer"][..] } else { &[] })
         {
@@ -967,12 +971,18 @@ mod tests {
         }
         // That they were told what came of their work is the mind's word alone.
         let told = json!({"store_id": "s", "id": 1, "word": 2});
-        let told = parse(MIND_TOLD, &told).unwrap();
+        let told = parse("work_told", &told).unwrap();
         assert_eq!(route(&told, Some(MIND)), Ok(Route::Voice));
         for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT] {
             assert!(route(&told, Some(unit)).is_err(), "{unit}");
         }
-        assert_eq!(writers(MIND_TOLD), [Writer::new(MIND, "pai")]);
+        assert_eq!(writers("work_told"), [Writer::new(MIND, "pai")]);
+        // So are the whole words of work, which are whose it is.
+        let read = parse("read", &json!({"store_id": "s", "id": 1})).unwrap();
+        assert_eq!(route(&read, Some(MIND)), Ok(Route::Voice));
+        assert!(route(&read, Some(CONTROL)).is_err() && route(&read, Some(ACT)).is_err());
+        assert_eq!(writers("read"), [Writer::new(MIND, "pai")]);
+        assert_eq!(stem("read"), pai_msgs::TaskWords::TYPE);
         for op in READS.iter().chain(VOICE_OPS).chain(APP) {
             assert!(!op.contains("sign_in"));
             assert!(stem(op).strip_prefix("pai_msgs/").unwrap().len() <= 25);

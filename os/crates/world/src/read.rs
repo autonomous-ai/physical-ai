@@ -395,7 +395,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
     let read = match input {
         Input::Senses => return senses(world, message, clock, counts),
         Input::Faces => message.parse::<FacesAged>().map(|v| {
-            world.eyes_boot(&message.header.boot);
+            world.eyes_boot(&message.header.boot, at);
             let age_ms = v.age_ms;
             world.look(v, at);
             if let Some(age_ms) = age_ms {
@@ -405,6 +405,9 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Bodies => message.parse::<Bodies>().map(|v| {
             if v.check().is_ok() {
                 world.signals.bodies(&v, at);
+                if v.bodies.iter().any(pai_msgs::Body::shows_somebody) {
+                    world.body_seen(at);
+                }
             }
         }),
         Input::Controls => message.parse::<ControlsState>().map(|v| {
@@ -461,7 +464,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .parse::<BodyPosture>()
             .map(|v| world.posture(&v, at)),
         Input::Touch => message.parse::<TouchEvent>().map(|v| {
-            world.signals.touch(&v);
+            world.signals.touch(&v, at);
             world.touch(&v, at);
         }),
         Input::Press => message
@@ -479,7 +482,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
         Input::Camera => message
             .parse::<GateSenses>()
-            .map(|v| world.signals.camera(&v, at))
+            .map(|v| world.camera(&v, at))
             .inspect_err(|_| world.signals.camera_gone()),
         Input::BodyNow => message.parse::<BodyNow>().map(|v| {
             if v.check().is_ok() {
@@ -537,15 +540,19 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             world.hearing_boot(&message.header.boot);
             world.hearing_turn(&v, at);
         }),
-        Input::HearingLine => message
-            .parse::<LineSeen>()
-            .map(|v| world.hearing_line(&v, at))
-            .and_then(|()| message.parse::<HearingLine>())
-            .map(|v| {
-                if v.check().is_ok() {
-                    world.line_over(&v, at);
-                }
-            }),
+        Input::HearingLine => message.parse::<LineSeen>().and_then(|mut seen| {
+            let mut line = message.parse::<HearingLine>();
+            let whole = line.as_mut().ok().filter(|line| line.check().is_ok());
+            if let Some(line) = whole {
+                world.seen_said(line, at);
+                seen.faced = line.faced;
+                world.hearing_line(&seen, at);
+                world.line_over(line, at);
+            } else {
+                world.hearing_line(&seen, at);
+            }
+            line.map(|_| ())
+        }),
         Input::Verdict => message.parse::<CallVerdict>().map(|v| {
             if v.check().is_ok() {
                 world.verdict(&v, at);

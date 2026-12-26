@@ -20,10 +20,10 @@ Slice=pai-voice.slice
 # The voice's own settings and key, as pai-mind reads them.
 LoadCredential=second:/etc/pai/voice/second.json
 LoadCredential=key:/etc/pai/voice/credential
-# The person's own keys, as own_<file>. Made if it isn't there: systemd 252 starts no unit whose credential is missing.
-ConfigurationDirectory=pai/voice/own
-ConfigurationDirectoryMode=0700
-LoadCredential=own:/etc/pai/voice/own
+# The person's own Deepgram key, never the folder: it holds their other keys too. Blank where there is none, as in
+# pai-mind.service: systemd 252 starts no unit whose credential is missing.
+SetCredential=own_deepgram.key:\n
+LoadCredential=own_deepgram.key:/etc/pai/voice/own/deepgram.key
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
 ExecStart=/opt/pai/hear/current/pai-hear --bus-root /run/pai-bus --second-config %d/second --key-file %d/key --own-keys %d --turn-end /opt/pai/hear/current

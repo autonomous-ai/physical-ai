@@ -4,6 +4,7 @@ tasks/hermes_config.rs NO_TITLES	plumbing	Hermes naming its sessions switched of
 tasks/person_asks.rs STANDS_FOR	plumbing	how long an agent's call waits for the person's answer: one quiet spell less than its run is let live, so that it ends with no_answer and not as stuck; what no answer means the agent judges
 tasks/runtime/bus_tasks.rs ACT_OPS	plumbing	which of pai-tasks' doors pai-act may use; was MIND_OPS
 tasks/runtime/bus_tasks.rs MIND_READS	plumbing	who may ask pai-tasks what: the talker reads the computers and nothing else
+tasks/runtime/bus_tasks.rs MIND_TELLS	plumbing	Which services the talk alone may ask to tell a person what came of their work: the whole words of it, and that they heard it. Whom a door takes, no rule of behaviour
 tasks/runtime/bus_tasks.rs PERSON_ASK	plumbing	the names of the two services only pai-control may ask: who may call what
 tasks/runtime/bus_tasks.rs SIGN_IN	plumbing	which calls the action layer alone may ask for signing a computer in: who may ask, never what is decided
 tasks/runtime/bus_yes.rs ASKED_FOR	plumbing	how long a sign-in's question waits for its answer: the owner's own CONFIRM_MS; was OFFER_FOR, which offers of work had too

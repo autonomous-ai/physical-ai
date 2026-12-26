@@ -238,6 +238,12 @@ pub enum Request {
         yes: bool,
         line_us: u64,
     },
+    /// The whole words of work `id`, for whoever tells them: `tasks/progress` has their beginning
+    /// ([`pai_msgs::TaskWords`]).
+    Read {
+        store_id: String,
+        id: u64,
+    },
     /// Start Harness's sign-in by a spoken code, or give back the one open
     /// (`serve --sign-in-by-code`, [`crate::sign_in`]): on the trusted
     /// route only, since the code it gives is said aloud by the voice.
@@ -372,6 +378,7 @@ impl Request {
                 | Self::AskPerson { .. }
                 | Self::Asked { .. }
                 | Self::AnswerAsk { .. }
+                | Self::Read { .. }
                 | Self::SignInStart {}
                 | Self::SignInState {}
                 | Self::SignInTakeCode { .. }
@@ -437,6 +444,7 @@ impl Request {
             Self::AskPerson { .. } => "ask_person",
             Self::Asked { .. } => "asked",
             Self::AnswerAsk { .. } => "answer_ask",
+            Self::Read { .. } => "read",
             Self::SignInStart {} => "sign_in_start",
             Self::SignInState {} => "sign_in_state",
             Self::SignInTakeCode { .. } => "sign_in_take_code",

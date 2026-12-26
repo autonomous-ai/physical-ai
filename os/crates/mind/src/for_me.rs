@@ -104,6 +104,8 @@ pub struct Heard {
     pub sounds: Sounds,
     /// How sure the ears are that a person spoke in it, in hundredths (`hearing/line`'s `person_sure`).
     pub person_sure: Option<u8>,
+    /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
+    pub saying: Option<String>,
 }
 
 impl Heard {
@@ -178,6 +180,7 @@ impl Heard {
             who,
             sounds: Sounds::default(),
             person_sure: line.person_sure,
+            saying: None,
         })
     }
 }
@@ -222,6 +225,8 @@ pub enum To {
     /// To the lamp, and it tells it to stop. This one and the next only of a line that sounded so.
     Stop,
     Wait,
+    /// The lamp itself, whose microphone hears its voice too. Only of a line that sounded so while it spoke.
+    Own,
 }
 
 impl To {
@@ -236,6 +241,7 @@ impl To {
             "nobody" => Self::Nobody,
             "stop" => Self::Stop,
             "wait" => Self::Wait,
+            "own" => Self::Own,
             _ => return None,
         })
     }
@@ -280,7 +286,7 @@ impl Voices {
 }
 
 /// Somebody's words on one line, so that nothing said can look like a line of ours.
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
     format!("\"{}\"", words.replace('"', "'"))
 }
@@ -322,16 +328,41 @@ pub fn told(heard: &Heard) -> String {
         );
     }
     if heard.sounds.stop {
+        // What "wait" means is said: a line that only began with the word was taken for one, and got silence for an answer
+        // (tests-9674's twenty and Builder 4's count on #12964, 26 Dec).
         text.push_str(
             "Something in the sound of what was just said was much like \"stop\" or \"wait\", so \
-             you went still. Its words may be written down wrong then. If they told you to stop \
-             what you were at, answer stop, and if they told you to wait, answer wait. Your name \
-             said by itself can sound like that too, and then it is lamp, as is a request that \
-             only has the word in it. For anything else answer as ever.\n",
+             you went still in the middle of what you were at. Its words may be written down wrong \
+             then. If all they want is that you stop, answer stop. If all they want is that you hold \
+             on for now, also because something else needs them just then, answer wait. If they want \
+             anything more of you, it is lamp, also when it begins with such a word: they ask \
+             something, put something right, or tell you when to go on. Your name said by itself can \
+             sound like that too, and then it is lamp. ",
         );
+        if heard.saying.is_some() {
+            text.push_str(
+                "Your microphone hears you too: words out of what you yourself were saying just then \
+                 are your own, also with one written wrong, and then answer own. ",
+            );
+        }
+        text.push_str("For anything else answer as ever.\n");
     }
     let who = voices.told(&heard.who);
-    let _ = write!(text, "Just now, {who} said: {}", quoted(&heard.words));
+    let words = quoted(&heard.words);
+    // Right beside the line: further up it brought little (hear-m2's count on #12964, 26 Dec).
+    let _ = match (&heard.saying, &heard.who) {
+        (None, _) => write!(text, "Just now, {who} said: {words}"),
+        (Some(own), Who::Somebody) => write!(
+            text,
+            "Just now, while you yourself were saying {}, your microphone heard: {words}",
+            quoted(own)
+        ),
+        (Some(own), _) => write!(
+            text,
+            "Just now, while you yourself were saying {}, {who} said: {words}",
+            quoted(own)
+        ),
+    };
     text
 }
 
@@ -393,7 +424,10 @@ fn first_word(text: &str, over: bool) -> Option<&str> {
 pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
     let word = one_word(model, ask_of(heard)).await?;
     To::of(&word)
-        .filter(|to| heard.sounds.stop || to.asks().is_none())
+        .filter(|to| match to {
+            To::Own => heard.sounds.stop && heard.saying.is_some(),
+            to => heard.sounds.stop || to.asks().is_none(),
+        })
         .ok_or_else(|| NoAnswer("another word".into()))
 }
 
@@ -502,6 +536,7 @@ mod tests {
             ],
             sounds: Sounds::default(),
             person_sure: None,
+            saying: None,
         }
     }
 
@@ -704,6 +739,7 @@ mod tests {
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
             person_sure: None,
+            saying: None,
         };
         assert_eq!(
             told(&heard),
@@ -801,6 +837,28 @@ mod tests {
         assert!(!To::Nobody.for_lamp());
     }
 
+    /// A piece of its own story with a "stop" over it: whose words are whose is told right beside them.
+    #[test]
+    fn what_the_lamp_was_saying_itself_is_told_beside_the_line() {
+        let line = |who, saying: Option<&str>| Heard {
+            who,
+            saying: saying.map(str::to_owned),
+            ..logo()
+        };
+        let own = Some("and then the little fox");
+        let last = |heard: &Heard| told(heard).lines().last().unwrap().to_owned();
+        assert_eq!(
+            last(&line(Who::Somebody, own)),
+            "Just now, while you yourself were saying \"and then the little fox\", your microphone heard: \"The one on the box.\""
+        );
+        assert_eq!(
+            last(&line(voice("v9"), own)),
+            "Just now, while you yourself were saying \"and then the little fox\", voice C said: \"The one on the box.\""
+        );
+        let without = last(&line(Who::Somebody, None));
+        assert_eq!(without, "Just now, somebody said: \"The one on the box.\"");
+    }
+
     #[test]
     fn nothing_said_can_look_like_a_line_of_ours() {
         let mut heard = logo();
@@ -872,6 +930,29 @@ mod tests {
             assert_eq!(ask(&*model, &heard(false)).await, other);
         }
         assert_eq!(To::Lamp.asks(), None);
+    }
+
+    /// Its own voice comes back by its microphone: "that was me" is an answer where it was speaking, and only there.
+    #[tokio::test]
+    async fn its_own_voice_is_an_answer_only_where_it_was_speaking() {
+        let own = "words out of what you yourself were saying";
+        for (stop, saying, can) in [
+            (true, Some("the fox crept closer".to_owned()), true),
+            (true, None, false),
+            (false, Some("the fox crept closer".to_owned()), false),
+        ] {
+            let heard = Heard {
+                sounds: Sounds { nearly: None, stop },
+                saying,
+                ..logo()
+            };
+            assert_eq!(told(&heard).contains(own), can);
+            let model = Scripted::new(vec![Turn::says(&["own"])]);
+            let other = NoAnswer("another word".into());
+            let is = if can { Ok(To::Own) } else { Err(other) };
+            assert_eq!(ask(&*model, &heard).await, is);
+        }
+        assert_eq!((To::Own.asks(), To::Own.for_lamp()), (None, false));
     }
 
     #[tokio::test]

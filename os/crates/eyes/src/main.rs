@@ -810,7 +810,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         kept::Presence,
         picture::Picture,
         sight::choose,
-        who::{self, Ask, NEAR_ENOUGH, People, Recogniser, Taking, plain_name},
+        who::{self, Ask, NEAR_ENOUGH, NotTaken, People, Recogniser, Taking, plain_name},
     };
     use pai_turn_owner::{BootId, MonoTime};
     use std::{
@@ -2401,6 +2401,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         replace,
                         apart,
                         known_only,
+                        of,
                     }) => match plain_name(&name) {
                         Some(name) => {
                             eprintln!(
@@ -2411,8 +2412,19 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             taking.one_face = Some(replace);
                             taking.apart = apart;
                             taking.known_only = known_only;
-                            who.taking = Some((taking, to));
-                            continue;
+                            // Whoever said it, by a print read as they did. With none, nobody can
+                            // tell that a face is theirs, and none is kept.
+                            let print = (of.as_ref()).map(|said| bus_out.as_ref()?.print_of(said));
+                            match print {
+                                Some(None) => {
+                                    serde_json::json!({"error": NotTaken::NotThem.code()})
+                                }
+                                print => {
+                                    taking.of = print.flatten();
+                                    who.taking = Some((taking, to));
+                                    continue;
+                                }
+                            }
                         }
                         None => serde_json::json!({"error": "not_a_name"}),
                     },
@@ -3456,12 +3468,15 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                         // Each face near enough is printed once, for whether it
                         // was here before (`bus_out::Ids::printed`): the
-                        // recognition below prints only the nearest.
+                        // recognition below prints only the nearest. As a voice
+                        // begins each near face is printed, the nearest too, so
+                        // that a line has a print of whoever said it.
                         if !lifted_look
                             && let Some(who) = who.as_ref()
                             && let Some(bus) = bus_out.as_mut()
-                            && let Some(index) = bus.unprinted(&heights)
-                            && near.is_some_and(|(nearest, _)| nearest != index)
+                            && let Some(index) = (bus.unprinted(&heights))
+                                .filter(|index| near.is_some_and(|(nearest, _)| nearest != *index))
+                                .or_else(|| bus.may_speak(&heights))
                             && let began = Instant::now()
                             && let Some(print) = faces
                                 .get(index)
@@ -3472,7 +3487,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         {
                             bus.printed(index, &print);
                             eprintln!(
-                                "pai-eyes: a face beside the nearest printed once, {} ms",
+                                "pai-eyes: a face beside the nearest, or one that may be speaking, printed, {} ms",
                                 began.elapsed().as_millis()
                             );
                         }
