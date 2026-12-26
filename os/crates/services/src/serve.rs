@@ -1324,11 +1324,14 @@ impl<H: Http, M: Mail> Services<H, M> {
         json!({"connected": connected, "writes": true})
     }
 
-    /// The link a call that names `asked` goes over: the service's own when there is one, else another way
-    /// into it. With neither linked, the service itself.
+    /// The link a call that names `asked` goes over: one that hasn't ended, the service's own first. With
+    /// all of them ended the first there is, and with none the service itself.
     fn way(&self, asked: &str) -> Option<&'static catalog::Service> {
+        let now = crate::now_secs();
+        let link = |way: &&catalog::Service| self.store.load(way.code);
         catalog::ways(asked)
-            .find(|way| self.store.load(way.code).is_some())
+            .find(|way| link(way).is_some_and(|link| !link.ended(now)))
+            .or_else(|| catalog::ways(asked).find(|way| link(way).is_some()))
             .or_else(|| catalog::ways(asked).next())
     }
 
@@ -6656,6 +6659,39 @@ pub(crate) mod tests {
         // A read named `gmail` reads the Gmail link, not the send-only one.
         let answer = run(services.tool(&read_line(json!({"service":"gmail","what":"recent"}))));
         assert_ne!(answer["error"], reads::GMAIL_APP_NO_READS, "{answer}");
+    }
+
+    /// The service's own link has ended and another way in hasn't: what the lamp says of the account and
+    /// what a call does are one (contract 0.383).
+    #[test]
+    fn a_call_goes_over_the_link_that_has_not_ended() {
+        let dir = tempfile::tempdir().unwrap();
+        let services = api_services(dir.path());
+        run(services.admin(&oauth_gmail("planted-gmail-4710")));
+        run(services.admin(&gmail_app(
+            "planted-app-4710",
+            json!({"user_email":"me@work.test"}),
+        )));
+        let mut own = services.store.load("gmail").unwrap();
+        own.refused = true;
+        services.store.keep(&own).unwrap();
+        let before = services.http.calls().len();
+        let answer = run(services.tool(&mail_ask("gmail")));
+        let id = answer["result"]["send_id"].as_str().unwrap().to_owned();
+        let sent = run(services.tool(&mail_send("gmail", &id)));
+        assert_eq!(sent["result"]["sent"], true, "{sent}");
+        sent_through_the_api(&services.http.calls()[before..], "planted-app-4710");
+        let answer = run(services.tool(&read_line(json!({"service":"gmail","what":"recent"}))));
+        assert_eq!(answer["error"], reads::GMAIL_APP_NO_READS, "{answer}");
+        // Both ended: the service's own is the one to link again.
+        let mut other = services.store.load("gmail-app").unwrap();
+        other.refused = true;
+        services.store.keep(&other).unwrap();
+        let answer = run(services.tool(&mail_ask("gmail")));
+        assert_eq!(
+            answer["error"],
+            "the link to Gmail has expired: link it again in the app"
+        );
     }
 
     #[test]
